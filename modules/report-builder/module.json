@@ -1,0 +1,66 @@
+{
+  "id": "report-builder",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "singleton": true,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "file-text",
+  "category": "analytics",
+  "permissions": ["mcp:invoke", "metrics:read"],
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "schema": [
+      { "key": "organizationName", "type": "string", "label": "module.fields.organizationName", "default": "Ordi-Logic" },
+      { "key": "paperFormat", "type": "select", "label": "module.fields.paperFormat", "options": ["A4", "Letter"], "default": "A4" },
+      { "key": "defaultOrientation", "type": "select", "label": "module.fields.defaultOrientation", "options": ["portrait", "landscape"], "default": "portrait" },
+      { "key": "retentionDays", "type": "number", "label": "module.fields.retentionDays", "min": 30, "max": 3650, "default": 365 },
+      { "key": "aiSummaryEnabled", "type": "boolean", "label": "module.fields.aiSummaryEnabled", "default": true }
+    ]
+  },
+  "jobs": [
+    { "id": "tick", "handler": "tick", "defaultInterval": "5m", "configurable": false },
+    { "id": "prune", "handler": "prune", "defaultInterval": "6h", "configurable": false }
+  ],
+  "events": ["report-builder.generated", "report-builder.failed", "report-builder.updated"],
+  "mcp": {
+    "tools": [
+      {
+        "name": "report_builder_list_templates",
+        "description": "Liste les modèles de rapports (nom, catégorie, favoris, planification). `instanceId` = l'instance du module report-builder (voir ologicos_list_instances).",
+        "handler": "listTemplates",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "report_builder_list_archives",
+        "description": "Liste les derniers rapports archivés (id, modèle, date de génération, période, déclencheur, statut : ok | degraded si des sources étaient indisponibles).",
+        "handler": "listArchives",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": { "templateId": { "type": "string", "maxLength": 64 }, "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "report_builder_generate",
+        "description": "Génère et archive IMMÉDIATEMENT un rapport depuis un modèle (création d'archive uniquement, aucune modification de l'infrastructure). Retourne l'identifiant d'archive, les indicateurs clés collectés et les sources indisponibles.",
+        "handler": "generate",
+        "readOnly": false,
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["templateId"],
+          "properties": {
+            "templateId": { "type": "string", "maxLength": 64 },
+            "periodDays": { "type": "integer", "minimum": 1, "maximum": 90, "default": 7 },
+            "includeAiSummary": { "type": "boolean", "default": false }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 4 }, "workspace": {}, "settings": {} }
+}

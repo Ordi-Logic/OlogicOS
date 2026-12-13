@@ -1,0 +1,48 @@
+export type Lang = 'fr' | 'en';
+export interface Bi { fr: string; en: string }
+export type SectionType = 'executive-summary' | 'kpi-grid' | 'module-table' | 'chart-block' | 'alerts-digest' | 'text-notes';
+export const SECTION_TYPES: SectionType[] = ['executive-summary', 'kpi-grid', 'module-table', 'chart-block', 'alerts-digest', 'text-notes'];
+export const CATEGORIES = ['infrastructure', 'security-network', 'backup-compliance', 'energy-ops', 'executive'] as const;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type SectionConfig = Record<string, any>;
+export interface Section { id: string; type: SectionType; title?: Bi; config: SectionConfig }
+export interface Schedule { enabled: boolean; frequency: 'daily' | 'weekly' | 'monthly'; dayOfWeek: number; dayOfMonth: number; hour: number; periodDays: number }
+export interface Branding { title: Bi; subtitle: Bi; logo: 'default' | 'custom'; orientation: 'portrait' | 'landscape'; format: 'A4' | 'Letter'; toc: boolean; footerPagination: boolean }
+export interface TemplateInput { name: Bi; description: string; category: (typeof CATEGORIES)[number]; favorite: boolean; branding: Branding; sections: Section[]; schedule: Schedule }
+export interface Template extends TemplateInput { id: string; updatedAt?: string }
+export interface Preset extends TemplateInput { presetId: string }
+
+export interface SourceInfo { id: string; moduleId: string; label: Bi; columns: { key: string; label: Bi; type: string }[]; kpis: { key: string; label: Bi; unit: string }[] }
+export interface MetricSource { moduleId: string; instances: { id: string; name: string }[] }
+
+export interface ArchiveSummary { id: string; templateId: string; generatedAt: string; generatedBy: string; periodStart: string; periodEnd: string; trigger: 'manual' | 'schedule' | 'mcp'; status: 'ok' | 'degraded'; failedSections?: string[]; templateSnapshot?: { name: Bi } }
+export interface Overview {
+  recent: ArchiveSummary[]; favorites: { id: string; name: Bi }[]; upcoming: { templateId: string; name: Bi; at: string }[];
+}
+
+// ── Modèle de rendu (calculé par le backend : identique à l'export) ──
+export interface MdSeg { text: string; b?: boolean; i?: boolean; c?: boolean }
+export type MdBlock = { t: 'h'; level: number; segs: MdSeg[] } | { t: 'p'; segs: MdSeg[] } | { t: 'ul'; items: MdSeg[][] };
+export interface Geo {
+  width: number; height: number; plot: { x: number; y: number; w: number; h: number };
+  yTicks: { v: number; y: number }[]; xTicks: { t: number; x: number }[];
+  lines: { index: number; label: string; unit: string; segments: [number, number][][] }[];
+}
+interface BlockBase { id: string; n: number; title: string }
+export type DocBlock = BlockBase & (
+  | { kind: 'unavailable'; message: string }
+  | { kind: 'text'; md: MdBlock[]; ai: { label: string; md: MdBlock[] } | null }
+  | { kind: 'kpi'; items: { label: string; value: string; unavailable: boolean }[] }
+  | { kind: 'table'; columns: { label: string; type: string }[]; rows: { text: string; tone: 'ok' | 'warn' | 'danger' | null }[][]; total: number; note: string }
+  | { kind: 'chart'; geo: Geo; partial: string; xLabels: { x: number; text: string }[]; yLabels: { y: number; text: string }[]; legend: { label: string; unit: string; min: string; avg: string; max: string; last: string; error: string | null }[] }
+  | { kind: 'alerts'; total: number; groups: { moduleId: string; counts: { warning: number; error: number; critical: number }; events: { ts: string; type: string; severity: string; tone: string }[] }[] }
+);
+export interface Doc {
+  meta: {
+    lang: Lang; title: string; subtitle: string; organization: string; logo: string | null; orientation: 'portrait' | 'landscape'; format: 'A4' | 'Letter';
+    toc: boolean; footerPagination: boolean; generatedAt: string; generatedBy: string; periodText: string; archiveId: string;
+    t: { toc: string; generated: string; period: string; by: string; none: string; noData: string; min: string; avg: string; max: string; last: string; severity: Record<string, string>; archive: string };
+  };
+  blocks: DocBlock[];
+}

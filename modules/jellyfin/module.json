@@ -1,0 +1,73 @@
+{
+  "id": "jellyfin",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "film",
+  "category": "media",
+  "connectors": ["rest"],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
+      { "key": "baseUrl", "type": "url", "label": "module.fields.baseUrl", "required": true },
+      { "key": "apiKey", "type": "secret", "label": "module.fields.apiKey", "required": true, "encrypted": true },
+      { "key": "ignoreSslErrors", "type": "boolean", "label": "module.fields.ignoreSslErrors", "default": true },
+      { "key": "pollingIntervalSec", "type": "number", "label": "module.fields.pollingIntervalSec", "min": 5, "max": 3600, "default": 15 },
+      { "key": "transcodeAlertThreshold", "type": "number", "label": "module.fields.transcodeAlertThreshold", "min": 1, "max": 100, "default": 3 }
+    ]
+  },
+  "jobs": [{ "id": "collect", "handler": "collectMetrics", "defaultInterval": "5s", "configurable": true }],
+  "events": [
+    "jellyfin.metrics", "jellyfin.server.offline", "jellyfin.server.recovered",
+    "jellyfin.transcode.high_load", "jellyfin.transcode.recovered", "jellyfin.update.available",
+    "jellyfin.session.stopped", "jellyfin.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "jellyfin_get_active_sessions",
+        "description": "Flux de lecture en direct d'une instance Jellyfin : utilisateur, média (film ou série S01E04), progression, état, Direct Play / Direct Stream / Transcode HW / Transcode CPU, codecs, résolution, débit (Mbps) et identifiant de session (sessionId).",
+        "handler": "getActiveSessions",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "jellyfin_get_library_counts",
+        "description": "Nombre total de films, séries, épisodes, albums et morceaux d'une instance Jellyfin, plus la liste des bibliothèques.",
+        "handler": "getLibraryCounts",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "jellyfin_search_media",
+        "description": "Recherche un film, une série, un épisode ou un album dans le catalogue Jellyfin pour vérifier sa disponibilité et sa qualité (4K / 1080p…).",
+        "handler": "searchMedia",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object", "required": ["query"], "additionalProperties": false,
+          "properties": { "query": { "type": "string", "minLength": 1, "maxLength": 100 }, "limit": { "type": "integer", "minimum": 1, "maximum": 25, "default": 10 } }
+        }
+      },
+      {
+        "name": "jellyfin_scan_libraries",
+        "description": "Déclenche une actualisation globale des bibliothèques multimédias Jellyfin. N'interrompt aucune lecture mais charge le serveur.",
+        "handler": "scanLibraries",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "jellyfin_stop_session",
+        "description": "Arrête une session de lecture active (sessionId obtenu via jellyfin_get_active_sessions) et affiche le message sur l'écran du client. Coupe la lecture d'un utilisateur : validation humaine requise.",
+        "handler": "stopSession",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object", "required": ["sessionId"], "additionalProperties": false,
+          "properties": { "sessionId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" }, "message": { "type": "string", "maxLength": 200 } }
+        }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+}

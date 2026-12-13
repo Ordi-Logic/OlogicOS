@@ -1,0 +1,162 @@
+{
+  "module": {
+    "name": "Chart Studio",
+    "description": "Cross-module composite charts: overlay metrics from any module/instance on a common time grid, with dual Y axes, thresholds and templates.",
+    "fields": {
+      "refreshSec": "Refresh (s)",
+      "defaultRange": "Default time range"
+    }
+  },
+  "title": "Chart Studio",
+  "loading": "Loading…",
+  "loadError": "Unable to load data.",
+  "widget": {
+    "title": "Charts",
+    "empty": "No chart configured. Open the studio to add one.",
+    "partial": "Partial data",
+    "partialHint": "Retained history is shorter than the requested window (metrics retention)."
+  },
+  "range": {
+    "label": "Time range",
+    "15m": "15 min",
+    "1h": "1 h",
+    "6h": "6 h",
+    "24h": "24 h",
+    "7d": "7 d",
+    "30d": "30 d"
+  },
+  "legend": {
+    "min": "min",
+    "avg": "avg",
+    "max": "max"
+  },
+  "agg": {
+    "avg": "Average",
+    "max": "Max",
+    "min": "Min",
+    "sum": "Sum",
+    "last": "Last"
+  },
+  "type": {
+    "line": "Line",
+    "area": "Area",
+    "bar": "Bars",
+    "gauge": "Gauge",
+    "stat-sparkline": "KPI + Sparkline"
+  },
+  "height": {
+    "compact": "Compact",
+    "normal": "Normal",
+    "tall": "Tall"
+  },
+  "color": {
+    "series-1": "Cyan",
+    "series-2": "Emerald",
+    "series-3": "Amber",
+    "series-4": "Violet",
+    "series-5": "Rose",
+    "series-6": "Blue",
+    "warn": "Warning",
+    "danger": "Critical"
+  },
+  "chart": {
+    "noSeries": "No series: add one in the editor.",
+    "titleFr": "Title (FR)",
+    "titleEn": "Title (EN)",
+    "type": "Chart type",
+    "span": "Width (columns)",
+    "height": "Height",
+    "fill": "Missing values",
+    "fillNull": "Gaps (null)",
+    "fillLinear": "Linear interpolation",
+    "smooth": "Smooth curves",
+    "stacked": "Stacked",
+    "yLeft": "Left axis",
+    "yRight": "Right axis",
+    "min": "min",
+    "max": "max"
+  },
+  "series": {
+    "label": "Series label",
+    "module": "Module",
+    "instance": "Instance",
+    "metric": "Metric",
+    "filterMetrics": "Filter metrics…",
+    "live": "Current value",
+    "aggregation": "Aggregation",
+    "unit": "Unit",
+    "axis": "Y axis",
+    "axisLeft": "Left",
+    "axisRight": "Right",
+    "multiplier": "Multiplier",
+    "offset": "Offset",
+    "threshold": "Critical threshold",
+    "thresholdColor": "Threshold color",
+    "color": "Color"
+  },
+  "editor": {
+    "save": "Save",
+    "close": "Close editor",
+    "unsaved": "Unsaved changes",
+    "saveError": "Save failed.",
+    "columns": "Columns",
+    "charts": "Charts",
+    "untitled": "Chart {{n}}",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "duplicate": "Duplicate",
+    "remove": "Remove",
+    "addChart": "+ Add chart",
+    "maxCharts": "6 charts maximum",
+    "addSeries": "+ Add series",
+    "preview": "Live preview"
+  },
+  "templates": {
+    "title": "Ready-made templates",
+    "apply": "Add",
+    "unavailable": "Required modules not detected",
+    "energy-thermal": {
+      "name": "Energy and thermal overview",
+      "desc": "Power (W) overlaid on temperatures (°C)"
+    },
+    "bandwidth": {
+      "name": "WAN and media bandwidth",
+      "desc": "Firewall throughput (Mbps) and media streams"
+    },
+    "compute-health": {
+      "name": "Compute health",
+      "desc": "Host and hypervisor CPU and memory"
+    }
+  },
+  "probes": {
+    "title": "Custom probes",
+    "hint": "Extracts a numeric value from a bus event for modules without history (e.g. Home Assistant).",
+    "label": "Probe name",
+    "eventName": "Event (e.g. home-assistant.entity_changed)",
+    "jsonPath": "JSON path (e.g. payload.state)",
+    "filterPath": "Filter: path (optional)",
+    "filterEquals": "Filter: equals",
+    "add": "Add probe"
+  },
+  "workspace": {
+    "board": "Board",
+    "noBoards": "No board",
+    "noBoardsHint": "Create a Chart Studio instance to get started.",
+    "edit": "Edit",
+    "duplicate": "Duplicate board",
+    "duplicateError": "Duplication failed.",
+    "copySuffix": "(copy)",
+    "resetZoom": "Reset zoom",
+    "exportCsv": "CSV",
+    "exportPng": "PNG",
+    "title": "Workspace"
+  },
+  "errors": {
+    "forbidden": "Module access denied",
+    "unknown_source": "Source not found",
+    "query_failed": "Query failed"
+  },
+  "events": {
+    "updated": "Chart data refreshed"
+  }
+}

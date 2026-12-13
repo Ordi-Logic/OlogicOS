@@ -18,6 +18,12 @@
   --color-hud-ok: var(--hud-ok);
   --color-hud-warn: var(--hud-warn);
   --color-hud-danger: var(--hud-danger);
+  --color-hud-series-1: var(--hud-series-1);
+  --color-hud-series-2: var(--hud-series-2);
+  --color-hud-series-3: var(--hud-series-3);
+  --color-hud-series-4: var(--hud-series-4);
+  --color-hud-series-5: var(--hud-series-5);
+  --color-hud-series-6: var(--hud-series-6);
   --shadow-hud-glow: var(--hud-glow);
   --shadow-hud-window: var(--hud-window-shadow);
   --font-hud: var(--hud-font);
@@ -35,6 +41,12 @@
   --hud-ok: #34d399;
   --hud-warn: #fbbf24;
   --hud-danger: #f87171;
+  --hud-series-1: #06b6d4;
+  --hud-series-2: #10b981;
+  --hud-series-3: #f59e0b;
+  --hud-series-4: #8b5cf6;
+  --hud-series-5: #f43f5e;
+  --hud-series-6: #3b82f6;
   --hud-window-shadow: 0 20px 50px rgb(0 0 0 / 0.55);
   --hud-grid-line: rgb(120 200 230 / 0.06);
 }
@@ -48,6 +60,12 @@
   --hud-ok: #059669;
   --hud-warn: #b45309;
   --hud-danger: #dc2626;
+  --hud-series-1: #0e7490;
+  --hud-series-2: #047857;
+  --hud-series-3: #b45309;
+  --hud-series-4: #6d28d9;
+  --hud-series-5: #be123c;
+  --hud-series-6: #1d4ed8;
   --hud-window-shadow: 0 18px 40px rgb(15 42 58 / 0.22);
   --hud-grid-line: rgb(14 116 144 / 0.07);
 }

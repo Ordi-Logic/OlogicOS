@@ -5,6 +5,7 @@ import Ajv from 'ajv';
 import { createScopedDb } from './scoped-db.js';
 import { ensureCollectionIndexes } from './indexes.js';
 import { runWithOrigin } from '../events/causality.js';
+import { createMetrics } from './metrics.js';
 
 export const SUPPORTED_API_VERSION = 1;
 /** Types d'événements émis par le cœur (catalogue `ctx.catalog`). */
@@ -151,6 +152,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
                 ...[...registry.values()].filter((e) => e.status === 'loaded').flatMap((e) => (e.manifest.events ?? []).map((type) => ({ moduleId: e.moduleId, type }))),
               ],
             };
+          }
+          if (perms.has('metrics:read')) {
+            /** Lecture seule des collections de métriques déclarées par les modules chargés : listSources(), collection(moduleId, name). */
+            ctx.metrics = createMetrics({ db, registry, listInstances });
           }
           if (perms.has('realtime:user')) {
             ctx.realtime = {

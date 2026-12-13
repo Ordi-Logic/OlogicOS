@@ -1,0 +1,162 @@
+{
+  "module": {
+    "name": "Studio de graphiques",
+    "description": "Graphiques composites multi-modules : superposez des métriques de n'importe quel module/instance sur une grille temporelle commune, avec double axe Y, seuils et modèles.",
+    "fields": {
+      "refreshSec": "Rafraîchissement (s)",
+      "defaultRange": "Fenêtre par défaut"
+    }
+  },
+  "title": "Studio de graphiques",
+  "loading": "Chargement…",
+  "loadError": "Impossible de charger les données.",
+  "widget": {
+    "title": "Graphiques",
+    "empty": "Aucun graphique configuré. Ouvrez le studio pour en ajouter.",
+    "partial": "Données partielles",
+    "partialHint": "L'historique conservé est plus court que la fenêtre demandée (rétention des métriques)."
+  },
+  "range": {
+    "label": "Fenêtre temporelle",
+    "15m": "15 min",
+    "1h": "1 h",
+    "6h": "6 h",
+    "24h": "24 h",
+    "7d": "7 j",
+    "30d": "30 j"
+  },
+  "legend": {
+    "min": "min",
+    "avg": "moy",
+    "max": "max"
+  },
+  "agg": {
+    "avg": "Moyenne",
+    "max": "Max",
+    "min": "Min",
+    "sum": "Somme",
+    "last": "Dernière"
+  },
+  "type": {
+    "line": "Courbe",
+    "area": "Aire",
+    "bar": "Barres",
+    "gauge": "Jauge",
+    "stat-sparkline": "KPI + Sparkline"
+  },
+  "height": {
+    "compact": "Compact",
+    "normal": "Normal",
+    "tall": "Haut"
+  },
+  "color": {
+    "series-1": "Cyan",
+    "series-2": "Émeraude",
+    "series-3": "Ambre",
+    "series-4": "Violet",
+    "series-5": "Rose",
+    "series-6": "Bleu",
+    "warn": "Alerte",
+    "danger": "Critique"
+  },
+  "chart": {
+    "noSeries": "Aucune série : ajoutez-en une dans l'éditeur.",
+    "titleFr": "Titre (FR)",
+    "titleEn": "Titre (EN)",
+    "type": "Type de graphique",
+    "span": "Largeur (colonnes)",
+    "height": "Hauteur",
+    "fill": "Valeurs manquantes",
+    "fillNull": "Trous (null)",
+    "fillLinear": "Interpolation linéaire",
+    "smooth": "Courbes lissées",
+    "stacked": "Empilé",
+    "yLeft": "Axe gauche",
+    "yRight": "Axe droit",
+    "min": "min",
+    "max": "max"
+  },
+  "series": {
+    "label": "Libellé de la série",
+    "module": "Module",
+    "instance": "Instance",
+    "metric": "Métrique",
+    "filterMetrics": "Filtrer les métriques…",
+    "live": "Valeur actuelle",
+    "aggregation": "Agrégation",
+    "unit": "Unité",
+    "axis": "Axe Y",
+    "axisLeft": "Gauche",
+    "axisRight": "Droite",
+    "multiplier": "Multiplicateur",
+    "offset": "Décalage",
+    "threshold": "Seuil critique",
+    "thresholdColor": "Couleur du seuil",
+    "color": "Couleur"
+  },
+  "editor": {
+    "save": "Enregistrer",
+    "close": "Fermer l'éditeur",
+    "unsaved": "Modifications non enregistrées",
+    "saveError": "Échec de l'enregistrement.",
+    "columns": "Colonnes",
+    "charts": "Graphiques",
+    "untitled": "Graphique {{n}}",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "duplicate": "Dupliquer",
+    "remove": "Supprimer",
+    "addChart": "+ Ajouter un graphique",
+    "maxCharts": "6 graphiques maximum",
+    "addSeries": "+ Ajouter une série",
+    "preview": "Aperçu en direct"
+  },
+  "templates": {
+    "title": "Modèles prêts à l'emploi",
+    "apply": "Ajouter",
+    "unavailable": "Modules requis non détectés",
+    "energy-thermal": {
+      "name": "Bilan énergie et thermique",
+      "desc": "Puissance (W) superposée aux températures (°C)"
+    },
+    "bandwidth": {
+      "name": "Bande passante WAN et médias",
+      "desc": "Débit pare-feu (Mbps) et flux médias"
+    },
+    "compute-health": {
+      "name": "Santé du calcul",
+      "desc": "CPU et mémoire des hôtes et hyperviseurs"
+    }
+  },
+  "probes": {
+    "title": "Sondes personnalisées",
+    "hint": "Extrait une valeur numérique d'un événement du bus pour les modules sans historique (ex. Home Assistant).",
+    "label": "Nom de la sonde",
+    "eventName": "Événement (ex. home-assistant.entity_changed)",
+    "jsonPath": "Chemin JSON (ex. payload.state)",
+    "filterPath": "Filtre : chemin (optionnel)",
+    "filterEquals": "Filtre : égal à",
+    "add": "Ajouter la sonde"
+  },
+  "workspace": {
+    "board": "Tableau",
+    "noBoards": "Aucun tableau",
+    "noBoardsHint": "Créez une instance du module Studio de graphiques pour commencer.",
+    "edit": "Éditer",
+    "duplicate": "Dupliquer le tableau",
+    "duplicateError": "Échec de la duplication.",
+    "copySuffix": "(copie)",
+    "resetZoom": "Réinitialiser le zoom",
+    "exportCsv": "CSV",
+    "exportPng": "PNG",
+    "title": "Espace de travail"
+  },
+  "errors": {
+    "forbidden": "Accès au module refusé",
+    "unknown_source": "Source introuvable",
+    "query_failed": "Requête en échec"
+  },
+  "events": {
+    "updated": "Données de graphiques actualisées"
+  }
+}

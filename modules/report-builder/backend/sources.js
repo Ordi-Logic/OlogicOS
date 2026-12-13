@@ -1,0 +1,146 @@
+// Catalogue DÉCLARATIF des sources de données : outils MCP en lecture seule d'autres modules, appelés via ctx.mcp.
+// Aucune logique propre à un module : uniquement des données (outil, chemin des lignes, colonnes, KPI).
+// Un module absent ou injoignable rend la source « indisponible » (jamais d'échec du rapport).
+// Libellés bilingues {fr,en} : nécessaires aux exports hors navigateur (PDF/HTML/MD).
+const L = (fr, en) => ({ fr, en });
+const col = (key, fr, en, type = 'text') => ({ key, label: L(fr, en), type });
+
+/** args : la valeur "$periodDays" est remplacée par la durée du rapport (bornée par `max`). */
+export const SOURCES = [
+  {
+    id: 'proxmox-guests', moduleId: 'proxmox-ve', tool: 'proxmox_ve_list_guests', args: { limit: 500 }, rows: 'guests',
+    label: L('VMs / CTs Proxmox', 'Proxmox VMs / CTs'),
+    columns: [col('name', 'Nom', 'Name'), col('vmid', 'ID', 'ID'), col('node', 'Nœud', 'Node'), col('type', 'Type', 'Type'), col('status', 'État', 'Status', 'status'),
+      col('cpuPct', 'CPU %', 'CPU %', 'pct'), col('memPct', 'RAM %', 'RAM %', 'pct'), col('uptimeSec', 'Disponibilité', 'Uptime', 'duration')],
+    kpis: {
+      guestsTotal: { label: L('VMs/CTs', 'VMs/CTs'), kind: 'count' },
+      guestsRunning: { label: L('VMs/CTs actifs', 'Running guests'), kind: 'count', where: { path: 'status', equals: 'running' } },
+      avgCpu: { label: L('CPU moyen (actifs)', 'Avg CPU (running)'), kind: 'avgRows', path: 'cpuPct', unit: '%', where: { path: 'status', equals: 'running' } },
+      avgMem: { label: L('RAM moyenne (actifs)', 'Avg RAM (running)'), kind: 'avgRows', path: 'memPct', unit: '%', where: { path: 'status', equals: 'running' } },
+    },
+  },
+  {
+    id: 'proxmox-cluster', moduleId: 'proxmox-ve', tool: 'proxmox_ve_get_cluster_summary', args: {}, rows: 'storages',
+    label: L('Stockages Proxmox', 'Proxmox storages'),
+    columns: [col('id', 'Stockage', 'Storage'), col('type', 'Type', 'Type'), col('status', 'État', 'Status', 'status'), col('pct', 'Utilisation %', 'Usage %', 'pct')],
+    kpis: {
+      nodesOnline: { label: L('Nœuds en ligne', 'Nodes online'), kind: 'path', path: 'totals.nodesOnline', agg: 'sum' },
+      clusterCpu: { label: L('CPU cluster', 'Cluster CPU'), kind: 'path', path: 'totals.cpuPct', agg: 'avg', unit: '%' },
+      clusterMem: { label: L('RAM cluster', 'Cluster RAM'), kind: 'path', path: 'totals.memPct', agg: 'avg', unit: '%' },
+    },
+  },
+  {
+    id: 'backup-noncompliant', moduleId: 'backup-monitor', tool: 'backup_monitor_get_compliance_summary', args: { limit: 200 }, rows: 'nonCompliant',
+    label: L('Actifs de sauvegarde non conformes', 'Non-compliant backup assets'),
+    columns: [col('name', 'Actif', 'Asset'), col('type', 'Type', 'Type'), col('state', 'État', 'State', 'status'), col('reason', 'Cause', 'Reason'),
+      col('lastSuccessAt', 'Dernier succès', 'Last success', 'date'), col('rpoAgeH', 'Âge RPO (h)', 'RPO age (h)', 'number'), col('verifyState', 'Vérification', 'Verification')],
+    kpis: {
+      assetsTotal: { label: L('Actifs protégeables', 'Backup assets'), kind: 'path', path: 'summary.total', agg: 'sum' },
+      assetsProtected: { label: L('Actifs protégés', 'Protected assets'), kind: 'path', path: 'summary.protected', agg: 'sum' },
+      compliancePct: { label: L('Conformité sauvegardes', 'Backup compliance'), kind: 'ratio', num: 'summary.protected', den: 'summary.total', unit: '%' },
+      nonCompliant: { label: L('Non conformes', 'Non-compliant'), kind: 'count' },
+    },
+  },
+  {
+    id: 'backup-failures', moduleId: 'backup-monitor', tool: 'backup_monitor_list_recent_failures', args: { days: '$periodDays', limit: 100 }, argMax: { days: 30 }, rows: 'failures',
+    label: L('Échecs de sauvegarde récents', 'Recent backup failures'),
+    columns: [col('assetId', 'Actif', 'Asset'), col('kind', 'Type', 'Kind'), col('store', 'Datastore', 'Datastore'), col('startedAt', 'Début', 'Started', 'date'), col('durationSec', 'Durée', 'Duration', 'duration'), col('error', 'Erreur', 'Error')],
+    kpis: { failures: { label: L('Échecs de sauvegarde', 'Backup failures'), kind: 'count' } },
+  },
+  {
+    id: 'backup-datastores', moduleId: 'backup-monitor', tool: 'backup_monitor_get_compliance_summary', args: { limit: 1 }, rows: 'datastores',
+    label: L('Datastores de sauvegarde', 'Backup datastores'),
+    columns: [col('store', 'Datastore', 'Datastore'), col('usedPct', 'Utilisation %', 'Usage %', 'pct'), col('dedupFactor', 'Déduplication', 'Dedup', 'number'), col('alert', 'Alerte', 'Alert')],
+    kpis: { maxStoreUsage: { label: L('Datastore le plus rempli', 'Fullest datastore'), kind: 'maxRows', path: 'usedPct', unit: '%' } },
+  },
+  {
+    id: 'opnsense-certs', moduleId: 'opnsense', tool: 'opnsense_get_proxy_and_ssl_status', args: {}, rows: 'acme.certificates',
+    label: L('Certificats ACME (OPNsense)', 'ACME certificates (OPNsense)'),
+    columns: [col('commonName', 'Domaine', 'Domain'), col('ca', 'AC', 'CA'), col('status', 'État', 'Status', 'status'), col('daysLeft', 'Jours restants', 'Days left', 'number'), col('expiresAt', 'Expiration', 'Expires', 'date')],
+    kpis: {
+      certsTotal: { label: L('Certificats', 'Certificates'), kind: 'count' },
+      certsValid: { label: L('Certificats valides', 'Valid certificates'), kind: 'count', where: { path: 'daysLeft', gt: 14 } },
+      certsExpiring: { label: L('Expirent < 30 j', 'Expiring < 30 d'), kind: 'count', where: { path: 'daysLeft', lte: 30 } },
+    },
+  },
+  {
+    id: 'opnsense-interfaces', moduleId: 'opnsense', tool: 'opnsense_get_system_status', args: {}, rows: 'interfaces',
+    label: L('Interfaces pare-feu', 'Firewall interfaces'),
+    columns: [col('descr', 'Interface', 'Interface'), col('status', 'État', 'Status', 'status'), col('ipv4', 'IPv4', 'IPv4'), col('rxBps', 'Réception (B/s)', 'RX (B/s)', 'number'), col('txBps', 'Émission (B/s)', 'TX (B/s)', 'number'), col('errIn', 'Erreurs in', 'Errors in', 'number'), col('errOut', 'Erreurs out', 'Errors out', 'number')],
+    kpis: { ifacesUp: { label: L('Interfaces actives', 'Interfaces up'), kind: 'count', where: { path: 'status', equals: 'up' } } },
+  },
+  {
+    id: 'network-summary', moduleId: 'network-topology', tool: 'network_topology_get_summary', args: {}, rows: 'anomalies',
+    label: L('Anomalies réseau (topologie)', 'Network anomalies (topology)'),
+    columns: [col('type', 'Type', 'Type'), col('severity', 'Sévérité', 'Severity', 'status'), col('message', 'Détail', 'Detail')],
+    kpis: {
+      netNodes: { label: L('Équipements réseau', 'Network nodes'), kind: 'path', path: 'nodes', agg: 'sum' },
+      linksDown: { label: L('Liens hors service', 'Links down'), kind: 'path', path: 'links.down', agg: 'sum' },
+      anomalies: { label: L('Anomalies', 'Anomalies'), kind: 'path', path: 'anomalyCount', agg: 'sum' },
+      poeTotal: { label: L('PoE total', 'Total PoE'), kind: 'path', path: 'poeTotalW', agg: 'sum', unit: 'W' },
+    },
+  },
+  {
+    id: 'ha-energy', moduleId: 'home-assistant', tool: 'home_assistant_get_summary', args: {}, rows: 'temperatures',
+    label: L('Températures (Home Assistant)', 'Temperatures (Home Assistant)'),
+    columns: [col('name', 'Capteur', 'Sensor'), col('state', 'Valeur', 'Value', 'number'), col('unit', 'Unité', 'Unit'), col('area', 'Zone', 'Area')],
+    kpis: {
+      powerNow: { label: L('Puissance actuelle', 'Current power'), kind: 'path', path: 'power', agg: 'sum', unit: 'W' },
+      haAlerts: { label: L('Alertes capteurs', 'Sensor alerts'), kind: 'pathLen', path: 'alerts' },
+      maxTemp: { label: L('Température max', 'Max temperature'), kind: 'maxRows', path: 'state', unit: '°C' },
+    },
+  },
+];
+
+export const findSource = (id) => SOURCES.find((s) => s.id === id) ?? null;
+
+/** Lecture d'un chemin `a.b.c` (sans interpolation, clés interdites refusées). */
+export function getPath(obj, path) {
+  let cur = obj;
+  for (const k of String(path).split('.')) {
+    if (cur === null || typeof cur !== 'object' || k === '__proto__' || k === 'constructor' || k === 'prototype') return undefined;
+    cur = cur[k];
+  }
+  return cur;
+}
+
+const num = (v) => { const n = typeof v === 'string' ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) ? n : null; };
+const matches = (row, w) => {
+  if (!w) return true;
+  const v = getPath(row, w.path);
+  if ('equals' in w) return v === w.equals;
+  const n = num(v);
+  if (n === null) return false;
+  return ('gt' in w ? n > w.gt : true) && ('gte' in w ? n >= w.gte : true) && ('lt' in w ? n < w.lt : true) && ('lte' in w ? n <= w.lte : true);
+};
+const round = (n) => Math.round(n * 10) / 10;
+
+/** Calcule un KPI depuis les résultats bruts de toutes les instances : roots[] (réponses) et rows[] (lignes extraites). */
+export function evalKpi(kpi, roots, rows) {
+  let value = null;
+  switch (kpi.kind) {
+    case 'count': value = rows.filter((r) => matches(r, kpi.where)).length; break;
+    case 'avgRows': { const v = rows.filter((r) => matches(r, kpi.where)).map((r) => num(getPath(r, kpi.path))).filter((x) => x !== null); value = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; break; }
+    case 'maxRows': { const v = rows.map((r) => num(getPath(r, kpi.path))).filter((x) => x !== null); value = v.length ? Math.max(...v) : null; break; }
+    case 'path': { const v = roots.map((r) => num(getPath(r, kpi.path))).filter((x) => x !== null); value = v.length ? (kpi.agg === 'avg' ? v.reduce((a, b) => a + b, 0) / v.length : v.reduce((a, b) => a + b, 0)) : null; break; }
+    case 'pathLen': value = roots.reduce((a, r) => a + (Array.isArray(getPath(r, kpi.path)) ? getPath(r, kpi.path).length : 0), 0); break;
+    case 'ratio': {
+      const n = roots.reduce((a, r) => a + (num(getPath(r, kpi.num)) ?? 0), 0); const d = roots.reduce((a, r) => a + (num(getPath(r, kpi.den)) ?? 0), 0);
+      value = d > 0 ? (n / d) * 100 : null; break;
+    }
+  }
+  return value === null ? null : round(value);
+}
+
+/** Extrait les lignes (limitées) d'une réponse d'outil ; ajoute `instance` (nom). */
+export function extractRows(source, root, instanceName, limit = 500) {
+  const r = getPath(root, source.rows);
+  if (!Array.isArray(r)) return [];
+  return r.slice(0, limit).map((x) => (x && typeof x === 'object' ? { ...x, instance: instanceName } : { value: x, instance: instanceName }));
+}
+
+/** Catalogue exposé à l'UI (sans outil ni chemins internes). */
+export const publicCatalog = () => SOURCES.map((s) => ({
+  id: s.id, moduleId: s.moduleId, label: s.label,
+  columns: s.columns, kpis: Object.entries(s.kpis).map(([key, k]) => ({ key, label: k.label, unit: k.unit ?? '' })),
+}));

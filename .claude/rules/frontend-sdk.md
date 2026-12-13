@@ -19,7 +19,7 @@ paths:
 
 ## 2. API `@ologicos/sdk`
 - **Réseau & Temps réel :**
-  - `apiFetch`, `ApiError`
+  - `apiFetch`, `apiDownload(path) → { blob, filename }` (fichiers binaires authentifiés : PDF, HTML…), `ApiError`
   - `useModuleEvents(moduleId, instanceId?, handler)` (événements publics du bus Socket.io)
   - `useUserEvents(moduleId, handler)` (événements privés `ctx.realtime.emitToUser`)
   - `sendModuleMessage(moduleId, type, payload)` (messages client → serveur `realtime:session`)

@@ -106,6 +106,20 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit & { 
   return payload as T;
 }
 
+/** Téléchargement authentifié d'un fichier binaire (PDF, HTML…) : même Bearer / renouvellement que apiFetch, résultat en Blob. */
+export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string }> {
+  const run = () => fetch(path, { headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {}, credentials: 'same-origin' });
+  let res = await run();
+  if (res.status === 401) {
+    const user = await refreshSession();
+    if (!user) throw new ApiError(401, 'unauthorized');
+    res = await run();
+  }
+  if (!res.ok) throw toError(res, await parse(res));
+  const m = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '');
+  return { blob: await res.blob(), filename: m?.[1] ?? 'download' };
+}
+
 /** Enregistre les préférences (langue, thème, disposition) sur le profil. */
 export async function savePreferences(patch: Partial<Pick<User, 'locale' | 'theme' | 'customTheme' | 'desktopLayout'>>): Promise<void> {
   const user = await apiFetch<User>('/api/auth/me', { method: 'PATCH', json: patch });

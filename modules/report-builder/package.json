@@ -1,0 +1,10 @@
+{
+  "name": "@ologicos/module-report-builder",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "author": "Ordi-Logic",
+  "dependencies": {
+    "pdfkit": "^0.15.0"
+  }
+}

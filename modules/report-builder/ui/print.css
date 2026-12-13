@@ -1,0 +1,47 @@
+/* Rendu « papier » : toujours clair (fond blanc, encre foncée), quel que soit le thème HUD — écran ≈ papier ≈ HTML exporté. */
+.rb-paper {
+  --rb-ink: rgb(30 36 48); --rb-muted: rgb(96 106 122); --rb-rule: rgb(208 214 224); --rb-head: rgb(235 239 246); --rb-accent: rgb(30 94 160);
+  --rb-ok: rgb(22 128 70); --rb-warn: rgb(176 110 0); --rb-danger: rgb(176 32 32);
+  --rb-s1: rgb(30 94 160); --rb-s2: rgb(200 90 20); --rb-s3: rgb(22 128 70); --rb-s4: rgb(130 60 170); --rb-s5: rgb(176 32 32); --rb-s6: rgb(0 130 140);
+  background: white; color: var(--rb-ink); font: 11pt/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; padding: 14mm 12mm;
+}
+.rb-paper * { box-sizing: border-box; }
+.rb-paper header.rb-cover { display: flex; gap: 14px; align-items: center; border-bottom: 2px solid var(--rb-accent); padding-bottom: 10px; margin-bottom: 14px; }
+.rb-paper .rb-logo { width: 44px; height: 44px; flex: none; object-fit: contain; }
+.rb-paper h1 { font-size: 20pt; margin: 0; }
+.rb-paper h2 { font-size: 14pt; margin: 22px 0 8px; border-bottom: 1px solid var(--rb-rule); padding-bottom: 3px; break-after: avoid; }
+.rb-paper h3, .rb-paper h4, .rb-paper h5 { margin: 12px 0 4px; }
+.rb-paper .rb-sub { color: var(--rb-muted); margin: 2px 0 0; }
+.rb-paper .rb-meta { color: var(--rb-muted); font-size: 9.5pt; margin: 6px 0 0; }
+.rb-paper nav ol { margin: 4px 0 0; padding-left: 20px; }
+.rb-paper .rb-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.rb-paper .rb-kpi { border: 1px solid var(--rb-rule); border-radius: 4px; padding: 8px 10px; break-inside: avoid; }
+.rb-paper .rb-kpi b { display: block; font-size: 17pt; }
+.rb-paper .rb-kpi span { color: var(--rb-muted); font-size: 9pt; }
+.rb-paper table { width: 100%; border-collapse: collapse; font-size: 9.5pt; break-inside: avoid; }
+.rb-paper th { background: var(--rb-head); text-align: left; }
+.rb-paper th, .rb-paper td { border: 1px solid var(--rb-rule); padding: 3px 6px; vertical-align: top; }
+.rb-paper thead { display: table-header-group; }
+.rb-paper tr { break-inside: avoid; }
+.rb-paper .rb-ok { color: var(--rb-ok); } .rb-paper .rb-warn { color: var(--rb-warn); } .rb-paper .rb-danger { color: var(--rb-danger); }
+.rb-paper .rb-unavail { border: 1px dashed var(--rb-muted); border-radius: 4px; padding: 8px 10px; color: var(--rb-muted); font-style: italic; break-inside: avoid; }
+.rb-paper .rb-ai { border-left: 3px solid var(--rb-accent); padding: 2px 10px; margin-top: 10px; background: var(--rb-head); }
+.rb-paper .rb-ai small { color: var(--rb-muted); }
+.rb-paper .rb-chart { break-inside: avoid; }
+.rb-paper .rb-chart svg { width: 100%; height: auto; }
+.rb-paper .rb-legend { font-size: 9pt; margin: 4px 0; }
+.rb-paper .rb-note { color: var(--rb-muted); font-size: 9pt; }
+.rb-paper code { font-family: Menlo, Consolas, monospace; font-size: 9pt; }
+.rb-paper footer { margin-top: 20px; border-top: 1px solid var(--rb-rule); padding-top: 6px; color: var(--rb-muted); font-size: 9pt; }
+.rb-s1 { color: var(--rb-s1); stroke: var(--rb-s1); } .rb-s2 { color: var(--rb-s2); stroke: var(--rb-s2); } .rb-s3 { color: var(--rb-s3); stroke: var(--rb-s3); }
+.rb-s4 { color: var(--rb-s4); stroke: var(--rb-s4); } .rb-s5 { color: var(--rb-s5); stroke: var(--rb-s5); } .rb-s6 { color: var(--rb-s6); stroke: var(--rb-s6); }
+.rb-paper .rb-grid { stroke: var(--rb-rule); stroke-width: 0.6; } .rb-paper .rb-axis { fill: var(--rb-muted); font-size: 8px; }
+
+/* Copie d'impression : masquée à l'écran, seule visible à l'impression (l'interface WebOS est masquée). */
+#rb-print-root { display: none; }
+@media print {
+  body > *:not(#rb-print-root) { display: none !important; }
+  #rb-print-root { display: block !important; }
+  #rb-print-root .rb-paper { padding: 0; box-shadow: none; }
+  html, body { background: white !important; }
+}

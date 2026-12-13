@@ -121,6 +121,7 @@ Si OlogicOS vous fait gagner du temps, vous pouvez aider le projet à vivre en m
 | Module | Id | Description |
 |---|---|---|
 | **Plex Media Server** | `plex` | Lectures en direct, transcodage, bibliothèques et maintenance de Plex. |
+| **Jellyfin** | `jellyfin` | Lectures en direct, transcodage, bibliothèques et tâches planifiées de Jellyfin. |
 | **qBittorrent** | `qbittorrent` | Supervision et contrôle de clients qBittorrent (WebUI API v2) : débits, torrents, mode vitesse alternative, ajout de téléchargements. |
 | **Home Assistant** | `home-assistant` | Domotique, énergie et environnement en temps réel via WebSocket persistant : capteurs, prises, thermostats, volets, caméras, scènes, scripts. |
 | **VoIP.ms** | `voip-ms` | Téléphonie IP et passerelle SMS : solde, sous-comptes SIP, numéros DID, appels, messagerie vocale. |

@@ -1,0 +1,91 @@
+// Formulaire d'instance personnalisé (autoGenerateFromSchema = false) : ajoute le test de connexion.
+// La clé API n'est jamais pré-remplie : un champ vide à l'édition conserve la valeur stockée.
+import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+
+interface Form { instanceName: string; baseUrl: string; apiKey: string; ignoreSslErrors: boolean; pollingIntervalSec: string; transcodeAlertThreshold: string }
+type Test = { state: 'idle' | 'running' } | { state: 'ok'; name: string; version: string; os: string; update: boolean } | { state: 'fail'; reason: string };
+const validUrl = (v: string) => { try { const u = new URL(v.trim()); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password && !u.search && !u.hash; } catch { return false; } };
+
+export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+  const { t } = useTranslation('mod:jellyfin');
+  const c = instance?.config ?? {};
+  const [f, setF] = useState<Form>({
+    instanceName: instance?.name ?? '', baseUrl: String(c.baseUrl ?? ''), apiKey: '', ignoreSslErrors: c.ignoreSslErrors !== false,
+    pollingIntervalSec: String(c.pollingIntervalSec ?? 15), transcodeAlertThreshold: String(c.transcodeAlertThreshold ?? 3),
+  });
+  const [test, setTest] = useState<Test>({ state: 'idle' });
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
+
+  const poll = Number(f.pollingIntervalSec); const thr = Number(f.transcodeAlertThreshold);
+  const errors = {
+    instanceName: !f.instanceName.trim(), baseUrl: !validUrl(f.baseUrl),
+    pollingIntervalSec: !Number.isFinite(poll) || poll < 5 || poll > 3600,
+    transcodeAlertThreshold: !Number.isInteger(thr) || thr < 1 || thr > 100,
+    apiKey: !instance && !f.apiKey.trim(),
+  };
+  const invalid = Object.values(errors).some(Boolean);
+  const config = () => ({
+    instanceName: f.instanceName.trim(), baseUrl: f.baseUrl.trim(), ignoreSslErrors: f.ignoreSslErrors, pollingIntervalSec: poll, transcodeAlertThreshold: thr,
+    ...(f.apiKey.trim() ? { apiKey: f.apiKey.trim() } : {}),
+  });
+
+  const runTest = async () => {
+    setTest({ state: 'running' });
+    try {
+      const r = await apiFetch<{ ok: boolean; serverName?: string | null; version?: string | null; operatingSystem?: string | null; updateAvailable?: boolean; error?: string }>(`/api/modules/${moduleId}/test-connection`, {
+        method: 'POST',
+        json: { instanceId: instance?.id, baseUrl: f.baseUrl.trim(), ignoreSslErrors: f.ignoreSslErrors, ...(f.apiKey.trim() ? { apiKey: f.apiKey.trim() } : {}) },
+      });
+      setTest(r.ok ? { state: 'ok', name: r.serverName ?? '—', version: r.version ?? '—', os: r.operatingSystem ?? '—', update: r.updateAvailable === true } : { state: 'fail', reason: t(`errors.${r.error}`, { defaultValue: r.error ?? t('errors.error') }) });
+    } catch (e) { setTest({ state: 'fail', reason: e instanceof ApiError ? e.message : t('errors.error') }); }
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (invalid) return;
+    setSaving(true); setErr(null);
+    try {
+      const body = { name: f.instanceName.trim(), config: config() };
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      onClose();
+    } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
+  };
+
+  const field = (k: 'instanceName' | 'baseUrl' | 'pollingIntervalSec' | 'transcodeAlertThreshold', type = 'text') => (
+    <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t(`module.fields.${k}`)}</span>
+      <input className={inputClass} type={type} value={f[k]} onChange={(e) => set(k, e.target.value)} aria-invalid={errors[k]} placeholder={k === 'baseUrl' ? 'http://192.168.10.62:8096' : undefined} />
+      {errors[k] && <span className="text-xs text-hud-danger">{k === 'pollingIntervalSec' ? t('settings.range', { min: 5, max: 3600 }) : k === 'transcodeAlertThreshold' ? t('settings.range', { min: 1, max: 100 }) : k === 'baseUrl' ? t('settings.urlFormat') : t('settings.required')}</span>}
+    </label>
+  );
+
+  return (
+    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="jellyfin-settings">
+      {field('instanceName')}{field('baseUrl')}
+      <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.apiKey')}</span>
+        <input className={inputClass} type="password" autoComplete="off" value={f.apiKey} placeholder={instance ? t('settings.secretUnchanged') : ''} onChange={(e) => set('apiKey', e.target.value)} aria-invalid={errors.apiKey} />
+        {errors.apiKey && <span className="text-xs text-hud-danger">{t('settings.required')}</span>}
+      </label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ignoreSslErrors} onChange={(e) => set('ignoreSslErrors', e.target.checked)} />{t('module.fields.ignoreSslErrors')}</label>
+      {field('pollingIntervalSec', 'number')}{field('transcodeAlertThreshold', 'number')}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" disabled={errors.baseUrl || test.state === 'running' || (!instance && errors.apiKey)} onClick={() => void runTest()}>
+          {test.state === 'running' ? t('settings.testing') : t('settings.test')}
+        </Button>
+        <span role="status" className={`text-sm ${test.state === 'ok' ? 'text-hud-ok' : 'text-hud-danger'}`}>
+          {test.state === 'ok' && t('settings.testOk', { name: test.name, version: test.version, os: test.os, update: t(test.update ? 'settings.yes' : 'settings.no') })}
+          {test.state === 'fail' && t('settings.testFail', { reason: test.reason })}
+        </span>
+      </div>
+      {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" onClick={onClose}>{t('cancel')}</Button>
+        <Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button>
+      </div>
+    </form>
+  );
+}

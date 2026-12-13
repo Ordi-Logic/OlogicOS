@@ -1,0 +1,126 @@
+{
+  "module": {
+    "name": "Cartographie réseau",
+    "description": "Carte topologique interactive (L2/L3 et virtualisation) corrélée automatiquement depuis les autres modules.",
+    "fields": {
+      "autoRebuildSec": "Recalcul automatique (s)",
+      "staleAfterMin": "Source périmée après (min)",
+      "showVirtualByDefault": "Afficher les VM/LXC par défaut"
+    }
+  },
+  "events": {
+    "rebuilt": "Topologie recalculée",
+    "link-down": "Lien coupé",
+    "link-recovered": "Lien rétabli",
+    "node-appeared": "Nouvel équipement",
+    "node-lost": "Équipement disparu",
+    "anomaly": "Anomalie de topologie",
+    "layout-saved": "Disposition enregistrée",
+    "action": "Action"
+  },
+  "widget": {
+    "title": "Topologie réseau",
+    "loading": "Chargement…",
+    "radar": "Aperçu radar de la topologie",
+    "routers": "Routeurs",
+    "switches": "Switches",
+    "aps": "Bornes Wi-Fi",
+    "servers": "Serveurs",
+    "vms": "VM / LXC",
+    "linksUp": "liens actifs",
+    "linksDown": "coupés",
+    "open": "Ouvrir la carte"
+  },
+  "workspace": {
+    "title": "Cartographie réseau"
+  },
+  "empty": "Aucun équipement corrélé pour le moment.",
+  "error": {
+    "load": "Impossible de charger la topologie."
+  },
+  "sources": {
+    "failed_one": "{{count}} source indisponible (données précédentes conservées)",
+    "failed_other": "{{count}} sources indisponibles (données précédentes conservées)"
+  },
+  "toolbar": {
+    "label": "Barre d'outils de la carte",
+    "layout": "Disposition",
+    "recompute": "Recalculer la topologie",
+    "vlan": "VLAN",
+    "allVlans": "Tous",
+    "search": "Rechercher un équipement",
+    "searchPlaceholder": "Nom, IP ou MAC…",
+    "notFound": "Introuvable"
+  },
+  "layout": {
+    "hierarchical": "Hiérarchique (arbre réseau)",
+    "radial": "Radial (cœur au centre)",
+    "custom": "Personnalisé (positions sauvegardées)",
+    "conflict": "La disposition a été modifiée ailleurs : vos changements n'ont pas été enregistrés.",
+    "reload": "Recharger"
+  },
+  "layers": {
+    "virtual": "VM / LXC",
+    "wifi": "Clients Wi-Fi",
+    "discovered": "Hôtes découverts"
+  },
+  "node": {
+    "expand": "Déplier les invités",
+    "collapse": "Replier les invités"
+  },
+  "roles": {
+    "gateway": "Passerelle",
+    "switch": "Switch",
+    "wifi-ap": "Borne Wi-Fi",
+    "hypervisor": "Hyperviseur",
+    "storage": "Stockage",
+    "server": "Serveur",
+    "vm": "Machine virtuelle",
+    "lxc": "Conteneur",
+    "endpoint": "Terminal",
+    "iot": "IoT"
+  },
+  "health": {
+    "up": "Actif",
+    "degraded": "Dégradé",
+    "down": "Coupé",
+    "unknown": "Inconnu"
+  },
+  "kinds": {
+    "access": "Accès",
+    "trunk": "Trunk",
+    "poe": "Accès PoE",
+    "wifi": "Radio Wi-Fi",
+    "tunnel": "Tunnel",
+    "virtual": "Virtuel"
+  },
+  "confidence": {
+    "high": "Élevée",
+    "medium": "Moyenne",
+    "low": "Faible"
+  },
+  "inspector": {
+    "title": "Inspection",
+    "link": "Lien",
+    "close": "Fermer",
+    "role": "Rôle",
+    "status": "État",
+    "ip": "Adresse IP",
+    "mac": "Adresse MAC",
+    "model": "Modèle",
+    "vlans": "VLAN",
+    "guests": "Invités",
+    "openIn": "Ouvrir dans le module source",
+    "openModule": "Ouvrir dans {{name}}",
+    "endpoints": "Extrémités",
+    "ports": "Ports",
+    "kind": "Type",
+    "speed": "Débit nominal",
+    "rx": "Réception",
+    "tx": "Émission",
+    "poe": "Puissance PoE",
+    "band": "Bande / signal",
+    "lag": "Agrégation (LAG)",
+    "confidence": "Confiance"
+  }
+}

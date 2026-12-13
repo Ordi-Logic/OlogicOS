@@ -1,0 +1,196 @@
+{
+  "id": "truenas",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "database",
+  "category": "storage",
+  "connectors": [
+    "rest"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "baseUrl",
+        "type": "url",
+        "label": "module.fields.baseUrl",
+        "required": true
+      },
+      {
+        "key": "apiKey",
+        "type": "secret",
+        "label": "module.fields.apiKey",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "ignoreSslErrors",
+        "type": "boolean",
+        "label": "module.fields.ignoreSslErrors",
+        "default": true
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "min": 10,
+        "max": 3600,
+        "default": 30
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collect",
+      "handler": "collectMetrics",
+      "defaultInterval": "5s",
+      "configurable": true
+    }
+  ],
+  "events": [
+    "truenas.metrics",
+    "truenas.down",
+    "truenas.recovered",
+    "truenas.pool-degraded",
+    "truenas.pool-recovered",
+    "truenas.disk-high-temp",
+    "truenas.disk-temp-recovered",
+    "truenas.alert-critical",
+    "truenas.replication-failed",
+    "truenas.scrub-finished",
+    "truenas.service-changed",
+    "truenas.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "truenas_get_storage_health",
+        "description": "État du stockage d'une instance TrueNAS : pools ZFS (capacité, santé, dernier scrub), température et SMART des disques, alertes critiques actives.",
+        "handler": "getStorageHealth",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "truenas_list_datasets_and_snapshots",
+        "description": "Liste les datasets ZFS (espace utilisé/disponible, quota, compression) avec le nombre de snapshots récents ; filtrable sur un dataset et ses enfants.",
+        "handler": "listDatasetsAndSnapshots",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dataset": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        }
+      },
+      {
+        "name": "truenas_create_zfs_snapshot",
+        "description": "Crée un snapshot ZFS nommé sur un dataset existant (avant une opération sensible). Le nom ne peut contenir que lettres, chiffres et . _ : -.",
+        "handler": "createZfsSnapshot",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "dataset",
+            "snapshotName"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "dataset": {
+              "type": "string",
+              "maxLength": 255
+            },
+            "snapshotName": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "recursive": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        }
+      },
+      {
+        "name": "truenas_manage_service",
+        "description": "Démarre, arrête ou redémarre un service TrueNAS (cifs, nfs, iscsitarget, ssh, smartd). Arrêter ou redémarrer ssh est refusé par MCP.",
+        "handler": "manageService",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "serviceName",
+            "action"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "serviceName": {
+              "type": "string",
+              "enum": [
+                "cifs",
+                "nfs",
+                "iscsitarget",
+                "ssh",
+                "smartd"
+              ]
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "start",
+                "stop",
+                "restart"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "truenas_list_alerts",
+        "description": "Alertes système TrueNAS non acquittées, avec leur sévérité (info, warning, critical).",
+        "handler": "listAlerts",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "truenas_get_topology_facts",
+        "description": "Faits de topologie (contrat factsVersion 1) pour le module network-topology. Lecture seule.",
+        "handler": "getTopologyFacts",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": false,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

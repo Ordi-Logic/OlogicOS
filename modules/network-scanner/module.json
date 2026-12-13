@@ -1,0 +1,240 @@
+{
+  "id": "network-scanner",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "radar",
+  "category": "network",
+  "connectors": [
+    "net",
+    "rest"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "ipRanges",
+        "type": "string",
+        "label": "module.fields.ipRanges",
+        "required": true
+      },
+      {
+        "key": "excludedIps",
+        "type": "string",
+        "label": "module.fields.excludedIps"
+      },
+      {
+        "key": "scanEngine",
+        "type": "select",
+        "label": "module.fields.scanEngine",
+        "options": [
+          "native-tcp",
+          "nmap-cli"
+        ],
+        "default": "native-tcp"
+      },
+      {
+        "key": "portProfile",
+        "type": "select",
+        "label": "module.fields.portProfile",
+        "options": [
+          "quick-homelab",
+          "top-100",
+          "full-1-1024",
+          "custom"
+        ],
+        "default": "quick-homelab"
+      },
+      {
+        "key": "customPorts",
+        "type": "string",
+        "label": "module.fields.customPorts"
+      },
+      {
+        "key": "concurrency",
+        "type": "number",
+        "label": "module.fields.concurrency",
+        "min": 5,
+        "max": 250,
+        "default": 50
+      },
+      {
+        "key": "timeoutMs",
+        "type": "number",
+        "label": "module.fields.timeoutMs",
+        "min": 100,
+        "max": 5000,
+        "default": 800
+      },
+      {
+        "key": "alertOnNewHost",
+        "type": "boolean",
+        "label": "module.fields.alertOnNewHost",
+        "default": true
+      },
+      {
+        "key": "alertOnNewPort",
+        "type": "boolean",
+        "label": "module.fields.alertOnNewPort",
+        "default": true
+      },
+      {
+        "key": "alertOnRiskyPort",
+        "type": "boolean",
+        "label": "module.fields.alertOnRiskyPort",
+        "default": true
+      },
+      {
+        "key": "offlineAfterMisses",
+        "type": "number",
+        "label": "module.fields.offlineAfterMisses",
+        "min": 1,
+        "max": 10,
+        "default": 2
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "min": 60,
+        "max": 86400,
+        "default": 900
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "scan",
+      "handler": "scan",
+      "defaultInterval": "5s",
+      "configurable": true
+    }
+  ],
+  "events": [
+    "network-scanner.scan-progress",
+    "network-scanner.scan-complete",
+    "network-scanner.host-discovered",
+    "network-scanner.host-offline",
+    "network-scanner.host-recovered",
+    "network-scanner.port-opened",
+    "network-scanner.port-closed",
+    "network-scanner.risky-port",
+    "network-scanner.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "network_scanner_list_hosts",
+        "description": "Liste les hôtes découverts sur la plage (segment) de l'instance, avec leurs ports ouverts et services identifiés. Filtrable par état (online/offline) ou hôtes non approuvés.",
+        "handler": "listHosts",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "online",
+                "offline"
+              ]
+            },
+            "untrustedOnly": {
+              "type": "boolean",
+              "default": false
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "network_scanner_get_host_details",
+        "description": "Fiche complète d'une adresse IP de l'instance : hostname, MAC, constructeur, ports ouverts (bannières, applications détectées, URL web) et derniers changements.",
+        "handler": "getHostDetails",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "ip": {
+              "type": "string",
+              "maxLength": 15
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "ip"
+          ]
+        }
+      },
+      {
+        "name": "network_scanner_find_service",
+        "description": "Trouve les hôtes en ligne exposant un port (ex. 8006, 22, 1433) ou un service/application (ex. « Proxmox »). Limité à l'instance, ou à toutes les plages avec allInstances=true.",
+        "handler": "findService",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "service": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "allInstances": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "network_scanner_trigger_scan",
+        "description": "Lance immédiatement un scan de la plage de l'instance (asynchrone) ou d'une IP ponctuelle (targetIp, qui doit appartenir aux plages de l'instance). Non lecture seule : audité.",
+        "handler": "triggerScan",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "targetIp": {
+              "type": "string",
+              "maxLength": 15
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "network_scanner_get_topology_facts",
+        "description": "Faits de topologie (contrat factsVersion 1) pour le module network-topology. Lecture seule.",
+        "handler": "getTopologyFacts",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

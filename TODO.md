@@ -1,0 +1,4 @@
+- Système de planification d'évènement (exemple produit un rapport)
+- Menu paramètre plus avancé avec gestion des utilisateurs
+- Module de bloc note
+- Des connecteurs pour par exemple stocker des rapport, envoi de courriel, slack, notification

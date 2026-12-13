@@ -1,0 +1,155 @@
+{
+  "module": {
+    "name": "qBittorrent",
+    "description": "Monitor and control qBittorrent clients (WebUI API v2): speeds, torrents, alternative speed mode, adding and managing downloads",
+    "fields": {
+      "instanceName": "Instance name",
+      "baseUrl": "Base URL (e.g. http://192.168.10.65:8080)",
+      "username": "WebUI username",
+      "password": "WebUI password",
+      "ignoreSslErrors": "Ignore certificate errors (self-signed)",
+      "pollingIntervalSec": "Polling interval (s)",
+      "lowDiskThresholdGb": "Alert below N GiB of free space"
+    }
+  },
+  "title": "qBittorrent",
+  "empty": "No qBittorrent instance configured.",
+  "refresh": "Refresh",
+  "loadError": "Unable to load the instance state.",
+  "loading": "Loading…",
+  "cancel": "Cancel",
+  "save": "Save",
+  "close": "Close",
+  "live": { "on": "● Live", "off": "○ Offline" },
+  "network": { "connected": "Connected", "firewalled": "Firewalled", "disconnected": "Offline" },
+  "widget": {
+    "open": "Open the application",
+    "offline": "qBittorrent instance offline",
+    "download": "Download speed",
+    "upload": "Upload speed",
+    "turtleOn": "🐢 Turtle on",
+    "turtleOff": "🐢 Turtle",
+    "turtleHint": "Alternative speed mode (bandwidth limiter)",
+    "free": "Free space:",
+    "running": "{{count}} running",
+    "seeding": "{{count}} seeding",
+    "errors": "{{count}} with errors",
+    "summary": "{{count}} qBittorrent instance(s), {{down}} offline"
+  },
+  "topbar": { "turtle": "Alternative mode (Turtle)", "add": "+ Add torrent / magnet" },
+  "sidebar": {
+    "label": "Filters",
+    "status": "Status",
+    "categories": "Categories",
+    "allCategories": "All",
+    "uncategorized": "Uncategorized",
+    "tags": "Tags",
+    "allTags": "All"
+  },
+  "filters": {
+    "all": "All",
+    "downloading": "Downloading",
+    "completed": "Completed / Seeding",
+    "paused": "Paused",
+    "active": "Active",
+    "errored": "Errored"
+  },
+  "table": {
+    "label": "Torrents",
+    "selectAll": "Select all",
+    "select": "Select {{name}}",
+    "empty": "No matching torrent.",
+    "search": "Search torrents…",
+    "count": "{{shown}} / {{total}} torrents"
+  },
+  "columns": { "name": "Name", "size": "Size", "progress": "Progress", "dlspeed": "DL ↓", "upspeed": "UL ↑", "ratio": "Ratio", "eta": "ETA" },
+  "states": {
+    "downloading": "Downloading", "metaDL": "Metadata", "forcedMetaDL": "Metadata (forced)", "stalledDL": "Stalled (DL)", "queuedDL": "Queued (DL)",
+    "forcedDL": "Forced download", "allocating": "Allocating", "checkingDL": "Checking", "checkingResumeData": "Checking",
+    "uploading": "Seeding", "stalledUP": "Seeding (idle)", "queuedUP": "Queued (UL)", "forcedUP": "Forced seeding", "checkingUP": "Checking",
+    "pausedDL": "Paused", "pausedUP": "Completed (paused)", "stoppedDL": "Stopped", "stoppedUP": "Completed (stopped)",
+    "error": "Error", "missingFiles": "Missing files", "moving": "Moving", "unknown": "Unknown"
+  },
+  "bulk": {
+    "label": "Bulk actions",
+    "selected": "{{count}} selected",
+    "resume": "Resume",
+    "pause": "Pause",
+    "delete": "Delete",
+    "resumeAll": "Resume all",
+    "pauseAll": "Pause all"
+  },
+  "add": {
+    "title": "Add a torrent",
+    "urls": "Magnet links / .torrent URLs (one per line)",
+    "urlsHint": "magnet:?xt=urn:btih:…",
+    "files": ".torrent files",
+    "filesTooBig": "5 files maximum, 1 MiB each.",
+    "category": "Category",
+    "tags": "Tags",
+    "tagsHint": "comma-separated",
+    "savePath": "Save folder",
+    "paused": "Start paused",
+    "submit": "Add"
+  },
+  "delete": {
+    "title": "Delete {{count}} torrent(s)",
+    "many": "{{count}} torrents will be removed from qBittorrent.",
+    "withFiles": "Also delete the downloaded files",
+    "warning": "The files will be permanently erased from disk.",
+    "typeToConfirm": "Type “{{keyword}}” to confirm",
+    "keyword": "DELETE",
+    "confirm": "Remove torrent",
+    "confirmFiles": "Delete torrent and files"
+  },
+  "inspector": {
+    "title": "Details of {{name}}",
+    "loadError": "Unable to load the details.",
+    "noPeers": "No connected peers.",
+    "tabs": { "general": "General & Ratio", "trackers": "Trackers", "peers": "Peers", "files": "Files" },
+    "cols": { "url": "Tracker", "status": "Status", "seeds": "Seeds", "peers": "Peers", "message": "Message", "ip": "Address", "client": "Client", "progress": "Progress", "dl": "DL", "ul": "UL", "flags": "Flags", "name": "File", "size": "Size", "priority": "Priority" },
+    "trackerStatus": { "disabled": "Disabled", "notContacted": "Not contacted", "working": "Working", "updating": "Updating", "notWorking": "Not working", "unknown": "Unknown" },
+    "priority": { "0": "Skipped", "1": "Normal", "6": "High", "7": "Maximal" },
+    "ratio": "Share ratio", "size": "Size", "downloaded": "Downloaded", "uploaded": "Uploaded", "progress": "Progress", "eta": "Time left",
+    "seeds": "Seeds (total)", "peers": "Peers (total)", "savePath": "Folder", "category": "Category", "tags": "Tags", "added": "Added on", "completed": "Completed on", "hash": "Hash"
+  },
+  "chart": { "download": "DL ↓", "upload": "UL ↑", "peak": "Peak: {{value}}" },
+  "settings": {
+    "range": "Value between {{min}} and {{max}}.",
+    "urlFormat": "A valid http(s) URL is required, without credentials or query.",
+    "required": "Required field.",
+    "secretUnchanged": "Leave empty to keep the current password",
+    "testing": "Testing…",
+    "test": "Test connection",
+    "testOk": "Connection successful — qBittorrent {{version}} (WebAPI {{webApi}})",
+    "testFail": "Failed: {{reason}}",
+    "saveError": "Unable to save."
+  },
+  "errors": {
+    "AUTH": "Credentials rejected.",
+    "BANNED": "IP address banned by qBittorrent (too many failures).",
+    "FORBIDDEN": "Access denied.",
+    "NOT_FOUND": "Not found.",
+    "CONFLICT": "Conflict (unknown category?).",
+    "TIMEOUT": "Timed out.",
+    "CONNECT": "Unable to connect.",
+    "TLS": "Certificate rejected.",
+    "PROTOCOL": "Unexpected response.",
+    "TOO_LARGE": "Response too large.",
+    "INVALID_TARGET": "Invalid target.",
+    "invalid_target": "Invalid base URL.",
+    "invalid_input": "Invalid value.",
+    "invalid_request": "Request rejected by qBittorrent.",
+    "password_required": "Enter the password: the URL or account changed.",
+    "disabled": "Instance disabled.",
+    "error": "Error."
+  },
+  "events": {
+    "metrics": "Metrics collected",
+    "torrent": { "completed": "Download completed" },
+    "connection": { "disconnected": "qBittorrent disconnected from the network", "recovered": "Network connection restored" },
+    "disk": { "low_space": "Low disk space", "recovered": "Disk space restored" },
+    "server": { "offline": "qBittorrent instance offline", "recovered": "qBittorrent instance recovered" },
+    "action": "Administrative action"
+  }
+}

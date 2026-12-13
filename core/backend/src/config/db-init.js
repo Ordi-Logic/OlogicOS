@@ -1,0 +1,143 @@
+// Création idempotente des collections cœur : validateurs $jsonSchema + index.
+const COLLECTIONS = {
+  users: {
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['email', 'passwordHash', 'role', 'tokenVersion', 'createdAt'],
+        properties: {
+          email: { bsonType: 'string' },
+          passwordHash: { bsonType: 'string' },
+          role: { enum: ['admin', 'operator', 'viewer'] },
+          locale: { enum: ['fr', 'en'] },
+          theme: { bsonType: 'string' },
+          displayName: { bsonType: 'string' },
+          username: { bsonType: 'string' },
+          isActive: { bsonType: 'bool' },
+          allowedModules: { oneOf: [{ enum: ['*'] }, { bsonType: 'array', items: { bsonType: 'string' } }] },
+          tokenVersion: { bsonType: ['int', 'long', 'double'] },
+        },
+      },
+    },
+    indexes: [
+      [{ email: 1 }, { unique: true }],
+      [{ username: 1 }, { unique: true, partialFilterExpression: { username: { $type: 'string' } }, name: 'username_unique' }],
+    ],
+  },
+  refresh_tokens: {
+    validator: {
+      $jsonSchema: {
+        bsonType: 'object',
+        required: ['tokenHash', 'userId', 'expiresAt'],
+        properties: { tokenHash: { bsonType: 'string' }, userId: { bsonType: 'string' } },
+      },
+    },
+    indexes: [
+      [{ tokenHash: 1 }, { unique: true }],
+      [{ userId: 1 }, {}],
+      [{ expiresAt: 1 }, { expireAfterSeconds: 0 }], // TTL : purge automatique
+    ],
+  },
+};
+
+COLLECTIONS.module_definitions = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['moduleId', 'status'], properties: { moduleId: { bsonType: 'string' }, status: { enum: ['loaded', 'error', 'disabled'] } } } },
+  indexes: [[{ moduleId: 1 }, { unique: true }]],
+};
+COLLECTIONS.module_instances = {
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['moduleId', 'name', 'enabled', 'config', 'secrets', 'status'],
+      properties: {
+        moduleId: { bsonType: 'string' }, name: { bsonType: 'string' }, enabled: { bsonType: 'bool' },
+        config: { bsonType: 'object' }, secrets: { bsonType: 'object' },
+        status: { enum: ['unknown', 'ok', 'degraded', 'down'] },
+      },
+    },
+  },
+  indexes: [[{ moduleId: 1, name: 1 }, { unique: true }]],
+};
+
+COLLECTIONS.scheduled_jobs = {
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['moduleId', 'instanceId', 'jobId', 'intervalMs', 'enabled'],
+      properties: { moduleId: { bsonType: 'string' }, instanceId: { bsonType: 'string' }, jobId: { bsonType: 'string' }, enabled: { bsonType: 'bool' } },
+    },
+  },
+  indexes: [[{ moduleId: 1, instanceId: 1, jobId: 1 }, { unique: true }], [{ instanceId: 1 }, {}]],
+};
+COLLECTIONS.system_events = {
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['type', 'ts', 'severity'],
+      properties: { type: { bsonType: 'string' }, severity: { enum: ['info', 'warning', 'error', 'critical'] }, ack: { bsonType: 'bool' } },
+    },
+  },
+  indexes: [[{ moduleId: 1, instanceId: 1, ts: -1 }, {}], [{ ts: -1 }, {}]],
+};
+
+COLLECTIONS.system_settings = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['rev'], properties: { rev: { bsonType: ['int', 'long', 'double'] } } } },
+  indexes: [],
+};
+COLLECTIONS.audit_logs = {
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object', required: ['ts', 'action', 'outcome'],
+      properties: { action: { bsonType: 'string' }, outcome: { enum: ['success', 'failure'] } },
+    },
+  },
+  indexes: [[{ ts: -1 }, {}], [{ action: 1, ts: -1 }, {}], [{ actorEmail: 1, ts: -1 }, {}]],
+};
+
+COLLECTIONS.api_keys = {
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['name', 'keyHash', 'prefix', 'modules', 'readOnly', 'createdAt'],
+      properties: { name: { bsonType: 'string' }, keyHash: { bsonType: 'string' }, prefix: { bsonType: 'string' }, modules: { bsonType: 'array' }, readOnly: { bsonType: 'bool' } },
+    },
+  },
+  indexes: [[{ keyHash: 1 }, { unique: true }]],
+};
+
+COLLECTIONS.user_desktops = {
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['userId', 'name', 'icon', 'order', 'widgets', 'rev'],
+      properties: {
+        userId: { bsonType: 'string' }, name: { bsonType: 'string', maxLength: 40 }, icon: { bsonType: 'string' },
+        order: { bsonType: ['int', 'long', 'double'] }, widgets: { bsonType: 'array', maxItems: 60 }, rev: { bsonType: ['int', 'long', 'double'] },
+      },
+    },
+  },
+  indexes: [
+    [{ userId: 1, order: 1 }, {}],
+    // Garantit qu'une création concurrente du bureau initial (migration) n'en produit qu'un.
+    [{ userId: 1 }, { unique: true, partialFilterExpression: { seed: true }, name: 'userId_seed_unique' }],
+  ],
+};
+
+export async function initDb(db, log = console, { eventsTtlDays = 30 } = {}) {
+  const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name));
+  for (const [name, { validator, indexes }] of Object.entries(COLLECTIONS)) {
+    if (existing.has(name)) await db.command({ collMod: name, validator, validationLevel: 'moderate' });
+    else await db.createCollection(name, { validator, validationLevel: 'moderate' });
+    for (const [spec, opts] of indexes) await db.collection(name).createIndex(spec, opts);
+  }
+  // TTL des événements : modifiable sans recréer l'index (createIndex échouerait si la durée change).
+  const ttl = eventsTtlDays * 86400;
+  const events = db.collection('system_events');
+  try {
+    await events.createIndex({ ts: 1 }, { name: 'ts_ttl', expireAfterSeconds: ttl });
+  } catch (e) {
+    if (![85, 86].includes(e.code)) throw e;
+    await db.command({ collMod: 'system_events', index: { name: 'ts_ttl', expireAfterSeconds: ttl } });
+  }
+  log.info?.('Collections cœur initialisées');
+}

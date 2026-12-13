@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button, InstancePicker, StatusDot, useAuthRole, useInstances, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
+import InspectorDrawer from './components/InspectorDrawer';
+import PruneDialog from './components/PruneDialog';
+import Containers from './tabs/Containers';
+import Logs from './tabs/Logs';
+import Resources from './tabs/Resources';
+import { MODULE, fmtBytes, useDocker, type Ctr } from './useDocker';
+
+type Tab = 'containers' | 'logs' | 'resources';
+const TABS: Tab[] = ['containers', 'logs', 'resources'];
+const badge = 'rounded border border-hud-accent px-2 py-0.5 text-xs text-hud-primary';
+
+function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTab: (t: Tab) => void }) {
+  const { t } = useTranslation('mod:docker-manager');
+  const { data = [] } = useInstances(MODULE);
+  const inst = data.find((i) => i.id === instanceId);
+  const host = typeof inst?.config?.host === 'string' ? (inst.config.host as string) : undefined; // liens de ports : hôte distant uniquement (socket local : pas de lien)
+  const { snapshot, error, status, reload } = useDocker(instanceId);
+  const canAct = useAuthRole(['admin', 'operator']);
+  const [logTarget, setLogTarget] = useState<string | null>(null);
+  const [inspected, setInspected] = useState<Ctr | null>(null);
+  const [pruning, setPruning] = useState(false);
+  useEffect(() => { setLogTarget(null); setInspected(null); }, [instanceId]);
+
+  const e = snapshot?.engine;
+  const openLogs = (c: Ctr) => { setLogTarget(c.name); setTab('logs'); };
+  const unused = snapshot?.images.filter((i) => i.dangling).length ?? 0;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2" data-testid="dm-header">
+        <StatusDot status={status} />
+        {e && <>
+          <span className={badge} data-testid="dm-badge-version">{t('header.version', { version: e.version ?? '—' })}</span>
+          <span className={badge} data-testid="dm-badge-os">{e.os ?? '—'}{e.arch ? ` · ${e.arch}` : ''}</span>
+          <span className={badge} data-testid="dm-badge-res">{t('header.resources', { cpus: e.cpus ?? '—', mem: fmtBytes(e.memTotal) })}</span></>}
+        <span className="ml-auto">
+          <Button data-testid="dm-prune" disabled={!canAct || !snapshot || snapshot.status === 'down'} onClick={() => setPruning(true)}>{t('header.prune')}{unused ? ` (${unused})` : ''}</Button>
+        </span>
+      </div>
+      {error && <p role="alert" className="text-sm text-hud-danger">{t('loadError')}</p>}
+      {snapshot?.status === 'down' && <p role="alert" data-testid="dm-down" className="rounded border border-hud-danger px-3 py-2 text-sm text-hud-danger">{t('header.unreachable', { reason: t(`errors.${snapshot.error ?? 'error'}`, { defaultValue: snapshot.error ?? 'error' }) })}</p>}
+      {!snapshot ? <p className="text-sm text-hud-muted">{t('loading')}</p> : (
+        <>
+          <div role="tablist" aria-label={t('title')} className="flex flex-wrap gap-1 border-b border-hud-border">
+            {TABS.map((k) => (
+              <button key={k} role="tab" type="button" id={`dm-tab-${k}`} aria-selected={tab === k} aria-controls="dm-panel-main" data-testid={`dm-tab-${k}`}
+                className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-hud-accent text-hud-primary' : 'text-hud-muted hover:text-hud-text'}`} onClick={() => setTab(k)}>
+                {t(`tabs.${k}`)}{k === 'containers' && snapshot.counts?.unhealthy ? <span className="ml-1.5 text-xs tabular-nums text-hud-danger">{snapshot.counts.unhealthy}</span> : null}
+              </button>))}
+          </div>
+          <div id="dm-panel-main" role="tabpanel" aria-labelledby={`dm-tab-${tab}`} className="flex min-h-0 flex-1 flex-col overflow-auto">
+            {tab === 'containers' ? <Containers instanceId={instanceId} snapshot={snapshot} host={host} canAct={canAct} onLogs={openLogs} onInspect={setInspected} onChanged={() => void reload()} />
+              : tab === 'logs' ? <Logs instanceId={instanceId} containers={snapshot.containers} target={logTarget} onTarget={(n) => setLogTarget(n || null)} />
+              : <Resources instanceId={instanceId} snapshot={snapshot} canAct={canAct} onChanged={() => void reload()} />}
+          </div>
+        </>)}
+      {inspected && <InspectorDrawer instanceId={instanceId} containerId={inspected.id} onClose={() => setInspected(null)} />}
+      {pruning && <PruneDialog instanceId={instanceId} onClose={() => setPruning(false)} onDone={() => void reload()} />}
+    </div>
+  );
+}
+
+export default function Workspace({ initialInstanceId }: WorkspaceProps) {
+  const { t } = useTranslation('mod:docker-manager');
+  const { data = [] } = useInstances(MODULE);
+  const [id, setId] = useState<string | undefined>(initialInstanceId);
+  const [tab, setTab] = useState<Tab>('containers');
+  useWorkspaceHandoff(MODULE, (h) => { if (h.instanceId) setId(h.instanceId); });
+  const current = id && data.some((i) => i.id === id) ? id : data[0]?.id;
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3 p-4" data-testid="dm-workspace">
+      <div className="flex items-center gap-3">
+        <h2 className="text-hud-primary">{t('title')}</h2>
+        <InstancePicker moduleId={MODULE} value={current} onChange={(v) => setId(v)} className="max-w-xs" />
+      </div>
+      {!current ? <p className="text-sm text-hud-muted">{t('empty')}</p> : <Host key={current} instanceId={current} tab={tab} setTab={setTab} />}
+    </div>
+  );
+}

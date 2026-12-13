@@ -1,0 +1,226 @@
+{
+  "id": "server-oob",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "server",
+  "category": "hardware",
+  "connectors": [
+    "rest",
+    "ipmi"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "vendor",
+        "type": "select",
+        "label": "module.fields.vendor",
+        "options": [
+          "dell-idrac",
+          "supermicro-ipmi",
+          "generic-redfish",
+          "generic-ipmi"
+        ],
+        "default": "dell-idrac"
+      },
+      {
+        "key": "protocol",
+        "type": "select",
+        "label": "module.fields.protocol",
+        "options": [
+          "redfish",
+          "ipmi",
+          "hybrid"
+        ],
+        "default": "hybrid"
+      },
+      {
+        "key": "host",
+        "type": "string",
+        "label": "module.fields.host",
+        "required": true
+      },
+      {
+        "key": "httpsPort",
+        "type": "number",
+        "label": "module.fields.httpsPort",
+        "min": 1,
+        "max": 65535,
+        "default": 443
+      },
+      {
+        "key": "username",
+        "type": "string",
+        "label": "module.fields.username",
+        "required": true
+      },
+      {
+        "key": "password",
+        "type": "secret",
+        "label": "module.fields.password",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "ignoreSslErrors",
+        "type": "boolean",
+        "label": "module.fields.ignoreSslErrors",
+        "default": true
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "min": 5,
+        "max": 3600,
+        "default": 15
+      },
+      {
+        "key": "enableManualFanControl",
+        "type": "boolean",
+        "label": "module.fields.enableManualFanControl",
+        "default": false
+      },
+      {
+        "key": "maxTempThresholdC",
+        "type": "number",
+        "label": "module.fields.maxTempThresholdC",
+        "min": 30,
+        "max": 110,
+        "default": 75
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collect",
+      "handler": "collectMetrics",
+      "defaultInterval": "5s",
+      "configurable": true
+    }
+  ],
+  "events": [
+    "server-oob.metrics",
+    "server-oob.down",
+    "server-oob.recovered",
+    "server-oob.thermal-warning",
+    "server-oob.failsafe-triggered",
+    "server-oob.psu-fault",
+    "server-oob.health-changed",
+    "server-oob.power-changed",
+    "server-oob.fan-mode-changed",
+    "server-oob.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "server_oob_get_telemetry",
+        "description": "Télémétrie matérielle d'un serveur via son BMC (iDRAC/IPMI) : état d'alimentation, santé, températures (Inlet, Exhaust, CPU), ventilateurs (RPM, % si connu), consommation (Watts) et mode de contrôle des ventilateurs.",
+        "handler": "getTelemetry",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "server_oob_read_sel_logs",
+        "description": "Lit les dernières entrées du journal matériel du BMC (SEL), les plus récentes d'abord, avec filtre de sévérité minimale.",
+        "handler": "readSelLogs",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 30
+            },
+            "minSeverity": {
+              "type": "string",
+              "enum": [
+                "info",
+                "warning",
+                "critical"
+              ],
+              "default": "info"
+            }
+          }
+        }
+      },
+      {
+        "name": "server_oob_set_fan_speed",
+        "description": "Règle les ventilateurs : `auto: true` rend la main à la régulation thermique du BMC ; sinon `percent` (15–100) passe en mode manuel. Refusé si le contrôle manuel n'est pas activé sur l'instance, si le mode fail-safe est verrouillé ou si la température dépasse déjà le seuil de sécurité. Le fail-safe thermique repasse automatiquement en auto.",
+        "handler": "setFanSpeed",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "auto": {
+              "type": "boolean"
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 15,
+              "maximum": 100
+            }
+          }
+        }
+      },
+      {
+        "name": "server_oob_power_action",
+        "description": "Exécute une action d'alimentation sur le serveur physique : On, GracefulShutdown, PowerCycle ou ForceRestart. PowerCycle et ForceRestart coupent brutalement le serveur : à utiliser avec précaution.",
+        "handler": "powerAction",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "On",
+                "GracefulShutdown",
+                "PowerCycle",
+                "ForceRestart"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "server_oob_get_topology_facts",
+        "description": "Faits de topologie (contrat factsVersion 1) pour le module network-topology. Lecture seule.",
+        "handler": "getTopologyFacts",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

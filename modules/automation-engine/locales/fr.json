@@ -1,0 +1,293 @@
+{
+  "module": {
+    "name": "Moteur d'automatisation",
+    "description": "Règles « si événement alors actions » entre tous les modules : outils MCP, notifications, webhooks, planification.",
+    "fields": {
+      "retentionDays": "Rétention de l'historique (jours)",
+      "maxConcurrentRuns": "Exécutions simultanées maximum",
+      "defaultRunTimeoutSec": "Délai maximal d'une exécution (s)"
+    }
+  },
+  "title": "Automatisations",
+  "loadError": "Chargement impossible.",
+  "common": {
+    "save": "Enregistrer",
+    "cancel": "Annuler"
+  },
+  "unit": {
+    "ms": "ms"
+  },
+  "tabs": {
+    "rules": "Mes automatisations",
+    "builder": "Éditeur",
+    "history": "Historique",
+    "blueprints": "Modèles"
+  },
+  "widget": {
+    "title": "Automatisations",
+    "activeRules": "{{count}} / {{total}} règles actives",
+    "success": "succès",
+    "errors": "erreurs",
+    "last24h": "(24 h)",
+    "last": "Dernière",
+    "none": "Aucune exécution récente",
+    "confirmRun": "Lancer « {{name}} » ?"
+  },
+  "status": {
+    "success": "Succès",
+    "partial": "Partiel",
+    "failed": "Échec",
+    "skipped_cooldown": "Ignoré (délai de repos)",
+    "skipped_rate_limit": "Ignoré (plafond horaire)",
+    "skipped_depth": "Ignoré (boucle)",
+    "skipped_condition": "Ignoré (conditions)",
+    "dry_run": "Simulation",
+    "interrupted": "Interrompu",
+    "running": "En cours"
+  },
+  "stepStatus": {
+    "ok": "OK",
+    "error": "Erreur",
+    "would_run": "Serait exécutée",
+    "running": "En cours"
+  },
+  "trigger": {
+    "type": {
+      "module_event": "Événement de module",
+      "schedule": "Planification",
+      "webhook": "Webhook entrant",
+      "manual": "Manuel"
+    }
+  },
+  "action": {
+    "type": {
+      "mcp_tool": "Outil MCP",
+      "delay": "Pause",
+      "notification": "Notification",
+      "http_webhook": "Webhook HTTP",
+      "parallel": "Parallèle"
+    }
+  },
+  "category": {
+    "energy": "Énergie",
+    "thermal": "Thermique",
+    "security": "Sécurité",
+    "maintenance": "Maintenance",
+    "network": "Réseau",
+    "custom": "Personnalisée"
+  },
+  "severity": {
+    "info": "Information",
+    "warning": "Avertissement",
+    "critical": "Critique"
+  },
+  "condition": {
+    "kind": {
+      "payload": "Donnée de l'événement",
+      "time": "Plage horaire",
+      "mcp": "État d'un module (outil MCP)"
+    },
+    "op": {
+      "eq": "égal à",
+      "neq": "différent de",
+      "gt": "supérieur à",
+      "gte": "supérieur ou égal à",
+      "lt": "inférieur à",
+      "lte": "inférieur ou égal à",
+      "contains": "contient",
+      "startsWith": "commence par",
+      "endsWith": "finit par",
+      "in": "dans la liste",
+      "exists": "existe"
+    }
+  },
+  "rules": {
+    "count": "{{count}} règle(s)",
+    "new": "Nouvelle automatisation",
+    "empty": "Aucune automatisation. Créez-en une ou clonez un modèle.",
+    "tokenOnce": "URL du webhook — affichée une seule fois, copiez-la maintenant :",
+    "active": "Actif",
+    "inactive": "Inactif",
+    "executions": "{{count}} exécution(s)",
+    "next": "Prochaine :",
+    "runNow": "Exécuter maintenant",
+    "dryRun": "Simuler (Dry Run)",
+    "edit": "Modifier",
+    "rotateToken": "Renouveler le jeton",
+    "confirmDelete": "Confirmer la suppression",
+    "delete": "Supprimer",
+    "confirmEnableTitle": "Confirmation requise",
+    "confirmEnable": "« {{name}} » peut exécuter des actions destructives (arrêts, snapshots). L'activer ?",
+    "enableAnyway": "Activer",
+    "simulation": "Résultat de la simulation",
+    "simNoMatch": "Les conditions ne sont pas remplies : aucune action ne serait lancée."
+  },
+  "history": {
+    "dryRun": "simulation",
+    "suppressed": "{{count}} déclenchement(s) similaire(s) ignoré(s) dans la minute",
+    "trigger": "Déclencheur",
+    "conditions": "Conditions",
+    "conditionsPass": "remplies",
+    "conditionsFail": "non remplies",
+    "arguments": "Arguments résolus",
+    "result": "Résultat",
+    "filterStatus": "Filtrer par statut",
+    "filterRule": "Filtrer par règle",
+    "allStatuses": "Tous les statuts",
+    "allRules": "Toutes les règles",
+    "empty": "Aucune exécution.",
+    "select": "Sélectionnez une exécution pour voir le détail étape par étape."
+  },
+  "blueprints": {
+    "intro": "Scénarios prêts à cloner. Ils sont créés désactivés : complétez les paramètres propres à votre installation, simulez, puis activez.",
+    "needs": "à compléter",
+    "confirmOnEnable": "Contient des actions destructives : confirmation requise à l'activation.",
+    "clone": "Cloner",
+    "cloned": "Cloné (désactivé)",
+    "need": {
+      "instanceId": "instance cible",
+      "url": "URL du webhook",
+      "dataset": "dataset ZFS",
+      "node": "nœud Proxmox",
+      "vmid": "identifiant de VM"
+    },
+    "rack-temperature": {
+      "name": "Alerte température rack",
+      "description": "Si un BMC dépasse son seuil : notification critique et webhook."
+    },
+    "unknown-device": {
+      "name": "Nouvel appareil inconnu",
+      "description": "Hôte découvert non approuvé : notification et relecture de sa fiche (ports ouverts)."
+    },
+    "nightly-maintenance": {
+      "name": "Maintenance nocturne",
+      "description": "Planification hebdomadaire : vérification des mises à jour de sécurité des hôtes Linux."
+    },
+    "safe-emergency-shutdown": {
+      "name": "Arrêt d'urgence sécurisé",
+      "description": "Macro manuelle : snapshot TrueNAS, pause, puis arrêt propre de VM non critiques."
+    }
+  },
+  "builder": {
+    "general": "Général",
+    "name": "Nom",
+    "category": "Catégorie",
+    "tags": "Étiquettes (séparées par des virgules)",
+    "description": "Description",
+    "cooldownSec": "Délai de repos (s)",
+    "maxPerHour": "Maximum par heure",
+    "depthLimit": "Profondeur maximale (anti-boucle)",
+    "pinned": "Épingler au widget (macro manuelle)",
+    "trigger": "Déclencheur",
+    "triggerType": "Type",
+    "module": "Module",
+    "event": "Événement",
+    "sourceInstance": "Instance émettrice",
+    "anyInstance": "Toutes les instances",
+    "cron": "Expression Cron",
+    "everySec": "…ou intervalle fixe (s)",
+    "cronHint": "Cron à 5 champs (minute heure jour mois jour-semaine), heure du serveur. Exemple : 0 3 * * * = tous les jours à 3 h.",
+    "webhookNew": "Un jeton sera généré à l'enregistrement (affiché une seule fois).",
+    "webhookSaved": "Jeton existant (…{{hint}}). Renouvelez-le depuis la liste pour obtenir une nouvelle URL.",
+    "manualHint": "Lancée à la demande : bouton, widget ou IA (MCP).",
+    "samplePayload": "Dernier payload observé",
+    "noSample": "Aucun événement de ce type observé depuis le démarrage.",
+    "conditions": "Conditions",
+    "match": "Remplir",
+    "and": "toutes les conditions (ET)",
+    "or": "au moins une condition (OU)",
+    "noConditions": "Aucune condition : les actions se lancent toujours.",
+    "addCondition": "Ajouter une condition",
+    "removeCondition": "Supprimer la condition",
+    "condKind": "Type",
+    "field": "Champ",
+    "from": "De",
+    "to": "À",
+    "tool": "Outil",
+    "instanceId": "Instance",
+    "argumentsJson": "Arguments (JSON)",
+    "resultPath": "Chemin dans le résultat",
+    "operator": "Opérateur",
+    "value": "Valeur",
+    "actions": "Actions",
+    "noActions": "Aucune action.",
+    "addStep": "Ajouter l'étape",
+    "stepType": "Type d'étape",
+    "stepName": "Nom de l'étape",
+    "onError": "En cas d'erreur",
+    "onErrorStop": "Arrêter",
+    "onErrorContinue": "Continuer",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "removeStep": "Supprimer l'étape",
+    "triggerInstance": "Instance du déclencheur",
+    "destructive": "destructif",
+    "noArgs": "Cet outil n'a pas d'argument.",
+    "insertVar": "Variable…",
+    "insertVarFor": "Insérer une variable dans {{field}}",
+    "output": "résultat",
+    "seconds": "Secondes (1–300)",
+    "severity": "Gravité",
+    "title": "Titre",
+    "message": "Message",
+    "method": "Méthode",
+    "url": "URL",
+    "secretHint": "L'URL et les en-têtes sont chiffrés et masqués après l'enregistrement.",
+    "headersJson": "En-têtes (JSON)",
+    "bodyJson": "Corps (JSON)",
+    "parallelHint": "Les étapes de ce groupe s'exécutent en même temps.",
+    "addParallel": "Ajouter une étape au groupe",
+    "var": {
+      "instance": "instance émettrice",
+      "event": "type d'événement",
+      "severity": "gravité de l'événement",
+      "now": "date/heure courante"
+    }
+  },
+  "errors": {
+    "generic": "Une erreur est survenue.",
+    "invalid_rule": "La règle est invalide.",
+    "invalid_request": "Requête invalide.",
+    "rule_not_found": "Règle introuvable.",
+    "rule_disabled": "La règle est désactivée.",
+    "rule_incomplete": "La règle est incomplète : complétez-la avant de l'activer.",
+    "confirmation_required": "Confirmation requise.",
+    "not_a_webhook": "Cette règle n'est pas un webhook.",
+    "internal_error": "Erreur interne.",
+    "forbidden": "Action non autorisée.",
+    "required": "obligatoire",
+    "invalid": "invalide",
+    "out_of_range": "hors limites",
+    "too_long": "trop long",
+    "too_many": "trop d'éléments",
+    "too_deep": "trop profond",
+    "duplicate": "identifiant en double",
+    "invalid_id": "identifiant d'étape invalide",
+    "bad_template": "variable {{…}} invalide",
+    "unknown_tool": "outil inconnu",
+    "unknown_event": "événement inconnu",
+    "forbidden_tool": "outil interdit",
+    "not_read_only": "outil non lecture seule",
+    "blocked_host": "hôte interdit",
+    "placeholder": "valeur à remplacer",
+    "cron_xor_every": "Cron OU intervalle, pas les deux",
+    "invalid_operator": "opérateur invalide",
+    "invalid_time": "heure invalide",
+    "invalid_kind": "type invalide",
+    "parallel_nested": "groupe parallèle imbriqué interdit",
+    "TOOL_NOT_FOUND": "Outil introuvable",
+    "INVALID_ARGUMENTS": "Arguments invalides",
+    "UNKNOWN_VARIABLE": "Variable inconnue",
+    "BAD_PATH": "Chemin de variable invalide",
+    "BAD_ROOT": "Racine de variable non autorisée",
+    "BAD_KEY": "Clé interdite",
+    "TOO_LARGE": "Valeur trop volumineuse",
+    "TOO_DEEP": "Structure trop profonde",
+    "BLOCKED_HOST": "Hôte interdit",
+    "CONNECT": "Connexion impossible",
+    "TIMEOUT": "Délai dépassé",
+    "CANCELLED": "Annulé",
+    "RUN_ERROR": "Erreur d'exécution",
+    "UNKNOWN_STEP_TYPE": "Type d'étape inconnu"
+  }
+}

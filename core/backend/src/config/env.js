@@ -1,0 +1,64 @@
+import { fileURLToPath } from 'node:url';
+
+const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
+const bool = (v, d) => (v === undefined || v === '' ? d : ['1', 'true', 'yes'].includes(String(v).toLowerCase()));
+
+// Lecture paresseuse : les tests peuvent modifier process.env avant d'appeler loadConfig().
+export function loadConfig(env = process.env) {
+  return Object.freeze({
+    appName: env.APP_NAME ?? 'OlogicOS',
+    host: env.HOST ?? '0.0.0.0',
+    port: num(env.PORT, 3000),
+    logLevel: env.LOG_LEVEL ?? 'info',
+    mongoUri: env.MONGO_URI ?? 'mongodb://127.0.0.1:27017',
+    mongoDb: env.MONGO_DB ?? 'ologicos',
+    jwtSecret: env.JWT_SECRET ?? '',
+    accessTtl: env.ACCESS_TOKEN_TTL ?? '15m',
+    refreshTtlDays: num(env.REFRESH_TOKEN_TTL_DAYS, 7),
+    cookieSecure: bool(env.COOKIE_SECURE, false),
+    masterKey: env.MASTER_ENCRYPTION_KEY ?? '',
+    masterKeyId: env.MASTER_ENCRYPTION_KEY_ID ?? 'k1',
+    // Anciennes clés pour la rotation : "k0:<hex>,k-1:<hex>"
+    oldKeys: env.OLD_ENCRYPTION_KEYS ?? '',
+    modulesDir: env.MODULES_DIR ?? fileURLToPath(new URL('../../../../modules', import.meta.url)),
+    // Application web compilée à servir (vide ou absente = API seule). Défaut : core/frontend/dist du dépôt.
+    frontendDir: env.FRONTEND_DIR ?? fileURLToPath(new URL('../../../frontend/dist', import.meta.url)),
+    corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    eventsTtlDays: num(env.EVENTS_TTL_DAYS, 30),
+    schedulerEnabled: bool(env.SCHEDULER_ENABLED, true),
+    jobTimeoutMs: num(env.JOB_TIMEOUT_MS, 60000),
+    maxConcurrentJobs: num(env.MAX_CONCURRENT_JOBS, 6),
+    maxJobsPerHost: num(env.MAX_JOBS_PER_HOST, 1),
+    jitterMaxMs: num(env.JITTER_MAX_MS, 60000),
+    breakerFailures: num(env.BREAKER_FAILURES, 3),
+    breakerBackoffMs: (env.BREAKER_BACKOFF_MS ?? '120000,300000').split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0),
+    restDefaultTimeoutMs: num(env.REST_DEFAULT_TIMEOUT_MS, 15000),
+    sshIdleMs: num(env.SSH_IDLE_MS, 300000),
+    metricsTtlDays: num(env.METRICS_TTL_DAYS, 7),
+    snmpTrapPort: num(env.SNMP_TRAP_PORT, 0), // 0 = récepteur de traps désactivé
+    snmpTrapCommunities: (env.SNMP_TRAP_COMMUNITIES ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    loginRateLimit: num(env.LOGIN_RATE_LIMIT, 10), // tentatives de connexion / minute / IP (défaut prudent ; relevé par les suites E2E)
+    mcpRateLimit: num(env.MCP_RATE_LIMIT, 120), // requêtes / minute / IP
+    mcpToolTimeoutMs: num(env.MCP_TOOL_TIMEOUT_MS, 30000),
+    mcpAllowedOrigins: (env.MCP_ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    mcpApiKey: env.MCP_API_KEY ?? '',
+    adminEmail: env.ADMIN_EMAIL ?? '',
+    adminPassword: env.ADMIN_PASSWORD ?? '',
+  });
+}
+
+export const config = loadConfig();
+
+const HEX64 = /^[0-9a-fA-F]{64}$/;
+
+/** Vérifie la configuration au démarrage et retourne TOUS les problèmes d'un coup (avec la commande pour les corriger). */
+export function checkConfig(cfg) {
+  const errors = []; const warnings = [];
+  const weak = (v) => !v || /^change-?me/i.test(v);
+  if (weak(cfg.jwtSecret) || cfg.jwtSecret.length < 32) errors.push('JWT_SECRET manquant, d\'exemple ou trop court (32 caractères minimum) → openssl rand -hex 32');
+  if (weak(cfg.masterKey) || !HEX64.test(cfg.masterKey)) errors.push('MASTER_ENCRYPTION_KEY manquante ou invalide (64 caractères hexadécimaux) → openssl rand -hex 32 — à sauvegarder à part : sans elle, les secrets en base sont irrécupérables');
+  if (!cfg.mongoUri) errors.push('MONGO_URI manquant');
+  if (cfg.mcpApiKey && (weak(cfg.mcpApiKey) || cfg.mcpApiKey.length < 24)) warnings.push('MCP_API_KEY d\'exemple ou < 24 caractères : la clé racine MCP est désactivée (utilisez des clés dédiées depuis l\'application, ou openssl rand -hex 24)');
+  if (!cfg.adminEmail || weak(cfg.adminPassword)) warnings.push('ADMIN_EMAIL / ADMIN_PASSWORD absents ou d\'exemple : le premier administrateur ne sera créé que s\'ils sont valides (8 caractères minimum)');
+  return { errors, warnings };
+}

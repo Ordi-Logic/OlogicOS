@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" role="img" aria-label="OlogicOS">
+  <title>OlogicOS</title>
+  <g fill="none" stroke="#22d3ee" stroke-linejoin="round" stroke-linecap="round">
+    <polygon points="24,3 42,13.5 42,34.5 24,45 6,34.5 6,13.5" stroke-width="2.4"/>
+    <polygon points="24,12 34,18 34,30 24,36 14,30 14,18" stroke-width="1.2" opacity="0.55"/>
+  </g>
+  <circle cx="24" cy="24" r="5" fill="#22d3ee"/>
+  <text x="54" y="31" font-family="ui-sans-serif, system-ui, 'Segoe UI', sans-serif" font-size="22" font-weight="600" letter-spacing="2.5" fill="#22d3ee">OlogicOS</text>
+</svg>

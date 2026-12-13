@@ -1,0 +1,38 @@
+{
+  "module": {
+    "name": "System health",
+    "description": "CPU, memory and disk of the machine hosting OlogicOS",
+    "fields": {
+      "diskPath": "Mount point to watch",
+      "cpuWarn": "CPU alert (%)",
+      "memWarn": "Memory alert (%)",
+      "diskWarn": "Disk alert (%)"
+    }
+  },
+  "title": "System health",
+  "empty": "No instance yet. Add one (one mount point per instance) from \"Modules & instances\".",
+  "waiting": "Waiting for the first measurement…",
+  "loadError": "Could not load measurements.",
+  "cpu": "Processor",
+  "memory": "Memory",
+  "disk": "Disk",
+  "diskError": "Unreadable path",
+  "system": "System",
+  "cores_one": "{{count}} core",
+  "cores_other": "{{count}} cores",
+  "load": "Load (1 / 5 / 15 min)",
+  "uptime": "Uptime",
+  "host": "Host",
+  "uptimeDH": "{{d}} d {{h}} h",
+  "uptimeHM": "{{h}} h {{m}} min",
+  "uptimeM": "{{m}} min",
+  "updated": "updated at {{time}}",
+  "breach": "Threshold exceeded: {{what}}",
+  "unit": {
+    "gib": "GiB"
+  },
+  "events": {
+    "threshold": "System threshold exceeded",
+    "recovered": "System back to normal"
+  }
+}

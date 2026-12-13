@@ -1,0 +1,154 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createDockerConnector, assertSocketPath, createDemuxer, mapError } from './docker.js';
+
+const frame = (type, text) => { const b = Buffer.from(text); const h = Buffer.alloc(8); h[0] = type; h.writeUInt32BE(b.length, 4); return Buffer.concat([h, b]); };
+
+function fakeDocker(over = {}) {
+  const calls = [];
+  const d = {
+    calls,
+    ping: async () => 'OK', info: async () => ({ NCPU: 4 }), version: async () => ({ Version: '27.0.0' }),
+    listContainers: async (o) => { calls.push(['list', o]); return []; },
+    getContainer: (id) => ({
+      inspect: async () => ({ Config: { Tty: false } }),
+      start: async () => { calls.push(['start', id]); if (over.notModified) throw Object.assign(new Error('already'), { statusCode: 304 }); },
+      logs: async () => Buffer.concat([frame(1, '2026-01-01T00:00:00Z hello\nsec'), frame(1, 'ond\n'), frame(2, 'err\n')]),
+    }),
+    pruneImages: async (o) => { calls.push(['pruneImages', o]); return { SpaceReclaimed: 1 }; },
+  };
+  return d;
+}
+const mk = (over) => { const docs = []; const c = createDockerConnector({ dockerFactory: () => { const d = fakeDocker(over); docs.push(d); return d; }, idleMs: 20 }); return { c, docs }; };
+const sock = { connectionType: 'local-socket', socketPath: '/var/run/docker.sock' };
+
+test('socketPath : liste blanche, chemin absolu sans ..', () => {
+  assert.equal(assertSocketPath('/var/run/docker.sock'), '/var/run/docker.sock');
+  assert.equal(assertSocketPath('/run/user/1000/docker.sock'), '/run/user/1000/docker.sock');
+  for (const bad of ['docker.sock', '/var/run/../etc/passwd', '/etc/passwd', '/var/run/docker.sock\0', 42, '/tmp/x.sock']) assert.throws(() => assertSocketPath(bad), { code: 'INVALID_TARGET' }, String(bad));
+  assert.equal(assertSocketPath('/srv/d.sock', ['/srv/d.sock']), '/srv/d.sock');
+});
+
+test('validation de cible', async () => {
+  const { c } = mk();
+  for (const t of [null, { connectionType: 'x' }, { connectionType: 'ssh', host: 'h', username: 'u' }, { connectionType: 'ssh', host: 'bad host!', username: 'u', password: 'p' },
+    { connectionType: 'tcp-proxy', host: 'h', port: 70000 }, { connectionType: 'local-socket', socketPath: '/etc/passwd' }]) {
+    assert.throws(() => c.client(t), { code: 'INVALID_TARGET' }, JSON.stringify(t));
+  }
+  await c.close();
+});
+
+test('client : méthodes, id invalide refusé, 304 = succès sans effet', async () => {
+  const { c } = mk();
+  const cl = c.client(sock);
+  assert.equal(await cl.ping(), true);
+  assert.equal((await cl.version()).Version, '27.0.0');
+  await assert.rejects(() => cl.start('../x'), { code: 'INVALID_TARGET' });
+  assert.deepEqual(await cl.start('abc'), { ok: true, notModified: false });
+  await c.close();
+  const n = mk({ notModified: true });
+  assert.deepEqual(await n.c.client(sock).start('abc'), { ok: true, notModified: true });
+  await n.c.close();
+});
+
+test('pool : même cible = même client ; fermeture après inactivité', async () => {
+  const { c, docs } = mk();
+  await c.client(sock).ping(); await c.client(sock).ping();
+  assert.equal(docs.length, 2); // docker + streamDocker, une seule fois
+  assert.equal(c.stats().clients, 1);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(c.stats().clients, 0);
+  await c.close();
+  assert.throws(() => c.client(sock), { code: 'CLOSED' });
+});
+
+test('logs : démultiplexage stdout/stderr et lignes coupées', async () => {
+  const { c } = mk();
+  const r = await c.client(sock).logs('abc', { tail: 10 });
+  assert.deepEqual(r.lines.map((l) => [l.stream, l.text]), [['stdout', '2026-01-01T00:00:00Z hello'], ['stdout', 'second'], ['stderr', 'err']]);
+  await c.close();
+});
+
+test('demuxer : trame coupée entre deux chunks, flux brut toléré', () => {
+  const out = []; const push = createDemuxer((s, b) => out.push([s, b.toString()]));
+  const f = frame(1, 'abcdef'); push(f.subarray(0, 5)); push(f.subarray(5, 11)); push(f.subarray(11));
+  assert.deepEqual(out, [['stdout', 'abcdef']]);
+  const raw = []; createDemuxer((s, b) => raw.push(b.toString()))(Buffer.from('plain text line\n'));
+  assert.deepEqual(raw, ['plain text line\n']);
+});
+
+test('prune images : filtre dangling selon `all`', async () => {
+  const { c, docs } = mk();
+  await c.client(sock).pruneImages();
+  await c.client(sock).pruneImages({ all: true });
+  assert.deepEqual(docs[0].calls.map((x) => x[1].filters.dangling), [['true'], ['false']]);
+  await c.close();
+});
+
+test('erreurs : codes génériques, aucun secret ni message brut', () => {
+  assert.equal(mapError(Object.assign(new Error('no such container secret-xyz'), { statusCode: 404 })).code, 'NOT_FOUND');
+  assert.equal(mapError(Object.assign(new Error('x'), { statusCode: 409 })).code, 'CONFLICT');
+  assert.equal(mapError(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })).code, 'CONNECT');
+  assert.equal(mapError(new Error('All configured authentication methods failed')).code, 'AUTH');
+  assert.equal(mapError(Object.assign(new Error('x'), { hostMismatch: true })).code, 'HOST_KEY');
+  assert.equal(mapError(new Error('self signed certificate')).code, 'TLS');
+  const e = mapError(Object.assign(new Error('no such container secret-xyz'), { statusCode: 404 }));
+  assert.ok(!e.message.includes('secret-xyz'));
+});
+
+// ── Transport SSH réel (ssh2 côté serveur) : clé privée EN MÉMOIRE, empreinte épinglée, HTTP sur `docker system dial-stdio` ──
+import http from 'node:http';
+import { createHash } from 'node:crypto';
+import ssh2 from 'ssh2';
+const { Server, utils } = ssh2;
+
+async function sshDockerServer() {
+  const host = utils.generateKeyPairSync('ed25519');
+  const user = utils.generateKeyPairSync('ed25519');
+  const parsedPub = utils.parseKey(user.public);
+  const api = http.createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url.endsWith('/_ping')) { res.setHeader('content-type', 'text/plain'); return res.end('OK'); }
+    if (req.url.includes('/containers/json')) return res.end(JSON.stringify([{ Id: 'x'.repeat(64), Names: ['/web'], State: 'running' }]));
+    res.statusCode = 404; res.end(JSON.stringify({ message: 'no such' }));
+  });
+  const commands = [];
+  const srv = new Server({ hostKeys: [host.private] }, (client) => {
+    client.on('authentication', (ctx) => {
+      if (ctx.method === 'publickey' && ctx.key.algo === parsedPub.type && Buffer.compare(ctx.key.data, parsedPub.getPublicSSH()) === 0) {
+        if (ctx.signature && !parsedPub.verify(ctx.blob, ctx.signature, ctx.hashAlgo)) return ctx.reject();
+        return ctx.accept();
+      }
+      ctx.reject(['publickey']);
+    });
+    client.on('ready', () => client.on('session', (accept) => accept().on('exec', (acceptExec, _r, info) => {
+      commands.push(info.command);
+      const stream = acceptExec();
+      for (const m of ['setTimeout', 'setNoDelay', 'setKeepAlive', 'ref', 'unref']) stream[m] = () => stream;
+      api.emit('connection', stream);
+    })));
+    client.on('error', () => {});
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const hostFp = createHash('sha256').update(utils.parseKey(host.public).getPublicSSH()).digest('hex');
+  return { port: srv.address().port, userKey: user.private, hostFp, commands, close: () => new Promise((r) => { srv.close(() => r()); api.close(); }) };
+}
+
+test('SSH réel : dial-stdio, clé privée en mémoire, clé d\'hôte épinglée, erreurs classées', async () => {
+  const s = await sshDockerServer();
+  const c = createDockerConnector({ connectTimeoutMs: 3000, requestTimeoutMs: 5000, idleMs: 50 });
+  try {
+    const t = { connectionType: 'ssh', host: '127.0.0.1', port: s.port, username: 'root', privateKey: s.userKey, hostKeySha256: s.hostFp };
+    const d = c.client(t);
+    assert.equal(await d.ping(), true);
+    assert.deepEqual((await d.listContainers()).map((x) => x.Names[0]), ['/web']);
+    assert.ok(s.commands.length >= 2 && s.commands.every((x) => x === 'docker system dial-stdio'));
+    await assert.rejects(d.inspect('missing'), { code: 'NOT_FOUND' });
+    // empreinte différente : refus avant authentification
+    await assert.rejects(c.client({ ...t, hostKeySha256: 'ab'.repeat(32) }).ping(), { code: 'HOST_KEY' });
+    // clé utilisateur inconnue : AUTH, sans fuite de la clé dans le message
+    const bad = utils.generateKeyPairSync('ed25519').private;
+    const err = await c.client({ ...t, privateKey: bad }).ping().catch((e) => e);
+    assert.equal(err.code, 'AUTH'); assert.ok(!String(err.message).includes('PRIVATE KEY'));
+  } finally { await c.close(); await s.close(); }
+});

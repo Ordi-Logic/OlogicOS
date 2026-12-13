@@ -1,0 +1,249 @@
+import { readdir, readFile, access } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+import Ajv from 'ajv';
+import { createScopedDb } from './scoped-db.js';
+import { ensureCollectionIndexes } from './indexes.js';
+import { runWithOrigin } from '../events/causality.js';
+
+export const SUPPORTED_API_VERSION = 1;
+/** Types d'événements émis par le cœur (catalogue `ctx.catalog`). */
+export const CORE_EVENT_TYPES = ['core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export'];
+const OS_TYPES = new Set(['linux', 'cisco-ios', 'cisco-aireos', 'freebsd']);
+const RESERVED_IDS = new Set(['ologicos', 'core', 'system', 'api', 'mcp']);
+const SCHEMA_URL = new URL('../../../shared/schemas/module.schema.json', import.meta.url);
+
+const exists = (p) => access(p).then(() => true, () => false);
+
+/** Contrôles que JSON Schema ne peut pas exprimer. Retourne la liste d'erreurs. */
+export function semanticErrors(manifest, dirName) {
+  const errs = [];
+  if (RESERVED_IDS.has(manifest.id)) errs.push(`id "${manifest.id}" réservé au cœur`);
+  if (manifest.id !== dirName) errs.push(`id "${manifest.id}" différent du nom de dossier "${dirName}"`);
+  if (manifest.apiVersion > SUPPORTED_API_VERSION) errs.push(`apiVersion ${manifest.apiVersion} non supportée (max ${SUPPORTED_API_VERSION})`);
+  const dup = (arr, what) => arr.length !== new Set(arr).size && errs.push(`${what} en double`);
+  dup(manifest.instanceConfig.schema.map((f) => f.key), 'clés de configuration');
+  dup((manifest.jobs ?? []).map((j) => j.id), 'ids de jobs');
+  dup((manifest.mcp?.tools ?? []).map((t) => t.name), 'noms d\'outils MCP');
+  for (const t of manifest.mcp?.tools ?? []) {
+    if (!t.name.startsWith(`${manifest.id.replaceAll('-', '_')}_`)) {
+      errs.push(`outil MCP "${t.name}" doit commencer par "${manifest.id.replaceAll('-', '_')}_"`);
+    }
+  }
+  for (const r of manifest.mcp?.resources ?? []) {
+    if (!r.uriTemplate.startsWith(`${manifest.id}://`)) errs.push(`ressource MCP "${r.uriTemplate}" doit commencer par "${manifest.id}://"`);
+    if (!r.uriTemplate.includes('{instanceId}')) errs.push(`ressource MCP "${r.uriTemplate}" doit contenir {instanceId}`);
+    if (/\{(?!\w+\})/.test(r.uriTemplate)) errs.push(`ressource MCP "${r.uriTemplate}" : variable mal formée`);
+  }
+  for (const e of manifest.events ?? []) if (!e.startsWith(`${manifest.id}.`)) errs.push(`événement "${e}" doit commencer par "${manifest.id}."`);
+  for (const f of manifest.instanceConfig.schema) {
+    if (f.type === 'select' && !f.options?.length) errs.push(`champ ${f.key}: select sans options`);
+  }
+  return errs;
+}
+
+/**
+ * Auto-découverte de modulesDir/*. Un module invalide est consigné en erreur,
+ * jamais fatal pour le cœur. Retourne le registre (Map moduleId → entrée).
+ */
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }) }) {
+  const validate = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(await readFile(SCHEMA_URL, 'utf8')));
+  const log = app.log;
+
+  const dirs = (await readdir(modulesDir, { withFileTypes: true }).catch(() => []))
+    .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
+    .map((d) => d.name)
+    .sort();
+
+  for (const dirName of dirs) {
+    const dir = path.join(modulesDir, dirName);
+    const entry = { moduleId: dirName, dir, manifest: null, status: 'error', error: null, handlers: { jobs: {}, mcp: {} } };
+    registry.set(dirName, entry);
+    try {
+      const manifestPath = path.join(dir, 'module.json');
+      if (!(await exists(manifestPath))) { registry.delete(dirName); continue; } // pas un module
+      let manifest;
+      try { manifest = JSON.parse(await readFile(manifestPath, 'utf8')); } catch (e) { throw new Error(`module.json illisible : ${e.message}`); }
+
+      if (!validate(manifest)) {
+        throw new Error('manifeste invalide : ' + validate.errors.map((e) => `${e.instancePath || '/'} ${e.message}`).join('; '));
+      }
+      const sem = semanticErrors(manifest, dirName);
+      if (sem.length) throw new Error('manifeste invalide : ' + sem.join('; '));
+      entry.manifest = manifest;
+
+      const backendIndex = path.join(dir, 'backend', 'index.js');
+      if (await exists(backendIndex)) {
+        const mod = await import(pathToFileURL(backendIndex).href);
+        if (typeof mod.register !== 'function') throw new Error('backend/index.js doit exporter register(ctx)');
+        const declaredEvents = new Set(manifest.events ?? []);
+        // Routes publiques (sans JWT) : uniquement celles déclarées au manifeste, jamais un chemin libre.
+        for (const r of manifest.publicRoutes ?? []) app.modulePublicRoutes?.add(`${r.method} /api/modules/${manifest.id}${r.path}`);
+
+        let returned;
+        let registerError = null;
+        await app.register(async (scope) => {
+          // Un module en erreur (ex. register() partiel) ne sert plus aucune route.
+          scope.addHook('onRequest', async (_req, reply) => {
+            if (entry.status !== 'loaded') return reply.code(503).send({ error: 'module_unavailable' });
+          });
+          const ctx = {
+            moduleId: manifest.id,
+            router: scope,
+            // Seuls les connecteurs déclarés dans module.json sont accessibles (moindre privilège).
+            connectors: connectors ? connectors.forModule(manifest.connectors ?? []) : {},
+            db: createScopedDb(db, manifest.id),
+            events: {
+              /** emit(type, payload, { instanceId, severity, persist }) — ne jamais mettre de secret dans payload. */
+              emit(type, payload = {}, opts = {}) {
+                if (!declaredEvents.has(type)) throw new Error(`Événement non déclaré dans module.json : ${type}`);
+                return bus.emit({
+                  type, payload, moduleId: manifest.id,
+                  instanceId: opts.instanceId ?? payload.instanceId ?? null,
+                  severity: opts.severity, persist: opts.persist,
+                });
+              },
+              on: (type, fn) => bus.on(type, fn),
+            },
+            scheduler: {
+              runNow: (jobId, instanceId) => {
+                const s = getScheduler();
+                if (!s) throw new Error('Planificateur indisponible');
+                return s.runNow(manifest.id, jobId, instanceId);
+              },
+            },
+            crypto: {
+              encrypt: (v, aad = '') => crypto.encrypt(v, `${manifest.id}:${aad}`),
+              decrypt: (p, aad = '') => crypto.decrypt(p, `${manifest.id}:${aad}`),
+            },
+            logger: log.child({ module: manifest.id }),
+            getInstance: (id) => getInstance(id, manifest.id),
+          };
+          // Permissions explicites du manifeste (`permissions`) : le cœur n'ouvre ces services qu'à la demande.
+          const perms = new Set(manifest.permissions ?? []);
+          if (perms.has('mcp:invoke') && toolRuntime) {
+            const principalOf = (o = {}) => ({
+              type: 'internal', name: `${manifest.id}:${o.actor ?? 'system'}`,
+              modules: o.modules?.length ? o.modules : ['*'], readOnly: o.readOnly === true,
+            });
+            ctx.mcp = {
+              /** Outils MCP visibles : [{ name, moduleId|null, description, inputSchema, readOnly, destructive }]. */
+              listTools: (o = {}) => toolRuntime.describeTools(principalOf(o)),
+              /** callTool(name, args, { actor, modules, readOnly, signal }) → { found, isError, value|message, durationMs }. */
+              callTool: (name, args, o = {}) => toolRuntime.callTool(principalOf(o), name, args ?? {}, { signal: o.signal }),
+            };
+          }
+          if (perms.has('system:policy')) {
+            /** Politique globale (Paramètres système), lue à chaud : `{ confirmDestructiveTools }`. Lecture seule, sans secret. */
+            ctx.policy = { get: () => ({ confirmDestructiveTools: getSystemPolicy().confirmDestructiveTools !== false }) };
+          }
+          if (perms.has('events:subscribe')) {
+            /** Écoute TOUS les événements du bus (enveloppe complète + `origin` non énumérable). Retourne la fonction de désabonnement. */
+            ctx.events.onAny = (fn) => bus.onAny(fn);
+            /** Exécute fn dans un contexte de causalité { runId, depth } : les événements émis en héritent. */
+            ctx.causality = { run: (origin, fn) => runWithOrigin(origin, fn), current: (ev) => ev?.origin ?? null };
+          }
+          if (perms.has('catalog:read')) {
+            ctx.catalog = {
+              /** Événements déclarés par les modules chargés + ceux du cœur : [{ moduleId|null, type }]. */
+              listEvents: () => [
+                ...CORE_EVENT_TYPES.map((type) => ({ moduleId: null, type })),
+                ...[...registry.values()].filter((e) => e.status === 'loaded').flatMap((e) => (e.manifest.events ?? []).map((type) => ({ moduleId: e.moduleId, type }))),
+              ],
+            };
+          }
+          if (perms.has('realtime:user')) {
+            ctx.realtime = {
+              /** Émet vers les sockets d'UN utilisateur (jamais le bus : rien n'est persisté ni diffusé au module). */
+              emitToUser(userId, type, payload = {}) {
+                if (!declaredEvents.has(type)) throw new Error(`Événement non déclaré dans module.json : ${type}`);
+                getIo()?.to(`user:${userId}`).emit('user-event', { type, moduleId: manifest.id, ts: Date.now(), payload });
+              },
+            };
+          }
+          if (perms.has('ssh:federate') && listInstances && getInstanceAny) {
+            // Fédération : seuls les modules qui déclarent `federation.ssh` (opt-in) exposent leurs cibles ; aucun nom codé en dur.
+            const sources = () => [...registry.values()].filter((e) => e.status === 'loaded' && e.manifest.federation?.ssh);
+            ctx.federation = {
+              /** Cibles SSH publiques (sans secret) : [{ sourceModule, sourceInstanceId, name, host, port, username, osType, status }]. */
+              async list({ moduleIds } = {}) {
+                const out = [];
+                for (const e of sources()) {
+                  if (moduleIds?.length && !moduleIds.includes(e.moduleId)) continue;
+                  const m = e.manifest.federation.ssh;
+                  for (const inst of await listInstances({ moduleId: e.moduleId })) {
+                    if (inst.enabled === false) continue;
+                    const c = inst.config ?? {};
+                    if (!c[m.hostKey] || !c[m.usernameKey]) continue;
+                    out.push({
+                      sourceModule: e.moduleId, sourceInstanceId: inst.id, name: inst.name, host: String(c[m.hostKey]),
+                      port: Number(c[m.portKey]) || 22, username: String(c[m.usernameKey]), status: inst.status ?? null,
+                      osType: (m.osTypeKey && OS_TYPES.has(c[m.osTypeKey]) ? c[m.osTypeKey] : m.osType),
+                      group: (m.groupKey && c[m.groupKey]) ? String(c[m.groupKey]) : null,
+                      environment: (m.environmentKey && c[m.environmentKey]) ? String(c[m.environmentKey]) : null,
+                    });
+                  }
+                }
+                return out;
+              },
+              /** Cible avec secrets déchiffrés : BACKEND UNIQUEMENT, ne jamais la renvoyer au navigateur ni la journaliser. */
+              async resolve(sourceInstanceId) {
+                const inst = await getInstanceAny(sourceInstanceId);
+                const src = sources().find((e) => e.moduleId === inst.moduleId);
+                if (!src) throw Object.assign(new Error('Module source non fédéré'), { statusCode: 404 });
+                const m = src.manifest.federation.ssh;
+                const c = inst.config;
+                const num = Number(c[m.portKey]);
+                return {
+                  sourceModule: inst.moduleId, sourceInstanceId: inst.id, name: inst.name, osType: (m.osTypeKey && OS_TYPES.has(c[m.osTypeKey]) ? c[m.osTypeKey] : m.osType),
+                  config: { keepAliveIntervalSec: c.keepAliveIntervalSec, recordSessionTranscript: c.recordSessionTranscript },
+                  host: c[m.hostKey], port: Number.isInteger(num) && num > 0 ? num : 22, username: c[m.usernameKey],
+                  ...(c[m.passwordKey] ? { password: c[m.passwordKey] } : {}),
+                  ...(m.privateKeyKey && c[m.privateKeyKey] ? { privateKey: c[m.privateKeyKey] } : {}),
+                  ...(m.hostKeySha256Key && c[m.hostKeySha256Key] ? { hostKeySha256: c[m.hostKeySha256Key] } : {}),
+                  ...(m.secondaryPasswordKey && c[m.secondaryPasswordKey] ? { secondaryPassword: c[m.secondaryPasswordKey] } : {}),
+                };
+              },
+            };
+          }
+          if (perms.has('realtime:session') && clientMessages) {
+            ctx.realtime ??= {};
+            /** Messages Socket.io client→serveur `module-message` { moduleId, type, payload } ; `type` déclaré dans events. handler({ user, socketId }, payload) → réponse d'ack. */
+            ctx.realtime.onClientMessage = (type, handler) => {
+              if (!declaredEvents.has(type)) throw new Error(`Événement non déclaré dans module.json : ${type}`);
+              clientMessages.handlers.set(`${manifest.id}\u0000${type}`, handler);
+            };
+            /** Appelé quand un socket se déconnecte (pour fermer ses ressources). */
+            ctx.realtime.onSocketDisconnect = (fn) => clientMessages.disconnect.add({ moduleId: manifest.id, fn });
+          }
+          // Capturé ici : une exception dans un plugin Fastify ferait échouer tout le démarrage.
+          entry.ctx = ctx;
+          try { returned = await mod.register(ctx); } catch (e) { registerError = e; }
+        }, { prefix: `/api/modules/${manifest.id}` });
+        if (registerError) throw new Error(`register() a échoué : ${registerError.message}`);
+
+        const handlers = { jobs: returned?.jobs ?? {}, mcp: returned?.mcp ?? {} };
+        for (const j of manifest.jobs ?? []) if (typeof handlers.jobs[j.handler] !== 'function') throw new Error(`handler de job introuvable : ${j.handler}`);
+        for (const t of manifest.mcp?.tools ?? []) if (typeof handlers.mcp[t.handler] !== 'function') throw new Error(`handler MCP introuvable : ${t.handler}`);
+        for (const r of manifest.mcp?.resources ?? []) if (typeof handlers.mcp[r.handler] !== 'function') throw new Error(`handler de ressource MCP introuvable : ${r.handler}`);
+        entry.handlers = handlers;
+      } else if ((manifest.jobs?.length ?? 0) + (manifest.mcp?.tools?.length ?? 0) + (manifest.mcp?.resources?.length ?? 0) > 0) {
+        throw new Error('jobs/outils MCP déclarés mais backend/index.js absent');
+      }
+      entry.status = 'loaded';
+      await ensureCollectionIndexes(db, manifest, { defaultTtlDays: metricsTtlDays, log });
+      log.info({ module: dirName, version: manifest.version }, 'Module chargé');
+    } catch (err) {
+      entry.status = 'error';
+      entry.error = err.message;
+      entry.handlers = { jobs: {}, mcp: {} };
+      log.error({ module: dirName, err: err.message }, 'Module ignoré');
+    }
+  }
+
+  await definitionsRepo?.replaceAll([...registry.values()].map((e) => ({
+    moduleId: e.moduleId, version: e.manifest?.version ?? null, manifest: e.manifest,
+    status: e.status, error: e.error, loadedAt: new Date(),
+  })));
+  return registry;
+}

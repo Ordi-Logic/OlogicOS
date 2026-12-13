@@ -1,0 +1,282 @@
+{
+  "id": "network-devices",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "layers",
+  "category": "network",
+  "federation": { "ssh": { "hostKey": "host", "portKey": "sshPort", "usernameKey": "username", "passwordKey": "password", "hostKeySha256Key": "sshHostKeySha256", "secondaryPasswordKey": "enablePassword", "osType": "cisco-ios" } },
+  "connectors": [
+    "ssh",
+    "telnet",
+    "snmp"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "modelId",
+        "type": "string",
+        "label": "module.fields.modelId",
+        "required": true
+      },
+      {
+        "key": "host",
+        "type": "string",
+        "label": "module.fields.host",
+        "required": true
+      },
+      {
+        "key": "protocolPriority",
+        "type": "select",
+        "label": "module.fields.protocolPriority",
+        "options": [
+          "ssh+snmp",
+          "snmp-only",
+          "telnet+snmp"
+        ],
+        "default": "ssh+snmp"
+      },
+      {
+        "key": "sshPort",
+        "type": "number",
+        "label": "module.fields.sshPort",
+        "default": 22,
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "telnetPort",
+        "type": "number",
+        "label": "module.fields.telnetPort",
+        "default": 23,
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "sshHostKeySha256",
+        "type": "string",
+        "label": "module.fields.sshHostKeySha256"
+      },
+      {
+        "key": "username",
+        "type": "string",
+        "label": "module.fields.username"
+      },
+      {
+        "key": "password",
+        "type": "secret",
+        "label": "module.fields.password",
+        "encrypted": true
+      },
+      {
+        "key": "enablePassword",
+        "type": "secret",
+        "label": "module.fields.enablePassword",
+        "encrypted": true
+      },
+      {
+        "key": "snmpVersion",
+        "type": "select",
+        "label": "module.fields.snmpVersion",
+        "options": [
+          "v2c",
+          "v3"
+        ],
+        "default": "v2c"
+      },
+      {
+        "key": "snmpPort",
+        "type": "number",
+        "label": "module.fields.snmpPort",
+        "default": 161,
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "snmpCommunity",
+        "type": "secret",
+        "label": "module.fields.snmpCommunity",
+        "encrypted": true,
+        "default": "public"
+      },
+      {
+        "key": "snmpV3User",
+        "type": "string",
+        "label": "module.fields.snmpV3User"
+      },
+      {
+        "key": "snmpV3Level",
+        "type": "select",
+        "label": "module.fields.snmpV3Level",
+        "options": [
+          "noAuthNoPriv",
+          "authNoPriv",
+          "authPriv"
+        ],
+        "default": "authPriv"
+      },
+      {
+        "key": "snmpV3AuthKey",
+        "type": "secret",
+        "label": "module.fields.snmpV3AuthKey",
+        "encrypted": true
+      },
+      {
+        "key": "snmpV3PrivKey",
+        "type": "secret",
+        "label": "module.fields.snmpV3PrivKey",
+        "encrypted": true
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "default": 30,
+        "min": 10,
+        "max": 3600
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collect",
+      "handler": "collectMetrics",
+      "defaultInterval": "5s",
+      "configurable": true
+    }
+  ],
+  "events": [
+    "network-devices.metrics",
+    "network-devices.down",
+    "network-devices.recovered",
+    "network-devices.port-changed",
+    "network-devices.poe-fault",
+    "network-devices.tunnel-down",
+    "network-devices.wan-down",
+    "network-devices.config-saved",
+    "network-devices.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "network_devices_get_device_status",
+        "description": "État complet d'un switch ou routeur : modèle, uptime, CPU/RAM/température, ports (état, vitesse, VLAN, débit), consommation PoE (modèles PoE) ou état WAN et tunnels (routeurs / L3), alertes.",
+        "handler": "getDeviceStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "network_devices_get_interface_details",
+        "description": "Détails d'une interface précise du modèle (L2 ou L3) : état, débit, VLAN, PoE, adresses L3 et adresses MAC apprises.",
+        "handler": "getInterfaceDetails",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "interface"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "interface": {
+              "type": "string",
+              "maxLength": 32,
+              "description": "Nom CLI exact du port, tel que dans le profil (ex. Gi1/0/1, gi12, Gi0/0/0)."
+            }
+          }
+        }
+      },
+      {
+        "name": "network_devices_configure_interface",
+        "description": "Active/désactive un port (enable|disable), change son VLAN d'accès (vlan) ou effectue un cycle PoE (poe-cycle : coupe puis rétablit l'alimentation). Les capacités du modèle ET du port sont validées d'abord ; refusé en mode SNMP seul. Désactiver un port peut couper l'accès à l'équipement.",
+        "handler": "configureInterface",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "interface",
+            "action"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "interface": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "enable",
+                "disable",
+                "vlan",
+                "poe-cycle"
+              ]
+            },
+            "vlan": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4094
+            },
+            "seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 5
+            }
+          }
+        }
+      },
+      {
+        "name": "network_devices_get_routing_and_tunnels",
+        "description": "Table de routage IPv4/IPv6, interfaces L3 (adresses), état des tunnels (GRE, IPv6-in-IPv4…) et statistiques NAT, pour les routeurs et switches L3.",
+        "handler": "getRoutingAndTunnels",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "network_devices_save_config",
+        "description": "Sauvegarde la configuration courante en mémoire non volatile, avec la syntaxe du modèle (write memory ou copy running-config startup-config).",
+        "handler": "saveConfig",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "network_devices_get_topology_facts",
+        "description": "Faits de topologie de l'équipement (ports, MAC apprises par port, voisins LLDP/CDP, tunnels) pour le module network-topology. Lecture seule.",
+        "handler": "getTopologyFacts",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "module": {
+    "name": "Template",
+    "description": "Reference module to clone",
+    "fields": {
+      "endpoint": "Endpoint",
+      "apiToken": "API token",
+      "interval": "Collection interval"
+    }
+  },
+  "widget": {
+    "title": "Template",
+    "aggregate": "All instances"
+  },
+  "workspace": {
+    "title": "Workspace"
+  },
+  "settings": {
+    "title": "Settings",
+    "close": "Close"
+  }
+}

@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button, Markdown, inputClass } from '@ologicos/sdk';
+import type { Approval, Msg, Part } from '../api';
+import { ApprovalCard } from './ApprovalCard';
+import { ToolCapsule } from './ToolCapsule';
+
+function Parts({ parts, approvals }: { parts: Part[]; approvals: Approval[] }) {
+  return (
+    <>
+      {parts.map((p, i) => (p.type === 'text'
+        ? <Markdown key={i}>{p.text}</Markdown>
+        : (
+          <div key={p.id}>
+            <ToolCapsule part={p} />
+            {approvals.filter((a) => a.callId === p.id).map((a) => <ApprovalCard key={a.approvalId} approval={a} />)}
+          </div>
+        )))}
+    </>
+  );
+}
+
+const Bubble = ({ role, children }: { role: 'user' | 'assistant'; children: React.ReactNode }) => (
+  <div className={`rounded-lg border px-3 py-2 ${role === 'user' ? 'ml-8 border-hud-accent bg-hud-accent/10' : 'mr-4 border-hud-border bg-hud-surface/60'}`}>{children}</div>
+);
+
+/** Flux de discussion : messages persistés + réponse en direct (jetons, capsules d'outils, cartes d'approbation). */
+export function ChatFlow({ messages, live, running, error, sendError, disabled, readOnlyMode, onSend, onStop }: {
+  messages: Msg[]; live: { parts: Part[]; approvals: Approval[] }; running: boolean; error: string | null; sendError: string | null;
+  disabled: boolean; readOnlyMode: boolean; onSend: (text: string) => void; onStop: () => void;
+}) {
+  const { t } = useTranslation('mod:ologicos-copilot');
+  const [text, setText] = useState('');
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [messages.length, live.parts.length, live.approvals.length, live.parts]);
+
+  const submit = () => { const v = text.trim(); if (!v || running || disabled) return; setText(''); onSend(v); };
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } };
+  const errKey = error ?? (sendError && sendError !== 'error' ? sendError : sendError ? 'error' : null);
+
+  return (
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t('chat.label')}>
+      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3" aria-live="polite" data-testid="chat-flow">
+        {messages.length === 0 && !running && <p className="mt-6 text-center text-sm text-hud-muted">{t('chat.empty')}</p>}
+        {messages.map((m, i) => (
+          <Bubble key={i} role={m.role}>
+            {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : (
+              <>
+                <Parts parts={m.parts?.length ? m.parts : [{ type: 'text', text: m.content }]} approvals={[]} />
+                {m.status === 'cancelled' && <p className="mt-1 text-xs text-hud-warn">{t('chat.cancelled')}</p>}
+                {m.status === 'limit' && <p className="mt-1 text-xs text-hud-warn">{t('chat.limit')}</p>}
+                {m.errorCode && <p role="alert" className="mt-1 text-xs text-hud-danger">{t(`errors.${m.errorCode}`, { defaultValue: t('errors.error') })}</p>}
+              </>
+            )}
+          </Bubble>
+        ))}
+        {(running || live.parts.length > 0) && running && (
+          <Bubble role="assistant">
+            <Parts parts={live.parts} approvals={live.approvals} />
+            <p className="mt-1 text-xs text-hud-primary hud-pulse" role="status">{live.approvals.length ? t('chat.waitingApproval') : t('chat.thinking')}</p>
+          </Bubble>
+        )}
+        {errKey && <p role="alert" className="text-sm text-hud-danger">{t(`errors.${errKey}`, { defaultValue: t('errors.error') })}</p>}
+        <div ref={end} />
+      </div>
+      <div className="shrink-0 border-t border-hud-border p-2">
+        {readOnlyMode && <p className="mb-1 text-xs text-hud-warn">{t('chat.readOnlyMode')}</p>}
+        <div className="flex items-end gap-2">
+          <textarea
+            className={`${inputClass} min-h-[2.5rem] resize-none`} rows={2} value={text} disabled={disabled}
+            aria-label={t('chat.input')} placeholder={t('chat.placeholder')} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
+          />
+          {running
+            ? <Button variant="danger" onClick={onStop}>{t('chat.stop')}</Button>
+            : <Button variant="primary" disabled={disabled || !text.trim()} onClick={submit}>{t('chat.send')}</Button>}
+        </div>
+      </div>
+    </section>
+  );
+}

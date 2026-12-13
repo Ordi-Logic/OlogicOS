@@ -1,0 +1,32 @@
+{
+  "id": "template",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "box",
+  "category": "example",
+  "connectors": ["rest"],
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "schema": [
+      { "key": "endpoint", "type": "url", "label": "module.fields.endpoint", "required": true },
+      { "key": "apiToken", "type": "secret", "label": "module.fields.apiToken", "encrypted": true },
+      { "key": "interval", "type": "duration", "label": "module.fields.interval", "default": "30s" }
+    ]
+  },
+  "jobs": [{ "id": "collect", "handler": "collect", "defaultInterval": "30s", "configurable": true }],
+  "events": ["template.collected"],
+  "mcp": {
+    "tools": [
+      {
+        "name": "template_get_status",
+        "description": "Retourne l'état d'une instance du module template.",
+        "handler": "getStatus",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+}

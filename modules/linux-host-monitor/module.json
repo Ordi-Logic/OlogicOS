@@ -1,0 +1,235 @@
+{
+  "id": "linux-host-monitor",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "server",
+  "category": "system",
+  "federation": { "ssh": { "hostKey": "host", "portKey": "sshPort", "usernameKey": "username", "passwordKey": "password", "privateKeyKey": "privateKey", "hostKeySha256Key": "sshHostKeySha256", "osType": "linux" } },
+  "connectors": [
+    "ssh"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "host",
+        "type": "string",
+        "label": "module.fields.host",
+        "required": true
+      },
+      {
+        "key": "sshPort",
+        "type": "number",
+        "label": "module.fields.sshPort",
+        "default": 22,
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "sshHostKeySha256",
+        "type": "string",
+        "label": "module.fields.sshHostKeySha256"
+      },
+      {
+        "key": "username",
+        "type": "string",
+        "label": "module.fields.username",
+        "required": true
+      },
+      {
+        "key": "authType",
+        "type": "select",
+        "label": "module.fields.authType",
+        "options": [
+          "password",
+          "privateKey"
+        ],
+        "default": "privateKey"
+      },
+      {
+        "key": "password",
+        "type": "secret",
+        "label": "module.fields.password",
+        "encrypted": true
+      },
+      {
+        "key": "privateKey",
+        "type": "secret",
+        "label": "module.fields.privateKey",
+        "encrypted": true
+      },
+      {
+        "key": "sudoPassword",
+        "type": "secret",
+        "label": "module.fields.sudoPassword",
+        "encrypted": true
+      },
+      {
+        "key": "autoRefreshUpdates",
+        "type": "boolean",
+        "label": "module.fields.autoRefreshUpdates",
+        "default": true
+      },
+      {
+        "key": "updatesCheckIntervalHours",
+        "type": "number",
+        "label": "module.fields.updatesCheckIntervalHours",
+        "default": 6,
+        "min": 1,
+        "max": 24
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "default": 30,
+        "min": 10,
+        "max": 3600
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collect",
+      "handler": "collectMetrics",
+      "defaultInterval": "5s",
+      "configurable": true
+    },
+    {
+      "id": "updates",
+      "handler": "checkUpdates",
+      "defaultInterval": "5s",
+      "configurable": true
+    }
+  ],
+  "events": [
+    "linux-host-monitor.metrics",
+    "linux-host-monitor.down",
+    "linux-host-monitor.recovered",
+    "linux-host-monitor.security-updates",
+    "linux-host-monitor.updates-checked",
+    "linux-host-monitor.reboot-required",
+    "linux-host-monitor.reboot-cleared",
+    "linux-host-monitor.disk-high",
+    "linux-host-monitor.disk-recovered",
+    "linux-host-monitor.service-failed",
+    "linux-host-monitor.service-recovered",
+    "linux-host-monitor.update-output",
+    "linux-host-monitor.update-finished",
+    "linux-host-monitor.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "linux_host_monitor_get_host_status",
+        "description": "État d'un hôte Linux : OS, noyau, uptime, CPU, RAM, disques, services systemd en échec, redémarrage requis et nombre de mises à jour en attente.",
+        "handler": "getHostStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "linux_host_monitor_check_available_updates",
+        "description": "Liste les mises à jour de paquets en attente (dernier audit en cache), en distinguant sécurité / standard. Ne rafraîchit pas les dépôts.",
+        "handler": "checkAvailableUpdates",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "securityOnly": {
+              "type": "boolean"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "linux_host_monitor_apply_security_updates",
+        "description": "Installe les mises à jour de SÉCURITÉ en attente sur l'hôte (opération destructive : confirm=true obligatoire). Retourne le résumé d'exécution.",
+        "handler": "applySecurityUpdates",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "confirm"
+          ],
+          "properties": {
+            "confirm": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "linux_host_monitor_manage_service",
+        "description": "Service systemd : status (état), logs (journalctl récents) ou restart (redémarrage, audité).",
+        "handler": "manageService",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "serviceName",
+            "action"
+          ],
+          "properties": {
+            "serviceName": {
+              "type": "string",
+              "maxLength": 255
+            },
+            "action": {
+              "enum": [
+                "status",
+                "logs",
+                "restart"
+              ]
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "linux_host_monitor_get_topology_facts",
+        "description": "Faits de topologie (contrat factsVersion 1) pour le module network-topology. Lecture seule.",
+        "handler": "getTopologyFacts",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": false,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

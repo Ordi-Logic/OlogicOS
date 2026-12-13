@@ -1,0 +1,63 @@
+---
+paths:
+  - "core/frontend/**"
+  - "modules/*/ui/**"
+---
+
+# Référence Frontend — OlogicOS, SDK & Composants de Module
+
+## 1. Architecture & Isolation
+- **Découverte à la compilation :** `core/frontend/src/registry` scanne `@modules/[!_]*/…` via `import.meta.glob` (alias `@modules` = `/modules`, surchargeable par `OLOGICOS_MODULES_DIR` (ancien `OLOGICOS_MODULES_DIR` accepté)). Le motif `[!_]*` exclut `_template` (ne pas utiliser `!@modules/_template/**` avec un alias). Ajouter un module nécessite une recompilation.
+- **Import unique autorisé dans `modules/*/ui/` :** `@ologicos/sdk`. Aucun import relatif vers `core/frontend/src/*`.
+- **Isolation par `ErrorBoundary` :** Chaque composant de module est encapsulé ; un plantage module n'affecte jamais le bureau OlogicOS.
+- **Sécurité & Session :**
+  - Jeton d'accès JWT en mémoire uniquement (jamais `localStorage`), renouvellement *single-flight* via cookie `httpOnly`.
+  - Les secrets ne sont jamais pré-remplis dans les formulaires (`"********"` n'est pas une valeur envoyable).
+  - Aucun proxy HTTP générique depuis le navigateur (risque SSRF) : passer par les routes backend `/api/modules/<id>/…`.
+
+---
+
+## 2. API `@ologicos/sdk`
+- **Réseau & Temps réel :**
+  - `apiFetch`, `ApiError`
+  - `useModuleEvents(moduleId, instanceId?, handler)` (événements publics du bus Socket.io)
+  - `useUserEvents(moduleId, handler)` (événements privés `ctx.realtime.emitToUser`)
+  - `sendModuleMessage(moduleId, type, payload)` (messages client → serveur `realtime:session`)
+- **État & Navigation OlogicOS :**
+  - `useInstances`, `useModules`
+  - `useAuthRole(roles)` (conditionnement d'affichage uniquement ; le serveur reste seul juge des permissions)
+  - `useOpenWorkspace()` / `useWorkspaceHandoff(moduleId, handler)` (permet à un Widget d'ouvrir le Workspace de son module avec `{ instanceId, prompt }`, consommé une seule fois).
+- **Composants UI & Utilitaires :**
+  - `InstancePicker`, `HudPanel`, `StatusDot`, `Sparkline`, `Meter`, `Button`, `IconButton`, `inputClass`, `Icon`
+  - `tm(moduleId, key, fallback)` (résolution des clés i18n du manifeste)
+  - `Markdown` (GFM sécurisé : HTML brut ignoré, liens `http(s)` / `mailto` uniquement).
+
+---
+
+## 3. Contrat des Composants d'un Module
+- **`Widget.tsx` :** Props `{ instanceId?, instanceIds?, mode: 'single' | 'aggregate', compact? }`.
+  - Encapsulé par `core/frontend/src/shell/widgets/ModuleWidgetWrapper.tsx`.
+  - **`Widget.tsx` reçoit toujours un `instanceId` valide en `mode: 'single'`** : ne pas coder de boucle multi-instances dans le widget. Le cœur gère nativement les modes `single`, `stacked` (`compact: true`), `carousel` (auto-play, pause au survol/focus, pastilles d'alerte) et `auto` (liste si `h ≥ max(minStackedHeight, nbInstances)`, sinon carrousel).
+  - Seul `mode: 'aggregate'` (si `ui.widget.supportsAggregate: true` dans `module.json`) délègue une liste `instanceIds` au module.
+  - Options configurables dans `module.json` (`ui.widget`) : `supportsAggregate`, `defaultMultiInstanceMode`, `minStackedHeight` (défaut `3`).
+- **`Workspace.tsx` :** Props `{ initialInstanceId? }`. Application complète dans une fenêtre OlogicOS.
+- **`Settings.tsx` :** Props `{ moduleId, instance?, onClose }`. Utilisé uniquement si `autoGenerateFromSchema: false` dans `module.json`.
+
+---
+
+## 4. i18n, Thèmes & Tests
+- **i18n :** `locales/{fr,en}.json` fusionnés dans i18next sous le namespace `mod:<moduleId>` (`useTranslation('mod:<id>')`). Un module ne peut pas écraser les clés du cœur.
+- **Thèmes (`data-theme` ∈ `ologicos-dark | ologicos-light | custom`) :**
+  - Interdiction absolue de couleurs hexadécimales (`#...`) dans le JSX/CSS d'un module.
+  - Utiliser les classes sémantiques : `bg-hud-surface`, `text-hud-primary`, `text-hud-muted`, `border-hud-border`, `border-hud-accent`, `shadow-hud-glow`, `text-hud-ok`, `text-hud-warn`, `text-hud-danger`.
+- **Tests Frontend :**
+  - Unitaires / composants : `npm test -w @ologicos/frontend` (Vitest + jsdom).
+  - E2E : `npm run test:e2e -w @ologicos/frontend` (Playwright ; prérequis système : `npx playwright install chromium` et `npx playwright install-deps chromium`).
+---
+
+## 5. Bureaux virtuels & mode Kiosque (cœur, non exposé aux modules)
+- 1 à 8 bureaux par utilisateur (collection `user_desktops`, routes `/api/desktops`, compare-and-set sur `rev`, migration paresseuse de `users.desktopLayout` en « Principal / NOC »). Bureau actif et préférences kiosque : `localStorage` de l'appareil.
+- `store/desktop.ts` (bureaux ; `widgets` = bureau actif), `store/desktopSync.ts` (autosave par bureau), `store/windows.ts` (`desktopId`, `sticky`) : les fenêtres hors bureau actif sont **masquées, jamais démontées** (terminaux xterm, flux Co-Pilot). Un widget n'a rien à faire : `Widget.tsx` reste inchangé.
+- Alertes inter-bureaux : `store/desktopAlerts.ts` (événements `warning`+, levés par `*recovered*`, plus état des instances ; acquittement local).
+- Raccourcis `Ctrl+Alt+←/→` et `Ctrl+Alt+1..8` (ignorés dans `.xterm`). Nuances de bureau : `data-accent` dans `themes.css` (seul endroit où des hex sont permis).
+- Kiosque : `?kiosk=true&cycle=true&interval=20` (5–600 s), `shell/kiosk/*` (bandeau, rotation avec pause à l'activité, verrou optionnel sur alerte critique, Screen Wake Lock : HTTPS ou localhost requis). Tests : `store/desktops.test.ts`, `shell/kiosk/kiosk.test.tsx`, `shell/dock/desktops.test.tsx`, `e2e/desktops.spec.ts`, backend `desktops/desktops.test.js`.

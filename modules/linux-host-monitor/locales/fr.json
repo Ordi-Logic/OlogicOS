@@ -1,0 +1,249 @@
+{
+  "module": {
+    "name": "Linux Host Monitor (hôtes distants)",
+    "description": "Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus et redémarrage",
+    "fields": {
+      "instanceName": "Nom de l'instance",
+      "host": "Adresse IP / FQDN",
+      "sshPort": "Port SSH",
+      "sshHostKeySha256": "Empreinte de la clé d'hôte SSH (SHA256, recommandé)",
+      "username": "Utilisateur",
+      "authType": "Authentification",
+      "password": "Mot de passe",
+      "privateKey": "Clé privée SSH (PEM / OpenSSH)",
+      "sudoPassword": "Mot de passe sudo (si pas de NOPASSWD)",
+      "autoRefreshUpdates": "Rafraîchir le cache des paquets avant l'audit (apt-get update)",
+      "updatesCheckIntervalHours": "Audit des mises à jour (heures)",
+      "pollingIntervalSec": "Intervalle de collecte (s)"
+    }
+  },
+  "title": "Hôtes Linux",
+  "empty": "Aucun hôte configuré. Ajoutez une instance depuis « Modules & instances ».",
+  "loading": "Chargement…",
+  "loadError": "Impossible de charger les données de l'hôte.",
+  "refresh": "Actualiser",
+  "cancel": "Annuler",
+  "save": "Enregistrer",
+  "tabs": {
+    "overview": "Vue d’ensemble & ressources",
+    "updates": "Mises à jour & paquets",
+    "services": "Services systemd & journaux",
+    "processes": "Processus"
+  },
+  "widget": {
+    "uptime": "up {{uptime}}",
+    "upToDate": "0 à jour",
+    "updates": "{{count}} MAJ",
+    "updatesSecurity": "{{count}} MAJ ({{security}} sécu)",
+    "updatesUnknown": "MAJ inconnues",
+    "reboot": "Reboot requis"
+  },
+  "meters": {
+    "cpu": "CPU",
+    "ram": "RAM",
+    "swap": "Swap",
+    "disk": "Disque {{mount}}",
+    "diskNone": "Disque"
+  },
+  "unit": {
+    "uptimeD": "{{d}} j {{h}} h",
+    "uptimeH": "{{h}} h {{m}} min",
+    "uptimeM": "{{m}} min"
+  },
+  "header": {
+    "kernel": "Noyau {{kernel}} ({{arch}})",
+    "uptime": "Uptime {{uptime}}",
+    "reboot": "Redémarrer l'hôte",
+    "rebootRequired": "Un redémarrage est requis (noyau ou bibliothèques mis à jour).",
+    "unreachable": "Hôte injoignable : {{reason}}"
+  },
+  "overview": {
+    "cores": "{{count}} cœurs",
+    "cpuSplit": "user {{user}} · system {{system}} · iowait {{iowait}} · idle {{idle}}",
+    "load": "Charge {{l1}} / {{l5}} / {{l15}} (1/5/15 min)",
+    "cache": "Cache {{cache}} · buffers {{buffers}}",
+    "noSwap": "Pas de swap",
+    "histCpu": "CPU % (historique)",
+    "histMem": "RAM % (historique)",
+    "histLoad": "Charge 1 min (historique)",
+    "disks": "Systèmes de fichiers",
+    "mount": "Montage",
+    "fs": "Type",
+    "size": "Taille",
+    "used": "Utilisé",
+    "free": "Libre",
+    "io": "lecture {{read}}, écriture {{write}}",
+    "network": "Interfaces réseau",
+    "iface": "Interface",
+    "addresses": "Adresses"
+  },
+  "updates": {
+    "total": "au total",
+    "security": "sécurité",
+    "kernel": "noyau",
+    "manager": "Gestionnaire : {{manager}}",
+    "checkedAt": "audit du {{time}}",
+    "check": "Vérifier les MAJ",
+    "checking": "Vérification…",
+    "stale": "Liste potentiellement périmée (dernier audit en échec : {{reason}}).",
+    "refreshError": "Le rafraîchissement des dépôts a échoué ({{reason}}) : la liste vient du cache local.",
+    "securityUnknown": "Ce gestionnaire ne distingue pas les correctifs de sécurité.",
+    "localDb": "« checkupdates » est absent : la liste vient de la base locale pacman, non synchronisée.",
+    "installSecurity": "Installer les correctifs de sécurité",
+    "installSelection": "Installer la sélection ({{count}})",
+    "installAll": "Tout mettre à jour",
+    "install": "Installer",
+    "none": "Tous les paquets sont à jour.",
+    "noAudit": "Aucun audit effectué : cliquez sur « Vérifier les MAJ ».",
+    "name": "Paquet",
+    "versions": "Version actuelle → nouvelle",
+    "repo": "Dépôt",
+    "secBadge": "Sécurité",
+    "kernelBadge": "Noyau",
+    "terminal": "Sortie en direct",
+    "terminalEmpty": "En attente d’une installation…",
+    "running": "Installation en cours…",
+    "done": "Terminé avec succès.",
+    "exit": "Terminé avec le code {{code}}.",
+    "failedCode": "Échec : {{code}}",
+    "confirm": {
+      "security": {
+        "title": "Installer les correctifs de sécurité ?",
+        "warn": "{{count}} paquet(s) de sécurité seront installés sur l’hôte. Des services peuvent être redémarrés."
+      },
+      "selection": {
+        "title": "Installer la sélection ?",
+        "warn": "{{count}} paquet(s) sélectionné(s) seront mis à jour."
+      },
+      "all": {
+        "title": "Tout mettre à jour ?",
+        "warn": "{{count}} paquet(s) seront mis à jour. Un redémarrage peut ensuite être nécessaire."
+      }
+    }
+  },
+  "services": {
+    "filter": "Filtre",
+    "f": {
+      "all": "Tous",
+      "failed": "En échec",
+      "active": "Actifs"
+    },
+    "unit": "Unité",
+    "state": "État",
+    "logs": "Journaux",
+    "empty": "Aucun service.",
+    "a": {
+      "start": "Démarrer",
+      "stop": "Arrêter",
+      "restart": "Redémarrer",
+      "reload": "Recharger"
+    },
+    "journal": "Journal de {{unit}} (50 dernières lignes)",
+    "noLogs": "Aucune entrée.",
+    "confirmTitle": "{{action}} {{unit}} ?",
+    "confirmWarn": "L'action est exécutée immédiatement sur l'hôte et journalisée."
+  },
+  "processes": {
+    "sort": "Tri",
+    "by": {
+      "cpu": "Par CPU",
+      "mem": "Par RAM"
+    },
+    "user": "Utilisateur",
+    "command": "Commande",
+    "elapsed": "Durée",
+    "confirmTitle": "Envoyer {{signal}} au PID {{pid}} ({{command}}) ?",
+    "warnTerm": "Demande l'arrêt propre du processus.",
+    "warnKill": "Arrêt immédiat et sans nettoyage : des données peuvent être perdues."
+  },
+  "reboot": {
+    "title": "Redémarrer l'hôte ?",
+    "warn": "{{host}} va redémarrer : toutes les sessions et services seront interrompus.",
+    "type": "Saisissez « {{host}} » pour confirmer",
+    "confirm": "Redémarrer"
+  },
+  "settings": {
+    "required": "Champ requis",
+    "range": "Entre {{min}} et {{max}}",
+    "saveError": "Enregistrement impossible.",
+    "secretUnchanged": "Laisser vide pour conserver la valeur actuelle",
+    "sudoHint": "Inutile avec NOPASSWD. Transmis uniquement par l'entrée standard de sudo, jamais en ligne de commande.",
+    "authKey": "Clé privée",
+    "authPassword": "Mot de passe",
+    "test": "Tester la connexion SSH",
+    "testing": "Test en cours…",
+    "testOk": "Connecté : {{distro}} ({{arch}})",
+    "testKernel": "Noyau {{kernel}}",
+    "testManager": "Gestionnaire de paquets : {{manager}}",
+    "testSudo": "Privilèges : {{level}}",
+    "none": "aucun",
+    "testFail": "Échec : {{reason}}",
+    "pin": "Épingler la clé d'hôte {{fp}}",
+    "sudo": {
+      "root": "root",
+      "nopasswd": "sudo sans mot de passe",
+      "password": "sudo avec mot de passe",
+      "required": "sudo exige un mot de passe (non fourni)",
+      "none": "aucun (actions désactivées)"
+    }
+  },
+  "errors": {
+    "AUTH": "Authentification refusée",
+    "TIMEOUT": "Délai dépassé",
+    "CONNECT": "Hôte injoignable",
+    "TLS": "Erreur TLS",
+    "PROTOCOL": "Réponse inattendue de l'hôte",
+    "TOO_LARGE": "Sortie trop volumineuse",
+    "INVALID_TARGET": "Cible invalide",
+    "CLOSED": "Connexion fermée",
+    "HOST_KEY": "Clé d'hôte différente de l'empreinte épinglée",
+    "SUDO_REQUIRED": "sudo exige un mot de passe (renseignez-le ou configurez NOPASSWD)",
+    "SUDO_DENIED": "sudo refusé pour cet utilisateur ou mot de passe incorrect",
+    "SUDO_MISSING": "sudo est absent de l'hôte",
+    "invalid_input": "Entrée invalide",
+    "invalid_target": "Cible invalide",
+    "invalid_auth": "Authentification incomplète",
+    "invalid_unit": "Nom d'unité invalide",
+    "invalid_action": "Action invalide",
+    "invalid_pid": "PID invalide",
+    "invalid_signal": "Signal invalide",
+    "invalid_scope": "Périmètre invalide",
+    "invalid_packages": "Liste de paquets invalide",
+    "update_in_progress": "Une installation est déjà en cours",
+    "busy": "Une opération sur les paquets est en cours",
+    "NOTHING_TO_DO": "Rien à installer",
+    "NO_AUDIT": "Aucun audit : vérifiez d'abord les mises à jour",
+    "UNKNOWN_PACKAGE": "Paquet absent de l'audit",
+    "SECURITY_UNKNOWN": "Ce gestionnaire ne distingue pas la sécurité",
+    "PARTIAL_UPGRADE": "Mise à jour partielle non supportée (Arch) : tout mettre à jour",
+    "NO_PACKAGE_MANAGER": "Gestionnaire de paquets non supporté",
+    "PKG_ERROR": "Le gestionnaire de paquets a échoué",
+    "REFRESH_FAILED": "Rafraîchissement des dépôts impossible",
+    "SYSTEMD_UNAVAILABLE": "systemd indisponible sur l'hôte",
+    "SERVICE_ACTION_FAILED": "L'action sur le service a échoué",
+    "NOT_FOUND": "Introuvable",
+    "PROTECTED_PROCESS": "Processus protégé (sshd, systemd, init)",
+    "SIGNAL_FAILED": "L'envoi du signal a échoué",
+    "REBOOT_FAILED": "Le redémarrage n'a pas pu être planifié",
+    "FORBIDDEN": "Confirmation incorrecte",
+    "error": "Erreur",
+    "CONFIRM_REQUIRED": "Confirmation requise",
+    "UNAVAILABLE": "Indisponible"
+  },
+  "events": {
+    "metrics": "Métriques collectées",
+    "down": "Hôte injoignable",
+    "recovered": "Hôte de nouveau joignable",
+    "security-updates": "Mises à jour de sécurité disponibles",
+    "updates-checked": "Audit des mises à jour terminé",
+    "reboot-required": "Redémarrage requis",
+    "reboot-cleared": "Redémarrage effectué",
+    "disk-high": "Partition presque pleine",
+    "disk-recovered": "Occupation disque normalisée",
+    "service-failed": "Service en échec",
+    "service-recovered": "Service rétabli",
+    "update-output": "Sortie d'installation",
+    "update-finished": "Installation terminée",
+    "action": "Action exécutée"
+  }
+}

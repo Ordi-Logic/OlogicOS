@@ -1,0 +1,10 @@
+{
+  "name": "OlogicOS — Ordi-Logic",
+  "short_name": "OlogicOS",
+  "description": "OlogicOS by Ordi-Logic — WebOS modulaire et serveur MCP central",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [{ "src": "/logo-ologicos.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

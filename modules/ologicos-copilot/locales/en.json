@@ -1,0 +1,161 @@
+{
+  "module": {
+    "name": "OlogicOS Co-Pilot",
+    "description": "AI assistant and built-in MCP console: query and operate the homelab in natural language through the modules' MCP tools (Ollama, OpenAI-compatible, Anthropic)",
+    "fields": {
+      "instanceName": "LLM profile name",
+      "providerType": "Provider type",
+      "baseUrl": "Base URL (e.g. http://192.168.10.50:11434)",
+      "apiKey": "API key (optional for local Ollama)",
+      "modelName": "Model (e.g. qwen2.5:14b)",
+      "temperature": "Temperature (0–1)",
+      "maxToolIterations": "Max tool iterations (1–20)",
+      "requireApprovalForDangerousTools": "Require human approval before any modifying action",
+      "systemPromptOverride": "Custom directives (additional system prompt)",
+      "ignoreSslErrors": "Ignore certificate errors (self-signed)"
+    }
+  },
+  "loading": "Loading…",
+  "cancel": "Cancel",
+  "save": "Save",
+  "widget": {
+    "ask": "Ask OlogicOS...",
+    "send": "Send",
+    "suggestions": "Suggestions",
+    "open": "Open Co-Pilot"
+  },
+  "prompts": {
+    "health": {
+      "label": "Overall health check",
+      "text": "Give me an overall health check of the homelab: status of each instance, recent alerts and points of attention."
+    },
+    "updates": {
+      "label": "Linux security updates",
+      "text": "Which security updates are available on my Linux hosts? Rank them by priority."
+    },
+    "alerts": {
+      "label": "Storage & network alerts",
+      "text": "Are there any alerts or anomalies on storage (pools, disks, snapshots) and network (switches, Wi-Fi, DNS)?"
+    }
+  },
+  "sidebar": {
+    "label": "History and profile",
+    "new": "New session",
+    "model": "Active LLM model",
+    "tools_one": "{{count}} active MCP tool",
+    "tools_other": "{{count}} active MCP tools",
+    "history": "History",
+    "empty": "No conversations",
+    "delete": "Delete conversation"
+  },
+  "chat": {
+    "label": "Conversation",
+    "empty": "Ask a question about your infrastructure: OlogicOS queries the modules through their MCP tools.",
+    "cancelled": "Response interrupted.",
+    "limit": "Tool iteration limit reached: the answer uses the information already collected.",
+    "readOnlyMode": "Read-only mode: your role only allows diagnostics, no modifying actions.",
+    "input": "Message",
+    "placeholder": "Ask for a diagnostic or an action… (Enter to send, Shift+Enter for a new line)",
+    "stop": "Stop",
+    "send": "Send",
+    "waitingApproval": "Waiting for your approval…",
+    "thinking": "OlogicOS is thinking…"
+  },
+  "tool": {
+    "running": "Running...",
+    "ok": "Success {{ms}} ms",
+    "rejected": "Rejected",
+    "error": "Error",
+    "core": "core",
+    "params": "Parameters",
+    "result": "Raw result",
+    "approval": "Human approval: {{decision}}"
+  },
+  "approval": {
+    "title": "Approval required",
+    "expiresIn": "expires in {{sec}} s",
+    "action": "Action",
+    "destructive": "destructive",
+    "instance": "Target instance",
+    "module": "Module",
+    "approve": "Run the action",
+    "reject": "Cancel",
+    "failed": "Decision impossible (expired or not allowed).",
+    "decision": {
+      "approved": "approved",
+      "rejected": "rejected",
+      "expired": "expired",
+      "cancelled": "cancelled"
+    }
+  },
+  "inspector": {
+    "title": "MCP Inspector",
+    "toggle": "Show the MCP inspector",
+    "close": "Close the inspector",
+    "enableAll": "Enable all",
+    "disableAll": "Disable all",
+    "enabledSession": "Enabled for this session",
+    "denyGlobal": "Forbid for the assistant (global)",
+    "deny": "Forbid",
+    "readOnly": "read-only",
+    "destructive": "destructive",
+    "modifies": "modifies",
+    "test": "Test",
+    "args": "JSON arguments",
+    "confirm": "I confirm the real execution of this tool",
+    "run": "Run",
+    "badJson": "Invalid JSON.",
+    "failed": "Operation failed.",
+    "errors": {
+      "confirmation_required": "Confirmation required.",
+      "unknown_tool": "Unknown tool."
+    }
+  },
+  "settings": {
+    "saveError": "Could not save.",
+    "urlFormat": "A valid http(s) URL is required",
+    "required": "Required field",
+    "range": "Between {{min}} and {{max}}",
+    "secretUnchanged": "Leave empty to keep the current key",
+    "optional": "Optional",
+    "testing": "Testing…",
+    "test": "Test LLM connection",
+    "testReachable": "Server reachable",
+    "testModel": "Model available",
+    "testTools": "Tool calling supported",
+    "cleartextKey": "Warning: the API key is sent in cleartext (HTTP).",
+    "testFail": "Test failed: {{reason}}",
+    "yes": "yes",
+    "no": "no",
+    "providers": {
+      "ollama": "Ollama",
+      "openai-compatible": "OpenAI-compatible (vLLM, LM Studio, OpenAI…)",
+      "anthropic": "Anthropic (Claude)"
+    }
+  },
+  "errors": {
+    "error": "An error occurred.",
+    "AUTH": "Authentication refused by the LLM provider.",
+    "TIMEOUT": "Timed out.",
+    "CONNECT": "Cannot reach the LLM provider.",
+    "TLS": "Certificate rejected.",
+    "TOO_LARGE": "Response too large.",
+    "MODEL_NOT_FOUND": "Model not found on the server.",
+    "NOT_FOUND": "Endpoint not found (check the base URL).",
+    "TOOLS_UNSUPPORTED": "This model does not support tool calling.",
+    "TOOLS_NOT_USED": "The model did not call the test tool: unreliable tool calling.",
+    "BAD_REQUEST": "Request refused by the provider.",
+    "RATE_LIMIT": "Rate limit reached.",
+    "UPSTREAM": "LLM provider error.",
+    "PROTOCOL": "Unexpected response from the LLM provider.",
+    "LLM_ERROR": "LLM provider error.",
+    "run_in_progress": "A response is already in progress for this conversation.",
+    "empty_message": "Empty message.",
+    "message_too_long": "Message too long.",
+    "instance_disabled": "This LLM profile is disabled.",
+    "invalid_base_url": "Invalid base URL.",
+    "model_required": "Model required.",
+    "not_found": "Not found.",
+    "forbidden": "Action not allowed."
+  }
+}

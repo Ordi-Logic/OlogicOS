@@ -1,0 +1,249 @@
+{
+  "module": {
+    "name": "Linux Host Monitor (remote hosts)",
+    "description": "Agentless (SSH) monitoring and maintenance of Linux machines: metrics, updates, systemd services, processes and reboot",
+    "fields": {
+      "instanceName": "Instance name",
+      "host": "IP address / FQDN",
+      "sshPort": "SSH port",
+      "sshHostKeySha256": "SSH host key fingerprint (SHA256, recommended)",
+      "username": "Username",
+      "authType": "Authentication",
+      "password": "Password",
+      "privateKey": "SSH private key (PEM / OpenSSH)",
+      "sudoPassword": "sudo password (if no NOPASSWD)",
+      "autoRefreshUpdates": "Refresh the package cache before auditing (apt-get update)",
+      "updatesCheckIntervalHours": "Updates audit interval (hours)",
+      "pollingIntervalSec": "Polling interval (s)"
+    }
+  },
+  "title": "Linux hosts",
+  "empty": "No host configured. Add an instance from “Modules & instances”.",
+  "loading": "Loading…",
+  "loadError": "Unable to load host data.",
+  "refresh": "Refresh",
+  "cancel": "Cancel",
+  "save": "Save",
+  "tabs": {
+    "overview": "Overview & resources",
+    "updates": "Updates & packages",
+    "services": "systemd services & logs",
+    "processes": "Processes"
+  },
+  "widget": {
+    "uptime": "up {{uptime}}",
+    "upToDate": "Up to date",
+    "updates": "{{count}} updates",
+    "updatesSecurity": "{{count}} updates ({{security}} security)",
+    "updatesUnknown": "Updates unknown",
+    "reboot": "Reboot required"
+  },
+  "meters": {
+    "cpu": "CPU",
+    "ram": "RAM",
+    "swap": "Swap",
+    "disk": "Disk {{mount}}",
+    "diskNone": "Disk"
+  },
+  "unit": {
+    "uptimeD": "{{d}} d {{h}} h",
+    "uptimeH": "{{h}} h {{m}} min",
+    "uptimeM": "{{m}} min"
+  },
+  "header": {
+    "kernel": "Kernel {{kernel}} ({{arch}})",
+    "uptime": "Uptime {{uptime}}",
+    "reboot": "Reboot host",
+    "rebootRequired": "A reboot is required (kernel or libraries updated).",
+    "unreachable": "Host unreachable: {{reason}}"
+  },
+  "overview": {
+    "cores": "{{count}} cores",
+    "cpuSplit": "user {{user}} · system {{system}} · iowait {{iowait}} · idle {{idle}}",
+    "load": "Load {{l1}} / {{l5}} / {{l15}} (1/5/15 min)",
+    "cache": "Cache {{cache}} · buffers {{buffers}}",
+    "noSwap": "No swap",
+    "histCpu": "CPU % (history)",
+    "histMem": "RAM % (history)",
+    "histLoad": "Load 1 min (history)",
+    "disks": "Filesystems",
+    "mount": "Mount",
+    "fs": "Type",
+    "size": "Size",
+    "used": "Used",
+    "free": "Free",
+    "io": "read {{read}}, write {{write}}",
+    "network": "Network interfaces",
+    "iface": "Interface",
+    "addresses": "Addresses"
+  },
+  "updates": {
+    "total": "total",
+    "security": "security",
+    "kernel": "kernel",
+    "manager": "Package manager: {{manager}}",
+    "checkedAt": "audited {{time}}",
+    "check": "Check for updates",
+    "checking": "Checking…",
+    "stale": "List may be stale (last audit failed: {{reason}}).",
+    "refreshError": "Repository refresh failed ({{reason}}): the list comes from the local cache.",
+    "securityUnknown": "This package manager does not distinguish security fixes.",
+    "localDb": "“checkupdates” is missing: the list comes from the unsynchronised local pacman database.",
+    "installSecurity": "Install security fixes",
+    "installSelection": "Install selection ({{count}})",
+    "installAll": "Update everything",
+    "install": "Install",
+    "none": "All packages are up to date.",
+    "noAudit": "No audit yet: click “Check for updates”.",
+    "name": "Package",
+    "versions": "Current → new version",
+    "repo": "Repository",
+    "secBadge": "Security",
+    "kernelBadge": "Kernel",
+    "terminal": "Live output",
+    "terminalEmpty": "Waiting for an installation…",
+    "running": "Installing…",
+    "done": "Completed successfully.",
+    "exit": "Finished with exit code {{code}}.",
+    "failedCode": "Failed: {{code}}",
+    "confirm": {
+      "security": {
+        "title": "Install security fixes?",
+        "warn": "{{count}} security package(s) will be installed on the host. Services may be restarted."
+      },
+      "selection": {
+        "title": "Install the selection?",
+        "warn": "{{count}} selected package(s) will be upgraded."
+      },
+      "all": {
+        "title": "Update everything?",
+        "warn": "{{count}} package(s) will be upgraded. A reboot may then be required."
+      }
+    }
+  },
+  "services": {
+    "filter": "Filter",
+    "f": {
+      "all": "All",
+      "failed": "Failed",
+      "active": "Active"
+    },
+    "unit": "Unit",
+    "state": "State",
+    "logs": "Logs",
+    "empty": "No service.",
+    "a": {
+      "start": "Start",
+      "stop": "Stop",
+      "restart": "Restart",
+      "reload": "Reload"
+    },
+    "journal": "Journal of {{unit}} (last 50 lines)",
+    "noLogs": "No entries.",
+    "confirmTitle": "{{action}} {{unit}}?",
+    "confirmWarn": "The action runs immediately on the host and is logged."
+  },
+  "processes": {
+    "sort": "Sort",
+    "by": {
+      "cpu": "By CPU",
+      "mem": "By RAM"
+    },
+    "user": "User",
+    "command": "Command",
+    "elapsed": "Elapsed",
+    "confirmTitle": "Send {{signal}} to PID {{pid}} ({{command}})?",
+    "warnTerm": "Asks the process to stop cleanly.",
+    "warnKill": "Immediate kill without cleanup: data may be lost."
+  },
+  "reboot": {
+    "title": "Reboot the host?",
+    "warn": "{{host}} will reboot: all sessions and services will be interrupted.",
+    "type": "Type “{{host}}” to confirm",
+    "confirm": "Reboot"
+  },
+  "settings": {
+    "required": "Required",
+    "range": "Between {{min}} and {{max}}",
+    "saveError": "Unable to save.",
+    "secretUnchanged": "Leave empty to keep the current value",
+    "sudoHint": "Not needed with NOPASSWD. Sent only on sudo's standard input, never on the command line.",
+    "authKey": "Private key",
+    "authPassword": "Password",
+    "test": "Test SSH connection",
+    "testing": "Testing…",
+    "testOk": "Connected: {{distro}} ({{arch}})",
+    "testKernel": "Kernel {{kernel}}",
+    "testManager": "Package manager: {{manager}}",
+    "testSudo": "Privileges: {{level}}",
+    "none": "none",
+    "testFail": "Failed: {{reason}}",
+    "pin": "Pin host key {{fp}}",
+    "sudo": {
+      "root": "root",
+      "nopasswd": "passwordless sudo",
+      "password": "sudo with password",
+      "required": "sudo needs a password (not provided)",
+      "none": "none (actions unavailable)"
+    }
+  },
+  "errors": {
+    "AUTH": "Authentication refused",
+    "TIMEOUT": "Timed out",
+    "CONNECT": "Host unreachable",
+    "TLS": "TLS error",
+    "PROTOCOL": "Unexpected host response",
+    "TOO_LARGE": "Output too large",
+    "INVALID_TARGET": "Invalid target",
+    "CLOSED": "Connection closed",
+    "HOST_KEY": "Host key differs from the pinned fingerprint",
+    "SUDO_REQUIRED": "sudo requires a password (set it or configure NOPASSWD)",
+    "SUDO_DENIED": "sudo denied for this user or wrong password",
+    "SUDO_MISSING": "sudo is not installed on the host",
+    "invalid_input": "Invalid input",
+    "invalid_target": "Invalid target",
+    "invalid_auth": "Incomplete authentication",
+    "invalid_unit": "Invalid unit name",
+    "invalid_action": "Invalid action",
+    "invalid_pid": "Invalid PID",
+    "invalid_signal": "Invalid signal",
+    "invalid_scope": "Invalid scope",
+    "invalid_packages": "Invalid package list",
+    "update_in_progress": "An installation is already running",
+    "busy": "A package operation is in progress",
+    "NOTHING_TO_DO": "Nothing to install",
+    "NO_AUDIT": "No audit yet: check for updates first",
+    "UNKNOWN_PACKAGE": "Package not in the audit",
+    "SECURITY_UNKNOWN": "This package manager does not flag security updates",
+    "PARTIAL_UPGRADE": "Partial upgrades are unsupported (Arch): update everything",
+    "NO_PACKAGE_MANAGER": "Unsupported package manager",
+    "PKG_ERROR": "The package manager failed",
+    "REFRESH_FAILED": "Repository refresh failed",
+    "SYSTEMD_UNAVAILABLE": "systemd unavailable on the host",
+    "SERVICE_ACTION_FAILED": "The service action failed",
+    "NOT_FOUND": "Not found",
+    "PROTECTED_PROCESS": "Protected process (sshd, systemd, init)",
+    "SIGNAL_FAILED": "Sending the signal failed",
+    "REBOOT_FAILED": "The reboot could not be scheduled",
+    "FORBIDDEN": "Wrong confirmation",
+    "error": "Error",
+    "CONFIRM_REQUIRED": "Confirmation required",
+    "UNAVAILABLE": "Unavailable"
+  },
+  "events": {
+    "metrics": "Metrics collected",
+    "down": "Host down",
+    "recovered": "Host recovered",
+    "security-updates": "Security updates available",
+    "updates-checked": "Updates audit completed",
+    "reboot-required": "Reboot required",
+    "reboot-cleared": "Reboot done",
+    "disk-high": "Filesystem almost full",
+    "disk-recovered": "Disk usage back to normal",
+    "service-failed": "Service failed",
+    "service-recovered": "Service recovered",
+    "update-output": "Installation output",
+    "update-finished": "Installation finished",
+    "action": "Action executed"
+  }
+}

@@ -1,0 +1,80 @@
+export type Role = 'admin' | 'operator' | 'viewer';
+export type Locale = 'fr' | 'en';
+export type ThemeId = 'ologicos-dark' | 'ologicos-light' | 'custom';
+export type Severity = 'info' | 'warning' | 'error' | 'critical';
+export type InstanceStatus = 'unknown' | 'ok' | 'degraded' | 'down';
+
+export interface CustomTheme { base: 'dark' | 'light'; accent: string }
+
+export type DisplayMode = 'auto' | 'stacked' | 'carousel' | 'single';
+export const DISPLAY_MODES: readonly DisplayMode[] = ['auto', 'stacked', 'carousel', 'single'];
+
+export interface WidgetEntry {
+  id: string;
+  moduleId: string;
+  /** `aggregate` : le Widget du module reçoit `instanceIds` (inchangé). `single` : le cœur gère l'affichage multi-instances (`displayMode`). */
+  mode: 'single' | 'aggregate';
+  /** Hérité : équivaut à `targetInstanceId` pour les anciens widgets. */
+  instanceId?: string;
+  x: number; y: number; w: number; h: number;
+  /** Version de grille (`2` = rangées fines ; absent = ancienne grille, migrée au chargement). */
+  g?: number;
+  /** Absent = ancien widget, migré en `single` au chargement. Défaut des nouveaux widgets : `auto`. */
+  displayMode?: DisplayMode;
+  targetInstanceId?: string;
+  carouselAutoPlay?: boolean;
+  carouselIntervalSec?: number;
+  includedInstanceIds?: string[];
+  focusOnAlert?: boolean;
+}
+
+export const DESKTOP_ACCENTS = ['cyan', 'amber', 'emerald', 'violet', 'rose'] as const;
+export type DesktopAccent = (typeof DESKTOP_ACCENTS)[number];
+/** Icônes proposées pour un bureau (doivent exister dans `components/Icon.tsx` et dans la liste blanche du serveur). */
+export const DESKTOP_ICONS = ['grid', 'monitor', 'server', 'activity', 'cpu', 'shield', 'layers', 'globe', 'radar', 'box', 'database', 'home', 'wifi', 'bell', 'key'] as const;
+
+/** Bureau virtuel (`/api/desktops`) : sa propre grille de widgets. `rev` = jeton de compare-and-set. */
+export interface Desktop {
+  id: string; name: string; icon: string; order: number;
+  widgets: WidgetEntry[];
+  accentThemeOverride: DesktopAccent | null;
+  rev: number;
+}
+
+export interface User {
+  id: string; email: string; role: Role; locale: Locale; theme: ThemeId;
+  displayName?: string; allowedModules?: '*' | string[]; isActive?: boolean;
+  customTheme: CustomTheme | null; desktopLayout: WidgetEntry[];
+}
+
+export type FieldType = 'string' | 'number' | 'boolean' | 'select' | 'secret' | 'url' | 'duration';
+export interface FieldDef {
+  key: string; type: FieldType; label?: string; required?: boolean; encrypted?: boolean;
+  default?: unknown; min?: number; max?: number; options?: string[];
+}
+
+export interface Manifest {
+  id: string; version: string; name: string; description?: string; icon?: string; category?: string;
+  connectors?: string[];
+  instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[] };
+  ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object };
+}
+
+export interface ModuleInfo {
+  id: string; status: 'loaded' | 'error' | 'disabled'; error: string | null; version: string | null; manifest: Manifest | null;
+}
+
+export interface Instance {
+  id: string; moduleId: string; name: string; enabled: boolean; config: Record<string, unknown>;
+  status: InstanceStatus; lastSeenAt: string | null; tags: string[]; createdAt: string; updatedAt: string;
+}
+
+export interface SystemEvent {
+  id: string; ts: string; type: string; severity: Severity;
+  moduleId: string | null; instanceId: string | null; payload: Record<string, unknown>; ack?: boolean;
+}
+
+/** Props standard des composants UI fournis par les modules. */
+export interface WidgetProps { instanceId?: string; instanceIds?: string[]; mode: 'single' | 'aggregate'; /** Rendu dense (mode liste) : facultatif pour les modules. */ compact?: boolean }
+export interface WorkspaceProps { initialInstanceId?: string }
+export interface SettingsProps { moduleId: string; instance?: Instance | null; onClose: () => void }

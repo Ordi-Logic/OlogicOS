@@ -1,0 +1,10 @@
+{
+  "name": "@ologicos/module-mongodb-manager",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "bson": "^6.10.4"
+  },
+  "author": "Ordi-Logic"
+}

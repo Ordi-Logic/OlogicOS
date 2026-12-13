@@ -1,0 +1,59 @@
+// ctx.instance est résolu et autorisé par le cœur (secret déchiffré, jamais renvoyé).
+// Les erreurs exposées sont des codes : aucun secret dans les messages. Tous les outils sont en lecture seule
+// (KILL, maintenance d'index et démarrage de job ne sont volontairement pas exposés à l'IA).
+import { collect } from './collect.js';
+import { stateOf, loadLatest } from './state.js';
+import * as M from './maintenance.js';
+import * as V from './validate.js';
+
+const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
+const notSystem = (name) => { if (V.SYSTEM_DBS.has(V.checkDbName(name).toLowerCase())) throw new V.SqlErr('FORBIDDEN'); return name; };
+
+async function fresh(ctx) {
+  const st = stateOf(ctx.instance.id);
+  if (!st.snapshot || Date.now() - st.lastAt > 60_000) await collect(ctx.instance, ctx, { force: true });
+  return loadLatest(ctx, ctx.instance.id);
+}
+
+export const getInstanceHealth = (_args, ctx) => guard(async () => {
+  const s = await fresh(ctx);
+  if (!s) return { instanceId: ctx.instance.id, status: 'unknown' };
+  const dbs = (s.databases ?? []).slice(0, 100).map((d) => ({ name: d.name, state: d.state, recovery: d.recovery, dataMb: d.dataMb, logMb: d.logMb, dataUsedPct: d.dataUsedPct, logUsedPct: d.logUsedPct, lastFullBackup: d.backup?.full ?? null, lastDiffBackup: d.backup?.diff ?? null, lastLogBackup: d.backup?.log ?? null, fullBackupOverdue: d.fullOverdue }));
+  return {
+    instanceId: ctx.instance.id, name: ctx.instance.name, readOnlyMode: ctx.instance.config?.readOnlyMode !== false, status: s.status, error: s.error ?? undefined,
+    version: s.version, edition: s.edition, productVersion: s.productVersion, uptimeSec: s.uptimeSec, cpu: s.cpu, memory: s.memory, pageLifeExpectancySec: s.ple,
+    batchRequestsPerSec: s.batchPerSec, userConnections: s.connections, sessions: s.sessions, blockedSessions: s.blocking?.count ?? null,
+    databases: dbs, overdueBackups: dbs.filter((d) => d.fullBackupOverdue).map((d) => d.name), agent: s.agent ? { available: s.agent.available, state: s.agent.state, failedJobs: s.agent.failed } : null,
+    alerts: s.alerts, unavailable: s.unavailable,
+  };
+});
+
+export const checkBlockingSessions = (_args, ctx) => guard(async () => {
+  const b = await M.liveBlocking(ctx, ctx.instance.config, { redact: true });
+  return {
+    instanceId: ctx.instance.id, blockedSessions: b.count, maxWaitMs: b.maxWaitMs,
+    headBlockers: b.heads.map((h) => ({ spid: h.spid, login: h.login, host: h.host, app: h.app, db: h.db, status: h.status, openTransactions: h.openTran, blockedCount: h.blockedCount, maxWaitMs: h.maxWaitMs, cycle: h.cycle === true, sql: h.sql })),
+    tree: b.heads,
+  };
+});
+
+export const getIndexFragmentation = (args, ctx) => guard(async () => {
+  const database = notSystem(args.databaseName);
+  const thresholdPct = V.clampInt(args.thresholdPct, 1, 100, 20);
+  const indexes = await M.listFragmentation(ctx, ctx.instance.config, database, { minPct: thresholdPct, minPages: V.clampInt(args.minPages, 0, 10_000_000, 100), limit: V.clampInt(args.limit, 1, 200, 50) });
+  return { instanceId: ctx.instance.id, database, thresholdPct, count: indexes.length, indexes };
+});
+
+export const getFailedJobs = (args, ctx) => guard(async () => {
+  const sinceHours = V.clampInt(args.sinceHours, 1, 24 * 90, 24);
+  const st = stateOf(ctx.instance.id);
+  if (st.snapshot?.agent && st.snapshot.agent.available === false) return { instanceId: ctx.instance.id, agentAvailable: false, sinceHours, failures: [] };
+  return { instanceId: ctx.instance.id, agentAvailable: true, sinceHours, failures: await M.failedJobs(ctx, ctx.instance.config, sinceHours) };
+});
+
+export const runReadonlySelect = (args, ctx) => guard(async () => {
+  const database = notSystem(args.databaseName);
+  // Toujours en lecture seule, quelle que soit la valeur de readOnlyMode de l'instance.
+  const r = await M.runQuery(ctx, ctx.instance.config, { database, sql: args.query, readOnly: true, maxRows: V.MAX_MCP_ROWS });
+  return { instanceId: ctx.instance.id, database, columns: r.columns, rows: r.rows, rowCount: r.rows.length, truncated: r.truncated, ms: r.ms };
+});

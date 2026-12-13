@@ -1,0 +1,28 @@
+# Usage : docker compose -f docker/docker-compose.yml --env-file .env up --build
+# Mode local sans Docker : npm run dev (ou npm run build -w @ologicos/frontend puis npm start) avec MONGO_URI vers votre Mongo existant.
+# L'interface web est servie par le backend : http://<hôte>:${PORT:-3000}
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db          # pas de port publié : seul le service « app » y accède
+  app:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      HOST: 0.0.0.0
+    ports:
+      - "${PORT:-3000}:3000"
+    # Module docker-manager en mode « local-socket » uniquement : monter le socket donne un accès équivalent root à l'hôte.
+    # Préférez le mode SSH (aucun port exposé) ou un docker-socket-proxy en lecture seule. Chemins autorisés : DOCKER_SOCKET_ALLOWED.
+    # volumes:
+    #   - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - mongo
+volumes:
+  mongo-data:

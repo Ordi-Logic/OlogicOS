@@ -1,0 +1,63 @@
+{
+  "module": {
+    "name": "Surveillance réseau",
+    "description": "Disponibilité et latence de cibles HTTP(S), TCP et ICMP",
+    "fields": {
+      "kind": "Type de test",
+      "host": "Hôte ou adresse IP",
+      "port": "Port",
+      "path": "Chemin (HTTP)",
+      "insecure": "Ignorer la validité du certificat TLS",
+      "timeout": "Délai maximal",
+      "warnMs": "Seuil de lenteur (ms)",
+      "failThreshold": "Échecs consécutifs avant « hors service »"
+    }
+  },
+  "title": "Surveillance réseau",
+  "empty": "Aucune cible configurée. Ajoutez une instance depuis « Modules & instances ».",
+  "checkNow": "Vérifier maintenant",
+  "history": "Derniers tests",
+  "noSamples": "Aucune mesure pour l'instant.",
+  "loadError": "Impossible de charger les mesures.",
+  "lastCheck": "Dernière vérification : {{time}}",
+  "unit": {
+    "ms": "ms"
+  },
+  "chart": {
+    "latency": "Latence"
+  },
+  "stats": {
+    "uptime": "Disponibilité",
+    "avg": "Moyenne",
+    "p95": "95e centile",
+    "max": "Maximum"
+  },
+  "col": {
+    "time": "Heure",
+    "result": "Résultat",
+    "latency": "Latence"
+  },
+  "result": {
+    "up": "Joignable"
+  },
+  "widget": {
+    "summary_one": "{{count}} cible · {{down}} hors service",
+    "summary_other": "{{count}} cibles · {{down}} hors service"
+  },
+  "errors": {
+    "TIMEOUT": "Délai dépassé",
+    "timeout": "Délai dépassé",
+    "CONNECT": "Connexion impossible",
+    "ECONNREFUSED": "Connexion refusée",
+    "TLS": "Certificat refusé",
+    "unreachable": "Injoignable",
+    "ping_unavailable": "Commande ping indisponible",
+    "invalid_target": "Cible invalide",
+    "port_required": "Port requis",
+    "error": "Erreur"
+  },
+  "events": {
+    "down": "Cible hors service",
+    "recovered": "Cible rétablie"
+  }
+}

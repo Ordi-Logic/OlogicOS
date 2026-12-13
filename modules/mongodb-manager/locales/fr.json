@@ -1,0 +1,86 @@
+{
+  "module": {
+    "name": "MongoDB Manager",
+    "description": "Supervision, exploration des données, gestion des index et diagnostic de performance d'instances MongoDB (standalone ou replica set)",
+    "fields": {
+      "instanceName": "Nom de l'instance",
+      "connectionUri": "URI de connexion (chiffrée)",
+      "tlsEnabled": "Activer TLS",
+      "allowInvalidCertificates": "Autoriser les certificats invalides (auto-signés)",
+      "readOnlyMode": "Mode lecture seule (bloque les modifications d'index et killOp)",
+      "pollingIntervalSec": "Intervalle de collecte (s)",
+      "replLagWarnSec": "Seuil d'alerte du lag de réplication (s)",
+      "connUsagePct": "Seuil d'alerte du pool de connexions (%)",
+      "slowOpSec": "Seuil d'opération lente (s)"
+    }
+  },
+  "title": "MongoDB Manager",
+  "empty": "Aucune instance MongoDB configurée. Ajoutez-en une depuis « Modules & instances ».",
+  "loading": "Chargement…",
+  "loadError": "Impossible de charger les données.",
+  "forbidden": "Cet onglet est réservé aux opérateurs et administrateurs.",
+  "refresh": "Actualiser",
+  "lastCollect": "Dernière collecte : {{time}}",
+  "never": "Aucune collecte",
+  "cancel": "Annuler",
+  "save": "Enregistrer",
+  "live": { "on": "● En direct", "off": "○ Pas de flux temps réel" },
+  "header": { "version": "MongoDB {{version}}" },
+  "readOnly": { "badge": "LECTURE SEULE" },
+  "mode": { "readOnly": "MODE LECTURE SEULE", "readWrite": "MODE LECTURE-ÉCRITURE" },
+  "tabs": { "overview": "Vue d'ensemble & métriques", "explorer": "Explorateur & console JSON", "indexes": "Index", "ops": "Opérations actives" },
+  "role": { "PRIMARY": "Primaire", "SECONDARY": "Secondaire", "ARBITER": "Arbitre", "STANDALONE": "Autonome", "MONGOS": "Routeur (mongos)", "OTHER": "Autre" },
+  "stats": {
+    "version": "Version", "uptime": "Uptime", "connections": "Connexions", "cache": "Cache WiredTiger", "dirty": "Pages sales", "engine": "Moteur de stockage",
+    "resident": "Mémoire résidente", "virtual": "Mémoire virtuelle", "netIn": "Réseau entrant", "netOut": "Réseau sortant"
+  },
+  "opcounter": { "insert": "insert", "query": "query", "update": "update", "delete": "delete", "command": "command", "getmore": "getMore" },
+  "overview": {
+    "opsPerSec": "Opérations par seconde", "replicaSet": "Replica set : {{name}}", "noReplica": "Instance autonome (pas de replica set).",
+    "member": "Membre", "state": "Rôle", "health": "Santé", "lag": "Lag", "up": "UP", "down": "DOWN"
+  },
+  "alerts": {
+    "member-down": "Le membre {{id}} du replica set est DOWN.",
+    "no-primary": "Le replica set {{id}} n'a pas de primaire.",
+    "replication-lag": "Lag de réplication sur {{id}} : {{lag}} s.",
+    "connections-high": "Pool de connexions à {{pct}} %."
+  },
+  "explorer": {
+    "databases": "Bases de données", "database": "Base", "collection": "Collection", "noCollections": "Aucune collection.", "selectColl": "Sélectionnez une collection dans l'arborescence.",
+    "target": "Cible :", "mode": "Type de requête", "find": "Filtre (find)", "aggregate": "Agrégation", "limit": "Limite", "filter": "Filtre (JSON)", "projection": "Projection (JSON)",
+    "sort": "Tri (JSON)", "pipeline": "Pipeline (tableau JSON)", "run": "Exécuter", "explain": "Explain Plan", "view": "Affichage", "table": "Tableau", "tree": "Arbre JSON",
+    "rows": "{{count}} document(s)", "truncated": "Résultat tronqué", "noResults": "Aucun document."
+  },
+  "explain": {
+    "title": "Explain Plan", "indexScan": "Index utilisé (IXSCAN)", "collScan": "Parcours complet de la collection (COLLSCAN)", "other": "Étape : {{stage}}",
+    "docsExamined": "Documents examinés", "keysExamined": "Clés examinées", "returned": "Retournés", "timeMs": "Durée (ms)", "index": "Index : {{name}}",
+    "hint": "Aucun index ne sert cette requête : envisagez d'en créer un sur les champs filtrés."
+  },
+  "indexes": {
+    "selectColl": "Sélectionnez une base et une collection.", "name": "Nom", "key": "Clés", "size": "Taille", "props": "Propriétés", "unique": "unique", "sparse": "sparse",
+    "ttl": "TTL {{sec}} s", "partial": "partiel", "none": "Aucun index.", "create": "Créer un index", "keys": "Clés (JSON)", "optUnique": "Unique", "optSparse": "Sparse",
+    "optTtl": "TTL (s)", "optName": "Nom", "createBtn": "Créer l'index", "drop": "Supprimer", "confirmDrop": "Confirmer la suppression",
+    "readOnlyHint": "Le mode lecture seule est actif sur cette instance (ou votre rôle ne permet pas de modifier)."
+  },
+  "currentOps": {
+    "opid": "ID op.", "ns": "Namespace", "op": "Opération", "secs": "Durée", "plan": "Plan", "client": "Client", "waiting": "attend un verrou", "none": "Aucune opération active.",
+    "kill": "Kill Op", "confirmKill": "Confirmer l'arrêt", "readOnlyHint": "Le mode lecture seule est actif sur cette instance (ou votre rôle ne permet pas de modifier) : killOp est désactivé."
+  },
+  "widget": { "opsPerSec": "ops/s", "summary": "{{count}} instance(s), {{down}} hors service.", "replicaSet": "RS {{name}} : {{up}}/{{total}} membres UP", "alerts": "{{count}} alerte(s)" },
+  "settings": {
+    "required": "Champ obligatoire.", "range": "Entre {{min}} et {{max}}.", "secretUnchanged": "Laisser vide pour conserver l'URI enregistrée", "uriInvalid": "L'URI doit commencer par mongodb:// ou mongodb+srv://.",
+    "test": "Tester la connexion", "testing": "Test en cours…", "testOk": "Connecté — MongoDB {{version}}, moteur {{engine}}, rôle {{role}} ({{ms}} ms)", "testFail": "Échec de la connexion : {{reason}}",
+    "saveError": "Enregistrement impossible.", "writeWarning": "Le mode lecture-écriture permet de créer/supprimer des index et d'interrompre des opérations. Utilisez un compte à moindre privilège."
+  },
+  "errors": {
+    "AUTH": "Authentification échouée ou droits insuffisants.", "TIMEOUT": "Délai dépassé.", "CONNECT": "Connexion au serveur impossible.", "TLS": "Erreur TLS (certificat).",
+    "invalid_input": "Entrée invalide (JSON, opérateur ou limite non autorisés).", "invalid_target": "URI de connexion invalide.", "read_only": "Le mode lecture seule est actif sur cette instance.",
+    "FORBIDDEN": "L'accès à cette base est réservé aux administrateurs.", "NOT_FOUND": "Namespace introuvable.", "INDEX_ERROR": "Erreur d'index (conflit ou spécification invalide).", "error": "Erreur inattendue."
+  },
+  "events": {
+    "metrics": "Métriques", "down": "Instance injoignable", "recovered": "Instance rétablie", "member-down": "Membre du replica set hors service", "member-recovered": "Membre du replica set rétabli",
+    "replication-lag": "Lag de réplication", "replication-recovered": "Lag de réplication résorbé", "connections-high": "Pool de connexions saturé", "connections-recovered": "Pool de connexions revenu à la normale",
+    "slow-op": "Opération lente", "action": "Action d'administration"
+  },
+  "unit": { "b": "o", "kb": "Ko", "mb": "Mo", "gb": "Go", "tb": "To", "pb": "Po", "day": "j", "hour": "h", "min": "min", "sec": "s" }
+}

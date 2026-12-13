@@ -1,0 +1,113 @@
+import { create } from 'zustand';
+import type { User } from '../types';
+
+/** Erreur API normalisée (statut HTTP + détails de validation du serveur). */
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public details: string[] = []) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+interface AuthState {
+  user: User | null;
+  status: 'loading' | 'anon' | 'authed';
+  setUser: (u: User) => void;
+}
+
+export const useAuth = create<AuthState>((set) => ({
+  user: null,
+  status: 'loading',
+  setUser: (user) => set({ user }),
+}));
+
+// Le jeton d'accès vit UNIQUEMENT en mémoire (jamais localStorage) : le refresh passe par un cookie httpOnly.
+let accessToken: string | null = null;
+let refreshing: Promise<User | null> | null = null;
+const listeners = new Set<(token: string | null) => void>();
+
+export const getAccessToken = () => accessToken;
+export const onTokenChange = (fn: (t: string | null) => void) => (listeners.add(fn), () => listeners.delete(fn));
+
+function setSession(token: string | null, user: User | null) {
+  accessToken = token;
+  useAuth.setState({ user, status: user ? 'authed' : 'anon' });
+  listeners.forEach((fn) => fn(token));
+}
+
+async function parse(res: Response): Promise<unknown> {
+  const text = await res.text();
+  if (!text) return null;
+  try { return JSON.parse(text); } catch { return text; }
+}
+
+function toError(res: Response, body: unknown): ApiError {
+  const b = (body && typeof body === 'object' ? body : {}) as { message?: string; error?: string; details?: unknown };
+  const details = Array.isArray(b.details) ? b.details.map(String) : [];
+  return new ApiError(res.status, b.message ?? b.error ?? res.statusText, details);
+}
+
+/** Renouvellement unique même si plusieurs requêtes reçoivent un 401 en même temps. */
+export function refreshSession(): Promise<User | null> {
+  refreshing ??= (async () => {
+    try {
+      const res = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' });
+      if (!res.ok) { setSession(null, null); return null; }
+      const body = (await res.json()) as { accessToken: string; user: User };
+      setSession(body.accessToken, body.user);
+      return body.user;
+    } catch {
+      setSession(null, null);
+      return null;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+export async function bootstrap(): Promise<void> {
+  await refreshSession();
+}
+
+export async function login(email: string, password: string): Promise<void> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }),
+  });
+  const body = await parse(res);
+  if (!res.ok) throw toError(res, body);
+  const { accessToken: token, user } = body as { accessToken: string; user: User };
+  setSession(token, user);
+}
+
+export async function logout(): Promise<void> {
+  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* hors ligne : on se déconnecte localement */ }
+  setSession(null, null);
+}
+
+/** fetch authentifié : Bearer, JSON, un seul renouvellement + nouvel essai sur 401. */
+export async function apiFetch<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const run = async () => {
+    const headers = new Headers(init.headers);
+    if (accessToken) headers.set('authorization', `Bearer ${accessToken}`);
+    let body = init.body;
+    if (init.json !== undefined) { body = JSON.stringify(init.json); headers.set('content-type', 'application/json'); }
+    return fetch(path, { ...init, headers, body, credentials: 'same-origin' });
+  };
+  let res = await run();
+  if (res.status === 401 && path !== '/api/auth/login') {
+    const user = await refreshSession();
+    if (!user) throw new ApiError(401, 'unauthorized');
+    res = await run();
+  }
+  const payload = await parse(res);
+  if (!res.ok) throw toError(res, payload);
+  return payload as T;
+}
+
+/** Enregistre les préférences (langue, thème, disposition) sur le profil. */
+export async function savePreferences(patch: Partial<Pick<User, 'locale' | 'theme' | 'customTheme' | 'desktopLayout'>>): Promise<void> {
+  const user = await apiFetch<User>('/api/auth/me', { method: 'PATCH', json: patch });
+  useAuth.getState().setUser(user);
+}

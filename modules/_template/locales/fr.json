@@ -1,0 +1,22 @@
+{
+  "module": {
+    "name": "Modèle",
+    "description": "Module de référence à cloner",
+    "fields": {
+      "endpoint": "Point d'accès",
+      "apiToken": "Jeton API",
+      "interval": "Intervalle de collecte"
+    }
+  },
+  "widget": {
+    "title": "Modèle",
+    "aggregate": "Toutes les instances"
+  },
+  "workspace": {
+    "title": "Espace de travail"
+  },
+  "settings": {
+    "title": "Configuration",
+    "close": "Fermer"
+  }
+}

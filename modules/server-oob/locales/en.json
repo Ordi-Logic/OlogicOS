@@ -1,0 +1,223 @@
+{
+  "module": {
+    "name": "iDRAC / IPMI (out-of-band management)",
+    "description": "Hardware, thermal and power supervision of physical servers through their BMC (Redfish and IPMI over LAN)",
+    "fields": {
+      "instanceName": "Instance name",
+      "vendor": "Vendor / profile",
+      "protocol": "Protocol",
+      "host": "BMC host (IP or FQDN)",
+      "httpsPort": "Redfish HTTPS port",
+      "username": "Username",
+      "password": "Password",
+      "ignoreSslErrors": "Ignore certificate errors (self-signed)",
+      "pollingIntervalSec": "Polling interval (s)",
+      "enableManualFanControl": "Allow manual fan control",
+      "maxTempThresholdC": "Thermal safety threshold (°C)"
+    }
+  },
+  "title": "iDRAC / IPMI (out-of-band management)",
+  "empty": "No server configured. Add an instance from “Modules & instances”.",
+  "refresh": "Refresh",
+  "lastCollect": "Last collection: {{time}}",
+  "never": "No collection yet",
+  "loadError": "Unable to load data.",
+  "loading": "Loading…",
+  "none": "Nothing to show.",
+  "cancel": "Cancel",
+  "save": "Save",
+  "live": {
+    "on": "● Live",
+    "off": "○ No live feed"
+  },
+  "all": {
+    "summary": "Consolidated view of {{count}} server(s) — {{watts}} W total."
+  },
+  "tabs": {
+    "overview": "Overview",
+    "thermal": "Thermal & fans",
+    "inventory": "Hardware inventory",
+    "sel": "BMC logs (SEL)"
+  },
+  "power": {
+    "On": "On",
+    "Off": "Off"
+  },
+  "health": {
+    "OK": "OK",
+    "Warning": "Warning",
+    "Critical": "Critical"
+  },
+  "vendors": {
+    "dell-idrac": "Dell iDRAC",
+    "supermicro-ipmi": "Supermicro IPMI",
+    "generic-redfish": "Generic Redfish",
+    "generic-ipmi": "Generic IPMI"
+  },
+  "protocols": {
+    "redfish": "Redfish (HTTPS)",
+    "ipmi": "IPMI over LAN",
+    "hybrid": "Hybrid (Redfish + IPMI)"
+  },
+  "unit": {
+    "celsius": "°C",
+    "watt": "W",
+    "rpm": "RPM",
+    "volt": "V",
+    "gb": "GB"
+  },
+  "stats": {
+    "power": "Power draw",
+    "inlet": "Air inlet",
+    "cpu": "CPU (max)",
+    "fans": "Fans",
+    "maxTemp": "Max temp",
+    "avgTemp": "Avg temp",
+    "avgFan": "Avg fan"
+  },
+  "widget": {
+    "alerts": "{{count}} alert(s)",
+    "summary": "{{count}} server(s) monitored"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "health": "Hardware health degraded",
+    "psu": "Power supply fault: {{id}}",
+    "fan": "Fan fault: {{id}}",
+    "overtemp": "Temperature above threshold: {{id}} ({{celsius}} °C)",
+    "failsafe-latched": "Manual mode locked after a safety fallback to automatic",
+    "failsafe-pending": "Could not return to automatic mode: retrying"
+  },
+  "overview": {
+    "gauges": "Live readings",
+    "history": "Trends",
+    "thermalChart": "Temperatures (air inlet, max CPU)",
+    "powerChart": "Power consumption",
+    "points": "{{count}} history point(s)"
+  },
+  "thermal": {
+    "control": "Fan control",
+    "current": "Current mode:",
+    "auto": "Automatic (BMC)",
+    "manual": "Manual",
+    "manualAt": "Manual at {{pct}} %",
+    "mode": "Mode",
+    "speed": "Target speed",
+    "rule": "Safety rule: above {{threshold}} °C (air inlet or CPU), fans immediately return to automatic BMC control.",
+    "unsupported": "This vendor or protocol does not allow fan control (IPMI required, Dell or Supermicro).",
+    "disabled": "Manual control is disabled on this instance (see its settings).",
+    "latched": "The thermal fail-safe has triggered: manual mode stays locked until the temperature is {{margin}} °C below the threshold.",
+    "pending": "The safety return to automatic could not be applied: retrying on every collection.",
+    "manualWarn": "A low speed reduces noise but also cooling. Keep an eye on temperatures.",
+    "fans": "Fans",
+    "temps": "Temperatures"
+  },
+  "inventory": {
+    "identity": "Identity & firmware",
+    "model": "Model",
+    "serviceTag": "Service Tag",
+    "serial": "Serial number",
+    "bios": "BIOS version",
+    "bmc": "BMC / iDRAC firmware",
+    "vendor": "Profile",
+    "psu": "Power supplies",
+    "storage": "Storage (controllers & disks)",
+    "memory": "Memory",
+    "predicted": "Failure predicted"
+  },
+  "table": {
+    "name": "Name",
+    "rpm": "RPM",
+    "pwm": "PWM",
+    "status": "Status",
+    "temp": "Temperature",
+    "volts": "Voltage",
+    "capacity": "Capacity",
+    "model": "Model",
+    "size": "Size",
+    "media": "Media",
+    "ecc": "ECC corr. / uncorr.",
+    "server": "Server",
+    "power": "Power",
+    "health": "Health",
+    "watts": "Draw",
+    "maxTemp": "Max temp"
+  },
+  "sel": {
+    "title": "Hardware event log",
+    "minSeverity": "Minimum severity",
+    "search": "Search…",
+    "clear": "Clear SEL",
+    "clearTitle": "Clear the SEL?",
+    "clearWarn": "All entries of the BMC hardware event log will be permanently erased.",
+    "severity": {
+      "info": "Info",
+      "warning": "Warning",
+      "critical": "Critical"
+    }
+  },
+  "actions": {
+    "powerAction": "Power action",
+    "apply": "Apply",
+    "confirm": "Confirm",
+    "confirmTitle": "Confirm: {{action}}",
+    "ledOn": "Turn identification LED on",
+    "ledOff": "Turn identification LED off",
+    "power": {
+      "On": "Power on",
+      "GracefulShutdown": "Graceful shutdown",
+      "ForceRestart": "Force restart",
+      "PowerCycle": "Power cycle",
+      "ForceOff": "Force off"
+    },
+    "warn": {
+      "On": "The physical server will be powered on.",
+      "GracefulShutdown": "The operating system receives a clean shutdown request. Hosted services will be interrupted.",
+      "ForceRestart": "The server restarts abruptly without a clean shutdown: data loss is possible.",
+      "PowerCycle": "Power is cut then restored without a clean shutdown: data loss is possible.",
+      "ForceOff": "The server is cut off immediately without a clean shutdown: data loss is possible."
+    }
+  },
+  "settings": {
+    "required": "Required field",
+    "range": "Value between {{min}} and {{max}}",
+    "secretUnchanged": "Leave empty to keep the current one",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testOk": "Connected: {{model}} · Service Tag {{tag}} · BMC {{firmware}} · {{power}}",
+    "testFail": "Failed: {{reason}}",
+    "saveError": "Unable to save.",
+    "fanWarning": "Manual control drives the fans with raw IPMI commands: validate it on your hardware. The thermal fail-safe returns to automatic above the threshold."
+  },
+  "errors": {
+    "AUTH": "Authentication refused",
+    "TIMEOUT": "Timed out",
+    "CONNECT": "BMC unreachable",
+    "TLS": "Certificate refused",
+    "NOT_FOUND": "Resource not found on the BMC",
+    "FORBIDDEN": "Insufficient rights on the BMC",
+    "PROTOCOL": "Unexpected BMC response",
+    "IPMI_ERROR": "IPMI command failed (is ipmitool installed?)",
+    "UNSUPPORTED": "Not supported by this profile",
+    "FAN_CONTROL_DISABLED": "Manual fan control is disabled",
+    "OVER_TEMPERATURE": "Temperature above the safety threshold",
+    "FAILSAFE_LATCHED": "Fail-safe latched: wait for the temperature to drop below the threshold",
+    "NO_TELEMETRY": "No temperature reading available",
+    "invalid_input": "Invalid value",
+    "invalid_target": "Invalid target",
+    "invalid_request": "Request refused by the BMC",
+    "error": "Error"
+  },
+  "events": {
+    "metrics": "Collection",
+    "down": "Server unreachable",
+    "recovered": "Server reachable again",
+    "thermal-warning": "High temperature",
+    "failsafe-triggered": "Thermal fail-safe triggered",
+    "psu-fault": "Power supply fault",
+    "health-changed": "Health changed",
+    "power-changed": "Power state changed",
+    "fan-mode-changed": "Fan mode changed",
+    "action": "Action performed"
+  }
+}

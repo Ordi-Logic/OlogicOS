@@ -1,0 +1,163 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ologicos.local/schemas/module.schema.json",
+  "title": "OlogicOS module manifest",
+  "type": "object",
+  "required": ["id", "version", "apiVersion", "name", "instanceConfig"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "apiVersion": { "type": "integer", "minimum": 1 },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "icon": { "type": "string" },
+    "category": { "type": "string" },
+    "connectors": {
+      "type": "array",
+      "items": { "enum": ["ssh", "telnet", "snmp", "rest", "mongo", "ipmi", "mssql", "pg", "mysql", "net", "docker", "websocket"] },
+      "uniqueItems": true
+    },
+    "permissions": { "type": "array", "items": { "type": "string" } },
+    "singleton": { "type": "boolean" },
+    "viewerWrite": { "type": "boolean", "description": "true = le module applique lui-même la lecture seule du rôle viewer sur ses routes non-GET (ex. Co-Pilote en mode lecture seule). Défaut : le cœur refuse (403) toute écriture d'un viewer sous /api/modules/<id>." },
+    "targetKey": { "type": "string", "description": "Clé de config désignant l'hôte/URL cible (verrou « 1 job à la fois par hôte » du scheduler). Défaut : détection host/ip/address/baseUrl/url." },
+    "collections": {
+      "type": "array",
+      "description": "Collections de métriques du module (préfixe mod_<id>_ implicite) : le cœur crée l'index (instanceId, timeField) et, si ttlDays, l'index TTL.",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" },
+          "timeField": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,40}$" },
+          "ttlDays": { "type": "integer", "minimum": 1, "maximum": 3650 }
+        }
+      }
+    },
+    "federation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ssh": {
+          "type": "object",
+          "required": ["hostKey", "usernameKey", "passwordKey", "osType"],
+          "additionalProperties": false,
+          "properties": {
+            "hostKey": { "type": "string" }, "portKey": { "type": "string" }, "usernameKey": { "type": "string" },
+            "passwordKey": { "type": "string" }, "privateKeyKey": { "type": "string" }, "hostKeySha256Key": { "type": "string" },
+            "secondaryPasswordKey": { "type": "string" }, "osTypeKey": { "type": "string" }, "groupKey": { "type": "string" }, "environmentKey": { "type": "string" },
+            "osType": { "enum": ["linux", "cisco-ios", "cisco-aireos", "freebsd"] }
+          }
+        }
+      }
+    },
+    "publicRoutes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["method", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "method": { "enum": ["POST", "GET"] },
+          "path": { "type": "string", "pattern": "^/[A-Za-z0-9_/:.-]*$" }
+        }
+      }
+    },
+    "instanceConfig": {
+      "type": "object",
+      "required": ["schema"],
+      "additionalProperties": false,
+      "properties": {
+        "autoGenerateFromSchema": { "type": "boolean", "default": true },
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "key": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+              "type": { "enum": ["string", "number", "boolean", "select", "secret", "url", "duration"] },
+              "label": { "type": "string" },
+              "required": { "type": "boolean" },
+              "encrypted": { "type": "boolean" },
+              "default": {},
+              "min": { "type": "number" },
+              "max": { "type": "number" },
+              "options": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "handler"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "handler": { "type": "string" },
+          "defaultInterval": { "type": "string" },
+          "configurable": { "type": "boolean" }
+        }
+      }
+    },
+    "events": { "type": "array", "items": { "type": "string" } },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "description", "handler"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "handler": { "type": "string" },
+              "inputSchema": { "type": "object" },
+              "readOnly": { "type": "boolean" },
+              "destructive": { "type": "boolean" }
+            }
+          }
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["uriTemplate", "handler"],
+            "additionalProperties": false,
+            "properties": {
+              "uriTemplate": { "type": "string" },
+              "name": { "type": "string" },
+              "handler": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "widget": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "supportsAggregate": { "type": "boolean" },
+            "defaultMultiInstanceMode": { "enum": ["auto", "stacked", "carousel", "single"] },
+            "minStackedHeight": { "type": "integer", "minimum": 1, "maximum": 24 }
+          }
+        },
+        "workspace": { "type": "object" },
+        "settings": { "type": "object" }
+      }
+    }
+  }
+}

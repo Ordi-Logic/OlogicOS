@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+*.log
+
+# E2E
+core/frontend/test-results/
+core/frontend/playwright-report/
+core/frontend/e2e/screens/

@@ -1,0 +1,342 @@
+{
+  "module": {
+    "name": "Network devices (switches & routers)",
+    "description": "Monitoring and administration of L2/L3 switches and routers (Cisco IOS, Cisco Small Business, TP-Link Omada, generic SNMP) driven by hardware profiles",
+    "fields": {
+      "instanceName": "Instance name",
+      "modelId": "Hardware model",
+      "host": "Management IP / host",
+      "protocolPriority": "Protocols",
+      "sshPort": "SSH port",
+      "telnetPort": "Telnet port",
+      "sshHostKeySha256": "SSH host key fingerprint (SHA256, recommended)",
+      "username": "Username",
+      "password": "Password",
+      "enablePassword": "Enable password (privileged mode)",
+      "snmpVersion": "SNMP version",
+      "snmpPort": "SNMP port",
+      "snmpCommunity": "SNMP community",
+      "snmpV3User": "SNMPv3 user",
+      "snmpV3Level": "SNMPv3 level",
+      "snmpV3AuthKey": "SNMPv3 authentication key",
+      "snmpV3PrivKey": "SNMPv3 privacy key",
+      "pollingIntervalSec": "Polling interval (s)"
+    }
+  },
+  "title": "Network devices",
+  "empty": "No device configured. Add an instance from “Modules & instances”.",
+  "refresh": "Refresh",
+  "lastCollect": "Last collection: {{time}}",
+  "never": "No collection yet",
+  "loadError": "Unable to load data.",
+  "loading": "Loading…",
+  "none": "Nothing to show.",
+  "cancel": "Cancel",
+  "save": "Save",
+  "live": {
+    "on": "● Live",
+    "off": "○ No live feed"
+  },
+  "tabs": {
+    "faceplate": "Faceplate & ports",
+    "routing": "Routing, WAN & tunnels",
+    "vlanmac": "VLANs & MAC table",
+    "config": "Configuration & backup",
+    "models": "Model Manager",
+    "backToDevices": "← Devices"
+  },
+  "deviceType": {
+    "switch": "Switch",
+    "l3-switch": "L3 switch",
+    "router": "Router"
+  },
+  "osFamily": {
+    "cisco-ios": "Cisco IOS",
+    "cisco-sxb-cli": "Cisco Small Business (CLI)",
+    "omada-cli": "TP-Link Omada (CLI)",
+    "snmp-generic": "Generic SNMP"
+  },
+  "role": {
+    "access": "Access",
+    "uplink": "Uplink",
+    "wan-routed": "Routed WAN",
+    "combo": "Combo"
+  },
+  "protocols": {
+    "ssh+snmp": "SSH + SNMP",
+    "snmp-only": "SNMP only (read-only)",
+    "telnet+snmp": "Telnet + SNMP"
+  },
+  "caps": {
+    "title": "Model capabilities",
+    "poeBudget": "PoE {{watts}} W",
+    "supportsSshCli": "SSH",
+    "supportsTelnet": "Telnet",
+    "supportsSnmp": "SNMP",
+    "supportsPoe": "PoE",
+    "supportsVlanConfig": "VLAN config",
+    "supportsSaveConfig": "Save config",
+    "supportsRoutingTable": "L3 routing",
+    "supportsTunnels": "Tunnels",
+    "supportsNat": "NAT"
+  },
+  "port": {
+    "state": {
+      "up": "Up",
+      "down": "Down",
+      "disabled": "Disabled",
+      "unknown": "Unknown"
+    }
+  },
+  "faceplate": {
+    "label": "Device faceplate"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "wan": "WAN link {{id}} down",
+    "tunnel": "Tunnel {{id}} down",
+    "poe-budget": "PoE budget almost exhausted",
+    "poe-port": "PoE fault on port {{id}}"
+  },
+  "overview": {
+    "title": "Overview"
+  },
+  "stats": {
+    "uptime": "Uptime",
+    "ports": "Active ports",
+    "cpu": "CPU",
+    "mem": "Memory",
+    "temp": "Temperature",
+    "rx": "Inbound rate",
+    "tx": "Outbound rate",
+    "poe": "PoE",
+    "poeBudget": "PoE budget used",
+    "traffic": "Traffic"
+  },
+  "unit": {
+    "uptimeD": "{{d}} d {{h}} h",
+    "uptimeH": "{{h}} h {{m}} min",
+    "uptimeM": "{{m}} min"
+  },
+  "panel": {
+    "title": "Port",
+    "select": "Select a port on the faceplate.",
+    "portTitle": "Port {{port}}",
+    "state": "State",
+    "role": "Role",
+    "speed": "Speed",
+    "vlan": "VLAN",
+    "rx": "Rx rate",
+    "tx": "Tx rate",
+    "alias": "Description",
+    "poe": "PoE",
+    "readOnly": "Read-only: operator or administrator role required to act.",
+    "snmpOnly": "SNMP-only instance: administration actions are unavailable."
+  },
+  "actions": {
+    "enable": "Enable port",
+    "disable": "Disable port",
+    "setVlan": "Apply VLAN",
+    "vlanId": "VLAN (1–4094)",
+    "poeCycle": "PoE cycle",
+    "confirm": "Confirm",
+    "confirmTitle": "{{action}} — {{port}}",
+    "name": {
+      "enable": "Enable",
+      "disable": "Disable",
+      "vlan": "Change VLAN",
+      "poe-cycle": "PoE cycle"
+    },
+    "warn": {
+      "enable": "The port will be re-enabled (no shutdown).",
+      "disable": "The port will be disabled: connected devices will lose their link. Do not disable the port you use to reach the device.",
+      "vlan": "The port will be set to access mode in VLAN {{vlan}}.",
+      "poe-cycle": "PoE power on the port will be cut for a few seconds then restored: the powered device will reboot."
+    }
+  },
+  "routing": {
+    "unavailable": "Routing data not available yet (CLI collection pending or unreachable).",
+    "interfaces": "L3 interfaces",
+    "tunnels": "Tunnels",
+    "noTunnels": "No tunnel detected.",
+    "nat": "NAT",
+    "natActive": "Active translations",
+    "natHits": "Hits",
+    "natMisses": "Misses",
+    "routes": "Routing table ({{count}})",
+    "name": "Interface",
+    "status": "Status",
+    "status_admin": "Disabled",
+    "status_down": "Down",
+    "mode": "Mode",
+    "source": "Source",
+    "destination": "Destination",
+    "code": "Code",
+    "prefix": "Prefix",
+    "nextHop": "Next hop",
+    "iface": "Interface",
+    "metric": "Distance/metric",
+    "connected": "directly connected"
+  },
+  "vlan": {
+    "title": "VLANs ({{count}})",
+    "name": "Name",
+    "ports": "Ports (untagged)"
+  },
+  "mac": {
+    "title": "MAC table ({{count}})",
+    "search": "Search a MAC address, port or VLAN",
+    "none": "No MAC address.",
+    "port": "Port",
+    "type": "Type"
+  },
+  "config": {
+    "load": "Show running-config",
+    "running": "running-config",
+    "masked": "Passwords, secrets and SNMP communities are masked.",
+    "truncated": "(truncated)",
+    "writeMemory": "Write Memory",
+    "saved": "Configuration saved to non-volatile memory.",
+    "confirmTitle": "Save the configuration?",
+    "confirmWarn": "The running configuration will replace the device's startup configuration.",
+    "unavailable": "Unavailable: SNMP-only instance, or model without CLI."
+  },
+  "models": {
+    "count": "{{count}} hardware profile(s)",
+    "new": "New model",
+    "builtin": "built-in",
+    "builtinNote": "Built-in profile: read-only. Clone it to customize.",
+    "view": "View",
+    "edit": "Edit",
+    "clone": "Clone",
+    "delete": "Delete",
+    "copy": "copy",
+    "clonePrompt": "New model identifier (lowercase, digits, dashes):",
+    "deleteTitle": "Delete model “{{name}}”?",
+    "portsCount": "{{count}} ports",
+    "identity": "Identity",
+    "modelId": "Identifier",
+    "vendor": "Vendor",
+    "modelName": "Model",
+    "deviceType": "Device type",
+    "osFamily": "OS family (driver)",
+    "capabilities": "Capabilities",
+    "poeBudget": "PoE budget (W)",
+    "layout": "Port topology",
+    "groupId": "group id",
+    "groupLabel": "Label",
+    "role": "Role",
+    "media": "Media",
+    "prefix": "CLI prefix",
+    "from": "From",
+    "to": "To",
+    "twoRows": "2 rows",
+    "addGroup": "Add group",
+    "removeGroup": "Remove",
+    "commands": "CLI command overrides",
+    "commandsHelp": "Leave empty to use the driver. Allowed variables: {iface}, {ifnum}, {vlan}, {seconds}. The characters ; | ? ! and destructive commands are rejected.",
+    "defaultDriver": "(driver default)",
+    "defaultOid": "(default OID)",
+    "oids": "SNMP OIDs (overrides)",
+    "cmd": {
+      "shutdown": "Disable an interface",
+      "noShutdown": "Enable an interface",
+      "setVlan": "Access VLAN",
+      "poeOff": "Cut PoE",
+      "poeAuto": "Restore PoE",
+      "save": "Save config",
+      "runningConfig": "Show running-config"
+    },
+    "oid": {
+      "cpuCisco": "CPU",
+      "memUsed": "Memory used",
+      "memFree": "Memory free",
+      "temp": "Temperature",
+      "poeBudget": "PoE budget",
+      "poeUsed": "PoE used",
+      "poePort": "PoE per port"
+    }
+  },
+  "widget": {
+    "activePorts": "active ports",
+    "wan": "WAN",
+    "tunnels": "Tunnels {{up}}/{{total}}",
+    "tunnelsShort": "T {{up}}/{{total}}",
+    "alerts": "{{count}} alert(s)",
+    "summary": "{{online}} device(s) online out of {{count}}."
+  },
+  "settings": {
+    "required": "Required field.",
+    "range": "Between {{min}} and {{max}}.",
+    "secretUnchanged": "Leave empty to keep",
+    "chooseModel": "— Choose a model —",
+    "telnetWarning": "Telnet is sent in clear text: use it only for devices without SSH.",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testFail": "Failed: {{reason}}",
+    "snmpOk": "SNMP OK — {{descr}}",
+    "snmpFail": "SNMP: {{reason}}",
+    "cliOk": "CLI OK (user mode)",
+    "cliOkPriv": "CLI OK (privileged mode)",
+    "cliFail": "CLI: {{reason}}",
+    "saveError": "Unable to save."
+  },
+  "errors": {
+    "error": "Unexpected error.",
+    "AUTH": "Authentication refused",
+    "ENABLE": "Enable password refused",
+    "TIMEOUT": "Timed out",
+    "CONNECT": "Device unreachable",
+    "TLS": "TLS error",
+    "HOST_KEY": "SSH host key differs from the pinned one",
+    "CLOSED": "Session closed by the device",
+    "TOO_LARGE": "Output too large",
+    "SNMP_ERROR": "SNMP error",
+    "CLI_ERROR": "Command rejected by the device",
+    "CLI_UNAVAILABLE": "CLI unavailable for this instance (SNMP only, missing credentials or model without CLI)",
+    "UNSUPPORTED": "Action not supported by this model or port",
+    "UNKNOWN_INTERFACE": "Unknown interface for this model",
+    "MODEL_NOT_FOUND": "Model not found",
+    "MODEL_IN_USE": "Model used by an instance",
+    "BUILTIN_READONLY": "Built-in profile: read-only",
+    "CONFLICT": "This identifier already exists",
+    "NOT_FOUND": "Not found",
+    "invalid_input": "Invalid value",
+    "invalid_target": "Invalid target",
+    "invalid_model": "Invalid profile",
+    "invalid_template": "Invalid command template",
+    "FORBIDDEN": "Insufficient permissions",
+    "DB": "Database unavailable",
+    "PROTOCOL": "Protocol error",
+    "INVALID_TARGET": "Invalid target"
+  },
+  "events": {
+    "metrics": "Metrics collected",
+    "down": "Device unreachable",
+    "recovered": "Device recovered",
+    "port-changed": "Port state changed",
+    "poe-fault": "PoE fault",
+    "tunnel-down": "Tunnel down",
+    "wan-down": "WAN link down",
+    "config-saved": "Configuration saved",
+    "action": "Administration action"
+  },
+  "degraded": {
+    "title": "Partial collection",
+    "item": "{{section}}: {{reason}}",
+    "section": {
+      "cli": "CLI (SSH/Telnet)",
+      "snmp": "SNMP"
+    },
+    "stageLabel": "step",
+    "stage": {
+      "connect": "SSH/Telnet connection",
+      "login": "waiting for “User Name”",
+      "password": "waiting for “Password”",
+      "prompt": "waiting for the prompt after login",
+      "enable": "entering privileged mode",
+      "init": "initialization commands",
+      "command": "running a command"
+    }
+  }
+}

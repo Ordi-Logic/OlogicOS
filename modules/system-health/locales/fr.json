@@ -1,0 +1,38 @@
+{
+  "module": {
+    "name": "Santé système",
+    "description": "CPU, mémoire et disque de la machine qui héberge OlogicOS",
+    "fields": {
+      "diskPath": "Point de montage à surveiller",
+      "cpuWarn": "Alerte CPU (%)",
+      "memWarn": "Alerte mémoire (%)",
+      "diskWarn": "Alerte disque (%)"
+    }
+  },
+  "title": "Santé système",
+  "empty": "Aucune instance. Ajoutez-en une (un point de montage par instance) depuis « Modules & instances ».",
+  "waiting": "En attente de la première mesure…",
+  "loadError": "Impossible de charger les mesures.",
+  "cpu": "Processeur",
+  "memory": "Mémoire",
+  "disk": "Disque",
+  "diskError": "Chemin illisible",
+  "system": "Système",
+  "cores_one": "{{count}} cœur",
+  "cores_other": "{{count}} cœurs",
+  "load": "Charge (1 / 5 / 15 min)",
+  "uptime": "Disponibilité",
+  "host": "Hôte",
+  "uptimeDH": "{{d}} j {{h}} h",
+  "uptimeHM": "{{h}} h {{m}} min",
+  "uptimeM": "{{m}} min",
+  "updated": "mis à jour à {{time}}",
+  "breach": "Seuil dépassé : {{what}}",
+  "unit": {
+    "gib": "Gio"
+  },
+  "events": {
+    "threshold": "Seuil système dépassé",
+    "recovered": "Système revenu à la normale"
+  }
+}

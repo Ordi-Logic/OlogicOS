@@ -1,0 +1,223 @@
+{
+  "module": {
+    "name": "iDRAC / IPMI (gestion hors bande)",
+    "description": "Supervision matérielle, thermique et alimentation de serveurs physiques via leur BMC (Redfish et IPMI over LAN)",
+    "fields": {
+      "instanceName": "Nom de l'instance",
+      "vendor": "Constructeur / profil",
+      "protocol": "Protocole",
+      "host": "Hôte du BMC (IP ou FQDN)",
+      "httpsPort": "Port HTTPS Redfish",
+      "username": "Utilisateur",
+      "password": "Mot de passe",
+      "ignoreSslErrors": "Ignorer les erreurs de certificat (auto-signé)",
+      "pollingIntervalSec": "Intervalle de collecte (s)",
+      "enableManualFanControl": "Autoriser le contrôle manuel des ventilateurs",
+      "maxTempThresholdC": "Seuil de sécurité thermique (°C)"
+    }
+  },
+  "title": "iDRAC / IPMI (gestion hors bande)",
+  "empty": "Aucun serveur configuré. Ajoutez une instance depuis « Modules & instances ».",
+  "refresh": "Actualiser",
+  "lastCollect": "Dernière collecte : {{time}}",
+  "never": "Aucune collecte pour l'instant",
+  "loadError": "Impossible de charger les données.",
+  "loading": "Chargement…",
+  "none": "Rien à afficher.",
+  "cancel": "Annuler",
+  "save": "Enregistrer",
+  "live": {
+    "on": "● En direct",
+    "off": "○ Pas de flux en direct"
+  },
+  "all": {
+    "summary": "Vue consolidée de {{count}} serveur(s) — {{watts}} W au total."
+  },
+  "tabs": {
+    "overview": "Vue d'ensemble",
+    "thermal": "Thermique & ventilateurs",
+    "inventory": "Inventaire matériel",
+    "sel": "Journaux BMC (SEL)"
+  },
+  "power": {
+    "On": "Allumé",
+    "Off": "Éteint"
+  },
+  "health": {
+    "OK": "OK",
+    "Warning": "Avertissement",
+    "Critical": "Critique"
+  },
+  "vendors": {
+    "dell-idrac": "Dell iDRAC",
+    "supermicro-ipmi": "Supermicro IPMI",
+    "generic-redfish": "Redfish générique",
+    "generic-ipmi": "IPMI générique"
+  },
+  "protocols": {
+    "redfish": "Redfish (HTTPS)",
+    "ipmi": "IPMI over LAN",
+    "hybrid": "Hybride (Redfish + IPMI)"
+  },
+  "unit": {
+    "celsius": "°C",
+    "watt": "W",
+    "rpm": "tr/min",
+    "volt": "V",
+    "gb": "Go"
+  },
+  "stats": {
+    "power": "Consommation",
+    "inlet": "Entrée d'air",
+    "cpu": "CPU (max)",
+    "fans": "Ventilateurs",
+    "maxTemp": "T° max",
+    "avgTemp": "T° moy.",
+    "avgFan": "Vent. moy."
+  },
+  "widget": {
+    "alerts": "{{count}} alerte(s)",
+    "summary": "{{count}} serveur(s) supervisé(s)"
+  },
+  "alerts": {
+    "title": "Alertes",
+    "health": "Santé matérielle dégradée",
+    "psu": "Bloc d'alimentation en défaut : {{id}}",
+    "fan": "Ventilateur en défaut : {{id}}",
+    "overtemp": "Température au-dessus du seuil : {{id}} ({{celsius}} °C)",
+    "failsafe-latched": "Mode manuel verrouillé après un retour automatique de sécurité",
+    "failsafe-pending": "Retour au mode automatique impossible : nouvelle tentative en cours"
+  },
+  "overview": {
+    "gauges": "Mesures en temps réel",
+    "history": "Évolution",
+    "thermalChart": "Températures (entrée d'air, CPU max)",
+    "powerChart": "Consommation électrique",
+    "points": "{{count}} point(s) d'historique"
+  },
+  "thermal": {
+    "control": "Contrôle des ventilateurs",
+    "current": "Mode actuel :",
+    "auto": "Automatique (BMC)",
+    "manual": "Manuel",
+    "manualAt": "Manuel à {{pct}} %",
+    "mode": "Mode",
+    "speed": "Vitesse cible",
+    "rule": "Règle de sécurité : au-dessus de {{threshold}} °C (entrée d'air ou CPU), les ventilateurs repassent immédiatement en automatique BMC.",
+    "unsupported": "Ce constructeur ou ce protocole ne permet pas le contrôle des ventilateurs (IPMI requis, Dell ou Supermicro).",
+    "disabled": "Le contrôle manuel est désactivé sur cette instance (voir sa configuration).",
+    "latched": "Le fail-safe thermique s'est déclenché : le mode manuel reste verrouillé tant que la température n'est pas repassée {{margin}} °C sous le seuil.",
+    "pending": "Le retour automatique de sécurité n'a pas pu être appliqué : nouvelle tentative à chaque collecte.",
+    "manualWarn": "Une vitesse basse réduit le bruit mais aussi le refroidissement. Surveillez les températures.",
+    "fans": "Ventilateurs",
+    "temps": "Températures"
+  },
+  "inventory": {
+    "identity": "Identité & firmware",
+    "model": "Modèle",
+    "serviceTag": "Service Tag",
+    "serial": "N° de série",
+    "bios": "Version BIOS",
+    "bmc": "Firmware BMC / iDRAC",
+    "vendor": "Profil",
+    "psu": "Alimentations",
+    "storage": "Stockage (contrôleurs & disques)",
+    "memory": "Mémoire",
+    "predicted": "Panne prévue"
+  },
+  "table": {
+    "name": "Nom",
+    "rpm": "tr/min",
+    "pwm": "PWM",
+    "status": "État",
+    "temp": "Température",
+    "volts": "Tension",
+    "capacity": "Capacité",
+    "model": "Modèle",
+    "size": "Taille",
+    "media": "Média",
+    "ecc": "ECC corr. / non corr.",
+    "server": "Serveur",
+    "power": "Alim.",
+    "health": "Santé",
+    "watts": "Conso.",
+    "maxTemp": "T° max"
+  },
+  "sel": {
+    "title": "Journal des événements matériels",
+    "minSeverity": "Sévérité minimale",
+    "search": "Rechercher…",
+    "clear": "Vider le SEL",
+    "clearTitle": "Vider le journal SEL ?",
+    "clearWarn": "Toutes les entrées du journal matériel du BMC seront définitivement effacées.",
+    "severity": {
+      "info": "Info",
+      "warning": "Avertissement",
+      "critical": "Critique"
+    }
+  },
+  "actions": {
+    "powerAction": "Action d'alimentation",
+    "apply": "Appliquer",
+    "confirm": "Confirmer",
+    "confirmTitle": "Confirmer : {{action}}",
+    "ledOn": "Allumer la LED d'identification",
+    "ledOff": "Éteindre la LED d'identification",
+    "power": {
+      "On": "Allumer",
+      "GracefulShutdown": "Arrêt propre",
+      "ForceRestart": "Redémarrage forcé",
+      "PowerCycle": "Cycle d'alimentation",
+      "ForceOff": "Arrêt forcé"
+    },
+    "warn": {
+      "On": "Le serveur physique va être allumé.",
+      "GracefulShutdown": "Le système d'exploitation reçoit une demande d'arrêt propre. Les services hébergés seront interrompus.",
+      "ForceRestart": "Le serveur redémarre brutalement, sans arrêt propre : risque de perte de données.",
+      "PowerCycle": "L'alimentation est coupée puis rétablie, sans arrêt propre : risque de perte de données.",
+      "ForceOff": "Le serveur est coupé immédiatement, sans arrêt propre : risque de perte de données."
+    }
+  },
+  "settings": {
+    "required": "Champ requis",
+    "range": "Valeur entre {{min}} et {{max}}",
+    "secretUnchanged": "Laisser vide pour conserver",
+    "test": "Tester la connexion",
+    "testing": "Test en cours…",
+    "testOk": "Connecté : {{model}} · Service Tag {{tag}} · BMC {{firmware}} · {{power}}",
+    "testFail": "Échec : {{reason}}",
+    "saveError": "Enregistrement impossible.",
+    "fanWarning": "Le contrôle manuel pilote les ventilateurs par commandes IPMI brutes : à valider sur votre matériel. Le fail-safe thermique repasse en automatique au-dessus du seuil."
+  },
+  "errors": {
+    "AUTH": "Authentification refusée",
+    "TIMEOUT": "Délai dépassé",
+    "CONNECT": "BMC injoignable",
+    "TLS": "Certificat refusé",
+    "NOT_FOUND": "Ressource introuvable sur le BMC",
+    "FORBIDDEN": "Droits insuffisants sur le BMC",
+    "PROTOCOL": "Réponse inattendue du BMC",
+    "IPMI_ERROR": "Commande IPMI en échec (ipmitool installé ?)",
+    "UNSUPPORTED": "Non pris en charge par ce profil",
+    "FAN_CONTROL_DISABLED": "Contrôle manuel des ventilateurs désactivé",
+    "OVER_TEMPERATURE": "Température au-dessus du seuil de sécurité",
+    "FAILSAFE_LATCHED": "Fail-safe verrouillé : attendez le retour sous le seuil",
+    "NO_TELEMETRY": "Aucune mesure de température disponible",
+    "invalid_input": "Valeur invalide",
+    "invalid_target": "Cible invalide",
+    "invalid_request": "Requête refusée par le BMC",
+    "error": "Erreur"
+  },
+  "events": {
+    "metrics": "Collecte",
+    "down": "Serveur injoignable",
+    "recovered": "Serveur de nouveau joignable",
+    "thermal-warning": "Température élevée",
+    "failsafe-triggered": "Fail-safe thermique déclenché",
+    "psu-fault": "Défaut d'alimentation",
+    "health-changed": "Santé modifiée",
+    "power-changed": "État d'alimentation modifié",
+    "fan-mode-changed": "Mode des ventilateurs modifié",
+    "action": "Action effectuée"
+  }
+}

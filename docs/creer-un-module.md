@@ -1,0 +1,90 @@
+# Créer un module
+
+Un module vit dans `modules/<id>/` et n'importe **jamais** le cœur (et le cœur n'importe jamais un module). Il n'utilise que le contexte `ctx` injecté et le SDK `@ologicos/sdk` côté interface.
+
+## 1. Générer le squelette
+
+```bash
+npm run new-module mon-switch -- "Mon switch"
+npm install            # rattache le workspace
+```
+
+L'identifiant : minuscules, chiffres, tirets (2–32 caractères, commence par une lettre). Réservés : `ologicos`, `core`, `system`, `api`, `mcp`. La commande remplace partout l'id du modèle (`module.json`, événements, outils MCP, namespace i18n).
+
+## 2. Décrire le module — `module.json`
+
+| Champ | Règle |
+|---|---|
+| `id` | identique au nom du dossier |
+| `instanceConfig.schema` | champs `string number boolean select secret url duration` ; `secret` ou `encrypted: true` ⇒ chiffré AES-256-GCM, masqué `********` en lecture |
+| `connectors` | seuls ceux listés sont accessibles via `ctx.connectors` (`rest ssh telnet snmp mongo ipmi mssql pg mysql net docker websocket`) |
+| `jobs[]` | `{ id, handler, defaultInterval }` — handler `(instance, ctx, { signal })` ; peut retourner `{ status: 'ok'|'degraded'|'down' }` |
+| `events[]` | nommés `<id>.<événement>` ; `ctx.events.emit` refuse un type non déclaré |
+| `mcp.tools[]` | nommés `<id_avec_underscores>_<action>` ; `readOnly: true` si l'outil ne modifie rien (sinon audité et caché aux clés en lecture seule) ; `destructive: true` pour supprimer/redémarrer |
+| `mcp.resources[]` | `uriTemplate` commence par `<id>://` et contient `{instanceId}` |
+
+Un manifeste invalide met **le module** en erreur (visible dans l'application) ; il ne fait jamais tomber le cœur.
+
+## 3. Backend (`backend/`)
+
+`index.js` exporte `register(ctx)` et retourne `{ jobs, mcp }`. `ctx = { moduleId, router, connectors, db, events, scheduler, crypto, logger, getInstance }`.
+
+- **Routes** : `ctx.router` est préfixé `/api/modules/<id>` et exige un JWT. Pour une action qui modifie quelque chose : `preHandler: router.requireRole('admin', 'operator')`. Avant de lire une instance : `await ctx.getInstance(id)` (404 si elle n'appartient pas au module).
+- **Entrées non fiables** : toute valeur de configuration envoyée vers un processus, une URL ou un chemin se valide (liste blanche), `execFile` sans shell, `shellQuote()` pour SSH.
+- **Pannes** : une cible en panne est un *résultat* (`{ status: 'down' }`), pas une exception ; un job qui lève = échec technique (backoff, instance `down` après 3 échecs).
+- **Erreurs** : jamais de secret ni de texte brut distant dans un message ou un événement — exposez des codes.
+- **Données** : `ctx.db.forInstance(id).collection('x')` — préfixe `mod_<id>_` et filtre `instanceId` imposés ; purgées à la suppression de l'instance.
+- **Collections de métriques** (`collections` du manifeste) : le cœur y pose un index TTL (7 jours par défaut, sur `timeField` ou `ts`). À réserver aux échantillons ; ne pas y ranger de données durables (épingles, préférences) : ne pas les déclarer, leur collection est créée à la première écriture.
+
+### Connexion WebSocket persistante (`connectors: ["websocket"]`)
+Pour une cible qui pousse ses événements (au lieu d'être interrogée), déclarez `websocket` et ouvrez la session depuis le module :
+
+```js
+const ws = await ctx.connectors.websocket.connect({
+  url: 'wss://hôte/api/websocket',   // ws(s) uniquement, sans identifiants dans l'URL
+  insecure: true,                    // certificat auto-signé / CA privée (par appel)
+  pingIntervalMs: 30_000,            // ping natif ; pair muet > 2 intervalles ⇒ fermeture
+  connectTimeoutMs: 10_000, maxPayload: 8 * 1024 * 1024, signal,
+});
+ws.onMessage((msg) => { /* JSON déjà parsé ; un message non JSON est ignoré */ });
+ws.onClose(({ code }) => { /* 'CLOSED' | 'TIMEOUT' | 'TLS' | 'CONNECT'… */ });
+ws.send({ type: 'ping' });           // objet sérialisé en JSON
+ws.close();                          // idempotent ; `connectors.close()` ferme toutes les sessions à l'arrêt
+```
+
+Règles : les messages reçus avant le premier `onMessage` sont mis en file (≤ 100) et livrés à l'enregistrement de l'écouteur ; les erreurs sont des codes (`INVALID_TARGET`, `CONNECT`, `TLS`, `TIMEOUT`, `AUTH`, `TOO_LARGE`, `CLOSED`) sans URL ni secret. Le connecteur ne reconnecte pas : le module gère authentification, abonnements, **backoff exponentiel avec gigue** et resynchronisation d'état.
+
+Le scheduler n'a pas de hook de création / suppression d'instance. Modèle recommandé : un job court (`supervise`, 15 s) qui n'appelle pas la cible, ouvre / remplace / ferme la session d'après la configuration de l'instance et renvoie `{ status }` d'après l'état de la session ; les routes et outils MCP créent la session à la demande ; un balayage périodique ferme celles dont `ctx.getInstance` répond 404. Exemple complet : `modules/home-assistant` (voir son `CLAUDE.md`).
+
+## 4. Interface (`ui/`)
+
+| Fichier | Props | Rôle |
+|---|---|---|
+| `Widget.tsx` | `{ instanceId, mode: 'single', compact? }` (+ `instanceIds` si `mode: 'aggregate'`) | vue compacte du bureau pour **une** instance : liste, carrousel et choix d'instance sont gérés par le cœur (`ModuleWidgetWrapper`) ; `compact` = rendu dense en mode liste (facultatif) |
+| `Workspace.tsx` | `{ initialInstanceId? }` | application dans une fenêtre |
+| `Settings.tsx` | `{ moduleId, instance?, onClose }` | seulement si `autoGenerateFromSchema: false` |
+
+Imports autorisés : `react`, `react-i18next` et **`@ologicos/sdk`** (`apiFetch`, `useModuleEvents`, `useInstances`, `InstancePicker`, `HudPanel`, `StatusDot`, `Sparkline`, `Meter`, `Button`, `useAuthRole`…). Règles : aucun texte en dur (`useTranslation('mod:<id>')`), aucune couleur hexadécimale (jetons `text-hud-primary`, `bg-hud-surface`, `border-hud-accent`…). Chaque composant est isolé par une `ErrorBoundary`.
+
+Les UI sont **compilées** avec le frontend : après ajout d'un module, `npm run build -w @ologicos/frontend` (ou relancer `npm run dev`).
+
+## 5. Traductions — `locales/fr.json` et `en.json`
+
+Mêmes clés dans les deux langues (testé). Les clés du manifeste (`name`, `description`, `label`) y sont résolues. Un événement `<id>.<nom>` se traduit par la clé `events.<nom>`.
+
+## 6. Tester
+
+- Backend : un test avec le chargeur réel (voir `core/backend/src/poc-modules.test.js`).
+- Le test `modules-i18n` du frontend vérifie parité FR/EN, clés du manifeste et absence de couleur hexadécimale.
+- E2E : `npm run test:e2e -w @ologicos/frontend`.
+
+« Terminé » = tests verts · i18n FR+EN complets · aucune couleur en dur · manifeste valide · outils MCP documentés · aucun import module↔cœur.
+
+## 7. Services avancés du cœur (permissions du manifeste)
+Ils ne sont injectés dans `ctx` que si `permissions` les liste :
+- `mcp:invoke` → `ctx.mcp.listTools / callTool` ; `realtime:user` → `ctx.realtime.emitToUser`.
+- `ssh:federate` → `ctx.federation.list / resolve` (cibles SSH des modules qui déclarent `federation.ssh` ; `resolve` renvoie des secrets : backend uniquement). `realtime:session` → `ctx.realtime.onClientMessage(type, handler)` et `onSocketDisconnect(fn)` (messages `module-message` du navigateur, `sendModuleMessage` côté SDK ; revérifiez rôle et propriété dans le handler). Exemple complet : `modules/ssh-bastion`.
+- `events:subscribe` → `ctx.events.onAny(fn)` (tous les événements du bus, enveloppe complète) et `ctx.causality.run({ runId, depth }, fn)` : tout événement émis dans `fn` (même après des `await`, y compris depuis le handler d'un outil MCP d'un autre module) porte `ev.origin = { runId, depth }` (propriété non énumérable, jamais diffusée ni persistée). Sert à l'anti-boucle.
+- `catalog:read` → `ctx.catalog.listEvents()` : `[{ moduleId|null, type }]` (événements déclarés par les modules chargés + types `core.*`).
+- Champs de manifeste : `singleton: true` (le cœur sème l'unique instance au démarrage, refuse une 2e création et la suppression) ; `viewerWrite: true` (le module applique lui-même la lecture seule du rôle `viewer` sur ses routes non-GET ; par défaut le cœur répond 403 à toute écriture d'un `viewer` sous `/api/modules/<id>`) ; `publicRoutes: [{ method, path }]` (routes du module **sans JWT**, chemin relatif à `/api/modules/<id>` ; à réserver aux appels authentifiés par un secret dans le chemin ou l'en-tête, avec limitation de débit et `logLevel: 'silent'` si le secret est dans l'URL).
+

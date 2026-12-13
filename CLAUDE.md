@@ -1,0 +1,80 @@
+# CLAUDE.md — Constitution Technique de la plateforme OlogicOS (par Ordi-Logic)
+
+Ce fichier définit l'architecture, les invariants et les conventions globales. **Toute modification ou création de code doit impérativement respecter ces règles.**
+*(Les spécificités par module résident dans `modules/<id>/CLAUDE.md` ; les références API détaillées dans `.claude/rules/`).*
+
+---
+
+## 1. Vision & Architecture Monorepo (npm workspaces)
+
+Plateforme **OlogicOS** (éditée par **Ordi-Logic**) : **WebOS modulaire** doublée d'un **Serveur MCP (Model Context Protocol)** centralisé.
+- **Principe fondamental :** `core/` est un **chef d'orchestre agnostique**. Aucune logique métier spécifique à un équipement/service dans le cœur ; tout réside dans `/modules/*`.
+- **Identité :** produit `OlogicOS`, éditeur `Ordi-Logic`, scope npm `@ologicos/*`, serveur MCP `ologicos-mcp-server`, outils du cœur `ologicos_*`, module Co-Pilote `ologicos-copilot`, variables d'environnement `OLOGICOS_*`. Aucune référence à l'ancien nom provisoire ne doit subsister.
+- `core/backend` : Node.js (JavaScript ESM, Fastify), driver `mongodb` natif (**Mongoose interdit**), Socket.io, Event Bus, Scheduler, Serveur MCP, Connecteurs mutualisés.
+- `core/frontend` : React, TypeScript strict, Vite, Tailwind CSS, Zustand, i18next.
+- `core/shared` : JSON Schemas (`module.schema.json`) et types TypeScript partagés.
+- `modules/*` : Modules autonomes auto-découverts au démarrage (backend) et à la compilation via `import.meta.glob` (frontend).
+
+---
+
+## 2. Règles d'Or (Invariants Non Négociables)
+
+1. **Isolation stricte Core vs Modules :**
+   - Aucun import en dur `core -> module` ou `module -> core` (hors `@ologicos/sdk` en UI). Découverte uniquement par scan dynamique de `/modules/*/module.json` (en ignorant `_template`).
+   - Un module n'importe jamais de drivers bruts (`ssh2`, `net-snmp`, `mongodb`, `mssql`…) : il utilise exclusivement les services injectés via `ctx` (`ctx.connectors`, `ctx.db`, `ctx.events`, `ctx.crypto`).
+2. **Principe Multi-Instance :**
+   - Tout module supporte **1 à N instances** en base (`ModuleInstance` dans MongoDB), sauf ceux déclarés `"singleton": true` dans `module.json`. Aucune config d'équipement en dur ni dans `.env`.
+3. **Sécurité & Moindre Privilège :**
+   - Champs `"encrypted": true` (ou `"type": "secret"`) de `module.json` chiffrés en **AES-256-GCM** (`{v: keyId, iv, tag, ct}`) via `core/backend/src/crypto` avant insertion MongoDB, et masqués (`"********"`) dans toute réponse HTTP `GET` (jamais réutilisés si la cible hôte/URL change).
+   - Routes API protégées par **JWT** court (15 min) + refresh rotatif par défaut (sauf `/api/auth/login` et `publicRoutes` déclarées dans le manifeste).
+   - Routes de mutation d'un module : `router.requireRole('admin', 'operator')` en `preHandler` et vérification `ctx.getInstance(id)` (404 si l'instance n'appartient pas au module).
+   - **RBAC cœur** (`auth/rbac.js`, `auth/access.js`) : `viewer` = lecture seule (403 sur toute méthode non-GET sous `/api/modules/<id>`, sauf manifeste `viewerWrite: true`) ; `allowedModules` (`'*'` ou liste) borne catalogue, instances, événements, jobs, sockets. Comptes : `/api/system/users*` ; réglages : `/api/system/settings` (collection `system_settings`, repli sur `.env`, appliqués à chaud via `settings.onChange`) ; journal : `audit_logs` (`app.audit(req, action, …)`, **jamais** de secret). Toutes ces routes exigent `requireRole('admin')` côté serveur.
+   - **Jamais de secret** dans les logs, les messages d'erreur (codes génériques uniquement : `TIMEOUT`, `AUTH`…), les payloads d'événements ou l'audit MCP.
+   - **Entrées non fiables :** valider strictement tout paramètre destiné à un processus, une requête ou une URL (`execFile` sans shell, listes blanches, chemins absolus sans `..`).
+4. **Bilinguisme (FR / EN) & Multi-Thème obligatoires :**
+   - **Zéro texte en dur** dans les composants React (`useTranslation('mod:<id>')` avec `locales/fr.json` et `locales/en.json`).
+   - **Zéro couleur hexadécimale en dur** dans le JSX/CSS des modules : utiliser exclusivement les tokens sémantiques `hud-*` (`bg-hud-surface`, `text-hud-primary`, `border-hud-accent`, `shadow-hud-glow`, `text-hud-ok|warn|danger`…).
+
+---
+
+## 3. Contrat d'un Module (`/modules/<module-id>`)
+
+```text
+modules/<module-id>/
+├── module.json          # Manifeste validé contre core/shared/schemas/module.schema.json
+├── backend/
+│   ├── index.js         # Exporte register(ctx) -> routes, jobs et handlers MCP
+│   ├── routes.js        # Routes Fastify montées sous /api/modules/<module-id>
+│   ├── jobs.js          # Fonctions exécutées par le scheduler par instanceId
+│   └── mcp.js           # Implémentation des outils/ressources MCP déclarés
+├── ui/
+│   ├── Widget.tsx       # Vue compacte pour le bureau OlogicOS
+│   ├── Workspace.tsx    # Application complète dans une fenêtre OlogicOS
+│   └── Settings.tsx     # (Optionnel) UI de config si autoGenerateFromSchema = false
+└── locales/
+    ├── fr.json          # Traductions françaises (namespace mod:<module-id>)
+    └── en.json          # Traductions anglaises
+```
+
+### Contexte `ctx` & Conventions de nommage
+- **Contexte de base :** `{ moduleId, router, connectors, db, events, scheduler, crypto, logger, getInstance }` (`db` préfixe `mod_<moduleId>_*` avec filtre `instanceId` ; `getInstance(id)` déchiffre les secrets côté backend uniquement).
+- **Services conditionnels (clé `permissions` du manifeste) :** `mcp:invoke` (`ctx.mcp.listTools`, `ctx.mcp.callTool`), `realtime:user` (`ctx.realtime.emitToUser`), `realtime:session` (`ctx.realtime.onClientMessage`, `onSocketDisconnect`), `ssh:federate` (`ctx.federation.list`, `resolve`), `events:subscribe` (`ctx.events.onAny`, `ctx.causality.run`), `catalog:read` (`ctx.catalog.listEvents`), `system:policy` (`ctx.policy.get()` → `{ confirmDestructiveTools }`, réglage global lu à chaud).
+- **Manifeste invalide :** ignoré au démarrage avec log, **jamais** de crash du cœur. Ids réservés : `ologicos`, `core`, `system`, `api`, `mcp`.
+- **Événements :** nommés `<moduleId>.<event>` (déclarés dans `module.json`, traduits dans `events.<nom>`). Seuls `warning`+ ou `persist: true` sont stockés dans `system_events` (TTL `EVENTS_TTL_DAYS`).
+- **Jobs :** `(instance, ctx, { signal })`. Une cible injoignable est un *résultat* (`{ status: 'ok'|'degraded'|'down' }`), pas une exception (exception = backoff exponentiel, `down` après 3 échecs).
+- **Outils MCP :** nommés `<id_avec_underscores>_<action>` (ex. `ping-monitor` → `ping_monitor_*`). Le cœur injecte `instanceId` et passe `ctx.instance`. Déclarer `readOnly: true` ou `destructive: true` (la clé `dangerous` n'existe pas). Ne pas créer d'outil `list_instances` (déjà couvert par `ologicos_list_instances`).
+
+---
+
+## 4. Commandes, Exploitation & Définition de « Terminé »
+
+- **Exécution :**
+  - Local : `cp .env.example .env && npm install && npm run dev` (MongoDB requis).
+  - Docker : `docker compose -f docker/docker-compose.yml --env-file .env up --build`.
+  - Nouveau module : `npm run new-module <id>` (voir `docs/creer-un-module.md`).
+  - Rotation crypto : `npm run crypto:rotate [-- --dry-run]`.
+- **Tests :**
+  - Backend : `npm test` (`node --test`). Contre un vrai Mongo : `TEST_MONGO_URI=mongodb://hôte:27017 node --test src/mongo-real.test.js` dans `core/backend` (crée/supprime uniquement `ologicos_test_<aléa>`).
+  - Frontend & E2E : `npm test -w @ologicos/frontend` (Vitest) · `npm run test:e2e -w @ologicos/frontend` (Playwright : bureau + modules réels + build CSP).
+- **Exploitation (Phase 8) :** Le backend sert en origine unique `core/frontend/dist` (`FRONTEND_DIR`), `/api`, `/mcp` et `/socket.io` avec CSP stricte (`script-src 'self'`, thème initial dans `public/theme-init.js`, HSTS uniquement si `COOKIE_SECURE=true`).
+- **Définition de « terminé » :** Tests verts · i18n FR+EN complets · aucune couleur hex en dur · manifeste valide · outils MCP documentés (`readOnly`/`destructive`) · aucun import en dur entre cœur et modules.

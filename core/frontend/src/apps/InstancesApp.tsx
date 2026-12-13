@@ -1,0 +1,179 @@
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { apiFetch, ApiError, useAuth } from '../auth/session';
+import { useInstances, useModules } from '../sdk/data';
+import { getModuleUi } from '../registry';
+import { tm } from '../i18n';
+import { SchemaForm, type InstanceDraft } from '../components/SchemaForm';
+import { Button, IconButton, Modal, StatusDot } from '../components/ui';
+import { Icon } from '../components/Icon';
+import type { Instance, ModuleInfo } from '../types';
+
+type Dialog = { kind: 'form'; instance: Instance | null } | { kind: 'delete'; instance: Instance } | null;
+
+export default function InstancesApp({ initialModuleId }: { initialModuleId?: string } = {}) {
+  const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
+  const canWrite = useAuth((s) => s.user?.role === 'admin');
+  const { data: modules = [], isLoading } = useModules();
+  const { data: instances = [] } = useInstances();
+  const [selected, setSelected] = useState<string | undefined>(initialModuleId);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [cat, setCat] = useState('all');
+  const [query, setQuery] = useState('');
+
+  useEffect(() => { if (!selected && modules.length) setSelected(modules[0]!.id); }, [modules, selected]);
+  const mod = modules.find((m) => m.id === selected);
+  const list = instances.filter((i) => i.moduleId === selected);
+  const ui = selected ? getModuleUi(selected) : undefined;
+  const refresh = () => qc.invalidateQueries({ queryKey: ['instances'] });
+  const modName = (m: ModuleInfo) => tm(m.id, m.manifest?.name, m.id);
+  const catOf = (m: ModuleInfo) => m.manifest?.category ?? 'other';
+  const catLabel = (c: string) => t(`launcher.categories.${c}`, { defaultValue: c });
+  const categories = useMemo(() => [...new Set(modules.map(catOf))].sort(), [modules]);
+  const shownModules = modules.filter((m) => {
+    const q = query.trim().toLowerCase();
+    return (cat === 'all' || catOf(m) === cat) && (!q || `${modName(m)} ${m.id}`.toLowerCase().includes(q));
+  });
+
+  const save = useMutation({
+    mutationFn: ({ draft, instance }: { draft: InstanceDraft; instance: Instance | null }) =>
+      instance
+        ? apiFetch<Instance>(`/api/instances/${instance.id}`, { method: 'PATCH', json: draft })
+        : apiFetch<Instance>('/api/instances', { method: 'POST', json: { moduleId: selected, ...draft } }),
+    onSuccess: () => { void refresh(); setDialog(null); },
+  });
+  const remove = useMutation({
+    mutationFn: (i: Instance) => apiFetch(`/api/instances/${i.id}`, { method: 'DELETE' }),
+    onSuccess: () => { void refresh(); setDialog(null); },
+  });
+  const toggle = useMutation({
+    mutationFn: (i: Instance) => apiFetch(`/api/instances/${i.id}`, { method: 'PATCH', json: { enabled: !i.enabled } }),
+    onSuccess: () => void refresh(),
+  });
+
+  const closeDialog = () => { setDialog(null); save.reset(); remove.reset(); };
+  const customSettings = mod?.manifest?.instanceConfig.autoGenerateFromSchema === false && ui?.Settings;
+  const Settings = ui?.Settings;
+
+  if (isLoading) return <p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>;
+  if (!modules.length) return <p className="p-6 text-sm text-hud-muted">{t('instances.noModules')}</p>;
+
+  return (
+    <div className="flex h-full min-h-0">
+      <nav aria-label={t('instances.modules')} className="w-72 shrink-0 overflow-auto border-r border-hud-border p-2">
+        <p className="hud-label px-2 py-1">{t('instances.modules')}</p>
+        <div className="mb-2 flex flex-col gap-1.5">
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('instances.search')} aria-label={t('instances.search')}
+            className="w-full rounded-md border border-hud-border bg-transparent px-2 py-1 text-sm outline-none placeholder:text-hud-muted focus:border-hud-accent" />
+          <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label={t('instances.category')}
+            className="w-full rounded-md border border-hud-border bg-hud-surface px-2 py-1 text-sm outline-none focus:border-hud-accent">
+            <option value="all">{t('instances.allCategories')}</option>
+            {categories.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}
+          </select>
+        </div>
+        <ul className="flex flex-col gap-1">
+          {shownModules.length === 0 && <li className="px-2 py-1 text-xs text-hud-muted">{t('instances.noMatch')}</li>}
+          {shownModules.map((m) => {
+            const n = instances.filter((i) => i.moduleId === m.id).length;
+            return (
+              <li key={m.id}>
+                <button
+                  aria-current={m.id === selected} onClick={() => setSelected(m.id)}
+                  className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition ${m.id === selected ? 'border-hud-accent bg-hud-accent/15' : 'border-transparent hover:bg-hud-accent/10'}`}
+                >
+                  <Icon name={m.manifest?.icon} size={16} className="text-hud-primary" />
+                  <span className="min-w-0 flex-1 break-words" title={modName(m)}>{modName(m)}</span>
+                  {m.status !== 'loaded' ? <Icon name="alert" size={14} className="text-hud-danger" /> : <span className="text-xs text-hud-muted">{n}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <section className="flex min-w-0 flex-1 flex-col p-4">
+        {!mod ? <p className="text-sm text-hud-muted">{t('instances.selectModule')}</p> : (
+          <>
+            <header className="mb-3 flex flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-base font-semibold">{modName(mod)} <span className="text-xs font-normal text-hud-muted">v{mod.version ?? '?'}</span></h3>
+                {mod.manifest?.description && <p className="truncate text-xs text-hud-muted">{tm(mod.id, mod.manifest.description)}</p>}
+              </div>
+              {canWrite && mod.status === 'loaded' && <Button variant="primary" onClick={() => setDialog({ kind: 'form', instance: null })}><Icon name="plus" size={15} />{t('instances.add')}</Button>}
+            </header>
+
+            {mod.status !== 'loaded' && <p role="alert" className="mb-3 rounded-md border border-hud-danger/60 bg-hud-danger/10 p-2 text-xs text-hud-danger">{t('instances.moduleError', { error: mod.error ?? '' })}</p>}
+            {!ui && mod.status === 'loaded' && <p className="mb-3 rounded-md border border-hud-warn/60 bg-hud-warn/10 p-2 text-xs text-hud-warn">{t('instances.uiUnavailable')}</p>}
+            {!canWrite && <p className="mb-2 text-xs text-hud-muted">{t('instances.adminOnly')}</p>}
+
+            {list.length === 0 ? <p className="text-sm text-hud-muted">{t('instances.empty')}</p> : (
+              <div className="min-h-0 overflow-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="hud-label text-left">
+                      <th className="py-1.5 pr-2 font-normal">{t('instances.name')}</th>
+                      <th className="px-2 font-normal">{t('instances.status')}</th>
+                      <th className="px-2 font-normal">{t('instances.enabled')}</th>
+                      <th className="px-2 font-normal">{t('instances.lastSeen')}</th>
+                      <th className="pl-2 text-right font-normal">{t('instances.actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.map((i) => (
+                      <tr key={i.id} className="border-t border-hud-border/60">
+                        <td className="py-2 pr-2 font-medium">{i.name}</td>
+                        <td className="px-2"><StatusDot status={i.status} /></td>
+                        <td className="px-2">
+                          <input type="checkbox" role="switch" aria-label={`${t('instances.enabled')} — ${i.name}`} checked={i.enabled} disabled={!canWrite || toggle.isPending}
+                            onChange={() => toggle.mutate(i)} className="accent-[var(--hud-accent)]" />
+                        </td>
+                        <td className="px-2 text-xs text-hud-muted">{i.lastSeenAt ? new Date(i.lastSeenAt).toLocaleString(i18n.language) : t('common.never')}</td>
+                        <td className="pl-2 text-right">
+                          {canWrite && (
+                            <div className="inline-flex gap-1">
+                              <IconButton icon="edit" label={`${t('common.edit')} ${i.name}`} onClick={() => setDialog({ kind: 'form', instance: i })} />
+                              <IconButton icon="trash" label={`${t('common.delete')} ${i.name}`} onClick={() => setDialog({ kind: 'delete', instance: i })} className="hover:!text-hud-danger" />
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {dialog?.kind === 'form' && mod?.manifest && (
+        <Modal wide onClose={closeDialog} title={dialog.instance ? t('instances.editTitle', { name: dialog.instance.name }) : t('instances.addTitle', { module: modName(mod) })}>
+          {customSettings && Settings ? (
+            <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
+              <Settings moduleId={mod.id} instance={dialog.instance} onClose={() => { void refresh(); closeDialog(); }} />
+            </Suspense>
+          ) : (
+            <SchemaForm
+              moduleId={mod.id} manifest={mod.manifest} instance={dialog.instance} submitting={save.isPending}
+              serverError={save.error instanceof ApiError ? save.error : save.error ? new ApiError(0, t('common.error')) : null}
+              onSubmit={(draft) => save.mutate({ draft, instance: dialog.instance })} onCancel={closeDialog}
+            />
+          )}
+        </Modal>
+      )}
+
+      {dialog?.kind === 'delete' && (
+        <Modal onClose={closeDialog} title={t('instances.deleteTitle')}>
+          <p className="text-sm">{t('instances.deleteConfirm', { name: dialog.instance.name })}</p>
+          {remove.error && <p role="alert" className="mt-2 text-xs text-hud-danger">{(remove.error as Error).message}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button onClick={closeDialog}>{t('common.cancel')}</Button>
+            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(dialog.instance)}>{t('common.delete')}</Button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

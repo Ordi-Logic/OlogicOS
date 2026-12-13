@@ -1,0 +1,76 @@
+{
+  "id": "plex",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "film",
+  "category": "media",
+  "connectors": ["rest"],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
+      { "key": "baseUrl", "type": "url", "label": "module.fields.baseUrl", "required": true },
+      { "key": "plexToken", "type": "secret", "label": "module.fields.plexToken", "required": true, "encrypted": true },
+      { "key": "ignoreSslErrors", "type": "boolean", "label": "module.fields.ignoreSslErrors", "default": true },
+      { "key": "pollingIntervalSec", "type": "number", "label": "module.fields.pollingIntervalSec", "min": 5, "max": 3600, "default": 15 },
+      { "key": "transcodeAlertThreshold", "type": "number", "label": "module.fields.transcodeAlertThreshold", "min": 1, "max": 100, "default": 3 }
+    ]
+  },
+  "jobs": [{ "id": "collect", "handler": "collectMetrics", "defaultInterval": "5s", "configurable": true }],
+  "events": [
+    "plex.metrics", "plex.server.offline", "plex.server.recovered",
+    "plex.transcode.high_load", "plex.transcode.recovered", "plex.update.available",
+    "plex.session.terminated", "plex.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "plex_get_active_sessions",
+        "description": "Flux en cours sur une instance Plex : utilisateur, média (film ou série S01E04), progression, état, Direct Play / Direct Stream / Transcode HW / Transcode CPU, codecs, résolution, bande passante (Mbps) et identifiant de session (sessionId).",
+        "handler": "getActiveSessions",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "plex_list_libraries",
+        "description": "Inventaire des bibliothèques Plex (id, titre, type, nombre d'éléments, scan en cours, dernier scan) et totaux films / séries / épisodes.",
+        "handler": "listLibraries",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "plex_search_media",
+        "description": "Recherche un film, une série, un épisode ou un artiste dans le catalogue Plex pour vérifier sa disponibilité et sa qualité (4K / 1080p…).",
+        "handler": "searchMedia",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object", "required": ["query"], "additionalProperties": false,
+          "properties": { "query": { "type": "string", "minLength": 1, "maxLength": 100 }, "limit": { "type": "integer", "minimum": 1, "maximum": 25, "default": 10 } }
+        }
+      },
+      {
+        "name": "plex_scan_library",
+        "description": "Déclenche l'analyse d'une bibliothèque Plex (sectionId numérique) ou de toutes (« all »). N'interrompt aucune lecture mais charge le serveur.",
+        "handler": "scanLibrary",
+        "inputSchema": {
+          "type": "object", "required": ["sectionId"], "additionalProperties": false,
+          "properties": { "sectionId": { "type": "string", "pattern": "^(all|[0-9]{1,9})$" } }
+        }
+      },
+      {
+        "name": "plex_terminate_session",
+        "description": "Interrompt une session de lecture active (sessionId obtenu via plex_get_active_sessions) et affiche le message reason sur l'écran du client. Coupe la lecture d'un utilisateur : validation humaine requise.",
+        "handler": "terminateSession",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object", "required": ["sessionId"], "additionalProperties": false,
+          "properties": { "sessionId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$" }, "reason": { "type": "string", "maxLength": 200 } }
+        }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+}

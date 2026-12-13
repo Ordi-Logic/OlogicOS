@@ -1,0 +1,20 @@
+/**
+ * API publique du cœur à destination des modules (`import … from '@ologicos/sdk'`).
+ * Les modules n'importent RIEN d'autre du cœur : ce fichier est le contrat stable.
+ */
+export { apiFetch, ApiError } from '../auth/session';
+export { useModuleEvents, useUserEvents, sendModuleMessage } from './socket';
+export type { UserEvent } from './socket';
+export { useOpenWorkspace, useWorkspaceHandoff } from './workspace';
+export type { WorkspaceHandoff } from './workspace';
+export { Markdown } from '../components/Markdown';
+export { useInstances, useModules } from './data';
+export { InstancePicker } from '../components/InstancePicker';
+export { HudPanel, StatusDot, Button, IconButton, inputClass } from '../components/ui';
+import { useAuth } from '../auth/session';
+/** Vrai si l'utilisateur connecté a l'un des rôles donnés (l'autorisation réelle reste appliquée par le serveur). */
+export const useAuthRole = (roles: string[]) => useAuth((s) => !!s.user && roles.includes(s.user.role));
+export { Sparkline, Meter } from '../components/charts';
+export { Icon } from '../components/Icon';
+export { tm } from '../i18n';
+export type { Instance, InstanceStatus, SystemEvent, WidgetProps, WorkspaceProps, SettingsProps, Manifest } from '../types';

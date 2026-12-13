@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
+import { apiFetch, ApiError, useModuleEvents, type InstanceStatus } from '@ologicos/sdk';
+
+export const MODULE = 'network-devices';
+export const API = `/api/modules/${MODULE}`;
+export const base = (id: string) => `${API}/instances/${id}`;
+
+export type DeviceType = 'switch' | 'l3-switch' | 'router';
+export type OsFamily = 'cisco-ios' | 'cisco-sxb-cli' | 'omada-cli' | 'snmp-generic';
+export type PortState = 'up' | 'down' | 'disabled' | 'unknown';
+export type PortRole = 'access' | 'uplink' | 'wan-routed' | 'combo';
+export type Media = 'rj45' | 'sfp' | 'sfp+' | 'combo';
+
+export interface Capabilities {
+  supportsSshCli: boolean; supportsTelnet: boolean; supportsSnmp: boolean; supportsPoe: boolean; poeBudgetWatts: number; supportsVlanConfig: boolean;
+  supportsSaveConfig: boolean; supportsRoutingTable: boolean; supportsTunnels: boolean; supportsNat: boolean;
+}
+export interface PortGroup { id: string; label: string; role: PortRole; media: Media; rows?: 1 | 2; ports: { prefix?: string; from?: number; to?: number; suffix?: string; list?: string[]; poe: boolean } }
+export interface Model {
+  modelId: string; builtin: boolean; vendor: string; modelName: string; deviceType: DeviceType; osFamily: OsFamily;
+  capabilities: Capabilities; layout: { groups: PortGroup[] }; snmp: { oids: Record<string, string> }; commands: Record<string, string>;
+}
+export interface Port {
+  name: string; group: string; role: PortRole; media: Media; row: 1 | 2; index: number; l2: boolean; state: PortState; speedMbps: number | null; vlan: number | null;
+  alias: string | null; rxBps: number | null; txBps: number | null; poe: { supported: boolean; admin?: string | null; oper?: string | null; watts?: number | null };
+}
+export interface L3Interface { name: string; ip: string | null; up: boolean; status: string; ipv6: string[] }
+export interface Tunnel { name: string; up: boolean; mode: string | null; source: string | null; destination: string | null }
+export interface Route { family: 4 | 6; code: string; prefix: string; distance: number | null; metric: number | null; nextHop: string | null; iface: string | null; connected: boolean }
+export interface Alert { kind: 'wan' | 'tunnel' | 'poe-budget' | 'poe-port'; id?: string; severity: 'warning' | 'critical' }
+export interface Snapshot {
+  ts: string; status: InstanceStatus; error?: string;
+  identity: { modelId: string; modelName: string; vendor: string; deviceType: DeviceType; osFamily: OsFamily; sysName: string | null; sysDescr: string | null };
+  uptimeSec: number | null; cpuPct: number | null; memPct: number | null; tempC: number | null;
+  ports: Port[]; totals: { portsTotal: number; portsUp: number; rxBps: number; txBps: number };
+  poe: { budgetWatts: number | null; usedWatts: number | null } | null;
+  routing: { interfaces: L3Interface[]; tunnels: Tunnel[]; routes: Route[]; nat: { active: number | null; hits: number | null; misses: number | null } | null; at: string } | null;
+  wan: { name: string; up: boolean }[]; vlanCount: number | null; macCount: number | null; alerts: Alert[]; unavailable: { section: string; code: string; stage?: string }[];
+  transports: { snmp: boolean; cli: boolean };
+}
+export interface Sample { ts: string; portsUp: number; rxBps: number; txBps: number; poeWatts: number | null; cpu: number | null; mem: number | null; tempC: number | null }
+export interface Vlan { id: number; name: string; status: string; ports: string[]; tagged?: string[] }
+export interface MacEntry { mac: string; vlan: number | null; port: string; type: string }
+
+const THROTTLE_MS = 2000;
+
+/** Dernier snapshot + historique ; rechargés (throttle 2 s) à chaque événement `network-devices.metrics` de l'instance. */
+export function useSnapshot(instanceId: string | undefined) {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [samples, setSamples] = useState<Sample[]>([]);
+  const [error, setError] = useState(false);
+  const [lastEventAt, setLastEventAt] = useState(0);
+  const alive = useRef(true);
+  const last = useRef(0);
+
+  const load = useCallback(async () => {
+    if (!instanceId) return;
+    last.current = Date.now();
+    try {
+      const [l, h] = await Promise.all([
+        apiFetch<{ snapshot: Snapshot | null }>(`${base(instanceId)}/latest`),
+        apiFetch<{ samples: Sample[] }>(`${base(instanceId)}/history?limit=120`),
+      ]);
+      if (!alive.current) return;
+      setSnapshot(l.snapshot); setSamples(h.samples); setError(false);
+    } catch { if (alive.current) setError(true); }
+  }, [instanceId]);
+
+  useEffect(() => {
+    alive.current = true; setSnapshot(null); setSamples([]); setError(false);
+    void load();
+    return () => { alive.current = false; };
+  }, [load]);
+  useModuleEvents(MODULE, instanceId, (e) => {
+    if (e.type !== `${MODULE}.metrics`) return;
+    setLastEventAt(Date.now());
+    if (Date.now() - last.current >= THROTTLE_MS) void load();
+  });
+  const refresh = useCallback(async () => {
+    if (!instanceId) return;
+    await apiFetch(`${base(instanceId)}/refresh`, { method: 'POST', json: {} }).catch(() => undefined);
+    await load();
+  }, [instanceId, load]);
+  return { snapshot, samples, error, lastEventAt, reload: load, refresh, status: (snapshot?.status ?? 'unknown') as InstanceStatus };
+}
+
+/** Profil matériel (liste complète ou un seul). */
+export function useModels() {
+  const [models, setModels] = useState<Model[]>([]);
+  const [error, setError] = useState(false);
+  const load = useCallback(async () => {
+    try { setModels((await apiFetch<{ models: Model[] }>(`${API}/models`)).models); setError(false); } catch { setError(true); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  return { models, error, reload: load };
+}
+export function useModel(modelId: string | undefined) {
+  const [model, setModel] = useState<Model | null>(null);
+  useEffect(() => {
+    let alive = true; setModel(null);
+    if (modelId) apiFetch<Model>(`${API}/models/${modelId}`).then((m) => { if (alive) setModel(m); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [modelId]);
+  return model;
+}
+
+/** Exécute une action serveur ; expose l'état occupé et le code d'erreur (jamais de message brut). */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    setBusy(true); setError(null);
+    try { return await fn(); } catch (e) { setError(e instanceof ApiError ? e.message : 'error'); return undefined; } finally { setBusy(false); }
+  }, []);
+  return { run, busy, error };
+}
+export const post = <T,>(url: string, json?: unknown) => apiFetch<T>(url, { method: 'POST', json: json ?? {} });
+
+type T = TFunction<'mod:network-devices'>;
+export const errText = (t: T, code: string | null) => (code ? t(`errors.${code}`, { defaultValue: code }) : '');
+export const statusText: Record<InstanceStatus, string> = { ok: 'text-hud-ok', degraded: 'text-hud-warn', down: 'text-hud-danger', unknown: 'text-hud-muted' };
+export const isL3 = (s: { deviceType?: DeviceType } | undefined) => s?.deviceType === 'router' || s?.deviceType === 'l3-switch';
+
+export const fmtBps = (v: number | null | undefined) => {
+  if (v === null || v === undefined) return '—';
+  if (v >= 1e9) return `${(v / 1e9).toFixed(1)} Gbit/s`;
+  if (v >= 1e6) return `${(v / 1e6).toFixed(1)} Mbit/s`;
+  if (v >= 1e3) return `${Math.round(v / 1e3)} kbit/s`;
+  return `${v} bit/s`;
+};
+export const fmtSpeed = (m: number | null | undefined) => (m ? (m >= 1000 ? `${m / 1000} Gbit/s` : `${m} Mbit/s`) : '—');
+export const fmtPct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${Math.round(v)} %`);
+export const fmtW = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(v % 1 ? 1 : 0)} W`);
+export const fmtC = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v} °C`);
+export function fmtUptime(sec: number | null | undefined, t: T) {
+  if (sec === null || sec === undefined) return '—';
+  const d = Math.floor(sec / 86400); const h = Math.floor((sec % 86400) / 3600); const m = Math.floor((sec % 3600) / 60);
+  return d ? t('unit.uptimeD', { d, h }) : h ? t('unit.uptimeH', { h, m }) : t('unit.uptimeM', { m });
+}
+
+export interface Row { id: string; name: string; snapshot: Snapshot | null }
+/** Totaux consolidés (vue agrégée du widget). */
+export function consolidate(rows: Row[]) {
+  const live = rows.map((r) => r.snapshot).filter((s): s is Snapshot => !!s && s.status !== 'down');
+  const poe = live.filter((s) => s.poe);
+  return {
+    online: live.length, portsUp: live.reduce((a, s) => a + s.totals.portsUp, 0), portsTotal: live.reduce((a, s) => a + s.totals.portsTotal, 0),
+    poeUsed: poe.length ? poe.reduce((a, s) => a + (s.poe?.usedWatts ?? 0), 0) : null, poeBudget: poe.length ? poe.reduce((a, s) => a + (s.poe?.budgetWatts ?? 0), 0) : null,
+  };
+}
+
+/** Relecture périodique du dernier snapshot de chaque instance (aucun appel équipement). */
+export function useAllSnapshots(instances: { id: string; name: string }[], enabled = true) {
+  const [items, setItems] = useState<Row[]>([]);
+  const key = instances.map((i) => i.id).join(',');
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const load = async () => {
+      const r = await Promise.all(instances.map(async (i) => {
+        try { return { id: i.id, name: i.name, snapshot: (await apiFetch<{ snapshot: Snapshot | null }>(`${base(i.id)}/latest`)).snapshot }; }
+        catch { return { id: i.id, name: i.name, snapshot: null }; }
+      }));
+      if (alive) setItems(r);
+    };
+    void load();
+    const timer = setInterval(() => void load(), 10_000);
+    return () => { alive = false; clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, enabled]);
+  return items;
+}

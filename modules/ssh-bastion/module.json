@@ -1,0 +1,231 @@
+{
+  "id": "ssh-bastion",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "terminal",
+  "category": "admin",
+  "federation": {
+    "ssh": {
+      "hostKey": "host",
+      "portKey": "port",
+      "usernameKey": "username",
+      "passwordKey": "password",
+      "privateKeyKey": "privateKey",
+      "hostKeySha256Key": "sshHostKeySha256",
+      "osTypeKey": "osType",
+      "groupKey": "group",
+      "environmentKey": "environment",
+      "osType": "linux"
+    }
+  },
+  "connectors": [
+    "ssh"
+  ],
+  "permissions": [
+    "ssh:federate",
+    "realtime:user",
+    "realtime:session"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "group",
+        "type": "select",
+        "label": "module.fields.group",
+        "options": [
+          "Serveurs",
+          "Réseau",
+          "VMs",
+          "Custom"
+        ],
+        "default": "Custom"
+      },
+      {
+        "key": "environment",
+        "type": "select",
+        "label": "module.fields.environment",
+        "options": [
+          "dev",
+          "prod",
+          "network"
+        ],
+        "default": "dev"
+      },
+      {
+        "key": "osType",
+        "type": "select",
+        "label": "module.fields.osType",
+        "options": [
+          "linux",
+          "cisco-ios",
+          "cisco-aireos",
+          "freebsd"
+        ],
+        "default": "linux"
+      },
+      {
+        "key": "host",
+        "type": "string",
+        "label": "module.fields.host",
+        "required": true
+      },
+      {
+        "key": "port",
+        "type": "number",
+        "label": "module.fields.port",
+        "default": 22,
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "username",
+        "type": "string",
+        "label": "module.fields.username",
+        "required": true
+      },
+      {
+        "key": "authType",
+        "type": "select",
+        "label": "module.fields.authType",
+        "options": [
+          "password",
+          "privateKey"
+        ],
+        "default": "privateKey"
+      },
+      {
+        "key": "password",
+        "type": "secret",
+        "label": "module.fields.password",
+        "encrypted": true
+      },
+      {
+        "key": "privateKey",
+        "type": "secret",
+        "label": "module.fields.privateKey",
+        "encrypted": true
+      },
+      {
+        "key": "sshHostKeySha256",
+        "type": "string",
+        "label": "module.fields.sshHostKeySha256"
+      },
+      {
+        "key": "keepAliveIntervalSec",
+        "type": "number",
+        "label": "module.fields.keepAliveIntervalSec",
+        "default": 30,
+        "min": 5,
+        "max": 300
+      },
+      {
+        "key": "recordSessionTranscript",
+        "type": "boolean",
+        "label": "module.fields.recordSessionTranscript",
+        "default": true
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "purge",
+      "handler": "purge",
+      "defaultInterval": "1h",
+      "configurable": false
+    }
+  ],
+  "events": [
+    "ssh-bastion.session-opened",
+    "ssh-bastion.session-closed",
+    "ssh-bastion.session-denied",
+    "ssh-bastion.action",
+    "ssh-bastion.pty-data",
+    "ssh-bastion.pty-closed",
+    "ssh-bastion.open",
+    "ssh-bastion.input",
+    "ssh-bastion.resize",
+    "ssh-bastion.close"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "ssh_bastion_list_available_targets",
+        "description": "Liste les machines accessibles en SSH via tous les modules (module d'origine, hôte, utilisateur). Aucun secret.",
+        "handler": "listAvailableTargets",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ssh_bastion_get_active_sessions",
+        "description": "Sessions terminal ouvertes et dernières connexions du journal d'audit (sans transcript).",
+        "handler": "getActiveSessions",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ssh_bastion_exec_command",
+        "description": "Exécute UNE commande non interactive sur une cible répertoriée (targetId = id issu de ssh_bastion_list_available_targets) et retourne stdout, stderr et le code de sortie. Destructif : validation humaine requise.",
+        "handler": "execCommand",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "targetId",
+            "command"
+          ],
+          "properties": {
+            "targetId": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "timeoutSec": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 120,
+              "default": 30
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": false,
+      "defaultMultiInstanceMode": "single",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

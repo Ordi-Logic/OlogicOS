@@ -1,0 +1,55 @@
+{
+  "id": "automation-engine",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "workflow",
+  "category": "automation",
+  "singleton": true,
+  "connectors": ["rest"],
+  "permissions": ["mcp:invoke", "events:subscribe", "catalog:read"],
+  "publicRoutes": [{ "method": "POST", "path": "/hooks/:hookToken" }],
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "schema": [
+      { "key": "retentionDays", "type": "number", "label": "module.fields.retentionDays", "min": 1, "max": 365, "default": 30 },
+      { "key": "maxConcurrentRuns", "type": "number", "label": "module.fields.maxConcurrentRuns", "min": 1, "max": 20, "default": 5 },
+      { "key": "defaultRunTimeoutSec", "type": "number", "label": "module.fields.defaultRunTimeoutSec", "min": 10, "max": 3600, "default": 600 }
+    ]
+  },
+  "jobs": [{ "id": "tick", "handler": "tick", "defaultInterval": "5s", "configurable": false }],
+  "events": ["automation-engine.run-updated", "automation-engine.notification", "automation-engine.rule-changed", "automation-engine.action"],
+  "mcp": {
+    "tools": [
+      {
+        "name": "automation_engine_list_rules",
+        "description": "Liste les règles d'automatisation : état, déclencheur, outils ciblés, statistiques d'exécution et prochaine échéance.",
+        "handler": "listRules",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "automation_engine_toggle_rule",
+        "description": "Active ou désactive une règle d'automatisation. L'activation est refusée si la règle est incomplète.",
+        "handler": "toggleRule",
+        "inputSchema": { "type": "object", "required": ["ruleId", "enabled"], "properties": { "ruleId": { "type": "string", "maxLength": 64 }, "enabled": { "type": "boolean" } }, "additionalProperties": false }
+      },
+      {
+        "name": "automation_engine_trigger_rule",
+        "description": "Déclenche manuellement une règle ou une macro. dryRun=true simule (conditions évaluées, actions résolues et validées, rien n'est exécuté). Sans dryRun, les actions de la règle sont réellement exécutées (peut être destructif).",
+        "handler": "triggerRule",
+        "destructive": true,
+        "inputSchema": { "type": "object", "required": ["ruleId"], "properties": { "ruleId": { "type": "string", "maxLength": 64 }, "dryRun": { "type": "boolean", "default": false }, "payload": { "type": "object" } }, "additionalProperties": false }
+      },
+      {
+        "name": "automation_engine_get_recent_runs",
+        "description": "Historique des dernières exécutions (étapes, durées, erreurs), filtrable par statut (ex. failed) ou par règle, pour diagnostiquer une automatisation en erreur.",
+        "handler": "getRecentRuns",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": { "status": { "type": "string", "enum": ["success", "partial", "failed", "skipped_cooldown", "skipped_rate_limit", "skipped_depth", "skipped_condition", "dry_run", "interrupted", "running"] }, "ruleId": { "type": "string", "maxLength": 64 }, "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } }, "additionalProperties": false }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single" }, "workspace": {}, "settings": {} }
+}

@@ -1,0 +1,283 @@
+{
+  "id": "opnsense",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [
+    {
+      "name": "samples",
+      "timeField": "ts",
+      "ttlDays": 7
+    }
+  ],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "shield",
+  "category": "network",
+  "connectors": [
+    "rest"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "host",
+        "type": "string",
+        "label": "module.fields.host",
+        "required": true
+      },
+      {
+        "key": "port",
+        "type": "number",
+        "label": "module.fields.port",
+        "min": 1,
+        "max": 65535,
+        "default": 443
+      },
+      {
+        "key": "apiKey",
+        "type": "secret",
+        "label": "module.fields.apiKey",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "apiSecret",
+        "type": "secret",
+        "label": "module.fields.apiSecret",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "ignoreSslErrors",
+        "type": "boolean",
+        "label": "module.fields.ignoreSslErrors",
+        "default": true
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "min": 10,
+        "max": 3600,
+        "default": 30
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collect",
+      "handler": "collectMetrics",
+      "defaultInterval": "10s",
+      "configurable": true
+    }
+  ],
+  "events": [
+    "opnsense.metrics",
+    "opnsense.down",
+    "opnsense.recovered",
+    "opnsense.gateway-changed",
+    "opnsense.service-changed",
+    "opnsense.updates-available",
+    "opnsense.action",
+    "opnsense.acme.cert_expiring",
+    "opnsense.acme.renewal_failed"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "opnsense_get_system_status",
+        "description": "État complet d'un pare-feu OPNsense : version, uptime, CPU, RAM, disque, passerelles (latence, perte), interfaces (débit, erreurs), services, états PF.",
+        "handler": "getSystemStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "opnsense_list_firewall_rules",
+        "description": "Liste les règles de pare-feu configurées (uuid, état, action, interface, source, destination, description).",
+        "handler": "listFirewallRules",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "opnsense_list_dhcp_leases",
+        "description": "Liste les baux DHCP actifs (adresse IP, MAC, nom d'hôte, expiration).",
+        "handler": "listDhcpLeases",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "opnsense_toggle_firewall_rule",
+        "description": "Active ou désactive une règle de pare-feu par son UUID, puis applique la configuration (modifie le filtrage en production).",
+        "handler": "toggleFirewallRule",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "uuid",
+            "enabled"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "uuid": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "enabled": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      {
+        "name": "opnsense_manage_service",
+        "description": "Démarre, arrête ou redémarre un service OPNsense (ex: unbound, dhcpd, wireguard, suricata, haproxy).",
+        "handler": "manageService",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "service",
+            "action"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "service": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "start",
+                "stop",
+                "restart"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "opnsense_get_topology_facts",
+        "description": "Faits de topologie (contrat factsVersion 1) pour le module network-topology. Lecture seule.",
+        "handler": "getTopologyFacts",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "opnsense_get_proxy_and_ssl_status",
+        "description": "Plugins reverse-proxy/SSL installés sur le pare-feu (os-haproxy, os-nginx, os-acme-client), certificats ACME avec jours restants avant expiration, et état des frontends/backends HAProxy et Nginx.",
+        "handler": "getProxyAndSslStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "opnsense_acme_renew_certificate",
+        "description": "Lance le renouvellement d'un certificat ACME (os-acme-client), par UUID ou par nom commun exact. Sollicite l'autorité de certification (limites de débit).",
+        "handler": "acmeRenewCertificate",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "certificateUuid": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "commonName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[A-Za-z0-9*._-]+$"
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "certificateUuid"
+              ]
+            },
+            {
+              "required": [
+                "commonName"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "opnsense_haproxy_toggle_server",
+        "description": "Active, désactive ou passe en maintenance (backup/disabled) un Real Server HAProxy, puis applique la configuration après un configtest réussi (impacte le trafic en production).",
+        "handler": "haproxyToggleServer",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "serverUuid",
+            "enabled"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "serverUuid": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "active",
+                "backup",
+                "disabled"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

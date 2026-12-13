@@ -1,0 +1,69 @@
+{
+  "id": "mongodb-manager",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "database",
+  "category": "database",
+  "connectors": ["mongo"],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
+      { "key": "connectionUri", "type": "secret", "label": "module.fields.connectionUri", "required": true, "encrypted": true },
+      { "key": "tlsEnabled", "type": "boolean", "label": "module.fields.tlsEnabled", "default": false },
+      { "key": "allowInvalidCertificates", "type": "boolean", "label": "module.fields.allowInvalidCertificates", "default": false },
+      { "key": "readOnlyMode", "type": "boolean", "label": "module.fields.readOnlyMode", "default": true },
+      { "key": "pollingIntervalSec", "type": "number", "label": "module.fields.pollingIntervalSec", "default": 30, "min": 10, "max": 3600 },
+      { "key": "replLagWarnSec", "type": "number", "label": "module.fields.replLagWarnSec", "default": 10, "min": 1, "max": 3600 },
+      { "key": "connUsagePct", "type": "number", "label": "module.fields.connUsagePct", "default": 85, "min": 50, "max": 99 },
+      { "key": "slowOpSec", "type": "number", "label": "module.fields.slowOpSec", "default": 2, "min": 1, "max": 600 }
+    ]
+  },
+  "jobs": [{ "id": "collectMetrics", "handler": "collectMetrics", "defaultInterval": "5s", "configurable": false }],
+  "events": [
+    "mongodb-manager.metrics", "mongodb-manager.down", "mongodb-manager.recovered",
+    "mongodb-manager.member-down", "mongodb-manager.member-recovered",
+    "mongodb-manager.replication-lag", "mongodb-manager.replication-recovered",
+    "mongodb-manager.connections-high", "mongodb-manager.connections-recovered",
+    "mongodb-manager.slow-op", "mongodb-manager.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "mongodb_manager_get_server_health",
+        "description": "Santé d'une instance MongoDB : version, uptime, connexions, cache WiredTiger, opérations/s et état du replica set.",
+        "handler": "getServerHealth", "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "mongodb_manager_list_databases_and_collections",
+        "description": "Liste les bases et leurs collections (taille, nombre de documents, nombre d'index).",
+        "handler": "listDatabasesAndCollections", "readOnly": true,
+        "inputSchema": { "type": "object", "properties": { "database": { "type": "string", "maxLength": 120 }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 } }, "additionalProperties": false }
+      },
+      {
+        "name": "mongodb_manager_analyze_slow_queries",
+        "description": "Inspecte currentOp (et system.profile si activé) : opérations longues, verrouillées ou en COLLSCAN.",
+        "handler": "analyzeSlowQueries", "readOnly": true,
+        "inputSchema": { "type": "object", "properties": { "database": { "type": "string", "maxLength": 120 }, "thresholdMs": { "type": "integer", "minimum": 1, "maximum": 600000 } }, "additionalProperties": false }
+      },
+      {
+        "name": "mongodb_manager_run_readonly_query",
+        "description": "Exécute un find (25 documents max) ou son explain(\"executionStats\") sur une collection, pour inspecter des données ou diagnostiquer un index manquant. Lecture seule.",
+        "handler": "runReadonlyQuery", "readOnly": true,
+        "inputSchema": {
+          "type": "object", "required": ["database", "collection"], "additionalProperties": false,
+          "properties": {
+            "database": { "type": "string", "maxLength": 120 }, "collection": { "type": "string", "maxLength": 120 },
+            "filter": { "type": "object" }, "projection": { "type": "object" }, "sort": { "type": "object" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 25 }, "explain": { "type": "boolean" }
+          }
+        }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} }
+}

@@ -1,0 +1,57 @@
+// ctx.instance est résolu et autorisé par le cœur (secret déchiffré, jamais renvoyé).
+// Les erreurs exposées sont des codes : aucun secret dans les messages. Tous les outils sont en lecture seule.
+import { run } from './client.js';
+import { collect } from './collect.js';
+import { stateOf, loadLatest } from './state.js';
+import * as A from './admin.js';
+import * as V from './validate.js';
+import { prepare, execute } from './query.js';
+
+const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
+const denied = (name) => { if (V.SYSTEM_DBS.has(name)) throw Object.assign(new Error('FORBIDDEN'), { code: 'FORBIDDEN' }); return name; };
+
+async function fresh(ctx) {
+  const st = stateOf(ctx.instance.id);
+  if (!st.snapshot || Date.now() - st.lastAt > 60_000) await collect(ctx.instance, ctx, { force: true });
+  return loadLatest(ctx, ctx.instance.id);
+}
+
+export const getServerHealth = (_args, ctx) => guard(async () => {
+  const s = await fresh(ctx);
+  if (!s) return { instanceId: ctx.instance.id, status: 'unknown' };
+  const { databases, slowOps, ...rest } = s;
+  return { instanceId: ctx.instance.id, name: ctx.instance.name, readOnlyMode: ctx.instance.config?.readOnlyMode !== false, ...rest, databaseCount: databases?.length ?? 0, slowOpCount: slowOps?.length ?? 0 };
+});
+
+export const listDatabasesAndCollections = (args, ctx) => guard(() => {
+  const limit = Math.min(Number(args.limit) || 100, 200);
+  return run(ctx, ctx.instance.config, async (db) => {
+    const names = args.database ? [V.checkDbName(args.database)] : (await A.listDatabases(db)).map((d) => d.name);
+    const databases = [];
+    for (const name of names.filter((n) => !V.SYSTEM_DBS.has(n)).slice(0, 50)) {
+      const cols = (await A.listCollections(db, name)).slice(0, limit);
+      databases.push({ name, collections: cols.map(({ name: n, type, count, sizeB, indexes }) => ({ name: n, type, documents: count, sizeB, indexes })) });
+    }
+    return { instanceId: ctx.instance.id, databases };
+  });
+});
+
+export const analyzeSlowQueries = (args, ctx) => guard(async () => {
+  const cfg = ctx.instance.config;
+  const thresholdMs = Math.min(Number(args.thresholdMs) || (Number(cfg.slowOpSec) || 2) * 1000, 600_000);
+  const database = args.database ? denied(V.checkDbName(args.database)) : null;
+  return run(ctx, cfg, async (db) => {
+    const ops = (await A.currentOps(db, { minSecs: 0 })).filter((o) => !database || o.ns.startsWith(`${database}.`));
+    const flagged = ops.filter((o) => o.secs * 1000 >= thresholdMs || o.waiting || /COLLSCAN/.test(o.planSummary ?? ''))
+      .map((o) => ({ ...o, issues: [o.secs * 1000 >= thresholdMs && 'long', o.waiting && 'waiting-for-lock', /COLLSCAN/.test(o.planSummary ?? '') && 'collscan'].filter(Boolean) }));
+    const profile = database ? await A.slowProfile(db, database, thresholdMs) : [];
+    return { instanceId: ctx.instance.id, thresholdMs, activeOps: ops.length, flagged, profile: profile.map((p) => ({ ...p, issues: /COLLSCAN/.test(p.planSummary ?? '') ? ['collscan'] : [] })) };
+  });
+});
+
+export const runReadonlyQuery = (args, ctx) => guard(async () => {
+  denied(V.checkDbName(args.database));
+  const q = prepare({ database: args.database, collection: args.collection, mode: 'find', filter: args.filter, projection: args.projection, sort: args.sort, limit: args.limit }, { maxLimit: V.MAX_MCP_LIMIT, defaultLimit: V.MAX_MCP_LIMIT });
+  const r = await execute(ctx, ctx.instance.config, q, { explain: args.explain === true });
+  return { instanceId: ctx.instance.id, database: q.database, collection: q.collection, ...r };
+});

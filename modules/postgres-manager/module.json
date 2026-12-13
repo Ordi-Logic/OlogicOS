@@ -1,0 +1,246 @@
+{
+  "id": "postgres-manager",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [
+    {
+      "name": "samples",
+      "timeField": "ts",
+      "ttlDays": 7
+    }
+  ],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "database",
+  "category": "database",
+  "connectors": [
+    "pg"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "host",
+        "type": "string",
+        "label": "module.fields.host",
+        "required": true
+      },
+      {
+        "key": "port",
+        "type": "number",
+        "label": "module.fields.port",
+        "default": 5432,
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "defaultDatabase",
+        "type": "string",
+        "label": "module.fields.defaultDatabase",
+        "default": "postgres"
+      },
+      {
+        "key": "username",
+        "type": "string",
+        "label": "module.fields.username",
+        "required": true
+      },
+      {
+        "key": "password",
+        "type": "secret",
+        "label": "module.fields.password",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "sslMode",
+        "type": "select",
+        "label": "module.fields.sslMode",
+        "default": "prefer",
+        "options": [
+          "disable",
+          "prefer",
+          "require",
+          "verify-ca"
+        ]
+      },
+      {
+        "key": "allowWriteQueries",
+        "type": "boolean",
+        "label": "module.fields.allowWriteQueries",
+        "default": false
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "default": 30,
+        "min": 10,
+        "max": 3600
+      },
+      {
+        "key": "connectionsWarnPct",
+        "type": "number",
+        "label": "module.fields.connectionsWarnPct",
+        "default": 80,
+        "min": 1,
+        "max": 100
+      },
+      {
+        "key": "blockWarnSec",
+        "type": "number",
+        "label": "module.fields.blockWarnSec",
+        "default": 10,
+        "min": 1,
+        "max": 3600
+      },
+      {
+        "key": "cacheWarnPct",
+        "type": "number",
+        "label": "module.fields.cacheWarnPct",
+        "default": 90,
+        "min": 1,
+        "max": 100
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collectMetrics",
+      "handler": "collectMetrics",
+      "defaultInterval": "5s",
+      "configurable": false
+    }
+  ],
+  "events": [
+    "postgres-manager.metrics",
+    "postgres-manager.down",
+    "postgres-manager.recovered",
+    "postgres-manager.connections-high",
+    "postgres-manager.connections-recovered",
+    "postgres-manager.locks-blocking",
+    "postgres-manager.locks-cleared",
+    "postgres-manager.cache-low-hit-ratio",
+    "postgres-manager.cache-recovered",
+    "postgres-manager.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "postgres_manager_get_server_health",
+        "description": "Santé d'un serveur PostgreSQL : version, rôle (primary/standby), uptime, taux d'occupation des connexions, Cache Hit Ratio par base, taille des bases, état de la réplication et alertes.",
+        "handler": "getServerHealth",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "postgres_manager_get_active_queries_and_locks",
+        "description": "Requêtes en cours d'exécution, requêtes lentes (> 5 s), transactions inactives ouvertes et verrous bloquants (blocking_pid → blocked_pid, durée d'attente) pour diagnostiquer un ralentissement applicatif. Littéraux SQL masqués.",
+        "handler": "getActiveQueriesAndLocks",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        }
+      },
+      {
+        "name": "postgres_manager_inspect_schema",
+        "description": "Liste les schémas, tables (taille, lignes estimées) d'une base, ou les colonnes/clés/index d'une table si `table` est fourni. Bases templates exclues.",
+        "handler": "inspectSchema",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "database"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "database": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "schema": {
+              "type": "string",
+              "maxLength": 63
+            },
+            "table": {
+              "type": "string",
+              "maxLength": 63
+            }
+          }
+        }
+      },
+      {
+        "name": "postgres_manager_run_readonly_query",
+        "description": "Exécute UNE requête SELECT/WITH/VALUES/TABLE/EXPLAIN/SHOW dans une transaction BEGIN READ ONLY (annulée par ROLLBACK, 15 s max, 100 lignes max). Toujours en lecture seule, quelle que soit la configuration de l'instance.",
+        "handler": "runReadonlyQuery",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "database",
+            "sql"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "database": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "sql": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000
+            }
+          }
+        }
+      },
+      {
+        "name": "postgres_manager_terminate_session",
+        "description": "Termine une session cliente (pg_terminate_backend) : typiquement la session racine d'un blocage. Action destructive : nécessite la validation humaine. Les processus système PostgreSQL sont refusés.",
+        "handler": "terminateSession",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "pid"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "pid": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

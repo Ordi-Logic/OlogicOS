@@ -1,0 +1,80 @@
+// Dépôts en mémoire (mêmes interfaces que les dépôts Mongo) pour les tests d'intégration sans base de données.
+const pick = (f) => (x) => Object.entries(f ?? {}).every(([k, v]) => !v || x[k] === v);
+
+// Compteur d'ids global au processus : comme les ObjectId, deux dépôts de tests ne produisent jamais le même id.
+let n = 0;
+
+import { createMemoryDesktopsRepo } from './repos/desktops.js';
+
+export function memoryRepos() {
+  const users = []; const insts = []; const jobs = []; const events = []; const keys = []; const audits = [];
+  const tokens = new Map();
+  return {
+    users: {
+      count: async () => users.length,
+      findByEmail: async (e) => users.find((u) => u.email === String(e).trim().toLowerCase()) ?? null,
+      findById: async (id) => users.find((u) => String(u._id) === String(id)) ?? null,
+      create: async (d) => { const u = { _id: `u${++n}`, tokenVersion: 0, locale: 'fr', theme: 't', isActive: true, allowedModules: '*', ...d, email: String(d.email).trim().toLowerCase() }; users.push(u); return u; },
+      touchLogin: async () => {}, bumpTokenVersion: async (id) => { const u = users.find((x) => String(x._id) === String(id)); if (u) u.tokenVersion++; },
+      updatePreferences: async (id, set) => { const u = users.find((x) => String(x._id) === String(id)); Object.assign(u, set); return u; },
+      list: async () => users.map((u) => ({ ...u })),
+      countActiveAdmins: async () => users.filter((u) => u.role === 'admin' && u.isActive !== false).length,
+      update: async (id, set) => { const u = users.find((x) => String(x._id) === String(id)); Object.assign(u, set); return u; },
+      remove: async (id) => { const i = users.findIndex((x) => String(x._id) === String(id)); if (i < 0) return false; users.splice(i, 1); return true; },
+    },
+    settings: (() => { let d = null; return { get: async () => (d ? structuredClone(d) : null), save: async (doc, rev) => { if ((d?.rev ?? 0) !== rev) return null; d = { _id: 'global', ...structuredClone(doc), rev: rev + 1, updatedAt: new Date() }; return structuredClone(d); } }; })(),
+    audit: { insert: async (d) => { audits.push(d); }, list: async (f = {}) => audits.filter((a) => !f.action || a.action.startsWith(f.action)).reverse(), _all: audits },
+    refreshTokens: {
+      insert: async (t) => { tokens.set(t.tokenHash, t); },
+      consume: async (h) => { const t = tokens.get(h); if (!t || t.expiresAt <= new Date()) return null; tokens.delete(h); return t; },
+      deleteByHash: async (h) => { tokens.delete(h); },
+      deleteAllForUser: async (id) => { for (const [h, t] of tokens) if (t.userId === String(id)) tokens.delete(h); },
+    },
+    instances: {
+      newId: () => `i${++n}`,
+      insert: async (d) => { insts.push(structuredClone(d)); },
+      findById: async (id) => insts.find((i) => i._id === id) ?? null,
+      findByName: async (m, name) => insts.find((i) => i.moduleId === m && i.name === name) ?? null,
+      list: async (f = {}) => insts.filter(pick(f)),
+      update: async (id, { set, unset }) => {
+        const i = insts.find((x) => x._id === id);
+        for (const [k, v] of Object.entries(set)) { const [a, b] = k.split('.'); b ? (i[a][b] = v) : (i[a] = v); }
+        for (const k of Object.keys(unset)) { const [a, b] = k.split('.'); delete i[a][b]; }
+        return structuredClone(i);
+      },
+      replaceSecret: async (id, field, expected, next) => { const i = insts.find((x) => x._id === id); if (!i || i.secrets?.[field]?.ct !== expected.ct) return false; i.secrets[field] = next; return true; },
+      delete: async (id) => { const i = insts.findIndex((x) => x._id === id); if (i >= 0) insts.splice(i, 1); },
+      setStatus: async (id, status, seen) => { const i = insts.find((x) => x._id === id); if (i) { i.status = status; if (seen) i.lastSeenAt = seen; } },
+      _all: insts,
+    },
+    moduleDefinitions: { replaceAll: async () => {} },
+    jobs: {
+      ensure: async ({ moduleId, instanceId, jobId, intervalMs }) => {
+        let j = jobs.find((x) => x.moduleId === moduleId && x.instanceId === instanceId && x.jobId === jobId);
+        if (!j) { j = { _id: `j${++n}`, moduleId, instanceId, jobId, intervalMs, enabled: true, consecutiveFailures: 0, lastStatus: null }; jobs.push(j); }
+        return { ...j };
+      },
+      findById: async (id) => { const j = jobs.find((x) => x._id === id); return j ? { ...j } : null; },
+      list: async (f = {}) => jobs.filter(pick(f)).map((j) => ({ ...j })),
+      update: async (id, set) => { const j = jobs.find((x) => x._id === id); Object.assign(j, set); return { ...j }; },
+      deleteForInstance: async (iid) => { for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].instanceId === iid) jobs.splice(i, 1); },
+      deleteExcept: async (iid, ids) => { for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].instanceId === iid && !ids.includes(jobs[i].jobId)) jobs.splice(i, 1); },
+      _all: jobs,
+    },
+    events: {
+      insert: async (ev) => { events.push({ _id: `e${++n}`, ...ev, ack: false }); },
+      list: async (f = {}) => events.filter(pick({ moduleId: f.moduleId, instanceId: f.instanceId })).reverse().slice(0, f.limit ?? 50),
+      ack: async (id) => { const e = events.find((x) => x._id === id); if (e) e.ack = true; return e ?? null; },
+      _all: events,
+    },
+    desktops: createMemoryDesktopsRepo(),
+    apiKeys: {
+      insert: async (d) => { const k = { _id: `k${++n}`, ...d }; keys.push(k); return { ...k }; },
+      findActiveByHash: async (h) => { const k = keys.find((x) => x.keyHash === h && !x.revokedAt); return k ? { ...k } : null; },
+      list: async () => keys.map(({ keyHash, ...k }) => k),
+      revoke: async (id) => { const k = keys.find((x) => x._id === id && !x.revokedAt); if (!k) return null; k.revokedAt = new Date(); return { ...k }; },
+      touch: async (id) => { const k = keys.find((x) => x._id === id); if (k) k.lastUsedAt = new Date(); },
+      _all: keys,
+    },
+  };
+}

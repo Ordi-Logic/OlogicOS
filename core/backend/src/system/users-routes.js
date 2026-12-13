@@ -1,0 +1,113 @@
+import { publicUser } from '../auth/index.js';
+import { hashPassword } from '../auth/password.js';
+import { checkPassword, DEFAULT_PASSWORD_POLICY } from '../auth/policy.js';
+
+const ROLES = ['admin', 'operator', 'viewer'];
+const MODULE_ID = /^[a-z][a-z0-9-]{1,31}$/;
+const allowedModulesSchema = { anyOf: [{ const: '*' }, { type: 'array', maxItems: 100, items: { type: 'string', pattern: MODULE_ID.source } }] };
+const idParams = { type: 'object', required: ['id'], properties: { id: { type: 'string', maxLength: 40 } } };
+
+const adminView = (u) => ({
+  ...publicUser(u), username: u.username ?? null, createdAt: u.createdAt ?? null, lastLoginAt: u.lastLoginAt ?? null, passwordChangedAt: u.passwordChangedAt ?? null,
+});
+
+const createSchema = {
+  type: 'object', required: ['email', 'password', 'role'], additionalProperties: false,
+  properties: {
+    email: { type: 'string', format: 'email', maxLength: 254 }, username: { type: 'string', pattern: '^[a-zA-Z0-9._-]{2,40}$' },
+    displayName: { type: 'string', minLength: 1, maxLength: 80 }, password: { type: 'string', maxLength: 512 },
+    role: { enum: ROLES }, allowedModules: allowedModulesSchema, defaultLanguage: { enum: ['fr', 'en'] }, isActive: { type: 'boolean' },
+  },
+};
+const patchSchema = {
+  type: 'object', additionalProperties: false, minProperties: 1,
+  properties: {
+    displayName: { type: 'string', minLength: 1, maxLength: 80 }, username: { type: 'string', pattern: '^[a-zA-Z0-9._-]{2,40}$' },
+    role: { enum: ROLES }, allowedModules: allowedModulesSchema, defaultLanguage: { enum: ['fr', 'en'] }, isActive: { type: 'boolean' },
+    password: { type: 'string', maxLength: 512 },
+  },
+};
+
+/**
+ * Administration des comptes. TOUTES les routes exigent le rôle admin côté serveur (jamais seulement masquées dans l'UI).
+ * Aucune réponse n'expose `passwordHash` ni `tokenVersion`. Anti-verrouillage : on ne supprime / désactive / rétrograde
+ * ni son propre compte, ni le dernier administrateur actif.
+ */
+export async function usersRoutes(app, { users, refreshTokens, registry }) {
+  const admin = { preHandler: app.requireRole('admin') };
+  const policy = () => app.systemSettings?.get().security?.passwordPolicy ?? DEFAULT_PASSWORD_POLICY;
+  const audit = (req, action, extra) => app.audit?.(req, action, extra);
+  const revoke = async (id) => { await users.bumpTokenVersion(id); await refreshTokens.deleteAllForUser(id); };
+  const unknownModules = (list) => (Array.isArray(list) ? list.filter((m) => registry && !registry.has(m)) : []);
+  const dup = (e) => e?.code === 11000;
+
+  app.get('/api/system/users', admin, async () => (await users.list()).map(adminView));
+
+  app.post('/api/system/users', { ...admin, schema: { body: createSchema } }, async (req, reply) => {
+    const b = req.body;
+    const bad = checkPassword(b.password, policy());
+    if (bad.length) return reply.code(400).send({ error: 'weak_password', message: 'mot de passe non conforme à la politique', details: bad });
+    const unknown = unknownModules(b.allowedModules);
+    if (unknown.length) return reply.code(400).send({ error: 'bad_request', message: `modules inconnus : ${unknown.join(', ')}` });
+    if (await users.findByEmail(b.email)) return reply.code(409).send({ error: 'email_taken' });
+    try {
+      const u = await users.create({
+        email: b.email, username: b.username, displayName: b.displayName, passwordHash: await hashPassword(b.password), role: b.role,
+        allowedModules: b.role === 'admin' ? '*' : (b.allowedModules ?? '*'), locale: b.defaultLanguage ?? 'fr', isActive: b.isActive ?? true,
+      });
+      audit(req, 'users.create', { target: { type: 'user', id: u._id }, meta: { email: u.email, role: u.role } });
+      return reply.code(201).send(adminView(u));
+    } catch (e) {
+      if (dup(e)) return reply.code(409).send({ error: 'email_taken' });
+      throw e;
+    }
+  });
+
+  app.patch('/api/system/users/:id', { ...admin, schema: { params: idParams, body: patchSchema } }, async (req, reply) => {
+    const target = await users.findById(req.params.id);
+    if (!target) return reply.code(404).send({ error: 'not_found' });
+    const { password, defaultLanguage, ...rest } = req.body;
+    const self = String(target._id) === String(req.currentUser._id);
+    const nextRole = rest.role ?? target.role;
+    const nextActive = rest.isActive ?? (target.isActive !== false);
+
+    const losesAdmin = target.role === 'admin' && target.isActive !== false && (nextRole !== 'admin' || !nextActive);
+    if (losesAdmin) {
+      if (self) return reply.code(409).send({ error: 'cannot_demote_self' });
+      if ((await users.countActiveAdmins()) <= 1) return reply.code(409).send({ error: 'last_admin' });
+    }
+    if (self && rest.isActive === false) return reply.code(409).send({ error: 'cannot_demote_self' });
+    const unknown = unknownModules(rest.allowedModules);
+    if (unknown.length) return reply.code(400).send({ error: 'bad_request', message: `modules inconnus : ${unknown.join(', ')}` });
+
+    const set = { ...rest };
+    if (defaultLanguage) set.locale = defaultLanguage;
+    if (nextRole === 'admin') set.allowedModules = '*';
+    if (password !== undefined) {
+      const bad = checkPassword(password, policy());
+      if (bad.length) return reply.code(400).send({ error: 'weak_password', message: 'mot de passe non conforme à la politique', details: bad });
+      set.passwordHash = await hashPassword(password);
+      set.passwordChangedAt = new Date();
+    }
+    let updated;
+    try { updated = await users.update(target._id, set); } catch (e) { if (dup(e)) return reply.code(409).send({ error: 'username_taken' }); throw e; }
+    // Droits, état ou mot de passe modifiés : les sessions existantes de la cible sont révoquées immédiatement.
+    if (password !== undefined || rest.role !== undefined || rest.isActive !== undefined || rest.allowedModules !== undefined) await revoke(target._id);
+    audit(req, password !== undefined ? 'users.password_reset' : 'users.update', {
+      target: { type: 'user', id: target._id },
+      meta: { fields: Object.keys({ ...rest, ...(defaultLanguage ? { defaultLanguage } : {}), ...(password !== undefined ? { password: 1 } : {}) }), email: target.email, role: nextRole },
+    });
+    return adminView(updated);
+  });
+
+  app.delete('/api/system/users/:id', { ...admin, schema: { params: idParams } }, async (req, reply) => {
+    const target = await users.findById(req.params.id);
+    if (!target) return reply.code(404).send({ error: 'not_found' });
+    if (String(target._id) === String(req.currentUser._id)) return reply.code(409).send({ error: 'cannot_delete_self' });
+    if (target.role === 'admin' && target.isActive !== false && (await users.countActiveAdmins()) <= 1) return reply.code(409).send({ error: 'last_admin' });
+    await users.remove(target._id);
+    await refreshTokens.deleteAllForUser(target._id);
+    audit(req, 'users.delete', { target: { type: 'user', id: target._id }, meta: { email: target.email, role: target.role } });
+    return { ok: true };
+  });
+}

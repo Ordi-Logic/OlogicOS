@@ -1,0 +1,14 @@
+# Ne JAMAIS embarquer de secrets ni d'artefacts locaux dans l'image.
+.env
+.env.*
+!.env.example
+node_modules
+**/node_modules
+core/frontend/dist
+core/frontend/test-results
+core/frontend/playwright-report
+core/frontend/e2e/screens
+.git
+docker
+docs
+*.log

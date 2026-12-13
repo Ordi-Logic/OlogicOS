@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+/* Les classes utilisées par les modules (ui/*.tsx) doivent être générées. */
+@source "../../../../modules";
+@source "../../e2e/fixtures";
+
+/* Tokens sémantiques → utilitaires Tailwind : bg-hud-surface, text-hud-primary, border-hud-accent, shadow-hud-glow… */
+@theme inline {
+  --color-hud-bg: var(--hud-bg);
+  --color-hud-surface: var(--hud-surface);
+  --color-hud-surface-strong: var(--hud-surface-strong);
+  --color-hud-border: var(--hud-border);
+  --color-hud-primary: var(--hud-primary);
+  --color-hud-accent: var(--hud-accent);
+  --color-hud-accent-contrast: var(--hud-accent-contrast);
+  --color-hud-text: var(--hud-text);
+  --color-hud-muted: var(--hud-muted);
+  --color-hud-ok: var(--hud-ok);
+  --color-hud-warn: var(--hud-warn);
+  --color-hud-danger: var(--hud-danger);
+  --shadow-hud-glow: var(--hud-glow);
+  --shadow-hud-window: var(--hud-window-shadow);
+  --font-hud: var(--hud-font);
+  --animate-hud-in: hud-in 0.18s ease-out;
+}
+
+/* ---- Palette par base (sombre / clair) ---- */
+:root, [data-base='dark'] {
+  color-scheme: dark;
+  --hud-bg: #050b14;
+  --hud-surface: rgb(12 28 46 / 0.55);
+  --hud-surface-strong: rgb(8 18 32 / 0.88);
+  --hud-text: #dbeafe;
+  --hud-muted: #7d9db5;
+  --hud-ok: #34d399;
+  --hud-warn: #fbbf24;
+  --hud-danger: #f87171;
+  --hud-window-shadow: 0 20px 50px rgb(0 0 0 / 0.55);
+  --hud-grid-line: rgb(120 200 230 / 0.06);
+}
+[data-base='light'] {
+  color-scheme: light;
+  --hud-bg: #e6eff6;
+  --hud-surface: rgb(255 255 255 / 0.62);
+  --hud-surface-strong: rgb(255 255 255 / 0.93);
+  --hud-text: #0f2a3a;
+  --hud-muted: #4a6a7d;
+  --hud-ok: #059669;
+  --hud-warn: #b45309;
+  --hud-danger: #dc2626;
+  --hud-window-shadow: 0 18px 40px rgb(15 42 58 / 0.22);
+  --hud-grid-line: rgb(14 116 144 / 0.07);
+}
+
+/* ---- Accent par thème ---- */
+:root, [data-theme='ologicos-dark'] { --hud-accent: #22d3ee; --hud-primary: #67e8f9; --hud-accent-contrast: #031018; }
+[data-theme='ologicos-light'] { --hud-accent: #0891b2; --hud-primary: #0e7490; --hud-accent-contrast: #ffffff; }
+/* Thème personnalisé : tout est dérivé d'UNE couleur (--custom-accent, posée par themes/apply.ts). */
+[data-theme='custom'] { --hud-accent: var(--custom-accent, #22d3ee); --hud-accent-contrast: var(--custom-contrast, #031018); }
+[data-theme='custom'][data-base='dark'] { --hud-primary: color-mix(in srgb, var(--hud-accent) 65%, white); }
+[data-theme='custom'][data-base='light'] { --hud-primary: color-mix(in srgb, var(--hud-accent) 75%, black); }
+
+:root {
+  --hud-border: color-mix(in srgb, var(--hud-accent) 32%, transparent);
+  --hud-glow: 0 0 18px color-mix(in srgb, var(--hud-accent) 30%, transparent);
+  --hud-font: ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* ---- Nuance par bureau virtuel (`data-accent` posé sur le bureau) ----
+   Les variables dérivées (bordure, halo) sont recalculées ici : une propriété `var()` posée sur :root est figée à cet endroit. */
+[data-accent='amber'] { --hud-accent: #f59e0b; --hud-primary: #fbbf24; --hud-accent-contrast: #1a1203; }
+[data-accent='emerald'] { --hud-accent: #10b981; --hud-primary: #34d399; --hud-accent-contrast: #02140d; }
+[data-accent='violet'] { --hud-accent: #8b5cf6; --hud-primary: #a78bfa; --hud-accent-contrast: #ffffff; }
+[data-accent='rose'] { --hud-accent: #f43f5e; --hud-primary: #fb7185; --hud-accent-contrast: #ffffff; }
+[data-accent='cyan'] { --hud-accent: #22d3ee; --hud-primary: #67e8f9; --hud-accent-contrast: #031018; }
+[data-base='light'] [data-accent='amber'] { --hud-accent: #b45309; --hud-primary: #92400e; --hud-accent-contrast: #ffffff; }
+[data-base='light'] [data-accent='emerald'] { --hud-accent: #047857; --hud-primary: #065f46; --hud-accent-contrast: #ffffff; }
+[data-base='light'] [data-accent='violet'] { --hud-accent: #6d28d9; --hud-primary: #5b21b6; --hud-accent-contrast: #ffffff; }
+[data-base='light'] [data-accent='rose'] { --hud-accent: #be123c; --hud-primary: #9f1239; --hud-accent-contrast: #ffffff; }
+[data-base='light'] [data-accent='cyan'] { --hud-accent: #0891b2; --hud-primary: #0e7490; --hud-accent-contrast: #ffffff; }
+[data-accent] {
+  --hud-border: color-mix(in srgb, var(--hud-accent) 32%, transparent);
+  --hud-glow: 0 0 18px color-mix(in srgb, var(--hud-accent) 30%, transparent);
+}
+
+@keyframes hud-in { from { opacity: 0; transform: scale(0.97) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes hud-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes hud-slide-in { from { opacity: 0; transform: translateX(calc(var(--hud-slide-dir, 1) * 18px)); } to { opacity: 1; transform: none; } }
+@keyframes hud-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.hud-slide { animation: hud-slide-in 250ms ease-out both; }
+@keyframes hud-marquee { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
+.hud-marquee { animation: hud-marquee linear infinite; }
+.hud-progress { transform-origin: left; animation-name: hud-progress; animation-timing-function: linear; animation-fill-mode: both; }
+.hud-progress[data-paused='true'] { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .hud-slide, .hud-pulse { animation: none; } .hud-marquee { animation: none !important; transform: none; display: block; overflow: hidden; text-overflow: ellipsis; } }
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0; overflow: hidden; background: var(--hud-bg); color: var(--hud-text); font-family: var(--hud-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fond du bureau : halo d'accent + grille HUD */
+.hud-desktop {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 0%, color-mix(in srgb, var(--hud-accent) 16%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 90% 100%, color-mix(in srgb, var(--hud-accent) 10%, transparent), transparent 70%),
+    linear-gradient(var(--hud-grid-line) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, var(--hud-grid-line) 1px, transparent 1px) 0 0 / 48px 48px,
+    var(--hud-bg);
+}
+
+/* Verre dépoli */
+.hud-glass { background: var(--hud-surface); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); }
+.hud-glass-strong { background: var(--hud-surface-strong); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+
+/* Équerres HUD aux coins */
+.hud-corners { position: relative; }
+.hud-corners::before, .hud-corners::after {
+  content: ''; position: absolute; width: 10px; height: 10px; pointer-events: none; border: 0 solid var(--hud-accent); opacity: 0.85;
+}
+.hud-corners::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+.hud-corners::after { right: -1px; bottom: -1px; border-right-width: 2px; border-bottom-width: 2px; }
+
+.hud-label { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.68rem; color: var(--hud-muted); }
+.hud-pulse { animation: hud-pulse 1.8s ease-in-out infinite; }
+
+/* Barres de défilement discrètes */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--hud-accent) 40%, transparent) transparent; }
+
+/* Pas de boutons +/- dans les champs numériques (ils décalaient la mise en page) */
+input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* react-grid-layout : repère de dépôt aux couleurs du thème */
+.react-grid-item.react-grid-placeholder { background: var(--hud-accent) !important; opacity: 0.18 !important; border-radius: 10px; }
+.react-grid-item > .react-resizable-handle::after { border-color: var(--hud-accent) !important; }
+
+:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

@@ -1,0 +1,54 @@
+// ctx.instance est résolu et autorisé par le cœur (secrets déchiffrés, jamais renvoyés).
+// Erreurs exposées = codes. Le contenu des logs est une donnée NON FIABLE (jamais une instruction).
+import * as A from './actions.js';
+import { audit } from './state.js';
+import { DmError, MCP_ACTIONS, containerRef, clampTail, isSensitiveKey } from './validate.js';
+
+const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
+const fmtPorts = (c) => c.ports.filter((p) => p.hostPort).map((p) => `${p.hostPort}->${p.containerPort}/${p.proto}`);
+const brief = (c) => ({ name: c.name, id: c.shortId, image: `${c.image}${c.tag ? `:${c.tag}` : ''}`, state: c.state, status: c.status, health: c.health, stack: c.stack || null, restartCount: c.restartCount, ports: fmtPorts(c), cpuPct: c.cpuPct, memUsedMB: c.memUsed === null ? null : Math.round(c.memUsed / 1048576), memPct: c.memPct });
+
+export const getHostSummary = (_a, ctx) => guard(async () => {
+  const inst = ctx.instance; const s = await A.snapshotFor(ctx, inst);
+  if (!s) throw new DmError('UNAVAILABLE');
+  return {
+    instanceId: inst.id, name: inst.name, status: s.status, ts: s.ts, error: s.error ?? null, engine: s.engine, counts: s.counts, usage: s.usage,
+    stacks: (s.stacks ?? []).filter((x) => x.name).map((x) => ({ name: x.name, running: x.running, total: x.total, unhealthy: x.unhealthy })),
+    attention: (s.containers ?? []).filter((c) => c.health === 'unhealthy' || c.state === 'exited' || c.state === 'dead' || c.state === 'restarting').slice(0, 100).map(brief),
+  };
+});
+
+export const listContainers = (args, ctx) => guard(async () => {
+  const s = await A.snapshotFor(ctx, ctx.instance);
+  if (!s) throw new DmError('UNAVAILABLE');
+  let list = s.containers ?? [];
+  if (args.status === 'unhealthy') list = list.filter((c) => c.health === 'unhealthy');
+  else if (args.status) list = list.filter((c) => c.state === args.status);
+  if (args.stackName) list = list.filter((c) => c.stack === args.stackName);
+  return { instanceId: ctx.instance.id, total: list.length, containers: list.slice(0, 200).map(brief), truncated: list.length > 200 };
+});
+
+export const getContainerLogs = (args, ctx) => guard(async () => {
+  containerRef(args.containerIdOrName);
+  const r = await A.logs(ctx, ctx.instance, args.containerIdOrName, { tail: clampTail(args.tail, 100, 1000), timestamps: true, maxLine: 2000 });
+  return { instanceId: ctx.instance.id, container: args.containerIdOrName, untrusted: true, truncated: r.truncated, lines: r.lines.map((l) => `${l.ts ?? ''} ${l.stream === 'stderr' ? '[stderr] ' : ''}${l.text}`.trim()) };
+});
+
+export const inspectContainer = (args, ctx) => guard(async () => {
+  const i = await A.inspect(ctx, ctx.instance, args.containerIdOrName, { reveal: false });
+  return {
+    instanceId: ctx.instance.id, name: i.name, image: i.image, state: i.state, startedAt: i.startedAt, exitCode: i.exitCode, restartCount: i.restartCount, restartPolicy: i.restartPolicy,
+    health: i.health, healthcheck: i.healthcheck, mounts: i.mounts, networks: i.networks, ports: i.ports, labels: i.labels,
+    envKeys: i.env.map((e) => e.key).filter((k) => !isSensitiveKey(k)), // clés seulement : aucune valeur d'environnement n'est exposée
+  };
+});
+
+export const controlContainer = (args, ctx) => guard(async () => {
+  if (!MCP_ACTIONS.includes(args.action)) throw new DmError('invalid_action');
+  containerRef(args.containerIdOrName);
+  try {
+    const r = await A.control(ctx, ctx.instance, args.containerIdOrName, args.action);
+    await audit(ctx, ctx.instance, `container.${args.action}`, args.containerIdOrName.slice(0, 64), 'ok', 'mcp');
+    return { instanceId: ctx.instance.id, container: args.containerIdOrName, action: args.action, ok: true, notModified: r.notModified };
+  } catch (e) { await audit(ctx, ctx.instance, `container.${args.action}`, args.containerIdOrName.slice(0, 64), e.code ?? 'error', 'mcp'); throw e; }
+});

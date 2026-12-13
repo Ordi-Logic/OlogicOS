@@ -1,0 +1,30 @@
+# Image unique : API + MCP + application web compilée (servie par le backend sur le port 3000).
+# --- 1. Compilation du frontend (inclut l'UI de tous les modules présents dans /modules) ---
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY core ./core
+COPY modules ./modules
+RUN npm ci
+RUN npm run build -w @ologicos/frontend
+
+# --- 2. Image d'exécution : dépendances de production uniquement ---
+FROM node:22-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY core/backend/package.json core/backend/
+COPY core/frontend/package.json core/frontend/
+COPY core/shared/package.json core/shared/
+COPY modules ./modules
+RUN apk add --no-cache ipmitool mariadb-client
+RUN npm ci --omit=dev -w @ologicos/backend -w @ologicos/shared --include-workspace-root
+
+COPY core/backend ./core/backend
+COPY core/shared ./core/shared
+COPY --from=build /app/core/frontend/dist ./core/frontend/dist
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1
+CMD ["node", "core/backend/src/server.js"]

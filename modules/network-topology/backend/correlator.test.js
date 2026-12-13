@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { correlate } from './correlator.js';
+import { tracePath, neighbors, summarize, filterGraph, resolveNode } from './graph.js';
+
+const S = (moduleId, instanceId = '1') => ({ moduleId, instanceId, label: moduleId });
+const facts = () => [
+  { source: S('opnsense'), priority: 60, devices: [{ key: 'fw', role: 'gateway', name: 'fw', macs: ['aa:00:00:00:00:01'], ips: ['10.0.0.1'], status: 'up' }], ports: [], arp: [{ ip: '10.0.0.50', mac: 'aa:00:00:00:00:50' }] },
+  { source: S('network-devices', 'sw1'), priority: 70,
+    devices: [{ key: 'sw', role: 'switch', name: 'core', macs: ['aa:00:00:00:00:02'], ips: ['10.0.0.2'], status: 'up' }],
+    ports: [
+      { deviceKey: 'sw', name: 'Gi1/0/1', speedMbps: 1000, status: 'up', mode: 'trunk', allowedVlans: [10, 20], learnedMacs: ['aa:00:00:00:00:01', 'aa:00:00:00:00:50', 'aa:00:00:00:00:03', 'aa:00:00:00:00:10'] },
+      { deviceKey: 'sw', name: 'Gi1/0/12', speedMbps: 1000, status: 'up', mode: 'access', nativeVlan: 10, poeW: 9.5, learnedMacs: ['aa:00:00:00:00:03'] },
+      { deviceKey: 'sw', name: 'Gi1/0/24', speedMbps: 10000, status: 'up', mode: 'access', nativeVlan: 20, learnedMacs: ['aa:00:00:00:00:10'] },
+    ], neighbors: [] },
+  { source: S('cisco-mobility-express'), priority: 60, devices: [{ key: 'ap1', role: 'wifi-ap', name: 'AP3802', macs: ['aa:00:00:00:00:03'], ips: ['10.0.0.3'], status: 'up' }], clients: [{ mac: 'bb:00:00:00:00:01', ip: '10.0.0.77', apName: 'AP3802', band: '5GHz', rssi: -55 }] },
+  { source: S('proxmox-ve'), priority: 60, devices: [{ key: 'pve', role: 'hypervisor', name: 'pve1', macs: ['aa:00:00:00:00:10'], ips: ['10.0.0.10'], status: 'up' }], guests: [{ hostKey: 'pve', vmid: 100, type: 'qemu', name: 'vm100', macs: ['aa:00:00:00:01:00'], ips: ['10.0.0.100'], status: 'up' }] },
+  { source: S('network-scanner'), priority: 10, devices: [{ key: 'h1', role: 'endpoint', name: '10.0.0.10', macs: ['AA-00-00-00-00-10'], ips: ['10.0.0.10'], status: 'up' }, { key: 'h2', role: 'iot', name: 'cam', macs: ['cc:00:00:00:00:01'], ips: ['10.0.0.200'], status: 'up' }] },
+];
+
+test('dédup scanner vs module dédié, VM enfant, AP sur port PoE, Wi-Fi', () => {
+  const g = correlate(facts());
+  assert.equal(g.nodes.filter((n) => n.macs.includes('aa:00:00:00:00:10')).length, 1);
+  const pve = g.nodes.find((n) => n.name === 'pve1'); assert.equal(pve.role, 'hypervisor'); assert.equal(pve.children, 1);
+  const ap = g.nodes.find((n) => n.role === 'wifi-ap');
+  const apEdge = g.edges.find((e) => [e.a.node, e.b.node].includes(ap.key) && e.kind === 'poe');
+  assert.ok(apEdge); assert.equal(apEdge.poeW, 9.5);
+  assert.ok([apEdge.a.port, apEdge.b.port].includes('Gi1/0/12'));
+  assert.ok(g.edges.some((e) => e.kind === 'wifi' && e.band === '5GHz'));
+  assert.ok(g.edges.some((e) => e.kind === 'virtual'));
+  const pveEdge = g.edges.find((e) => [e.a.node, e.b.node].includes(pve.key) && e.kind !== 'virtual');
+  assert.equal(pveEdge.bandwidth, '10G');
+});
+
+test('chemin jusqu’à la passerelle, voisins, résumé, filtre VLAN', () => {
+  const g = correlate(facts());
+  const p = tracePath(g, resolveNode(g, 'vm100').node.key, null);
+  assert.equal(p.hops.at(-1).role, 'gateway');
+  const sw = g.nodes.find((n) => n.role === 'switch');
+  assert.ok(neighbors(g, sw.key).length >= 2);
+  assert.equal(summarize(g).roles.gateway, 1);
+  const f = filterGraph(g, { vlan: 20 });
+  assert.ok(f.edges.some((e) => e.dim) && f.edges.some((e) => !e.dim));
+  assert.equal(resolveNode(g, 'nope').error, 'NODE_NOT_FOUND');
+});
+
+test('LLDP prime, doublon IP, liens manuels', () => {
+  const fl = facts();
+  fl[1].neighbors = [{ deviceKey: 'sw', localPort: 'Gi1/0/1', remoteChassisId: 'aa:00:00:00:00:01', remotePortId: 'igb0', proto: 'lldp' }];
+  fl[4].devices.push({ key: 'dup', role: 'endpoint', name: 'dup', macs: ['dd:00:00:00:00:01'], ips: ['10.0.0.1'] });
+  const g = correlate(fl, { manualNodes: [{ key: 'man:modem', label: 'Modem', role: 'gateway' }], manualEdges: [{ a: 'man:modem', b: g0(fl), kind: 'access' }] });
+  const fw = g.edges.find((e) => e.confidence === 'high' && (e.a.port === 'igb0' || e.b.port === 'igb0'));
+  assert.ok(fw);
+  assert.ok(g.anomalies.some((a) => a.code === 'duplicate-ip'));
+  assert.ok(g.edges.some((e) => e.manual));
+});
+function g0(fl) { return correlate(fl).nodes.find((n) => n.role === 'gateway').key; }
+
+test('ARP : un équipement connu par son IP seule récupère sa MAC et se rattache au port', () => {
+  const fl = facts();
+  fl.push({ source: S('truenas'), priority: 60, devices: [{ key: 'nas', role: 'storage', name: 'nas', macs: [], ips: ['10.0.0.50'], status: 'up' }] });
+  const g = correlate(fl);
+  const nas = g.nodes.find((n) => n.name === 'nas');
+  assert.deepEqual(nas.macs, ['aa:00:00:00:00:50']);
+  assert.ok(g.edges.some((e) => [e.a.node, e.b.node].includes(nas.key)));
+});

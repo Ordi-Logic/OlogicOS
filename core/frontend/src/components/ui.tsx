@@ -1,0 +1,96 @@
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Icon } from './Icon';
+import type { InstanceStatus } from '../types';
+
+/** Panneau en verre dépoli avec équerres HUD. */
+export function HudPanel({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string }) {
+  return (
+    <section className={`hud-glass hud-corners flex min-h-0 flex-col rounded-lg border border-hud-border shadow-hud-glow ${className}`}>
+      {(title || actions) && (
+        <header className="flex items-center justify-between gap-2 border-b border-hud-border px-3 py-2">
+          <h2 className="hud-label !text-hud-primary truncate">{title}</h2>
+          <div className="flex items-center gap-1">{actions}</div>
+        </header>
+      )}
+      <div className="min-h-0 flex-1 overflow-auto p-3">{children}</div>
+    </section>
+  );
+}
+
+const STATUS_COLOR: Record<InstanceStatus, string> = { ok: 'bg-hud-ok', degraded: 'bg-hud-warn', down: 'bg-hud-danger', unknown: 'bg-hud-muted' };
+
+/** Pastille d'état (couleur + texte pour ne pas dépendre de la couleur seule). */
+export function StatusDot({ status, label = true }: { status: InstanceStatus; label?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <span className="inline-flex items-center gap-1.5" data-status={status}>
+      <span className={`inline-block h-2.5 w-2.5 rounded-full ${STATUS_COLOR[status] ?? STATUS_COLOR.unknown} ${status === 'down' ? 'hud-pulse' : ''}`} aria-hidden="true" />
+      {label ? <span className="text-xs">{t(`status.${status}`)}</span> : <span className="sr-only">{t(`status.${status}`)}</span>}
+    </span>
+  );
+}
+
+type Variant = 'primary' | 'ghost' | 'danger';
+const VARIANT: Record<Variant, string> = {
+  primary: 'bg-hud-accent text-hud-accent-contrast hover:brightness-110 border-transparent',
+  ghost: 'bg-transparent text-hud-text hover:bg-hud-accent/15 border-hud-border',
+  danger: 'bg-hud-danger/90 text-white hover:brightness-110 border-transparent',
+};
+
+export function Button({ variant = 'ghost', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT[variant]} ${className}`}
+    />
+  );
+}
+
+export function IconButton({ icon, label, className = '', ...rest }: { icon: string; label: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" aria-label={label} title={label} {...rest} className={`grid h-7 w-7 place-items-center rounded-md text-hud-muted transition hover:bg-hud-accent/20 hover:text-hud-primary disabled:opacity-40 ${className}`}>
+      <Icon name={icon} size={15} />
+    </button>
+  );
+}
+
+/** Modale accessible : Échap et clic sur le fond ferment ; le focus initial va au premier champ. */
+export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>('input,select,textarea,button:not([data-close])')?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); } };
+    document.addEventListener('keydown', onKey, true);
+    return () => { document.removeEventListener('keydown', onKey, true); prev?.focus?.(); };
+  }, []);
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const startDrag = (e: ReactPointerEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
+    const move = (ev: PointerEvent) => setPos({ x: ev.clientX - sx, y: ev.clientY - sy });
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <div className="fixed inset-0 z-[9000] grid place-items-center bg-black/55 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}
+        className={`hud-glass-strong hud-corners animate-hud-in flex max-h-[90vh] w-full flex-col rounded-lg border border-hud-border shadow-hud-glow ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
+        <header onPointerDown={startDrag} className="flex shrink-0 cursor-grab touch-none select-none items-center justify-between border-b border-hud-border px-4 py-3 active:cursor-grabbing">
+          <h2 id={id} className="text-sm font-semibold tracking-wide text-hud-primary">{title}</h2>
+          <IconButton icon="x" label={t('common.close')} onClick={onClose} data-close />
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-4">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export const inputClass = 'w-full rounded-md border border-hud-border bg-hud-bg/40 px-2.5 py-1.5 text-sm text-hud-text placeholder:text-hud-muted focus:border-hud-accent';

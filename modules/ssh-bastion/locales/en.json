@@ -1,0 +1,191 @@
+{
+  "module": {
+    "name": "SSH Bastion (unified terminal)",
+    "description": "SSH terminal client inside OlogicOS: targets from other modules, standalone hosts, ad-hoc sessions, audit and snippets",
+    "fields": {
+      "instanceName": "Host name",
+      "group": "Group",
+      "environment": "Environment",
+      "osType": "System type",
+      "host": "IP address / FQDN",
+      "port": "SSH port",
+      "username": "Username",
+      "authType": "Authentication",
+      "password": "Password",
+      "privateKey": "SSH private key (PEM / OpenSSH)",
+      "sshHostKeySha256": "SSH host key fingerprint (SHA256, recommended)",
+      "keepAliveIntervalSec": "Keep-alive interval (s)",
+      "recordSessionTranscript": "Record session transcript (audit)"
+    }
+  },
+  "events": {
+    "session-opened": "SSH session opened",
+    "session-closed": "SSH session closed",
+    "session-denied": "SSH session denied",
+    "action": "Bastion action",
+    "pty-data": "Terminal stream",
+    "pty-closed": "Terminal closed",
+    "open": "Session open",
+    "input": "Terminal input",
+    "resize": "Resize",
+    "close": "Session close"
+  },
+  "cancel": "Cancel",
+  "save": "Save",
+  "refresh": "Refresh",
+  "loadError": "Could not load data",
+  "forbidden": "Access is restricted to administrators and operators.",
+  "groups": {
+    "favorites": "Favorites",
+    "linux": "Linux hosts",
+    "network": "Switches & routers",
+    "proxmox": "Proxmox",
+    "wlc": "Wi-Fi (WLC)",
+    "bastion": "Bastion",
+    "other": "Other"
+  },
+  "sidebar": {
+    "title": "Target directory",
+    "filter": "Filter machines",
+    "quick": "Ad-hoc quick connect",
+    "empty": "No SSH targets.",
+    "favorite": "Add to favorites",
+    "unfavorite": "Remove from favorites",
+    "connect": "Connect {{name}}"
+  },
+  "quick": {
+    "title": "Quick connect",
+    "dest": "Destination (user@host:port)",
+    "invalid": "Expected format: user@host[:port]",
+    "auth": "Authentication",
+    "password": "Password",
+    "privateKey": "Private key",
+    "os": "System type",
+    "fetchFp": "Check host key",
+    "confirmFp": "Host key fingerprint: verify it before trusting this machine.",
+    "trustConnect": "Trust and connect"
+  },
+  "os": {
+    "linux": "Linux",
+    "cisco-ios": "Cisco IOS",
+    "cisco-aireos": "Cisco AireOS",
+    "freebsd": "FreeBSD"
+  },
+  "env": {
+    "dev": "Dev / standard",
+    "prod": "Production",
+    "network": "Network"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "tabs": "Open sessions",
+    "empty": "Double-click a machine to open a terminal.",
+    "closeTab": "Close {{name}}",
+    "search": "Search",
+    "prev": "Previous",
+    "next": "Next",
+    "closeSearch": "Close search",
+    "reconnect": "Reconnect"
+  },
+  "state": {
+    "connecting": "Connecting…",
+    "open": "Connected",
+    "closed": "Closed",
+    "error": "Error"
+  },
+  "layout": {
+    "title": "Layout",
+    "1": "1",
+    "1x2": "1×2",
+    "2x2": "2×2"
+  },
+  "broadcast": {
+    "toggle": "Broadcast",
+    "confirmTitle": "Enable keyboard broadcast",
+    "confirm": "Broadcast sends EVERY keystroke to all checked tabs. Double-check your targets before typing.",
+    "enable": "Enable broadcast",
+    "banner": "BROADCAST ACTIVE — input is sent to {{count}} tab(s)",
+    "include": "Include {{name}} in broadcast"
+  },
+  "right": {
+    "title": "Snippets and audit",
+    "snippets": "Snippets",
+    "audit": "History",
+    "snippetEnv": "Snippet environment",
+    "insert": "Insert",
+    "run": "Run",
+    "back": "Back",
+    "noTranscript": "No transcript recorded.",
+    "truncated": "Transcript truncated.",
+    "noAudit": "No recorded session.",
+    "running": "running",
+    "hide": "Hide panel",
+    "show": "Show panel"
+  },
+  "snippetEnv": {
+    "linux": "Linux",
+    "cisco-ios": "Cisco IOS",
+    "proxmox-zfs": "Proxmox/ZFS",
+    "docker-k3s": "Docker/K3s"
+  },
+  "closeReason": {
+    "closed": "Session closed.",
+    "remote-closed": "Session closed by the remote machine.",
+    "closed-by-admin": "Session closed by an administrator.",
+    "idle-timeout": "Session closed due to inactivity.",
+    "client-disconnected": "Lost connection to the server.",
+    "shutdown": "Server shutting down."
+  },
+  "errors": {
+    "AUTH": "Authentication refused",
+    "TIMEOUT": "Timed out",
+    "CONNECT": "Connection failed",
+    "HOST_KEY": "Host key fingerprint differs from the pinned one",
+    "TLS": "TLS error",
+    "PROTOCOL": "SSH protocol error",
+    "TOO_LARGE": "Response too large",
+    "INVALID_TARGET": "Invalid target",
+    "CLOSED": "Connection closed",
+    "forbidden": "Action not allowed",
+    "too_many_sessions": "Too many open sessions",
+    "target_not_found": "Target not found",
+    "target_incomplete": "Target has no usable credentials",
+    "forbidden_target": "Target not allowed",
+    "invalid_host": "Invalid host",
+    "invalid_port": "Invalid port",
+    "invalid_username": "Invalid username",
+    "invalid_auth": "Invalid credentials",
+    "host_key_required": "Host key fingerprint required",
+    "invalid_target": "Invalid target",
+    "session_not_found": "Session not found",
+    "invalid_input": "Invalid input",
+    "offline": "Server unreachable",
+    "timeout": "No response from the server",
+    "failed": "Failed",
+    "unknown_message": "Unknown message",
+    "connect_failed": "Connection failed",
+    "error": "Error"
+  },
+  "widget": {
+    "sessions_one": "open session",
+    "sessions_other": "open sessions",
+    "none": "No machine available.",
+    "connect": "Connect",
+    "quick": "Quick connect",
+    "go": "Open"
+  },
+  "settings": {
+    "title": "Bastion SSH host",
+    "required": "Required field",
+    "range": "Value between {{min}} and {{max}}",
+    "secretRequired": "A password or a private key is required.",
+    "keepSecret": "Leave empty to keep the stored value",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testOk": "Connection and authentication succeeded",
+    "testFail": "Test failed: {{reason}}",
+    "pin": "Pin this fingerprint",
+    "noPin": "Without a pinned fingerprint, the host key is not verified.",
+    "saveError": "Could not save"
+  }
+}

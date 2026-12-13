@@ -1,0 +1,96 @@
+{
+  "id": "adguard-home",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "shield",
+  "category": "network",
+  "connectors": ["rest"],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
+      { "key": "baseUrl", "type": "url", "label": "module.fields.baseUrl", "required": true },
+      { "key": "username", "type": "string", "label": "module.fields.username", "required": true },
+      { "key": "password", "type": "secret", "label": "module.fields.password", "required": true, "encrypted": true },
+      { "key": "ignoreSslErrors", "type": "boolean", "label": "module.fields.ignoreSslErrors", "default": true },
+      { "key": "pollingIntervalSec", "type": "number", "label": "module.fields.pollingIntervalSec", "min": 5, "max": 3600, "default": 15 },
+      { "key": "protectionPauseAlertMin", "type": "number", "label": "module.fields.protectionPauseAlertMin", "min": 1, "max": 1440, "default": 30 }
+    ]
+  },
+  "jobs": [{ "id": "collect", "handler": "collectMetrics", "defaultInterval": "5s", "configurable": true }],
+  "events": [
+    "adguard-home.metrics", "adguard-home.down", "adguard-home.recovered",
+    "adguard-home.protection-paused-long", "adguard-home.protection-recovered",
+    "adguard-home.filter-outdated", "adguard-home.filter-recovered",
+    "adguard-home.rewrite-changed", "adguard-home.rule-changed", "adguard-home.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "adguard_home_get_stats",
+        "description": "État d'une instance AdGuard Home : version, protection DNS (active / en pause), statistiques 24 h (requêtes, bloquées, % bloqué, latence moyenne) et top des domaines bloqués.",
+        "handler": "getStats",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "adguard_home_search_query_log",
+        "description": "Recherche dans le journal DNS récent (domaine, IP client, requêtes bloquées seulement) pour diagnostiquer pourquoi un site ou un service ne fonctionne pas : statut, raison du blocage, règle appliquée, upstream, latence.",
+        "handler": "searchQueryLog",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "domain": { "type": "string", "maxLength": 253 },
+            "clientIp": { "type": "string", "maxLength": 64 },
+            "blockedOnly": { "type": "boolean", "default": false },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 25 }
+          }
+        }
+      },
+      {
+        "name": "adguard_home_set_protection",
+        "description": "Active la protection DNS, ou la désactive temporairement pour durationSec secondes (1 à 86400, obligatoire quand enabled=false : pas de coupure illimitée par MCP).",
+        "handler": "setProtection",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object", "required": ["enabled"], "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "durationSec": { "type": "integer", "minimum": 1, "maximum": 86400 }
+          }
+        }
+      },
+      {
+        "name": "adguard_home_manage_dns_rewrite",
+        "description": "Liste (action=list), ajoute (action=add) ou supprime (action=delete) une réécriture DNS locale (domain → answer : IP ou nom). Les actions add/delete modifient la résolution DNS du réseau.",
+        "handler": "manageDnsRewrite",
+        "inputSchema": {
+          "type": "object", "required": ["action"], "additionalProperties": false,
+          "properties": {
+            "action": { "type": "string", "enum": ["list", "add", "delete"] },
+            "domain": { "type": "string", "maxLength": 253 },
+            "answer": { "type": "string", "maxLength": 253 }
+          }
+        }
+      },
+      {
+        "name": "adguard_home_toggle_custom_rule",
+        "description": "Ajoute (ou retire avec remove=true) une règle personnalisée pour un domaine : mode=allow → exception @@||domaine^, mode=block → blocage ||domaine^.",
+        "handler": "toggleCustomRule",
+        "inputSchema": {
+          "type": "object", "required": ["domain", "mode"], "additionalProperties": false,
+          "properties": {
+            "domain": { "type": "string", "maxLength": 253 },
+            "mode": { "type": "string", "enum": ["allow", "block"] },
+            "remove": { "type": "boolean", "default": false }
+          }
+        }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} }
+}

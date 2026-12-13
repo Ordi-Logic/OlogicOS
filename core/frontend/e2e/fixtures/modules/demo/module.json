@@ -1,0 +1,21 @@
+{
+  "id": "demo",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "activity",
+  "category": "example",
+  "connectors": [],
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "schema": [
+      { "key": "endpoint", "type": "url", "label": "module.fields.endpoint", "required": true },
+      { "key": "token", "type": "secret", "label": "module.fields.token", "encrypted": true }
+    ]
+  },
+  "jobs": [{ "id": "tick", "handler": "tick", "defaultInterval": "1s", "configurable": false }],
+  "events": ["demo.tick"],
+  "mcp": { "tools": [] },
+  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} }
+}

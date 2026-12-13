@@ -1,0 +1,60 @@
+import { ObjectId } from 'mongodb';
+
+const toId = (id) => (id instanceof ObjectId ? id : ObjectId.createFromHexString(String(id)));
+
+export function createUsersRepo(db) {
+  const col = db.collection('users');
+  return {
+    count: () => col.countDocuments(),
+    findByEmail: (email) => col.findOne({ email: String(email).trim().toLowerCase() }),
+    findById: async (id) => {
+      try {
+        return await col.findOne({ _id: toId(id) });
+      } catch {
+        return null;
+      }
+    },
+    async create({ email, passwordHash, role = 'viewer', locale = 'fr', theme = 'ologicos-dark', displayName, username, allowedModules = '*', isActive = true }) {
+      const doc = {
+        email: String(email).trim().toLowerCase(),
+        passwordHash,
+        role,
+        locale,
+        theme,
+        displayName: displayName ?? String(email).split('@')[0],
+        allowedModules,
+        isActive,
+        desktopLayout: [],
+        tokenVersion: 0,
+        createdAt: new Date(),
+        lastLoginAt: null,
+      };
+      if (username) doc.username = String(username).trim().toLowerCase();
+      const { insertedId } = await col.insertOne(doc);
+      return { ...doc, _id: insertedId };
+    },
+    list: () => col.find({}).sort({ createdAt: 1 }).toArray(),
+    async countActiveAdmins() {
+      return col.countDocuments({ role: 'admin', isActive: { $ne: false } });
+    },
+    async update(id, set) {
+      return col.findOneAndUpdate({ _id: toId(id) }, { $set: set }, { returnDocument: 'after' });
+    },
+    async remove(id) {
+      const r = await col.deleteOne({ _id: toId(id) });
+      return r.deletedCount > 0;
+    },
+    async updatePreferences(id, set) {
+      return col.findOneAndUpdate({ _id: toId(id) }, { $set: set }, { returnDocument: 'after' });
+    },
+    touchLogin: (id) => col.updateOne({ _id: toId(id) }, { $set: { lastLoginAt: new Date() } }),
+    bumpTokenVersion: (id) => col.updateOne({ _id: toId(id) }, { $inc: { tokenVersion: 1 } }),
+    /** Migration idempotente : champs ajoutés par la gestion des utilisateurs. */
+    async backfill() {
+      await col.updateMany({ isActive: { $exists: false } }, { $set: { isActive: true } });
+      await col.updateMany({ allowedModules: { $exists: false } }, { $set: { allowedModules: '*' } });
+      const missing = await col.find({ displayName: { $exists: false } }).project({ email: 1 }).toArray();
+      for (const u of missing) await col.updateOne({ _id: u._id }, { $set: { displayName: String(u.email).split('@')[0] } });
+    },
+  };
+}

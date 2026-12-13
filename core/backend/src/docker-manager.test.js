@@ -1,0 +1,308 @@
+// Module docker-manager : validation, regroupement Compose, métriques, alertes (transitions), routes (RBAC, confirmations,
+// masquage), flux de logs privés et MCP face à un faux connecteur `docker` (aucun démon requis).
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { buildServer } from './server.js';
+import { loadConfig } from './config/env.js';
+import { createCrypto } from './crypto/index.js';
+import { hashPassword } from './auth/password.js';
+import { memoryRepos } from './test-helpers.js';
+import * as V from '../../../modules/docker-manager/backend/validate.js';
+import * as S from '../../../modules/docker-manager/backend/stacks.js';
+import * as AL from '../../../modules/docker-manager/backend/alerts.js';
+import * as M from '../../../modules/docker-manager/backend/mcp.js';
+import { registerLogStreams } from '../../../modules/docker-manager/backend/logs.js';
+import { stateOf } from '../../../modules/docker-manager/backend/state.js';
+
+const ROOT = 'root-key-0123456789-abcdefghij';
+const KEY = '-----BEGIN OPENSSH PRIVATE KEY-----\nSECRET-KEY-MATERIAL\n-----END OPENSSH PRIVATE KEY-----';
+const cleanups = [];
+afterEach(async () => { while (cleanups.length) await cleanups.pop()(); });
+
+// ── Fixtures ────────────────────────────────────────────────────────────────────────────────
+const raw = (id, name, o = {}) => ({ Id: id.padEnd(64, '0'), Names: [`/${name}`], Image: o.image ?? 'nginx:1.25', ImageID: o.imageId ?? 'sha256:img1', State: o.state ?? 'running', Status: o.status ?? 'Up 4 days',
+  Created: 1_700_000_000, Labels: o.labels ?? {}, Ports: o.ports ?? [], NetworkSettings: { Networks: { bridge: { IPAddress: '172.17.0.2', Gateway: '172.17.0.1' } } }, Mounts: o.mounts ?? [] });
+const CONTAINERS = [
+  raw('aaa', 'web', { labels: { 'com.docker.compose.project': 'shop', 'com.docker.compose.service': 'web' }, ports: [{ IP: '0.0.0.0', PublicPort: 8080, PrivatePort: 80, Type: 'tcp' }, { IP: '::', PublicPort: 8080, PrivatePort: 80, Type: 'tcp' }] }),
+  raw('bbb', 'db', { image: 'postgres:16', imageId: 'sha256:img2', status: 'Up 2 hours (unhealthy)', labels: { 'com.docker.compose.project': 'shop', 'com.docker.compose.service': 'db' }, mounts: [{ Type: 'volume', Name: 'pgdata', Destination: '/var/lib/postgresql/data', RW: true }] }),
+  raw('ccc', 'old', { state: 'exited', status: 'Exited (0) 3 days ago', image: 'busybox' }),
+];
+const STATS = { cpu_stats: { cpu_usage: { total_usage: 200_000_000 }, system_cpu_usage: 2_000_000_000, online_cpus: 4 }, precpu_stats: { cpu_usage: { total_usage: 100_000_000 }, system_cpu_usage: 1_000_000_000 },
+  memory_stats: { usage: 300 * 1048576, limit: 1024 * 1048576, stats: { inactive_file: 100 * 1048576 } }, networks: { eth0: { rx_bytes: 10, tx_bytes: 20 } },
+  blkio_stats: { io_service_bytes_recursive: [{ op: 'Read', value: 5 }, { op: 'Write', value: 7 }] } };
+const INSPECT = (id) => ({ Id: id.padEnd(64, '0'), Name: '/web', Created: '2026-01-01T00:00:00Z', RestartCount: 0, Config: { Image: 'nginx:1.25', Env: ['PATH=/usr/bin', 'DB_PASSWORD=hunter2', 'API_TOKEN=abc', 'URL=postgres://u:p4ss@db/x', 'MODE=prod'], Labels: { a: 'b' }, Tty: false },
+  State: { Status: 'running', StartedAt: '2026-01-01T00:00:00Z', ExitCode: 0, Health: { Status: id.startsWith('bbb') ? 'unhealthy' : 'healthy', FailingStreak: 0, Log: [] } }, HostConfig: { RestartPolicy: { Name: 'always', MaximumRetryCount: 0 } },
+  Mounts: [{ Type: 'bind', Source: '/srv/x', Destination: '/x', RW: false }], NetworkSettings: { Networks: { bridge: { IPAddress: '172.17.0.2' } }, Ports: { '80/tcp': [{ HostIp: '0.0.0.0', HostPort: '8080' }] } } });
+
+function fakeConnector(o = {}) {
+  const w = { calls: [], targets: [], down: false, logsLines: [{ stream: 'stdout', text: '2026-01-01T00:00:00.1Z hello' }, { stream: 'stderr', text: '2026-01-01T00:00:01Z ERROR boom' }], follow: [], ...o };
+  const client = (target) => {
+    w.targets.push(target);
+    const need = () => { if (w.down) throw Object.assign(new Error('x'), { code: 'CONNECT' }); };
+    const rec = (n) => async (id, opts) => { need(); w.calls.push([n, id, opts]); return { ok: true, notModified: false }; };
+    return {
+      ping: async () => { need(); return true; }, info: async () => ({ ServerVersion: '27.0.1', NCPU: 4, MemTotal: 8e9, OperatingSystem: 'Debian 12', OSType: 'linux', Architecture: 'x86_64', Driver: 'overlay2', KernelVersion: '6.1', Name: 'h' }),
+      version: async () => ({ Version: '27.0.1', ApiVersion: '1.47' }), listContainers: async () => CONTAINERS,
+      listImages: async () => [{ Id: 'sha256:img1', RepoTags: ['nginx:1.25'], Size: 100, Created: 1 }, { Id: 'sha256:img2', RepoTags: ['postgres:16'], Size: 200, Created: 1 }, { Id: 'sha256:dang', RepoTags: null, Size: 50, Created: 1 }, { Id: 'sha256:unused', RepoTags: ['alpine:3'], Size: 7, Created: 1 }],
+      listVolumes: async () => ({ Volumes: [{ Name: 'pgdata', Driver: 'local' }, { Name: 'orphan', Driver: 'local' }] }),
+      listNetworks: async () => [{ Id: 'n1'.padEnd(12, '0'), Name: 'bridge', Driver: 'bridge', Scope: 'local', IPAM: { Config: [{ Subnet: '172.17.0.0/16' }] } }, { Id: 'n2'.padEnd(12, '0'), Name: 'shop_default', Driver: 'bridge', Scope: 'local', IPAM: { Config: [{ Subnet: '172.18.0.0/16' }] } }],
+      inspect: async (id) => { need(); return INSPECT(id); }, stats: async () => STATS,
+      df: async () => ({ Volumes: [{ Name: 'orphan', UsageData: { Size: 1000, RefCount: 0 } }] }),
+      start: rec('start'), stop: rec('stop'), restart: rec('restart'), pause: rec('pause'), unpause: rec('unpause'),
+      remove: rec('remove'), removeImage: rec('removeImage'),
+      pruneImages: async (a) => { w.calls.push(['pruneImages', a]); return { ImagesDeleted: [{}, {}], SpaceReclaimed: 57 }; }, pruneVolumes: async () => ({ VolumesDeleted: ['orphan'], SpaceReclaimed: 1000 }), pruneNetworks: async () => ({ NetworksDeleted: ['x'] }),
+      logs: async () => ({ lines: w.logsLines, truncated: false }),
+      followLogs: async (id, opts) => { const h = { opts, closed: false, close() { h.closed = true; } }; w.follow.push(h); return h; },
+    };
+  };
+  return { client, hostKey: async () => ({ sha256: 'SHA256:abc', sha256Hex: 'ab' }), close() {}, w };
+}
+
+// ── Pure : validation, stacks, métriques, alertes ───────────────────────────────────────────
+test('normConfig : modes, bornes, secrets masqués ignorés', () => {
+  assert.throws(() => V.normConfig({ connectionType: 'ssh', host: 'h', username: 'u', authType: 'privateKey', privateKey: V.MASK }), { code: 'invalid_auth' });
+  assert.throws(() => V.normConfig({ connectionType: 'ssh', host: 'bad host', username: 'u', privateKey: 'k' }), { code: 'invalid_target' });
+  assert.throws(() => V.normConfig({ connectionType: 'tcp-proxy' }), { code: 'invalid_target' });
+  const s = V.normConfig({ connectionType: 'ssh', host: '10.0.0.5', username: 'root', privateKey: 'k', pollingIntervalSec: 1 });
+  assert.equal(s.port, 22); assert.equal(s.pollingIntervalSec, 5); assert.equal(s.password, undefined);
+  const t = V.normConfig({ connectionType: 'tcp-proxy', host: 'proxy', tlsEnabled: true, tlsKey: 'K' });
+  assert.equal(t.port, 2376); assert.equal(V.normConfig({ connectionType: 'tcp-proxy', host: 'proxy' }).port, 2375);
+  assert.equal(V.normConfig({ connectionType: 'local-socket' }).socketPath, '/var/run/docker.sock');
+  assert.equal(V.targetOf({ connectionType: 'ssh', host: 'h', username: 'u', privateKey: 'KEY' }).privateKey, 'KEY');
+});
+
+test('références conteneur / stack / image : liste blanche', () => {
+  for (const ok of ['web', 'a1b2c3', 'my_app-1.2']) assert.ok(V.isContainerRef(ok), ok);
+  for (const bad of ['', '-x', '../etc', 'a b', 'a;rm', '$(x)', 'x'.repeat(200), null]) assert.ok(!V.isContainerRef(bad), String(bad));
+  assert.throws(() => V.containerRef('a/b'), { code: 'invalid_container' });
+  assert.ok(V.isStackName('shop') && !V.isStackName('a/b'));
+});
+
+test('envList : masque PASSWORD/SECRET/TOKEN/KEY et URL à identifiants, sauf reveal', () => {
+  const env = ['PATH=/bin', 'DB_PASSWORD=x', 'api_token=y', 'AWS_SECRET_ACCESS_KEY=z', 'URL=postgres://u:p@h/db', 'MODE=prod'];
+  const m = V.envList(env);
+  assert.deepEqual(m.map((e) => e.value), ['/bin', V.MASK, V.MASK, V.MASK, V.MASK, 'prod']);
+  assert.equal(V.envList(env, true)[1].value, 'x');
+});
+
+test('stacks : regroupement Compose, santé, ports dédupliqués, comptes', () => {
+  const cs = CONTAINERS.map(S.containerBrief);
+  const g = S.groupStacks(cs);
+  assert.deepEqual(g.map((x) => [x.name, x.total, x.running, x.unhealthy]), [['shop', 2, 2, 1], ['', 1, 0, 0]]);
+  assert.deepEqual(g[0].services, ['db', 'web']);
+  assert.deepEqual(cs[0].ports, [{ ip: '0.0.0.0', hostPort: 8080, containerPort: 80, proto: 'tcp' }, { ip: '::', hostPort: 8080, containerPort: 80, proto: 'tcp' }]);
+  assert.equal(cs[1].health, 'unhealthy'); assert.equal(S.healthFromStatus('Up 1m (health: starting)'), 'starting');
+  assert.deepEqual(S.splitImage('registry:5000/app:2'), { image: 'registry:5000/app', tag: '2' });
+  assert.equal(S.countStates(cs).unhealthy, 1);
+});
+
+test('métriques : CPU %, mémoire hors cache, réseau, blkio', () => {
+  assert.equal(S.cpuPercent(STATS), 40); // (100M/1G) × 4 cœurs
+  assert.deepEqual(S.memStats(STATS), { used: 200 * 1048576, limit: 1024 * 1048576, pct: 19.5 });
+  assert.deepEqual(S.netIo(STATS), { rx: 10, tx: 20 }); assert.deepEqual(S.blkIo(STATS), { read: 5, write: 7 });
+  assert.equal(S.cpuPercent({}), null);
+});
+
+test('alertes : une transition = un événement ; crash-loop ; hôte offline/recovered', () => {
+  const st = stateOf('alert-test');
+  const snap = (over = {}) => ({ status: 'ok', containers: [{ id: 'x', shortId: 'x', name: 'web', stack: 's', health: 'none', state: 'running', restartCount: 0, ...over }] });
+  assert.deepEqual(AL.onSuccess(st, snap(), 1000), []);
+  assert.deepEqual(AL.onSuccess(st, snap({ health: 'unhealthy' }), 2000).map((e) => e.type), ['docker-manager.container-unhealthy']);
+  assert.deepEqual(AL.onSuccess(st, snap({ health: 'unhealthy' }), 3000), []); // pas de répétition
+  assert.deepEqual(AL.onSuccess(st, snap({ health: 'healthy' }), 4000).map((e) => e.type), ['docker-manager.container-recovered']);
+  const e = AL.onSuccess(st, snap({ restartCount: 4 }), 5000);
+  assert.deepEqual(e.map((x) => x.type), ['docker-manager.container-crash-loop']);
+  assert.deepEqual(AL.onSuccess(st, snap({ restartCount: 4 }), 6000), []);
+  assert.equal(AL.onSuccess(st, snap({ restartCount: 4 }), 5000 + AL.CRASH_WINDOW_MS + 10)[0]?.type, 'docker-manager.container-recovered');
+  const st2 = stateOf('offline-test');
+  assert.deepEqual(AL.onFailure(st2, 'CONNECT'), []); // 1er échec : pas d'alerte
+  assert.deepEqual(AL.onFailure(st2, 'CONNECT').map((x) => x.type), ['docker-manager.host-offline']);
+  assert.deepEqual(AL.onFailure(st2, 'CONNECT'), []);
+  assert.deepEqual(AL.onSuccess(st2, snap(), 9).map((x) => x.type), ['docker-manager.host-recovered']);
+});
+
+// ── Serveur réel + faux connecteur ──────────────────────────────────────────────────────────
+async function setup(o) {
+  const dock = fakeConnector(o);
+  const repos = memoryRepos();
+  const pw = await hashPassword('correct-horse');
+  await repos.users.create({ email: 'admin@x.io', passwordHash: pw, role: 'admin' });
+  await repos.users.create({ email: 'op@x.io', passwordHash: pw, role: 'operator' });
+  await repos.users.create({ email: 'viewer@x.io', passwordHash: pw, role: 'viewer' });
+  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MCP_API_KEY: ROOT, SCHEDULER_ENABLED: 'false' });
+  const app = await buildServer({ withDb: false, repos, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }), connectorOverrides: { docker: dock } });
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  cleanups.push(() => app.close());
+  const login = async (email) => ({ authorization: `Bearer ${(await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'correct-horse' } })).json().accessToken}` });
+  const admin = await login('admin@x.io');
+  const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'docker-manager', name: 'Docker-Prod', config: { instanceName: 'Docker-Prod', connectionType: 'ssh', host: '10.0.0.9', username: 'root', authType: 'privateKey', privateKey: KEY, password: 'SECRET-PW-1', passphrase: 'SECRET-PP-2' } } });
+  assert.equal(mk.statusCode, 201, mk.body);
+  const id = mk.json().id ?? mk.json()._id;
+  const call = (method, path, headers, payload) => app.inject({ method, url: `/api/modules/docker-manager${path}`, headers, payload });
+  return { dock, app, id, admin, op: await login('op@x.io'), viewer: await login('viewer@x.io'), call, url: `http://127.0.0.1:${app.server.address().port}` };
+}
+
+test('loader réel : manifeste chargé, outils MCP, secrets masqués et déchiffrés vers le connecteur seulement', async () => {
+  const { app, admin, dock, id, call, url } = await setup();
+  const m = (await app.inject({ url: '/api/modules', headers: admin })).json().find((x) => x.id === 'docker-manager');
+  assert.equal(m?.status, 'loaded', m?.error);
+  const c = new Client({ name: 't', version: '1' });
+  await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
+  cleanups.push(() => c.close());
+  const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('docker_manager_'));
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['docker_manager_control_container', 'docker_manager_get_container_logs', 'docker_manager_get_host_summary', 'docker_manager_inspect_container', 'docker_manager_list_containers']);
+  assert.equal(tools.find((t) => t.name === 'docker_manager_control_container').annotations?.destructiveHint, true);
+  const body = JSON.stringify((await app.inject({ url: '/api/instances', headers: admin })).json());
+  for (const s of ['SECRET-KEY-MATERIAL', 'SECRET-PW-1', 'SECRET-PP-2']) assert.ok(!body.includes(s), `${s} fuité`);
+  const sum = (await call('GET', `/${id}/summary`, admin)).json();
+  assert.equal(sum.engine.version, '27.0.1'); assert.deepEqual([sum.counts.running, sum.counts.exited, sum.counts.unhealthy, sum.stackCount], [2, 1, 1, 1]);
+  assert.equal(sum.usage.cpuPct, 80); // 2 conteneurs × 40 %
+  assert.equal(dock.w.targets.at(-1).privateKey, KEY); // clé déchiffrée en mémoire, transmise au connecteur
+  assert.ok(!JSON.stringify(sum).includes('SECRET-KEY-MATERIAL'));
+});
+
+test('snapshot : stacks, images inutilisées / dangling, volumes, réseaux', async () => {
+  const { call, id, admin } = await setup();
+  const s = (await call('GET', `/${id}/snapshot`, admin)).json();
+  assert.deepEqual(s.stacks.map((x) => x.name), ['shop', '']);
+  const byId = Object.fromEntries(s.images.map((i) => [i.id, i]));
+  assert.equal(byId['sha256:dang'].dangling, true); assert.equal(byId['sha256:unused'].unused, true); assert.equal(byId['sha256:img1'].unused, false);
+  assert.deepEqual(s.volumes.map((v) => [v.name, v.unused]), [['pgdata', false], ['orphan', true]]);
+  assert.deepEqual(s.networks[1].subnets, ['172.18.0.0/16']);
+  const web = s.containers.find((c) => c.name === 'web');
+  assert.equal(web.cpuPct, 40); assert.equal(web.restartPolicy, 'always');
+});
+
+test('RBAC : viewer refusé en mutation et en lecture sensible ; 404 instance inconnue', async () => {
+  const { call, id, viewer, op, dock } = await setup();
+  assert.equal((await call('POST', `/${id}/containers/web/restart`, viewer)).statusCode, 403);
+  assert.equal((await call('GET', `/${id}/containers/web/logs`, viewer)).statusCode, 403);
+  assert.equal((await call('GET', `/${id}/containers/web/inspect`, viewer)).statusCode, 403);
+  assert.equal((await call('GET', `/${id}/summary`, viewer)).statusCode, 200);
+  assert.equal((await call('POST', '/unknown-id/containers/web/restart', op)).statusCode, 404);
+  assert.equal((await call('POST', `/${id}/containers/..%2Fx/restart`, op)).statusCode, 400);
+  assert.equal((await call('POST', `/${id}/containers/web/restart`, op)).statusCode, 200);
+  assert.ok(dock.w.calls.some((c) => c[0] === 'restart' && c[1] === 'web'));
+});
+
+test('inspect : env masquée côté serveur ; reveal réservé admin', async () => {
+  const { call, id, op, admin } = await setup();
+  const r = (await call('GET', `/${id}/containers/web/inspect`, op)).json();
+  const env = Object.fromEntries(r.env.map((e) => [e.key, e.value]));
+  assert.deepEqual([env.DB_PASSWORD, env.API_TOKEN, env.URL, env.MODE], [V.MASK, V.MASK, V.MASK, 'prod']);
+  const txt = JSON.stringify(r);
+  for (const s of ['hunter2', 'p4ss', 'abc"']) assert.ok(!txt.includes(s), `${s} fuité dans le JSON brut`);
+  assert.equal((await call('GET', `/${id}/containers/web/inspect?reveal=true`, op)).statusCode, 403);
+  const rv = (await call('GET', `/${id}/containers/web/inspect?reveal=true`, admin)).json();
+  assert.equal(rv.env.find((e) => e.key === 'DB_PASSWORD').value, 'hunter2');
+});
+
+test('suppression : nom exact requis ; options force / removeVolumes transmises', async () => {
+  const { call, id, op, dock } = await setup();
+  assert.equal((await call('POST', `/${id}/containers/web/remove`, op, { confirm: 'autre' })).statusCode, 400);
+  assert.equal((await call('POST', `/${id}/containers/web/remove`, op, {})).statusCode, 400);
+  assert.ok(!dock.w.calls.some((c) => c[0] === 'remove'));
+  assert.equal((await call('POST', `/${id}/containers/web/remove`, op, { confirm: 'web', force: true, removeVolumes: true })).statusCode, 200);
+  assert.deepEqual(dock.w.calls.find((c) => c[0] === 'remove').slice(1), ['web', { force: true, removeVolumes: true }]);
+});
+
+test('actions de stack : seulement les conteneurs de la stack, résultat par conteneur', async () => {
+  const { call, id, op, dock } = await setup();
+  const r = (await call('POST', `/${id}/stacks/shop/restart`, op)).json();
+  assert.deepEqual(r.results.map((x) => [x.name, x.ok]).sort(), [['db', true], ['web', true]]);
+  assert.deepEqual(dock.w.calls.filter((c) => c[0] === 'restart').length, 2);
+  assert.equal((await call('POST', `/${id}/stacks/nope/restart`, op)).statusCode, 404);
+});
+
+test('prune : estimation par défaut, exécution seulement avec dryRun:false + confirm', async () => {
+  const { call, id, op, dock } = await setup();
+  const est = (await call('POST', `/${id}/prune/images`, op, {})).json();
+  assert.deepEqual([est.count, est.reclaimableBytes], [1, 50]); // dangling seulement
+  const all = (await call('POST', `/${id}/prune/images`, op, { all: true })).json();
+  assert.deepEqual([all.count, all.reclaimableBytes], [2, 57]);
+  assert.equal((await call('POST', `/${id}/prune/volumes`, op, {})).json().reclaimableBytes, 1000);
+  assert.equal((await call('POST', `/${id}/prune/images`, op, { dryRun: false })).statusCode, 400);
+  assert.ok(!dock.w.calls.some((c) => c[0] === 'pruneImages'));
+  const done = (await call('POST', `/${id}/prune/images`, op, { dryRun: false, confirm: true })).json();
+  assert.deepEqual([done.deleted, done.reclaimedBytes], [2, 57]);
+  assert.equal((await call('POST', `/${id}/prune/bogus`, op, {})).statusCode, 400);
+});
+
+test('logs HTTP : lignes horodatées, téléchargement .log', async () => {
+  const { call, id, op } = await setup();
+  const r = (await call('GET', `/${id}/containers/web/logs?tail=50`, op)).json();
+  assert.deepEqual(r.lines.map((l) => [l.stream, l.ts, l.text]), [['stdout', '2026-01-01T00:00:00.1Z', 'hello'], ['stderr', '2026-01-01T00:00:01Z', 'ERROR boom']]);
+  const d = await call('GET', `/${id}/containers/web/logs?download=true`, op);
+  assert.match(d.headers['content-disposition'], /web\.log/); assert.match(d.body, /\[stderr\] ERROR boom/);
+});
+
+test('test-connection : brouillon, secrets masqués réutilisés seulement si la cible est inchangée', async () => {
+  const { call, id, op, dock } = await setup();
+  const ok = (await call('POST', '/test-connection', op, { instanceId: id, connectionType: 'ssh', host: '10.0.0.9', username: 'root', privateKey: V.MASK })).json();
+  assert.equal(ok.ok, true);
+  assert.equal(dock.w.targets.at(-1).privateKey, KEY);
+  const n = dock.w.targets.length;
+  const moved = (await call('POST', '/test-connection', op, { instanceId: id, connectionType: 'ssh', host: '10.9.9.9', username: 'root', privateKey: V.MASK })).json();
+  assert.deepEqual(moved, { ok: false, error: 'invalid_auth' }); // hôte modifié : la clé stockée n'est pas réutilisée, aucune connexion tentée
+  assert.equal(dock.w.targets.length, n);
+  assert.ok(!JSON.stringify(ok).includes('SECRET'));
+  dock.w.down = true;
+  assert.deepEqual((await call('POST', '/test-connection', op, { connectionType: 'tcp-proxy', host: 'p' })).json(), { ok: false, error: 'CONNECT' });
+  assert.equal((await call('POST', '/host-key', op, { host: '10.0.0.9' })).json().sha256, 'SHA256:abc');
+});
+
+test('MCP : résumé, filtres, logs non fiables, inspect sans valeurs d\'env, contrôle audité', async () => {
+  const { app, id, dock, admin } = await setup();
+  const inst = { id, name: 'Docker-Prod', config: { connectionType: 'ssh', host: 'h', username: 'u', privateKey: 'k' } };
+  const ctx = { instance: inst, connectors: { docker: dock }, db: null, logger: null, events: { emit() {} } };
+  const sum = await M.getHostSummary({}, ctx);
+  assert.deepEqual(sum.attention.map((c) => c.name).sort(), ['db', 'old']);
+  assert.deepEqual(sum.stacks, [{ name: 'shop', running: 2, total: 2, unhealthy: 1 }]);
+  assert.deepEqual((await M.listContainers({ stackName: 'shop' }, ctx)).containers.map((c) => c.name), ['web', 'db']);
+  assert.deepEqual((await M.listContainers({ status: 'unhealthy' }, ctx)).containers.map((c) => c.name), ['db']);
+  assert.equal((await M.listContainers({}, ctx)).containers[0].ports[0], '8080->80/tcp');
+  const lg = await M.getContainerLogs({ containerIdOrName: 'web' }, ctx);
+  assert.equal(lg.untrusted, true); assert.ok(lg.lines[1].includes('[stderr] ERROR boom'));
+  const ins = await M.inspectContainer({ containerIdOrName: 'web' }, ctx);
+  assert.deepEqual(ins.envKeys.sort(), ['MODE', 'PATH', 'URL']); assert.ok(!JSON.stringify(ins).includes('hunter2'));
+  await assert.rejects(M.controlContainer({ containerIdOrName: 'web', action: 'rm' }, ctx), { message: 'invalid_action' });
+  await assert.rejects(M.controlContainer({ containerIdOrName: '../x', action: 'stop' }, ctx), { message: 'invalid_container' });
+  assert.deepEqual((await M.controlContainer({ containerIdOrName: 'web', action: 'stop' }, ctx)).ok, true);
+  assert.ok(dock.w.calls.some((c) => c[0] === 'stop'));
+  void app; void admin;
+});
+
+// ── Flux de logs privés ─────────────────────────────────────────────────────────────────────
+function realtimeCtx(dock) {
+  const handlers = new Map(); const disc = []; const emitted = [];
+  const ctx = {
+    connectors: { docker: dock }, getInstance: async (id) => { if (id !== 'i1') throw Object.assign(new Error('nf'), { code: 'NOT_FOUND', statusCode: 404 }); return { id, config: { connectionType: 'ssh', host: 'h', username: 'u', privateKey: 'k' } }; },
+    realtime: { onClientMessage: (t, h) => handlers.set(t, h), onSocketDisconnect: (f) => disc.push(f), emitToUser: (u, t, p) => emitted.push({ u, t, p }) },
+  };
+  return { ctx, handlers, disc, emitted };
+}
+
+test('logs en direct : privé par utilisateur, rôles, plafond, fermeture à la déconnexion', async () => {
+  const dock = fakeConnector();
+  const { ctx, handlers, disc, emitted } = realtimeCtx(dock);
+  const reg = registerLogStreams(ctx);
+  const sub = handlers.get('docker-manager.logs-subscribe'); const unsub = handlers.get('docker-manager.logs-unsubscribe');
+  const op = { id: 'u1', role: 'operator' };
+  await assert.rejects(sub({ user: { id: 'u2', role: 'viewer' }, socketId: 's1' }, { instanceId: 'i1', containerId: 'web' }), { code: 'FORBIDDEN' });
+  await assert.rejects(sub({ user: op, socketId: 's1' }, { instanceId: 'i1', containerId: '../x' }), { code: 'invalid_container' });
+  await assert.rejects(sub({ user: op, socketId: 's1' }, { instanceId: 'autre', containerId: 'web' }), { code: 'NOT_FOUND' });
+  const { streamId } = await sub({ user: op, socketId: 's1' }, { instanceId: 'i1', containerId: 'web', tail: 50 });
+  assert.equal(dock.w.follow[0].opts.tail, 50);
+  dock.w.follow[0].opts.onLines([{ stream: 'stdout', text: '2026-01-01T00:00:00Z hi' }]);
+  assert.deepEqual(emitted.map((e) => [e.u, e.t, e.p.streamId, e.p.lines[0].text]), [['u1', 'docker-manager.log-line', streamId, 'hi']]);
+  await sub({ user: op, socketId: 's1' }, { instanceId: 'i1', containerId: 'web' }); // ré-abonnement : l'ancien flux est fermé
+  assert.equal(dock.w.follow[0].closed, true); assert.equal(reg.count(), 1);
+  await sub({ user: op, socketId: 's1' }, { instanceId: 'i1', containerId: 'db' });
+  await sub({ user: op, socketId: 's1' }, { instanceId: 'i1', containerId: 'old' });
+  await assert.rejects(sub({ user: op, socketId: 's1' }, { instanceId: 'i1', containerId: 'x4' }), { code: 'too_many_streams' });
+  await unsub({ socketId: 's1' }, { instanceId: 'i1', containerId: 'db' }); assert.equal(reg.count(), 2);
+  disc[0]({ socketId: 's1' });
+  assert.equal(reg.count(), 0); assert.ok(dock.w.follow.every((h) => h.closed));
+});

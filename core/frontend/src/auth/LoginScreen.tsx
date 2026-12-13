@@ -1,0 +1,51 @@
+import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ApiError, login } from './session';
+import { LOCALES, setLanguage } from '../i18n';
+import { Button, inputClass } from '../components/ui';
+
+export function LoginScreen() {
+  const { t, i18n } = useTranslation();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      await login(email.trim(), password);
+    } catch (err) {
+      setError(err instanceof ApiError ? (err.status === 401 ? t('auth.invalid') : err.status === 429 ? t('auth.tooMany') : t('auth.generic')) : t('auth.generic'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="hud-desktop grid h-full place-items-center p-4">
+      <div className="absolute right-4 top-4 inline-flex overflow-hidden rounded-md border border-hud-border" role="group" aria-label={t('shell.language')}>
+        {LOCALES.map((l) => (
+          <button key={l} aria-pressed={i18n.language === l} onClick={() => void setLanguage(l)}
+            className={`px-2.5 py-1 text-xs uppercase ${i18n.language === l ? 'bg-hud-accent text-hud-accent-contrast' : 'text-hud-muted hover:bg-hud-accent/15'}`}>{l}</button>
+        ))}
+      </div>
+      <form onSubmit={submit} className="hud-glass-strong hud-corners animate-hud-in w-full max-w-sm rounded-xl border border-hud-border p-7 shadow-hud-glow" aria-labelledby="login-title">
+        <div className="mb-6 text-center">
+          <img src="/logo-ologicos.svg" alt="" aria-hidden="true" className="mx-auto mb-3 h-12 w-auto" />
+          <h1 className="text-lg font-semibold tracking-[0.3em] text-hud-primary">{t('app.name')}</h1>
+          <p className="mt-0.5 text-[11px] uppercase tracking-widest text-hud-muted">{t('app.byline')}</p>
+          <p className="mt-1 text-xs text-hud-muted">{t('auth.subtitle')}</p>
+        </div>
+        <h2 id="login-title" className="sr-only">{t('auth.title')}</h2>
+        <label className="mb-3 flex flex-col gap-1"><span className="hud-label">{t('auth.email')}</span>
+          <input className={inputClass} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></label>
+        <label className="mb-4 flex flex-col gap-1"><span className="hud-label">{t('auth.password')}</span>
+          <input className={inputClass} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        {error && <p role="alert" className="mb-3 text-sm text-hud-danger">{error}</p>}
+        <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? t('auth.submitting') : t('auth.submit')}</Button>
+      </form>
+    </main>
+  );
+}

@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"],
+    "paths": {
+      "@ologicos/sdk": ["./src/sdk/index.ts"],
+      "@modules/*": ["../../modules/*"]
+    }
+  },
+  "include": ["src", "e2e", "playwright.config.ts", "playwright.poc.config.ts", "playwright.prod.config.ts", "../../modules/*/ui", "vite.config.ts"]
+}

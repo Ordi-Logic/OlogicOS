@@ -1,0 +1,104 @@
+import { io, type Socket } from 'socket.io-client';
+import { useEffect, useRef } from 'react';
+import { create } from 'zustand';
+import { getAccessToken, refreshSession } from '../auth/session';
+import type { SystemEvent } from '../types';
+
+let socket: Socket | null = null;
+const refs = new Map<string, { moduleId: string; instanceId?: string; count: number }>();
+const listeners = new Set<(e: SystemEvent) => void>();
+/** Événement privé à l'utilisateur connecté (flux d'un module, jamais diffusé aux autres). */
+export interface UserEvent { type: string; moduleId: string; ts: number; payload: Record<string, unknown> }
+const userListeners = new Set<(e: UserEvent) => void>();
+
+export const useConnection = create<{ connected: boolean }>(() => ({ connected: false }));
+
+const keyOf = (moduleId: string, instanceId?: string) => `${moduleId}|${instanceId ?? ''}`;
+
+export function connectSocket(): void {
+  if (socket) return;
+  socket = io({
+    path: '/socket.io', transports: ['websocket'], reconnection: true, reconnectionDelayMax: 10_000,
+    auth: (cb) => cb({ token: getAccessToken() }),
+  });
+  socket.on('connect', () => {
+    useConnection.setState({ connected: true });
+    for (const r of refs.values()) socket!.emit('subscribe', { moduleId: r.moduleId, instanceId: r.instanceId });
+  });
+  socket.on('disconnect', () => useConnection.setState({ connected: false }));
+  socket.on('event', (e: SystemEvent) => listeners.forEach((fn) => fn(e)));
+  socket.on('user-event', (e: UserEvent) => userListeners.forEach((fn) => fn(e)));
+  // Jeton expiré (déconnexion serveur) ou refusé : on renouvelle puis on se reconnecte avec le nouveau jeton.
+  const renew = async () => { if (await refreshSession()) socket?.connect(); };
+  socket.on('auth:expired', renew);
+  socket.on('connect_error', (err) => { if (err.message === 'unauthorized') void renew(); });
+}
+
+export function disconnectSocket(): void {
+  socket?.disconnect();
+  socket = null;
+  refs.clear();
+  useConnection.setState({ connected: false });
+}
+
+/** Abonnement compté : un seul `subscribe` serveur par (module, instance), quel que soit le nombre de composants. */
+export function subscribe(moduleId: string, instanceId?: string): () => void {
+  const k = keyOf(moduleId, instanceId);
+  const cur = refs.get(k);
+  if (cur) cur.count++;
+  else {
+    refs.set(k, { moduleId, instanceId, count: 1 });
+    if (socket?.connected) socket.emit('subscribe', { moduleId, instanceId });
+  }
+  return () => {
+    const r = refs.get(k);
+    if (!r) return;
+    if (--r.count <= 0) {
+      refs.delete(k);
+      if (socket?.connected) socket.emit('unsubscribe', { moduleId, instanceId });
+    }
+  };
+}
+
+export function onEvent(fn: (e: SystemEvent) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** Hook pour les modules : reçoit les événements d'un module (ou d'une instance précise). */
+export function useModuleEvents(moduleId: string, instanceId: string | undefined, handler: (e: SystemEvent) => void): void {
+  const h = useRef(handler);
+  h.current = handler;
+  useEffect(() => {
+    const off = onEvent((e) => {
+      if (e.moduleId !== moduleId) return;
+      if (instanceId && e.instanceId !== instanceId) return;
+      h.current(e);
+    });
+    const unsub = subscribe(moduleId, instanceId);
+    return () => { off(); unsub(); };
+  }, [moduleId, instanceId]);
+}
+
+/** Hook pour les modules : événements privés poussés par le serveur vers cet utilisateur (ex. flux de réponse d'un assistant). */
+export function useUserEvents(moduleId: string, handler: (e: UserEvent) => void): void {
+  const h = useRef(handler);
+  h.current = handler;
+  useEffect(() => {
+    userListeners.add(onUser);
+    function onUser(e: UserEvent) { if (e.moduleId === moduleId) h.current(e); }
+    return () => { userListeners.delete(onUser); };
+  }, [moduleId]);
+}
+
+/** Message client → module (permission serveur `realtime:session`) : `module-message` avec accusé. Rejette sur délai ou refus (`code` = erreur serveur). */
+export function sendModuleMessage<T = Record<string, unknown>>(moduleId: string, type: string, payload: Record<string, unknown> = {}, timeoutMs = 10_000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (!socket?.connected) return reject(Object.assign(new Error('offline'), { code: 'offline' }));
+    socket.timeout(timeoutMs).emit('module-message', { moduleId, type, payload }, (err: Error | null, ack: { ok: boolean; error?: string } & Record<string, unknown>) => {
+      if (err) return reject(Object.assign(new Error('timeout'), { code: 'timeout' }));
+      if (!ack?.ok) return reject(Object.assign(new Error(ack?.error ?? 'failed'), { code: ack?.error ?? 'failed' }));
+      resolve(ack as T);
+    });
+  });
+}

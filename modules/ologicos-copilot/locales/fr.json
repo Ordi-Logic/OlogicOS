@@ -1,0 +1,161 @@
+{
+  "module": {
+    "name": "OlogicOS Co-Pilot",
+    "description": "Assistant IA et console MCP intégrée : interroge et pilote le homelab en langage naturel via les outils MCP des modules (Ollama, OpenAI-compatible, Anthropic)",
+    "fields": {
+      "instanceName": "Nom du profil LLM",
+      "providerType": "Type de fournisseur",
+      "baseUrl": "URL de base (ex. http://192.168.10.50:11434)",
+      "apiKey": "Clé d'API (optionnelle pour Ollama local)",
+      "modelName": "Modèle (ex. qwen2.5:14b)",
+      "temperature": "Température (0–1)",
+      "maxToolIterations": "Itérations d'outils max (1–20)",
+      "requireApprovalForDangerousTools": "Exiger une approbation humaine avant toute action modificatrice",
+      "systemPromptOverride": "Directives personnalisées (prompt système additionnel)",
+      "ignoreSslErrors": "Ignorer les erreurs de certificat (auto-signé)"
+    }
+  },
+  "loading": "Chargement…",
+  "cancel": "Annuler",
+  "save": "Enregistrer",
+  "widget": {
+    "ask": "Demander à OlogicOS...",
+    "send": "Envoyer",
+    "suggestions": "Suggestions",
+    "open": "Ouvrir le Co-Pilot"
+  },
+  "prompts": {
+    "health": {
+      "label": "Bilan de santé global",
+      "text": "Fais un bilan de santé global du homelab : état de chaque instance, alertes récentes, et points d'attention."
+    },
+    "updates": {
+      "label": "Mises à jour sécurité Linux",
+      "text": "Quelles mises à jour de sécurité sont disponibles sur mes hôtes Linux ? Classe-les par priorité."
+    },
+    "alerts": {
+      "label": "Alertes stockage & réseau",
+      "text": "Y a-t-il des alertes ou anomalies sur le stockage (pools, disques, snapshots) et le réseau (switchs, Wi-Fi, DNS) ?"
+    }
+  },
+  "sidebar": {
+    "label": "Historique et profil",
+    "new": "Nouvelle session",
+    "model": "Modèle LLM actif",
+    "tools_one": "{{count}} outil MCP actif",
+    "tools_other": "{{count}} outils MCP actifs",
+    "history": "Historique",
+    "empty": "Aucune conversation",
+    "delete": "Supprimer la conversation"
+  },
+  "chat": {
+    "label": "Discussion",
+    "empty": "Posez une question sur votre infrastructure : OlogicOS interroge les modules via leurs outils MCP.",
+    "cancelled": "Réponse interrompue.",
+    "limit": "Limite d'itérations d'outils atteinte : réponse produite avec les informations déjà collectées.",
+    "readOnlyMode": "Mode lecture seule : votre rôle ne permet que le diagnostic, aucune action modificatrice.",
+    "input": "Message",
+    "placeholder": "Demandez un diagnostic ou une action… (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)",
+    "stop": "Arrêter",
+    "send": "Envoyer",
+    "waitingApproval": "En attente de votre approbation…",
+    "thinking": "OlogicOS réfléchit…"
+  },
+  "tool": {
+    "running": "En cours...",
+    "ok": "Succès {{ms}} ms",
+    "rejected": "Refusé",
+    "error": "Erreur",
+    "core": "cœur",
+    "params": "Paramètres",
+    "result": "Résultat brut",
+    "approval": "Validation humaine : {{decision}}"
+  },
+  "approval": {
+    "title": "Approbation requise",
+    "expiresIn": "expire dans {{sec}} s",
+    "action": "Action",
+    "destructive": "destructive",
+    "instance": "Instance ciblée",
+    "module": "Module",
+    "approve": "Exécuter l'action",
+    "reject": "Annuler",
+    "failed": "Décision impossible (expirée ou non autorisée).",
+    "decision": {
+      "approved": "approuvée",
+      "rejected": "refusée",
+      "expired": "expirée",
+      "cancelled": "annulée"
+    }
+  },
+  "inspector": {
+    "title": "Inspecteur MCP",
+    "toggle": "Afficher l'inspecteur MCP",
+    "close": "Fermer l'inspecteur",
+    "enableAll": "Tout activer",
+    "disableAll": "Tout désactiver",
+    "enabledSession": "Actif pour cette session",
+    "denyGlobal": "Interdire à l'assistant (global)",
+    "deny": "Interdire",
+    "readOnly": "lecture seule",
+    "destructive": "destructif",
+    "modifies": "modifie",
+    "test": "Tester",
+    "args": "Arguments JSON",
+    "confirm": "Je confirme l'exécution réelle de cet outil",
+    "run": "Exécuter",
+    "badJson": "JSON invalide.",
+    "failed": "Opération impossible.",
+    "errors": {
+      "confirmation_required": "Confirmation requise.",
+      "unknown_tool": "Outil inconnu."
+    }
+  },
+  "settings": {
+    "saveError": "Enregistrement impossible.",
+    "urlFormat": "URL http(s) valide requise",
+    "required": "Champ requis",
+    "range": "Entre {{min}} et {{max}}",
+    "secretUnchanged": "Laisser vide pour conserver la clé actuelle",
+    "optional": "Optionnelle",
+    "testing": "Test en cours…",
+    "test": "Tester la connexion LLM",
+    "testReachable": "Serveur joignable",
+    "testModel": "Modèle disponible",
+    "testTools": "Appel d'outils (tool calling) supporté",
+    "cleartextKey": "Attention : la clé d'API transite en clair (HTTP).",
+    "testFail": "Échec du test : {{reason}}",
+    "yes": "oui",
+    "no": "non",
+    "providers": {
+      "ollama": "Ollama",
+      "openai-compatible": "OpenAI-compatible (vLLM, LM Studio, OpenAI…)",
+      "anthropic": "Anthropic (Claude)"
+    }
+  },
+  "errors": {
+    "error": "Une erreur est survenue.",
+    "AUTH": "Authentification refusée par le fournisseur LLM.",
+    "TIMEOUT": "Délai dépassé.",
+    "CONNECT": "Connexion au fournisseur LLM impossible.",
+    "TLS": "Certificat refusé.",
+    "TOO_LARGE": "Réponse trop volumineuse.",
+    "MODEL_NOT_FOUND": "Modèle introuvable sur le serveur.",
+    "NOT_FOUND": "Point d'accès introuvable (vérifiez l'URL de base).",
+    "TOOLS_UNSUPPORTED": "Ce modèle ne supporte pas l'appel d'outils.",
+    "TOOLS_NOT_USED": "Le modèle n'a pas appelé l'outil de test : tool calling peu fiable.",
+    "BAD_REQUEST": "Requête refusée par le fournisseur.",
+    "RATE_LIMIT": "Limite de débit atteinte.",
+    "UPSTREAM": "Erreur du fournisseur LLM.",
+    "PROTOCOL": "Réponse inattendue du fournisseur LLM.",
+    "LLM_ERROR": "Erreur du fournisseur LLM.",
+    "run_in_progress": "Une réponse est déjà en cours pour cette conversation.",
+    "empty_message": "Message vide.",
+    "message_too_long": "Message trop long.",
+    "instance_disabled": "Ce profil LLM est désactivé.",
+    "invalid_base_url": "URL de base invalide.",
+    "model_required": "Modèle requis.",
+    "not_found": "Introuvable.",
+    "forbidden": "Action non autorisée."
+  }
+}

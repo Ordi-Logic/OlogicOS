@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { IconButton, useAuthRole, useInstances, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
+import { api, MODULE_ID, type ConvSummary, type ToolCatalog } from './api';
+import { useChat } from './useChat';
+import { Sidebar } from './components/Sidebar';
+import { ChatFlow } from './components/ChatFlow';
+import { InspectorDrawer } from './components/InspectorDrawer';
+
+/** OlogicOS Co-Pilot : historique | discussion | inspecteur MCP. */
+export default function Workspace({ initialInstanceId }: WorkspaceProps) {
+  const { t, i18n } = useTranslation('mod:ologicos-copilot');
+  const { data: instances = [] } = useInstances(MODULE_ID);
+  const canAct = useAuthRole(['admin', 'operator']);
+  const [instanceId, setInstanceId] = useState<string | undefined>(initialInstanceId);
+  const [list, setList] = useState<ConvSummary[]>([]);
+  const [catalog, setCatalog] = useState<ToolCatalog | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [disabledModules, setDisabledModules] = useState<string[]>([]);
+
+  const refreshList = useCallback(() => { void api.conversations().then((r) => setList(r.conversations)).catch(() => {}); }, []);
+  const refreshCatalog = useCallback(() => { void api.tools().then(setCatalog).catch(() => {}); }, []);
+  const chat = useChat(refreshList);
+  useEffect(() => { refreshList(); refreshCatalog(); }, [refreshList, refreshCatalog]);
+
+  // Instance par défaut : la première activée.
+  useEffect(() => { if (!instanceId) setInstanceId(instances.find((i) => i.enabled)?.id); }, [instances, instanceId]);
+
+  const lang = i18n.language;
+  const sendRef = useRef(chat.send);
+  sendRef.current = chat.send;
+  // Prompt déposé par le Widget : nouvelle session sur l'instance choisie, lancée immédiatement.
+  useWorkspaceHandoff(MODULE_ID, (h) => {
+    const id = h.instanceId ?? instanceId;
+    if (h.instanceId) setInstanceId(h.instanceId);
+    if (id && h.prompt) void chat.open(null).then(() => sendRef.current(id, h.prompt!, lang, disabledModules));
+  });
+
+  const activeCount = catalog ? catalog.tools.filter((x) => x.allowed && !disabledModules.includes(x.moduleId ?? 'core')).length : null;
+  const toggleModule = (id: string) => setDisabledModules((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
+  const remove = async (id: string) => { await api.remove(id).catch(() => {}); if (chat.conv.id === id) await chat.open(null); refreshList(); };
+
+  return (
+    <div className="flex h-full min-h-0 text-hud-text" data-testid="copilot-workspace">
+      <Sidebar
+        conversations={list} currentId={chat.conv.id} instanceId={instanceId} onInstance={setInstanceId}
+        onSelect={(id) => void chat.open(id)} onNew={() => void chat.open(null)} onDelete={(id) => void remove(id)}
+        toolCount={activeCount} busy={chat.live.running}
+      />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex items-center justify-end border-b border-hud-border px-2 py-1">
+          <IconButton icon="sliders" label={t('inspector.toggle')} aria-pressed={drawer} onClick={() => setDrawer((d) => !d)} />
+        </div>
+        <ChatFlow
+          messages={chat.conv.messages} live={chat.live} running={chat.live.running} error={chat.live.error} sendError={chat.sendError}
+          disabled={!instanceId} readOnlyMode={!canAct}
+          onSend={(text) => instanceId && void chat.send(instanceId, text, lang, disabledModules)} onStop={() => void chat.stop()}
+        />
+      </div>
+      {drawer && <InspectorDrawer catalog={catalog} disabled={disabledModules} onToggleModule={toggleModule} onSetAll={(on) => setDisabledModules(on ? [] : (catalog?.modules.map((m) => m.id) ?? []))} onChanged={refreshCatalog} onClose={() => setDrawer(false)} />}
+    </div>
+  );
+}

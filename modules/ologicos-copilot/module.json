@@ -1,0 +1,49 @@
+{
+  "id": "ologicos-copilot",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "viewerWrite": true,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "bot",
+  "category": "ai",
+  "connectors": ["rest"],
+  "permissions": ["mcp:invoke", "realtime:user", "system:policy"],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
+      { "key": "providerType", "type": "select", "label": "module.fields.providerType", "required": true, "default": "ollama", "options": ["ollama", "openai-compatible", "anthropic"] },
+      { "key": "baseUrl", "type": "url", "label": "module.fields.baseUrl", "required": true },
+      { "key": "apiKey", "type": "secret", "label": "module.fields.apiKey", "encrypted": true },
+      { "key": "modelName", "type": "string", "label": "module.fields.modelName", "required": true },
+      { "key": "temperature", "type": "number", "label": "module.fields.temperature", "min": 0, "max": 1, "default": 0.2 },
+      { "key": "maxToolIterations", "type": "number", "label": "module.fields.maxToolIterations", "min": 1, "max": 20, "default": 8 },
+      { "key": "requireApprovalForDangerousTools", "type": "boolean", "label": "module.fields.requireApprovalForDangerousTools", "default": true },
+      { "key": "systemPromptOverride", "type": "string", "label": "module.fields.systemPromptOverride" },
+      { "key": "ignoreSslErrors", "type": "boolean", "label": "module.fields.ignoreSslErrors", "default": false }
+    ]
+  },
+  "events": [
+    "ologicos-copilot.stream-chunk", "ologicos-copilot.stream-done", "ologicos-copilot.tool-executing", "ologicos-copilot.tool-result",
+    "ologicos-copilot.approval-required", "ologicos-copilot.approval-resolved", "ologicos-copilot.error", "ologicos-copilot.tool-audit"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "ologicos_copilot_ask_diagnostic",
+        "description": "Soumet une question de diagnostic croisé à l'assistant OlogicOS Co-Pilot (profil LLM = instance ciblée). L'assistant interroge lui-même les outils MCP en LECTURE SEULE (jamais d'action modificatrice) et renvoie un rapport synthétique. Peut durer plusieurs minutes : prévoir MCP_TOOL_TIMEOUT_MS élevé.",
+        "handler": "askDiagnostic",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object", "additionalProperties": false, "required": ["question"],
+          "properties": {
+            "question": { "type": "string", "minLength": 3, "maxLength": 4000, "description": "Question ou symptôme à diagnostiquer" },
+            "language": { "enum": ["fr", "en"], "default": "fr" }
+          }
+        }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+}

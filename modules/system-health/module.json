@@ -1,0 +1,33 @@
+{
+  "id": "system-health",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "cpu",
+  "category": "monitoring",
+  "connectors": [],
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "schema": [
+      { "key": "diskPath", "type": "string", "label": "module.fields.diskPath", "required": true, "default": "/" },
+      { "key": "cpuWarn", "type": "number", "label": "module.fields.cpuWarn", "min": 1, "max": 100, "default": 85 },
+      { "key": "memWarn", "type": "number", "label": "module.fields.memWarn", "min": 1, "max": 100, "default": 90 },
+      { "key": "diskWarn", "type": "number", "label": "module.fields.diskWarn", "min": 1, "max": 100, "default": 90 }
+    ]
+  },
+  "jobs": [{ "id": "collect", "handler": "collect", "defaultInterval": "10s", "configurable": true }],
+  "events": ["system-health.metrics", "system-health.threshold", "system-health.recovered"],
+  "mcp": {
+    "tools": [
+      {
+        "name": "system_health_get_metrics",
+        "description": "Métriques de la machine qui héberge OlogicOS : CPU, mémoire, disque du chemin configuré, charge, disponibilité.",
+        "handler": "getMetrics",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} }
+}

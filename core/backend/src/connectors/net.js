@@ -1,0 +1,199 @@
+import net from 'node:net';
+import tls from 'node:tls';
+import dns from 'node:dns/promises';
+import fs from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { ConnectorError } from './errors.js';
+
+/** IPv4 pointé → entier non signé, ou null si le format n'est pas strictement `a.b.c.d` (octets 0-255, sans zéro initial). */
+export function ipToInt(ip) {
+  if (typeof ip !== 'string') return null;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (!m) return null;
+  let n = 0;
+  for (let i = 1; i <= 4; i++) {
+    if (m[i].length > 1 && m[i][0] === '0') return null;
+    const o = Number(m[i]);
+    if (o > 255) return null;
+    n = n * 256 + o;
+  }
+  return n;
+}
+export const intToIp = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+
+const inCidr = (n, base, bits) => (bits === 0 ? true : (n >>> (32 - bits)) === (ipToInt(base) >>> (32 - bits)));
+/** Plages jamais scannables, quelle que soit la configuration (boucle locale, métadonnées cloud, multicast, broadcast…). */
+const FORBIDDEN = [['0.0.0.0', 8], ['127.0.0.0', 8], ['169.254.0.0', 16], ['224.0.0.0', 4], ['240.0.0.0', 4]];
+const PRIVATE = [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['100.64.0.0', 10]];
+
+/** `forbidden` | `private` | `public` pour une adresse IPv4 (entier). */
+export function classifyIp(n) {
+  if (FORBIDDEN.some(([b, l]) => inCidr(n, b, l))) return 'forbidden';
+  return PRIVATE.some(([b, l]) => inCidr(n, b, l)) ? 'private' : 'public';
+}
+
+const PING_MAX_BYTES = 8 * 1024;
+const clean = (s, max) => String(s).replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '.').slice(0, max);
+
+/**
+ * Connecteur réseau brut (TCP / DNS inverse / ARP / ICMP) pour les modules de découverte.
+ * Garde-fous dans le connecteur : IPv4 uniquement, plages interdites (loopback, link-local, multicast…),
+ * plages publiques refusées sauf `allowPublic` (env ALLOW_PUBLIC_SCAN=true), bannière bornée,
+ * concurrence globale plafonnée (toutes instances confondues).
+ * Options de test uniquement (jamais exposées aux modules) : `allowLoopback`.
+ */
+export function createNetConnector({
+  allowPublic = process.env.ALLOW_PUBLIC_SCAN === 'true',
+  allowLoopback = false,
+  maxConcurrency = 250,
+  procArpPath = '/proc/net/arp',
+  execFileImpl = execFile,
+} = {}) {
+  let active = 0;
+  const waiters = [];
+  const acquire = () => (active < maxConcurrency ? (active++, Promise.resolve()) : new Promise((r) => waiters.push(r)));
+  const release = () => { const next = waiters.shift(); if (next) next(); else active--; };
+
+  /** Valide une cible (IPv4 littérale) et retourne son entier. Lève INVALID_TARGET. */
+  function assertTarget(ip) {
+    const n = ipToInt(ip);
+    if (n === null) throw new ConnectorError('INVALID_TARGET', 'adresse IPv4 attendue');
+    const cls = classifyIp(n);
+    if (cls === 'forbidden' && !(allowLoopback && inCidr(n, '127.0.0.0', 8))) throw new ConnectorError('INVALID_TARGET', 'plage interdite');
+    if (cls === 'public' && !allowPublic) throw new ConnectorError('INVALID_TARGET', 'plage publique refusée');
+    return n;
+  }
+  const assertPortNum = (p) => { if (!Number.isInteger(p) || p < 1 || p > 65535) throw new ConnectorError('INVALID_TARGET', 'port invalide'); return p; };
+
+  /**
+   * Sonde un port TCP. Ne lève pas pour un port fermé/filtré : c'est un résultat.
+   * → { state:'open'|'closed'|'filtered', latencyMs, banner? }
+   * `send` (Buffer|string) est écrit après connexion ; `readBanner` attend des octets (≤ maxBytes, défaut 1 Kio).
+   */
+  async function tcpProbe(ip, port, { timeoutMs = 800, readBanner = false, send, maxBytes = 1024, signal } = {}) {
+    assertTarget(ip); assertPortNum(port);
+    const t = Math.min(Math.max(Number(timeoutMs) || 800, 50), 10_000);
+    const cap = Math.min(Math.max(Number(maxBytes) || 1024, 1), 2048);
+    await acquire();
+    try {
+      return await new Promise((resolve) => {
+        const t0 = Date.now();
+        const sock = net.connect({ host: ip, port });
+        let settled = false; let banner = Buffer.alloc(0); let opened = false; let latencyMs = 0;
+        const done = (r) => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', onAbort); sock.destroy(); resolve(r); };
+        const finishOpen = () => done({ state: 'open', latencyMs, ...(banner.length ? { banner: clean(banner.toString('latin1'), cap) } : {}) });
+        const onAbort = () => done({ state: 'filtered', latencyMs: 0, aborted: true });
+        const timer = setTimeout(() => (opened ? finishOpen() : done({ state: 'filtered', latencyMs: 0 })), t);
+        signal?.addEventListener('abort', onAbort, { once: true });
+        if (signal?.aborted) return onAbort();
+        sock.once('connect', () => {
+          opened = true; latencyMs = Date.now() - t0;
+          if (!readBanner && send === undefined) return finishOpen();
+          if (send !== undefined) sock.write(send);
+        });
+        sock.on('data', (b) => { banner = Buffer.concat([banner, b]).subarray(0, cap); if (banner.length >= cap) finishOpen(); else setTimeout(finishOpen, 60); });
+        sock.once('end', () => (opened ? finishOpen() : done({ state: 'closed', latencyMs: 0 })));
+        sock.once('error', (e) => {
+          if (opened) return finishOpen();
+          // ECONNREFUSED = l'hôte répond (RST) : fermé mais vivant.
+          done({ state: e.code === 'ECONNREFUSED' ? 'closed' : 'filtered', latencyMs: Date.now() - t0, ...(e.code === 'ECONNREFUSED' ? { alive: true } : {}) });
+        });
+      });
+    } finally { release(); }
+  }
+
+  /** Lit le certificat présenté (sans le valider) : { subject, issuer, altNames, validTo }. Lève TLS/TIMEOUT. */
+  async function tlsCert(ip, port, { timeoutMs = 1500, servername } = {}) {
+    assertTarget(ip); assertPortNum(port);
+    await acquire();
+    try {
+      return await new Promise((resolve, reject) => {
+        const sock = tls.connect({ host: ip, port, rejectUnauthorized: false, ...(servername && !net.isIP(servername) ? { servername } : {}) });
+        const timer = setTimeout(() => { sock.destroy(); reject(new ConnectorError('TIMEOUT', 'TLS : délai dépassé')); }, timeoutMs);
+        sock.once('secureConnect', () => {
+          clearTimeout(timer);
+          const c = sock.getPeerCertificate();
+          sock.destroy();
+          if (!c || !Object.keys(c).length) return reject(new ConnectorError('TLS', 'aucun certificat'));
+          resolve({
+            subject: clean(c.subject?.CN ?? Object.values(c.subject ?? {}).join(' '), 256),
+            issuer: clean(c.issuer?.CN ?? '', 256),
+            altNames: clean(c.subjectaltname ?? '', 512),
+            validTo: c.valid_to ?? null,
+          });
+        });
+        sock.once('error', () => { clearTimeout(timer); sock.destroy(); reject(new ConnectorError('TLS', 'échec TLS')); });
+      });
+    } finally { release(); }
+  }
+
+  /** Scanne une liste de ports avec un pool borné. → [{ port, state, latencyMs, banner? }] (ordre des ports). */
+  async function scanPorts(ip, ports, { concurrency = 50, timeoutMs = 800, signal } = {}) {
+    assertTarget(ip);
+    const list = [...ports];
+    list.forEach(assertPortNum);
+    const out = new Array(list.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < list.length && !signal?.aborted) {
+        const i = next++;
+        out[i] = { port: list[i], ...(await tcpProbe(ip, list[i], { timeoutMs, signal })) };
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(Math.max(concurrency, 1), maxConcurrency, list.length) }, worker));
+    return out.filter(Boolean);
+  }
+
+  /** DNS inverse. → nom ou null (jamais d'exception pour « pas d'enregistrement »). */
+  async function reverse(ip, { timeoutMs = 1500 } = {}) {
+    assertTarget(ip);
+    try {
+      const names = await Promise.race([dns.reverse(ip), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), timeoutMs).unref())]);
+      return names?.[0] ? clean(names[0], 253) : null;
+    } catch { return null; }
+  }
+
+  /** Nom d'hôte → première IPv4 (puis revalidée par assertTarget : anti-rebinding, on scanne l'IP résolue). */
+  async function resolve(host, { timeoutMs = 2000 } = {}) {
+    if (typeof host !== 'string' || !/^(?!-)[A-Za-z0-9.-]{1,253}$/.test(host)) throw new ConnectorError('INVALID_TARGET', 'hôte invalide');
+    if (ipToInt(host) !== null) { assertTarget(host); return host; }
+    let addrs;
+    try { addrs = await Promise.race([dns.resolve4(host), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), timeoutMs).unref())]); } catch { throw new ConnectorError('CONNECT', 'résolution impossible'); }
+    const ip = addrs?.[0];
+    if (!ip) throw new ConnectorError('CONNECT', 'résolution impossible');
+    assertTarget(ip);
+    return ip;
+  }
+
+  /** MAC depuis la table ARP locale (même segment L2 uniquement). → 'aa:bb:cc:dd:ee:ff' | null. */
+  async function arp(ip) {
+    assertTarget(ip);
+    try {
+      const txt = await fs.readFile(procArpPath, 'utf8');
+      for (const line of txt.split('\n').slice(1)) {
+        const [addr, , flags, mac] = line.trim().split(/\s+/);
+        if (addr === ip && flags !== '0x0' && mac && mac !== '00:00:00:00:00:00') return mac.toLowerCase();
+      }
+    } catch { /* /proc indisponible (non-Linux) : repli ip neigh */ }
+    return new Promise((resolve) => {
+      execFileImpl('ip', ['neigh', 'show', ip], { timeout: 2000, maxBuffer: PING_MAX_BYTES }, (err, stdout) => {
+        const m = !err && /lladdr\s+([0-9a-f:]{17})/i.exec(String(stdout));
+        resolve(m ? m[1].toLowerCase() : null);
+      });
+    });
+  }
+
+  /** Ping ICMP (binaire système, sans shell). → { alive, latencyMs? } ; `ping` absent ⇒ alive:false, unavailable:true. */
+  function ping(ip, { timeoutMs = 1000 } = {}) {
+    assertTarget(ip);
+    return new Promise((resolve) => {
+      execFileImpl('ping', ['-c', '1', '-W', String(Math.max(1, Math.ceil(timeoutMs / 1000))), ip], { timeout: timeoutMs + 1000, maxBuffer: PING_MAX_BYTES }, (err, stdout) => {
+        if (err) return resolve({ alive: false, ...(err.code === 'ENOENT' ? { unavailable: true } : {}) });
+        const m = /time[=<]([\d.]+)/.exec(String(stdout));
+        resolve({ alive: true, latencyMs: m ? Math.round(Number(m[1])) : null });
+      });
+    });
+  }
+
+  return { allowPublic, allowLoopback, tcpProbe, tlsCert, scanPorts, reverse, resolve, arp, ping, classify: (ip) => { const n = ipToInt(ip); return n === null ? null : classifyIp(n); }, assertTarget };
+}

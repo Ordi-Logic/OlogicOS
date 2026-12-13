@@ -1,0 +1,191 @@
+{
+  "module": {
+    "name": "Bastion SSH (terminal unifié)",
+    "description": "Client terminal SSH dans OlogicOS : cibles des autres modules, hôtes autonomes, sessions ad hoc, audit et snippets",
+    "fields": {
+      "instanceName": "Nom de l'hôte",
+      "group": "Groupe",
+      "environment": "Environnement",
+      "osType": "Type de système",
+      "host": "Adresse IP / FQDN",
+      "port": "Port SSH",
+      "username": "Utilisateur",
+      "authType": "Authentification",
+      "password": "Mot de passe",
+      "privateKey": "Clé privée SSH (PEM / OpenSSH)",
+      "sshHostKeySha256": "Empreinte de la clé d'hôte SSH (SHA256, recommandé)",
+      "keepAliveIntervalSec": "Intervalle keep-alive (s)",
+      "recordSessionTranscript": "Enregistrer le transcript des sessions (audit)"
+    }
+  },
+  "events": {
+    "session-opened": "Session SSH ouverte",
+    "session-closed": "Session SSH fermée",
+    "session-denied": "Session SSH refusée",
+    "action": "Action Bastion",
+    "pty-data": "Flux du terminal",
+    "pty-closed": "Terminal fermé",
+    "open": "Ouverture de session",
+    "input": "Saisie terminal",
+    "resize": "Redimensionnement",
+    "close": "Fermeture de session"
+  },
+  "cancel": "Annuler",
+  "save": "Enregistrer",
+  "refresh": "Actualiser",
+  "loadError": "Chargement impossible",
+  "forbidden": "Accès réservé aux administrateurs et opérateurs.",
+  "groups": {
+    "favorites": "Favoris",
+    "linux": "Hôtes Linux",
+    "network": "Switches & routeurs",
+    "proxmox": "Proxmox",
+    "wlc": "Wi-Fi (WLC)",
+    "bastion": "Bastion",
+    "other": "Autres"
+  },
+  "sidebar": {
+    "title": "Répertoire des cibles",
+    "filter": "Filtrer les machines",
+    "quick": "Connexion rapide ad hoc",
+    "empty": "Aucune cible SSH.",
+    "favorite": "Ajouter aux favoris",
+    "unfavorite": "Retirer des favoris",
+    "connect": "Connecter {{name}}"
+  },
+  "quick": {
+    "title": "Connexion rapide",
+    "dest": "Destination (utilisateur@hôte:port)",
+    "invalid": "Format attendu : utilisateur@hôte[:port]",
+    "auth": "Authentification",
+    "password": "Mot de passe",
+    "privateKey": "Clé privée",
+    "os": "Type de système",
+    "fetchFp": "Vérifier la clé d'hôte",
+    "confirmFp": "Empreinte de la clé d'hôte : vérifiez-la avant de faire confiance à cette machine.",
+    "trustConnect": "Faire confiance et se connecter"
+  },
+  "os": {
+    "linux": "Linux",
+    "cisco-ios": "Cisco IOS",
+    "cisco-aireos": "Cisco AireOS",
+    "freebsd": "FreeBSD"
+  },
+  "env": {
+    "dev": "Dév / standard",
+    "prod": "Production",
+    "network": "Réseau"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "tabs": "Sessions ouvertes",
+    "empty": "Double-cliquez sur une machine pour ouvrir un terminal.",
+    "closeTab": "Fermer {{name}}",
+    "search": "Rechercher",
+    "prev": "Précédent",
+    "next": "Suivant",
+    "closeSearch": "Fermer la recherche",
+    "reconnect": "Reconnecter"
+  },
+  "state": {
+    "connecting": "Connexion…",
+    "open": "Connecté",
+    "closed": "Fermé",
+    "error": "Erreur"
+  },
+  "layout": {
+    "title": "Disposition",
+    "1": "1",
+    "1x2": "1×2",
+    "2x2": "2×2"
+  },
+  "broadcast": {
+    "toggle": "Diffusion",
+    "confirmTitle": "Activer la diffusion clavier",
+    "confirm": "La diffusion envoie CHAQUE frappe à tous les onglets cochés. Vérifiez vos cibles avant de saisir.",
+    "enable": "Activer la diffusion",
+    "banner": "DIFFUSION ACTIVE — la saisie est envoyée à {{count}} onglet(s)",
+    "include": "Inclure {{name}} dans la diffusion"
+  },
+  "right": {
+    "title": "Snippets et audit",
+    "snippets": "Snippets",
+    "audit": "Historique",
+    "snippetEnv": "Environnement des snippets",
+    "insert": "Insérer",
+    "run": "Exécuter",
+    "back": "Retour",
+    "noTranscript": "Aucun transcript enregistré.",
+    "truncated": "Transcript tronqué.",
+    "noAudit": "Aucune session enregistrée.",
+    "running": "en cours",
+    "hide": "Masquer le panneau",
+    "show": "Afficher le panneau"
+  },
+  "snippetEnv": {
+    "linux": "Linux",
+    "cisco-ios": "Cisco IOS",
+    "proxmox-zfs": "Proxmox/ZFS",
+    "docker-k3s": "Docker/K3s"
+  },
+  "closeReason": {
+    "closed": "Session fermée.",
+    "remote-closed": "Session fermée par la machine distante.",
+    "closed-by-admin": "Session fermée par un administrateur.",
+    "idle-timeout": "Session fermée pour inactivité.",
+    "client-disconnected": "Connexion au serveur perdue.",
+    "shutdown": "Arrêt du serveur."
+  },
+  "errors": {
+    "AUTH": "Authentification refusée",
+    "TIMEOUT": "Délai dépassé",
+    "CONNECT": "Connexion impossible",
+    "HOST_KEY": "Empreinte de clé d'hôte différente de celle épinglée",
+    "TLS": "Erreur TLS",
+    "PROTOCOL": "Erreur de protocole SSH",
+    "TOO_LARGE": "Réponse trop volumineuse",
+    "INVALID_TARGET": "Cible invalide",
+    "CLOSED": "Connexion fermée",
+    "forbidden": "Action non autorisée",
+    "too_many_sessions": "Trop de sessions ouvertes",
+    "target_not_found": "Cible introuvable",
+    "target_incomplete": "Cible sans identifiants exploitables",
+    "forbidden_target": "Cible interdite",
+    "invalid_host": "Hôte invalide",
+    "invalid_port": "Port invalide",
+    "invalid_username": "Utilisateur invalide",
+    "invalid_auth": "Identifiants invalides",
+    "host_key_required": "Empreinte de clé d'hôte requise",
+    "invalid_target": "Cible invalide",
+    "session_not_found": "Session introuvable",
+    "invalid_input": "Saisie invalide",
+    "offline": "Serveur injoignable",
+    "timeout": "Pas de réponse du serveur",
+    "failed": "Échec",
+    "unknown_message": "Message inconnu",
+    "connect_failed": "Connexion impossible",
+    "error": "Erreur"
+  },
+  "widget": {
+    "sessions_one": "session ouverte",
+    "sessions_other": "sessions ouvertes",
+    "none": "Aucune machine disponible.",
+    "connect": "Connecter",
+    "quick": "Connexion rapide",
+    "go": "Ouvrir"
+  },
+  "settings": {
+    "title": "Hôte SSH du Bastion",
+    "required": "Champ requis",
+    "range": "Valeur entre {{min}} et {{max}}",
+    "secretRequired": "Un mot de passe ou une clé privée est requis.",
+    "keepSecret": "Laisser vide pour conserver la valeur stockée",
+    "test": "Tester la connexion",
+    "testing": "Test en cours…",
+    "testOk": "Connexion et authentification réussies",
+    "testFail": "Test impossible : {{reason}}",
+    "pin": "Épingler cette empreinte",
+    "noPin": "Sans empreinte épinglée, la clé d'hôte n'est pas vérifiée.",
+    "saveError": "Enregistrement impossible"
+  }
+}

@@ -1,0 +1,244 @@
+{
+  "module": {
+    "name": "Proxmox VE",
+    "description": "Monitoring and administration of Proxmox VE servers and clusters through the REST API",
+    "fields": {
+      "instanceName": "Instance name",
+      "host": "Host (IP or FQDN)",
+      "port": "HTTPS port",
+      "apiTokenId": "API token ID (user@realm!token)",
+      "apiTokenSecret": "API token secret",
+      "ignoreSslErrors": "Ignore certificate errors (self-signed)",
+      "pollingIntervalSec": "Polling interval (s)",
+      "usageWarnPct": "Usage alert threshold (%)"
+    }
+  },
+  "title": "Proxmox VE",
+  "empty": "No Proxmox server configured. Add an instance from “Modules & instances”.",
+  "refresh": "Refresh",
+  "lastCollect": "Last collection: {{time}}",
+  "never": "No collection yet",
+  "loadError": "Unable to load data.",
+  "loading": "Loading…",
+  "none": "Nothing to show.",
+  "cancel": "Cancel",
+  "save": "Save",
+  "close": "Close",
+  "actionError": "Action refused or failed ({{code}}).",
+  "live": {
+    "on": "● Live",
+    "off": "○ No live feed"
+  },
+  "all": {
+    "summary": "Consolidated view of {{count}} server(s)."
+  },
+  "tabs": {
+    "overview": "Overview",
+    "guests": "Virtual machines & LXC",
+    "storage": "Storage & tasks"
+  },
+  "stats": {
+    "version": "Version",
+    "cpu": "CPU",
+    "mem": "Memory",
+    "rootfs": "Root disk",
+    "uptime": "Uptime",
+    "load": "Load"
+  },
+  "unit": {
+    "b": "B",
+    "kb": "KiB",
+    "mb": "MiB",
+    "gb": "GiB",
+    "tb": "TiB",
+    "pb": "PiB",
+    "day": "d",
+    "hour": "h",
+    "min": "min"
+  },
+  "widget": {
+    "nodes": "{{online}}/{{total}} nodes online",
+    "running": "running",
+    "stopped": "stopped",
+    "alerts": "{{count}} alert(s)",
+    "summary": "{{count}} server(s), {{down}} down"
+  },
+  "alerts": {
+    "title": "Active alerts",
+    "node-offline": "Node {{id}} is offline",
+    "node-memory": "Node {{id}} memory at {{pct}} %",
+    "node-rootfs": "Node {{id}} root disk at {{pct}} %",
+    "service-down": "Service {{id}} is down",
+    "storage-high": "Storage {{id}} at {{pct}} %",
+    "quorum-lost": "Cluster {{id}} has lost quorum"
+  },
+  "status": {
+    "running": "Running",
+    "stopped": "Stopped",
+    "paused": "Paused",
+    "online": "Online",
+    "offline": "Offline",
+    "unknown": "Unknown"
+  },
+  "storage": {
+    "title": "Storages",
+    "name": "Name",
+    "type": "Type",
+    "content": "Content",
+    "usage": "Usage",
+    "shared": "shared",
+    "unavailable": "unavailable",
+    "contents": {
+      "images": "VM disks",
+      "rootdir": "LXC disks",
+      "backup": "Backups",
+      "iso": "ISO",
+      "vztmpl": "LXC templates",
+      "snippets": "Snippets"
+    }
+  },
+  "tasks": {
+    "title": "Recent tasks",
+    "running": "Running",
+    "ok": "OK",
+    "error": "Error",
+    "exit": "Exit status",
+    "types": {
+      "qmstart": "VM start",
+      "qmstop": "VM stop",
+      "qmshutdown": "VM shutdown",
+      "qmreboot": "VM reboot",
+      "qmsnapshot": "VM snapshot",
+      "qmrollback": "VM rollback",
+      "qmdelsnapshot": "VM snapshot delete",
+      "vzstart": "LXC start",
+      "vzstop": "LXC stop",
+      "vzshutdown": "LXC shutdown",
+      "vzreboot": "LXC reboot",
+      "vzdump": "Backup",
+      "qmigrate": "VM migration",
+      "vzmigrate": "LXC migration",
+      "aptupdate": "apt update"
+    }
+  },
+  "guest": {
+    "title": "Machines ({{count}})",
+    "search": "Search (name, vmid)",
+    "node": "Node",
+    "allNodes": "All nodes",
+    "status": "Status",
+    "allStatus": "All statuses",
+    "tag": "Tag",
+    "allTags": "All tags",
+    "vmid": "VMID",
+    "name": "Name",
+    "actions": "Actions",
+    "vm": "VM",
+    "lxc": "LXC"
+  },
+  "actions": {
+    "start": "Start",
+    "shutdown": "Shutdown",
+    "reboot": "Reboot",
+    "stop": "Force stop"
+  },
+  "confirm": {
+    "shutdown": {
+      "title": "Shut down the machine?",
+      "warning": "{{name}} (#{{vmid}}) will receive a clean shutdown request."
+    },
+    "reboot": {
+      "title": "Reboot the machine?",
+      "warning": "{{name}} (#{{vmid}}) will reboot: the service will be interrupted."
+    },
+    "stop": {
+      "title": "Force stop?",
+      "warning": "{{name}} (#{{vmid}}) will be powered off immediately, without a clean shutdown: data may be lost."
+    },
+    "snaprollback": {
+      "title": "Roll back to snapshot?",
+      "warning": "The current state will be replaced by snapshot “{{name}}”: changes made since will be lost."
+    },
+    "snapdelete": {
+      "title": "Delete snapshot?",
+      "warning": "Snapshot “{{name}}” will be permanently deleted."
+    }
+  },
+  "drawer": {
+    "config": "Configuration",
+    "cores": "CPU cores",
+    "memory": "Memory (MiB)",
+    "swap": "Swap (MiB)",
+    "onboot": "Start automatically at boot",
+    "tags": "Tags (separated by “;”)",
+    "description": "Notes",
+    "restartHint": "Some changes (cores, memory) only apply after the next restart.",
+    "saved": "Configuration saved."
+  },
+  "snapshot": {
+    "title": "Snapshots",
+    "rollback": "Roll back",
+    "delete": "Delete",
+    "name": "Name",
+    "description": "Description",
+    "create": "Create snapshot",
+    "nameHint": "Start with a letter, then letters, digits, “_” or “-” (40 max).",
+    "started": "Snapshot creation started.",
+    "rollbackStarted": "Rollback started.",
+    "deleteStarted": "Deletion started."
+  },
+  "backup": {
+    "title": "Backup",
+    "storage": "Target storage",
+    "mode": "Mode",
+    "compress": "Compression",
+    "run": "Back up now",
+    "none": "none",
+    "noStorage": "No backup storage",
+    "started": "Backup started.",
+    "modes": {
+      "snapshot": "Snapshot",
+      "suspend": "Suspend",
+      "stop": "Stop"
+    }
+  },
+  "settings": {
+    "range": "Value between {{min}} and {{max}}",
+    "required": "Required field",
+    "tokenFormat": "Expected format: user@realm!token",
+    "secretUnchanged": "Leave empty to keep the current secret",
+    "testing": "Testing…",
+    "test": "Test connection",
+    "testOk": "Connection successful: Proxmox VE {{version}}, {{nodes}} node(s), {{guests}} guest(s).",
+    "testFail": "Failed: {{reason}}",
+    "saveError": "Unable to save."
+  },
+  "errors": {
+    "error": "Unknown error",
+    "AUTH": "Authentication refused (invalid token or secret)",
+    "FORBIDDEN": "Insufficient privileges for this token",
+    "TIMEOUT": "Timed out",
+    "CONNECT": "Connection failed",
+    "TLS": "Certificate rejected (enable “Ignore certificate errors”)",
+    "PROTOCOL": "Unexpected response",
+    "NOT_FOUND": "Resource not found",
+    "invalid_input": "Invalid input",
+    "invalid_target": "Invalid host or port",
+    "invalid_token": "Invalid token format",
+    "invalid_request": "Request rejected by Proxmox",
+    "TOO_LARGE": "Response too large",
+    "NO_RESOURCES": "No resource visible: the token has no privileges. Untick “Privilege Separation” or grant it a role (e.g. PVEAuditor on /)."
+  },
+  "events": {
+    "metrics": "Metrics",
+    "node-offline": "Node offline",
+    "node-recovered": "Node recovered",
+    "vm-stopped-unexpectedly": "Guest stopped unexpectedly",
+    "storage-high-usage": "Storage almost full",
+    "storage-recovered": "Storage recovered",
+    "task-failed": "Task failed",
+    "down": "Server unreachable",
+    "recovered": "Server recovered",
+    "action": "Action performed"
+  }
+}

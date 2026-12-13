@@ -1,0 +1,244 @@
+{
+  "module": {
+    "name": "Proxmox VE",
+    "description": "Supervision et administration de serveurs et clusters Proxmox VE via l'API REST",
+    "fields": {
+      "instanceName": "Nom de l'instance",
+      "host": "Hôte (IP ou FQDN)",
+      "port": "Port HTTPS",
+      "apiTokenId": "Identifiant du jeton API (utilisateur@realm!jeton)",
+      "apiTokenSecret": "Secret du jeton API",
+      "ignoreSslErrors": "Ignorer les erreurs de certificat (auto-signé)",
+      "pollingIntervalSec": "Intervalle de collecte (s)",
+      "usageWarnPct": "Seuil d'alerte d'utilisation (%)"
+    }
+  },
+  "title": "Proxmox VE",
+  "empty": "Aucun serveur Proxmox configuré. Ajoutez une instance depuis « Modules & instances ».",
+  "refresh": "Actualiser",
+  "lastCollect": "Dernière collecte : {{time}}",
+  "never": "Aucune collecte",
+  "loadError": "Impossible de charger les données.",
+  "loading": "Chargement…",
+  "none": "Rien à afficher.",
+  "cancel": "Annuler",
+  "save": "Enregistrer",
+  "close": "Fermer",
+  "actionError": "Action refusée ou échouée ({{code}}).",
+  "live": {
+    "on": "● Temps réel",
+    "off": "○ Hors flux"
+  },
+  "all": {
+    "summary": "Vue consolidée de {{count}} serveur(s)."
+  },
+  "tabs": {
+    "overview": "Vue d'ensemble",
+    "guests": "Machines virtuelles & LXC",
+    "storage": "Stockage & tâches"
+  },
+  "stats": {
+    "version": "Version",
+    "cpu": "CPU",
+    "mem": "Mémoire",
+    "rootfs": "Disque système",
+    "uptime": "Disponibilité",
+    "load": "Charge"
+  },
+  "unit": {
+    "b": "o",
+    "kb": "Kio",
+    "mb": "Mio",
+    "gb": "Gio",
+    "tb": "Tio",
+    "pb": "Pio",
+    "day": "j",
+    "hour": "h",
+    "min": "min"
+  },
+  "widget": {
+    "nodes": "{{online}}/{{total}} nœuds en ligne",
+    "running": "actives",
+    "stopped": "arrêtées",
+    "alerts": "{{count}} alerte(s)",
+    "summary": "{{count}} serveur(s), {{down}} hors ligne"
+  },
+  "alerts": {
+    "title": "Alertes actives",
+    "node-offline": "Nœud {{id}} hors ligne",
+    "node-memory": "Mémoire du nœud {{id}} à {{pct}} %",
+    "node-rootfs": "Disque système du nœud {{id}} à {{pct}} %",
+    "service-down": "Service {{id}} arrêté",
+    "storage-high": "Stockage {{id}} à {{pct}} %",
+    "quorum-lost": "Quorum du cluster {{id}} perdu"
+  },
+  "status": {
+    "running": "En marche",
+    "stopped": "Arrêtée",
+    "paused": "En pause",
+    "online": "En ligne",
+    "offline": "Hors ligne",
+    "unknown": "Inconnu"
+  },
+  "storage": {
+    "title": "Stockages",
+    "name": "Nom",
+    "type": "Type",
+    "content": "Contenu",
+    "usage": "Utilisation",
+    "shared": "partagé",
+    "unavailable": "indisponible",
+    "contents": {
+      "images": "Disques VM",
+      "rootdir": "Disques LXC",
+      "backup": "Sauvegardes",
+      "iso": "ISO",
+      "vztmpl": "Modèles LXC",
+      "snippets": "Snippets"
+    }
+  },
+  "tasks": {
+    "title": "Tâches récentes",
+    "running": "En cours",
+    "ok": "OK",
+    "error": "Erreur",
+    "exit": "Statut final",
+    "types": {
+      "qmstart": "Démarrage VM",
+      "qmstop": "Arrêt VM",
+      "qmshutdown": "Extinction VM",
+      "qmreboot": "Redémarrage VM",
+      "qmsnapshot": "Snapshot VM",
+      "qmrollback": "Restauration snapshot VM",
+      "qmdelsnapshot": "Suppression snapshot VM",
+      "vzstart": "Démarrage LXC",
+      "vzstop": "Arrêt LXC",
+      "vzshutdown": "Extinction LXC",
+      "vzreboot": "Redémarrage LXC",
+      "vzdump": "Sauvegarde",
+      "qmigrate": "Migration VM",
+      "vzmigrate": "Migration LXC",
+      "aptupdate": "Mise à jour apt"
+    }
+  },
+  "guest": {
+    "title": "Machines ({{count}})",
+    "search": "Rechercher (nom, vmid)",
+    "node": "Nœud",
+    "allNodes": "Tous les nœuds",
+    "status": "État",
+    "allStatus": "Tous les états",
+    "tag": "Tag",
+    "allTags": "Tous les tags",
+    "vmid": "VMID",
+    "name": "Nom",
+    "actions": "Actions",
+    "vm": "VM",
+    "lxc": "LXC"
+  },
+  "actions": {
+    "start": "Démarrer",
+    "shutdown": "Éteindre",
+    "reboot": "Redémarrer",
+    "stop": "Forcer l'arrêt"
+  },
+  "confirm": {
+    "shutdown": {
+      "title": "Éteindre la machine ?",
+      "warning": "{{name}} (#{{vmid}}) recevra une demande d'extinction propre."
+    },
+    "reboot": {
+      "title": "Redémarrer la machine ?",
+      "warning": "{{name}} (#{{vmid}}) va redémarrer : le service sera interrompu."
+    },
+    "stop": {
+      "title": "Forcer l'arrêt ?",
+      "warning": "{{name}} (#{{vmid}}) sera coupée immédiatement, sans extinction propre : risque de perte de données."
+    },
+    "snaprollback": {
+      "title": "Restaurer le snapshot ?",
+      "warning": "L'état actuel sera remplacé par le snapshot « {{name}} » : les changements depuis sa création seront perdus."
+    },
+    "snapdelete": {
+      "title": "Supprimer le snapshot ?",
+      "warning": "Le snapshot « {{name}} » sera supprimé définitivement."
+    }
+  },
+  "drawer": {
+    "config": "Configuration",
+    "cores": "Cœurs CPU",
+    "memory": "Mémoire (Mio)",
+    "swap": "Swap (Mio)",
+    "onboot": "Démarrer automatiquement avec l'hôte",
+    "tags": "Tags (séparés par « ; »)",
+    "description": "Notes",
+    "restartHint": "Certains changements (cœurs, mémoire) ne s'appliquent qu'au prochain redémarrage.",
+    "saved": "Configuration enregistrée."
+  },
+  "snapshot": {
+    "title": "Snapshots",
+    "rollback": "Restaurer",
+    "delete": "Supprimer",
+    "name": "Nom",
+    "description": "Description",
+    "create": "Créer un snapshot",
+    "nameHint": "Lettre en premier, puis lettres, chiffres, « _ » ou « - » (40 max).",
+    "started": "Création du snapshot lancée.",
+    "rollbackStarted": "Restauration lancée.",
+    "deleteStarted": "Suppression lancée."
+  },
+  "backup": {
+    "title": "Sauvegarde",
+    "storage": "Stockage cible",
+    "mode": "Mode",
+    "compress": "Compression",
+    "run": "Sauvegarder maintenant",
+    "none": "aucune",
+    "noStorage": "Aucun stockage de sauvegarde",
+    "started": "Sauvegarde lancée.",
+    "modes": {
+      "snapshot": "Snapshot",
+      "suspend": "Suspension",
+      "stop": "Arrêt"
+    }
+  },
+  "settings": {
+    "range": "Valeur entre {{min}} et {{max}}",
+    "required": "Champ requis",
+    "tokenFormat": "Format attendu : utilisateur@realm!jeton",
+    "secretUnchanged": "Laisser vide pour conserver le secret actuel",
+    "testing": "Test en cours…",
+    "test": "Tester la connexion",
+    "testOk": "Connexion réussie : Proxmox VE {{version}}, {{nodes}} nœud(s), {{guests}} machine(s).",
+    "testFail": "Échec : {{reason}}",
+    "saveError": "Enregistrement impossible."
+  },
+  "errors": {
+    "error": "Erreur inconnue",
+    "AUTH": "Authentification refusée (jeton ou secret invalide)",
+    "FORBIDDEN": "Droits insuffisants pour ce jeton",
+    "TIMEOUT": "Délai dépassé",
+    "CONNECT": "Connexion impossible",
+    "TLS": "Certificat refusé (activez « Ignorer les erreurs de certificat »)",
+    "PROTOCOL": "Réponse inattendue",
+    "NOT_FOUND": "Ressource introuvable",
+    "invalid_input": "Entrée invalide",
+    "invalid_target": "Hôte ou port invalide",
+    "invalid_token": "Format de jeton invalide",
+    "invalid_request": "Requête refusée par Proxmox",
+    "TOO_LARGE": "Réponse trop volumineuse",
+    "NO_RESOURCES": "Aucune ressource visible : le jeton n'a pas de droits. Décochez « Privilege Separation » ou donnez-lui un rôle (ex. PVEAuditor sur /)."
+  },
+  "events": {
+    "metrics": "Collecte",
+    "node-offline": "Nœud hors ligne",
+    "node-recovered": "Nœud rétabli",
+    "vm-stopped-unexpectedly": "Machine arrêtée de façon inattendue",
+    "storage-high-usage": "Stockage presque plein",
+    "storage-recovered": "Stockage rétabli",
+    "task-failed": "Tâche en échec",
+    "down": "Serveur injoignable",
+    "recovered": "Serveur rétabli",
+    "action": "Action effectuée"
+  }
+}

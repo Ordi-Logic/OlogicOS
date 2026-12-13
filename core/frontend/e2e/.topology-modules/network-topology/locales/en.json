@@ -1,0 +1,126 @@
+{
+  "module": {
+    "name": "Network topology",
+    "description": "Interactive topology map (L2/L3 and virtualization) automatically correlated from the other modules.",
+    "fields": {
+      "autoRebuildSec": "Automatic rebuild (s)",
+      "staleAfterMin": "Source stale after (min)",
+      "showVirtualByDefault": "Show VMs/LXC by default"
+    }
+  },
+  "events": {
+    "rebuilt": "Topology rebuilt",
+    "link-down": "Link down",
+    "link-recovered": "Link recovered",
+    "node-appeared": "New device",
+    "node-lost": "Device lost",
+    "anomaly": "Topology anomaly",
+    "layout-saved": "Layout saved",
+    "action": "Action"
+  },
+  "widget": {
+    "title": "Network topology",
+    "loading": "Loading…",
+    "radar": "Topology radar preview",
+    "routers": "Routers",
+    "switches": "Switches",
+    "aps": "Wi-Fi APs",
+    "servers": "Servers",
+    "vms": "VMs / LXC",
+    "linksUp": "links up",
+    "linksDown": "down",
+    "open": "Open the map"
+  },
+  "workspace": {
+    "title": "Network topology"
+  },
+  "empty": "No correlated device yet.",
+  "error": {
+    "load": "Unable to load the topology."
+  },
+  "sources": {
+    "failed_one": "{{count}} source unavailable (previous data kept)",
+    "failed_other": "{{count}} sources unavailable (previous data kept)"
+  },
+  "toolbar": {
+    "label": "Map toolbar",
+    "layout": "Layout",
+    "recompute": "Recompute topology",
+    "vlan": "VLAN",
+    "allVlans": "All",
+    "search": "Search a device",
+    "searchPlaceholder": "Name, IP or MAC…",
+    "notFound": "Not found"
+  },
+  "layout": {
+    "hierarchical": "Hierarchical (network tree)",
+    "radial": "Radial (core in the center)",
+    "custom": "Custom (saved positions)",
+    "conflict": "The layout was changed elsewhere: your changes were not saved.",
+    "reload": "Reload"
+  },
+  "layers": {
+    "virtual": "VMs / LXC",
+    "wifi": "Wi-Fi clients",
+    "discovered": "Discovered hosts"
+  },
+  "node": {
+    "expand": "Expand guests",
+    "collapse": "Collapse guests"
+  },
+  "roles": {
+    "gateway": "Gateway",
+    "switch": "Switch",
+    "wifi-ap": "Wi-Fi AP",
+    "hypervisor": "Hypervisor",
+    "storage": "Storage",
+    "server": "Server",
+    "vm": "Virtual machine",
+    "lxc": "Container",
+    "endpoint": "Endpoint",
+    "iot": "IoT"
+  },
+  "health": {
+    "up": "Up",
+    "degraded": "Degraded",
+    "down": "Down",
+    "unknown": "Unknown"
+  },
+  "kinds": {
+    "access": "Access",
+    "trunk": "Trunk",
+    "poe": "PoE access",
+    "wifi": "Wi-Fi radio",
+    "tunnel": "Tunnel",
+    "virtual": "Virtual"
+  },
+  "confidence": {
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "inspector": {
+    "title": "Inspector",
+    "link": "Link",
+    "close": "Close",
+    "role": "Role",
+    "status": "Status",
+    "ip": "IP address",
+    "mac": "MAC address",
+    "model": "Model",
+    "vlans": "VLANs",
+    "guests": "Guests",
+    "openIn": "Open in source module",
+    "openModule": "Open in {{name}}",
+    "endpoints": "Endpoints",
+    "ports": "Ports",
+    "kind": "Type",
+    "speed": "Nominal speed",
+    "rx": "Receive",
+    "tx": "Transmit",
+    "poe": "PoE power",
+    "band": "Band / signal",
+    "lag": "Aggregation (LAG)",
+    "confidence": "Confidence"
+  }
+}

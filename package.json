@@ -1,0 +1,26 @@
+{
+  "name": "ologicos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OlogicOS — WebOS modulaire et serveur MCP central, par Ordi-Logic",
+  "type": "module",
+  "workspaces": [
+    "core/*",
+    "modules/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @ologicos/backend",
+    "start": "npm run start -w @ologicos/backend",
+    "build": "npm run build -w @ologicos/frontend",
+    "test": "npm run test --workspaces --if-present",
+    "test:postgres-real": "bash scripts/test-postgres-real.sh",
+    "lint": "echo \"lint: configuré en phase 0b\"",
+    "crypto:rotate": "npm run crypto:rotate -w @ologicos/backend --",
+    "new-module": "node scripts/new-module.js"
+  },
+  "license": "ISC",
+  "author": "Ordi-Logic"
+}

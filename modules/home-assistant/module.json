@@ -1,0 +1,216 @@
+{
+  "id": "home-assistant",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "home",
+  "category": "iot",
+  "connectors": [
+    "rest",
+    "websocket"
+  ],
+  "targetKey": "baseUrl",
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "baseUrl",
+        "type": "url",
+        "label": "module.fields.baseUrl",
+        "required": true
+      },
+      {
+        "key": "accessToken",
+        "type": "secret",
+        "label": "module.fields.accessToken",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "ignoreSslErrors",
+        "type": "boolean",
+        "label": "module.fields.ignoreSslErrors",
+        "default": true
+      },
+      {
+        "key": "allowedDomains",
+        "type": "string",
+        "label": "module.fields.allowedDomains",
+        "default": "sensor,binary_sensor,switch,climate,light,cover,scene,script,camera"
+      },
+      {
+        "key": "entityFilterPattern",
+        "type": "string",
+        "label": "module.fields.entityFilterPattern"
+      },
+      {
+        "key": "maxEntities",
+        "type": "number",
+        "label": "module.fields.maxEntities",
+        "min": 50,
+        "max": 10000,
+        "default": 2000
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "supervise",
+      "handler": "supervise",
+      "defaultInterval": "15s",
+      "configurable": true
+    }
+  ],
+  "events": [
+    "home-assistant.entity_changed",
+    "home-assistant.connection_lost",
+    "home-assistant.connection_restored",
+    "home-assistant.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "home_assistant_get_summary",
+        "description": "Synthèse d'une instance Home Assistant : état de la connexion temps réel, entités épinglées (prise du rack, thermostat, porte de garage…), puissance électrique totale mesurée (W), températures clés et alertes de capteurs actifs (portes/fenêtres ouvertes, fuites d'eau, fumée, gaz).",
+        "handler": "getSummary",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_search_entities",
+        "description": "Recherche des entités Home Assistant synchronisées par nom, identifiant ou pièce, avec filtre de domaine (sensor, switch, light, climate, cover…). Retourne l'état courant et les attributs utiles (unité, classe d'appareil, dernière modification).",
+        "handler": "searchEntities",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "query": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "domain": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,40}$"
+            },
+            "area": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_get_entity_history",
+        "description": "Évolution d'un capteur sur les dernières heures (consommation électrique, température…) : minimum, maximum, moyenne, première et dernière valeur, et au plus 48 points. entityId obtenu via home_assistant_search_entities.",
+        "handler": "getEntityHistory",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId",
+            "entityId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "entityId": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,40}\\.[a-z0-9_]{1,100}$"
+            },
+            "hours": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 168,
+              "default": 24
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_call_service",
+        "description": "Exécute une action Home Assistant sur UNE entité : switch/light/input_boolean (turn_on, turn_off, toggle ; lumière : brightness_pct, rgb_color, color_temp_kelvin), climate (set_temperature, set_hvac_mode), cover (open_cover, close_cover, stop_cover), scene/script (turn_on). Agit sur le monde physique (prise, porte de garage, volet) ou exécute un script : validation humaine requise. Tout autre service est refusé.",
+        "handler": "callService",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId",
+            "domain",
+            "service",
+            "entityId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "domain": {
+              "enum": [
+                "switch",
+                "input_boolean",
+                "light",
+                "climate",
+                "cover",
+                "scene",
+                "script"
+              ]
+            },
+            "service": {
+              "type": "string",
+              "pattern": "^[a-z_]{1,40}$"
+            },
+            "entityId": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,40}\\.[a-z0-9_]{1,100}$"
+            },
+            "serviceData": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": false,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 4
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

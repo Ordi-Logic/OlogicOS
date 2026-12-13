@@ -1,0 +1,232 @@
+import Fastify from 'fastify';
+import helmet from '@fastify/helmet';
+import { config as defaultConfig, checkConfig } from './config/env.js';
+import { connectDb, getDb, pingDb, closeDb } from './config/db.js';
+import { initDb } from './config/db-init.js';
+import { createCrypto } from './crypto/index.js';
+import { createUsersRepo } from './repos/users.js';
+import { createRefreshTokensRepo } from './repos/refresh-tokens.js';
+import { authPlugin } from './auth/index.js';
+import { rbacPlugin } from './auth/rbac.js';
+import { seedAdmin } from './auth/seed.js';
+import { createBus } from './events/bus.js';
+import { createInstancesRepo, createModuleDefinitionsRepo } from './repos/instances.js';
+import { createInstancesService } from './instances/service.js';
+import { coreModuleRoutes } from './instances/routes.js';
+import { loadModules } from './module-loader/index.js';
+import { createScopedDb } from './module-loader/scoped-db.js';
+import { createScheduler } from './events/scheduler.js';
+import { attachGateway } from './events/gateway.js';
+import { eventsRoutes } from './events/routes.js';
+import { registerFrontend } from './frontend.js';
+import { exportRoutes } from './export/routes.js';
+import { createJobsRepo } from './repos/jobs.js';
+import { createEventsRepo } from './repos/events.js';
+import { createConnectors } from './connectors/index.js';
+import { createTrapReceiver } from './connectors/snmp.js';
+import { createApiKeysRepo } from './repos/api-keys.js';
+import { createDesktopsRepo } from './repos/desktops.js';
+import { desktopsRoutes } from './desktops/routes.js';
+import { mcpRoutes } from './mcp/routes.js';
+import { createToolRuntime } from './mcp/runtime.js';
+import { createHealthProvider } from './system/health.js';
+import { systemRoutes } from './system/routes.js';
+import { usersRoutes } from './system/users-routes.js';
+import { createAuditRepo } from './repos/audit.js';
+import { createAuditor } from './system/audit.js';
+import { createSettingsRepo } from './repos/settings.js';
+import { createSettingsService } from './system/settings.js';
+import { settingsRoutes } from './system/settings-routes.js';
+import { createNotifier } from './system/notify.js';
+import { applyRetention } from './system/retention.js';
+
+/**
+ * @param {object} opts
+ * @param {boolean} [opts.withDb=true]  se connecter à Mongo
+ * @param {object}  [opts.repos]        repos injectés (tests) : { users, refreshTokens }
+ * @param {object}  [opts.config]       configuration (défaut : variables d'environnement)
+ */
+export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides } = {}) {
+  const app = Fastify({ logger: { level: config.logLevel } });
+  const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
+  // CSP stricte (aucun script inline, aucune ressource externe). `upgrade-insecure-requests` et HSTS ne sont activés que
+  // derrière HTTPS (COOKIE_SECURE=true) : sur un réseau local en HTTP simple, ils casseraient le chargement des ressources.
+  const https = config.cookieSecure;
+  await app.register(helmet, {
+    hsts: https,
+    contentSecurityPolicy: { useDefaults: true, directives: {
+      'script-src': ["'self'"], 'style-src': ["'self'", "'unsafe-inline'"], 'img-src': ["'self'", 'data:'], 'media-src': ["'self'", 'blob:'],
+      'connect-src': ["'self'"], 'font-src': ["'self'", 'data:'], 'object-src': ["'none'"], 'frame-ancestors': ["'none'"],
+      'upgrade-insecure-requests': https ? [] : null,
+    } },
+  });
+
+  // Le chiffrement est obligatoire dès que la base est utilisée : échec rapide si la clé est invalide.
+  if (withDb) {
+    crypto = createCrypto({
+      masterKey: config.masterKey,
+      masterKeyId: config.masterKeyId,
+      oldKeys: config.oldKeys,
+    });
+    const db = await connectDb(config);
+    injectedDb = db;
+    await initDb(db, app.log, { eventsTtlDays: config.eventsTtlDays });
+    repos = {
+      users: createUsersRepo(db),
+      refreshTokens: createRefreshTokensRepo(db),
+      instances: createInstancesRepo(db),
+      moduleDefinitions: createModuleDefinitionsRepo(db),
+      jobs: createJobsRepo(db),
+      events: createEventsRepo(db),
+      apiKeys: createApiKeysRepo(db),
+      desktops: createDesktopsRepo(db),
+      audit: createAuditRepo(db),
+      settings: createSettingsRepo(db),
+    };
+    await repos.users.backfill();
+    await seedAdmin(repos.users, config, app.log);
+  }
+
+  // Paramètres dynamiques (base) avec repli sur l'environnement ; lus à chaud par l'auth, le scheduler, les connecteurs.
+  let settings = null;
+  if (repos?.settings && crypto) {
+    settings = createSettingsService({ repo: repos.settings, crypto, config, log: app.log });
+    await settings.load();
+    app.decorate('systemSettings', settings);
+  }
+  if (repos?.audit) app.decorate('audit', createAuditor({ repo: repos.audit, log: app.log }));
+  if (repos) { await app.register(authPlugin, { config, repos }); await app.register(rbacPlugin, { registry }); }
+  // Administration des comptes (admin uniquement, appliqué côté serveur).
+  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, registry });
+  // Bureaux virtuels de l'utilisateur (cœur) : l'auth est enregistrée avant, son hook global protège la route.
+  if (repos?.desktops && repos.users) await app.register(desktopsRoutes, { desktopsRepo: repos.desktops, usersRepo: repos.users });
+
+  // Modules : découverte, validation, montage des routes, CRUD générique des instances.
+  // L'auth est enregistrée avant : son hook global protège aussi les routes des modules.
+  if (repos?.instances && crypto) {
+    const bus = createBus({ onError: (e) => app.log.error({ err: e.message }, 'Écouteur d\'événement en erreur') });
+    const hooks = {};
+    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks });
+    let scheduler = null;
+
+    // Persistance sélective : tout ce qui n'est pas « info », ou marqué persist.
+    if (repos.events) {
+      bus.onAny(async (ev) => {
+        if (ev.persist || ev.severity !== 'info') await repos.events.insert(ev);
+      });
+    }
+
+    if (repos.jobs && config.schedulerEnabled) {
+      scheduler = createScheduler({
+        registry, instancesRepo: repos.instances, jobsRepo: repos.jobs, getInstance: service.getDecrypted,
+        bus, log: app.log, jobTimeoutMs: config.jobTimeoutMs,
+        maxConcurrentJobs: config.maxConcurrentJobs, maxJobsPerHost: config.maxJobsPerHost, maxJitterMs: config.jitterMaxMs,
+        failuresBeforeDown: config.breakerFailures, breakerBackoffMs: config.breakerBackoffMs,
+        ...(config.schedulerOptions ?? {}),
+      });
+      hooks.changed = (id) => scheduler.syncInstance(id);
+      if (settings) { const sc = settings.get().scheduler; scheduler.applyTuning({ ...sc, failuresBeforeDown: sc.breakerFailures }); }
+    }
+    hooks.removed = async (moduleId, instanceId) => {
+      await scheduler?.removeInstance(instanceId);
+      if (injectedDb) await createScopedDb(injectedDb, moduleId).purgeInstance(instanceId);
+    };
+
+    const connectors = createConnectors({ log: app.log, overrides: connectorOverrides, options: { restDefaultTimeoutMs: config.restDefaultTimeoutMs, sshIdleMs: config.sshIdleMs } });
+    if (settings) connectors.rest.setDefaultTimeout?.(settings.get().scheduler.defaultRequestTimeoutMs);
+    // Registre d'outils MCP partagé par /mcp et par ctx.mcp (modules ayant la permission « mcp:invoke »).
+    const getHealth = createHealthProvider({ get scheduler() { return scheduler; }, connectors, service });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth });
+    let gateway = null;
+    const clientMessages = { handlers: new Map(), disconnect: new Set() };
+    await loadModules({
+      app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
+      toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, metricsTtlDays: config.metricsTtlDays,
+      getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
+      listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
+      getInstance: service.getDecrypted, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
+    });
+    // Modules à instance unique (manifeste `singleton`) : l'instance est semée au démarrage.
+    for (const e of registry.values()) {
+      if (e.status === 'loaded' && e.manifest.singleton && !(await repos.instances.list({ moduleId: e.moduleId })).length) {
+        await service.create(e.moduleId, { name: e.manifest.id, config: {} }).catch((err) => app.log.error({ module: e.moduleId, err: err.message }, 'Instance unique non créée'));
+      }
+    }
+    await app.register(coreModuleRoutes, { registry, service });
+    await app.register(mcpRoutes, { registry, service, repos, bus, config, runtime: toolRuntime });
+    await app.register(exportRoutes, { registry, service, repos, bus });
+    await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler });
+    await app.register(systemRoutes, { getHealth });
+    if (settings && repos.audit) {
+      const notifier = createNotifier({ settings, connectors, toolRuntime, registry, bus, log: app.log });
+      await app.register(settingsRoutes, { settings, auditRepo: repos.audit, notifier, db: injectedDb, runtime: toolRuntime, registry });
+      // Réglages appliqués à chaud, sans redémarrage ; au démarrage, les surcharges en base sont appliquées une première fois.
+      const hot = async (s, _before, changed = ['scheduler', 'general', 'security']) => {
+        if (changed.includes('scheduler')) {
+          scheduler?.applyTuning({ ...s.scheduler, failuresBeforeDown: s.scheduler.breakerFailures });
+          connectors.rest.setDefaultTimeout?.(s.scheduler.defaultRequestTimeoutMs);
+        }
+        if (changed.includes('general') || changed.includes('security')) await applyRetention({ db: injectedDb, registry, settings: s, log: app.log });
+      };
+      settings.onChange(hot);
+      await hot(settings.get());
+      app.addHook('onClose', async () => notifier.stop());
+    }
+
+    // Temps réel : seulement si l'auth est active (le handshake exige un JWT).
+    if (repos.users) gateway = attachGateway({ app, bus, registry, repos, config, clientMessages });
+
+    // Récepteur de traps SNMP : uniquement si port ET communautés sont configurés.
+    let traps = null;
+    if (config.snmpTrapPort) {
+      traps = createTrapReceiver({ port: config.snmpTrapPort, communities: config.snmpTrapCommunities, bus, log: app.log });
+      await traps.start();
+    }
+
+    await scheduler?.start();
+    app.addHook('onClose', async () => {
+      scheduler?.stop();
+      traps?.stop();
+      await connectors.close();
+      await gateway?.close().catch(() => {});
+    });
+    app.decorate('modules', { registry, service, bus, scheduler, connectors, io: gateway?.io });
+    app.decorate('crypto', crypto);
+  }
+
+  // Route publique de santé
+  app.get('/api/health', async (_req, reply) => {
+    try {
+      if (withDb) await pingDb();
+      return { status: 'ok', db: withDb ? 'up' : 'disabled' };
+    } catch {
+      return reply.code(503).send({ status: 'degraded', db: 'down' });
+    }
+  });
+
+  await registerFrontend(app, config.frontendDir);
+
+  app.addHook('onClose', async () => {
+    if (withDb) await closeDb();
+  });
+
+  return app;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { errors, warnings } = checkConfig(defaultConfig);
+  for (const w of warnings) console.warn(`Attention : ${w}`);
+  if (errors.length) {
+    console.error('\nDémarrage impossible : configuration invalide (fichier .env à la racine du dépôt) :');
+    for (const e of errors) console.error(`  ✖ ${e}`);
+    console.error('\nExemple : remplacez les valeurs « change-me » par des secrets générés (openssl rand -hex 32).\n');
+    process.exit(1);
+  }
+  try {
+    const app = await buildServer();
+    await app.listen({ host: defaultConfig.host, port: defaultConfig.port });
+  } catch (e) {
+    console.error(`\nDémarrage impossible : ${e.message}\n`);
+    process.exit(1);
+  }
+}

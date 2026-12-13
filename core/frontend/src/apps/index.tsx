@@ -1,0 +1,15 @@
+import { lazy, type ComponentType } from 'react';
+
+export interface CoreApp { id: string; icon: string; w: number; h: number; adminOnly?: boolean; Component: ComponentType }
+
+// Applications du cœur : indépendantes des modules (règle d'or n°1).
+export const CORE_APPS: CoreApp[] = [
+  { id: 'instances', icon: 'layers', w: 900, h: 540, Component: lazy(() => import('./InstancesApp')) },
+  { id: 'events', icon: 'list', w: 820, h: 480, Component: lazy(() => import('./EventsApp')) },
+  { id: 'mcpkeys', icon: 'key', w: 820, h: 460, adminOnly: true, Component: lazy(() => import('./McpKeysApp')) },
+  { id: 'about', icon: 'shield', w: 520, h: 400, Component: lazy(() => import('./AboutApp')) },
+  { id: 'system', icon: 'shield', w: 880, h: 600, Component: lazy(() => import('./SystemSettingsApp')) },
+  { id: 'preferences', icon: 'sliders', w: 560, h: 520, Component: lazy(() => import('./PreferencesApp')) },
+];
+
+export const coreApp = (id: string) => CORE_APPS.find((a) => a.id === id);

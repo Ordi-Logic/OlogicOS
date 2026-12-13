@@ -1,0 +1,73 @@
+{
+  "id": "custom-charts",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "activity",
+  "category": "analytics",
+  "permissions": ["metrics:read", "events:subscribe", "catalog:read"],
+  "viewerWrite": true,
+  "collections": [{ "name": "series", "timeField": "ts", "ttlDays": 30 }],
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "schema": [
+      { "key": "refreshSec", "type": "number", "label": "module.fields.refreshSec", "min": 5, "max": 3600, "default": 30 },
+      { "key": "defaultRange", "type": "select", "label": "module.fields.defaultRange", "options": ["1h", "6h", "24h", "7d"], "default": "6h" }
+    ]
+  },
+  "jobs": [{ "id": "refresh", "handler": "refresh", "defaultInterval": "30s", "configurable": true }],
+  "events": ["custom-charts.updated"],
+  "mcp": {
+    "tools": [
+      {
+        "name": "custom_charts_list_boards",
+        "description": "Liste TOUS les tableaux de graphiques composites configurés (instance, titre, graphiques, séries suivies : module, instance, métrique, unité). Passer en instanceId n'importe quelle instance du module custom-charts (voir ologicos_list_instances).",
+        "handler": "listBoards",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "custom_charts_get_board_data",
+        "description": "Données agrégées d'un tableau de graphiques : pour chaque série (min, max, moyenne, dernière valeur, nombre de points) et points alignés sur une grille temporelle commune (≤ 120 points), sur la fenêtre timeRange. Sert à corréler des métriques de modules différents. `instanceId` = l'instance du tableau.",
+        "handler": "getBoardData",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": { "timeRange": { "enum": ["15m", "1h", "6h", "24h", "7d", "30d"], "default": "1h" }, "includePoints": { "type": "boolean", "default": false } },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "custom_charts_create_or_add_chart",
+        "description": "Ajoute un graphique composite au tableau `instanceId` (jamais de suppression ; 6 graphiques max). Chaque série référence moduleId + instanceId + metricPath existants dans le catalogue (voir custom_charts_list_boards pour des exemples de chemins, ex. totals.cpu, nodes[pve1].cpu). Retourne les statistiques de la fenêtre.",
+        "handler": "createOrAddChart",
+        "readOnly": false,
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["title", "series"],
+          "properties": {
+            "title": { "type": "string", "maxLength": 80 },
+            "chartType": { "enum": ["line", "area", "bar", "gauge", "stat-sparkline"], "default": "line" },
+            "timeRange": { "enum": ["15m", "1h", "6h", "24h", "7d", "30d"], "default": "6h" },
+            "series": {
+              "type": "array", "minItems": 1, "maxItems": 6,
+              "items": {
+                "type": "object", "required": ["moduleId", "instanceId", "metricPath"], "additionalProperties": false,
+                "properties": {
+                  "label": { "type": "string", "maxLength": 60 }, "moduleId": { "type": "string" }, "instanceId": { "type": "string" },
+                  "metricPath": { "type": "string", "maxLength": 120 }, "aggregation": { "enum": ["avg", "max", "min", "sum", "last"] },
+                  "unit": { "type": "string", "maxLength": 12 }, "yAxisId": { "enum": ["left", "right"] },
+                  "multiplier": { "type": "number" }, "offset": { "type": "number" }
+                }
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "carousel", "minStackedHeight": 6 }, "workspace": {}, "settings": {} }
+}

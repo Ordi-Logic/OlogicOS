@@ -11,6 +11,7 @@ export interface TopoEdge {
   id: string; a: { node: string; port: string | null }; b: { node: string; port: string | null };
   kind: 'access' | 'trunk' | 'poe' | 'wifi' | 'tunnel' | 'virtual'; status: Health; speedMbps: number | null; bandwidth: string | null;
   vlans: (string | number)[]; poeW: number | null; rxBps: number | null; txBps: number | null; confidence: 'low' | 'medium' | 'high';
+  attach?: { switch: string; port: string; vlan: number | null; hostname: string | null; ip: string | null };
   band?: string | null; rssi?: number | null; label?: string | null; manual?: boolean; lag?: string; dim?: boolean; sources: string[];
 }
 export interface Anomaly { code: string; node?: string; edge?: string; ip?: string; severity: string }

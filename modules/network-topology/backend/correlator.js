@@ -9,6 +9,7 @@ const ipOk = (ip) => typeof ip === 'string' && /^\d{1,3}(\.\d{1,3}){3}$/.test(ip
 const uniq = (a) => [...new Set(a.filter(Boolean))];
 const normPort = (p) => String(p ?? '').toLowerCase().replace(/\s+/g, '').replace(/^gigabitethernet/, 'gi').replace(/^tengigabitethernet/, 'te').replace(/^fastethernet/, 'fa').replace(/^ethernet/, 'eth');
 
+const MAX_DISCOVERED_NODES = 300;
 const ROLE_RANK = { gateway: 9, switch: 8, 'wifi-ap': 7, hypervisor: 6, storage: 6, server: 5, vm: 4, lxc: 4, iot: 2, endpoint: 1 };
 const bandLabel = (mbps) => (!mbps ? null : mbps >= 10000 ? '10G' : mbps >= 1000 ? '1G' : '100M');
 const STATUS_RANK = { down: 3, degraded: 2, up: 1, unknown: 0 };
@@ -123,6 +124,28 @@ export function correlate(factsList, manual = {}) {
     if (!local || !remote) continue;
     upsert(local, remote, { aPort: nb.localPort, bPort: nb.remotePortId, ...portPatch(local, nb.localPort), confidence: 'high', sources: [nb.proto ?? 'lldp'] });
   }
+  // (a2) hôtes résolus par les switches (table MAC des ports d'accès + ARP + DHCP) : lien exact port ↔ équipement, hostname DHCP, constructeur
+  const hostLinked = new Set(); const discovered = []; let discoveredNodes = 0;
+  for (const f of factsList) for (const h of f.hosts ?? []) {
+    const sw = nodeOfDev(f, h.deviceKey); const mac = normMac(h.mac); if (!sw || !mac) continue;
+    let n = byMac.get(mac) ?? (ipOk(h.ip) ? byIp.get(h.ip) : null);
+    if (!n) {
+      discovered.push({ mac, ip: ipOk(h.ip) ? h.ip : null, hostname: h.hostname ?? null, vendor: h.vendor ?? null, port: h.port ?? null, vlan: h.vlan ?? null, switch: sw.key });
+      if (!h.port || discoveredNodes >= MAX_DISCOVERED_NODES) continue; // hôtes vus sur un port d'accès : nœuds `endpoint` (masqués par le calque « Hôtes découverts »)
+      discoveredNodes++;
+      n = { key: `mac:${mac}`, role: 'endpoint', name: h.hostname || h.ip || mac, macs: [mac], ips: ipOk(h.ip) ? [h.ip] : [], model: null, status: 'up', level: null, vlans: h.vlan ? [h.vlan] : [], sources: [{ moduleId: f.source.moduleId, instanceId: f.source.instanceId, label: f.source.label }], meta: { discovered: true }, parent: null, children: 0, manual: false };
+      if (byKey.has(n.key)) continue;
+      byKey.set(n.key, n); nodes.push(n); byMac.set(mac, n); if (n.ips[0] && !byIp.has(n.ips[0])) byIp.set(n.ips[0], n); byName.set(n.name.toLowerCase(), n);
+    }
+    if (n === sw || n.parent) continue;
+    if (h.hostname) { n.meta.hostname = h.hostname; if (!n.name || n.name === n.ips[0] || n.name === n.macs[0]) n.name = h.hostname; }
+    if (h.vendor) n.meta.vendor = h.vendor;
+    if (h.dhcpType) n.meta.dhcpType = h.dhcpType;
+    if (ipOk(h.ip) && !n.ips.includes(h.ip)) n.ips.push(h.ip);
+    if (!h.port) continue;
+    const e = upsert(sw, n, { aPort: h.port, ...portPatch(sw, h.port), vlans: h.vlan ? [h.vlan] : [], poeW: h.poeW > 0 ? h.poeW : undefined, speedMbps: h.speedMbps ?? undefined, kind: h.poeW > 0 ? 'poe' : undefined, confidence: 'high', sources: ['mac-table', ...(h.dhcpType ? ['dhcp'] : [])] });
+    if (e) { e.attach = { switch: sw.key, port: h.port, vlan: h.vlan ?? null, hostname: h.hostname ?? null, ip: ipOk(h.ip) ? h.ip : null }; hostLinked.add(n.key); }
+  }
   // (b) table MAC : un nœud est rattaché au port « feuille » (le moins de MAC apprises)
   const cands = new Map(); // nodeKey -> [{sw, port, count}]
   const portMacs = new Map();
@@ -134,7 +157,7 @@ export function correlate(factsList, manual = {}) {
   }
   for (const [nk, list] of cands) {
     const n = byKey.get(nk);
-    if (n.parent) continue; // un guest vit dans son hyperviseur
+    if (n.parent || hostLinked.has(nk)) continue; // un guest vit dans son hyperviseur ; un hôte déjà rattaché par port d'accès exact reste tel quel
     list.sort((x, y) => x.count - y.count);
     const best = list[0];
     // LLDP prime : si le nœud est déjà relié à ce switch par une arête haute confiance, on ne fait que compléter
@@ -181,6 +204,7 @@ export function correlate(factsList, manual = {}) {
     if (e.speedMbps && e.speedMbps <= 100 && ['poe', 'access', 'trunk'].includes(e.kind) && byKey.get(e.a.node).role !== 'endpoint' && byKey.get(e.b.node).role !== 'endpoint' && byKey.get(e.b.node).role !== 'iot') anomalies.push({ code: 'slow-link', edge: e.id, severity: 'warning' });
     if (e.speedMbps && (e.rxBps != null || e.txBps != null) && Math.max(e.rxBps ?? 0, e.txBps ?? 0) > e.speedMbps * 1e6 * 0.8) anomalies.push({ code: 'saturated', edge: e.id, severity: 'warning' });
   }
+  for (const f of factsList) for (const c of f.dhcpConflicts ?? []) if (ipOk(c.ip) && !anomalies.some((a) => a.code === 'dhcp-conflict' && a.ip === c.ip)) anomalies.push({ code: 'dhcp-conflict', ip: c.ip, severity: 'warning' });
   const ipOwners = new Map();
   for (const n of nodes) for (const i of n.ips) { if (!ipOwners.has(i)) ipOwners.set(i, []); ipOwners.get(i).push(n.key); }
   for (const [ip, owners] of ipOwners) if (owners.length > 1) anomalies.push({ code: 'duplicate-ip', ip, nodes: owners, severity: 'warning' });
@@ -190,5 +214,5 @@ export function correlate(factsList, manual = {}) {
   for (const [m, pks] of macPorts) { const leaf = pks.filter((pk) => (portMacs.get(pk) ?? []).length <= 2); const n = byMac.get(m); if (n && n.role !== 'switch' && leaf.length > 1) anomalies.push({ code: 'mac-flapping', node: n.key, ports: leaf, severity: 'warning' });
   }
 
-  return { nodes, edges: edgeList, anomalies, sources };
+  return { nodes, edges: edgeList, anomalies, sources, discovered: discovered.slice(0, 500) };
 }

@@ -136,7 +136,7 @@ function Canvas({ initialInstanceId }: WorkspaceProps) {
             <MiniMap pannable zoomable className="!bg-hud-surface" maskColor="var(--hud-surface)" nodeColor="var(--hud-accent)" />
           </ReactFlow>
         </div>
-        {(selectedNode || selectedEdge) && graph && <Inspector node={selectedNode} edge={selectedEdge} nodes={graph.nodes} onClose={() => { setSelNode(null); setSelEdge(null); }} />}
+        {(selectedNode || selectedEdge) && graph && <Inspector node={selectedNode} edge={selectedEdge} nodes={graph.nodes} edges={graph.edges} onClose={() => { setSelNode(null); setSelEdge(null); }} />}
       </div>
     </div>
   );

@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, HudPanel, inputClass } from '@ologicos/sdk';
-import { base, errText, fmtBps, fmtSpeed, fmtW, post, useAction, type Model, type Port } from '../useNetworkDevices';
+import { base, errText, fmtBps, fmtSpeed, fmtW, post, useAction, type Endpoint, type Model, type Port } from '../useNetworkDevices';
 import ConfirmDialog from './ConfirmDialog';
 
 type Act = 'enable' | 'disable' | 'vlan' | 'poe-cycle';
 
 /** Panneau latéral : détails du port sélectionné + actions filtrées par les capacités du modèle ET du port. */
-export default function PortPanel({ instanceId, port, model, canAct, cliEnabled, onChanged }: {
-  instanceId: string; port: Port | null; model: Model | null; canAct: boolean; cliEnabled: boolean; onChanged: () => void;
+export default function PortPanel({ instanceId, port, model, canAct, cliEnabled, onChanged, hosts = [] }: {
+  hosts?: Endpoint[]; instanceId: string; port: Port | null; model: Model | null; canAct: boolean; cliEnabled: boolean; onChanged: () => void;
 }) {
   const { t } = useTranslation('mod:network-devices');
   const [confirm, setConfirm] = useState<Act | null>(null);
@@ -39,6 +39,11 @@ export default function PortPanel({ instanceId, port, model, canAct, cliEnabled,
           {port.alias && row(t('panel.alias'), port.alias)}
           {port.poe.supported && row(t('panel.poe'), `${port.poe.oper ?? '—'}${port.poe.watts !== null && port.poe.watts !== undefined ? ` · ${fmtW(port.poe.watts)}` : ''}`)}
         </dl>
+        {port.state === 'up' && hosts.length > 0 && (
+          <ul className="flex flex-col gap-1 border-t border-hud-border pt-2 text-xs" data-testid="nd-port-hosts" aria-label={t('panel.hosts')}>
+            {hosts.slice(0, 8).map((h) => (
+              <li key={h.mac} className="flex flex-col"><span className="tabular-nums text-hud-text">{h.ip ?? '—'}{h.hostname ? ` · ${h.hostname}` : ''}</span><span className="text-hud-muted">{h.mac}{h.vendor ? ` · ${h.vendor}` : ''}{h.dhcp ? ` · ${t(`dhcp.type.${h.dhcp.type}`)}` : ''}</span></li>))}
+          </ul>)}
         {!canAct && <p className="text-xs text-hud-muted">{t('panel.readOnly')}</p>}
         {canAct && !cliEnabled && <p className="text-xs text-hud-muted" data-testid="nd-snmp-only">{t('panel.snmpOnly')}</p>}
         {allowed && (

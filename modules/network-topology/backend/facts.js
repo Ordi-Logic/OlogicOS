@@ -1,7 +1,8 @@
 // Collecte des « facts » : découverte dynamique des outils `*_get_topology_facts` via ctx.mcp (aucun nom de module codé en dur).
-// Contrat (factsVersion 1) : { factsVersion, source:{moduleId,instanceId,label}, priority?, ts, devices[], ports[], neighbors[], arp[], guests[], clients[], tunnels[] }
+// Contrat (factsVersion 1) : { factsVersion, source:{moduleId,instanceId,label}, priority?, ts, devices[], ports[], neighbors[], arp[], guests[], clients[], tunnels[],
+//   hosts[] ({ deviceKey, mac, ip?, hostname?, vendor?, port, vlan?, speedMbps?, poeW?, dhcpType? }), dhcpConflicts[] ({ deviceKey, ip }) } — les deux derniers sont facultatifs.
 const SUFFIX = '_get_topology_facts';
-const ARR = ['devices', 'ports', 'neighbors', 'arp', 'guests', 'clients', 'tunnels'];
+const ARR = ['devices', 'ports', 'neighbors', 'arp', 'guests', 'clients', 'tunnels', 'hosts', 'dhcpConflicts']; // hosts : hôtes résolus port↔MAC↔IP↔hostname (facultatif)
 const MAX = 5000;
 
 /** Valide/normalise un document facts ; renvoie null s'il est inutilisable. Ne fait confiance à rien. */

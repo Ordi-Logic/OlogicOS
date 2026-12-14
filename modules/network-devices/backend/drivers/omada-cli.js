@@ -15,6 +15,7 @@ export default {
     poeOff: [], poeAuto: [],
   },
   save: { command: 'copy running-config startup-config', confirm: null },
+  features: { dhcpServer: false, arpTable: false, macTable: true, dhcpReservations: false }, // switch L2/L2+ : ni serveur DHCP ni ARP exploitables par CLI
   needsRunningConfig: true,
   parse: { status: P.parseTokenStatus, vlans: P.parseSbxVlans, mac: P.parseMacTable },
 };

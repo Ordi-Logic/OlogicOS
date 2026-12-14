@@ -5,20 +5,22 @@ import type { LayoutDoc, TopoGraph } from './types';
 const API = '/api/modules/network-topology';
 export const EMPTY_LAYOUT: LayoutDoc = { positions: {}, manualNodes: [], manualEdges: [], groups: [], collapsed: [], layoutMode: 'hierarchical', rev: 0 };
 
-export interface GraphQuery { vlan: string | null; hide: string[]; hideWifi: boolean }
+export interface GraphQuery { vlan: string | null; hide: string[]; hideWifi: boolean; hideOffline?: boolean; infraOnly?: boolean }
 
 /** Graphe corrélé (calculé côté serveur) ; se rafraîchit sur l'événement `network-topology.rebuilt`. */
 export function useTopology(instanceId: string | undefined, q: GraphQuery) {
   const [graph, setGraph] = useState<TopoGraph | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const key = `${q.vlan ?? ''}|${q.hide.join(',')}|${q.hideWifi}`;
+  const key = `${q.vlan ?? ''}|${q.hide.join(',')}|${q.hideWifi}|${!!q.hideOffline}|${!!q.infraOnly}`;
 
   const load = useCallback(async () => {
     const p = new URLSearchParams();
     if (q.vlan) p.set('vlan', q.vlan);
     if (q.hide.length) p.set('hide', q.hide.join(','));
     if (q.hideWifi) p.set('hideWifi', 'true');
+    if (q.hideOffline) p.set('hideOffline', 'true');
+    if (q.infraOnly) p.set('infraOnly', 'true');
     try { setGraph(await apiFetch<TopoGraph>(`${API}/graph?${p}`)); setError(null); } catch (e) { setError((e as Error).message || 'error'); } finally { setLoading(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -43,3 +45,6 @@ export function useLayout() {
 export async function searchNode(q: string) {
   return apiFetch<{ found: boolean; node?: string; path?: string[]; pathEdges?: [string, string][]; candidates?: string[] }>(`${API}/search?q=${encodeURIComponent(q)}`);
 }
+
+/** Importe en 1 clic un voisin LLDP/CDP découvert (nœud manuel du layout global). */
+export const importNode = (key: string) => apiFetch<{ key: string; role: string }>(`${API}/nodes/${encodeURIComponent(key)}/import`, { method: 'POST' });

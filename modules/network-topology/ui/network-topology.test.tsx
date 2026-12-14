@@ -71,3 +71,17 @@ describe('Widget', () => {
     expect(open).toHaveBeenCalledWith('network-topology', expect.objectContaining({ instanceId: 'i1' }));
   });
 });
+
+describe('Inspector : voisins LLDP/CDP', () => {
+  const node = { key: 'nb:10.0.0.60', role: 'wifi-ap', name: 'AP3802i-Bureau', macs: [], ips: ['10.0.0.60'], model: 'Cisco AIR-AP3802I-A-K9', status: 'up', level: 2, vlans: [], sources: [], meta: { discovered: true, importable: true, discoveredBy: ['CDP'] }, parent: null, children: 0, manual: false } as const;
+  it('nœud découvert : bouton d\'import en 1 clic ; lien : protocole de découverte', async () => {
+    const { Inspector } = await import('./components/Inspector');
+    const onImport = vi.fn();
+    const { unmount } = render(<Inspector node={node as never} nodes={[node as never]} onClose={() => undefined} onImport={onImport} />);
+    fireEvent.click(screen.getByTestId('topo-import'));
+    expect(onImport).toHaveBeenCalledWith('nb:10.0.0.60');
+    unmount();
+    render(<Inspector node={{ ...node, meta: { ...node.meta, importable: false } } as never} nodes={[node as never]} onClose={() => undefined} onImport={onImport} />);
+    expect(screen.queryByTestId('topo-import')).toBeNull();
+  });
+});

@@ -97,3 +97,32 @@ test('hostname DHCP remplace un nom qui n\'est que l\'IP ; absence de `hosts` = 
   const base = correlate(facts());
   assert.deepEqual(base.discovered, []);
 });
+
+test('LLDP/CDP : lien bidirectionnel dédupliqué (ports aux deux extrémités, protocoles LLDP+CDP)', () => {
+  const fl = facts();
+  fl.push({ source: S('network-devices', 'rt'), priority: 70, devices: [{ key: 'rt', role: 'gateway', name: 'C1101', macs: ['aa:00:00:00:00:99'], ips: ['10.0.0.9'], status: 'up' }], ports: [{ deviceKey: 'rt', name: 'Gi0/0/0', speedMbps: 1000, status: 'up', mode: 'access' }],
+    neighbors: [{ deviceKey: 'rt', proto: 'lldp', protocols: ['LLDP'], localPort: 'Gi0/0/0', remoteChassisId: 'aa:00:00:00:00:02', remotePortId: 'gi1/0/48', remoteName: 'core', deviceType: 'switch' }] });
+  fl[1].neighbors = [{ deviceKey: 'sw', proto: 'lldp', protocols: ['LLDP', 'CDP'], localPort: 'Gi1/0/48', remoteChassisId: 'aa:00:00:00:00:99', remotePortId: 'GigabitEthernet0/0/0', remoteName: 'C1101.lan', deviceType: 'router', nativeVlan: 1 }];
+  const g = correlate(fl);
+  const sw = g.nodes.find((n) => n.name === 'core'); const rt = g.nodes.find((n) => n.name === 'C1101');
+  const links = g.edges.filter((e) => [e.a.node, e.b.node].includes(sw.key) && [e.a.node, e.b.node].includes(rt.key));
+  assert.equal(links.length, 1);
+  const l = links[0]; const ports = new Map([[l.a.node, l.a.port], [l.b.node, l.b.port]]);
+  assert.equal(ports.get(sw.key), 'Gi1/0/48'); assert.equal(ports.get(rt.key), 'GigabitEthernet0/0/0');
+  assert.deepEqual(l.protocols, ['LLDP', 'CDP']); assert.equal(l.discovery, 'LLDP+CDP'); assert.equal(l.kind, 'trunk'); assert.equal(l.confidence, 'high');
+});
+
+test('voisin LLDP non supervisé : nœud découvert câblé au bon port, puis importé (manualNodes) sans doublon', () => {
+  const fl = facts();
+  fl[1].neighbors = [{ deviceKey: 'sw', proto: 'cdp', protocols: ['CDP'], localPort: 'Gi1/0/20', remoteChassisId: null, remotePortId: 'GigabitEthernet0', remoteName: 'AP3802i-Bureau', remoteIp: '10.0.0.60', platform: 'Cisco AIR-AP3802I-A-K9', deviceType: 'ap', poeW: 15.4 }];
+  const g = correlate(fl);
+  const ap = g.nodes.find((n) => n.name === 'AP3802i-Bureau');
+  assert.deepEqual([ap.key, ap.role, ap.meta.discovered, ap.meta.importable, ap.model], ['nb:10.0.0.60', 'wifi-ap', true, true, 'Cisco AIR-AP3802I-A-K9']);
+  const e = g.edges.find((x) => [x.a.node, x.b.node].includes(ap.key));
+  assert.ok([e.a.port, e.b.port].includes('Gi1/0/20') && [e.a.port, e.b.port].includes('GigabitEthernet0')); assert.equal(e.poeW, 15.4); assert.deepEqual(e.protocols, ['CDP']);
+  const imp = correlate(fl, { manualNodes: [{ key: 'man:nb:10.0.0.60', label: 'AP Bureau', role: 'wifi-ap' }] });
+  assert.equal(imp.nodes.filter((n) => n.ips.includes('10.0.0.60')).length, 1);
+  const n2 = imp.nodes.find((n) => n.key === 'man:nb:10.0.0.60');
+  assert.deepEqual([n2.manual, n2.meta.imported, n2.meta.importable, n2.name], [true, true, false, 'AP Bureau']);
+  assert.ok(imp.edges.some((x) => [x.a.node, x.b.node].includes('man:nb:10.0.0.60')));
+});

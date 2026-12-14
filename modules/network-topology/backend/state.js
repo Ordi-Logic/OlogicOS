@@ -22,7 +22,14 @@ export function createStore(ctx) {
     async getState() { return (await col('state').findOne({ _id: 'prev' })) ?? { _id: 'prev', nodes: null, edges: null }; },
     async saveState(st) { await col('state').updateOne({ _id: 'prev' }, { $set: st }, { upsert: true }); },
     async audit(user, action, target, result) { try { await col('actions').insertOne({ ts: new Date(), user: user ?? null, action, target, result }); } catch { /* best-effort */ } },
-    async purge() { await col('actions').deleteMany({ ts: { $lt: new Date(Date.now() - 30 * 86_400_000) } }); },
+    async upsertKnown(items) {
+      for (const i of items) await col('known_nodes').updateOne({ _id: i.key }, { $set: { node: i.node, edge: i.edge, lastSeenAt: i.seenAt }, $setOnInsert: { firstSeenAt: i.seenAt } }, { upsert: true });
+    },
+    async listKnown() { return (await col('known_nodes').find({}).toArray()).map((d) => ({ key: d._id, node: d.node, edge: d.edge, lastSeenAt: d.lastSeenAt })); },
+    async purge(retentionDays = 14) {
+      await col('actions').deleteMany({ ts: { $lt: new Date(Date.now() - 30 * 86_400_000) } });
+      await col('known_nodes').deleteMany({ lastSeenAt: { $lt: Date.now() - retentionDays * 86_400_000 } });
+    },
   };
 }
 export const layoutScope = (user, scope) => (scope === 'user' && user?.id ? `user:${user.id}` : 'global');

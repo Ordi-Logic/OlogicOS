@@ -77,16 +77,18 @@ export function dependencies(graph, { moduleId = null, instanceId = null, hints 
 }
 
 export function summarize(graph) {
-  const roles = {}; for (const n of graph.nodes) roles[n.role] = (roles[n.role] ?? 0) + 1;
-  const links = { total: graph.edges.length, up: 0, degraded: 0, down: 0 }; let poeW = 0;
-  for (const e of graph.edges) { links[e.status] = (links[e.status] ?? 0) + 1; poeW += e.poeW ?? 0; }
-  return { nodes: graph.nodes.length, roles, links, poeTotalW: Math.round(poeW * 10) / 10, anomalies: graph.anomalies.slice(0, 50), anomalyCount: graph.anomalies.length };
+  const live = graph.nodes.filter((n) => !n.meta?.offline); const liveEdges = graph.edges.filter((e) => !e.offline);
+  const roles = {}; for (const n of live) roles[n.role] = (roles[n.role] ?? 0) + 1;
+  const links = { total: liveEdges.length, up: 0, degraded: 0, down: 0 }; let poeW = 0;
+  for (const e of liveEdges) { links[e.status] = (links[e.status] ?? 0) + 1; poeW += e.poeW ?? 0; }
+  return { nodes: live.length, offline: graph.nodes.length - live.length, roles, links, poeTotalW: Math.round(poeW * 10) / 10, anomalies: graph.anomalies.slice(0, 50), anomalyCount: graph.anomalies.length };
 }
 
 /** Filtre de calques + VLAN ; ne supprime rien pour le VLAN (marque `dim`), retire les rôles masqués. */
-export function filterGraph(graph, { hideRoles = [], vlan = null, hideWifi = false } = {}) {
-  const hide = new Set(hideRoles);
-  const keep = new Set(graph.nodes.filter((n) => !hide.has(n.role) && !(hideWifi && n.meta?.wifi && n.role === 'endpoint')).map((n) => n.key));
+export const INFRA_HIDDEN_ROLES = ['endpoint', 'iot', 'vm', 'lxc'];
+export function filterGraph(graph, { hideRoles = [], vlan = null, hideWifi = false, hideOffline = false, infraOnly = false } = {}) {
+  const hide = new Set([...hideRoles, ...(infraOnly ? INFRA_HIDDEN_ROLES : [])]);
+  const keep = new Set(graph.nodes.filter((n) => !hide.has(n.role) && !(hideWifi && n.meta?.wifi && n.role === 'endpoint') && !(hideOffline && n.meta?.offline)).map((n) => n.key));
   const edges = graph.edges.filter((e) => keep.has(e.a.node) && keep.has(e.b.node)).map((e) => ({ ...e, dim: vlan != null && !e.vlans.map(String).includes(String(vlan)) }));
   const lit = new Set(); for (const e of edges) if (!e.dim) { lit.add(e.a.node); lit.add(e.b.node); }
   const nodes = graph.nodes.filter((n) => keep.has(n.key)).map((n) => ({ ...n, dim: vlan != null && !lit.has(n.key) && !n.vlans.map(String).includes(String(vlan)) }));

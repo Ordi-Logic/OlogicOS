@@ -45,6 +45,13 @@
         "handler": "getNodeNeighbors",
         "readOnly": true,
         "inputSchema": { "type": "object", "required": ["node"], "additionalProperties": false, "properties": { "node": { "type": "string", "minLength": 1, "maxLength": 128 } } }
+      },
+      {
+        "name": "network_topology_get_dependencies",
+        "description": "Dépendances amont d'une entité (hyperviseur hôte puis équipements du chemin vers la passerelle) avec leur état et leurs sources (module/instance). Sert à la corrélation d'alertes parent/enfant.",
+        "handler": "getDependencies",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "additionalProperties": false, "properties": { "moduleId": { "type": "string", "maxLength": 64 }, "sourceInstanceId": { "type": "string", "maxLength": 64 }, "hints": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 128 } } } }
       }
     ]
   },

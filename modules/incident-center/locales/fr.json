@@ -1,0 +1,50 @@
+{
+  "module": {
+    "name": "Centre d'incidents",
+    "description": "Console NOC : alertes dédupliquées, corrélation topologique, maintenances et escalade multi-niveaux.",
+    "fields": {
+      "correlationWindowSec": "Fenêtre de corrélation parent/enfant (s)",
+      "staleResolveMin": "Expiration des alertes sans rétablissement (min)",
+      "retentionDays": "Rétention des incidents résolus (jours)"
+    }
+  },
+  "title": "Centre d'incidents",
+  "loadError": "Chargement impossible.",
+  "common": { "save": "Enregistrer", "cancel": "Annuler" },
+  "unit": { "min": "min", "h": "h", "d": "j" },
+  "tabs": { "incidents": "Incidents actifs", "maintenance": "Fenêtres de maintenance", "policies": "Politiques d'escalade", "stats": "Historique & statistiques" },
+  "severity": { "critical": "Critique", "warning": "Avertissement", "info": "Info" },
+  "status": { "open": "Ouvert", "acknowledged": "Acquitté", "suppressed": "En sourdine / maintenance", "resolved": "Résolu", "correlated": "Corrélé" },
+  "header": { "mttr": "MTTR", "open": "Incidents ouverts", "correlated": "Corrélés", "quickMaintenance": "+ Déclarer une maintenance immédiate" },
+  "widget": { "title": "Incidents", "critical": "Critiques", "warning": "Avertissements", "suppressed": "En maintenance", "none": "Aucun incident ouvert", "correlated": "corrélé", "escalating": "Escalade active" },
+  "actions": {
+    "ack": "Acquitter", "resolve": "Marquer résolu", "snooze60": "Sourdine 1 h", "snooze240": "Sourdine 4 h", "snooze1440": "Sourdine 24 h",
+    "addNote": "Ajouter la note", "create": "Créer", "delete": "Supprimer", "edit": "Modifier"
+  },
+  "filters": { "severity": "Sévérité", "module": "Module", "status": "Statut", "allSeverities": "Toutes les sévérités", "allModules": "Tous les modules", "allStatuses": "Tous les statuts", "open": "Ouverts", "acknowledged": "Acquittés", "correlated": "Corrélés" },
+  "incidents": { "empty": "Aucun incident actif.", "select": "Sélectionnez un incident pour voir son détail.", "children_one": "{{count}} enfant", "children_other": "{{count}} enfants" },
+  "detail": { "notePlaceholder": "Note d'intervention", "children": "Incidents enfants corrélés", "timeline": "Chronologie" },
+  "timeline": {
+    "created": "Incident créé", "occurrence": "Nouvelle occurrence", "severity": "Sévérité relevée", "correlated": "Rattaché à un incident parent", "parent_resolved": "Incident parent résolu : escalade reprise",
+    "notified": "Notification envoyée", "escalated": "Escalade", "acknowledged": "Acquitté", "note": "Note", "snoozed": "Mis en sourdine", "maintenance": "Supprimé par une maintenance",
+    "reopened": "Rouvert", "resolved": "Résolu", "ok": "succès", "failed": "échec"
+  },
+  "maintenance": {
+    "empty": "Aucune fenêtre de maintenance.", "new": "Nouvelle fenêtre de maintenance", "name": "Nom", "reason": "Motif", "moduleId": "Module ciblé", "instance": "Instance", "module": "Module",
+    "everything": "Tout", "kind": "Type", "once": "Ponctuelle", "recurring": "Récurrente", "start": "Début", "end": "Fin", "startTime": "Heure de début", "durationMin": "Durée (min)", "duration": "Durée",
+    "days": "Jours", "until": "jusqu'à {{date}}", "recurringLabel": "{{days}} à {{time}} pendant {{min}} min", "minutes_one": "{{count}} minute", "minutes_other": "{{count}} minutes",
+    "state": { "active": "Active", "scheduled": "Planifiée", "ended": "Terminée", "disabled": "Désactivée" },
+    "day": { "0": "Dim", "1": "Lun", "2": "Mar", "3": "Mer", "4": "Jeu", "5": "Ven", "6": "Sam" }
+  },
+  "policies": {
+    "hint": "Chaque palier envoie une notification ou un courriel via une instance du hub d'intégrations tant que l'incident n'est pas acquitté.", "new": "Nouvelle politique", "empty": "Aucune politique d'escalade : aucune notification ne sera envoyée.",
+    "enabled": "Active", "disabled": "Désactivée", "name": "Nom", "minSeverity": "Sévérité minimale", "modules": "Modules (séparés par des virgules)", "allModules": "Tous", "lang": "Langue des messages",
+    "notifyOnResolve": "Notifier le rétablissement", "afterMin": "Après (min)", "channel": "Canal", "notification": "Notification", "email": "Courriel", "integration": "Instance du hub", "to": "Destinataires (optionnel)",
+    "onlyCritical": "Critiques uniquement", "addStep": "Ajouter un palier"
+  },
+  "stats": { "period": "Période", "days_one": "{{count}} jour", "days_other": "{{count}} jours", "total": "Incidents", "resolved": "Résolus", "topSources": "Modules les plus bruyants", "noisy": "Alertes les plus répétitives", "archive": "Incidents résolus", "emptyArchive": "Aucun incident résolu sur la période." },
+  "errors": {
+    "generic": "Une erreur est survenue.", "incident_not_found": "Incident introuvable.", "incident_not_active": "L'incident n'est plus actif.", "invalid_request": "Requête invalide.",
+    "invalid_maintenance": "Fenêtre de maintenance invalide.", "invalid_policy": "Politique invalide.", "maintenance_not_found": "Maintenance introuvable.", "policy_not_found": "Politique introuvable."
+  }
+}

@@ -112,14 +112,14 @@ test('layout : rôle, validation, compare-and-set', async () => {
   assert.equal((await api('GET', '/layout')).body.rev, 2);
 });
 
-test('MCP : 3 outils en lecture seule, erreurs en codes', async () => {
+test('MCP : 4 outils en lecture seule, erreurs en codes', async () => {
   const { url, api } = await setup();
   await api('POST', '/rebuild');
   const c = new Client({ name: 't', version: '1' });
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('network_topology_'));
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['network_topology_get_node_neighbors', 'network_topology_get_summary', 'network_topology_trace_path']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['network_topology_get_dependencies', 'network_topology_get_node_neighbors', 'network_topology_get_summary', 'network_topology_trace_path']);
   const list = JSON.parse((await c.callTool({ name: 'ologicos_list_instances', arguments: { moduleId: 'network-topology' } })).content[0].text);
   const instanceId = list[0].instanceId;
   const call = (name, args) => c.callTool({ name, arguments: { instanceId, ...args } });
@@ -127,4 +127,7 @@ test('MCP : 3 outils en lecture seule, erreurs en codes', async () => {
   const tr = JSON.parse((await call('network_topology_trace_path', { from: 'nas' })).content[0].text); assert.equal(tr.hops.at(-1).role, 'gateway');
   assert.equal((await call('network_topology_trace_path', { from: 'nope' })).isError, true);
   assert.ok(JSON.parse((await call('network_topology_get_node_neighbors', { node: 'core' })).content[0].text).neighbors.length >= 2);
+  const deps = JSON.parse((await call('network_topology_get_dependencies', { hints: ['nas'] })).content[0].text);
+  assert.equal(deps.node.name.toLowerCase(), 'nas'); assert.equal(deps.upstream.at(-1).role, 'gateway');
+  assert.equal((await call('network_topology_get_dependencies', { hints: ['inconnu'] })).isError, true);
 });

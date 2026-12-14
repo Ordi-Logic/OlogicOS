@@ -1,0 +1,50 @@
+{
+  "module": {
+    "name": "Incident Center",
+    "description": "NOC console: deduplicated alerts, topology correlation, maintenance windows and multi-level escalation.",
+    "fields": {
+      "correlationWindowSec": "Parent/child correlation window (s)",
+      "staleResolveMin": "Expiry of alerts without recovery (min)",
+      "retentionDays": "Resolved incident retention (days)"
+    }
+  },
+  "title": "Incident Center",
+  "loadError": "Unable to load data.",
+  "common": { "save": "Save", "cancel": "Cancel" },
+  "unit": { "min": "min", "h": "h", "d": "d" },
+  "tabs": { "incidents": "Active incidents", "maintenance": "Maintenance windows", "policies": "Escalation policies", "stats": "History & statistics" },
+  "severity": { "critical": "Critical", "warning": "Warning", "info": "Info" },
+  "status": { "open": "Open", "acknowledged": "Acknowledged", "suppressed": "Snoozed / maintenance", "resolved": "Resolved", "correlated": "Correlated" },
+  "header": { "mttr": "MTTR", "open": "Open incidents", "correlated": "Correlated", "quickMaintenance": "+ Start an immediate maintenance" },
+  "widget": { "title": "Incidents", "critical": "Critical", "warning": "Warnings", "suppressed": "In maintenance", "none": "No open incident", "correlated": "correlated", "escalating": "Escalation in progress" },
+  "actions": {
+    "ack": "Acknowledge", "resolve": "Mark resolved", "snooze60": "Snooze 1 h", "snooze240": "Snooze 4 h", "snooze1440": "Snooze 24 h",
+    "addNote": "Add note", "create": "Create", "delete": "Delete", "edit": "Edit"
+  },
+  "filters": { "severity": "Severity", "module": "Module", "status": "Status", "allSeverities": "All severities", "allModules": "All modules", "allStatuses": "All statuses", "open": "Open", "acknowledged": "Acknowledged", "correlated": "Correlated" },
+  "incidents": { "empty": "No active incident.", "select": "Select an incident to see its details.", "children_one": "{{count}} child", "children_other": "{{count}} children" },
+  "detail": { "notePlaceholder": "Intervention note", "children": "Correlated child incidents", "timeline": "Timeline" },
+  "timeline": {
+    "created": "Incident created", "occurrence": "New occurrence", "severity": "Severity raised", "correlated": "Attached to a parent incident", "parent_resolved": "Parent incident resolved: escalation resumed",
+    "notified": "Notification sent", "escalated": "Escalation", "acknowledged": "Acknowledged", "note": "Note", "snoozed": "Snoozed", "maintenance": "Suppressed by a maintenance window",
+    "reopened": "Reopened", "resolved": "Resolved", "ok": "success", "failed": "failed"
+  },
+  "maintenance": {
+    "empty": "No maintenance window.", "new": "New maintenance window", "name": "Name", "reason": "Reason", "moduleId": "Target module", "instance": "Instance", "module": "Module",
+    "everything": "Everything", "kind": "Type", "once": "One-off", "recurring": "Recurring", "start": "Start", "end": "End", "startTime": "Start time", "durationMin": "Duration (min)", "duration": "Duration",
+    "days": "Days", "until": "until {{date}}", "recurringLabel": "{{days}} at {{time}} for {{min}} min", "minutes_one": "{{count}} minute", "minutes_other": "{{count}} minutes",
+    "state": { "active": "Active", "scheduled": "Scheduled", "ended": "Ended", "disabled": "Disabled" },
+    "day": { "0": "Sun", "1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", "6": "Sat" }
+  },
+  "policies": {
+    "hint": "Each step sends a notification or an email through an integration hub instance until the incident is acknowledged.", "new": "New policy", "empty": "No escalation policy: no notification will be sent.",
+    "enabled": "Enabled", "disabled": "Disabled", "name": "Name", "minSeverity": "Minimum severity", "modules": "Modules (comma-separated)", "allModules": "All", "lang": "Message language",
+    "notifyOnResolve": "Notify on recovery", "afterMin": "After (min)", "channel": "Channel", "notification": "Notification", "email": "Email", "integration": "Hub instance", "to": "Recipients (optional)",
+    "onlyCritical": "Critical only", "addStep": "Add a step"
+  },
+  "stats": { "period": "Period", "days_one": "{{count}} day", "days_other": "{{count}} days", "total": "Incidents", "resolved": "Resolved", "topSources": "Noisiest modules", "noisy": "Most repetitive alerts", "archive": "Resolved incidents", "emptyArchive": "No resolved incident over the period." },
+  "errors": {
+    "generic": "Something went wrong.", "incident_not_found": "Incident not found.", "incident_not_active": "The incident is no longer active.", "invalid_request": "Invalid request.",
+    "invalid_maintenance": "Invalid maintenance window.", "invalid_policy": "Invalid policy.", "maintenance_not_found": "Maintenance not found.", "policy_not_found": "Policy not found."
+  }
+}

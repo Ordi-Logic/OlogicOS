@@ -7,8 +7,10 @@ import 'react-resizable/css/styles.css';
 import './i18n';
 import { registerModuleLocales } from './registry';
 import App from './App';
+import { registerPwa } from './pwa/register';
 
 registerModuleLocales();
+registerPwa();
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
 createRoot(document.getElementById('root')!).render(

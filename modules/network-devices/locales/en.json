@@ -43,7 +43,8 @@
     "vlanmac": "VLANs & MAC table",
     "config": "Configuration & backup",
     "models": "Model Manager",
-    "backToDevices": "← Devices"
+    "backToDevices": "← Devices",
+    "dhcp": "DHCP server & leases"
   },
   "deviceType": {
     "switch": "Switch",
@@ -96,7 +97,8 @@
     "wan": "WAN link {{id}} down",
     "tunnel": "Tunnel {{id}} down",
     "poe-budget": "PoE budget almost exhausted",
-    "poe-port": "PoE fault on port {{id}}"
+    "poe-port": "PoE fault on port {{id}}",
+    "dhcp-pool": "DHCP pool {{id}} almost full"
   },
   "overview": {
     "title": "Overview"
@@ -131,7 +133,8 @@
     "alias": "Description",
     "poe": "PoE",
     "readOnly": "Read-only: operator or administrator role required to act.",
-    "snmpOnly": "SNMP-only instance: administration actions are unavailable."
+    "snmpOnly": "SNMP-only instance: administration actions are unavailable.",
+    "hosts": "Connected devices"
   },
   "actions": {
     "enable": "Enable port",
@@ -188,7 +191,9 @@
     "search": "Search a MAC address, port or VLAN",
     "none": "No MAC address.",
     "port": "Port",
-    "type": "Type"
+    "type": "Type",
+    "hostname": "Hostname",
+    "vendor": "Vendor"
   },
   "config": {
     "load": "Show running-config",
@@ -263,7 +268,8 @@
     "tunnels": "Tunnels {{up}}/{{total}}",
     "tunnelsShort": "T {{up}}/{{total}}",
     "alerts": "{{count}} alert(s)",
-    "summary": "{{online}} device(s) online out of {{count}}."
+    "summary": "{{online}} device(s) online out of {{count}}.",
+    "dhcp": "DHCP: {{used}} / {{total}} IPs"
   },
   "settings": {
     "required": "Required field.",
@@ -308,7 +314,8 @@
     "FORBIDDEN": "Insufficient permissions",
     "DB": "Database unavailable",
     "PROTOCOL": "Protocol error",
-    "INVALID_TARGET": "Invalid target"
+    "INVALID_TARGET": "Invalid target",
+    "UNKNOWN_POOL": "No DHCP pool contains this IP address."
   },
   "events": {
     "metrics": "Metrics collected",
@@ -319,7 +326,8 @@
     "tunnel-down": "Tunnel down",
     "wan-down": "WAN link down",
     "config-saved": "Configuration saved",
-    "action": "Administration action"
+    "action": "Administration action",
+    "endpoints-updated": "Host inventory updated"
   },
   "degraded": {
     "title": "Partial collection",
@@ -337,6 +345,44 @@
       "enable": "entering privileged mode",
       "init": "initialization commands",
       "command": "running a command"
+    }
+  },
+  "dhcp": {
+    "pools": "DHCP pools ({{count}})",
+    "conflicts": "Address conflicts ({{count}})",
+    "clearConflicts": "Clear conflicts",
+    "leases": "Active leases & reservations ({{count}})",
+    "search": "Search by IP, MAC, hostname, port or vendor",
+    "none": "No leases.",
+    "kind": "Type",
+    "remaining": "Expires",
+    "actions": "Actions",
+    "reserve": "Convert to static reservation",
+    "release": "Release lease",
+    "infinite": "Unlimited",
+    "expired": "Expired",
+    "usage": "Pool usage",
+    "poolUsage": "{{used}} / {{total}} IPs ({{pct}} %)",
+    "gateway": "Gateway",
+    "range": "Range",
+    "saveConfig": "Save the persistent (startup) configuration",
+    "type": {
+      "automatic": "Dynamic",
+      "manual": "Static"
+    },
+    "confirm": {
+      "release": {
+        "title": "Release the lease?",
+        "warn": "Client {{ip}} will lose its address and request a new one."
+      },
+      "reserve": {
+        "title": "Create a static reservation?",
+        "warn": "{{ip}} will be reserved for {{mac}} in the device DHCP configuration; the current dynamic lease will be released."
+      },
+      "conflicts": {
+        "title": "Clear DHCP conflicts?",
+        "warn": "Detected conflicts will be cleared; they will reappear if they persist."
+      }
     }
   }
 }

@@ -20,3 +20,19 @@ export const saveCommand = (driver, model) => {
   return { ...driver.save, command: o !== undefined ? checkTemplate(o) : driver.save?.command };
 };
 export const runningConfigCommand = (driver, model) => (model.commands?.runningConfig !== undefined ? checkTemplate(model.commands.runningConfig) : driver.cmd.runningConfig);
+
+/**
+ * Capacités *candidates* d'un (modèle, pilote), avant détection sur l'équipement :
+ * `{ dhcpServer, arpTable, macTable, dhcpReservations }`. Un switch L2 pur n'a ni serveur DHCP ni ARP.
+ */
+export function candidateFeatures(model, driver) {
+  const f = driver?.features ?? {};
+  const l3 = model?.deviceType !== 'switch' || model?.capabilities?.supportsRoutingTable === true;
+  const dhcpServer = !!f.dhcpServer && l3 && !!driver.cmd?.dhcpBindings;
+  return {
+    dhcpServer,
+    arpTable: !!f.arpTable && (l3 || driver?.id === 'snmp-generic'),
+    macTable: !!f.macTable,
+    dhcpReservations: dhcpServer && !!f.dhcpReservations && !!driver.dhcpActions?.reserve,
+  };
+}

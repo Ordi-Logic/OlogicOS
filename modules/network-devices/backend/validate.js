@@ -11,6 +11,23 @@ export const PROTOCOL_PRIORITIES = ['ssh+snmp', 'snmp-only', 'telnet+snmp'];
 export const CAPS = ['supportsSshCli', 'supportsTelnet', 'supportsSnmp', 'supportsPoe', 'supportsVlanConfig', 'supportsSaveConfig', 'supportsRoutingTable', 'supportsTunnels', 'supportsNat'];
 export const ACTIONS = ['shutdown', 'noShutdown', 'setVlan', 'poeOff', 'poeAuto', 'save', 'runningConfig'];
 
+// ── Valeurs DHCP (chaque valeur est validée avant d'être rendue dans une commande) ───────────────────────
+const IPV4_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+export const HOSTNAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,30}[A-Za-z0-9])?$/;
+const isIp = (v) => typeof v === 'string' && IPV4_RE.test(v);
+export const checkIp = (v) => { if (!isIp(v)) throw bad(); return v; };
+/** Masque réseau décimal pointé contigu (255.255.255.0). */
+export const checkMask = (v) => {
+  if (!isIp(v)) throw bad();
+  const n = v.split('.').reduce((a, o) => (a * 256) + Number(o), 0);
+  const inv = (~n) >>> 0; // masque contigu ⇔ complément de la forme 2^k − 1
+  if (n === 0 || (inv & (inv + 1)) !== 0) throw bad();
+  return v;
+};
+export const checkMac = (v) => { const m = typeof v === 'string' ? v.toLowerCase().replace(/[^0-9a-f]/g, '') : ''; if (m.length !== 12 || (typeof v === 'string' && /[^0-9a-fA-F:.-]/.test(v))) throw bad(); return m.match(/../g).join(':'); };
+export const checkHostname = (v) => { if (typeof v !== 'string' || !HOSTNAME_RE.test(v)) throw bad(); return v; };
+export const macCisco = (mac) => { const h = checkMac(mac).replaceAll(':', ''); return `${h.slice(0, 4)}.${h.slice(4, 8)}.${h.slice(8)}`; };
+
 const HOST = /^(?!-)[A-Za-z0-9.-]{1,253}$/;
 const IPV6 = /^[0-9a-fA-F:]{2,45}$/;
 const USER = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$/;
@@ -33,7 +50,10 @@ export function checkSeconds(v, lo = 1, hi = 30) {
 }
 
 // ── Templates de commande ───────────────────────────────────────────────────────────────
-const PLACEHOLDERS = { iface: checkIface, ifnum: (v) => { if (!/^[0-9]+(\/[0-9]+){0,3}$/.test(v)) throw bad(); return v; }, vlan: checkVlan, seconds: checkSeconds };
+const PLACEHOLDERS = {
+  iface: checkIface, ifnum: (v) => { if (!/^[0-9]+(\/[0-9]+){0,3}$/.test(v)) throw bad(); return v; }, vlan: checkVlan, seconds: checkSeconds,
+  ip: checkIp, mask: checkMask, mac: checkMac, maccisco: macCisco, pool: checkHostname,
+};
 const FORBIDDEN = /[\0\r\n;|?!`$\\<>&]/;
 // Verbes destructifs ou touchant aux comptes : refusés même dans une surcharge saisie par un admin.
 const DANGEROUS = /^\s*(no\s+)?(reload|erase|delete|format|debug|crypto|username|enable\s+(secret|password)|snmp-server|aaa|line|ip\s+ssh|boot|write\s+erase|copy\s+\S+\s+(tftp|ftp|scp|http)|archive|tclsh|redundancy|license)\b/i;

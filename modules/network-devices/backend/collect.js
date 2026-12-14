@@ -1,13 +1,15 @@
-import { fetchSnmp } from './snmp.js';
+import { fetchSnmp, fetchSnmpTables } from './snmp.js';
 import { fastCli, slowData, cliUsable, SLOW_MS } from './cli.js';
-import { driverFor } from './drivers/index.js';
+import { driverFor, candidateFeatures } from './drivers/index.js';
+import { resolveEndpoints } from './endpoints.js';
 import { getModel } from './models.js';
 import { normConfig, expandLayout, shortName, IFACE } from './validate.js';
-import { stateOf, pushSample, persistSnapshot } from './state.js';
+import { stateOf, pushSample, persistSnapshot, persistNetwork } from './state.js';
 
 const FAIL_BEFORE_DOWN = 2;
 const wrap = (p) => p.then((v) => ({ ok: true, v }), (e) => ({ ok: false, code: e.code ?? 'error', ...(e.details?.stage ? { stage: e.details.stage } : {}) }));
 const val = (r) => (r?.ok ? r.v : undefined);
+const val2 = (r) => (r?.ok && Array.isArray(r.v) && r.v.length > 0 ? r.v : null);
 const round1 = (n) => (n === null || n === undefined ? null : Math.round(n * 10) / 10);
 
 /** Débit (bit/s) depuis deux relevés de compteurs ; null si remise à zéro ou premier relevé. */
@@ -18,7 +20,7 @@ export function rate(prev, cur, now) {
 }
 
 /** Construit le snapshot normalisé (pure, exportée pour les tests). */
-export function buildSnapshot({ model, cfg, snmp, cli, slow, counters, now }) {
+export function buildSnapshot({ model, cfg, snmp, cli, slow, counters, now, snmpTables = null, driver = null }) {
   const cap = model.capabilities;
   const layout = expandLayout(model.layout);
   const snmpIf = new Map((snmp?.interfaces ?? []).map((i) => [i.short, i]));
@@ -83,13 +85,29 @@ export function buildSnapshot({ model, cfg, snmp, cli, slow, counters, now }) {
     ...Object.entries(slow ?? {}).filter(([, r]) => r && typeof r === 'object' && r.ok === false).map(([k, r]) => ({ section: `cli:${k}`, code: r.code })),
   ];
   const upCount = ports.filter((p) => p.state === 'up').length;
+  // Capacités DÉTECTÉES (vs candidates du profil) : un L3 sans pool DHCP, ou un switch L2, ont dhcpServer = false.
+  const cand = candidateFeatures(model, driver);
+  const dhcp = val(slow?.dhcp)?.pools ? val(slow.dhcp) : null;
+  const capabilities = {
+    dhcpServer: cand.dhcpServer && !!dhcp,
+    arpTable: cand.arpTable && (!!val(slow?.arp)?.length || !!snmpTables?.arp?.length || (slow?.arp?.ok === true)),
+    macTable: cand.macTable && (slow?.mac?.ok === true || !!snmpTables?.mac?.length),
+    dhcpReservations: cand.dhcpReservations && !!dhcp && !!slow,
+  };
+  for (const p of dhcp?.pools ?? []) if (p.usagePct !== null && p.usagePct >= 90) alerts.push({ kind: 'dhcp-pool', id: p.name, severity: 'warning' });
+  const dhcpSummary = dhcp ? {
+    pools: dhcp.pools.map((p) => ({ name: p.name, cidr: p.cidr, vlan: p.vlan, total: p.total, allocated: p.allocated, usagePct: p.usagePct })),
+    total: dhcp.pools.reduce((a, p) => a + (p.total ?? 0), 0), allocated: dhcp.pools.reduce((a, p) => a + (p.allocated ?? 0), 0),
+    bindings: dhcp.bindings.length, conflicts: dhcp.conflicts.length,
+  } : null;
   return {
     snapshot: {
       ts: new Date(now).toISOString(), status: 'ok',
       identity: { modelId: model.modelId, modelName: model.modelName, vendor: model.vendor, deviceType: model.deviceType, osFamily: model.osFamily, sysName: snmp?.sysName ?? null, sysDescr: snmp?.sysDescr ?? null },
       uptimeSec: snmp?.uptimeSec ?? null, cpuPct: snmp?.cpuPct ?? null, memPct: snmp?.memPct ?? null, tempC: snmp?.tempC ?? null,
       ports, totals: { portsTotal: ports.length, portsUp: upCount, rxBps: ports.reduce((a, p) => a + (p.rxBps ?? 0), 0), txBps: ports.reduce((a, p) => a + (p.txBps ?? 0), 0) },
-      poe, routing, wan, vlanCount: vlans.length || null, macCount: val(slow?.mac)?.length ?? null,
+      poe, routing, wan, vlanCount: vlans.length || null, macCount: (val(slow?.mac) ?? snmpTables?.mac)?.length ?? null,
+      capabilities, dhcp: dhcpSummary,
       alerts, unavailable, transports: { snmp: !!snmp, cli: !!cli },
     },
     counters: nextCounters,
@@ -176,7 +194,15 @@ async function run(instance, ctx, signal, st, now, force = false) {
     try { slow = await slowData(instance, cfg, model, driver, ctx, { signal, force: true }); } catch { /* conserve l'ancien jeu */ }
   }
   st.failures = 0;
-  const built = buildSnapshot({ model, cfg, snmp, cli, slow, counters: st.counters, now });
+  // Repli SNMP (ARP / table MAC) : modèles sans CLI, ou CLI indisponible / sans ces commandes ; espacé comme le jeu lent.
+  const feat = candidateFeatures(model, driver);
+  const needArp = feat.arpTable && !val2(slow?.arp); const needMac = feat.macTable && !val2(slow?.mac);
+  if (snmp && (needArp || needMac) && now - st.snmpTablesAt > SLOW_MS) {
+    st.snmpTablesAt = now;
+    try { st.snmpTables = await fetchSnmpTables(cfg, ctx, snmp.interfaces, { arp: needArp, mac: needMac }); } catch { /* repli : tables vides */ }
+  }
+  const snmpTables = needArp || needMac ? st.snmpTables : null;
+  const built = buildSnapshot({ model, cfg, snmp, cli, slow, counters: st.counters, now, snmpTables, driver });
   const snapshot = built.snapshot;
   if (cliFailed || snmpFailed) {
     snapshot.status = 'degraded';
@@ -195,6 +221,34 @@ async function run(instance, ctx, signal, st, now, force = false) {
   const sample = { ts: snapshot.ts, portsUp: snapshot.totals.portsUp, rxBps: snapshot.totals.rxBps, txBps: snapshot.totals.txBps, poeWatts: snapshot.poe?.usedWatts ?? null, cpu: snapshot.cpuPct, mem: snapshot.memPct, tempC: snapshot.tempC };
   pushSample(instance.id, sample);
   await persistSnapshot(ctx, instance.id, snapshot, sample, model.modelId);
+  await publishNetwork({ ctx, instance, st, snapshot, slow, snmpTables, model, now });
   ctx.events.emit('network-devices.metrics', { status: snapshot.status, ts: snapshot.ts, totals: snapshot.totals, poe: snapshot.poe, alerts: snapshot.alerts }, { instanceId: instance.id, severity: 'info' });
   return { status: snapshot.status };
+}
+
+/**
+ * Inventaire réseau de l'équipement : { pools, bindings, conflicts, arp, endpoints } (mémoire + Mongo `network`).
+ * Émet `network-devices.endpoints-updated` (résumé + compteurs, aucun secret) quand l'inventaire change.
+ */
+async function publishNetwork({ ctx, instance, st, snapshot, slow, snmpTables, model, now }) {
+  const cap = snapshot.capabilities;
+  if (!cap || (!cap.dhcpServer && !cap.arpTable && !cap.macTable)) return;
+  const dhcp = val(slow?.dhcp)?.pools ? val(slow.dhcp) : null;
+  const arp = val2(slow?.arp) ?? snmpTables?.arp ?? [];
+  const macs = val2(slow?.mac) ?? snmpTables?.mac ?? [];
+  const neighbors = [...(val(slow?.lldp) ?? []), ...(val(slow?.cdp) ?? [])];
+  const { endpoints, excludedPorts } = resolveEndpoints({ macs, arp, bindings: dhcp?.bindings ?? [], ports: snapshot.ports, neighbors });
+  const net = {
+    at: now, deviceName: snapshot.identity.sysName || instance.name, instanceName: instance.name, vendorModel: `${model.vendor} ${model.modelName}`, capabilities: cap, pools: dhcp?.pools ?? [], bindings: dhcp?.bindings ?? [], conflicts: dhcp?.conflicts ?? [], arp: arp.slice(0, 2000), endpoints, excludedPorts,
+  };
+  st.net = net;
+  const sig = `${endpoints.length}|${net.bindings.length}|${arp.length}|${endpoints.map((e) => `${e.mac}${e.ip ?? ''}${e.port ?? ''}${e.hostname ?? ''}`).join(',')}`;
+  await persistNetwork(ctx, instance.id, net);
+  if (sig === st.netSig) return;
+  st.netSig = sig;
+  ctx.events.emit('network-devices.endpoints-updated', {
+    instanceId: instance.id, deviceName: snapshot.identity.sysName || instance.name, vendorModel: `${model.vendor} ${model.modelName}`,
+    dhcpPools: net.pools.map((p) => ({ name: p.name, cidr: p.cidr, vlan: p.vlan, total: p.total, allocated: p.allocated, usagePct: p.usagePct })),
+    counts: { dhcpBindings: net.bindings.length, arpTable: arp.length, portMappings: endpoints.filter((e) => e.port).length, resolved: endpoints.filter((e) => e.ip).length },
+  }, { instanceId: instance.id, severity: 'info' });
 }

@@ -121,6 +121,15 @@
     "poe": "Puissance PoE",
     "band": "Bande / signal",
     "lag": "Agrégation (LAG)",
-    "confidence": "Confiance"
+    "confidence": "Confiance",
+    "vlanN": "VLAN {{vlan}}",
+    "vendor": "Constructeur",
+    "hostname": "Nom d'hôte",
+    "dhcp": "Bail DHCP",
+    "attachment": "Point d'attache"
+  },
+  "dhcpType": {
+    "automatic": "Dynamique",
+    "manual": "Statique"
   }
 }

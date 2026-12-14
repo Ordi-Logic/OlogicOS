@@ -1,13 +1,29 @@
 {
   "id": "network-devices",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "apiVersion": 1,
-  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "collections": [
+    {
+      "name": "samples",
+      "timeField": "ts",
+      "ttlDays": 7
+    }
+  ],
   "name": "module.name",
   "description": "module.description",
   "icon": "layers",
   "category": "network",
-  "federation": { "ssh": { "hostKey": "host", "portKey": "sshPort", "usernameKey": "username", "passwordKey": "password", "hostKeySha256Key": "sshHostKeySha256", "secondaryPasswordKey": "enablePassword", "osType": "cisco-ios" } },
+  "federation": {
+    "ssh": {
+      "hostKey": "host",
+      "portKey": "sshPort",
+      "usernameKey": "username",
+      "passwordKey": "password",
+      "hostKeySha256Key": "sshHostKeySha256",
+      "secondaryPasswordKey": "enablePassword",
+      "osType": "cisco-ios"
+    }
+  },
   "connectors": [
     "ssh",
     "telnet",
@@ -163,7 +179,8 @@
     "network-devices.tunnel-down",
     "network-devices.wan-down",
     "network-devices.config-saved",
-    "network-devices.action"
+    "network-devices.action",
+    "network-devices.endpoints-updated"
   ],
   "mcp": {
     "tools": [
@@ -261,13 +278,100 @@
       },
       {
         "name": "network_devices_get_topology_facts",
-        "description": "Faits de topologie de l'équipement (ports, MAC apprises par port, voisins LLDP/CDP, tunnels) pour le module network-topology. Lecture seule.",
+        "description": "Faits de topologie de l'équipement (ports, MAC apprises par port, ARP, hôtes résolus port↔MAC↔IP↔hostname, voisins LLDP/CDP, tunnels) pour le module network-topology. Lecture seule.",
         "handler": "getTopologyFacts",
         "readOnly": true,
         "inputSchema": {
           "type": "object",
           "properties": {},
           "additionalProperties": false
+        }
+      },
+      {
+        "name": "network_devices_get_dhcp_leases",
+        "description": "Pools DHCP (réseau, VLAN, passerelle, DNS, taux d'occupation) et baux actifs / réservations statiques de l'équipement, filtrables par IP, MAC, nom d'hôte ou VLAN. `allInstances: true` agrège tous les équipements du module qui hébergent un serveur DHCP (instanceId : n'importe quelle instance du module). Vide si l'équipement n'a pas de serveur DHCP.",
+        "handler": "getDhcpLeases",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ip": {
+              "type": "string",
+              "maxLength": 15
+            },
+            "mac": {
+              "type": "string",
+              "maxLength": 17
+            },
+            "hostname": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "vlan": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4094
+            },
+            "allInstances": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        }
+      },
+      {
+        "name": "network_devices_locate_device",
+        "description": "Localise un équipement par IP, MAC ou nom d'hôte sur TOUS les équipements réseau supervisés du module : switch, port physique, VLAN, vitesse, PoE, constructeur MAC et bail DHCP (corrélation table MAC + ARP + DHCP). instanceId : n'importe quelle instance du module.",
+        "handler": "locateDevice",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "query": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 64,
+              "description": "IP, MAC (tout format), nom d'hôte ou constructeur."
+            }
+          }
+        }
+      },
+      {
+        "name": "network_devices_create_dhcp_reservation",
+        "description": "Crée une réservation DHCP statique (IP ↔ MAC) dans la configuration du serveur DHCP de l'équipement, avec la syntaxe du modèle ; libère le bail dynamique existant. `save: true` enregistre la configuration persistante. Modifie la configuration d'un équipement : validation humaine requise.",
+        "handler": "createDhcpReservation",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "ipAddress",
+            "macAddress"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "ipAddress": {
+              "type": "string",
+              "maxLength": 15
+            },
+            "macAddress": {
+              "type": "string",
+              "maxLength": 17
+            },
+            "hostname": {
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"
+            },
+            "save": {
+              "type": "boolean",
+              "default": false
+            }
+          }
         }
       }
     ]
@@ -278,5 +382,6 @@
     },
     "workspace": {},
     "settings": {}
-  }
+  },
+  "permissions": []
 }

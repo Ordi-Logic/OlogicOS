@@ -1,7 +1,7 @@
-import { driverFor, actionLines, saveCommand, runningConfigCommand } from './drivers/index.js';
-import { cliUsable, withCli } from './cli.js';
+import { driverFor, actionLines, saveCommand, runningConfigCommand, candidateFeatures } from './drivers/index.js';
+import { cliUsable, withCli, slowData } from './cli.js';
 import { getModel } from './models.js';
-import { normConfig, expandLayout, shortName, checkIface, checkVlan, checkSeconds, render, ifnumOf, NetError } from './validate.js';
+import { normConfig, expandLayout, shortName, checkIface, checkVlan, checkSeconds, checkIp, checkMac, checkHostname, render, ifnumOf, NetError } from './validate.js';
 import { probeSnmp } from './snmp.js';
 import { stateOf } from './state.js';
 
@@ -72,6 +72,69 @@ export async function saveConfig(instance, ctx, { signal } = {}) {
   await withCli(cfg, driver, ctx, signal, (cli) => cli.run(sv.command, { confirm: sv.confirm ?? undefined }));
   ctx.events.emit('network-devices.config-saved', {}, { instanceId: instance.id, severity: 'info', persist: true });
   return { ok: true };
+}
+
+// ── DHCP (écriture) ────────────────────────────────────────────────────────────────────────────
+const dhcpGuard = async (instance, ctx, { signal, needWrite = true } = {}) => {
+  const { cfg, model, driver } = await context(instance, ctx);
+  const feat = candidateFeatures(model, driver);
+  if (!feat.dhcpServer || (needWrite && !driver.dhcpActions)) throw new NetError('UNSUPPORTED');
+  const slow = await slowData(instance, cfg, model, driver, ctx, { signal, maxAge: 30_000 }); // détecte aussi le serveur (config)
+  const dhcp = slow.dhcp?.ok ? slow.dhcp.v : null;
+  if (!dhcp) throw new NetError('UNSUPPORTED'); // aucun pool configuré : pas de serveur DHCP sur cet équipement
+  return { cfg, model, driver, dhcp };
+};
+const afterDhcp = (instance) => { const s = stateOf(instance.id); s.cap = null; refreshSoon(instance); }; // la config DHCP est relue au prochain cycle
+
+const ipNum = (ip) => ip.split('.').reduce((a, o) => (a * 256) + Number(o), 0);
+const inPool = (p, ip) => !!p.network && !!p.mask && ((ipNum(ip) & ipNum(p.mask)) >>> 0) === ((ipNum(p.network) & ipNum(p.mask)) >>> 0);
+
+/** Libère un bail dynamique (`clear ip dhcp binding <ip>`). Les réservations statiques ne se libèrent pas. */
+export async function dhcpClearBinding(instance, ctx, { ip }, { signal } = {}) {
+  checkIp(ip);
+  const { cfg, driver, dhcp } = await dhcpGuard(instance, ctx, { signal });
+  const b = dhcp.bindings.find((x) => x.ip === ip);
+  if (!b) throw new NetError('NOT_FOUND');
+  if (b.type === 'manual') throw new NetError('invalid_input');
+  const lines = driver.dhcpActions.clearBinding.lines.map((l) => render(l, { ip }));
+  await withCli(cfg, driver, ctx, signal, async (cli) => { for (const l of lines) await cli.run(l); });
+  afterDhcp(instance);
+  return { ok: true, ip };
+}
+
+/** Purge les conflits DHCP détectés. */
+export async function dhcpClearConflicts(instance, ctx, { signal } = {}) {
+  const { cfg, driver } = await dhcpGuard(instance, ctx, { signal });
+  const lines = driver.dhcpActions.clearConflicts.lines.map((l) => render(l, {}));
+  await withCli(cfg, driver, ctx, signal, async (cli) => { for (const l of lines) await cli.run(l); });
+  afterDhcp(instance);
+  return { ok: true };
+}
+
+/**
+ * Réservation statique : fige `ip` pour `mac` dans la configuration DHCP. Si un bail dynamique existe pour cette IP, il est libéré
+ * ensuite (le client reprendra la réservation). `save` : enregistre la configuration persistante dans la même session.
+ */
+export async function dhcpReserve(instance, ctx, { ip, mac, hostname, save = false }, { signal } = {}) {
+  checkIp(ip); const m = checkMac(mac);
+  const name = hostname ? checkHostname(hostname) : `ip-${ip.replaceAll('.', '-')}`;
+  const { cfg, model, driver, dhcp } = await dhcpGuard(instance, ctx, { signal });
+  if (!candidateFeatures(model, driver).dhcpReservations) throw new NetError('UNSUPPORTED');
+  const pool = dhcp.pools.find((p) => inPool(p, ip));
+  if (!pool?.mask) throw new NetError('UNKNOWN_POOL');
+  if (dhcp.bindings.some((b) => b.type === 'manual' && (b.ip === ip || b.mac === m))) throw new NetError('CONFLICT');
+  const vars = { ip, mask: pool.mask, mac: m, maccisco: m, pool: name };
+  const poolLine = render(driver.dhcpActions.reserve.pool, vars);
+  const lines = driver.dhcpActions.reserve.lines.map((l) => render(l, vars));
+  const lease = dhcp.bindings.find((b) => b.ip === ip && b.type === 'automatic');
+  const sv = save && model.capabilities.supportsSaveConfig ? saveCommand(driver, model) : null;
+  await withCli(cfg, driver, ctx, signal, async (cli) => {
+    try { await cli.config(poolLine, lines); } catch (e) { await cli.config(null, [`no ${poolLine}`]).catch(() => {}); throw e; } // annule une réservation à moitié écrite
+    if (lease) { for (const l of driver.dhcpActions.clearBinding.lines) await cli.run(render(l, { ip }), { allowError: true }); }
+    if (sv) await cli.run(sv.command, { confirm: sv.confirm ?? undefined });
+  });
+  afterDhcp(instance);
+  return { ok: true, ip, mac: m, hostname: name, pool: pool.name, saved: !!sv };
 }
 
 const SECRET_RE = /\b(secret|password|key-string|key|community|encrypted-password|pre-shared-key|authentication-key)(\s+(?:\d\s+)?)\S+/gi;

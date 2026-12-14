@@ -43,6 +43,8 @@ import { createIntegrations } from './integrations/index.js';
 import { createIntegrationsRepo } from './integrations/repo.js';
 import { integrationsRoutes } from './integrations/routes.js';
 import { migrateLegacyNotifications } from './integrations/migrate.js';
+import { createUpdater } from './updater/index.js';
+import { updaterRoutes } from './routes/updater.js';
 
 /**
  * @param {object} opts
@@ -143,15 +145,27 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const getHealth = createHealthProvider({ get scheduler() { return scheduler; }, connectors, service });
     // Hub d'intégrations (notifications / email / stockage) : créé avant les modules, qui le reçoivent via ctx.integrations.
     let integrations = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getIntegrations: () => integrations?.service ?? null });
+    let updater = null;
+    let gateway = null;
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
       app.decorate('integrations', integrations.service);
       app.addHook('onClose', async () => integrations.service.closeAll());
     }
-    let gateway = null;
     const clientMessages = { handlers: new Map(), disconnect: new Set() };
+    // Mises à jour GitHub Releases : progression diffusée aux administrateurs (salle Socket.io `system:updater`).
+    if (settings) {
+      updater = createUpdater({
+        settings, db: injectedDb, bus, integrations: integrations?.service ?? null, log: app.log, config,
+        emitProgress: (p) => gateway?.io?.to('system:updater').emit('system.update.progress', p),
+        emitAvailable: (p) => gateway?.io?.to('system:updater').emit('system.update.available', p),
+        ...(config.updaterOptions ?? {}),
+      });
+      app.decorate('updater', updater);
+      app.addHook('onClose', async () => updater.stop());
+    }
     await loadModules({
       app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, metricsTtlDays: config.metricsTtlDays,
@@ -176,6 +190,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       await migrateLegacyNotifications({ service: integrations.service, settings, log: app.log });
       const notifier = createNotifier({ settings, integrations: integrations.service, bus, log: app.log });
       await app.register(settingsRoutes, { settings, auditRepo: repos.audit, notifier, db: injectedDb, runtime: toolRuntime, registry });
+      if (updater) await app.register(updaterRoutes, { updater });
       // Réglages appliqués à chaud, sans redémarrage ; au démarrage, les surcharges en base sont appliquées une première fois.
       const hot = async (s, _before, changed = ['scheduler', 'general', 'security']) => {
         if (changed.includes('scheduler')) {
@@ -199,6 +214,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       await traps.start();
     }
 
+    await updater?.init();
     await scheduler?.start();
     app.addHook('onClose', async () => {
       scheduler?.stop();

@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
 
 const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
 const bool = (v, d) => (v === undefined || v === '' ? d : ['1', 'true', 'yes'].includes(String(v).toLowerCase()));
@@ -44,6 +45,14 @@ export function loadConfig(env = process.env) {
     mcpApiKey: env.MCP_API_KEY ?? '',
     adminEmail: env.ADMIN_EMAIL ?? '',
     adminPassword: env.ADMIN_PASSWORD ?? '',
+    // Mise à jour (GitHub Releases) : mode de déploiement docker | standalone | git (auto-détecté si absent).
+    deploymentMode: ['docker', 'standalone', 'git'].includes(env.DEPLOYMENT_MODE) ? env.DEPLOYMENT_MODE : (existsSync('/.dockerenv') ? 'docker' : existsSync(fileURLToPath(new URL('../../../../.git', import.meta.url))) ? 'git' : 'standalone'),
+    updaterRestart: ['exit', 'systemd', 'pm2'].includes(env.UPDATER_RESTART) ? env.UPDATER_RESTART : 'exit',
+    updaterRestartTarget: env.UPDATER_RESTART_TARGET ?? '', // unité systemd (xxx.service) ou nom PM2
+    updaterDockerWebhookUrl: env.UPDATER_DOCKER_WEBHOOK_URL ?? '',
+    updaterDockerWebhookToken: env.UPDATER_DOCKER_WEBHOOK_TOKEN ?? '',
+    updaterHealthTimeoutS: num(env.UPDATER_HEALTH_TIMEOUT_S, 30),
+    updaterRootDir: env.UPDATER_ROOT_DIR ?? '',
   });
 }
 

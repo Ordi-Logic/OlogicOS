@@ -124,7 +124,7 @@ test('MCP : résumé, chemin jusqu’à la passerelle, voisins (lecture seule, s
   const c = new Client({ name: 'e2e', version: '1' });
   await c.connect(new StreamableHTTPClientTransport(new URL(`${BACKEND}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${MCP_KEY}` } } }));
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('network_topology_')).sort();
-  expect(names).toEqual(['network_topology_get_node_neighbors', 'network_topology_get_summary', 'network_topology_trace_path']);
+  expect(names).toEqual(['network_topology_get_dependencies', 'network_topology_get_node_neighbors', 'network_topology_get_summary', 'network_topology_trace_path']);
   const call = async (name: string, args: object) => JSON.parse(((await c.callTool({ name, arguments: { instanceId: topo.id, ...args } })).content as { text: string }[])[0].text);
 
   const sum = await call('network_topology_get_summary', {});

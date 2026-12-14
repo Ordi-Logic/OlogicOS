@@ -49,7 +49,7 @@ const FACTS = {
   neighbors: [],
 };
 const SRC = { manifest: { id: 'fakesrc', version: '1.0.0', apiVersion: 1, name: 'fakesrc', instanceConfig: { schema: [] }, mcp: { tools: [{ name: 'fakesrc_get_topology_facts', description: 'facts', handler: 'facts', readOnly: true, inputSchema: { type: 'object', properties: {}, additionalProperties: false } }] } },
-  code: `export async function register() { return { mcp: { facts: async () => (${JSON.stringify(FACTS)}) } }; }` };
+  code: `export async function register() { return { mcp: { facts: async () => (globalThis.__FAKE_FACTS ?? ${JSON.stringify(FACTS)}) } }; }` };
 
 let modDir;
 before(async () => {
@@ -130,4 +130,23 @@ test('MCP : 4 outils en lecture seule, erreurs en codes', async () => {
   const deps = JSON.parse((await call('network_topology_get_dependencies', { hints: ['nas'] })).content[0].text);
   assert.equal(deps.node.name.toLowerCase(), 'nas'); assert.equal(deps.upstream.at(-1).role, 'gateway');
   assert.equal((await call('network_topology_get_dependencies', { hints: ['inconnu'] })).isError, true);
+});
+
+test('voisin LLDP/CDP non supervisé : nœud découvert, import en 1 clic (rôles, doublon, layout)', async () => {
+  const withAp = { ...FACTS, neighbors: [{ deviceKey: 'sw', proto: 'cdp', protocols: ['CDP', 'LLDP'], localPort: 'Gi1/0/5', remoteName: 'AP3802i-Bureau', remotePortId: 'GigabitEthernet0', remoteIp: '10.0.0.60', platform: 'Cisco AIR-AP3802I-A-K9', deviceType: 'ap' }] };
+  globalThis.__FAKE_FACTS = withAp; // lu par le faux module (le cache d'import ESM interdit de réécrire son fichier)
+  cleanups.push(() => { delete globalThis.__FAKE_FACTS; });
+  const { api, viewer } = await setup();
+  await api('POST', '/rebuild');
+  const g = (await api('GET', '/graph')).body;
+  const ap = g.nodes.find((n) => n.name === 'AP3802i-Bureau');
+  assert.deepEqual([ap.role, ap.meta.discovered, ap.meta.importable], ['wifi-ap', true, true]);
+  assert.equal((await api('POST', `/nodes/${encodeURIComponent(ap.key)}/import`, undefined, viewer)).status, 403);
+  assert.equal((await api('POST', '/nodes/zzz/import')).status, 404);
+  const r = await api('POST', `/nodes/${encodeURIComponent(ap.key)}/import`); assert.equal(r.status, 200); assert.equal(r.body.key, `man:${ap.key}`);
+  assert.equal((await api('GET', '/layout')).body.manualNodes[0].role, 'wifi-ap');
+  const after = (await api('GET', '/graph')).body;
+  assert.equal(after.nodes.filter((n) => n.ips.includes('10.0.0.60')).length, 1);
+  assert.equal(after.nodes.find((n) => n.key === r.body.key).meta.importable, false);
+  assert.equal((await api('POST', `/nodes/${encodeURIComponent(ap.key)}/import`)).status, 404); // la clé découverte n'existe plus : remplacée par le nœud manuel
 });

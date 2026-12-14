@@ -1,5 +1,5 @@
 export type Role = 'gateway' | 'switch' | 'wifi-ap' | 'hypervisor' | 'storage' | 'server' | 'vm' | 'lxc' | 'endpoint' | 'iot';
-export type Health = 'up' | 'degraded' | 'down' | 'unknown';
+export type Health = 'up' | 'degraded' | 'down' | 'unknown' | 'offline';
 export type LayoutMode = 'hierarchical' | 'radial' | 'custom';
 
 export interface TopoNode {
@@ -12,7 +12,7 @@ export interface TopoEdge {
   kind: 'access' | 'trunk' | 'poe' | 'wifi' | 'tunnel' | 'virtual'; status: Health; speedMbps: number | null; bandwidth: string | null;
   vlans: (string | number)[]; poeW: number | null; rxBps: number | null; txBps: number | null; confidence: 'low' | 'medium' | 'high';
   attach?: { switch: string; port: string; vlan: number | null; hostname: string | null; ip: string | null };
-  band?: string | null; rssi?: number | null; label?: string | null; manual?: boolean; lag?: string; dim?: boolean; sources: string[];
+  protocols?: ('LLDP' | 'CDP')[]; discovery?: string; band?: string | null; rssi?: number | null; label?: string | null; manual?: boolean; lag?: string; dim?: boolean; offline?: boolean; sources: string[];
 }
 export interface Anomaly { code: string; node?: string; edge?: string; ip?: string; severity: string }
 export interface Summary {

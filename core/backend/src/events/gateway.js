@@ -33,6 +33,7 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
 
   io.on('connection', (socket) => {
     socket.join(`user:${socket.data.user.id}`);
+    if (socket.data.user.role === 'admin') socket.join('system:updater'); // progression des mises à jour
     // Notifications : l'utilisateur restreint (allowedModules) ne reçoit que celles de ses modules + celles du cœur.
     const restricted = restrictedSet(socket.data.user);
     if (restricted) { socket.join('notifications:core'); for (const m of restricted) socket.join(`notifications:${m}`); } else socket.join('notifications');

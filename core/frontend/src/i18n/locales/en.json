@@ -234,6 +234,15 @@
           "trap": "SNMP trap received"
         },
         "export": "Configuration exported"
+      },
+      "system": {
+        "update": {
+          "available": "Update available",
+          "restarting": "Restarting for update",
+          "completed": "Update completed",
+          "failed": "Update failed",
+          "rolled_back": "Update rolled back (previous version restored)"
+        }
       }
     },
     "module": "Module",
@@ -358,7 +367,8 @@
       "performance": "Performance & scheduler",
       "ai": "AI Co-Pilot & MCP",
       "audit": "Audit log",
-      "integrations": "Connectors & Integrations"
+      "integrations": "Connectors & Integrations",
+      "updates": "Updates & Versions"
     },
     "errors": {
       "generic": "Something went wrong. Please retry.",
@@ -703,6 +713,109 @@
         "TOO_LARGE": "file too large",
         "UNSUPPORTED": "required module unavailable",
         "FAILED": "failed"
+      }
+    },
+    "updates": {
+      "badge": "Update {{version}} available",
+      "status": "Version status",
+      "statusHint": "Source: GitHub Releases ({{repo}})",
+      "installed": "Installed version",
+      "latest": "Latest version",
+      "upToDate": "Up to date",
+      "lastCheck": "Last check",
+      "mode": "Deployment",
+      "deployment": {
+        "docker": "Docker / Compose",
+        "standalone": "Standalone (VM / bare-metal)",
+        "git": "Git checkout"
+      },
+      "kind": {
+        "patch": "Fix (patch)",
+        "minor": "New features (minor)",
+        "major": "Major change: may contain breaking changes"
+      },
+      "checkNow": "Check now",
+      "checking": "Checking…",
+      "install": "Install update v{{version}}",
+      "dockerManual": "Docker mode: no update webhook configured (UPDATER_DOCKER_WEBHOOK_URL). Update the image manually (docker compose pull && up -d).",
+      "changelog": "Release notes — v{{version}}",
+      "noNotes": "No release notes published.",
+      "openOnGithub": "View on GitHub",
+      "confirmTitle": "Install OlogicOS v{{version}}?",
+      "confirmBody": "Upgrading from v{{from}} to v{{to}}. A backup is created if enabled; the new version is built separately, then activated.",
+      "majorWarning": "Major release: read the notes below carefully before continuing.",
+      "confirmRestart": "The service will restart (brief interruption). If the health check fails for 30 seconds, the previous version is restored automatically.",
+      "confirmDocker": "A webhook will make your orchestrator recreate the container. No automatic rollback is available in this mode.",
+      "confirmInstall": "Install v{{version}}",
+      "policy": "Update policy",
+      "policyHint": "Major versions are never installed automatically unless the mode is “Auto all”.",
+      "enabled": "Enable update checks",
+      "repo": "GitHub repository",
+      "repoHint": "owner/repo format",
+      "token": "GitHub access token",
+      "tokenHint": "Optional: private repository or API rate limits. Encrypted, never displayed.",
+      "tokenPlaceholder": "ghp_… (leave empty: none)",
+      "channel": "Release channel",
+      "channels": {
+        "stable": "Stable (ignores pre-releases and drafts)",
+        "prerelease": "Include pre-releases"
+      },
+      "interval": "Check frequency (hours)",
+      "updateMode": "Update mode",
+      "updateModeHint": "Versions are compared with SemVer (MAJOR.MINOR.PATCH).",
+      "modes": {
+        "manual": "Manual",
+        "auto-patch": "Auto Patch (fixes)",
+        "auto-minor": "Auto Minor (fixes + minor)",
+        "auto-all": "Auto All (including major)"
+      },
+      "window": "Install automatically only inside the maintenance window",
+      "windowStart": "Start (hour)",
+      "windowEnd": "End (hour)",
+      "backup": "Automatic backup before each update",
+      "progress": "Live progress",
+      "waitingContainer": "Waiting for the orchestrator to recreate the container…",
+      "steps": {
+        "checking": "Checking",
+        "backing_up": "Backup",
+        "downloading": "Download",
+        "building": "Build",
+        "switching": "Switch",
+        "restarting": "Restart",
+        "completed": "Completed",
+        "failed": "Failed",
+        "rolled_back": "Rolled back"
+      },
+      "history": "Update history",
+      "noHistory": "No update performed yet.",
+      "colDate": "Date",
+      "colVersions": "Versions",
+      "colTrigger": "Trigger",
+      "colDuration": "Duration",
+      "colStatus": "Status",
+      "triggers": {
+        "manual": "Manual",
+        "auto": "Automatic"
+      },
+      "status_running": "Running",
+      "status_completed": "Succeeded",
+      "status_failed": "Failed",
+      "status_rolled_back": "Rolled back",
+      "errors": {
+        "DISABLED": "Updates are disabled.",
+        "REPO_INVALID": "Invalid GitHub repository.",
+        "NOT_FOUND": "Release or repository not found (private repository: token required).",
+        "AUTH": "Access denied by GitHub: check the token.",
+        "RATE_LIMIT": "GitHub rate limit reached: add a token or retry later.",
+        "UPSTREAM": "GitHub is unreachable or returned an error.",
+        "TIMEOUT": "Timed out contacting GitHub.",
+        "UPDATE_IN_PROGRESS": "An update is already in progress.",
+        "TAG_INVALID": "Invalid target version.",
+        "MANUAL_REQUIRED": "No Docker webhook configured: manual update required.",
+        "BUILD_FAILED": "The build failed: the running instance is untouched.",
+        "NOT_WRITABLE": "The application's parent folder is not writable.",
+        "CHECKSUM_MISMATCH": "Invalid SHA-256 checksum.",
+        "generic": "Something went wrong. Please retry."
       }
     }
   },

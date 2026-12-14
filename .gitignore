@@ -7,3 +7,6 @@ dist/
 core/frontend/test-results/
 core/frontend/playwright-report/
 core/frontend/e2e/screens/
+
+# Mises à jour automatiques (sauvegardes, arbres temporaires de bascule)
+backups/

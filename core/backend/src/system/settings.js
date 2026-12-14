@@ -4,6 +4,7 @@ import { DEFAULT_PASSWORD_POLICY } from '../auth/policy.js';
 export const MASK = '********';
 const CHANNELS = ['discord', 'slack', 'gotify', 'ntfy', 'voipms'];
 const int = (min, max) => ({ type: 'integer', minimum: min, maximum: max });
+export const REPO_PATTERN = '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$';
 const TIMEZONES = new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
 
 const SCHEMA = {
@@ -29,6 +30,14 @@ const SCHEMA = {
       minSeverity: { enum: ['warning', 'error', 'critical'] },
       voipmsInstanceId: { type: 'string', maxLength: 40 }, smsTo: { type: 'string', pattern: '^[0-9+() -]{6,20}$' },
     } },
+    updater: { type: 'object', additionalProperties: false, properties: {
+      enabled: { type: 'boolean' }, githubRepo: { type: 'string', pattern: REPO_PATTERN, maxLength: 140 },
+      githubToken: { type: 'string', maxLength: 255 },
+      releaseChannel: { enum: ['stable', 'prerelease'] }, checkIntervalHours: int(1, 168),
+      updateMode: { enum: ['manual', 'auto-patch', 'auto-minor', 'auto-all'] },
+      maintenanceWindow: { type: 'object', additionalProperties: false, properties: { enabled: { type: 'boolean' }, startHour: int(0, 23), endHour: int(0, 23) } },
+      backupBeforeUpdate: { type: 'boolean' },
+    } },
   },
 };
 
@@ -40,6 +49,7 @@ export function defaultsFrom(config) {
     security: { sessionDurationHours: config.refreshTtlDays * 24, auditRetentionDays: 90, allowPublicSignup: false, passwordPolicy: { ...DEFAULT_PASSWORD_POLICY } },
     ai: { confirmDestructiveTools: true },
     notifications: { enabled: false, channel: 'discord', minSeverity: 'critical', voipmsInstanceId: '', smsTo: '' },
+    updater: { enabled: true, githubRepo: 'Ordi-Logic/OlogicOS', releaseChannel: 'stable', checkIntervalHours: 6, updateMode: 'manual', maintenanceWindow: { enabled: true, startHour: 2, endHour: 5 }, backupBeforeUpdate: true },
   };
 }
 
@@ -73,6 +83,7 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
   let merged = defaults;
   const listeners = new Set();
   const aad = 'system:notifications:url';
+  const tokenAad = 'system:updater:githubToken';
 
   const recompute = () => { merged = merge(defaults, doc.values); };
   const bad = (code, details) => Object.assign(new Error(code), { statusCode: 400, code, details });
@@ -85,9 +96,12 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
     view() {
       const v = structuredClone(merged);
       v.notifications.url = doc.secrets.notificationUrl ? MASK : '';
+      v.updater.githubToken = doc.secrets.githubToken ? MASK : '';
       return { settings: v, overrides: doc.values, defaults, rev: doc.rev, updatedAt: doc.updatedAt ?? null };
     },
     getNotificationUrl() { return doc.secrets.notificationUrl ? crypto.decrypt(doc.secrets.notificationUrl, aad) : null; },
+    /** Jeton GitHub déchiffré (usage backend uniquement, jamais exposé par l'API). */
+    getGithubToken() { return doc.secrets.githubToken ? crypto.decrypt(doc.secrets.githubToken, tokenAad) : null; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
     /**
@@ -117,6 +131,18 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
         } else if (url === MASK && rest.channel && rest.channel !== prevChannel) throw bad('url_required');
         set.notifications = rest;
       }
+      const u = set.updater;
+      const prevRepo = merged.updater.githubRepo;
+      if (nulls.some(([s, k]) => s === 'updater' && k === 'githubToken')) delete secrets.githubToken;
+      if (u) {
+        const { githubToken, ...rest } = u;
+        if (rest.githubRepo && rest.githubRepo !== prevRepo) delete secrets.githubToken; // cible changée : l'ancien jeton n'est jamais réutilisé
+        if (githubToken !== undefined && githubToken !== MASK) {
+          if (githubToken === '') delete secrets.githubToken;
+          else secrets.githubToken = crypto.encrypt(githubToken, tokenAad);
+        }
+        set.updater = rest;
+      }
       for (const [sec, obj] of Object.entries(set)) next.values[sec] = merge(next.values[sec] ?? {}, obj);
       for (const [sec, k] of nulls) { if (next.values[sec]) delete next.values[sec][k]; }
       for (const sec of Object.keys(next.values)) if (!Object.keys(next.values[sec]).length) delete next.values[sec];
@@ -131,7 +157,7 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
       if (!saved) throw Object.assign(new Error('conflict'), { statusCode: 409, code: 'settings_conflict' });
       const before = merged;
       doc = { ...saved }; recompute();
-      const changed = [...new Set([...Object.keys(set), ...(n ? ['notifications'] : []), ...nulls.map(([s]) => s)])];
+      const changed = [...new Set([...Object.keys(set), ...(n ? ['notifications'] : []), ...(u ? ['updater'] : []), ...nulls.map(([s]) => s)])];
       for (const fn of listeners) {
         try { await fn(merged, before, changed); } catch (e) { log.error?.({ err: e.message }, 'Application à chaud d\'un réglage en échec'); }
       }

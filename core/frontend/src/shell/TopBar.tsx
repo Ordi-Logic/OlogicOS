@@ -11,6 +11,7 @@ import { Popover } from './Popover';
 import { describeEvent, severityClass } from './eventText';
 import { useWindows } from '../store/windows';
 import { useKiosk } from '../store/kiosk';
+import { useSystemNav, useUpdaterSocket, useUpdaterStatus } from '../store/updater';
 import { DesktopSwitcher } from './dock/DesktopSwitcher';
 import type { ThemeId } from '../types';
 
@@ -33,6 +34,8 @@ export function TopBar() {
   const { items, unread, markAllRead } = useNotifications();
   const open = useWindows((s) => s.open);
   const [menu, setMenu] = useState<Menu>(null);
+  useUpdaterSocket();
+  const { data: upd } = useUpdaterStatus();
   const toggle = (m: Exclude<Menu, null>) => { setMenu((c) => (c === m ? null : m)); if (m === 'notifications') markAllRead(); };
   const close = () => setMenu(null);
 
@@ -48,6 +51,15 @@ export function TopBar() {
         <span className={`${barBtn} ${connected ? 'text-hud-ok' : 'text-hud-danger'}`} role="img" title={connected ? t('shell.connected') : t('shell.disconnected')} aria-label={connected ? t('shell.connected') : t('shell.disconnected')} data-connected={connected}>
           <Icon name="wifi" size={16} />
         </span>
+
+        {upd?.updateAvailable && upd.latest && (
+          <button className={`${barBtn} ${upd.latest.kind === 'major' ? 'text-hud-warn' : 'text-hud-primary'}`} data-testid="update-badge" data-kind={upd.latest.kind}
+            aria-label={t('system.updates.badge', { version: upd.latest.version })} title={t('system.updates.badge', { version: upd.latest.version })}
+            onClick={() => { useSystemNav.getState().go('updates'); open({ appId: 'system', w: 880, h: 600 }); }}>
+            <Icon name="download" size={16} />
+            <span className={`absolute right-0.5 top-0.5 h-2 w-2 rounded-full ${upd.latest.kind === 'major' ? 'bg-hud-warn' : 'bg-hud-primary'}`} aria-hidden="true" />
+          </button>
+        )}
 
         <button className={`${barBtn} !w-auto grid-flow-col gap-1.5 px-2 text-xs ${editing ? '!bg-hud-accent !text-hud-accent-contrast' : ''}`} aria-pressed={editing} onClick={() => setEditing(!editing)}>
           <Icon name="grid" size={15} />{editing ? t('shell.doneEditing') : t('shell.editDesktop')}

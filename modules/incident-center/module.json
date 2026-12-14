@@ -1,0 +1,57 @@
+{
+  "id": "incident-center",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "bell",
+  "category": "operations",
+  "singleton": true,
+  "connectors": [],
+  "permissions": ["mcp:invoke", "events:subscribe", "catalog:read", "integrations:use"],
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "schema": [
+      { "key": "correlationWindowSec", "type": "number", "label": "module.fields.correlationWindowSec", "min": 10, "max": 600, "default": 60 },
+      { "key": "staleResolveMin", "type": "number", "label": "module.fields.staleResolveMin", "min": 5, "max": 10080, "default": 60 },
+      { "key": "retentionDays", "type": "number", "label": "module.fields.retentionDays", "min": 1, "max": 730, "default": 90 }
+    ]
+  },
+  "jobs": [{ "id": "tick", "handler": "tick", "defaultInterval": "5s", "configurable": false }],
+  "events": [
+    "incident-center.opened", "incident-center.updated", "incident-center.resolved",
+    "incident-center.escalated", "incident-center.maintenance", "incident-center.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "incident_center_get_active",
+        "description": "Incidents actuellement ouverts ou acquittés, triés par sévérité (critique > avertissement > info) puis ancienneté, avec le nombre d'incidents enfants corrélés et le parent éventuel.",
+        "handler": "getActive",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 } }, "additionalProperties": false }
+      },
+      {
+        "name": "incident_center_acknowledge",
+        "description": "Acquitte un incident (arrête l'escalade) et consigne une note de prise en charge dans sa chronologie.",
+        "handler": "acknowledge",
+        "inputSchema": { "type": "object", "required": ["incidentId"], "properties": { "incidentId": { "type": "string", "minLength": 1, "maxLength": 64 }, "note": { "type": "string", "maxLength": 500 } }, "additionalProperties": false }
+      },
+      {
+        "name": "incident_center_create_maintenance",
+        "description": "Active immédiatement une fenêtre de maintenance sur un module, une instance ou une entité : les alertes correspondantes sont supprimées (aucune escalade ni notification) pendant la durée donnée.",
+        "handler": "createMaintenance",
+        "destructive": true,
+        "inputSchema": { "type": "object", "required": ["targetModule", "durationMinutes", "reason"], "properties": { "targetModule": { "type": "string", "minLength": 1, "maxLength": 64 }, "targetInstanceId": { "type": "string", "maxLength": 64 }, "durationMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 }, "reason": { "type": "string", "minLength": 1, "maxLength": 200 } }, "additionalProperties": false }
+      },
+      {
+        "name": "incident_center_get_stats",
+        "description": "Bilan de fiabilité sur 7 ou 30 jours : nombre d'incidents par sévérité, MTTR, sources les plus bruyantes.",
+        "handler": "getStats",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": { "days": { "type": "integer", "enum": [7, 30], "default": 7 } }, "additionalProperties": false }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+}

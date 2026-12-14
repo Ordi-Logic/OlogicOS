@@ -28,7 +28,7 @@ export interface Port {
 export interface L3Interface { name: string; ip: string | null; up: boolean; status: string; ipv6: string[] }
 export interface Tunnel { name: string; up: boolean; mode: string | null; source: string | null; destination: string | null }
 export interface Route { family: 4 | 6; code: string; prefix: string; distance: number | null; metric: number | null; nextHop: string | null; iface: string | null; connected: boolean }
-export interface Alert { kind: 'wan' | 'tunnel' | 'poe-budget' | 'poe-port'; id?: string; severity: 'warning' | 'critical' }
+export interface Alert { kind: 'wan' | 'tunnel' | 'poe-budget' | 'poe-port' | 'dhcp-pool'; id?: string; severity: 'warning' | 'critical' }
 export interface Snapshot {
   ts: string; status: InstanceStatus; error?: string;
   identity: { modelId: string; modelName: string; vendor: string; deviceType: DeviceType; osFamily: OsFamily; sysName: string | null; sysDescr: string | null };
@@ -38,7 +38,12 @@ export interface Snapshot {
   routing: { interfaces: L3Interface[]; tunnels: Tunnel[]; routes: Route[]; nat: { active: number | null; hits: number | null; misses: number | null } | null; at: string } | null;
   wan: { name: string; up: boolean }[]; vlanCount: number | null; macCount: number | null; alerts: Alert[]; unavailable: { section: string; code: string; stage?: string }[];
   transports: { snmp: boolean; cli: boolean };
+  capabilities?: Detected; dhcp?: { pools: { name: string; total: number | null; allocated: number; usagePct: number | null }[]; total: number; allocated: number; bindings: number; conflicts: number } | null;
 }
+export interface Detected { dhcpServer: boolean; arpTable: boolean; macTable: boolean; dhcpReservations: boolean }
+export interface DhcpPool { name: string; network: string | null; cidr: string | null; vlan: number | null; defaultRouter: string | null; dns: string[]; leaseSec: number | null; rangeLow: string | null; rangeHigh: string | null; total: number | null; allocated: number; usagePct: number | null }
+export interface DhcpBinding { ip: string; mac: string | null; hostname: string | null; type: 'automatic' | 'manual'; expires: string | null; infinite: boolean; pool: string | null; reservedOnly?: boolean }
+export interface Endpoint { mac: string; ip: string | null; hostname: string | null; vendor: string | null; port: string | null; vlan: number | null; speedMbps: number | null; poeW: number | null; dhcp: { type: 'automatic' | 'manual'; pool: string | null } | null }
 export interface Sample { ts: string; portsUp: number; rxBps: number; txBps: number; poeWatts: number | null; cpu: number | null; mem: number | null; tempC: number | null }
 export interface Vlan { id: number; name: string; status: string; ports: string[]; tagged?: string[] }
 export interface MacEntry { mac: string; vlan: number | null; port: string; type: string }
@@ -83,6 +88,35 @@ export function useSnapshot(instanceId: string | undefined) {
     await load();
   }, [instanceId, load]);
   return { snapshot, samples, error, lastEventAt, reload: load, refresh, status: (snapshot?.status ?? 'unknown') as InstanceStatus };
+}
+
+/** Baux / pools DHCP (rien n'est interrogé si le serveur DHCP n'est pas détecté sur l'équipement). */
+export function useDhcp(instanceId: string, enabled = true) {
+  const [data, setData] = useState<{ pools: DhcpPool[]; bindings: DhcpBinding[]; conflicts: { ip: string; method: string }[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async (refresh = false) => {
+    if (!enabled) return;
+    try { const r = await apiFetch<Partial<NonNullable<typeof data>>>(`${base(instanceId)}/dhcp${refresh ? '?refresh=true' : ''}`); setData({ pools: r.pools ?? [], bindings: r.bindings ?? [], conflicts: r.conflicts ?? [] }); setError(null); } catch (e) { setError(e instanceof ApiError ? e.message : 'error'); }
+  }, [instanceId, enabled]);
+  useEffect(() => { void load(); }, [load]);
+  return { data, error, reload: load };
+}
+/** Hôtes résolus Port ↔ MAC ↔ IP ↔ Hostname ↔ constructeur. */
+export function useEndpoints(instanceId: string, enabled = true) {
+  const [endpoints, setEndpoints] = useState<Endpoint[]>([]);
+  useEffect(() => {
+    let alive = true;
+    if (enabled) apiFetch<{ endpoints: Endpoint[] }>(`${base(instanceId)}/endpoints`).then((r) => { if (alive) setEndpoints(r.endpoints); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [instanceId, enabled]);
+  return endpoints;
+}
+export function fmtRemaining(b: { expires: string | null; infinite: boolean }, t: T) {
+  if (b.infinite) return t('dhcp.infinite');
+  if (!b.expires) return '—';
+  const sec = Math.round((new Date(b.expires).getTime() - Date.now()) / 1000);
+  if (sec <= 0) return t('dhcp.expired');
+  return sec >= 86400 ? t('unit.uptimeD', { d: Math.floor(sec / 86400), h: Math.floor((sec % 86400) / 3600) }) : sec >= 3600 ? t('unit.uptimeH', { h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60) }) : t('unit.uptimeM', { m: Math.max(1, Math.floor(sec / 60)) });
 }
 
 /** Profil matériel (liste complète ou un seul). */

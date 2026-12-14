@@ -22,6 +22,7 @@ function Single({ instanceId }: { instanceId: string }) {
       <p className="truncate text-xs text-hud-muted">{s ? `${t(`deviceType.${s.identity.deviceType}`)} · ${s.identity.modelName}` : ''}</p>
       <p className="text-2xl tabular-nums text-hud-primary" data-testid="nd-widget-ports">{s ? `${s.totals.portsUp} / ${s.totals.portsTotal}` : '—'} <span className="text-xs text-hud-muted">{t('widget.activePorts')}</span></p>
       {s?.poe && <Meter value={pct} warn={90} label={t('stats.poe')} display={`${fmtW(s.poe.usedWatts)} / ${fmtW(s.poe.budgetWatts)}`} />}
+      {s?.capabilities?.dhcpServer && s.dhcp && <p className={`text-xs ${s.dhcp.total > 0 && s.dhcp.allocated / s.dhcp.total >= 0.9 ? 'text-hud-warn' : 'text-hud-muted'}`} data-testid="nd-widget-dhcp">{t('widget.dhcp', { used: s.dhcp.allocated, total: s.dhcp.total })}</p>}
       {w && (
         <p className="flex flex-wrap gap-3 text-xs" data-testid="nd-widget-wan">
           {w.wanUp !== null && <span className={w.wanUp ? 'text-hud-ok' : 'text-hud-danger'}>{t('widget.wan')} {w.wanUp ? t('port.state.up') : t('port.state.down')}</span>}

@@ -3,8 +3,9 @@
 import { collect } from './collect.js';
 import { slowData } from './cli.js';
 import * as A from './actions.js';
-import { stateOf, loadLatest, audit } from './state.js';
+import { stateOf, loadLatest, loadNetwork, audit } from './state.js';
 import { shortName } from './validate.js';
+import { matchEndpoint } from './endpoints.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
 
@@ -71,12 +72,63 @@ export const getTopologyFacts = (_a, ctx) => guard(async () => {
   for (const m of macRows) if (m.type !== 'self') { if (!byPort.has(m.port)) byPort.set(m.port, []); byPort.get(m.port).push(m.mac); }
   const host = String(ctx.instance.config?.host ?? '');
   const ips = [...(/^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? [host] : []), ...((s?.routing?.interfaces ?? []).map((i) => String(i.ip ?? '').split('/')[0]).filter((i) => /^\d{1,3}(\.\d{1,3}){3}$/.test(i)))];
+  const net = await loadNetwork(ctx, ctx.instance.id);
   const status = s?.status === 'down' ? 'down' : s?.status === 'degraded' ? 'degraded' : s ? 'up' : 'unknown';
   return {
     factsVersion: 1, priority: 70, ts: Date.now(),
+    arp: (net?.arp ?? []).filter((a) => !a.self).slice(0, 2000).map((a) => ({ ip: a.ip, mac: a.mac, iface: a.interface })),
+    hosts: (net?.endpoints ?? []).filter((e) => e.port || e.ip).slice(0, 2000).map((e) => ({ deviceKey: 'self', mac: e.mac, ip: e.ip, hostname: e.hostname, vendor: e.vendor, port: e.port, vlan: e.vlan, speedMbps: e.speedMbps, poeW: e.poeW, dhcpType: e.dhcp?.type ?? null })),
+    dhcpConflicts: (net?.conflicts ?? []).slice(0, 100).map((c) => ({ deviceKey: 'self', ip: c.ip })),
     devices: [{ key: 'self', role: model.deviceType === 'router' ? 'gateway' : 'switch', name: s?.identity?.sysName || ctx.instance.name, macs: own, ips: [...new Set(ips)], model: model.modelName ?? null, status }],
     ports: (s?.ports ?? []).map((p) => ({ deviceKey: 'self', name: p.name, speedMbps: p.speedMbps, status: p.state === 'up' ? 'up' : 'down', mode: p.role === 'uplink' ? 'trunk' : 'access', nativeVlan: p.vlan ?? null, allowedVlans: [], poeW: p.poe?.watts ?? null, rxBps: p.rxBps, txBps: p.txBps, learnedMacs: (byPort.get(shortName(p.name)) ?? []).slice(0, 200) })),
     neighbors: [...ok(slow?.lldp), ...ok(slow?.cdp)].map((n) => ({ deviceKey: 'self', ...n })),
     tunnels: (s?.routing?.tunnels ?? []).filter((t) => t.destination).map((t) => ({ deviceKey: 'self', name: t.name, peerIp: t.destination, status: t.up ? 'up' : 'down' })),
   };
+});
+
+// ── DHCP / localisation ─────────────────────────────────────────────────────────────────────────
+/** Inventaires de toutes les instances du module (dernier cycle persisté) ; `own` rafraîchi si périmé. */
+async function allNetworks(ctx) {
+  await fresh(ctx).catch(() => null);
+  const own = await loadNetwork(ctx, ctx.instance.id);
+  let docs = [];
+  try { docs = await ctx.db.collection('network').find({ key: 'last' }).toArray(); } catch { /* base indisponible : instance courante seule */ }
+  const by = new Map(docs.filter((d) => d.instanceId && d.value).map((d) => [String(d.instanceId), d.value]));
+  if (own) by.set(String(ctx.instance.id), own);
+  return [...by.entries()].map(([instanceId, net]) => ({ instanceId, net }));
+}
+const same = (a, b) => String(a ?? '').toLowerCase().replace(/[^0-9a-z.]/g, '') === String(b ?? '').toLowerCase().replace(/[^0-9a-z.]/g, '');
+
+export const getDhcpLeases = (args, ctx) => guard(async () => {
+  const nets = args.allInstances ? await allNetworks(ctx) : [{ instanceId: ctx.instance.id, net: (await fresh(ctx), await loadNetwork(ctx, ctx.instance.id)) }];
+  const out = [];
+  for (const { instanceId, net } of nets) {
+    if (!net?.capabilities?.dhcpServer) continue;
+    const leases = net.bindings
+      .filter((b) => (!args.ip || b.ip === args.ip) && (!args.mac || same(b.mac, args.mac)) && (!args.hostname || String(b.hostname ?? '').toLowerCase().includes(String(args.hostname).toLowerCase()))
+        && (!args.vlan || net.pools.some((p) => p.name === b.pool && p.vlan === args.vlan)))
+      .slice(0, 300);
+    out.push({ instanceId, device: net.deviceName, pools: net.pools.map((p) => ({ name: p.name, cidr: p.cidr, vlan: p.vlan, total: p.total, allocated: p.allocated, usagePct: p.usagePct, defaultRouter: p.defaultRouter, dns: p.dns })), conflicts: net.conflicts.length, leases });
+  }
+  return { devices: out, supported: out.length > 0 };
+});
+
+export const locateDevice = (args, ctx) => guard(async () => {
+  const q = String(args.query ?? '').trim();
+  if (!q) throw Object.assign(new Error('invalid_input'), { code: 'invalid_input' });
+  const hits = [];
+  for (const { instanceId, net } of await allNetworks(ctx)) {
+    for (const e of net.endpoints ?? []) {
+      if (!(same(e.ip, q) || same(e.mac, q) || String(e.hostname ?? '').toLowerCase() === q.toLowerCase() || matchEndpoint(e, q))) continue;
+      hits.push({ instanceId, device: net.deviceName, model: net.vendorModel, port: e.port, vlan: e.vlan, speedMbps: e.speedMbps, poe: e.poeW != null || e.poeOper ? { watts: e.poeW, oper: e.poeOper } : null, ip: e.ip, mac: e.mac, hostname: e.hostname, vendor: e.vendor, neighbor: e.neighbor, dhcp: e.dhcp, exact: same(e.ip, q) || same(e.mac, q) || String(e.hostname ?? '').toLowerCase() === q.toLowerCase() });
+    }
+  }
+  hits.sort((a, b) => (b.exact - a.exact) || (!!b.port - !!a.port));
+  return { query: q, found: hits.length > 0, matches: hits.slice(0, 20) };
+});
+
+export const createDhcpReservation = (args, ctx) => guard(async () => {
+  const r = await A.dhcpReserve(ctx.instance, ctx, { ip: args.ipAddress, mac: args.macAddress, hostname: args.hostname, save: args.save === true }, { signal: ctx.signal });
+  await audit(ctx, ctx.instance, 'dhcp-reserve', `${args.ipAddress}`, 'ok', 'mcp');
+  return r;
 });

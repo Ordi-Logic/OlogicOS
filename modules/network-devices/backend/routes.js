@@ -2,7 +2,7 @@ import { collect } from './collect.js';
 import { slowData } from './cli.js';
 import * as A from './actions.js';
 import * as M from './models.js';
-import { stateOf, loadLatest, loadHistory, audit, modelInUse } from './state.js';
+import { stateOf, loadLatest, loadNetwork, loadHistory, audit, modelInUse } from './state.js';
 import { NetError, OS_FAMILIES, PROTOCOL_PRIORITIES } from './validate.js';
 
 const MASK = '********';
@@ -13,7 +13,7 @@ const modelParams = { type: 'object', required: ['modelId'], properties: { model
 // Traduit une erreur en réponse HTTP : code seulement, jamais le message brut ni de secret.
 export function toHttp(e) {
   if (!(e instanceof NetError) && !e?.code) throw e;
-  const bad = ['invalid_input', 'invalid_target', 'invalid_model', 'invalid_template', 'UNKNOWN_INTERFACE'];
+  const bad = ['invalid_input', 'invalid_target', 'invalid_model', 'invalid_template', 'UNKNOWN_INTERFACE', 'UNKNOWN_POOL'];
   const conflict = ['UNSUPPORTED', 'CLI_UNAVAILABLE', 'CONFLICT', 'BUILTIN_READONLY', 'MODEL_IN_USE', 'MODEL_NOT_FOUND'];
   const statusCode = bad.includes(e.code) ? 400 : e.code === 'NOT_FOUND' ? 404 : e.code === 'FORBIDDEN' ? 403 : conflict.includes(e.code) ? 409 : 502;
   return Object.assign(new Error(e.code ?? 'error'), { statusCode, ...(e.details ? { details: e.details } : {}) });
@@ -59,6 +59,21 @@ export async function createRoutes(ctx) {
     const inst = await getInstance(req.params.id);
     return { instanceId: inst.id, routing: (await loadLatest(ctx, inst.id))?.routing ?? null };
   });
+  const network = async (req) => {
+    const inst = await getInstance(req.params.id);
+    let net = await loadNetwork(ctx, inst.id);
+    if ((!net || req.query?.refresh === true) && inst.enabled) { await collect(inst, ctx, { force: true }); net = await loadNetwork(ctx, inst.id); }
+    return { inst, net };
+  };
+  router.get('/instances/:id/dhcp', { schema: { params, querystring: q } }, async (req) => {
+    const { inst, net } = await network(req);
+    const dhcp = !!net?.capabilities?.dhcpServer;
+    return { instanceId: inst.id, capabilities: net?.capabilities ?? null, at: net?.at ?? null, pools: dhcp ? net.pools : [], bindings: dhcp ? net.bindings : [], conflicts: dhcp ? net.conflicts : [] };
+  });
+  router.get('/instances/:id/endpoints', { schema: { params, querystring: q } }, async (req) => {
+    const { inst, net } = await network(req);
+    return { instanceId: inst.id, capabilities: net?.capabilities ?? null, at: net?.at ?? null, endpoints: net?.endpoints ?? [], arp: net?.arp ?? [], excludedPorts: net?.excludedPorts ?? [] };
+  });
   router.get('/instances/:id/running-config', { schema: { params }, ...act }, async (req) => {
     const inst = await getInstance(req.params.id);
     return { instanceId: inst.id, ...(await wrapErr(() => A.runningConfig(inst, ctx))) };
@@ -74,6 +89,13 @@ export async function createRoutes(ctx) {
   const ifaceBody = { type: 'object', required: ['interface', 'action'], additionalProperties: false, properties: { interface: str(32), action: { type: 'string', enum: ['enable', 'disable', 'vlan', 'poe-cycle'] }, vlan: { type: 'integer', minimum: 1, maximum: 4094 }, seconds: { type: 'integer', minimum: 1, maximum: 30 } } };
   router.post('/instances/:id/interface', { schema: { params, body: ifaceBody }, ...act },
     doAction('interface', (req) => `${req.body.interface}:${req.body.action}`, (inst, req) => A.interfaceAction(inst, ctx, { iface: req.body.interface, action: req.body.action, vlan: req.body.vlan, seconds: req.body.seconds })));
+  // DHCP : écriture déléguée au pilote du modèle (UNSUPPORTED → 409 si le modèle / la config n'a pas de serveur DHCP).
+  const ipBody = { type: 'object', required: ['ip'], additionalProperties: false, properties: { ip: str(15) } };
+  router.post('/instances/:id/dhcp/clear-binding', { schema: { params, body: ipBody }, ...act },
+    doAction('dhcp-clear-binding', (req) => req.body.ip, (inst, req) => A.dhcpClearBinding(inst, ctx, { ip: req.body.ip })));
+  router.post('/instances/:id/dhcp/reserve', { schema: { params, body: { type: 'object', required: ['ip', 'mac'], additionalProperties: false, properties: { ip: str(15), mac: str(17), hostname: str(32), save: { type: 'boolean' } } } }, ...act },
+    doAction('dhcp-reserve', (req) => req.body.ip, (inst, req) => A.dhcpReserve(inst, ctx, req.body)));
+  router.post('/instances/:id/dhcp/clear-conflicts', { schema: { params }, ...act }, doAction('dhcp-clear-conflicts', () => 'conflicts', (inst) => A.dhcpClearConflicts(inst, ctx)));
   router.post('/instances/:id/save', { schema: { params }, ...act }, doAction('save', () => 'config', (inst) => A.saveConfig(inst, ctx)));
 
   // ── Test de connexion (formulaire non enregistré) : admin uniquement (contacte un hôte saisi) ────

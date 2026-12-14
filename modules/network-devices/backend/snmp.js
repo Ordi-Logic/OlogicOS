@@ -67,3 +67,53 @@ export async function fetchSnmp(cfg, model, ctx) {
     interfaces,
   };
 }
+
+// ── Tables ARP / MAC (repli SNMP, lecture seule) ───────────────────────────────────────────────
+const T = {
+  arpMedia: '1.3.6.1.2.1.4.22.1.2', // ipNetToMediaPhysAddress.<ifIndex>.<ip>
+  arpPhysical: '1.3.6.1.2.1.4.35.1.4', // ipNetToPhysicalPhysAddress.<ifIndex>.<type>.<len>.<ip…>
+  fdbQ: '1.3.6.1.2.1.17.7.1.2.2.1.2', // dot1qTpFdbPort.<vlan>.<mac×6>
+  fdbD: '1.3.6.1.2.1.17.4.3.1.2', // dot1dTpFdbPort.<mac×6>
+  basePortIf: '1.3.6.1.2.1.17.1.4.1.2', // dot1dBasePortIfIndex.<bridgePort>
+};
+/** Valeur SNMP d'adresse physique : « 0x aabbccddeeff » ; une adresse imprimable arrive en texte brut de 6 caractères. */
+export function snmpMac(v) {
+  const s = String(v ?? '');
+  const h = /^0x[0-9a-f]+$/i.test(s) ? (s.length === 14 ? s.slice(2) : null) : s.length === 6 ? Buffer.from(s, 'latin1').toString('hex') : null;
+  return h ? h.toLowerCase().match(/../g).join(':') : null;
+}
+const decMac = (parts) => (parts.length === 6 && parts.every((p) => /^\d+$/.test(p) && Number(p) < 256) ? parts.map((p) => Number(p).toString(16).padStart(2, '0')).join(':') : null);
+
+/** ARP + table MAC par port via SNMP. Chaque table est optionnelle : une table absente donne un tableau vide, jamais une exception. */
+export async function fetchSnmpTables(cfg, ctx, interfaces = [], { arp = true, mac = true } = {}) {
+  const t = snmpTarget(cfg); const c = ctx.connectors.snmp;
+  const opt = (p) => p.catch(() => null);
+  const w = (oid, max = 4000) => c.walk(t, oid, { maxResults: max });
+  const nameOf = new Map(interfaces.map((i) => [String(i.ifIndex), i.short]));
+  const out = { arp: [], mac: [] };
+  if (arp) {
+    const rows = (await opt(w(T.arpMedia))) ?? [];
+    for (const v of rows) {
+      if (v.error || !v.oid.startsWith(`${T.arpMedia}.`)) continue;
+      const [ifIdx, ...ip] = v.oid.slice(T.arpMedia.length + 1).split('.');
+      const m = snmpMac(v.value);
+      if (m && ip.length === 4) out.arp.push({ ip: ip.join('.'), mac: m, interface: nameOf.get(ifIdx) ?? null, type: 'dynamic', self: false });
+    }
+    if (!out.arp.length) { // IPv4 uniquement : type 1, longueur 4
+      for (const v of (await opt(w(T.arpPhysical))) ?? []) {
+        if (v.error || !v.oid.startsWith(`${T.arpPhysical}.`)) continue;
+        const [ifIdx, type, len, ...ip] = v.oid.slice(T.arpPhysical.length + 1).split('.');
+        const m = snmpMac(v.value);
+        if (m && type === '1' && len === '4' && ip.length === 4) out.arp.push({ ip: ip.join('.'), mac: m, interface: nameOf.get(ifIdx) ?? null, type: 'dynamic', self: false });
+      }
+    }
+  }
+  if (mac) {
+    const [q, d, bp] = await Promise.all([opt(w(T.fdbQ, 8000)), opt(w(T.fdbD, 8000)), opt(w(T.basePortIf, 512))]);
+    const portIf = new Map((bp ?? []).filter((v) => !v.error).map((v) => [v.oid.slice(T.basePortIf.length + 1), String(num(v.value))]));
+    const push = (bridgePort, vlan, m) => { const name = nameOf.get(portIf.get(String(num(bridgePort)))); if (name && m) out.mac.push({ mac: m, vlan, port: name, type: 'dynamic' }); };
+    for (const v of q ?? []) if (!v.error && v.oid.startsWith(`${T.fdbQ}.`)) { const p = v.oid.slice(T.fdbQ.length + 1).split('.'); push(v.value, Number(p[0]), decMac(p.slice(1))); }
+    if (!out.mac.length) for (const v of d ?? []) if (!v.error && v.oid.startsWith(`${T.fdbD}.`)) push(v.value, null, decMac(v.oid.slice(T.fdbD.length + 1).split('.')));
+  }
+  return out;
+}

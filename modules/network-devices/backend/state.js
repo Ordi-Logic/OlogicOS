@@ -7,7 +7,7 @@ export function stateOf(id) {
   let s = states.get(id);
   if (!s) {
     if (states.size >= MAX_INSTANCES) states.delete(states.keys().next().value);
-    s = { snapshot: null, ring: [], lastAt: 0, failures: 0, prevStatus: null, purgeAt: 0, running: null, counters: new Map(), slow: null, slowAt: 0, slowRunning: null, wan: new Map(), tunnels: new Map(), poeFault: new Set(), cap: null, net: null, netSig: null, snmpTables: null, snmpTablesAt: 0 };
+    s = { snapshot: null, ring: [], lastAt: 0, failures: 0, prevStatus: null, purgeAt: 0, running: null, counters: new Map(), slow: null, slowAt: 0, slowRunning: null, wan: new Map(), tunnels: new Map(), poeFault: new Set(), cap: null, net: null, netSig: null, snmpTables: null, snmpTablesAt: 0, snmpNb: null, snmpNbAt: 0, neighSig: null };
     states.set(id, s);
   }
   return s;

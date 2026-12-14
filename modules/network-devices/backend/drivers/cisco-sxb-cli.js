@@ -13,6 +13,7 @@ export default {
   cmd: {
     status: 'show interfaces status', poe: 'show power inline', vlans: 'show vlan', mac: 'show mac address-table', ipBrief: 'show ip interface',
     routes4: 'show ip route', routes6: 'show ipv6 route', runningConfig: 'show running-config',
+    lldp: 'show lldp neighbors detailed', cdp: 'show cdp neighbors detail', // voisins : syntaxes NON VALIDÉES sur matériel réel (SG350X)
     arp: 'show arp', dhcpConfig: 'show running-config', dhcpBindings: 'show ip dhcp binding', dhcpConflicts: 'show ip dhcp conflict',
   },
   actions: {
@@ -30,7 +31,7 @@ export default {
   needsRunningConfig: true, // shutdown / VLAN d'accès ne sont pas dans `show interfaces status`
   parse: {
     status: P.parseTokenStatus, poe: P.parsePoe, vlans: P.parseSbxVlans, mac: P.parseMacTable, ipBrief: P.parseIpBrief,
-    routes4: P.parseRoutes4, routes6: P.parseRoutes6,
+    routes4: P.parseRoutes4, routes6: P.parseRoutes6, lldp: P.parseSbxLldp, cdp: P.parseCdpDetail,
     arp: D.parseArp, dhcpConfig: D.parseDhcpConfig, dhcpBindings: D.parseDhcpBindings, dhcpConflicts: D.parseDhcpConflicts,
   },
 };

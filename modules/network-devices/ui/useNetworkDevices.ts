@@ -38,9 +38,16 @@ export interface Snapshot {
   routing: { interfaces: L3Interface[]; tunnels: Tunnel[]; routes: Route[]; nat: { active: number | null; hits: number | null; misses: number | null } | null; at: string } | null;
   wan: { name: string; up: boolean }[]; vlanCount: number | null; macCount: number | null; alerts: Alert[]; unavailable: { section: string; code: string; stage?: string }[];
   transports: { snmp: boolean; cli: boolean };
-  capabilities?: Detected; dhcp?: { pools: { name: string; total: number | null; allocated: number; usagePct: number | null }[]; total: number; allocated: number; bindings: number; conflicts: number } | null;
+  capabilities?: Detected; neighbors?: { count: number; lldp: number; cdp: number } | null; dhcp?: { pools: { name: string; total: number | null; allocated: number; usagePct: number | null }[]; total: number; allocated: number; bindings: number; conflicts: number } | null;
 }
-export interface Detected { dhcpServer: boolean; arpTable: boolean; macTable: boolean; dhcpReservations: boolean }
+export interface Detected { dhcpServer: boolean; arpTable: boolean; macTable: boolean; dhcpReservations: boolean; lldp?: boolean; cdp?: boolean }
+export type NeighborType = 'switch' | 'router' | 'ap' | 'phone' | 'server' | 'unknown';
+/** Voisin LLDP / CDP fusionné (un enregistrement par voisin et par port local). */
+export interface Neighbor {
+  localPort: string; remoteDeviceName: string | null; remotePort: string | null; remoteIp: string | null; remoteChassisId: string | null; platform: string | null;
+  systemDescription: string | null; deviceType: NeighborType; protocols: ('LLDP' | 'CDP')[]; vlanId: number | null; nativeVlan: number | null; powerDrawnWatts: number | null;
+}
+export interface UplinkPort { port: string; neighbor: string | null; remotePort: string | null; deviceType: NeighborType; protocols: string[] }
 export interface DhcpPool { name: string; network: string | null; cidr: string | null; vlan: number | null; defaultRouter: string | null; dns: string[]; leaseSec: number | null; rangeLow: string | null; rangeHigh: string | null; total: number | null; allocated: number; usagePct: number | null }
 export interface DhcpBinding { ip: string; mac: string | null; hostname: string | null; type: 'automatic' | 'manual'; expires: string | null; infinite: boolean; pool: string | null; reservedOnly?: boolean }
 export interface Endpoint { mac: string; ip: string | null; hostname: string | null; vendor: string | null; port: string | null; vlan: number | null; speedMbps: number | null; poeW: number | null; dhcp: { type: 'automatic' | 'manual'; pool: string | null } | null }
@@ -110,6 +117,17 @@ export function useEndpoints(instanceId: string, enabled = true) {
     return () => { alive = false; };
   }, [instanceId, enabled]);
   return endpoints;
+}
+/** Voisins LLDP / CDP et ports d'uplink (inventaire persisté côté serveur). */
+export function useNeighbors(instanceId: string, enabled = true) {
+  const [data, setData] = useState<{ neighbors: Neighbor[]; uplinkPorts: UplinkPort[] }>({ neighbors: [], uplinkPorts: [] });
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (enabled) apiFetch<{ neighbors: Neighbor[]; uplinkPorts: UplinkPort[] }>(`${base(instanceId)}/neighbors`).then((r) => { if (alive) { setData({ neighbors: r.neighbors ?? [], uplinkPorts: r.uplinkPorts ?? [] }); setError(false); } }).catch(() => { if (alive) setError(true); });
+    return () => { alive = false; };
+  }, [instanceId, enabled]);
+  return { ...data, error };
 }
 export function fmtRemaining(b: { expires: string | null; infinite: boolean }, t: T) {
   if (b.infinite) return t('dhcp.infinite');

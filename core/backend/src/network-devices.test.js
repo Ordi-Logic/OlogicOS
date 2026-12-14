@@ -452,7 +452,7 @@ async function setupServer() {
   return { app, admin: await login('admin@x.io'), viewer: await login('viewer@x.io'), url };
 }
 
-test('loader réel : manifeste valide, 9 outils MCP nommés network_devices_*, secrets masqués', async () => {
+test('loader réel : manifeste valide, 11 outils MCP nommés network_devices_*, secrets masqués', async () => {
   const { app, admin, url } = await setupServer();
   const mods = (await app.inject({ url: '/api/modules', headers: admin })).json();
   const m = mods.find((x) => x.id === 'network-devices');
@@ -461,7 +461,7 @@ test('loader réel : manifeste valide, 9 outils MCP nommés network_devices_*, s
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('network_devices_')).sort();
-  assert.deepEqual(names, ['network_devices_configure_interface', 'network_devices_create_dhcp_reservation', 'network_devices_get_device_status', 'network_devices_get_dhcp_leases', 'network_devices_get_interface_details', 'network_devices_get_routing_and_tunnels', 'network_devices_get_topology_facts', 'network_devices_locate_device', 'network_devices_save_config']);
+  assert.deepEqual(names, ['network_devices_configure_interface', 'network_devices_create_dhcp_reservation', 'network_devices_get_device_status', 'network_devices_get_dhcp_leases', 'network_devices_get_interface_details', 'network_devices_get_neighbors', 'network_devices_get_routing_and_tunnels', 'network_devices_get_topology_facts', 'network_devices_locate_device', 'network_devices_save_config', 'network_devices_trace_physical_path']);
   const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'network-devices', name: 'Switch-Core', config: { instanceName: 'Switch-Core', host: '10.0.0.9', modelId: 'cisco-sg350x-48p', username: 'admin', password: 'SECRET-PW-1', enablePassword: 'SECRET-EN-2', snmpCommunity: 'SECRET-COMM-3' } } });
   assert.equal(mk.statusCode, 201, mk.body);
   const body = JSON.stringify((await app.inject({ url: '/api/instances', headers: admin })).json());
@@ -476,7 +476,7 @@ test('MCP : outils d\'écriture masqués aux clés en lecture seule', async () =
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${key.key ?? key.token ?? key.secret}` } } }));
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name);
-  assert.ok(names.includes('network_devices_get_device_status'));
+  assert.ok(names.includes('network_devices_get_device_status') && names.includes('network_devices_get_neighbors') && names.includes('network_devices_trace_physical_path'));
   assert.ok(!names.includes('network_devices_configure_interface') && !names.includes('network_devices_save_config'));
 });
 
@@ -676,7 +676,7 @@ test('collecte routeur IOS avec DHCP : capacités détectées, résumé, inventa
   const d = dhcpWorld(); await Mo.seedModels(d.ctx);
   await collect(dhcpInst(d), d.ctx, { force: true }); // (WAN Gi0/0/0 « down » dans la fixture : statut degraded, sans rapport)
   const s = stateOf('i1').snapshot;
-  assert.deepEqual(s.capabilities, { dhcpServer: true, arpTable: true, macTable: true, dhcpReservations: true });
+  assert.deepEqual(s.capabilities, { dhcpServer: true, arpTable: true, macTable: true, dhcpReservations: true, lldp: true, cdp: true });
   assert.deepEqual([s.dhcp.pools[0].name, s.dhcp.pools[0].allocated, s.dhcp.bindings, s.dhcp.conflicts], ['LAN', 2, 2, 1]);
   const net = stateOf('i1').net;
   assert.equal(net.endpoints.find((e) => e.mac === '00:0c:29:aa:bb:cc').ip, '10.0.10.20');

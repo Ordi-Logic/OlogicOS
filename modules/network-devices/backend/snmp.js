@@ -1,5 +1,6 @@
 // Collecte SNMP (lecture seule) : système, IF-MIB, CPU/RAM/température/PoE selon le constructeur.
-import { shortName } from './validate.js';
+import { shortName, IFACE } from './validate.js';
+import { capTokens } from './neighbors.js';
 
 const O = {
   sysDescr: '1.3.6.1.2.1.1.1.0', sysUpTime: '1.3.6.1.2.1.1.3.0', sysName: '1.3.6.1.2.1.1.5.0',
@@ -116,4 +117,73 @@ export async function fetchSnmpTables(cfg, ctx, interfaces = [], { arp = true, m
     if (!out.mac.length) for (const v of d ?? []) if (!v.error && v.oid.startsWith(`${T.fdbD}.`)) push(v.value, null, decMac(v.oid.slice(T.fdbD.length + 1).split('.')));
   }
   return out;
+}
+
+// ── Voisins LLDP-MIB / CISCO-CDP-MIB (repli universel) ─────────────────────────────────────────────
+const NB = {
+  lldpLocPortId: '1.0.8802.1.1.2.1.3.7.1.3', lldpLocPortDesc: '1.0.8802.1.1.2.1.3.7.1.4',
+  lldpChassis: '1.0.8802.1.1.2.1.4.1.1.5', lldpPortId: '1.0.8802.1.1.2.1.4.1.1.7', lldpPortDesc: '1.0.8802.1.1.2.1.4.1.1.8',
+  lldpSysName: '1.0.8802.1.1.2.1.4.1.1.9', lldpSysDesc: '1.0.8802.1.1.2.1.4.1.1.10', lldpCap: '1.0.8802.1.1.2.1.4.1.1.12',
+  lldpMan: '1.0.8802.1.1.2.1.4.2.1.3',
+  cdpAddr: '1.3.6.1.4.1.9.9.23.1.2.1.1.4', cdpVersion: '1.3.6.1.4.1.9.9.23.1.2.1.1.5', cdpDeviceId: '1.3.6.1.4.1.9.9.23.1.2.1.1.6',
+  cdpDevicePort: '1.3.6.1.4.1.9.9.23.1.2.1.1.7', cdpPlatform: '1.3.6.1.4.1.9.9.23.1.2.1.1.8', cdpCaps: '1.3.6.1.4.1.9.9.23.1.2.1.1.9',
+  cdpNativeVlan: '1.3.6.1.4.1.9.9.23.1.2.1.1.11', cdpPower: '1.3.6.1.4.1.9.9.23.1.2.1.1.15',
+};
+/** Octets d'une valeur SNMP : chaîne hexadécimale « 0x… » ou chaîne binaire (latin1). */
+const octets = (v) => (/^0x[0-9a-f]*$/i.test(String(v ?? '')) ? Buffer.from(String(v).slice(2).padStart(Math.ceil((String(v).length - 2) / 2) * 2, '0'), 'hex') : Buffer.from(String(v ?? ''), 'latin1'));
+const text = (v, max = 200) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) || null;
+const ipOf = (v) => { const b = octets(v); return b.length === 4 ? [...b].join('.') : null; };
+const colMap = (rows, base) => new Map((rows ?? []).filter((r) => r && !r.error && String(r.oid).startsWith(`${base}.`)).map((r) => [String(r.oid).slice(base.length + 1), r.value]));
+/** Bits LLDP-MIB lldpSystemCapabilities (octet 0) : other(0x80) repeater bridge wlan router phone docsis station(0x01). */
+const lldpCaps = (v) => { const b = octets(v)[0] ?? 0; return capTokens([b & 0x80 && 'O', b & 0x40 && 'P', b & 0x20 && 'B', b & 0x10 && 'W', b & 0x08 && 'R', b & 0x04 && 'T', b & 0x02 && 'C', b & 0x01 && 'S'].filter(Boolean).join(',')); };
+/** Bits CISCO-CDP-MIB cdpCacheCapabilities (octet 3, poids faible) : router 0x01, trans-bridge 0x02, source-route 0x04, switch 0x08, host 0x10, repeater 0x40. */
+const cdpCaps = (v) => { const b = octets(v); const x = b[b.length - 1] ?? 0; return capTokens([x & 0x01 && 'Router', x & (0x02 | 0x04 | 0x08) && 'Bridge', x & 0x10 && 'Host', x & 0x40 && 'Repeater'].filter(Boolean).join(' ')); };
+
+/**
+ * Construit les voisins bruts depuis des colonnes déjà lues (pure, testable) :
+ * `cols` = { lldpLocPortId, lldpLocPortDesc, lldpChassis, lldpPortId, lldpPortDesc, lldpSysName, lldpSysDesc, lldpCap, lldpMan, cdp… } (varbinds `{oid,value}`).
+ * `nameOf` : ifIndex → nom court. Retourne { lldp, cdp, lldpSupported, cdpSupported }.
+ */
+export function buildSnmpNeighbors(cols, nameOf = new Map()) {
+  const locId = colMap(cols.lldpLocPortId, NB.lldpLocPortId); const locDesc = colMap(cols.lldpLocPortDesc, NB.lldpLocPortDesc);
+  const localName = (num) => {
+    for (const cand of [locId.get(num), locDesc.get(num)]) { const n = shortName(text(cand, 40) ?? ''); if (n && IFACE.test(n) && [...nameOf.values()].includes(n)) return n; }
+    return nameOf.get(String(num)) ?? null;
+  };
+  const chassis = colMap(cols.lldpChassis, NB.lldpChassis); const portId = colMap(cols.lldpPortId, NB.lldpPortId); const portDesc = colMap(cols.lldpPortDesc, NB.lldpPortDesc);
+  const sysName = colMap(cols.lldpSysName, NB.lldpSysName); const sysDesc = colMap(cols.lldpSysDesc, NB.lldpSysDesc); const cap = colMap(cols.lldpCap, NB.lldpCap);
+  const mgmt = new Map(); // `${port}.${remIdx}` → première IPv4 de gestion (index : timeMark.port.remIdx.subtype.len.addr…)
+  for (const k of colMap(cols.lldpMan, NB.lldpMan).keys()) {
+    const [, port, rem, subtype, len, ...addr] = k.split('.');
+    if (subtype === '1' && len === '4' && addr.length === 4 && !mgmt.has(`${port}.${rem}`)) mgmt.set(`${port}.${rem}`, addr.join('.'));
+  }
+  const lldp = [];
+  for (const [k, c] of chassis) {
+    const [, port, rem] = k.split('.'); const local = localName(port); if (!local) continue;
+    const cb = octets(c); const chassisId = cb.length === 6 ? [...cb].map((x) => x.toString(16).padStart(2, '0')).join(':') : text(c, 64);
+    const pb = octets(portId.get(k)); const rport = pb.length === 6 && !/^[ -~]{6}$/.test(pb.toString('latin1')) ? [...pb].map((x) => x.toString(16).padStart(2, '0')).join(':') : text(portId.get(k), 64) ?? text(portDesc.get(k), 64);
+    lldp.push({ proto: 'lldp', localPort: local, remoteChassisId: chassisId, remotePortId: rport, remoteName: text(sysName.get(k), 80), remoteIp: mgmt.get(`${port}.${rem}`) ?? null, systemDescription: text(sysDesc.get(k)), capabilities: lldpCaps(cap.get(k)) });
+    if (lldp.length >= 200) break;
+  }
+  const dev = colMap(cols.cdpDeviceId, NB.cdpDeviceId); const cdpPort = colMap(cols.cdpDevicePort, NB.cdpDevicePort); const addr = colMap(cols.cdpAddr, NB.cdpAddr);
+  const plat = colMap(cols.cdpPlatform, NB.cdpPlatform); const ccap = colMap(cols.cdpCaps, NB.cdpCaps); const ver = colMap(cols.cdpVersion, NB.cdpVersion);
+  const nvlan = colMap(cols.cdpNativeVlan, NB.cdpNativeVlan); const power = colMap(cols.cdpPower, NB.cdpPower);
+  const cdp = [];
+  for (const [k, d] of dev) {
+    const local = nameOf.get(k.split('.')[0]); if (!local) continue;
+    const mw = num(power.get(k));
+    cdp.push({ proto: 'cdp', localPort: local, remoteChassisId: null, remotePortId: text(cdpPort.get(k), 64), remoteName: text(d, 80), remoteIp: ipOf(addr.get(k)), platform: text(plat.get(k), 80), systemDescription: text(ver.get(k)), capabilities: cdpCaps(ccap.get(k)), nativeVlan: num(nvlan.get(k)), powerDrawnWatts: mw ? mw / 1000 : null });
+    if (cdp.length >= 200) break;
+  }
+  return { lldp, cdp, lldpSupported: locId.size > 0 || locDesc.size > 0 || chassis.size > 0, cdpSupported: dev.size > 0 };
+}
+
+/** Voisins LLDP + CDP par SNMP : chaque table est optionnelle (absente ⇒ vide), jamais d'exception. */
+export async function fetchSnmpNeighbors(cfg, ctx, interfaces = [], { lldp = true, cdp = true } = {}) {
+  const t = snmpTarget(cfg); const c = ctx.connectors.snmp;
+  const walk = async (oid) => { try { return (await c.walk(t, oid, { maxResults: 2000 })) ?? []; } catch { return []; } };
+  const keys = Object.keys(NB).filter((k) => (k.startsWith('lldp') ? lldp : cdp));
+  const rows = await Promise.all(keys.map((k) => walk(NB[k])));
+  const cols = Object.fromEntries(keys.map((k, i) => [k, rows[i]]));
+  return buildSnmpNeighbors(cols, new Map(interfaces.map((i) => [String(i.ifIndex), i.short])));
 }

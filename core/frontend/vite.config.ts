@@ -2,12 +2,13 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { ologicosPwa } from './src/pwa/swPlugin.ts';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const backend = process.env.BACKEND_URL ?? 'http://127.0.0.1:3000';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), ologicosPwa()],
   resolve: {
     alias: {
       // API stable que les modules peuvent importer depuis le cœur (jamais l'inverse).

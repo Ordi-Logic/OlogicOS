@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon } from '@ologicos/sdk';
+import { Button, Icon, useIsPocket } from '@ologicos/sdk';
 import { api, pretty, type Approval } from '../api';
 
 /** Carte d'approbation critique : l'action est suspendue côté serveur tant que l'administrateur n'a pas tranché. */
 export function ApprovalCard({ approval }: { approval: Approval }) {
   const { t } = useTranslation('mod:ologicos-copilot');
+  const pocket = useIsPocket();
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [left, setLeft] = useState(() => Math.max(0, Math.round((Date.parse(approval.expiresAt) - Date.now()) / 1000)));
@@ -30,7 +31,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
       </dl>
       <pre className="mt-2 max-h-32 overflow-auto rounded border border-hud-border bg-hud-bg/60 p-2 text-xs text-hud-text">{pretty(approval.args)}</pre>
       {err && <p role="alert" className="mt-1 text-xs text-hud-danger">{err}</p>}
-      <div className="mt-3 flex justify-end gap-2">
+      <div className={`mt-3 flex gap-2 ${pocket ? '[&>button]:min-h-12 [&>button]:flex-1' : 'justify-end'}`}>
         <Button disabled={busy !== null} onClick={() => void decide('reject')}>{t('approval.reject')}</Button>
         <Button variant="danger" disabled={busy !== null} onClick={() => void decide('approve')}>{t('approval.approve')}</Button>
       </div>

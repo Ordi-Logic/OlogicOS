@@ -48,6 +48,73 @@
     "error": "En erreur",
     "disabled": "Désactivé"
   },
+  "pwa": {
+    "offline": "Hors ligne — Reconnexion à OlogicOS...",
+    "install": "Installer l'application",
+    "installIos": "Sur iPhone / iPad : bouton Partager, puis « Sur l'écran d'accueil ».",
+    "updateReady": "Une nouvelle version est prête.",
+    "updateAction": "Recharger"
+  },
+  "viewport": {
+    "label": "Affichage",
+    "auto": "Auto",
+    "pocket": "Mobile / Pocket",
+    "desktop": "Bureau Desktop"
+  },
+  "pocket": {
+    "nav": "Navigation Pocket",
+    "tabs": { "urgence": "Pocket", "modules": "Modules", "assistant": "Co-Pilote IA", "system": "Système" },
+    "health": {
+      "ok": "Tous systèmes OK",
+      "incidents_one": "{{count}} incident ouvert",
+      "incidents_other": "{{count}} incidents ouverts"
+    },
+    "back": "← Retour aux modules",
+    "incidents": {
+      "title": "Incidents actifs",
+      "empty": "Aucun incident ouvert.",
+      "ack": "Ack",
+      "ackLabel": "Acquitter l'incident : {{title}}",
+      "ackError": "Acquittement impossible.",
+      "swipeHint": "Glissez vers la droite pour acquitter.",
+      "severity": { "info": "Info", "warning": "Avertissement", "error": "Erreur", "critical": "Critique" }
+    },
+    "actions": {
+      "title": "Actions rapides",
+      "empty": "Aucune action rapide épinglée.",
+      "manage": "Choisir les actions",
+      "manageHint": "Épinglez les actions déclarées par vos modules.",
+      "noneAvailable": "Aucun module actif ne déclare d'action rapide.",
+      "confirmTitle": "Confirmer l'action",
+      "confirmBody": "Exécuter « {{name}} » ? Cette action peut avoir un effet immédiat.",
+      "confirm": "Exécuter",
+      "cancel": "Annuler",
+      "running": "En cours…",
+      "done": "Action exécutée.",
+      "error": "Échec de l'action.",
+      "done_close": "Fermer"
+    },
+    "widgets": { "title": "Widgets favoris", "empty": "Aucun widget épinglé sur ce bureau." },
+    "modules": {
+      "search": "Rechercher un module",
+      "empty": "Aucun module actif.",
+      "config": "Configuration",
+      "noWorkspace": "Ce module n'a pas d'application plein écran.",
+      "groups": { "infrastructure": "Infrastructure", "network": "Réseau", "database": "Bases de données", "home": "Domotique & Médias", "ops": "Ops & Rapports", "other": "Autres" }
+    },
+    "assistant": { "none": "Aucun assistant IA actif. Activez un module Co-Pilote pour l'utiliser ici." },
+    "system": {
+      "title": "Système",
+      "sections": "Administration",
+      "back": "← Retour",
+      "scheduler": "Scheduler",
+      "schedulerRunning": "{{running}} tâche(s) en cours · {{queued}} en attente",
+      "schedulerUnavailable": "Indisponible",
+      "display": "Affichage",
+      "app": "Application",
+      "account": "Compte"
+    }
+  },
   "shell": {
     "editDesktop": "Organiser le bureau",
     "doneEditing": "Terminer",

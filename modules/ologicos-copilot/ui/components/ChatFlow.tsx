@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Markdown, inputClass } from '@ologicos/sdk';
+import { Button, Icon, Markdown, inputClass, useIsPocket } from '@ologicos/sdk';
 import type { Approval, Msg, Part } from '../api';
 import { ApprovalCard } from './ApprovalCard';
 import { ToolCapsule } from './ToolCapsule';
@@ -20,6 +20,15 @@ function Parts({ parts, approvals }: { parts: Part[]; approvals: Approval[] }) {
   );
 }
 
+const CHIPS = ['health', 'incidents', 'power', 'backups'] as const;
+
+interface SpeechRec { lang: string; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void }
+type SpeechCtor = new () => SpeechRec;
+const speechCtor = (): SpeechCtor | undefined => {
+  const w = window as unknown as { SpeechRecognition?: SpeechCtor; webkitSpeechRecognition?: SpeechCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+};
+
 const Bubble = ({ role, children }: { role: 'user' | 'assistant'; children: React.ReactNode }) => (
   <div className={`rounded-lg border px-3 py-2 ${role === 'user' ? 'ml-8 border-hud-accent bg-hud-accent/10' : 'mr-4 border-hud-border bg-hud-surface/60'}`}>{children}</div>
 );
@@ -29,8 +38,23 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
   messages: Msg[]; live: { parts: Part[]; approvals: Approval[] }; running: boolean; error: string | null; sendError: string | null;
   disabled: boolean; readOnlyMode: boolean; onSend: (text: string) => void; onStop: () => void;
 }) {
-  const { t } = useTranslation('mod:ologicos-copilot');
+  const { t, i18n } = useTranslation('mod:ologicos-copilot');
+  const pocket = useIsPocket();
   const [text, setText] = useState('');
+  const [listening, setListening] = useState(false);
+  const rec = useRef<SpeechRec | null>(null);
+  const canDictate = pocket && typeof window !== 'undefined' && !!speechCtor();
+  useEffect(() => () => rec.current?.stop(), []);
+  // Dictée vocale native du navigateur (Web Speech API) : le texte transcrit remplit la zone de saisie, jamais envoyé automatiquement.
+  const dictate = () => {
+    if (listening) { rec.current?.stop(); return; }
+    const Ctor = speechCtor(); if (!Ctor) return;
+    const r = new Ctor();
+    r.lang = i18n.language === 'en' ? 'en-US' : 'fr-FR'; r.interimResults = false;
+    r.onresult = (e) => { const said = Array.from(e.results).map((x) => x[0]?.transcript ?? '').join(' ').trim(); if (said) setText((v) => (v ? `${v} ${said}` : said)); };
+    r.onend = () => setListening(false); r.onerror = () => setListening(false);
+    rec.current = r; setListening(true); r.start();
+  };
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [messages.length, live.parts.length, live.approvals.length, live.parts]);
 
@@ -42,6 +66,13 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t('chat.label')}>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3" aria-live="polite" data-testid="chat-flow">
         {messages.length === 0 && !running && <p className="mt-6 text-center text-sm text-hud-muted">{t('chat.empty')}</p>}
+        {pocket && messages.length === 0 && !running && (
+          <ul className="flex flex-wrap justify-center gap-2" aria-label={t('pocket.chips.label')} data-testid="chat-chips">
+            {CHIPS.map((k) => (
+              <li key={k}><button type="button" disabled={disabled} className="min-h-11 rounded-full border border-hud-accent bg-hud-accent/10 px-4 text-sm text-hud-primary disabled:opacity-50" onClick={() => onSend(t(`pocket.chips.${k}.text`))}>{t(`pocket.chips.${k}.label`)}</button></li>
+            ))}
+          </ul>
+        )}
         {messages.map((m, i) => (
           <Bubble key={i} role={m.role}>
             {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : (
@@ -71,8 +102,11 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
             aria-label={t('chat.input')} placeholder={t('chat.placeholder')} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
           />
           {running
-            ? <Button variant="danger" onClick={onStop}>{t('chat.stop')}</Button>
-            : <Button variant="primary" disabled={disabled || !text.trim()} onClick={submit}>{t('chat.send')}</Button>}
+            ? <Button variant="danger" className={pocket ? 'min-h-11' : ''} onClick={onStop}>{t('chat.stop')}</Button>
+            : <Button variant="primary" className={pocket ? 'min-h-11' : ''} disabled={disabled || !text.trim()} onClick={submit}>{t('chat.send')}</Button>}
+          {canDictate && !running && (
+            <Button aria-pressed={listening} aria-label={t(listening ? 'chat.dictateStop' : 'chat.dictate')} data-testid="chat-dictate" className={`min-h-11 min-w-11 ${listening ? '!border-hud-danger !text-hud-danger hud-pulse' : ''}`} onClick={dictate}><Icon name="activity" size={16} /></Button>
+          )}
         </div>
       </div>
     </section>

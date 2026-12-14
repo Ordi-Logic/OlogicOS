@@ -4,6 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { bootstrap, useAuth } from './auth/session';
 import { LoginScreen } from './auth/LoginScreen';
 import { Desktop } from './shell/Desktop';
+import { PocketShell } from './shell/pocket/PocketShell';
+import { OfflineBanner } from './pwa/OfflineBanner';
+import { useViewportMode } from './hooks/useViewportMode';
 import { applyUserPreferences } from './shell/preferences';
 import { connectSocket, disconnectSocket, onEvent } from './sdk/socket';
 import { useDesktop } from './store/desktop';
@@ -68,7 +71,13 @@ export default function App() {
   const status = useAuth((s) => s.status);
   useEffect(() => { void bootstrap(); }, []);
   useSessionEffects();
+  const { mode } = useViewportMode();
 
   if (status === 'loading') return <div className="hud-desktop grid h-full place-items-center text-sm text-hud-muted" role="status">{t('auth.loading')}</div>;
-  return status === 'authed' ? <Desktop /> : <LoginScreen />;
+  return (
+    <>
+      {status === 'authed' ? (mode === 'pocket' ? <PocketShell /> : <Desktop />) : <LoginScreen />}
+      <OfflineBanner />
+    </>
+  );
 }

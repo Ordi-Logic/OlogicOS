@@ -21,3 +21,5 @@ export { Sparkline, Meter } from '../components/charts';
 export { Icon } from '../components/Icon';
 export { tm } from '../i18n';
 export type { Instance, InstanceStatus, SystemEvent, WidgetProps, WorkspaceProps, SettingsProps, Manifest } from '../types';
+/** Vrai dans la vue mobile Pocket : le module peut adapter sa mise en page (tiroirs, cibles tactiles). */
+export { useIsPocket } from '../shell/pocket/context';

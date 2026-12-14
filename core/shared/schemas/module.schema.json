@@ -156,7 +156,43 @@
           }
         },
         "workspace": { "type": "object" },
-        "settings": { "type": "object" }
+        "settings": { "type": "object" },
+        "pocket": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Contributions à la vue mobile « Pocket » du cœur (le cœur ne connaît aucun module : tout passe par ce manifeste).",
+          "properties": {
+            "chat": { "type": "boolean", "description": "true = le Workspace du module sert d'assistant conversationnel (onglet « Co-Pilote IA »)." },
+            "incidents": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["list", "ack"],
+              "description": "Source d'incidents ouverts. `list` (GET, relatif à /api/modules/<id>) renvoie un tableau { id, title (texte ou { fr, en }), severity: info|warning|error|critical, status, contextLine? (texte ou objet) } ; `ack` (POST) contient le jeton :id.",
+              "properties": {
+                "list": { "type": "string", "pattern": "^/[A-Za-z0-9_./?=&-]*$", "maxLength": 200 },
+                "ack": { "type": "string", "pattern": "^/[A-Za-z0-9_./-]*:id[A-Za-z0-9_./-]*$", "maxLength": 200 }
+              }
+            },
+            "quickActions": {
+              "type": "array",
+              "maxItems": 12,
+              "description": "Actions instantanées épinglables. `tool` doit être un outil MCP déclaré du module ; exécution côté serveur (RBAC + audit).",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "tool", "label"],
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+                  "tool": { "type": "string" },
+                  "label": { "type": "string", "description": "Clé i18n du module." },
+                  "icon": { "type": "string" },
+                  "args": { "type": "object", "description": "Arguments fixes de l'outil (sans secret)." },
+                  "confirm": { "type": "boolean", "description": "Confirmation obligatoire (toujours exigée si l'outil est destructive)." }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

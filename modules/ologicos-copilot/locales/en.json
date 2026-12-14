@@ -46,7 +46,8 @@
     "tools_other": "{{count}} active MCP tools",
     "history": "History",
     "empty": "No conversations",
-    "delete": "Delete conversation"
+    "delete": "Delete conversation",
+    "toggle": "Conversation history"
   },
   "chat": {
     "label": "Conversation",
@@ -59,7 +60,9 @@
     "stop": "Stop",
     "send": "Send",
     "waitingApproval": "Waiting for your approval…",
-    "thinking": "OlogicOS is thinking…"
+    "thinking": "OlogicOS is thinking…",
+    "dictate": "Dictate",
+    "dictateStop": "Stop dictation"
   },
   "tool": {
     "running": "Running...",
@@ -157,5 +160,26 @@
     "model_required": "Model required.",
     "not_found": "Not found.",
     "forbidden": "Action not allowed."
+  },
+  "pocket": {
+    "chips": {
+      "label": "Quick commands",
+      "health": {
+        "label": "Overall health",
+        "text": "Give me an overall homelab health report: state of each instance, recent alerts and points of attention."
+      },
+      "incidents": {
+        "label": "Ongoing incidents",
+        "text": "What incidents are ongoing? Summarize their severity and suggest a first diagnostic lead."
+      },
+      "power": {
+        "label": "Power consumption",
+        "text": "What is the homelab's current power consumption (UPS, plugs, hosts)? Flag any anomaly."
+      },
+      "backups": {
+        "label": "Backup status",
+        "text": "What is the backup status? List recent failures and non-compliant assets."
+      }
+    }
   }
 }

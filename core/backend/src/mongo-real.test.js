@@ -27,6 +27,7 @@ const manifest = {
   instanceConfig: { schema: [{ key: 'host', type: 'string', required: true }, { key: 'token', type: 'secret', required: true }] },
   jobs: [{ id: 'tick', handler: 'tick', defaultInterval: '1h' }],
   events: ['store.alert'],
+  alertDefinitions: [{ eventKey: 'store.alert', label: { fr: 'Alerte', en: 'Alert' }, description: { fr: 'Test', en: 'Test' }, defaultThreshold: { value: 80, unit: '%', min: 50, max: 99 } }],
   collections: [{ name: 'items', timeField: 'ts', ttlDays: 2 }],
   mcp: { tools: [
     { name: 'store_peek', description: 'secret reçu ?', handler: 'peek', readOnly: true },
@@ -163,6 +164,24 @@ test('instances : secret chiffré au repos, masqué en lecture, unicité du nom'
   assert.ok(get.body.includes('********'));
   assert.equal((await app.inject({ method: 'POST', url: '/api/instances', headers: h, payload: { moduleId: 'store', name: 'a', config: { host: 'h', token: 'x' } } })).statusCode, 409);
   ctx.h = h;
+});
+
+test('règles d\'alertes : persistées sur l\'instance (validateur $jsonSchema compris), relues, réinitialisées', opts, async () => {
+  const { app, a, h } = { app: ctx.app, a: ctx.a, h: ctx.h };
+  const url = `/api/instances/${a.id}/alert-policies`;
+  const put = await app.inject({ method: 'PUT', url, headers: h, payload: { alertPolicies: { 'store.alert': { consecutiveCount: 3, thresholdOverride: 91, severityOverride: 'warning' } } } });
+  assert.equal(put.statusCode, 200, put.body);
+  const doc = await rawDb.collection('module_instances').findOne({ name: 'a' });
+  assert.deepEqual(doc.alertPolicies['store.alert'], { consecutiveCount: 3, thresholdOverride: 91, severityOverride: 'warning' });
+  assert.ok(doc.secrets.token, 'les secrets ne sont pas touchés');
+  const view = (await app.inject({ url, headers: h })).json();
+  assert.equal(view.effective[0].threshold, 91);
+  assert.equal((await app.inject({ url: `/api/instances/${a.id}`, headers: h })).json().alertPolicies['store.alert'].consecutiveCount, 3);
+  assert.equal((await app.inject({ method: 'PUT', url, headers: h, payload: { alertPolicies: { 'store.alert': { thresholdOverride: 5 } } } })).statusCode, 400);
+  const exp = (await app.inject({ url: '/api/export', headers: h })).json();
+  assert.equal(exp.instances.find((i) => i.name === 'a').alertPolicies['store.alert'].consecutiveCount, 3);
+  assert.equal((await app.inject({ method: 'POST', url: `${url}/reset`, headers: h })).statusCode, 200);
+  assert.deepEqual((await rawDb.collection('module_instances').findOne({ name: 'a' })).alertPolicies, {});
 });
 
 test('export : aucun secret (ni en clair, ni chiffré) dans le fichier exporté', opts, async () => {

@@ -69,7 +69,9 @@ async function run(instance, ctx, signal, st, cfg, now) {
   }
 
   st.failures = 0;
-  const snapshot = buildSnapshot({ fast, now });
+  // Ancienneté maximale d'une liste de filtres (règles d'alertes, en jours) ; repli = 7 jours historiques.
+  const staleDays = await ctx.getInstanceAlertThreshold?.(instance.id, 'adguard-home.filter-outdated').catch(() => null);
+  const snapshot = buildSnapshot({ fast, now, ...(Number.isFinite(staleDays) ? { staleMs: staleDays * 86_400_000 } : {}) });
   transitions(snapshot, ctx, instance, st, cfg, now);
   if (st.prevStatus === 'down') ctx.events.emit('adguard-home.recovered', {}, { instanceId: instance.id, severity: 'info', persist: true });
   st.prevStatus = snapshot.status;

@@ -21,6 +21,9 @@
     ]
   },
   "jobs": [{ "id": "check", "handler": "check", "defaultInterval": "15s", "configurable": true }],
+  "alertDefinitions": [
+    {"eventKey": "ping-monitor.down", "label": {"fr": "Cible ping hors ligne", "en": "Ping target down"}, "description": {"fr": "La cible ne répond plus au ping.", "en": "The target no longer answers ping."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1}
+  ],
   "events": ["ping-monitor.sample", "ping-monitor.down", "ping-monitor.recovered"],
   "mcp": {
     "tools": [

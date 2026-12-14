@@ -6,6 +6,7 @@ import { findActive as findMaintenance, activeWindow, nextStart } from './mainte
 import { pickPolicy, nextStep, sendStep } from './escalation.js';
 import { pushTimeline, toPublic } from './store.js';
 import { normalizePayload } from './normalize.js';
+import { createGatekeeper } from './gatekeeper.js';
 import { buildDiagnostics, contextLineOf, createTriage, withTimeout } from './forensics.js';
 
 const httpError = (statusCode, error) => Object.assign(new Error(error), { statusCode });
@@ -26,6 +27,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
   const actorOf = (a) => bound(a ?? 'system', 120) || 'system';
   const at = () => new Date(now());
   triage = createTriage(ctx, { store, serial, topo, now, log });
+  const gate = createGatekeeper(ctx, store, { now, log });
 
   /** Les événements de rétablissement déclarés au catalogue : `module|stem`. Sert à repérer les alertes sans rétablissement. */
   function hasRecovery(moduleId, ruleKey) {
@@ -51,7 +53,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
   }
 
   // ── Ingestion ──────────────────────────────────────────────────────────────────────────────────────────
-  async function ingestAlert(ev, c) {
+  async function ingestAlert(ev, c, { confirmedCount = 0, bypassGate = false } = {}) {
     const moduleId = String(ev.type.split('.')[0]);
     const instanceId = ev.instanceId ? String(ev.instanceId) : '-';
     const fp = fingerprintOf(moduleId, instanceId, c.ruleKey, c.entityId);
@@ -65,6 +67,12 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       await store.saveIncident(existing);
       return;
     }
+    // Politique d'alerte de l'instance (désactivation, cooldown, sévérité, anti-battement) : seulement pour un NOUVEL incident.
+    if (!bypassGate) {
+      const verdict = await gate.admit(ev, c);
+      if (verdict.action !== 'pass') return;
+      c = verdict.c;
+    }
     const instanceName = instanceId === '-' ? null : await withTimeout(topo.instanceName(moduleId, instanceId));
     const inc = {
       _id: store.newId(), fingerprint: fp, active: true, eventType: ev.type, ruleKey: c.ruleKey,
@@ -76,6 +84,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       policyId: null, stepIndex: 0, nextStepAt: null, escalationBase: t, notifiedCount: 0, timeline: [],
     };
     pushTimeline(inc, { type: 'created', eventType: ev.type, severity: c.severity });
+    if (confirmedCount > 1) pushTimeline(inc, { type: 'confirmed', count: confirmedCount });
     const policies = await store.listPolicies();
     let upstream = [];
     const maint = findMaintenance(await store.listMaintenances(), { moduleId, instanceId, entityId: c.entityId }, now());
@@ -107,6 +116,16 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       && (c.entityId === '-' || i.sourceEntityId === c.entityId || i.sourceEntityId === '-'));
     // Rétablissement sans entité : résout toutes les entités de la règle (rétablissement d'instance).
     for (const inc of live) await closeIncident(inc, { how: 'auto_resolved', by: 'system' });
+    // Auto-reset anti-battement : un cycle sain remet à zéro les observations de la règle (aucun incident n'est créé).
+    await gate.reset({ moduleId, instanceId, ruleKey: c.ruleKey, entityId: c.entityId });
+  }
+
+  /** Confirme les observations arrivées à échéance : l'incident officiel est créé « après N détections consécutives ». */
+  async function confirmDue() {
+    for (const p of await gate.due()) {
+      await gate.confirmed(p);
+      await ingestAlert({ ...p.ev, moduleId: p.moduleId, instanceId: p.instanceId === '-' ? null : p.instanceId }, p.c, { confirmedCount: p.required, bypassGate: true });
+    }
   }
 
   async function closeIncident(inc, { how, by }) {
@@ -128,6 +147,8 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
   }
 
   function handleEvent(ev) {
+    // Instance supprimée : ses observations anti-battement n'ont plus de sens.
+    if (ev?.type === 'core.instance.removed') { if (ev.payload?.instanceId) void api.purgeInstance(String(ev.payload.instanceId)).catch((e) => log(e, 'incident-center purge')); return; }
     let c;
     try { c = classify(ev); } catch { return; }
     if (c.kind === 'ignore') return;
@@ -159,6 +180,10 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
     },
     stop() { unsub?.(); unsub = null; },
     handleEvent,
+    /** Anomalies en observation (pré-alertes anti-battement) : jamais d'incident ni d'escalade. */
+    observing: () => gate.observing(),
+    gateStats: () => ({ ...gate.stats }),
+    purgeInstance: (id) => serial(() => gate.purgeInstance(id)),
     /** Pour les tests : attend la fin des mutations en file. */
     idle: () => queue.then(() => {}),
 
@@ -248,6 +273,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       return {
         critical: count('critical'), warning: count('warning'), info: count('info'),
         suppressed: all.filter((i) => i.status === 'suppressed').length, unacknowledged: open.length, correlated: all.filter((i) => i.correlated).length,
+        observing: (await gate.observing()).length,
         activeMaintenances: (await store.listMaintenances()).filter((m) => activeWindow(m, now())).length, mttrMs: stats.mttrMs,
         top: open.slice(0, 4).map((i) => ({ contextLine: contextLineOf(i), id: i._id, title: i.title, severity: i.severity, occurrenceCount: i.occurrenceCount, correlated: i.correlated, escalating: !i.correlated && i.nextStepAt != null, sourceModule: i.sourceModule, firstSeenAt: i.firstSeenAt })),
       };
@@ -355,6 +381,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
 
   api.tick = async () => {
     await serial(reconcile);
+    await serial(confirmDue);
     await escalate();
   };
   return api;

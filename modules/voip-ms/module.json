@@ -29,6 +29,11 @@
     ]
   },
   "jobs": [{ "id": "collect", "handler": "collectMetrics", "defaultInterval": "30s", "configurable": false }],
+  "alertDefinitions": [
+    {"eventKey": "voip-ms.balance.low", "label": {"fr": "Solde voip.ms bas", "en": "voip.ms balance low"}, "description": {"fr": "Le solde passe sous le seuil de l'instance (lowBalanceThreshold).", "en": "The balance dropped below the instance threshold (lowBalanceThreshold)."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "voip-ms.sip.unregistered", "label": {"fr": "Compte SIP désenregistré", "en": "SIP account unregistered"}, "description": {"fr": "Un compte SIP n'est plus enregistré.", "en": "A SIP account is no longer registered."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "voip-ms.account.down", "label": {"fr": "Compte voip.ms injoignable", "en": "voip.ms account unreachable"}, "description": {"fr": "L'API voip.ms ne répond plus.", "en": "The voip.ms API stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "voip-ms.metrics", "voip-ms.balance.low", "voip-ms.balance.recovered",
     "voip-ms.sip.unregistered", "voip-ms.sip.registered",

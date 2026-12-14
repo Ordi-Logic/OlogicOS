@@ -92,8 +92,9 @@ describe('Widget', () => {
     render(<Widget instanceId="a" mode="single" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Pause 5 min' }));
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/adguard-home/instances/a/protection', { method: 'POST', json: { enabled: false, durationSec: 300 } }));
-    expect(await screen.findByTestId('adguard-widget-protection')).toHaveTextContent(/reprise dans [45]:\d\d/);
-    expect(screen.getByRole('button', { name: 'Réactiver' })).toBeInTheDocument();
+    // L'état se met à jour après le POST : on attend le texte au lieu de le lire une seule fois (course sinon).
+    await waitFor(() => expect(screen.getByTestId('adguard-widget-protection')).toHaveTextContent(/reprise dans [45]:\d\d/));
+    expect(await screen.findByRole('button', { name: 'Réactiver' })).toBeInTheDocument();
   });
   it('mode consolidé : une ligne par instance', async () => {
     const { default: Widget } = await import('./Widget');

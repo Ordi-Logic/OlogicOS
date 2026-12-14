@@ -77,6 +77,13 @@
       "configurable": true
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "opnsense.down", "label": {"fr": "Pare-feu OPNsense injoignable", "en": "OPNsense firewall unreachable"}, "description": {"fr": "L'API OPNsense ne répond plus.", "en": "The OPNsense API stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "opnsense.gateway-changed", "label": {"fr": "Changement d'état de passerelle", "en": "Gateway state change"}, "description": {"fr": "La santé d'une passerelle a changé (perte, latence, hors ligne).", "en": "A gateway health changed (loss, latency, offline)."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "opnsense.service-changed", "label": {"fr": "Changement d'état de service", "en": "Service state change"}, "description": {"fr": "Un service OPNsense a été arrêté ou redémarré.", "en": "An OPNsense service was stopped or restarted."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "opnsense.acme.cert_expiring", "label": {"fr": "Certificat ACME bientôt expiré", "en": "ACME certificate expiring"}, "description": {"fr": "Un certificat approche de son expiration.", "en": "A certificate is approaching expiry."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "opnsense.acme.renewal_failed", "label": {"fr": "Renouvellement ACME en échec", "en": "ACME renewal failed"}, "description": {"fr": "Le renouvellement automatique d'un certificat a échoué.", "en": "Automatic certificate renewal failed."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "opnsense.metrics",
     "opnsense.down",

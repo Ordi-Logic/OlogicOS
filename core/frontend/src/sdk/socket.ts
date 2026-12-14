@@ -35,6 +35,8 @@ export function connectSocket(): void {
   });
   socket.on('disconnect', () => useConnection.setState({ connected: false }));
   socket.on('event', (e: SystemEvent) => listeners.forEach((fn) => fn(e)));
+  // Lots serveur (`metrics.batch`, toutes les ~500 ms) : redistribués un par un, les modules ne voient aucune différence.
+  socket.on('metrics.batch', (m: { items?: SystemEvent[] }) => { for (const e of m?.items ?? []) listeners.forEach((fn) => fn(e)); });
   socket.on('system.update.progress', (e: UpdateProgress) => updateListeners.forEach((fn) => fn('progress', e)));
   socket.on('system.update.available', (e: UpdateProgress) => updateListeners.forEach((fn) => fn('available', e)));
   socket.on('user-event', (e: UserEvent) => userListeners.forEach((fn) => fn(e)));

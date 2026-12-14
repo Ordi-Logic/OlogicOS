@@ -20,6 +20,8 @@ import { attachGateway } from './events/gateway.js';
 import { eventsRoutes } from './events/routes.js';
 import { registerFrontend } from './frontend.js';
 import { exportRoutes } from './export/routes.js';
+import { createAlertPolicies } from './alerts/service.js';
+import { alertPolicyRoutes } from './alerts/routes.js';
 import { createJobsRepo } from './repos/jobs.js';
 import { createEventsRepo } from './repos/events.js';
 import { createConnectors } from './connectors/index.js';
@@ -29,6 +31,8 @@ import { createDesktopsRepo } from './repos/desktops.js';
 import { desktopsRoutes } from './desktops/routes.js';
 import { mcpRoutes } from './mcp/routes.js';
 import { createToolRuntime } from './mcp/runtime.js';
+import { createPerfMonitor, createPerformanceProvider } from './system/perf-monitor.js';
+import { createLoadSimulator } from './system/load-sim.js';
 import { createHealthProvider } from './system/health.js';
 import { systemRoutes } from './system/routes.js';
 import { usersRoutes } from './system/users-routes.js';
@@ -116,6 +120,15 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const hooks = {};
     const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks });
     let scheduler = null;
+    // Politiques d'alertes par instance (cœur) : lues par incident-center (ctx.alerts) et par les collecteurs (seuils).
+    const alerts = createAlertPolicies({
+      instances: repos.instances, registry,
+      getJobIntervalMs: async (instanceId) => {
+        const jobs = repos.jobs ? await repos.jobs.list().catch(() => []) : [];
+        const j = jobs.filter((x) => String(x.instanceId) === String(instanceId) && x.enabled !== false).sort((a, b) => a.intervalMs - b.intervalMs)[0];
+        return j?.intervalMs ?? null;
+      },
+    });
 
     // Persistance sélective : tout ce qui n'est pas « info », ou marqué persist.
     if (repos.events) {
@@ -137,18 +150,29 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     }
     hooks.removed = async (moduleId, instanceId) => {
       await scheduler?.removeInstance(instanceId);
+      bus.emit({ type: 'core.instance.removed', severity: 'info', payload: { moduleId, instanceId } }); // nettoie les états dérivés (ex. observations d'alertes)
       if (injectedDb) await createScopedDb(injectedDb, moduleId).purgeInstance(instanceId);
     };
 
     const connectors = createConnectors({ log: app.log, overrides: connectorOverrides, options: { restDefaultTimeoutMs: config.restDefaultTimeoutMs, sshIdleMs: config.sshIdleMs } });
     if (settings) connectors.rest.setDefaultTimeout?.(settings.get().scheduler.defaultRequestTimeoutMs);
     // Registre d'outils MCP partagé par /mcp et par ctx.mcp (modules ayant la permission « mcp:invoke »).
+    const perfMonitor = createPerfMonitor();
+    perfMonitor.start();
+    app.addHook('onClose', async () => perfMonitor.stop());
+    const getPerformance = createPerformanceProvider({
+      monitor: perfMonitor, get scheduler() { return scheduler; }, connectors,
+      getSimulation: () => loadSim.status(),
+      getInstanceCount: async () => (await repos.instances.list({})).filter((i) => i.enabled !== false).length,
+    });
+    const loadSim = createLoadSimulator({ get scheduler() { return scheduler; }, bus, db: injectedDb ?? null, log: app.log, perfMonitor });
+    app.addHook('onClose', async () => { await loadSim.stop(); });
     const getHealth = createHealthProvider({ get scheduler() { return scheduler; }, connectors, service });
     // Hub d'intégrations (notifications / email / stockage) : créé avant les modules, qui le reçoivent via ctx.integrations.
     let integrations = null;
     let updater = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater, getAlerts: () => alerts });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
@@ -173,7 +197,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
-      integrations: integrations?.service ?? null,
+      integrations: integrations?.service ?? null, alerts,
     });
     // Modules à instance unique (manifeste `singleton`) : l'instance est semée au démarrage.
     for (const e of registry.values()) {
@@ -182,11 +206,12 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       }
     }
     await app.register(coreModuleRoutes, { registry, service });
+    await app.register(alertPolicyRoutes, { alerts, instances: repos.instances });
     await app.register(mcpRoutes, { registry, service, repos, bus, config, runtime: toolRuntime });
     await app.register(pocketRoutes, { registry, service, runtime: toolRuntime });
     await app.register(exportRoutes, { registry, service, repos, bus });
     await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler });
-    await app.register(systemRoutes, { getHealth });
+    await app.register(systemRoutes, { getHealth, getPerformance, loadSim });
     if (integrations) await app.register(integrationsRoutes, { service: integrations.service });
     if (settings && repos.audit && integrations) {
       await migrateLegacyNotifications({ service: integrations.service, settings, log: app.log });

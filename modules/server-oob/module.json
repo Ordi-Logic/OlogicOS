@@ -108,6 +108,12 @@
       "configurable": true
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "server-oob.down", "label": {"fr": "BMC injoignable", "en": "BMC unreachable"}, "description": {"fr": "Le contrôleur de gestion (iDRAC/IPMI) ne répond plus.", "en": "The management controller (iDRAC/IPMI) stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "server-oob.thermal-warning", "label": {"fr": "Alerte thermique", "en": "Thermal warning"}, "description": {"fr": "Une température dépasse le maximum configuré dans l'instance.", "en": "A temperature exceeds the maximum configured in the instance."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "server-oob.failsafe-triggered", "label": {"fr": "Mode de sécurité ventilateurs déclenché", "en": "Fan failsafe triggered"}, "description": {"fr": "Le contrôle de ventilation a repris la main automatiquement.", "en": "Fan control automatically took over."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "server-oob.psu-fault", "label": {"fr": "Défaut d'alimentation", "en": "PSU fault"}, "description": {"fr": "Une alimentation signale un défaut.", "en": "A power supply reports a fault."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "server-oob.metrics",
     "server-oob.down",

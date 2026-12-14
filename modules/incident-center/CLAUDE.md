@@ -12,6 +12,9 @@ Les modules peuvent joindre à `ctx.events.emit('<mod>.<alerte>', payload, { sev
 ## Pipeline
 `engine.ingestAlert` → `forensics.buildDiagnostics` (pur, sans E/S) ; sondes topologiques/nom d'instance bornées à 2500 ms (`withTimeout`, `PROBE_TIMEOUT_MS`) ; échec ⇒ `diagnostics.partial`. `aiTriage` : asynchrone, hors file d'ingestion, uniquement si l'outil `ologicos_copilot_ask_diagnostic` est visible via `ctx.mcp.listTools` ; relance manuelle `POST /incidents/:id/triage`. Équipements impactés = incidents enfants corrélés actifs (calculés à la lecture).
 
+## Gatekeeper (politique d'alerte par instance)
+`gatekeeper.js` s'exécute dans `engine.ingestAlert` pour un NOUVEL incident (un incident déjà actif ne fait que compter l'occurrence). Politique via `ctx.alerts.resolve` (cœur, permission `alerts:read`) ; absence de politique ou erreur ⇒ **passage direct** (fail-open). Ordre : `enabled=false` → drop ; `cooldownMinutes` (incident résolu récemment, `store.findResolvedSince`) → drop ; `severityOverride` ; `consecutiveCount>1` → observation persistée (`pending`, clé `module:instance:règle:entité`, `intervalSec` figé). Le `tick` (5 s) confirme (`confirmDue`) quand `now − firstSeenAt ≥ (N−1)×intervalSec` (la politique est relue ; politique disparue ⇒ observation abandonnée) et crée l'incident avec l'entrée de chronologie `confirmed`. `ingestRecovery` efface les observations de la règle (auto-reset). `GET /observing`, `summary().observing`. Aucune observation ne déclenche d'escalade.
+
 ## MCP
 `incident_center_get_active` (readOnly, avec `context`), `incident_center_get_details` (readOnly : diagnostics complet + 50 dernières entrées de chronologie), `incident_center_acknowledge`, `incident_center_create_maintenance` (destructive), `incident_center_get_stats` (readOnly).
 

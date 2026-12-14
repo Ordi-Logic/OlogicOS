@@ -5,6 +5,7 @@ import { Button } from '../../components/ui';
 import { Field, Notice, Section, errText, useSaveSettings, useSettings, type Settings } from './shared';
 import { NumberInput, inRange } from './NumberInput';
 import { useDraft } from './useDraft';
+import { EngineTelemetry, LoadSimulator } from './PerformanceLive';
 
 interface Health {
   enabled: boolean;
@@ -50,7 +51,9 @@ export default function PerformanceSection() {
   const valid = inRange(d.maxConcurrentJobs, 1, 64) && inRange(d.defaultRequestTimeoutMs, 1000, 120000) && inRange(d.jobTimeoutMs, 1000, 600000) && inRange(d.breakerFailures, 1, 20);
   return (
     <div>
+      <EngineTelemetry />
       <LiveState />
+      <LoadSimulator />
       <form onSubmit={(e) => { e.preventDefault(); const diff = s.diff(); if (valid && Object.keys(diff).length) save.mutate({ scheduler: diff }); }}>
         <Section title={t('system.perf.tuning')} hint={t('system.perf.tuningHint')}>
           <div className="grid grid-cols-3 gap-3">

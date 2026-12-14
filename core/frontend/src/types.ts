@@ -53,10 +53,23 @@ export interface FieldDef {
   default?: unknown; min?: number; max?: number; options?: string[];
 }
 
+export interface I18nText { fr: string; en: string }
+export type AlertSeverity = 'info' | 'warning' | 'critical';
+export interface AlertDefinition {
+  eventKey: string; label: I18nText; description: I18nText; defaultEnabled?: boolean; defaultSeverity?: AlertSeverity; defaultConsecutiveCount?: number;
+  defaultThreshold?: { value: number; unit: string; min?: number; max?: number };
+}
+/** Surcharges d'une alerte pour une instance (seuls les écarts aux défauts du manifeste sont stockés). */
+export interface AlertPolicy { enabled?: boolean; consecutiveCount?: number; cooldownMinutes?: number; severityOverride?: 'default' | AlertSeverity; thresholdOverride?: number | null }
+export interface AlertPoliciesView {
+  instanceId: string; moduleId: string; intervalSec: number; definitions: AlertDefinition[]; alertPolicies: Record<string, AlertPolicy>;
+}
+
 export interface Manifest {
   id: string; version: string; name: string; description?: string; icon?: string; category?: string;
   connectors?: string[];
   instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[] };
+  alertDefinitions?: AlertDefinition[];
   ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object; pocket?: PocketManifest };
 }
 

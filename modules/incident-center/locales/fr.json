@@ -22,9 +22,11 @@
     "addNote": "Ajouter la note", "create": "Créer", "delete": "Supprimer", "edit": "Modifier"
   },
   "filters": { "severity": "Sévérité", "module": "Module", "status": "Statut", "allSeverities": "Toutes les sévérités", "allModules": "Tous les modules", "allStatuses": "Tous les statuts", "open": "Ouverts", "acknowledged": "Acquittés", "correlated": "Corrélés" },
+  "observing": { "title": "Anomalies en observation ({{n}})", "hint": "Anomalies détectées mais non confirmées : aucun incident ni notification tant que le nombre de détections consécutives requis n'est pas atteint. Un rétablissement les efface.", "confirmsIn": "confirmation dans {{n}} s" },
   "incidents": { "empty": "Aucun incident actif.", "select": "Sélectionnez un incident pour voir son détail.", "children_one": "{{count}} enfant", "children_other": "{{count}} enfants" },
   "detail": { "notePlaceholder": "Note d'intervention", "children": "Incidents enfants corrélés", "timeline": "Chronologie" },
   "timeline": {
+    "confirmed": "Confirmé après {{n}} détections consécutives",
     "created": "Incident créé", "occurrence": "Nouvelle occurrence", "severity": "Sévérité relevée", "correlated": "Rattaché à un incident parent", "parent_resolved": "Incident parent résolu : escalade reprise",
     "notified": "Notification envoyée", "escalated": "Escalade", "acknowledged": "Acquitté", "note": "Note", "snoozed": "Mis en sourdine", "maintenance": "Supprimé par une maintenance",
     "reopened": "Rouvert", "resolved": "Résolu", "how": { "auto_resolved": "rétablissement détecté", "auto_expired": "expiré (plus revu)", "manual": "résolution manuelle" }, "ok": "succès", "failed": "échec"

@@ -20,6 +20,10 @@
     ]
   },
   "jobs": [{ "id": "collect", "handler": "collectMetrics", "defaultInterval": "5s", "configurable": true }],
+  "alertDefinitions": [
+    {"eventKey": "plex.server.offline", "label": {"fr": "Serveur Plex hors ligne", "en": "Plex server offline"}, "description": {"fr": "Le serveur Plex ne répond plus.", "en": "The Plex server stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "plex.transcode.high_load", "label": {"fr": "Charge de transcodage élevée", "en": "High transcoding load"}, "description": {"fr": "Le nombre de transcodages simultanés atteint le seuil configuré dans l'instance.", "en": "Concurrent transcodes reached the threshold configured in the instance."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "plex.metrics", "plex.server.offline", "plex.server.recovered",
     "plex.transcode.high_load", "plex.transcode.recovered", "plex.update.available",

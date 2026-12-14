@@ -30,8 +30,12 @@ export interface Incident {
   suppressedBy?: { maintenanceId: string; name: string } | null; timeline?: TimelineEntry[]; children?: Incident[];
 }
 export interface Summary {
-  critical: number; warning: number; info: number; suppressed: number; unacknowledged: number; correlated: number; activeMaintenances: number; mttrMs: number | null;
+  critical: number; warning: number; info: number; suppressed: number; unacknowledged: number; correlated: number; observing?: number; activeMaintenances: number; mttrMs: number | null;
   top: { contextLine?: ContextLine | null; id: string; title: { fr: string; en: string }; severity: Severity; occurrenceCount: number; correlated: boolean; escalating: boolean; sourceModule: string; firstSeenAt: string }[];
+}
+export interface ObservedAlert {
+  id: string; eventType: string; sourceModule: string; sourceInstanceId: string; sourceEntityId: string; severity: Severity | null;
+  streak: number; required: number; intervalSec: number; firstSeenAt: string; confirmsAt: string;
 }
 export interface Maintenance {
   id: string; name: string; reason: string; kind: 'once' | 'recurring'; enabled: boolean; state: 'active' | 'scheduled' | 'ended' | 'disabled';

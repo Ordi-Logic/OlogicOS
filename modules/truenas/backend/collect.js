@@ -32,10 +32,11 @@ async function fetchSlow(api, st) {
 /** Compare à l'état précédent et émet les alertes sur transitions. Le 1er cycle amorce seulement (pas de rafale). */
 export function transitions(snap, ctx, instance, st) {
   const emit = (type, payload, severity) => ctx.events.emit(type, payload, { instanceId: instance.id, severity, persist: true });
+  const highTemp = st.highTempC ?? HIGH_TEMP_C; // seuil de l'instance (règles d'alertes), hystérésis conservée
   const cur = {
     badPools: new Map(snap.pools.map((p) => [p.name, p.status !== 'ONLINE' || !p.healthy])),
-    hot: new Set(snap.disks.filter((d) => d.tempC !== null && d.tempC > HIGH_TEMP_C).map((d) => d.name)),
-    warm: new Set(snap.disks.filter((d) => d.tempC !== null && d.tempC > TEMP_RECOVER_C).map((d) => d.name)),
+    hot: new Set(snap.disks.filter((d) => d.tempC !== null && d.tempC > highTemp).map((d) => d.name)),
+    warm: new Set(snap.disks.filter((d) => d.tempC !== null && d.tempC > highTemp - (HIGH_TEMP_C - TEMP_RECOVER_C)).map((d) => d.name)),
     crit: new Set(snap.alerts.filter((a) => a.level === 'critical' && !a.dismissed).map((a) => a.id)),
     failed: new Set([...snap.replication, ...snap.cloudsync].filter((t) => t.state === 'FAILED').map((t) => `${t.kind}:${t.id}`)),
     scan: new Map(snap.pools.map((p) => [p.name, p.scan?.state ?? null])),
@@ -101,6 +102,7 @@ async function run(instance, ctx, signal, st, now) {
   const names = sections.disks.ok ? sections.disks.v.map((d) => d.name ?? d.devname).filter(Boolean).slice(0, 200) : [];
   const temps = await fetchTemps(createClient(cfg, ctx, { signal }), names).catch(() => null);
   const snapshot = buildSnapshot({ now, sections, slow: { ...st.slow, temps } });
+  st.highTempC = (await ctx.getInstanceAlertThreshold?.(instance.id, 'truenas.disk-high-temp').catch(() => null)) ?? HIGH_TEMP_C;
   transitions(snapshot, ctx, instance, st);
   if (st.prevStatus === 'down') ctx.events.emit('truenas.recovered', {}, { instanceId: instance.id, severity: 'info', persist: true });
   st.prevStatus = snapshot.status;

@@ -23,6 +23,13 @@
     ]
   },
   "jobs": [{ "id": "collectMetrics", "handler": "collectMetrics", "defaultInterval": "5s", "configurable": false }],
+  "alertDefinitions": [
+    {"eventKey": "mongodb-manager.down", "label": {"fr": "MongoDB injoignable", "en": "MongoDB unreachable"}, "description": {"fr": "Le serveur MongoDB ne répond plus.", "en": "The MongoDB server stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "mongodb-manager.member-down", "label": {"fr": "Membre du replica set hors ligne", "en": "Replica set member down"}, "description": {"fr": "Un membre du replica set est indisponible.", "en": "A replica set member is unavailable."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "mongodb-manager.replication-lag", "label": {"fr": "Retard de réplication", "en": "Replication lag"}, "description": {"fr": "Le retard de réplication dépasse le seuil de l'instance (replLagWarnSec).", "en": "Replication lag exceeds the instance threshold (replLagWarnSec)."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "mongodb-manager.connections-high", "label": {"fr": "Connexions presque saturées", "en": "Connections nearly exhausted"}, "description": {"fr": "Le pool de connexions approche de sa limite.", "en": "The connection pool is close to its limit."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "mongodb-manager.slow-op", "label": {"fr": "Opération lente", "en": "Slow operation"}, "description": {"fr": "Une opération dépasse la durée d'exécution tolérée.", "en": "An operation exceeds the tolerated running time."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "mongodb-manager.metrics", "mongodb-manager.down", "mongodb-manager.recovered",
     "mongodb-manager.member-down", "mongodb-manager.member-recovered",

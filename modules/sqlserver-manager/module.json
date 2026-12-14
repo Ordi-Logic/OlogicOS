@@ -111,6 +111,14 @@
       "configurable": false
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "sqlserver-manager.down", "label": {"fr": "SQL Server injoignable", "en": "SQL Server unreachable"}, "description": {"fr": "Le serveur SQL ne répond plus.", "en": "The SQL Server stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "sqlserver-manager.database-offline", "label": {"fr": "Base de données hors ligne", "en": "Database offline"}, "description": {"fr": "Une base n'est plus en ligne.", "en": "A database is no longer online."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "sqlserver-manager.blocking", "label": {"fr": "Blocages de sessions", "en": "Session blocking"}, "description": {"fr": "Des sessions sont bloquées au-delà du seuil de l'instance.", "en": "Sessions are blocked beyond the instance threshold."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "sqlserver-manager.ple-low", "label": {"fr": "Page Life Expectancy basse", "en": "Low Page Life Expectancy"}, "description": {"fr": "La PLE passe sous le seuil de l'instance (pleWarnSec).", "en": "PLE dropped below the instance threshold (pleWarnSec)."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "sqlserver-manager.backup-overdue", "label": {"fr": "Sauvegarde en retard", "en": "Backup overdue"}, "description": {"fr": "La dernière sauvegarde complète dépasse l'âge toléré de l'instance.", "en": "The latest full backup exceeds the instance tolerated age."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "sqlserver-manager.job-failed", "label": {"fr": "Job SQL Agent en échec", "en": "SQL Agent job failed"}, "description": {"fr": "Un job SQL Agent a échoué.", "en": "A SQL Agent job failed."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "sqlserver-manager.metrics",
     "sqlserver-manager.down",

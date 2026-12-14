@@ -86,8 +86,31 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
     });
   });
 
+  // Regroupement : les événements `info` non persistés d'un module partent en `metrics.batch` toutes les `batchMs` (0 = désactivé).
+  // Les `warning`+ et `persist` restent immédiats (alertes jamais retardées). Seules les salles module / instance les reçoivent.
+  const batchMs = Number.isFinite(config.metricsBatchMs) ? config.metricsBatchMs : 500;
+  const pending = new Map(); // moduleId → { items: [] }
+  let batchTimer = null;
+  const flushBatches = () => {
+    batchTimer = null;
+    for (const [moduleId, { items }] of pending) {
+      io.to(roomModule(moduleId)).emit('metrics.batch', { ts: Date.now(), items });
+      // Abonnés à une seule instance (pas à la salle module) : uniquement les items de leur instance.
+      const byInstance = new Map();
+      for (const it of items) if (it.instanceId) (byInstance.get(it.instanceId) ?? byInstance.set(it.instanceId, []).get(it.instanceId)).push(it);
+      for (const [iid, list] of byInstance) io.to(roomInstance(moduleId, iid)).except(roomModule(moduleId)).emit('metrics.batch', { ts: Date.now(), items: list });
+    }
+    pending.clear();
+  };
+  const enqueue = (moduleId, out) => {
+    const q = pending.get(moduleId) ?? pending.set(moduleId, { items: [] }).get(moduleId);
+    q.items.push(out);
+    if (!batchTimer) { batchTimer = setTimeout(flushBatches, batchMs); batchTimer.unref?.(); }
+  };
+
   const off = bus.onAny((ev) => {
     const out = { id: ev.id, type: ev.type, ts: ev.ts, severity: ev.severity, moduleId: ev.moduleId, instanceId: ev.instanceId, payload: ev.payload };
+    if (batchMs > 0 && ev.moduleId && ev.severity === 'info' && !ev.persist) return enqueue(ev.moduleId, out);
     let target = io;
     const rooms = [];
     if (ev.moduleId) rooms.push(roomModule(ev.moduleId));
@@ -98,5 +121,5 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
     target.emit('event', out); // Socket.io dédoublonne un socket présent dans plusieurs salles
   });
 
-  return { io, close: async () => { off(); await io.close(); } };
+  return { io, close: async () => { off(); clearTimeout(batchTimer); await io.close(); } };
 }

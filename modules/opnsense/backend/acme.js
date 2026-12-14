@@ -1,7 +1,8 @@
 // os-acme-client : certificats, comptes, automatisations, renouvellement.
 import { OpnError } from './client.js';
 import { checkUuid } from './actions.js';
-import { rowsOf, flag, num, search } from './plugins.js';
+import { flag, num } from './plugins.js';
+import { f, makeEntity, optionsOf, DOMAIN_RX } from './crud.js';
 
 export const WARN_DAYS = 14;
 export const CRIT_DAYS = 3;
@@ -44,12 +45,14 @@ export function expiryLevel(c) {
 }
 
 export async function listCertificates(api, now = Date.now()) {
-  return rowsOf(await api.post('acmeclient/certificates/searchCertificate', search)).filter((r) => r.uuid).map((r) => normCertificate(r, now));
+  return (await ENT.certificates.rawRows(api)).map((r) => normCertificate(r, now));
 }
-export const listAccounts = async (api) => rowsOf(await api.post('acmeclient/accounts/searchAccount', search))
+export const listAccounts = async (api) => (await ENT.accounts.rawRows(api))
   .map((r) => ({ uuid: r.uuid, enabled: flag(r.enabled), name: r.name ?? null, email: r.email ?? null, ca: caName(r.ca), status: status(r.statusCode) }));
-export const listAutomations = async (api) => rowsOf(await api.post('acmeclient/actions/searchAction', search))
+export const listAutomations = async (api) => (await ENT.actions.rawRows(api))
   .map((r) => ({ uuid: r.uuid, enabled: flag(r.enabled), name: r.name ?? null, type: r.type ?? null, lastUpdate: epochMs(r.lastUpdate) === null ? null : new Date(epochMs(r.lastUpdate)).toISOString() }));
+export const listValidations = async (api) => (await ENT.validations.rawRows(api))
+  .map((r) => ({ uuid: r.uuid, enabled: flag(r.enabled), name: r.name ?? null, method: challenge(r.method) ?? r.method ?? null, dnsService: r.dns_service ?? null }));
 
 /** Résumé compact stocké dans le snapshot (pas de SANs ni de détails). */
 export function summarize(certs) {
@@ -98,3 +101,121 @@ export async function resolveCertificate(api, { certificateUuid, commonName }) {
   if (matches.length !== 1) throw new OpnError(matches.length ? 'AMBIGUOUS' : 'NOT_FOUND', matches.length ? 409 : 404);
   return matches[0].uuid;
 }
+
+// ── CRUD (os-acme-client) ──────────────────────────────────────────────────────────────
+// Les chemins varient selon la version du plugin (`search` / `searchAccount`…) : `makeEntity` essaie chaque variante.
+// Les noms exacts de champs sont isolés dans ces `spec` (à confirmer sur une instance réelle via `get*`).
+const CAS = ['letsencrypt', 'letsencrypt_test', 'zerossl', 'buypass', 'buypass_test'];
+export const KEY_LENGTHS = { 2048: 'key_2048', 4096: 'key_4096', 'ec-256': 'key_ec256', 'ec-384': 'key_ec384' };
+const ENUM_RX = /^[a-z0-9_]{1,64}$/;
+/** Types d'actions d'automatisation proposés par l'UI (le plugin reste juge : la valeur est seulement validée par motif). */
+export const ACTION_TYPES = ['configd_restart_gui', 'configd_restart_haproxy', 'configd_restart_nginx', 'upload_sftp', 'remote_ssh', 'configd_restart_squid'];
+
+/** Fournisseurs DNS-01 et leurs champs (secret = jamais relu ni journalisé). Source unique : validation serveur + formulaire UI. */
+export const DNS_PROVIDERS = [
+  { id: 'dns_cf', label: 'Cloudflare', fields: [{ key: 'dns_cf_email' }, { key: 'dns_cf_key', secret: true }, { key: 'dns_cf_token', secret: true }, { key: 'dns_cf_account_id' }] },
+  { id: 'dns_aws', label: 'AWS Route 53', fields: [{ key: 'dns_aws_id' }, { key: 'dns_aws_secret', secret: true }] },
+  { id: 'dns_ovh', label: 'OVH', fields: [{ key: 'dns_ovh_endpoint' }, { key: 'dns_ovh_app_key' }, { key: 'dns_ovh_app_secret', secret: true }, { key: 'dns_ovh_consumer_key', secret: true }] },
+  { id: 'dns_namecheap', label: 'Namecheap', fields: [{ key: 'dns_namecheap_user' }, { key: 'dns_namecheap_api', secret: true }] },
+  { id: 'dns_dgon', label: 'DigitalOcean', fields: [{ key: 'dns_dgon_key', secret: true }] },
+  { id: 'dns_acmedns', label: 'acme-dns', fields: [{ key: 'dns_acmedns_baseurl' }, { key: 'dns_acmedns_user' }, { key: 'dns_acmedns_password', secret: true }, { key: 'dns_acmedns_subdomain' }] },
+  { id: 'dns_gd', label: 'GoDaddy', fields: [{ key: 'dns_gd_key' }, { key: 'dns_gd_secret', secret: true }] },
+  { id: 'dns_gandi_livedns', label: 'Gandi LiveDNS', fields: [{ key: 'dns_gandi_livedns_key', secret: true }] },
+  { id: 'dns_hetzner', label: 'Hetzner', fields: [{ key: 'dns_hetzner_token', secret: true }] },
+  { id: 'dns_linode_v4', label: 'Linode', fields: [{ key: 'dns_linode_v4_key', secret: true }] },
+  { id: 'dns_namecom', label: 'Name.com', fields: [{ key: 'dns_namecom_user' }, { key: 'dns_namecom_token', secret: true }] },
+  { id: 'dns_duckdns', label: 'DuckDNS', fields: [{ key: 'dns_duckdns_token', secret: true }] },
+  { id: 'dns_pdns', label: 'PowerDNS', fields: [{ key: 'dns_pdns_url' }, { key: 'dns_pdns_serverid' }, { key: 'dns_pdns_token', secret: true }] },
+];
+const DNS_IDS = DNS_PROVIDERS.map((p) => p.id);
+const DNS_FIELDS = Object.fromEntries(DNS_PROVIDERS.flatMap((p) => p.fields.map((x) => [x.key, { ...x, provider: p.id }])));
+
+const validationSpec = {
+  enabled: f.bool({ def: true }),
+  name: f.name({ req: true }),
+  description: f.text(),
+  method: f.enum(['http01', 'dns01', 'tlsalpn01'], { req: true }),
+  http_service: f.rx(ENUM_RX, { blank: true }),
+  http_opn_autodiscovery: f.bool(),
+  http_opn_interface: f.rx(/^[a-z0-9_]{1,32}$/),
+  http_haproxyInject: f.bool(),
+  http_haproxyFrontends: f.uuids(),
+  dns_service: f.enum(DNS_IDS, { blank: true }),
+  dns_sleep: f.int(0, 3600),
+  ...Object.fromEntries(Object.entries(DNS_FIELDS).map(([k, d]) => [k, d.secret ? f.secret() : f.text({ max: 512 })])),
+};
+// Un champ fournisseur n'est accepté que s'il appartient au fournisseur choisi dans la même requête.
+const checkProvider = (_out, input) => {
+  if (!input.dns_service) return;
+  for (const k of Object.keys(input)) if (DNS_FIELDS[k] && DNS_FIELDS[k].provider !== input.dns_service) throw new OpnError('invalid_input', 400);
+};
+
+export const ENT = {
+  accounts: makeEntity({
+    base: 'acmeclient/accounts', key: 'account', noun: 'Account',
+    names: { search: ['searchAccount', 'search'], get: ['getAccount', 'get'], add: ['addAccount', 'add'], set: ['setAccount', 'update'], del: ['delAccount', 'del'], toggle: ['toggleAccount', 'toggle'] },
+    spec: {
+      enabled: f.bool({ def: true }), name: f.name({ req: true }), description: f.text(),
+      email: f.rx(/^[^\s@,;<>]{1,64}@[A-Za-z0-9.-]{1,190}$/, { req: true }), ca: f.enum(CAS, { def: 'letsencrypt' }),
+      eab_kid: f.secret(), eab_hmac: f.secret(),
+    },
+    usedBy: () => [[ENT.certificates, 'account']],
+  }),
+  validations: makeEntity({
+    base: 'acmeclient/validations', key: 'validation', noun: 'Validation',
+    names: { search: ['searchValidation', 'search'], get: ['getValidation', 'get'], add: ['addValidation', 'add'], set: ['setValidation', 'update'], del: ['delValidation', 'del'], toggle: ['toggleValidation', 'toggle'] },
+    spec: validationSpec, after: { build: checkProvider },
+    usedBy: () => [[ENT.certificates, 'validationMethod']],
+  }),
+  actions: makeEntity({
+    base: 'acmeclient/actions', key: 'action', noun: 'Action', plural: 'Action',
+    names: { search: ['searchAction', 'search'], get: ['getAction', 'get'], add: ['addAction', 'add'], set: ['setAction', 'update'], del: ['delAction', 'del'], toggle: ['toggleAction', 'toggle'] },
+    spec: {
+      enabled: f.bool({ def: true }), name: f.name({ req: true }), description: f.text(),
+      type: f.rx(ENUM_RX, { req: true }), command: f.text({ max: 255 }), parameters: f.text({ max: 255 }),
+      sftp_host: f.host(), sftp_port: f.int(1, 65535), sftp_user: f.rx(/^[A-Za-z0-9._-]{1,64}$/), sftp_remote_path: f.text({ max: 255 }),
+    },
+    usedBy: () => [[ENT.certificates, 'restartActions']],
+  }),
+  certificates: makeEntity({
+    base: 'acmeclient/certificates', key: 'certificate', noun: 'Certificate', label: 'name',
+    names: { search: ['searchCertificate', 'search'], get: ['getCertificate', 'get'], add: ['addCertificate', 'add'], set: ['setCertificate', 'update'], del: ['delCertificate', 'del'], toggle: ['toggleCertificate', 'toggle'] },
+    spec: {
+      enabled: f.bool({ def: true }), commonName: f.rx(DOMAIN_RX, { req: true, api: 'name' }),
+      altNames: f.list(DOMAIN_RX, { max: 100 }), description: f.text(),
+      account: f.uuid({ req: true }), validationMethod: f.uuid({ req: true }),
+      keyLength: f.enum(Object.keys(KEY_LENGTHS), { def: '4096', map: KEY_LENGTHS }),
+      ocsp: f.bool(), restartActions: f.uuids({ max: 50 }), autoRenewal: f.bool({ def: true }), renewInterval: f.int(1, 365, { def: 60 }),
+    },
+  }),
+};
+
+/** Listes de référence pour les formulaires : comptes, méthodes de validation, actions, certificats déjà présents. */
+export async function getLookups(api) {
+  const named = (rows) => rows.map((r) => ({ uuid: r.uuid, name: String(r.name ?? r.uuid).slice(0, 120) }));
+  const [accounts, validations, actions, certificates] = await Promise.all([
+    ENT.accounts.rawRows(api), ENT.validations.rawRows(api), ENT.actions.rawRows(api), ENT.certificates.rawRows(api),
+  ]);
+  return {
+    accounts: named(accounts), validations: named(validations), actions: named(actions), certificates: named(certificates),
+    cas: CAS, keyLengths: Object.keys(KEY_LENGTHS), dnsProviders: DNS_PROVIDERS, actionTypes: ACTION_TYPES,
+  };
+}
+
+/** Options `ssl_certificates` d'un frontend : certificats du magasin de confiance (dont ceux émis par ACME). */
+export const trustCertificates = (template, field = 'ssl_certificates') => optionsOf(template, field);
+
+/** Crée la demande de certificat puis lance l'émission ; un échec d'émission laisse la demande créée (relançable). */
+export async function createCertificate(api, input, { sign = true } = {}) {
+  const { uuid } = await ENT.certificates.create(api, input);
+  if (!sign) return { uuid, started: false };
+  try { await renewCertificate(api, uuid); return { uuid, started: true }; }
+  catch (e) { return { uuid, started: false, code: e.code ?? 'error' }; }
+}
+
+export async function registerAccount(api, uuid) {
+  checkUuid(uuid);
+  ok(await firstPath(api, [`acmeclient/accounts/register/${uuid}`, `acmeclient/accounts/registerAccount/${uuid}`]));
+  return { uuid, registered: true };
+}
+

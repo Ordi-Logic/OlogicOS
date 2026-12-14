@@ -75,9 +75,12 @@ async function fakeOpnsense({ validKey = KEY, packages, configtest = 'Configurat
         R['haproxy/settings/searchServers'] = { rows: [{ uuid: SRV, enabled: '1', name: 'web1', address: '10.0.0.5', port: '8080', weight: '10', mode: 'active' }] };
         R['haproxy/settings/searchFrontends'] = { rows: [{ uuid: SRV, enabled: '1', name: 'fe', bind: '0.0.0.0:443', mode: 'http' }] };
         R['haproxy/service/configtest'] = { result: configtest };
+        R['haproxy/settings/searchBackends'] = { rows: [] };
         R['nginx/service/status'] = { status: 'stopped' };
         R['acmeclient/certificates/searchCertificate'] = { rows: certs ?? [] };
       }
+      if (path === 'haproxy/settings/addServer') return send(200, body.includes('"address":"bad.host"') ? { result: 'failed', validations: { 'server.address': 'invalide' } } : { result: 'saved', uuid: SRV });
+      if (path.startsWith('haproxy/settings/delServer/')) return send(200, { result: 'deleted' });
       if (/^haproxy\/settings\/(toggle|set)Server\//.test(path)) return send(200, { result: 'Enabled', changed: true });
       if (path === 'haproxy/service/reconfigure' || path === 'nginx/service/reconfigure') return send(200, { status: 'ok' });
       if (path.startsWith('acmeclient/certificates/signCertificate/')) return send(200, { status: 'ok' });
@@ -141,12 +144,12 @@ test('actions : entrées validées avant tout appel OPNsense', async () => {
   assert.throws(() => A.buildRule({ interface: 'lan', description: 'a\nb' }), { code: 'invalid_input' });
 });
 
-test('manifeste valide, 5 outils MCP ; une clé lecture seule ne voit que les outils readOnly', async () => {
+test('manifeste valide, outils MCP ; une clé lecture seule ne voit que les outils readOnly', async () => {
   const { app, admin, client } = await setup();
   const mods = (await app.inject({ url: '/api/modules', headers: admin })).json();
   assert.equal(mods.find((m) => m.id === 'opnsense')?.status, 'loaded', mods.find((m) => m.id === 'opnsense')?.error);
   const names = (await (await client()).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('opnsense_')).sort();
-  assert.deepEqual(names, ['opnsense_acme_renew_certificate', 'opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_haproxy_toggle_server', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules', 'opnsense_manage_service', 'opnsense_toggle_firewall_rule']);
+  assert.deepEqual(names, ['opnsense_acme_create_certificate', 'opnsense_acme_renew_certificate', 'opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_haproxy_publish_service', 'opnsense_haproxy_toggle_server', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules', 'opnsense_manage_service', 'opnsense_nginx_upsert_server', 'opnsense_toggle_firewall_rule']);
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const roNames = (await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('opnsense_')).sort();
   assert.deepEqual(roNames, ['opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules']);
@@ -331,4 +334,32 @@ test('HAProxy via HTTP : configtest invalide ⇒ 422 et pas de reconfigure', asy
   await call(inst, 'POST', '/refresh');
   assert.equal((await call(inst, 'POST', '/haproxy/apply')).statusCode, 422);
   assert.ok(!fw.calls.some((x) => x.path === 'haproxy/service/reconfigure'));
+});
+
+test('CRUD via HTTP : création/suppression validées, 422 avec détail OPNsense, viewer 403, plugin absent 404, nginx arrêté 502, outils MCP de configuration', async () => {
+  const { mk, call, viewer, client, repos } = await setup();
+  const fw = await fakeOpnsense({ packages: ['os-haproxy', 'os-nginx'] });
+  const inst = await mk('crud', fw.port);
+  await call(inst, 'POST', '/refresh');
+  const good = { name: 'web2', address: '10.0.0.7', port: 8080 };
+  const r = await call(inst, 'POST', '/haproxy/servers', undefined, good);
+  assert.equal(r.statusCode, 200, r.body); assert.equal(r.json().uuid, SRV);
+  assert.deepEqual(fw.calls.find((x) => x.path === 'haproxy/settings/addServer').body, { server: { enabled: '1', name: 'web2', address: '10.0.0.7', port: '8080', mode: 'active' } });
+  assert.equal((await call(inst, 'POST', '/haproxy/servers', undefined, { ...good, port: 0 })).statusCode, 400);
+  assert.equal((await call(inst, 'POST', '/haproxy/servers', undefined, { ...good, inconnu: 1 })).statusCode, 400);
+  const v = await call(inst, 'POST', '/haproxy/servers', undefined, { ...good, address: 'bad.host' });
+  assert.equal(v.statusCode, 422);assert.ok(JSON.stringify(v.json()).includes('address: invalide'));
+  assert.equal((await call(inst, 'POST', '/haproxy/servers', viewer, good)).statusCode, 403);
+  assert.equal((await call(inst, 'DELETE', `/haproxy/servers/${SRV}`)).statusCode, 200);
+  assert.ok(fw.calls.some((x) => x.path === `haproxy/settings/delServer/${SRV}`));
+  assert.equal((await call(inst, 'DELETE', '/haproxy/servers/pas-un-uuid')).statusCode, 400);
+  assert.equal((await call(inst, 'POST', '/acme/accounts', undefined, { name: 'a', email: 'a@b.co' })).statusCode, 404); // os-acme-client non détecté
+  assert.equal((await call(inst, 'POST', '/nginx/apply')).statusCode, 502); // démon « stopped » après reconfigure
+  const audits = repos.events._all.filter((e) => e.type === 'opnsense.action');
+  assert.ok(audits.length >= 2 && !JSON.stringify(audits).includes('10.0.0.7') && !JSON.stringify(audits).includes(SECRET));
+  const c = await client();
+  const names = (await c.listTools()).tools.filter((t) => ['opnsense_haproxy_publish_service', 'opnsense_acme_create_certificate', 'opnsense_nginx_upsert_server'].includes(t.name));
+  assert.equal(names.length, 3);
+  const bad = await c.callTool({ name: 'opnsense_haproxy_publish_service', arguments: { instanceId: inst.id, domain: 'a.example.org', backendIp: '10.0.0.1', backendPort: 99999, frontendUuid: SRV } });
+  assert.equal(bad.isError, true);
 });

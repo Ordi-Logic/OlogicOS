@@ -16,7 +16,7 @@ const aliasBody = { type: 'object', additionalProperties: false, properties: { e
 
 // Traduit une erreur OPNsense en réponse HTTP : code seulement, jamais le message brut ni de secret.
 function toHttp(e) {
-  const statusCode = e.code === 'VALIDATION' || e.code === 'CONFIGTEST_FAILED' ? 422 : e.code === 'AMBIGUOUS' ? 409 : e.code === 'invalid_input' || e.code === 'invalid_target' || e.code === 'confirmation_required' ? 400 : e.code === 'NOT_FOUND' || e.code === 'NOT_INSTALLED' ? 404 : 502;
+  const statusCode = e.code === 'VALIDATION' || e.code === 'CONFIGTEST_FAILED' ? 422 : e.code === 'AMBIGUOUS' || e.code === 'IN_USE' || e.code === 'EXISTS' ? 409 : e.code === 'invalid_input' || e.code === 'invalid_target' || e.code === 'confirmation_required' ? 400 : e.code === 'NOT_FOUND' || e.code === 'NOT_INSTALLED' ? 404 : 502;
   return Object.assign(new Error(e.code ?? 'error'), { statusCode, ...(e.fields ? { details: e.fields } : e.detail ? { details: [e.detail] } : {}) });
 }
 
@@ -28,9 +28,16 @@ export async function createRoutes(ctx) {
     return inst;
   };
   const apiOf = (inst) => createClient(inst.config, ctx);
-  const run = (fn) => async (req) => {
+  // Le cœur ne sérialise que `message` : quand l'erreur porte des détails (champs en échec, sortie de configtest),
+  // la réponse est émise ici, avec `details`, sans jamais inclure de valeur saisie ni de secret.
+  const run = (fn) => async (req, reply) => {
     const inst = await forInst(req);
-    try { return await fn(apiOf(inst), req, inst); } catch (e) { if (e instanceof OpnError) throw toHttp(e); throw e; }
+    try { return await fn(apiOf(inst), req, inst); } catch (e) {
+      if (!(e instanceof OpnError)) throw e;
+      const h = toHttp(e);
+      if (h.details) return reply.code(h.statusCode).send({ statusCode: h.statusCode, error: h.message, message: h.message, details: h.details });
+      throw h;
+    }
   };
   const doAction = (name, fn, target = () => '') => run(async (api, req, inst) => {
     try {
@@ -42,6 +49,7 @@ export async function createRoutes(ctx) {
       throw e;
     }
   });
+  const cfgPending = new Set(); // `${instance}:${plugin}` : configuration modifiée mais pas encore appliquée (haproxy / nginx)
   const pending = new Set(); // instances avec règles/alias modifiés non appliqués (informatif)
 
   // ── Instantané & historique (mémoire/Mongo, aucun appel OPNsense) ───────────────────────────
@@ -100,8 +108,6 @@ export async function createRoutes(ctx) {
   const plugAct = (key, name, fn, target) => doAction(name, (api, req, inst) => { requirePlugin(stateOf(inst.id), key); return fn(api, req, inst); }, target);
   const uuidP = withParams({ uuid: 1 });
   const enabledBody = { type: 'object', required: ['enabled'], additionalProperties: false, properties: { enabled: { type: 'boolean' } } };
-  const serverBody = { type: 'object', additionalProperties: false, properties: { address: str(253), port: { type: 'integer', minimum: 1, maximum: 65535 }, weight: { type: 'integer', minimum: 0, maximum: 256 }, mode: { type: 'string', enum: ['active', 'backup', 'disabled'] }, enabled: { type: 'boolean' }, description: str(255) } };
-  const upstreamServerBody = { type: 'object', additionalProperties: false, properties: { address: str(253), port: { type: 'integer', minimum: 1, maximum: 65535 }, priority: { type: 'integer', minimum: 0, maximum: 1000 } } };
 
   router.get('/instances/:id/capabilities', { schema: { params } }, run(async (api, _req, inst) => {
     const st = stateOf(inst.id);
@@ -131,9 +137,8 @@ export async function createRoutes(ctx) {
     router.post(`/instances/:id/haproxy/${seg}/:uuid/toggle`, { schema: { params: uuidP, body: enabledBody }, ...act },
       plugAct('haproxy', `haproxy.${seg}.toggle`, (api, req) => Haproxy.toggle(api, kind, req.params.uuid, req.body.enabled), (req) => req.params.uuid));
   }
-  router.put('/instances/:id/haproxy/servers/:uuid', { schema: { params: uuidP, body: serverBody }, ...act }, plugAct('haproxy', 'haproxy.server.set', (api, req) => Haproxy.setServer(api, req.params.uuid, req.body), (req) => req.params.uuid));
   router.post('/instances/:id/haproxy/configtest', { schema: { params }, ...act }, plug('haproxy', (api) => Haproxy.configtest(api)));
-  router.post('/instances/:id/haproxy/apply', { schema: { params }, ...act }, plugAct('haproxy', 'haproxy.apply', (api) => Haproxy.applyHaproxy(api)));
+  router.post('/instances/:id/haproxy/apply', { schema: { params }, ...act }, plugAct('haproxy', 'haproxy.apply', async (api, _req, inst) => { const r = await Haproxy.applyHaproxy(api); cfgPending.delete(`${inst.id}:haproxy`); return r; }));
 
   // Nginx
   router.get('/instances/:id/nginx/servers', { schema: { params } }, plug('nginx', (api) => Nginx.listHttpServers(api).then((servers) => ({ servers }))));
@@ -143,8 +148,62 @@ export async function createRoutes(ctx) {
     router.post(`/instances/:id/nginx/${seg}/:uuid/toggle`, { schema: { params: uuidP, body: enabledBody }, ...act },
       plugAct('nginx', `nginx.${seg}.toggle`, (api, req) => Nginx.toggle(api, kind, req.params.uuid, req.body.enabled), (req) => req.params.uuid));
   }
-  router.put('/instances/:id/nginx/upstream-servers/:uuid', { schema: { params: uuidP, body: upstreamServerBody }, ...act }, plugAct('nginx', 'nginx.upstreamServer.set', (api, req) => Nginx.setUpstreamServer(api, req.params.uuid, req.body), (req) => req.params.uuid));
-  router.post('/instances/:id/nginx/apply', { schema: { params }, ...act }, plugAct('nginx', 'nginx.apply', (api) => Nginx.applyNginx(api)));
+  router.post('/instances/:id/nginx/apply', { schema: { params }, ...act }, plugAct('nginx', 'nginx.apply', async (api, _req, inst) => { const r = await Nginx.applyNginx(api); cfgPending.delete(`${inst.id}:nginx`); return r; }));
+
+
+  // ── CRUD complet des plugins (créer / lire / modifier / cloner / supprimer) ────────────────────
+  // Corps validés strictement par `crud.js` (clés inconnues refusées) ; l'audit ne contient que l'uuid ou le nom — jamais de valeur saisie.
+  const mark = (inst, plugin) => { if (plugin !== 'acme') cfgPending.add(`${inst.id}:${plugin}`); };
+  const crudBody = { type: 'object', maxProperties: 60 };
+  const CRUD = {
+    acme: { certificates: Acme.ENT.certificates, accounts: Acme.ENT.accounts, validations: Acme.ENT.validations, automations: Acme.ENT.actions },
+    haproxy: { servers: Haproxy.ENT.servers, healthchecks: Haproxy.ENT.healthchecks, backends: Haproxy.ENT.backends, acls: Haproxy.ENT.acls, rules: Haproxy.ENT.actions, frontends: Haproxy.ENT.frontends },
+    nginx: { servers: Nginx.ENT.httpServers, locations: Nginx.ENT.locations, upstreams: Nginx.ENT.upstreams, 'upstream-servers': Nginx.ENT.upstreamServers },
+  };
+  const LISTS = { // listes déjà exposées plus haut (normalisées) : on ne les redéclare pas
+    acme: ['certificates', 'accounts', 'automations'], haproxy: ['servers', 'backends', 'frontends'], nginx: ['servers', 'locations', 'upstreams'],
+  };
+  const LIST_EXTRA = {
+    'acme/validations': (api) => Acme.listValidations(api).then((validations) => ({ validations })),
+    'haproxy/healthchecks': (api) => Haproxy.ENT.healthchecks.list(api).then((healthchecks) => ({ healthchecks })),
+    'haproxy/acls': (api) => Haproxy.ENT.acls.list(api).then((acls) => ({ acls })),
+    'haproxy/rules': (api) => Haproxy.ENT.actions.list(api).then((rules) => ({ rules })),
+    'nginx/upstream-servers': (api) => Nginx.listUpstreamServers(api).then((servers) => ({ servers })),
+  };
+  for (const [plugin, ents] of Object.entries(CRUD)) {
+    for (const [seg, ent] of Object.entries(ents)) {
+      const at = `/instances/:id/${plugin}/${seg}`;
+      const tag = `${plugin}.${seg}`;
+      const extra = LIST_EXTRA[`${plugin}/${seg}`];
+      if (extra) router.get(at, { schema: { params } }, plug(plugin, extra));
+      else if (!LISTS[plugin].includes(seg)) throw new Error(`liste manquante pour ${tag}`);
+      router.get(`${at}/:uuid`, { schema: { params: uuidP } }, plug(plugin, (api, req) => ent.get(api, req.params.uuid)));
+      router.post(at, { schema: { params, body: crudBody }, ...act },
+        plugAct(plugin, `${tag}.create`, async (api, req, inst) => { const r = await ent.create(api, req.body, { verify: true }); mark(inst, plugin); return r; }, () => 'new'));
+      router.put(`${at}/:uuid`, { schema: { params: uuidP, body: crudBody }, ...act },
+        plugAct(plugin, `${tag}.update`, async (api, req, inst) => { const r = await ent.update(api, req.params.uuid, req.body, { verify: true }); mark(inst, plugin); return r; }, (req) => req.params.uuid));
+      router.post(`${at}/:uuid/clone`, { schema: { params: uuidP }, ...act },
+        plugAct(plugin, `${tag}.clone`, async (api, req, inst) => { const r = await ent.clone(api, req.params.uuid); mark(inst, plugin); return r; }, (req) => req.params.uuid));
+      router.delete(`${at}/:uuid`, { schema: { params: uuidP }, ...act },
+        plugAct(plugin, `${tag}.delete`, async (api, req, inst) => { const r = await ent.remove(api, req.params.uuid); mark(inst, plugin); return r; }, (req) => req.params.uuid));
+    }
+  }
+  router.get('/instances/:id/acme/lookups', { schema: { params } }, plug('acme', (api) => Acme.getLookups(api)));
+  router.get('/instances/:id/haproxy/lookups', { schema: { params } }, plug('haproxy', (api) => Haproxy.getLookups(api)));
+  router.get('/instances/:id/nginx/lookups', { schema: { params } }, plug('nginx', (api) => Nginx.getLookups(api)));
+  for (const plugin of ['haproxy', 'nginx']) {
+    router.get(`/instances/:id/${plugin}/state`, { schema: { params } }, plug(plugin, (_api, _req, inst) => ({ pending: cfgPending.has(`${inst.id}:${plugin}`) })));
+  }
+  // Appliquer : seul chemin d'application (haproxy : configtest bloquant ; nginx : reconfigure + statut du démon).
+  router.post('/instances/:id/nginx/configtest', { schema: { params }, ...act }, plug('nginx', (api) => Nginx.configtest(api)));
+  router.post('/instances/:id/acme/accounts/:uuid/register', { schema: { params: uuidP }, ...act },
+    plugAct('acme', 'acme.account.register', (api, req) => Acme.registerAccount(api, req.params.uuid), (req) => req.params.uuid));
+  router.post('/instances/:id/acme/certificates/issue', { schema: { params, body: crudBody }, ...act },
+    plugAct('acme', 'acme.certificates.issue', (api, req) => Acme.createCertificate(api, req.body), () => 'new'));
+  router.post('/instances/:id/haproxy/publish', { schema: { params, body: { type: 'object', maxProperties: 12 } }, ...act },
+    plugAct('haproxy', 'haproxy.publish', async (api, req, inst) => { const r = await Haproxy.publishService(api, req.body); cfgPending.delete(`${inst.id}:haproxy`); return r; }, (req) => String(req.body?.domain ?? '').slice(0, 100)));
+  router.post('/instances/:id/nginx/publish', { schema: { params, body: { type: 'object', maxProperties: 12 } }, ...act },
+    plugAct('nginx', 'nginx.publish', async (api, req, inst) => { const r = await Nginx.upsertServer(api, req.body); cfgPending.delete(`${inst.id}:nginx`); return r; }, (req) => String(req.body?.domain ?? '').slice(0, 100)));
 
   // ── Test de connexion (formulaire non enregistré) ───────────────────────────────────────────
   // admin uniquement : fait contacter un hôte arbitraire au serveur avec des identifiants saisis.

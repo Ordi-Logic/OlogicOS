@@ -82,17 +82,20 @@ export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [details, setDetails] = useState<string[]>([]); // « champ: message » (validation) ou sortie de configtest
   const run = useCallback(async <T,>(fn: () => Promise<T>, doneKey?: string): Promise<T | undefined> => {
-    setBusy(true); setError(null); setDone(null);
+    setBusy(true); setError(null); setDone(null); setDetails([]);
     try { const r = await fn(); if (doneKey) setDone(doneKey); return r; }
-    catch (e) { setError(e instanceof ApiError ? e.message : 'error'); return undefined; }
+    catch (e) { setError(e instanceof ApiError ? e.message : 'error'); setDetails(e instanceof ApiError ? e.details : []); return undefined; }
     finally { setBusy(false); }
   }, []);
-  return { run, busy, error, done };
+  const reset = useCallback(() => { setError(null); setDone(null); setDetails([]); }, []);
+  return { run, busy, error, done, details, reset };
 }
 
 export const post = <T,>(url: string, json?: unknown) => apiFetch<T>(url, { method: 'POST', json: json ?? {} });
 export const put = <T,>(url: string, json: unknown) => apiFetch<T>(url, { method: 'PUT', json });
+export const del = <T,>(url: string) => apiFetch<T>(url, { method: 'DELETE' });
 
 export const statusText: Record<InstanceStatus, string> = { ok: 'text-hud-ok', degraded: 'text-hud-warn', down: 'text-hud-danger', unknown: 'text-hud-muted' };
 export const healthText: Record<Health, string> = { ok: 'text-hud-ok', loss: 'text-hud-warn', latency: 'text-hud-warn', down: 'text-hud-danger', pending: 'text-hud-muted' };

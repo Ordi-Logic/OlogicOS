@@ -36,6 +36,13 @@ export function semanticErrors(manifest, dirName) {
     if (!r.uriTemplate.includes('{instanceId}')) errs.push(`ressource MCP "${r.uriTemplate}" doit contenir {instanceId}`);
     if (/\{(?!\w+\})/.test(r.uriTemplate)) errs.push(`ressource MCP "${r.uriTemplate}" : variable mal formée`);
   }
+  const pocket = manifest.ui?.pocket;
+  if (pocket) {
+    const tools = new Set((manifest.mcp?.tools ?? []).map((t) => t.name));
+    dup((pocket.quickActions ?? []).map((a) => a.id), 'ids d\'actions rapides Pocket');
+    for (const a of pocket.quickActions ?? []) if (!tools.has(a.tool)) errs.push(`action rapide "${a.id}" : outil MCP "${a.tool}" non déclaré`);
+    if (pocket.incidents && (pocket.incidents.list.includes('..') || pocket.incidents.ack.includes('..'))) errs.push('ui.pocket.incidents : chemin invalide');
+  }
   for (const e of manifest.events ?? []) if (!e.startsWith(`${manifest.id}.`)) errs.push(`événement "${e}" doit commencer par "${manifest.id}."`);
   for (const f of manifest.instanceConfig.schema) {
     if (f.type === 'select' && !f.options?.length) errs.push(`champ ${f.key}: select sans options`);

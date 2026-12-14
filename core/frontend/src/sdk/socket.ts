@@ -11,6 +11,14 @@ const listeners = new Set<(e: SystemEvent) => void>();
 export interface UserEvent { type: string; moduleId: string; ts: number; payload: Record<string, unknown> }
 const userListeners = new Set<(e: UserEvent) => void>();
 
+/** Événements `system.update.*` (salle admin) : progression et disponibilité d'une mise à jour. */
+export interface UpdateProgress { historyId: string | null; step: string; percent: number; status: 'running' | 'completed' | 'failed' | 'rolled_back'; message: string; from: string | null; to: string | null }
+const updateListeners = new Set<(kind: 'progress' | 'available', e: UpdateProgress) => void>();
+export function onUpdaterEvent(fn: (kind: 'progress' | 'available', e: UpdateProgress) => void): () => void {
+  updateListeners.add(fn);
+  return () => updateListeners.delete(fn);
+}
+
 export const useConnection = create<{ connected: boolean }>(() => ({ connected: false }));
 
 const keyOf = (moduleId: string, instanceId?: string) => `${moduleId}|${instanceId ?? ''}`;
@@ -27,6 +35,8 @@ export function connectSocket(): void {
   });
   socket.on('disconnect', () => useConnection.setState({ connected: false }));
   socket.on('event', (e: SystemEvent) => listeners.forEach((fn) => fn(e)));
+  socket.on('system.update.progress', (e: UpdateProgress) => updateListeners.forEach((fn) => fn('progress', e)));
+  socket.on('system.update.available', (e: UpdateProgress) => updateListeners.forEach((fn) => fn('available', e)));
   socket.on('user-event', (e: UserEvent) => userListeners.forEach((fn) => fn(e)));
   // Jeton expiré (déconnexion serveur) ou refusé : on renouvelle puis on se reconnecte avec le nouveau jeton.
   const renew = async () => { if (await refreshSession()) socket?.connect(); };

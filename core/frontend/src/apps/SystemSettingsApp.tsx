@@ -1,12 +1,14 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/session';
 import { Icon } from '../components/Icon';
+import { useSystemNav } from '../store/updater';
 
 const sections = [
   { id: 'profile', icon: 'user', admin: false, C: lazy(() => import('./system/ProfileSection')) },
   { id: 'users', icon: 'shield', admin: true, C: lazy(() => import('./system/UsersSection')) },
   { id: 'integrations', icon: 'plug', admin: true, C: lazy(() => import('./system/IntegrationsSection')) },
+  { id: 'updates', icon: 'download', admin: true, C: lazy(() => import('./system/UpdatesSection')) },
   { id: 'general', icon: 'sliders', admin: true, C: lazy(() => import('./system/GeneralSection')) },
   { id: 'performance', icon: 'activity', admin: true, C: lazy(() => import('./system/PerformanceSection')) },
   { id: 'ai', icon: 'cpu', admin: true, C: lazy(() => import('./system/AiMcpSection')) },
@@ -19,6 +21,10 @@ export default function SystemSettingsApp() {
   const isAdmin = useAuth((s) => s.user?.role === 'admin');
   const visible = sections.filter((s) => !s.admin || isAdmin);
   const [id, setId] = useState<(typeof sections)[number]['id']>('profile');
+  const requested = useSystemNav((n) => n.section);
+  useEffect(() => {
+    if (requested && isAdmin) { setId(requested as typeof id); useSystemNav.getState().clear(); }
+  }, [requested, isAdmin]);
   const current = visible.find((s) => s.id === id) ?? visible[0];
   const C = current.C;
   return (

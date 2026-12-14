@@ -48,6 +48,34 @@ export function tracePath(graph, fromKey, toKey) {
   return { hops, hopCount: hops.length - 1, down: hops.some((h) => h.status === 'down') };
 }
 
+/**
+ * Dépendances amont d'une entité (consommé par les modules de corrélation d'alertes) : chaîne hyperviseur (`parent`)
+ * puis chemin réseau jusqu'à la passerelle. Résolution : indices exacts (nom/IP/clé) d'abord, sinon source (module, instance)
+ * en préférant les nœuds physiques les plus proches de la passerelle. Pur.
+ */
+export function dependencies(graph, { moduleId = null, instanceId = null, hints = [] } = {}) {
+  const byKey = new Map(graph.nodes.map((n) => [n.key, n]));
+  const low = (v) => String(v ?? '').trim().toLowerCase();
+  let node = null;
+  for (const h of hints.map(low).filter(Boolean)) {
+    const m = graph.nodes.filter((n) => n.key.toLowerCase() === h || n.name.toLowerCase() === h || n.ips.includes(h));
+    if (m.length === 1) { node = m[0]; break; }
+  }
+  if (!node && moduleId) {
+    const c = graph.nodes.filter((n) => n.sources.some((s) => s.moduleId === moduleId && (instanceId == null || String(s.instanceId) === String(instanceId))));
+    const phys = c.filter((n) => n.role !== 'vm' && n.role !== 'lxc');
+    node = (phys.length ? phys : c).sort((a, b) => (a.level ?? 99) - (b.level ?? 99))[0] ?? null;
+  }
+  if (!node) return { error: 'NODE_NOT_FOUND' };
+  const chain = []; const seen = new Set([node.key]);
+  const push = (n) => { if (n && !seen.has(n.key)) { seen.add(n.key); chain.push(n); } };
+  for (let p = byKey.get(node.parent); p && chain.length < 16; p = byKey.get(p.parent)) push(p);
+  const path = tracePath(graph, node.key, null);
+  for (const h of path.hops ?? []) push(byKey.get(h.node));
+  const view = (n) => ({ key: n.key, name: n.name, role: n.role, status: n.status, ips: n.ips.slice(0, 4), sources: n.sources.map((s) => ({ moduleId: s.moduleId, instanceId: s.instanceId })) });
+  return { node: view(node), upstream: chain.map(view) };
+}
+
 export function summarize(graph) {
   const roles = {}; for (const n of graph.nodes) roles[n.role] = (roles[n.role] ?? 0) + 1;
   const links = { total: graph.edges.length, up: 0, degraded: 0, down: 0 }; let poeW = 0;

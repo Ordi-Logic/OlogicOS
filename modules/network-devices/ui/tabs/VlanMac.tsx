@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, Button, HudPanel, inputClass } from '@ologicos/sdk';
-import { base, type MacEntry, type Vlan } from '../useNetworkDevices';
+import { base, useEndpoints, type MacEntry, type Vlan } from '../useNetworkDevices';
 
 const th = 'px-2 py-1 text-left text-xs font-normal text-hud-muted';
 const td = 'px-2 py-1 tabular-nums';
 const norm = (s: string) => s.toLowerCase().replace(/[^0-9a-z/]/g, '');
 
 /** VLANs et table MAC (jeu CLI « lent », mis en cache serveur) avec recherche d'appareil. */
-export default function VlanMac({ instanceId }: { instanceId: string }) {
+export default function VlanMac({ instanceId, hosts = false }: { instanceId: string; hosts?: boolean }) {
   const { t } = useTranslation('mod:network-devices');
   const [vlans, setVlans] = useState<Vlan[]>([]);
   const [macs, setMacs] = useState<MacEntry[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
+  const endpoints = useEndpoints(instanceId, hosts);
+  const byMac = useMemo(() => new Map(endpoints.map((e) => [e.mac, e])), [endpoints]);
   const load = useCallback(async (refresh = false) => {
     setLoading(true); setErr(null);
     try {
@@ -27,8 +29,8 @@ export default function VlanMac({ instanceId }: { instanceId: string }) {
   const filtered = useMemo(() => {
     const n = norm(q);
     if (!n) return macs;
-    return macs.filter((m) => norm(m.mac).includes(n) || norm(m.port).includes(n) || String(m.vlan ?? '') === q.trim());
-  }, [macs, q]);
+    return macs.filter((m) => { const e = byMac.get(m.mac); return norm(m.mac).includes(n) || norm(m.port).includes(n) || String(m.vlan ?? '') === q.trim() || norm(e?.ip ?? '').includes(n) || norm(e?.hostname ?? '').includes(n) || norm(e?.vendor ?? '').includes(n); });
+  }, [macs, q, byMac]);
   return (
     <div className="flex flex-col gap-4" data-testid="nd-vlanmac">
       {err && <p role="alert" className="text-sm text-hud-warn">{t(`errors.${err}`, { defaultValue: err })}</p>}
@@ -40,8 +42,8 @@ export default function VlanMac({ instanceId }: { instanceId: string }) {
       <HudPanel title={t('mac.title', { count: filtered.length })}>
         <input className={`${inputClass} mb-3`} data-testid="nd-mac-search" aria-label={t('mac.search')} placeholder={t('mac.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         {filtered.length === 0 ? <p className="text-sm text-hud-muted">{loading ? t('loading') : t('mac.none')}</p> : (
-          <table className="w-full text-sm"><thead><tr><th className={th}>MAC</th><th className={th}>VLAN</th><th className={th}>{t('mac.port')}</th><th className={th}>{t('mac.type')}</th></tr></thead>
-            <tbody>{filtered.slice(0, 500).map((m) => <tr key={`${m.mac}-${m.vlan}`} className="border-t border-hud-border/40" data-testid="nd-mac-row"><td className={td}>{m.mac}</td><td className={td}>{m.vlan ?? '—'}</td><td className={td}>{m.port}</td><td className={td}>{m.type}</td></tr>)}</tbody></table>)}
+          <table className="w-full text-sm"><thead><tr><th className={th}>MAC</th><th className={th}>VLAN</th><th className={th}>{t('mac.port')}</th><th className={th}>{t('mac.type')}</th>{hosts && <><th className={th}>IP</th><th className={th}>{t('mac.hostname')}</th><th className={th}>{t('mac.vendor')}</th></>}</tr></thead>
+            <tbody>{filtered.slice(0, 500).map((m) => <tr key={`${m.mac}-${m.vlan}`} className="border-t border-hud-border/40" data-testid="nd-mac-row"><td className={td}>{m.mac}</td><td className={td}>{m.vlan ?? '—'}</td><td className={td}>{m.port}</td><td className={td}>{m.type}</td>{hosts && <><td className={td}>{byMac.get(m.mac)?.ip ?? '—'}</td><td className={td}>{byMac.get(m.mac)?.hostname ?? '—'}</td><td className={td}>{byMac.get(m.mac)?.vendor ?? '—'}</td></>}</tr>)}</tbody></table>)}
       </HudPanel>
     </div>
   );

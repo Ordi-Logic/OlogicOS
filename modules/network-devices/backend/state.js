@@ -7,7 +7,7 @@ export function stateOf(id) {
   let s = states.get(id);
   if (!s) {
     if (states.size >= MAX_INSTANCES) states.delete(states.keys().next().value);
-    s = { snapshot: null, ring: [], lastAt: 0, failures: 0, prevStatus: null, purgeAt: 0, running: null, counters: new Map(), slow: null, slowAt: 0, slowRunning: null, wan: new Map(), tunnels: new Map(), poeFault: new Set() };
+    s = { snapshot: null, ring: [], lastAt: 0, failures: 0, prevStatus: null, purgeAt: 0, running: null, counters: new Map(), slow: null, slowAt: 0, slowRunning: null, wan: new Map(), tunnels: new Map(), poeFault: new Set(), cap: null, net: null, netSig: null, snmpTables: null, snmpTablesAt: 0 };
     states.set(id, s);
   }
   return s;
@@ -35,6 +35,17 @@ export async function persistSnapshot(ctx, id, snapshot, sample, modelId) {
       await col(ctx, id, 'actions')?.deleteMany({ ts: { $lt: new Date(Date.now() - 30 * 86_400_000) } });
     }
   } catch (e) { ctx.logger?.warn?.({ err: e.code ?? 'db' }, 'network-devices: persistance ignorée'); }
+}
+
+/** Inventaire réseau détaillé (pools, baux, ARP, hôtes résolus) : Mongo `network` (clé `last`), hors du snapshot pour le garder léger. */
+export async function persistNetwork(ctx, id, net) {
+  try { await col(ctx, id, 'network')?.updateOne({ key: 'last' }, { $set: { value: net, ts: new Date(net.at) } }, { upsert: true }); } catch (e) { ctx.logger?.warn?.({ err: e.code ?? 'db' }, 'network-devices: inventaire non persisté'); }
+}
+export async function loadNetwork(ctx, id) {
+  const s = stateOf(id);
+  if (s.net) return s.net;
+  try { const doc = await col(ctx, id, 'network')?.findOne({ key: 'last' }); if (doc?.value) { s.net = doc.value; return s.net; } } catch { /* base indisponible */ }
+  return null;
 }
 
 export async function modelInUse(ctx, modelId) {

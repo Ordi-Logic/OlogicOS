@@ -43,7 +43,8 @@
     "vlanmac": "VLANs & table MAC",
     "config": "Configuration & sauvegarde",
     "models": "Gestionnaire de modèles",
-    "backToDevices": "← Équipements"
+    "backToDevices": "← Équipements",
+    "dhcp": "Serveur DHCP & baux"
   },
   "deviceType": {
     "switch": "Switch",
@@ -96,7 +97,8 @@
     "wan": "Lien WAN {{id}} coupé",
     "tunnel": "Tunnel {{id}} inactif",
     "poe-budget": "Budget PoE presque épuisé",
-    "poe-port": "Défaut PoE sur le port {{id}}"
+    "poe-port": "Défaut PoE sur le port {{id}}",
+    "dhcp-pool": "Pool DHCP {{id}} presque saturé"
   },
   "overview": {
     "title": "Vue d'ensemble"
@@ -131,7 +133,8 @@
     "alias": "Description",
     "poe": "PoE",
     "readOnly": "Lecture seule : rôle opérateur ou administrateur requis pour agir.",
-    "snmpOnly": "Instance en SNMP seul : actions d'administration indisponibles."
+    "snmpOnly": "Instance en SNMP seul : actions d'administration indisponibles.",
+    "hosts": "Équipements branchés"
   },
   "actions": {
     "enable": "Activer le port",
@@ -188,7 +191,9 @@
     "search": "Rechercher une adresse MAC, un port ou un VLAN",
     "none": "Aucune adresse MAC.",
     "port": "Port",
-    "type": "Type"
+    "type": "Type",
+    "hostname": "Nom d'hôte",
+    "vendor": "Constructeur"
   },
   "config": {
     "load": "Afficher la running-config",
@@ -263,7 +268,8 @@
     "tunnels": "Tunnels {{up}}/{{total}}",
     "tunnelsShort": "T {{up}}/{{total}}",
     "alerts": "{{count}} alerte(s)",
-    "summary": "{{online}} équipement(s) en ligne sur {{count}}."
+    "summary": "{{online}} équipement(s) en ligne sur {{count}}.",
+    "dhcp": "DHCP : {{used}} / {{total}} IPs"
   },
   "settings": {
     "required": "Champ requis.",
@@ -308,7 +314,8 @@
     "FORBIDDEN": "Droits insuffisants",
     "DB": "Base de données indisponible",
     "PROTOCOL": "Erreur de protocole",
-    "INVALID_TARGET": "Cible invalide"
+    "INVALID_TARGET": "Cible invalide",
+    "UNKNOWN_POOL": "Aucun pool DHCP ne contient cette adresse IP."
   },
   "events": {
     "metrics": "Métriques collectées",
@@ -319,7 +326,8 @@
     "tunnel-down": "Tunnel coupé",
     "wan-down": "Lien WAN coupé",
     "config-saved": "Configuration sauvegardée",
-    "action": "Action d'administration"
+    "action": "Action d'administration",
+    "endpoints-updated": "Inventaire des hôtes mis à jour"
   },
   "degraded": {
     "title": "Collecte partielle",
@@ -337,6 +345,44 @@
       "enable": "passage en mode privilégié",
       "init": "commandes d'initialisation",
       "command": "exécution d'une commande"
+    }
+  },
+  "dhcp": {
+    "pools": "Pools DHCP ({{count}})",
+    "conflicts": "Conflits d’adresses ({{count}})",
+    "clearConflicts": "Purger les conflits",
+    "leases": "Baux actifs & réservations ({{count}})",
+    "search": "Rechercher par IP, MAC, nom d’hôte, port ou constructeur",
+    "none": "Aucun bail.",
+    "kind": "Type",
+    "remaining": "Expiration",
+    "actions": "Actions",
+    "reserve": "Convertir en réservation statique",
+    "release": "Libérer le bail",
+    "infinite": "Illimité",
+    "expired": "Expiré",
+    "usage": "Occupation du pool",
+    "poolUsage": "{{used}} / {{total}} IPs ({{pct}} %)",
+    "gateway": "Passerelle",
+    "range": "Plage",
+    "saveConfig": "Enregistrer la configuration persistante (démarrage)",
+    "type": {
+      "automatic": "Dynamique",
+      "manual": "Statique"
+    },
+    "confirm": {
+      "release": {
+        "title": "Libérer le bail ?",
+        "warn": "Le client {{ip}} perdra son adresse et en redemandera une."
+      },
+      "reserve": {
+        "title": "Créer une réservation statique ?",
+        "warn": "{{ip}} sera réservée à {{mac}} dans la configuration DHCP de l’équipement ; le bail dynamique actuel sera libéré."
+      },
+      "conflicts": {
+        "title": "Purger les conflits DHCP ?",
+        "warn": "Les conflits détectés seront effacés ; ils réapparaîtront s’ils persistent."
+      }
     }
   }
 }

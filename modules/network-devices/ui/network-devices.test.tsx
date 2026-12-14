@@ -210,3 +210,72 @@ describe('Gestionnaire de modèles', () => {
     expect(screen.queryByTestId('nd-model-clone')).toBeNull();
   });
 });
+
+describe('DHCP : widget, onglet, actions', () => {
+  const DHCP = {
+    pools: [{ name: 'LAN', network: '10.0.10.0', cidr: '10.0.10.0/24', vlan: 10, defaultRouter: '10.0.10.1', dns: ['1.1.1.1'], leaseSec: 86400, rangeLow: null, rangeHigh: null, total: 245, allocated: 220, usagePct: 90 }],
+    bindings: [
+      { ip: '10.0.10.20', mac: '00:0c:29:aa:bb:cc', hostname: 'vm-web', type: 'automatic', expires: new Date(Date.now() + 7200_000).toISOString(), infinite: false, pool: 'LAN' },
+      { ip: '10.0.10.50', mac: 'aa:bb:cc:dd:ee:50', hostname: 'nas', type: 'manual', expires: null, infinite: true, pool: 'LAN' },
+    ],
+    conflicts: [],
+  };
+  const ENDPOINTS = [{ mac: '00:0c:29:aa:bb:cc', ip: '10.0.10.20', hostname: 'vm-web', vendor: 'VMware', port: 'gi1/0/14', vlan: 10, speedMbps: 1000, poeW: null, dhcp: { type: 'automatic', pool: 'LAN' } }];
+  const withDhcp = () => snap({ capabilities: { dhcpServer: true, arpTable: true, macTable: true, dhcpReservations: true }, dhcp: { pools: [{ name: 'LAN', total: 245, allocated: 220, usagePct: 90 }], total: 245, allocated: 220, bindings: 2, conflicts: 0 } });
+  const route = (url: string) => {
+    if (/\/dhcp(\?|$)/.test(url)) return DHCP;
+    if (url.endsWith('/endpoints')) return { endpoints: ENDPOINTS, arp: [] };
+    return undefined;
+  };
+  const useRoutes = () => { const base = apiFetch.getMockImplementation()!; apiFetch.mockImplementation(async (url: string, o?: unknown) => route(url) ?? base(url, o)); return () => apiFetch.mockImplementation(base); };
+
+  it('widget : indicateur « DHCP : 220 / 245 IPs » seulement si le serveur DHCP est détecté', async () => {
+    SNAPS = { a: withDhcp(), r: router() };
+    const { default: Widget } = await import('./Widget');
+    const { unmount } = render(<Widget instanceId="a" mode="single" />);
+    expect(await screen.findByTestId('nd-widget-dhcp')).toHaveTextContent('DHCP : 220 / 245 IPs');
+    unmount();
+    render(<Widget instanceId="r" mode="single" />);
+    await screen.findByTestId('nd-widget');
+    expect(screen.queryByTestId('nd-widget-dhcp')).toBeNull();
+    SNAPS = { a: snap(), r: router() };
+  });
+
+  it('onglet DHCP : pools, baux, recherche, badges, libération avec confirmation', async () => {
+    const restore = useRoutes();
+    const { default: Dhcp } = await import('./tabs/Dhcp');
+    apiFetch.mockClear();
+    render(<Dhcp instanceId="a" canAct canReserve />);
+    expect(await screen.findByTestId('nd-dhcp-pool')).toHaveTextContent('10.0.10.0/24');
+    await waitFor(() => expect(screen.getAllByTestId('nd-dhcp-row')).toHaveLength(2));
+    fireEvent.change(screen.getByTestId('nd-dhcp-search'), { target: { value: 'vmware' } }); // recherche par constructeur
+    await waitFor(() => expect(screen.getAllByTestId('nd-dhcp-row')).toHaveLength(1));
+    const row = screen.getByTestId('nd-dhcp-row');
+    expect(row).toHaveTextContent('gi1/0/14'); expect(row).toHaveTextContent('Dynamique');
+    fireEvent.click(within(row).getByTestId('nd-dhcp-release'));
+    fireEvent.click(screen.getByTestId('nd-confirm'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('/instances/a/dhcp/clear-binding'), expect.objectContaining({ method: 'POST', json: { ip: '10.0.10.20' } })));
+    fireEvent.change(screen.getByTestId('nd-dhcp-search'), { target: { value: 'nas' } });
+    await waitFor(() => expect(screen.getAllByTestId('nd-dhcp-row')).toHaveLength(1));
+    expect(screen.getByTestId('nd-dhcp-row')).toHaveTextContent('Statique');
+    expect(screen.queryByTestId('nd-dhcp-release')).toBeNull(); // une réservation ne se libère pas
+    restore();
+  });
+
+  it('conversion en réservation : IP + MAC + option de sauvegarde ; lecture seule / pilote sans écriture : boutons masqués', async () => {
+    const restore = useRoutes();
+    const { default: Dhcp } = await import('./tabs/Dhcp');
+    const { unmount } = render(<Dhcp instanceId="a" canAct canReserve />);
+    await waitFor(() => expect(screen.getAllByTestId('nd-dhcp-row')).toHaveLength(2));
+    apiFetch.mockClear();
+    fireEvent.click(screen.getByTestId('nd-dhcp-reserve'));
+    fireEvent.click(screen.getByTestId('nd-confirm'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('/dhcp/reserve'), expect.objectContaining({ json: { ip: '10.0.10.20', mac: '00:0c:29:aa:bb:cc', hostname: 'vm-web', save: true } })));
+    unmount();
+    render(<Dhcp instanceId="a" canAct canReserve={false} />);
+    await waitFor(() => expect(screen.getAllByTestId('nd-dhcp-row')).toHaveLength(2));
+    expect(screen.queryByTestId('nd-dhcp-reserve')).toBeNull();
+    expect(screen.getByTestId('nd-dhcp-release')).toBeInTheDocument();
+    restore();
+  });
+});

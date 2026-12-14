@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { HudPanel, Meter, Sparkline } from '@ologicos/sdk';
 import Faceplate from '../components/Faceplate';
 import PortPanel from '../components/PortPanel';
-import { fmtBps, fmtC, fmtPct, fmtUptime, fmtW, type Model, type Sample, type Snapshot } from '../useNetworkDevices';
+import { useEndpoints, fmtBps, fmtC, fmtPct, fmtUptime, fmtW, type Model, type Sample, type Snapshot } from '../useNetworkDevices';
 
 export default function FaceplateTab({ instanceId, snapshot: s, samples, model, canAct, cliEnabled, onChanged }: {
   instanceId: string; snapshot: Snapshot; samples: Sample[]; model: Model | null; canAct: boolean; cliEnabled: boolean; onChanged: () => void;
@@ -11,6 +11,7 @@ export default function FaceplateTab({ instanceId, snapshot: s, samples, model, 
   const { t } = useTranslation('mod:network-devices');
   const [sel, setSel] = useState<string | null>(null);
   const port = s.ports.find((p) => p.name === sel) ?? null;
+  const endpoints = useEndpoints(instanceId, s.capabilities?.macTable === true);
   const poePct = s.poe?.budgetWatts && s.poe.usedWatts !== null ? (s.poe.usedWatts / s.poe.budgetWatts) * 100 : null;
   const stat = (k: string, v: string, id?: string) => <div className="flex flex-col"><span className="hud-label">{k}</span><b className="tabular-nums" data-testid={id}>{v}</b></div>;
   return (
@@ -48,7 +49,7 @@ export default function FaceplateTab({ instanceId, snapshot: s, samples, model, 
             </div>
           </HudPanel>
         </div>
-        <PortPanel key={sel ?? 'none'} instanceId={instanceId} port={port} model={model} canAct={canAct} cliEnabled={cliEnabled} onChanged={onChanged} />
+        <PortPanel key={sel ?? 'none'} instanceId={instanceId} port={port} hosts={port ? endpoints.filter((e) => e.port?.toLowerCase() === port.name.toLowerCase()) : []} model={model} canAct={canAct} cliEnabled={cliEnabled} onChanged={onChanged} />
       </div>
     </div>
   );

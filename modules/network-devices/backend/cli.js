@@ -1,11 +1,13 @@
 // Collecte CLI : états de ports, PoE, puis jeu « lent » (VLAN, MAC, routage, tunnels, NAT, running-config).
 import { openCli, withHostLock } from './session.js';
-import { runningConfigCommand } from './drivers/index.js';
+import { runningConfigCommand, candidateFeatures } from './drivers/index.js';
 import { parseRunningInterfaces } from './drivers/common.js';
+import { buildDhcpPools, mergeBindings } from './drivers/dhcp.js';
 import { stateOf } from './state.js';
 import { render } from './validate.js';
 
 export const SLOW_MS = 60_000;
+const CAP_MS = 600_000; // re-détection du serveur DHCP (config) : rare, et jamais de commandes DHCP si absent
 const wrap = async (fn) => { try { return { ok: true, v: await fn() }; } catch (e) { return { ok: false, code: e.code ?? 'error', ...(e.details?.stage ? { stage: e.details.stage } : {}) }; } };
 
 /** Le CLI est-il utilisable pour (instance, modèle) ? */
@@ -53,17 +55,20 @@ export function fastCli(cfg, model, driver, ctx, { signal, needStatus }) {
 }
 
 /** Jeu lent : mis en cache 60 s dans l'état (utilisé aussi par les routes / MCP). */
-export function slowCli(cfg, model, driver, ctx, { signal }) {
+export function slowCli(cfg, model, driver, ctx, { signal, st = null }) {
   const cap = model.capabilities;
+  const feat = candidateFeatures(model, driver);
   return withCli(cfg, driver, ctx, signal, async (cli) => {
     const out = { at: Date.now() };
     out.vlans = await runParsed(cli, driver, 'vlans');
     out.mac = await runParsed(cli, driver, 'mac');
     out.lldp = await runParsed(cli, driver, 'lldp', { allowError: true }); // voisins : indisponible ⇒ { ok:false } (jamais bloquant)
     out.cdp = await runParsed(cli, driver, 'cdp', { allowError: true });
-    if (driver.needsRunningConfig) {
-      out.ifaceCfg = await guarded(cli, async () => parseRunningInterfaces(await cli.run(runningConfigCommand(driver, model), { allowError: true })));
-    }
+    // running-config lue une seule fois : interfaces (SBX / Omada) et configuration DHCP (pools, réservations).
+    const dhcpFromRc = feat.dhcpServer && driver.cmd.dhcpConfig === driver.cmd.runningConfig;
+    let rc = null;
+    if (driver.needsRunningConfig || dhcpFromRc) rc = await guarded(cli, () => cli.run(runningConfigCommand(driver, model), { allowError: true }));
+    if (driver.needsRunningConfig) out.ifaceCfg = rc.ok ? { ok: true, v: parseRunningInterfaces(rc.v) } : rc;
     if (cap.supportsRoutingTable || cap.supportsTunnels) {
       out.ipBrief = await runParsed(cli, driver, 'ipBrief');
       out.ip6Brief = await runParsed(cli, driver, 'ip6Brief');
@@ -81,8 +86,33 @@ export function slowCli(cfg, model, driver, ctx, { signal }) {
       }
     }
     if (cap.supportsNat) out.nat = await runParsed(cli, driver, 'nat');
+    if (feat.arpTable && driver.cmd.arp) out.arp = await runParsed(cli, driver, 'arp', { allowError: true });
+    if (feat.dhcpServer) out.dhcp = await dhcpData(cli, driver, st, rc, out.ipBrief);
     return out;
   });
+}
+
+/**
+ * Données DHCP : détection du serveur (config : pools / réservations) mise en cache 10 min ; si absent ⇒ AUCUNE commande DHCP (pas d'erreur CLI).
+ * Retourne { ok, v: null } (non détecté) ou { ok, v: { pools, bindings, conflicts, reservations } }.
+ */
+async function dhcpData(cli, driver, st, rc, ipBrief) {
+  const now = Date.now();
+  if (!st?.cap || now - st.cap.at > CAP_MS) {
+    const cfgRes = rc ? (rc.ok ? { ok: true, v: driver.parse.dhcpConfig(rc.v) } : rc) : await runParsed(cli, driver, 'dhcpConfig', { allowError: true });
+    const cap = cfgRes.ok
+      ? { at: now, dhcpServer: cfgRes.v.pools.length > 0 || cfgRes.v.reservations.length > 0, config: cfgRes.v }
+      : { at: now - CAP_MS + 60_000, dhcpServer: false, config: null, code: cfgRes.code }; // échec de lecture : nouvel essai dans 1 min
+    if (st) st.cap = cap; else return { ok: true, v: null };
+  }
+  const cap = st.cap;
+  if (!cap.dhcpServer) return cap.code ? { ok: false, code: cap.code } : { ok: true, v: null };
+  const bindings = await runParsed(cli, driver, 'dhcpBindings', { allowError: true });
+  if (!bindings.ok) return bindings;
+  const conflicts = driver.cmd.dhcpConflicts ? await runParsed(cli, driver, 'dhcpConflicts', { allowError: true }) : { ok: true, v: [] };
+  const stats = driver.cmd.dhcpPoolStats ? await runParsed(cli, driver, 'dhcpPoolStats', { allowError: true }) : { ok: true, v: [] };
+  const pools = buildDhcpPools({ config: cap.config, stats: stats.ok ? stats.v : [], bindings: bindings.v, ipBrief: ipBrief?.ok ? ipBrief.v : [] });
+  return { ok: true, v: { pools, bindings: mergeBindings({ bindings: bindings.v, config: cap.config, pools }), conflicts: conflicts.ok ? conflicts.v : [], reservations: cap.config.reservations } };
 }
 
 /** Jeu lent via le cache de l'état. */
@@ -90,6 +120,6 @@ export async function slowData(instance, cfg, model, driver, ctx, { signal, maxA
   const st = stateOf(instance.id);
   if (!force && st.slow && Date.now() - st.slowAt < maxAge) return st.slow;
   if (st.slowRunning) return st.slowRunning;
-  st.slowRunning = slowCli(cfg, model, driver, ctx, { signal }).then((v) => { st.slow = v; st.slowAt = Date.now(); return v; }).finally(() => { st.slowRunning = null; });
+  st.slowRunning = slowCli(cfg, model, driver, ctx, { signal, st }).then((v) => { st.slow = v; st.slowAt = Date.now(); return v; }).finally(() => { st.slowRunning = null; });
   return st.slowRunning;
 }

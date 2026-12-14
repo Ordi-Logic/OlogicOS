@@ -11,11 +11,15 @@ import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
 import * as V from '../../../modules/network-devices/backend/validate.js';
 import * as P from '../../../modules/network-devices/backend/drivers/common.js';
+import * as D from '../../../modules/network-devices/backend/drivers/dhcp.js';
+import { resolveEndpoints } from '../../../modules/network-devices/backend/endpoints.js';
+import { candidateFeatures, driverFor } from '../../../modules/network-devices/backend/drivers/index.js';
+import { snmpMac } from '../../../modules/network-devices/backend/snmp.js';
 import { SEED_MODELS } from '../../../modules/network-devices/backend/seed.js';
 import { buildSnapshot, collect, rate } from '../../../modules/network-devices/backend/collect.js';
 import * as A from '../../../modules/network-devices/backend/actions.js';
 import * as Mo from '../../../modules/network-devices/backend/models.js';
-import { stateOf } from '../../../modules/network-devices/backend/state.js';
+import { stateOf, forget } from '../../../modules/network-devices/backend/state.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const cleanups = [];
@@ -448,7 +452,7 @@ async function setupServer() {
   return { app, admin: await login('admin@x.io'), viewer: await login('viewer@x.io'), url };
 }
 
-test('loader réel : manifeste valide, 6 outils MCP nommés network_devices_*, secrets masqués', async () => {
+test('loader réel : manifeste valide, 9 outils MCP nommés network_devices_*, secrets masqués', async () => {
   const { app, admin, url } = await setupServer();
   const mods = (await app.inject({ url: '/api/modules', headers: admin })).json();
   const m = mods.find((x) => x.id === 'network-devices');
@@ -457,7 +461,7 @@ test('loader réel : manifeste valide, 6 outils MCP nommés network_devices_*, s
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('network_devices_')).sort();
-  assert.deepEqual(names, ['network_devices_configure_interface', 'network_devices_get_device_status', 'network_devices_get_interface_details', 'network_devices_get_routing_and_tunnels', 'network_devices_get_topology_facts', 'network_devices_save_config']);
+  assert.deepEqual(names, ['network_devices_configure_interface', 'network_devices_create_dhcp_reservation', 'network_devices_get_device_status', 'network_devices_get_dhcp_leases', 'network_devices_get_interface_details', 'network_devices_get_routing_and_tunnels', 'network_devices_get_topology_facts', 'network_devices_locate_device', 'network_devices_save_config']);
   const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'network-devices', name: 'Switch-Core', config: { instanceName: 'Switch-Core', host: '10.0.0.9', modelId: 'cisco-sg350x-48p', username: 'admin', password: 'SECRET-PW-1', enablePassword: 'SECRET-EN-2', snmpCommunity: 'SECRET-COMM-3' } } });
   assert.equal(mk.statusCode, 201, mk.body);
   const body = JSON.stringify((await app.inject({ url: '/api/instances', headers: admin })).json());
@@ -571,4 +575,167 @@ test('TIMEOUT sur une commande : la session est déclarée cassée, les commande
   const next = sent.slice(i + 1); // jusqu'à la prochaine session (jeu lent) : aucune commande dans la session cassée
   assert.equal(next[0], 'enable', 'aucune commande après le délai dépassé dans la même session');
   assert.ok(closed >= 1, 'session fermée');
+});
+
+// ── DHCP / ARP / corrélation Port↔MAC↔IP↔Hostname ────────────────────────────────────────────────────
+const IOS_DHCP_CFG = 'ip dhcp excluded-address 10.0.10.1 10.0.10.9\nip dhcp pool LAN\n network 10.0.10.0 255.255.255.0\n default-router 10.0.10.1\n dns-server 1.1.1.1 9.9.9.9\n lease 1 0 0\n!\nip dhcp pool nas\n host 10.0.10.50 255.255.255.0\n hardware-address aabb.ccdd.ee50\n client-name nas\n!';
+const IOS_BINDINGS = 'Bindings from all pools not associated with VRF:\nIP address      Client-ID/              Lease expiration        Type       State      Interface\n                Hardware address/\n10.0.10.20      0100.0c29.aabb.cc       Dec 14 2026 10:00 AM    Automatic  Active     Vlan10\n10.0.10.50      aabb.ccdd.ee50          Infinite                Manual     Active     Vlan10';
+const IOS_ARP = 'Protocol  Address          Age (min)  Hardware Addr   Type   Interface\nInternet  10.0.10.1               -   0011.2233.4401  ARPA   Vlan10\nInternet  10.0.10.20              2   000c.29aa.bbcc  ARPA   Vlan10';
+
+test('parseurs DHCP / ARP : client-id hexadécimal → MAC, type, expiration, conflits', () => {
+  assert.equal(D.clientIdToMac('0100.0c29.aabb.cc'), '00:0c:29:aa:bb:cc');
+  assert.equal(D.clientIdToMac('aabb.ccdd.ee50'), 'aa:bb:cc:dd:ee:50');
+  assert.equal(D.clientIdToMac('01:00:0c:29:aa:bb:cc'), '00:0c:29:aa:bb:cc');
+  assert.equal(D.clientIdToMac('636973636f2d'), '63:69:73:63:6f:2d'); // 12 chiffres hex = MAC valide
+  assert.equal(D.clientIdToMac('hostname-client'), null);
+  const b = D.parseDhcpBindings(IOS_BINDINGS);
+  assert.deepEqual(b.map((x) => [x.ip, x.mac, x.type, x.infinite]), [['10.0.10.20', '00:0c:29:aa:bb:cc', 'automatic', false], ['10.0.10.50', 'aa:bb:cc:dd:ee:50', 'manual', true]]);
+  assert.match(b[0].expires, /^2026-12-14T10:00/);
+  const sbx = D.parseDhcpBindings('IP address       Hardware address    Lease expiration         Type\n---------------  -----------------   ---------------------    ---------\n192.168.1.10     00:11:22:33:44:55   Dec 14 2026 10:00:00     Dynamic');
+  assert.deepEqual([sbx[0].ip, sbx[0].mac, sbx[0].type], ['192.168.1.10', '00:11:22:33:44:55', 'automatic']);
+  assert.deepEqual(D.parseDhcpConflicts('IP address        Detection method   Detection time\n10.0.10.9  Ping  Dec 14 2026 10:00 AM').map((c) => c.ip), ['10.0.10.9']);
+  const arp = D.parseArp(IOS_ARP);
+  assert.deepEqual(arp.map((a) => [a.ip, a.mac, a.interface, a.self]), [['10.0.10.1', '00:11:22:33:44:01', 'vlan 10', true], ['10.0.10.20', '00:0c:29:aa:bb:cc', 'vlan 10', false]]);
+  assert.equal(D.parseArp('VLAN 1\nInterface IP address HW address status\ngi1/0/3  192.168.1.5  00:11:22:33:44:66  static')[0].type, 'static');
+});
+
+test('configuration DHCP : pools (IOS / SBX), réservations, plages exclues, taux d\'occupation', () => {
+  const cfg = D.parseDhcpConfig(IOS_DHCP_CFG);
+  assert.equal(cfg.pools.length, 1);
+  assert.deepEqual([cfg.pools[0].name, cfg.pools[0].defaultRouter, cfg.pools[0].dns, cfg.pools[0].leaseSec], ['LAN', '10.0.10.1', ['1.1.1.1', '9.9.9.9'], 86400]);
+  assert.deepEqual(cfg.reservations, [{ ip: '10.0.10.50', mac: 'aa:bb:cc:dd:ee:50', hostname: 'nas', pool: 'nas', mask: '255.255.255.0' }]);
+  const pools = D.buildDhcpPools({ config: cfg, stats: [], bindings: D.parseDhcpBindings(IOS_BINDINGS), ipBrief: [{ name: 'Vlan10', ip: '10.0.10.1' }] });
+  assert.deepEqual([pools[0].cidr, pools[0].vlan, pools[0].total, pools[0].allocated], ['10.0.10.0/24', 10, 245, 2]); // 254 − 9 exclues
+  const sbx = D.parseDhcpConfig('ip dhcp pool network V20\n address low 192.168.20.100 high 192.168.20.199 255.255.255.0\n default-router 192.168.20.1\n exit\n');
+  const sp = D.buildDhcpPools({ config: sbx, bindings: [{ ip: '192.168.20.101' }] });
+  assert.deepEqual([sp[0].network, sp[0].total, sp[0].allocated, sp[0].usagePct], ['192.168.20.0', 100, 1, 1]);
+  const merged = D.mergeBindings({ bindings: D.parseDhcpBindings(IOS_BINDINGS), config: cfg, pools });
+  assert.equal(merged.find((b) => b.ip === '10.0.10.50').hostname, 'nas');
+  assert.equal(merged.find((b) => b.ip === '10.0.10.20').pool, 'LAN');
+});
+
+test('capacités candidates par pilote : switch L2 sans DHCP, L3 / routeur avec DHCP, Omada sans', () => {
+  const f = (id) => candidateFeatures(model(id), driverFor(model(id).osFamily));
+  assert.deepEqual(f('cisco-sg350x-48p'), { dhcpServer: true, arpTable: true, macTable: true, dhcpReservations: true });
+  assert.equal(f('cisco-c1101-4p').dhcpServer, true);
+  assert.equal(f('cisco-c3650-24ps-l').dhcpServer, true);
+  for (const id of ['cisco-sg300-28', 'cisco-c2960x-48fps-l', 'tplink-omada-sg3452']) { assert.equal(f(id).dhcpServer, false, id); assert.equal(f(id).dhcpReservations, false, id); assert.equal(f(id).arpTable, false, id); }
+  assert.deepEqual(f('generic-snmp'), { dhcpServer: false, arpTable: true, macTable: true, dhcpReservations: false });
+});
+
+test('corrélation : port d\'accès ↔ MAC ↔ IP ↔ hostname ↔ constructeur ; uplinks exclus', () => {
+  const { endpoints, excludedPorts } = resolveEndpoints({
+    macs: [{ mac: '00:0c:29:aa:bb:cc', vlan: 10, port: 'gi1/0/14', type: 'dynamic' }, { mac: '02:00:00:00:00:99', vlan: 10, port: 'te1/0/1', type: 'dynamic' }, { mac: 'aa:bb:cc:dd:ee:50', vlan: 10, port: 'gi1/0/2', type: 'dynamic' }, { mac: '00:11:22:33:44:01', vlan: 1, port: 'cpu', type: 'self' }],
+    arp: D.parseArp(IOS_ARP),
+    bindings: [{ ip: '10.0.10.20', mac: '00:0c:29:aa:bb:cc', hostname: 'vm-web', type: 'automatic', pool: 'LAN' }, { ip: '10.0.10.50', mac: 'aa:bb:cc:dd:ee:50', hostname: 'nas', type: 'manual' }],
+    ports: [{ name: 'gi1/0/14', role: 'access', state: 'up', speedMbps: 1000, vlan: 10, poe: { supported: true, oper: 'on', watts: 6.5 } }, { name: 'te1/0/1', role: 'uplink' }, { name: 'gi1/0/2', role: 'access', state: 'up' }],
+  });
+  assert.deepEqual(excludedPorts, ['te1/0/1']);
+  assert.equal(endpoints.length, 2);
+  const e = endpoints.find((x) => x.port === 'gi1/0/14');
+  assert.deepEqual([e.ip, e.hostname, e.vendor, e.vlan, e.speedMbps, e.poeW, e.dhcp.type], ['10.0.10.20', 'vm-web', 'VMware', 10, 1000, 6.5, 'automatic']);
+  assert.deepEqual(e.sources, ['mac-table', 'arp', 'dhcp']);
+  assert.equal(endpoints.find((x) => x.port === 'gi1/0/2').dhcp.type, 'manual');
+  const only = resolveEndpoints({ macs: [], arp: [], bindings: [{ ip: '10.0.10.77', mac: '11:22:33:44:55:66', type: 'automatic' }], ports: [] });
+  assert.deepEqual([only.endpoints[0].port, only.endpoints[0].ip], [null, '10.0.10.77']); // hôte DHCP vu ailleurs : conservé sans port
+});
+
+test('SNMP : adresse physique en hexadécimal ou texte imprimable', () => {
+  assert.equal(snmpMac('0x000c29aabbcc'), '00:0c:29:aa:bb:cc');
+  assert.equal(snmpMac('abcdef'), '61:62:63:64:65:66');
+  assert.equal(snmpMac('0x0102'), null);
+});
+
+test('validation : IP / MAC / masque / hostname rejettent toute injection de commande', () => {
+  assert.equal(V.render('clear ip dhcp binding {ip}', { ip: '10.0.0.5' }), 'clear ip dhcp binding 10.0.0.5');
+  for (const ip of ['10.0.0.5;reload', '10.0.0.5\nreload', '10.0.0.256', '10.0.0', ' 10.0.0.5']) assert.throws(() => V.render('clear ip dhcp binding {ip}', { ip }), (e) => e.code === 'invalid_input', ip);
+  assert.equal(V.render('hardware-address {maccisco}', { maccisco: 'AA-BB-CC-DD-EE-FF' }), 'hardware-address aabb.ccdd.eeff');
+  for (const mac of ['aa:bb:cc:dd:ee', 'zz:bb:cc:dd:ee:ff', 'aa:bb:cc:dd:ee:ff;x']) assert.throws(() => V.checkMac(mac), mac);
+  for (const h of ['a b', 'x;reload', '-bad', 'a'.repeat(40), 'ok\nno']) assert.throws(() => V.checkHostname(h), h);
+  assert.throws(() => V.checkMask('255.0.255.0'));
+  assert.doesNotThrow(() => V.checkTemplate('ip dhcp pool RES-{pool}'));
+});
+
+function dhcpWorld(extra = {}) {
+  forget('i1'); // l'état par instance est global au module : repartir de zéro
+  return setupDevice({
+    nIf: 5,
+    outputs: {
+      'show interfaces status': IOS_STATUS, 'show vlan brief': '10   DATA   active    Gi0/1/0', 'show lldp neighbors detail': '', 'show cdp neighbors detail': '',
+      'show mac address-table': '  10    000c.29aa.bbcc    DYNAMIC     Gi0/1/0\n  10    aabb.ccdd.ee50    DYNAMIC     Gi0/1/1',
+      'show ip interface brief': 'Interface IP-Address OK? Method Status Protocol\nVlan10 10.0.10.1 YES manual up up',
+      'show ip arp': IOS_ARP, 'show running-config | section ip dhcp': IOS_DHCP_CFG, 'show ip dhcp pool': '', 'show ip dhcp binding': IOS_BINDINGS, 'show ip dhcp conflict': 'IP address        Detection method   Detection time\n10.0.10.9  Ping  Dec 14 2026 10:00 AM',
+      'clear ip dhcp binding 10.0.10.20': '', 'clear ip dhcp conflict *': '', 'write memory': '[OK]',
+      ...extra,
+    },
+  });
+}
+const dhcpInst = (d) => d.instance({ modelId: 'cisco-c1101-4p' });
+
+test('collecte routeur IOS avec DHCP : capacités détectées, résumé, inventaire et événement endpoints-updated', async () => {
+  const d = dhcpWorld(); await Mo.seedModels(d.ctx);
+  await collect(dhcpInst(d), d.ctx, { force: true }); // (WAN Gi0/0/0 « down » dans la fixture : statut degraded, sans rapport)
+  const s = stateOf('i1').snapshot;
+  assert.deepEqual(s.capabilities, { dhcpServer: true, arpTable: true, macTable: true, dhcpReservations: true });
+  assert.deepEqual([s.dhcp.pools[0].name, s.dhcp.pools[0].allocated, s.dhcp.bindings, s.dhcp.conflicts], ['LAN', 2, 2, 1]);
+  const net = stateOf('i1').net;
+  assert.equal(net.endpoints.find((e) => e.mac === '00:0c:29:aa:bb:cc').ip, '10.0.10.20');
+  const ev = d.events.find((e) => e.type === 'network-devices.endpoints-updated');
+  assert.ok(ev, 'événement émis');
+  assert.equal(ev.payload.counts.dhcpBindings, 2);
+  assert.ok(!JSON.stringify(ev).includes('aabb.ccdd'), 'aucun détail de baux dans l\'événement');
+  const n = d.events.length; await collect(dhcpInst(d), d.ctx, { force: true });
+  assert.equal(d.events.filter((e) => e.type === 'network-devices.endpoints-updated').length, 1, 'pas de ré-émission sans changement');
+  void n;
+});
+
+test('switch L2 (C2960X) : aucune commande DHCP/ARP émise, capacités dhcpServer = false', async () => {
+  const d = dhcpWorld(); await Mo.seedModels(d.ctx);
+  await collect(d.instance(), d.ctx, { force: true }); // C2960X-48FPS-L : switch L2
+  const s = stateOf('i1').snapshot;
+  assert.equal(s.capabilities.dhcpServer, false);
+  assert.equal(s.dhcp, null);
+  assert.ok(!d.world.log.some((c) => /dhcp|arp/i.test(c)), 'aucune commande DHCP / ARP');
+  assert.equal(s.unavailable.filter((u) => /dhcp|arp/.test(u.section)).length, 0);
+});
+
+test('routeur L3 sans pool DHCP configuré : détecté absent, une seule lecture de config, aucun polling des baux', async () => {
+  const d = dhcpWorld({ 'show running-config | section ip dhcp': '' }); await Mo.seedModels(d.ctx);
+  const inst = dhcpInst(d);
+  await collect(inst, d.ctx, { force: true });
+  assert.equal(stateOf('i1').snapshot.capabilities.dhcpServer, false);
+  stateOf('i1').slowAt = 0; await collect(inst, d.ctx, { force: true });
+  assert.equal(d.world.log.filter((c) => c === 'show ip dhcp binding').length, 0);
+  assert.equal(d.world.log.filter((c) => c === 'show running-config | section ip dhcp').length, 1, 'détection mise en cache');
+});
+
+test('actions DHCP : libérer un bail, réservation (config + save), conflits ; validations et refus', async () => {
+  const d = dhcpWorld(); await Mo.seedModels(d.ctx);
+  const inst = dhcpInst(d);
+  assert.deepEqual(await A.dhcpClearBinding(inst, d.ctx, { ip: '10.0.10.20' }), { ok: true, ip: '10.0.10.20' });
+  assert.ok(d.world.log.includes('clear ip dhcp binding 10.0.10.20'));
+  assert.equal(await rejects(A.dhcpClearBinding(inst, d.ctx, { ip: '10.0.10.50' })), 'invalid_input', 'une réservation ne se libère pas');
+  assert.equal(await rejects(A.dhcpClearBinding(inst, d.ctx, { ip: '10.0.10.99' })), 'NOT_FOUND');
+  assert.equal(await rejects(A.dhcpClearBinding(inst, d.ctx, { ip: '10.0.10.20;reload' })), 'invalid_input');
+  const r = await A.dhcpReserve(inst, d.ctx, { ip: '10.0.10.20', mac: '00:0C:29:AA:BB:CC', hostname: 'vm-web', save: true });
+  assert.deepEqual([r.ok, r.pool, r.hostname, r.saved], [true, 'LAN', 'vm-web', true]);
+  const log = d.world.log;
+  const at = log.indexOf('ip dhcp pool RES-vm-web');
+  assert.deepEqual(log.slice(at - 1, at + 4), ['configure terminal', 'ip dhcp pool RES-vm-web', 'host 10.0.10.20 255.255.255.0', 'hardware-address 000c.29aa.bbcc', 'client-name vm-web']);
+  assert.ok(log.indexOf('write memory') > at, 'configuration persistante enregistrée');
+  assert.equal(await rejects(A.dhcpReserve(inst, d.ctx, { ip: '10.0.10.50', mac: '00:11:22:33:44:55' })), 'CONFLICT');
+  assert.equal(await rejects(A.dhcpReserve(inst, d.ctx, { ip: '172.16.0.5', mac: '00:11:22:33:44:55' })), 'UNKNOWN_POOL');
+  assert.equal(await rejects(A.dhcpReserve(inst, d.ctx, { ip: '10.0.10.30', mac: 'zz' })), 'invalid_input');
+  assert.equal((await A.dhcpClearConflicts(inst, d.ctx)).ok, true);
+  assert.ok(d.world.log.includes('clear ip dhcp conflict *'));
+  // équipement L2 : refus propre, sans aucune commande
+  const l2 = dhcpWorld(); await Mo.seedModels(l2.ctx);
+  assert.equal(await rejects(A.dhcpClearConflicts(l2.instance(), l2.ctx)), 'UNSUPPORTED');
+  assert.equal(await rejects(A.dhcpReserve(l2.instance({ protocolPriority: 'snmp-only' }), l2.ctx, { ip: '10.0.10.20', mac: '00:11:22:33:44:55' })), 'CLI_UNAVAILABLE');
+});
+
+test('réservation interrompue : la pool à moitié écrite est annulée', async () => {
+  const d = dhcpWorld(); d.world.rejectConfig = /^hardware-address/; await Mo.seedModels(d.ctx);
+  assert.equal(await rejects(A.dhcpReserve(dhcpInst(d), d.ctx, { ip: '10.0.10.30', mac: '00:11:22:33:44:77' })), 'CLI_ERROR');
+  assert.ok(d.world.log.includes('no ip dhcp pool RES-ip-10-0-10-30'));
 });

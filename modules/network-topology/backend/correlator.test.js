@@ -64,3 +64,36 @@ test('ARP : un équipement connu par son IP seule récupère sa MAC et se rattac
   assert.deepEqual(nas.macs, ['aa:00:00:00:00:50']);
   assert.ok(g.edges.some((e) => [e.a.node, e.b.node].includes(nas.key)));
 });
+
+test('hôtes résolus (port d\'accès + hostname DHCP) : lien exact, nom, constructeur, nœud découvert, conflit DHCP', () => {
+  const fl = facts();
+  fl[1].hosts = [
+    { deviceKey: 'sw', mac: 'aa:00:00:00:00:10', ip: '10.0.0.10', hostname: 'pve1.lan', vendor: 'Dell', port: 'Gi1/0/24', vlan: 20, speedMbps: 10000, dhcpType: 'manual' },
+    { deviceKey: 'sw', mac: 'ee:00:00:00:00:01', ip: '10.0.0.150', hostname: 'cam-garage', vendor: 'Espressif', port: 'Gi1/0/7', vlan: 30, speedMbps: 100, poeW: 4.2, dhcpType: 'automatic' },
+    { deviceKey: 'sw', mac: 'ee:00:00:00:00:02', ip: '10.0.0.151', hostname: null, port: null }, // vu seulement par DHCP : listé, pas de nœud
+  ];
+  fl[1].dhcpConflicts = [{ deviceKey: 'sw', ip: '10.0.0.9' }];
+  const g = correlate(fl);
+  const cam = g.nodes.find((n) => n.macs.includes('ee:00:00:00:00:01'));
+  assert.ok(cam, 'hôte découvert créé');
+  assert.deepEqual([cam.role, cam.name, cam.meta.discovered, cam.meta.vendor], ['endpoint', 'cam-garage', true, 'Espressif']);
+  const e = g.edges.find((x) => [x.a.node, x.b.node].includes(cam.key));
+  assert.deepEqual([e.attach.port, e.attach.vlan, e.kind, e.poeW, e.confidence], ['Gi1/0/7', 30, 'poe', 4.2, 'high']);
+  assert.ok(e.vlans.includes(30));
+  const pve = g.nodes.find((n) => n.name === 'pve1');
+  assert.equal(pve.meta.dhcpType, 'manual');
+  assert.equal(g.discovered.length, 3 - 1, 'hôtes inconnus de la carte listés (pve connu par MAC)');
+  assert.ok(g.anomalies.some((a) => a.code === 'dhcp-conflict' && a.ip === '10.0.0.9'));
+  // un hôte sans port ni lien exact n'écrase pas la corrélation par table MAC existante
+  assert.ok(g.edges.some((x) => [x.a.node, x.b.node].includes(g.nodes.find((n) => n.role === 'wifi-ap').key) && x.kind === 'poe'));
+});
+
+test('hostname DHCP remplace un nom qui n\'est que l\'IP ; absence de `hosts` = comportement inchangé', () => {
+  const fl = facts();
+  fl[4].devices[0].name = '10.0.0.10';
+  fl[1].hosts = [{ deviceKey: 'sw', mac: 'aa:00:00:00:00:10', ip: '10.0.0.10', hostname: 'pve-bis', port: 'Gi1/0/24', vlan: 20 }];
+  const g = correlate(fl);
+  assert.ok(g.nodes.some((n) => n.macs.includes('aa:00:00:00:00:10') && n.meta.hostname === 'pve-bis'));
+  const base = correlate(facts());
+  assert.deepEqual(base.discovered, []);
+});

@@ -57,8 +57,12 @@ export interface Manifest {
   id: string; version: string; name: string; description?: string; icon?: string; category?: string;
   connectors?: string[];
   instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[] };
-  ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object };
+  ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object; pocket?: PocketManifest };
 }
+
+/** `ui.pocket` du manifeste : contributions d'un module à la vue mobile Pocket. */
+export interface PocketQuickAction { id: string; tool: string; label: string; icon?: string; confirm?: boolean }
+export interface PocketManifest { chat?: boolean; incidents?: { list: string; ack: string }; quickActions?: PocketQuickAction[] }
 
 export interface ModuleInfo {
   id: string; status: 'loaded' | 'error' | 'disabled'; error: string | null; version: string | null; manifest: Manifest | null;

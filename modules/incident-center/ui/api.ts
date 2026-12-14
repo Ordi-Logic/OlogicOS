@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { apiFetch, ApiError, useModuleEvents } from '@ologicos/sdk';
 
 export const MODULE = 'incident-center';
@@ -7,16 +8,30 @@ export const B = `/api/modules/${MODULE}`;
 export type Severity = 'info' | 'warning' | 'critical';
 export type Status = 'open' | 'acknowledged' | 'suppressed' | 'resolved';
 export interface TimelineEntry { type: string; at: string; by?: string; note?: string; [k: string]: unknown }
+export type MetricState = 'ok' | 'warn' | 'danger' | 'unknown';
+export interface Metric { label: string; value: number | string; unit: string; threshold: number | string | null; direction?: 'above' | 'below'; state: MetricState }
+export interface ContextLine { instanceName: string | null; entityName: string | null; entityType: string | null; ip: string | null; keyMetric: Metric | null }
+export interface DeepLink { moduleId: string; instanceId: string | null; entityType: string | null; entityId: string | null }
+export interface ImpactItem { incidentId?: string; name: string; moduleId: string | null; instanceId: string | null; entityType?: string | null; severity?: Severity; status?: string | null }
+export interface AiTriage { status: 'pending' | 'done' | 'failed'; at: string; probableCause?: string; suggestedChecks?: string[] }
+export interface Diagnostics {
+  version: number; capturedAt: string; partial: boolean; summary: string | null;
+  target: { moduleId: string; moduleName: string; instanceId: string; instanceName: string | null; entityType: string | null; entityId: string | null; entityName: string | null; ipAddress: string | null; fqdn: string | null; deepLink: DeepLink | null };
+  snapshot: { metrics: Metric[]; rawError: string | null; topologyContext: { parent: (ImpactItem & { ips?: string[] }) | null; upstreamCount: number; impacted: ImpactItem[] } };
+  suggestedActions: { label: string; actionType: string; payload: Record<string, unknown> }[];
+  aiTriage: AiTriage | null;
+}
 export interface Incident {
   id: string; fingerprint: string; title: { fr: string; en: string }; eventType: string; severity: Severity; status: Status;
   sourceModule: string; sourceInstanceId: string; sourceInstanceName: string | null; sourceEntityId: string;
   occurrenceCount: number; firstSeenAt: string; lastSeenAt: string; acknowledgedAt: string | null; acknowledgedBy: string | null; resolvedAt: string | null;
   parentIncidentId: string | null; correlated: boolean; childCount?: number; escalating?: boolean; suppressedUntil?: string | null;
+  contextLine?: ContextLine | null; diagnostics?: Diagnostics | null; copilotAvailable?: boolean;
   suppressedBy?: { maintenanceId: string; name: string } | null; timeline?: TimelineEntry[]; children?: Incident[];
 }
 export interface Summary {
   critical: number; warning: number; info: number; suppressed: number; unacknowledged: number; correlated: number; activeMaintenances: number; mttrMs: number | null;
-  top: { id: string; title: { fr: string; en: string }; severity: Severity; occurrenceCount: number; correlated: boolean; escalating: boolean; sourceModule: string; firstSeenAt: string }[];
+  top: { contextLine?: ContextLine | null; id: string; title: { fr: string; en: string }; severity: Severity; occurrenceCount: number; correlated: boolean; escalating: boolean; sourceModule: string; firstSeenAt: string }[];
 }
 export interface Maintenance {
   id: string; name: string; reason: string; kind: 'once' | 'recurring'; enabled: boolean; state: 'active' | 'scheduled' | 'ended' | 'disabled';
@@ -66,4 +81,21 @@ export function humanDuration(ms: number): { value: number; unit: 'min' | 'h' | 
   if (min < 120) return { value: min, unit: 'min' };
   if (min < 48 * 60) return { value: Math.round(min / 6) / 10, unit: 'h' };
   return { value: Math.round(min / 144) / 10, unit: 'd' };
+}
+
+export type T = TFunction<'mod:incident-center'>;
+/** `98% CPU` / `2 j SSL` : valeur + libellé traduit (`metric.<label>`, repli sur le libellé brut). */
+export function metricText(m: Metric, t: T): string {
+  const unit = !m.unit ? '' : m.unit === '%' ? '%' : ` ${m.unit === 'd' || m.unit === 'h' || m.unit === 'min' ? t(`unit.${m.unit}`) : m.unit}`;
+  return `${m.value}${unit} ${t(`metric.${m.label}`, { defaultValue: m.label })}`;
+}
+/** Ligne de contexte dense : `[Instance] • [Entité / IP] • [Métrique clé]`. */
+export function contextText(c: ContextLine | null | undefined, fallbackInstance: string | null | undefined, t: T): string {
+  const entity = [c?.entityName, c?.ip].filter(Boolean).join(' / ');
+  return [c?.instanceName ?? fallbackInstance, entity, c?.keyMetric ? metricText(c.keyMetric, t) : null].filter(Boolean).join(' • ');
+}
+/** `Depuis 14 min`. */
+export function sinceText(firstSeenAt: string, t: T, now = Date.now()): string {
+  const d = humanDuration(Math.max(0, now - +new Date(firstSeenAt)));
+  return t('widget.since', { value: d.value, unit: t(`unit.${d.unit}`) });
 }

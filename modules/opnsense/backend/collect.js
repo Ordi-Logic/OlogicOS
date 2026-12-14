@@ -84,8 +84,8 @@ function acmeTransitions(prev, snap, emit) {
   for (const c of snap.proxy?.acme?.certs ?? []) {
     const lvl = Acme.expiryLevel(c);
     const old = before.get(c.uuid);
-    if (lvl && (LEVEL[lvl] > (old ? LEVEL[Acme.expiryLevel(old)] ?? 0 : 0))) emit('opnsense.acme.cert_expiring', { commonName: c.commonName, daysLeft: c.daysLeft, ca: c.ca, level: lvl }, lvl);
-    if (c.enabled && c.status === 'error' && old && old.status !== 'error') emit('opnsense.acme.renewal_failed', { commonName: c.commonName, daysLeft: c.daysLeft, ca: c.ca }, 'error');
+    if (lvl && (LEVEL[lvl] > (old ? LEVEL[Acme.expiryLevel(old)] ?? 0 : 0))) emit('opnsense.acme.cert_expiring', { commonName: c.commonName, daysLeft: c.daysLeft, ca: c.ca, level: lvl, entity: { type: 'certificate', id: c.commonName, name: c.commonName }, metrics: [{ label: 'daysLeft', value: c.daysLeft, unit: 'd', threshold: lvl === 'critical' ? Acme.CRIT_DAYS : Acme.WARN_DAYS, direction: 'below' }], suggestedActions: [{ label: 'Renew ACME certificate', actionType: 'renew-cert', payload: { commonName: c.commonName } }] }, lvl);
+    if (c.enabled && c.status === 'error' && old && old.status !== 'error') emit('opnsense.acme.renewal_failed', { commonName: c.commonName, daysLeft: c.daysLeft, ca: c.ca, entity: { type: 'certificate', id: c.commonName, name: c.commonName }, metrics: [{ label: 'daysLeft', value: c.daysLeft, unit: 'd', threshold: Acme.WARN_DAYS, direction: 'below' }], rawOutput: `status: error\nca: ${c.ca}`, suggestedActions: [{ label: 'Renew ACME certificate', actionType: 'renew-cert', payload: { commonName: c.commonName } }] }, 'error');
   }
 }
 
@@ -93,11 +93,11 @@ function transitions(prev, snap, ctx, instance) {
   const emit = (type, payload, severity) => ctx.events.emit(type, payload, { instanceId: instance.id, severity, persist: true });
   const pg = new Map((prev.gateways ?? []).map((g) => [g.name, g.health]));
   for (const g of snap.gateways) {
-    if (pg.has(g.name) && pg.get(g.name) !== g.health) emit('opnsense.gateway-changed', { name: g.name, from: pg.get(g.name), to: g.health, rttMs: g.rttMs, lossPct: g.lossPct }, g.health === 'ok' ? 'info' : 'warning');
+    if (pg.has(g.name) && pg.get(g.name) !== g.health) emit('opnsense.gateway-changed', { name: g.name, from: pg.get(g.name), to: g.health, rttMs: g.rttMs, lossPct: g.lossPct, entity: { type: 'service', id: g.name, name: `Gateway ${g.name}` }, metrics: [{ label: 'latency', value: g.rttMs, unit: 'ms', threshold: null }, { label: 'packetLoss', value: g.lossPct, unit: '%', threshold: null }], rawOutput: `health: ${pg.get(g.name)} -> ${g.health}` }, g.health === 'ok' ? 'info' : 'warning');
   }
   const ps = new Map((prev.services ?? []).map((s) => [s.id, s.running]));
   for (const s of snap.services) {
-    if (ps.has(s.id) && ps.get(s.id) !== s.running) emit('opnsense.service-changed', { id: s.id, name: s.name, running: s.running }, s.running ? 'info' : 'warning');
+    if (ps.has(s.id) && ps.get(s.id) !== s.running) emit('opnsense.service-changed', { id: s.id, name: s.name, running: s.running, entity: { type: 'service', id: s.id, name: s.name }, rawOutput: `running: ${s.running}` }, s.running ? 'info' : 'warning');
   }
   acmeTransitions(prev, snap, emit);
   if ((prev.system?.firmware?.updates ?? 0) === 0 && (snap.system.firmware?.updates ?? 0) > 0) emit('opnsense.updates-available', { updates: snap.system.firmware.updates }, 'info');
@@ -137,7 +137,7 @@ async function run(instance, ctx, signal, st, cfg, now, force = false) {
     const status = st.failures >= FAIL_BEFORE_DOWN ? 'down' : 'degraded';
     st.snapshot = { ...(st.snapshot ?? {}), ts: new Date(now).toISOString(), status, error: code };
     ctx.events.emit('opnsense.metrics', { status, error: code }, { instanceId: instance.id, severity: 'info' });
-    if (status === 'down' && st.prevStatus !== 'down') ctx.events.emit('opnsense.down', { error: code }, { instanceId: instance.id, severity: 'warning', persist: true });
+    if (status === 'down' && st.prevStatus !== 'down') ctx.events.emit('opnsense.down', { error: code, entity: { type: 'host', name: instance.name }, rawOutput: `error: ${code}` }, { instanceId: instance.id, severity: 'warning', persist: true });
     st.prevStatus = status;
     return { status };
   }

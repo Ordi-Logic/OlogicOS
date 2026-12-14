@@ -80,7 +80,7 @@ export function createSession({ instanceId, config, connector, emit = () => {}, 
     lastError = code;
     if (lostEmitted) return;
     lostEmitted = true;
-    emit('home-assistant.connection_lost', { code }, { instanceId, severity: 'warning' });
+    emit('home-assistant.connection_lost', { code, entity: { type: 'service', name: 'Home Assistant' }, rawOutput: `code: ${code}` }, { instanceId, severity: 'warning' });
   }
 
   /** Décide si le delta d'une entité suivie doit être diffusé (anti-flood des capteurs numériques). */

@@ -34,6 +34,8 @@ export function parseName(name) {
 
 export function entityOf(payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
+  const std = p.entity && typeof p.entity === 'object' ? p.entity : null; // contrat standard : entity.id prioritaire
+  if (std && ((typeof std.id === 'string' && std.id) || typeof std.id === 'number')) return clean(std.id);
   for (const k of ENTITY_KEYS) if ((typeof p[k] === 'string' && p[k]) || typeof p[k] === 'number') return clean(p[k]);
   return '-';
 }
@@ -72,7 +74,8 @@ export function classify(ev) {
 export const fingerprintOf = (moduleId, instanceId, ruleKey, entityId) => `${moduleId ?? 'core'}:${instanceId ?? '-'}:${ruleKey}:${entityId ?? '-'}`;
 
 /** Titre bilingue lisible (notifications / repli UI). */
-export function titleOf(type, entityId, instanceName) {
+export function titleOf(type, entityId, instanceName, custom = null) {
+  if (custom) return { fr: custom, en: custom }; // titre fourni par l'émetteur (payload standard)
   const where = [instanceName, entityId && entityId !== '-' ? entityId : null].filter(Boolean).join(' · ');
   const suffix = where ? ` — ${where}` : '';
   return { fr: `Alerte ${type}${suffix}`, en: `Alert ${type}${suffix}` };

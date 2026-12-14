@@ -87,8 +87,8 @@ export function transitions(prev, snap, ctx, instance, st, now = Date.now()) {
   const pn = new Map(prev.nodes.map((n) => [n.name, n.status]));
   for (const n of snap.nodes) {
     const was = pn.get(n.name);
-    if (was === 'online' && n.status === 'offline') emit('proxmox-ve.node-offline', { node: n.name }, 'critical');
-    else if (was === 'offline' && n.status === 'online') emit('proxmox-ve.node-recovered', { node: n.name }, 'info');
+    if (was === 'online' && n.status === 'offline') emit('proxmox-ve.node-offline', { node: n.name, entity: { type: 'host', id: n.name, name: n.name }, rawOutput: 'status: offline' }, 'critical');
+    else if (was === 'offline' && n.status === 'online') emit('proxmox-ve.node-recovered', { node: n.name, entity: { type: 'host', id: n.name, name: n.name } }, 'info');
   }
   const pg = new Map(prev.guests.map((g) => [g.id, g]));
   for (const g of snap.guests) {
@@ -96,13 +96,15 @@ export function transitions(prev, snap, ctx, instance, st, now = Date.now()) {
     if (!was || g.template || was.status !== 'running' || g.status !== 'stopped') continue;
     const wanted = snap.tasks.some((t) => t.vmid === g.vmid && STOP_TASKS.has(t.type) && (t.running || now - (t.endedAtSec ?? 0) * 1000 < 5 * 60_000));
     const mine = now - (st.recent.get(g.vmid) ?? 0) < GRACE_MS;
-    if (!wanted && !mine) emit('proxmox-ve.vm-stopped-unexpectedly', { vmid: g.vmid, name: g.name, node: g.node, type: g.type }, 'warning');
+    if (!wanted && !mine) emit('proxmox-ve.vm-stopped-unexpectedly', { vmid: g.vmid, name: g.name, node: g.node, type: g.type, entity: { type: g.type === 'lxc' ? 'container' : 'vm', id: String(g.vmid), name: `${g.type === 'lxc' ? 'CT' : 'VM'}-${g.vmid}${g.name ? ` (${g.name})` : ''}` }, rawOutput: `status: ${was.status} -> stopped\nnode: ${g.node}` }, 'warning');
   }
+  const warnPct = Math.min(Math.max(Number(instance.config?.usageWarnPct) || 85, 50), 99);
+  const stor = (id, pct) => ({ storage: id, pct, entity: { type: 'service', id, name: id }, metrics: [{ label: 'usage', value: pct, unit: '%', threshold: warnPct }] });
   const was = new Set(prev.alerts.filter((a) => a.kind === 'storage-high').map((a) => a.id));
   const cur = new Map(snap.alerts.filter((a) => a.kind === 'storage-high').map((a) => [a.id, a]));
-  for (const [id, a] of cur) if (!was.has(id)) emit('proxmox-ve.storage-high-usage', { storage: id, pct: a.pct }, a.severity);
+  for (const [id, a] of cur) if (!was.has(id)) emit('proxmox-ve.storage-high-usage', stor(id, a.pct), a.severity);
   const byId = new Map(snap.storages.map((s) => [s.id, s]));
-  for (const id of was) if (!cur.has(id) && byId.has(id)) emit('proxmox-ve.storage-recovered', { storage: id, pct: byId.get(id).pct }, 'info');
+  for (const id of was) if (!cur.has(id) && byId.has(id)) emit('proxmox-ve.storage-recovered', stor(id, byId.get(id).pct), 'info');
 }
 
 /** Tâches terminées en erreur jamais vues (le 1er passage ne fait qu'amorcer la liste). */
@@ -110,7 +112,7 @@ function failedTasks(snap, ctx, instance, st) {
   if (st.seenTasks) {
     for (const t of snap.tasks) {
       if (st.seenTasks.has(t.upid) || t.running || t.ok) continue;
-      ctx.events.emit('proxmox-ve.task-failed', { upid: t.upid, node: t.node, type: t.type, vmid: t.vmid, status: t.status }, { instanceId: instance.id, severity: 'warning', persist: true });
+      ctx.events.emit('proxmox-ve.task-failed', { upid: t.upid, node: t.node, type: t.type, vmid: t.vmid, status: t.status, entity: { type: t.vmid != null ? 'vm' : 'host', id: String(t.vmid ?? t.node), name: t.vmid != null ? `VM-${t.vmid}` : t.node }, rawOutput: `task: ${t.type}\nupid: ${t.upid}\nstatus: ${t.status}` }, { instanceId: instance.id, severity: 'warning', persist: true });
     }
   }
   rememberTasks(instance.id, snap.tasks.filter((t) => !t.running).map((t) => t.upid));
@@ -151,7 +153,7 @@ async function run(instance, ctx, signal, st, cfg, now) {
     const status = st.failures >= FAIL_BEFORE_DOWN ? 'down' : 'degraded';
     st.snapshot = { ...(st.snapshot ?? {}), ts: new Date(now).toISOString(), status, error: code };
     ctx.events.emit('proxmox-ve.metrics', { status, error: code, ts: st.snapshot.ts }, { instanceId: instance.id, severity: 'info' });
-    if (status === 'down' && st.prevStatus !== 'down') ctx.events.emit('proxmox-ve.down', { error: code }, { instanceId: instance.id, severity: 'warning', persist: true });
+    if (status === 'down' && st.prevStatus !== 'down') ctx.events.emit('proxmox-ve.down', { error: code, entity: { type: 'host', name: instance.name }, rawOutput: `error: ${code}` }, { instanceId: instance.id, severity: 'warning', persist: true });
     st.prevStatus = status;
     return { status };
   }

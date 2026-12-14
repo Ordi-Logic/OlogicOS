@@ -16,7 +16,7 @@
   "severity": { "critical": "Critique", "warning": "Avertissement", "info": "Info" },
   "status": { "open": "Ouvert", "acknowledged": "Acquitté", "suppressed": "En sourdine / maintenance", "resolved": "Résolu", "correlated": "Corrélé" },
   "header": { "mttr": "MTTR", "open": "Incidents ouverts", "correlated": "Corrélés", "quickMaintenance": "+ Déclarer une maintenance immédiate" },
-  "widget": { "title": "Incidents", "critical": "Critiques", "warning": "Avertissements", "suppressed": "En maintenance", "none": "Aucun incident ouvert", "correlated": "corrélé", "escalating": "Escalade active" },
+  "widget": { "title": "Incidents", "critical": "Critiques", "warning": "Avertissements", "suppressed": "En maintenance", "none": "Aucun incident ouvert", "correlated": "corrélé", "since": "Depuis {{value}} {{unit}}", "escalating": "Escalade active" },
   "actions": {
     "ack": "Acquitter", "resolve": "Marquer résolu", "snooze60": "Sourdine 1 h", "snooze240": "Sourdine 4 h", "snooze1440": "Sourdine 24 h",
     "addNote": "Ajouter la note", "create": "Créer", "delete": "Supprimer", "edit": "Modifier"
@@ -27,7 +27,7 @@
   "timeline": {
     "created": "Incident créé", "occurrence": "Nouvelle occurrence", "severity": "Sévérité relevée", "correlated": "Rattaché à un incident parent", "parent_resolved": "Incident parent résolu : escalade reprise",
     "notified": "Notification envoyée", "escalated": "Escalade", "acknowledged": "Acquitté", "note": "Note", "snoozed": "Mis en sourdine", "maintenance": "Supprimé par une maintenance",
-    "reopened": "Rouvert", "resolved": "Résolu", "ok": "succès", "failed": "échec"
+    "reopened": "Rouvert", "resolved": "Résolu", "how": { "auto_resolved": "rétablissement détecté", "auto_expired": "expiré (plus revu)", "manual": "résolution manuelle" }, "ok": "succès", "failed": "échec"
   },
   "maintenance": {
     "empty": "Aucune fenêtre de maintenance.", "new": "Nouvelle fenêtre de maintenance", "name": "Nom", "reason": "Motif", "moduleId": "Module ciblé", "instance": "Instance", "module": "Module",
@@ -43,7 +43,21 @@
     "onlyCritical": "Critiques uniquement", "addStep": "Ajouter un palier"
   },
   "stats": { "period": "Période", "days_one": "{{count}} jour", "days_other": "{{count}} jours", "total": "Incidents", "resolved": "Résolus", "topSources": "Modules les plus bruyants", "noisy": "Alertes les plus répétitives", "archive": "Incidents résolus", "emptyArchive": "Aucun incident résolu sur la période." },
+  "entity": { "vm": "VM", "container": "Conteneur", "host": "Hôte", "switch": "Switch", "database": "Base de données", "certificate": "Certificat", "service": "Service", "backup-job": "Tâche de sauvegarde", "sensor": "Capteur" },
+  "metric": { "usage": "Utilisation", "cpu": "CPU", "memory": "Mémoire", "cacheHit": "Taux de cache", "packetLoss": "Perte de paquets", "latency": "Latence", "daysLeft": "Expiration", "blocked": "Sessions bloquées", "connections": "Connexions", "backupAge": "Âge du dernier backup", "updates": "Mises à jour" },
+  "metricState": { "ok": "Normal", "warn": "Seuil franchi", "danger": "Critique", "unknown": "Sans seuil" },
+  "forensics": {
+    "openSource": "Ouvrir dans le module source", "partial": "Contexte partiel : certaines sources n'ont pas répondu à temps.", "metrics": "Métriques & seuils au moment de l'incident",
+    "indicator": "Indicateur", "measured": "Valeur mesurée", "threshold": "Seuil d'alerte", "state": "État", "rawError": "Erreur technique & extrait de logs",
+    "copy": "Copier", "copied": "Copié", "copyFailed": "Copie impossible", "impact": "Impact & topologie", "parent": "Parent / uplink",
+    "impacted_one": "{{count}} équipement impacté", "impacted_other": "{{count}} équipements impactés", "ai": "Analyse & pistes Co-Pilote IA",
+    "aiNone": "Aucun pré-diagnostic disponible.", "aiPending": "Analyse en cours…", "aiFailed": "Le pré-diagnostic n'a pas pu être produit.", "probableCause": "Cause probable",
+    "checks": "Vérifications suggérées", "investigate": "Demander une investigation approfondie au Co-Pilote", "retriage": "Relancer l'analyse",
+    "suggested": "Actions suggérées", "suggestedHint": "Informatif : aucune action n'est exécutée automatiquement.",
+    "promptIntro": "Investigue en lecture seule l'incident {{id}} du Centre d'incidents. Contexte technique :", "promptOutro": "Donne la cause la plus probable, les vérifications à effectuer et les risques de propagation."
+  },
   "errors": {
+    "no_diagnostics": "Aucun diagnostic pour cet incident.", "copilot_unavailable": "Le Co-Pilote n'est pas disponible.",
     "generic": "Une erreur est survenue.", "incident_not_found": "Incident introuvable.", "incident_not_active": "L'incident n'est plus actif.", "invalid_request": "Requête invalide.",
     "invalid_maintenance": "Fenêtre de maintenance invalide.", "invalid_policy": "Politique invalide.", "maintenance_not_found": "Maintenance introuvable.", "policy_not_found": "Politique introuvable."
   }

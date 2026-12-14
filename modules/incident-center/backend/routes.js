@@ -43,6 +43,7 @@ export async function createRoutes(ctx, { engine, store }) {
   act('ack', (req) => engine.acknowledge(req.params.id, { by: actorLabel(req), note: req.body?.note }));
   act('note', (req) => engine.addNote(req.params.id, { by: actorLabel(req), note: req.body?.note }), { type: 'object', required: ['note'], additionalProperties: false, properties: { note: { type: 'string', minLength: 1, maxLength: 500 } } });
   act('snooze', (req) => engine.snooze(req.params.id, { by: actorLabel(req), minutes: req.body.minutes }), { type: 'object', required: ['minutes'], additionalProperties: false, properties: { minutes: { type: 'integer', enum: [60, 240, 1440] } } });
+  act('triage', (req) => engine.retriage(req.params.id), { type: 'object', additionalProperties: false });
   act('resolve', (req) => engine.resolve(req.params.id, { by: actorLabel(req), note: req.body?.note }));
 
   // ── Maintenances ──

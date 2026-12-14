@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, HudPanel, InstancePicker, inputClass, useAuthRole, useModules, type WorkspaceProps } from '@ologicos/sdk';
 import { FailureView } from './FailureView';
+import { AiTriageCard, IdentityHeader, ImpactCard, MetricsCard, RawErrorCard, SuggestedActions } from './Forensics';
 import MaintenanceTab from './MaintenanceTab';
 import PoliciesTab from './PoliciesTab';
 import StatsTab from './StatsTab';
@@ -19,13 +20,11 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   if (!inc) return null;
   const live = inc.status !== 'resolved';
   const act = async (path: string, body?: unknown) => { setFailure(null); try { await post(`/incidents/${id}/${path}`, body); setNote(''); await reload(); onChanged(); } catch (e) { setFailure(toFailure(e)); } };
-  const when = (d: string) => new Date(d).toLocaleString(i18n.language);
+  const when = (d: string) => new Date(d).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'medium' });
   return (
     <HudPanel title={titleOf(inc, i18n.language)} className="min-w-0">
       <div className="flex flex-col gap-3 p-3 text-sm" data-testid="incident-detail">
-        <p className="text-hud-muted">
-          {t(`severity.${inc.severity}`)} · {t(`status.${inc.status}`)} · {inc.sourceModule}{inc.sourceInstanceName ? ` / ${inc.sourceInstanceName}` : ''} · ×{inc.occurrenceCount}
-        </p>
+        <IdentityHeader inc={inc} />
         {failure && <FailureView f={failure} />}
         {canAct && live && (
           <div className="flex flex-wrap items-center gap-2">
@@ -40,6 +39,15 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
             <Button disabled={!note.trim()} onClick={() => void act('note', { note })}>{t('actions.addNote')}</Button>
           </div>
         )}
+        {inc.diagnostics && (
+          <>
+            <MetricsCard d={inc.diagnostics} />
+            <RawErrorCard d={inc.diagnostics} />
+            <ImpactCard d={inc.diagnostics} />
+            <AiTriageCard inc={inc} canAct={canAct && live} onRetry={() => void act('triage')} />
+            <SuggestedActions d={inc.diagnostics} />
+          </>
+        )}
         {(inc.children?.length ?? 0) > 0 && (
           <section>
             <h3 className="hud-label">{t('detail.children')}</h3>
@@ -51,9 +59,11 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
           <ol className="mt-1 flex flex-col gap-1">
             {(inc.timeline ?? []).slice().reverse().map((e, k) => (
               <li key={`${e.at}-${k}`} className="border-l-2 border-hud-border pl-2" data-testid="timeline-entry">
-                <span className="text-hud-muted">{when(e.at)}</span> — {t(`timeline.${e.type}`, { defaultValue: e.type })}
+                <span className="tabular-nums text-hud-muted">{when(e.at)}</span> — {t(`timeline.${e.type}`, { defaultValue: e.type })}
                 {e.by && e.by !== 'system' ? ` (${e.by})` : ''}{e.note ? ` : ${e.note}` : ''}
-                {e.type === 'notified' || e.type === 'escalated' ? ` → ${e.ok ? t('timeline.ok') : t('timeline.failed')}` : ''}
+                {e.type === 'occurrence' && e.count ? ` ×${String(e.count)}` : ''}
+                {e.type === 'resolved' && e.how ? ` — ${t(`timeline.how.${String(e.how)}`, { defaultValue: String(e.how) })}` : ''}
+                {e.type === 'notified' || e.type === 'escalated' ? ` — ${e.channel ? `${t(`policies.${String(e.channel)}`, { defaultValue: String(e.channel) })} → ` : ''}${e.ok ? t('timeline.ok') : `${t('timeline.failed')}${e.code ? ` (${String(e.code)})` : ''}`}` : ''}
               </li>
             ))}
           </ol>

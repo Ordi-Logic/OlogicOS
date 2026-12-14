@@ -1,6 +1,6 @@
 {
   "id": "incident-center",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "apiVersion": 1,
   "name": "module.name",
   "description": "module.description",
@@ -26,10 +26,17 @@
     "tools": [
       {
         "name": "incident_center_get_active",
-        "description": "Incidents actuellement ouverts ou acquittés, triés par sévérité (critique > avertissement > info) puis ancienneté, avec le nombre d'incidents enfants corrélés et le parent éventuel.",
+        "description": "Incidents actuellement ouverts ou acquittés, triés par sévérité (critique > avertissement > info) puis ancienneté, avec le nombre d'incidents enfants corrélés, le parent éventuel et une ligne de contexte (instance, entité, IP, métrique clé).",
         "handler": "getActive",
         "readOnly": true,
         "inputSchema": { "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 } }, "additionalProperties": false }
+      },
+      {
+        "name": "incident_center_get_details",
+        "description": "Preuves techniques complètes d'un incident : cible (instance, entité, IP, lien profond), métriques vs seuils, erreur brute / extrait de logs (expurgé), contexte topologique (parent, équipements impactés), pré-diagnostic Co-Pilote et chronologie. À utiliser avant d'analyser une panne.",
+        "handler": "getDetails",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "required": ["incidentId"], "properties": { "incidentId": { "type": "string", "minLength": 1, "maxLength": 64 } }, "additionalProperties": false }
       },
       {
         "name": "incident_center_acknowledge",

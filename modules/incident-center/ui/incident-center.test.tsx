@@ -93,6 +93,59 @@ describe('Workspace', () => {
   });
 });
 
+const diagnostics = {
+  version: 1, capturedAt: '2026-01-01T10:00:00Z', partial: false, summary: null,
+  target: { moduleId: 'proxmox-ve', moduleName: 'proxmox-ve', instanceId: 'i1', instanceName: 'Proxmox-R730xd', entityType: 'vm', entityId: '104', entityName: 'VM-104 (Authentik)', ipAddress: '10.0.0.4', fqdn: null, deepLink: { moduleId: 'proxmox-ve', instanceId: 'i1', entityType: 'vm', entityId: '104' } },
+  snapshot: {
+    metrics: [{ label: 'cpu', value: 98.4, unit: '%', threshold: 90, direction: 'above', state: 'danger' }],
+    rawError: 'vzdump: exit code 255', topologyContext: { parent: { name: 'pve1', moduleId: 'proxmox-ve', instanceId: 'i1' }, upstreamCount: 1, impacted: [{ name: 'srv-web', moduleId: 'ping-monitor', instanceId: 'p1', severity: 'warning' }] },
+  },
+  suggestedActions: [{ label: 'Redémarrer', actionType: 'restart', payload: {} }],
+  aiTriage: { status: 'done', at: '2026-01-01T10:01:00Z', probableCause: 'Hôte saturé', suggestedChecks: ['Vérifier le CPU'] },
+};
+
+describe('Forensic Context Snapshot', () => {
+  it('Widget : ligne de contexte dense et temps écoulé', async () => {
+    const top = { ...summary.top[0], contextLine: { instanceName: 'Proxmox-R730xd', entityName: 'VM-104', entityType: 'vm', ip: '10.0.0.4', keyMetric: diagnostics.snapshot.metrics[0] } };
+    apiFetch.mockImplementation(async (url: string) => (url.endsWith('/summary') ? { ...summary, top: [top] } : []));
+    render(<Widget mode="single" instanceId="i1" />);
+    const line = await screen.findByTestId('widget-context');
+    expect(line).toHaveTextContent('Proxmox-R730xd • VM-104 / 10.0.0.4 • 98.4% CPU');
+    expect(line).toHaveTextContent('Depuis');
+  });
+
+  it('Workspace : identité, métriques vs seuils, erreur brute copiable, impact, Co-Pilote', async () => {
+    const inc = incident({ diagnostics, copilotAvailable: true });
+    apiFetch.mockImplementation(async (url: string) => (url.includes('/incidents/inc1') ? inc : url.includes('/summary') ? summary : url.includes('/incidents') ? [inc] : []));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<Workspace />);
+    fireEvent.click((await screen.findAllByTestId('incident-row'))[0]!);
+    const header = await screen.findByTestId('identity-header');
+    expect(header).toHaveTextContent('Proxmox-R730xd');
+    expect(header).toHaveTextContent('10.0.0.4');
+    expect(screen.getByRole('button', { name: 'Ouvrir dans le module source' })).toBeInTheDocument();
+    const row = await screen.findByTestId('metric-row');
+    expect(row).toHaveTextContent('CPU'); expect(row).toHaveTextContent('98.4%'); expect(row).toHaveTextContent('≥ 90%'); expect(row).toHaveTextContent('Critique');
+    expect(screen.getByTestId('raw-error')).toHaveTextContent('vzdump: exit code 255');
+    fireEvent.click(screen.getByRole('button', { name: 'Copier' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('vzdump: exit code 255'));
+    expect(screen.getByTestId('impact-card')).toHaveTextContent('pve1');
+    expect(screen.getByTestId('impact-card')).toHaveTextContent('srv-web');
+    expect(screen.getByTestId('ai-card')).toHaveTextContent('Hôte saturé');
+    expect(screen.getByRole('button', { name: 'Demander une investigation approfondie au Co-Pilote' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Relancer l\'analyse' })).toBeInTheDocument();
+  });
+
+  it('incident hérité sans diagnostics : aucune carte forensique, détail intact', async () => {
+    render(<Workspace />);
+    fireEvent.click((await screen.findAllByTestId('incident-row'))[0]!);
+    expect(await screen.findByTestId('incident-detail')).toBeInTheDocument();
+    expect(screen.queryByTestId('metrics-card')).toBeNull();
+    expect(screen.queryByTestId('raw-error-card')).toBeNull();
+  });
+});
+
 describe('locales & conformité', () => {
   const keys = (o: object, p = ''): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? keys(v as object, `${p}${k}.`) : [`${p}${k}`]));
   const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : /\.tsx?$/.test(f) && !f.includes('.test.') ? [join(d, f)] : []));
@@ -109,7 +162,7 @@ describe('locales & conformité', () => {
     for (const k of ['open', 'acknowledged', 'suppressed', 'resolved', 'correlated']) expect(fr.status).toHaveProperty(k);
     for (const k of ['created', 'occurrence', 'severity', 'correlated', 'parent_resolved', 'notified', 'escalated', 'acknowledged', 'note', 'snoozed', 'maintenance', 'reopened', 'resolved']) expect(fr.timeline).toHaveProperty(k);
     for (const k of ['active', 'scheduled', 'ended', 'disabled']) expect(fr.maintenance.state).toHaveProperty(k);
-    for (const k of ['incident_not_found', 'incident_not_active', 'invalid_maintenance', 'invalid_policy', 'maintenance_not_found', 'policy_not_found']) expect(fr.errors).toHaveProperty(k);
+    for (const k of ['incident_not_found', 'incident_not_active', 'invalid_maintenance', 'invalid_policy', 'maintenance_not_found', 'policy_not_found', 'no_diagnostics', 'copilot_unavailable']) expect(fr.errors).toHaveProperty(k);
     expect(Object.keys(fr.maintenance.day)).toHaveLength(7);
   });
 });

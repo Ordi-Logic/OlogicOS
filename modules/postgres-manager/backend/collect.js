@@ -203,20 +203,28 @@ export function buildSnapshot(raw, { prev = null, now = Date.now(), cfg = {}, sl
 // ── Alertes sur transitions ─────────────────────────────────────────────────────────────────────────
 const RECOVERY = { 'connections-high': 'connections-recovered', 'locks-blocking': 'locks-cleared', 'cache-low-hit-ratio': 'cache-recovered' };
 
+/** Bloc standard incident-center : jamais de texte SQL ni de secret (identifiants et compteurs seulement). */
+function standard(a) {
+  if (a.kind === 'connections-high') return { entity: { type: 'database', id: a.id, name: 'Connections' }, metrics: [{ label: 'usage', value: a.usedPct, unit: '%', threshold: a.thresholdPct }, { label: 'connections', value: a.total, unit: '', threshold: a.max }] };
+  if (a.kind === 'locks-blocking') return { entity: { type: 'database', id: a.id, name: `Blocking pid ${a.id}` }, metrics: [{ label: 'blocked', value: a.blocked, unit: '', threshold: null }], rawOutput: `blockingPid: ${a.blockingPid}\nuser: ${a.user}\ndb: ${a.db}\nmaxWaitMs: ${a.maxWaitMs}`, suggestedActions: [{ label: 'Inspect blocking session', actionType: 'open', payload: { pid: a.blockingPid } }] };
+  if (a.kind === 'cache-low-hit-ratio') return { entity: { type: 'database', id: a.id, name: a.db }, metrics: [{ label: 'cacheHit', value: a.hitPct, unit: '%', threshold: a.thresholdPct, direction: 'below' }] };
+  return {};
+}
+
 function emitTransitions(ctx, inst, st, snapshot) {
   const now = new Set(snapshot.alerts.map((a) => `${a.kind}|${a.id}`));
   for (const a of snapshot.alerts) {
     const key = `${a.kind}|${a.id}`;
     if (st.active.has(key)) continue;
     const { kind, severity, id, ...rest } = a;
-    ctx.events.emit(`postgres-manager.${kind}`, rest, { instanceId: inst.id, severity });
+    ctx.events.emit(`postgres-manager.${kind}`, { ...rest, ...standard(a) }, { instanceId: inst.id, severity });
   }
   for (const key of st.active) {
     if (now.has(key)) continue;
     const i = key.indexOf('|');
     const kind = key.slice(0, i); const id = key.slice(i + 1);
     const rec = RECOVERY[kind];
-    if (rec) ctx.events.emit(`postgres-manager.${rec}`, { id }, { instanceId: inst.id, severity: 'info' });
+    if (rec) ctx.events.emit(`postgres-manager.${rec}`, { id, entity: { type: 'database', id, name: id } }, { instanceId: inst.id, severity: 'info' });
   }
   st.active = now;
 }
@@ -244,7 +252,7 @@ export async function collect(instance, ctx, { force = false, forceSlow = false 
     const status = st.failures >= FAIL_BEFORE_DOWN ? 'down' : 'degraded';
     const snapshot = { ...(st.snapshot ?? {}), ts: new Date(now).toISOString(), status, error: code, alerts: st.snapshot?.alerts ?? [] };
     st.snapshot = snapshot;
-    if (status === 'down' && st.prevStatus !== 'down') ctx.events.emit('postgres-manager.down', { error: code }, { instanceId: instance.id, severity: 'critical' });
+    if (status === 'down' && st.prevStatus !== 'down') ctx.events.emit('postgres-manager.down', { error: code, entity: { type: 'database', name: instance.name }, rawOutput: `error: ${code}` }, { instanceId: instance.id, severity: 'critical' });
     st.prevStatus = status;
     await persistSnapshot(ctx, instance.id, snapshot, { ts: snapshot.ts, status });
     return { status };

@@ -9,14 +9,16 @@ export type SectionConfig = Record<string, any>;
 export interface Section { id: string; type: SectionType; title?: Bi; config: SectionConfig }
 export interface Schedule { enabled: boolean; frequency: 'daily' | 'weekly' | 'monthly'; dayOfWeek: number; dayOfMonth: number; hour: number; periodDays: number }
 export interface Branding { title: Bi; subtitle: Bi; logo: 'default' | 'custom'; orientation: 'portrait' | 'landscape'; format: 'A4' | 'Letter'; toc: boolean; footerPagination: boolean }
-export interface TemplateInput { name: Bi; description: string; category: (typeof CATEGORIES)[number]; favorite: boolean; branding: Branding; sections: Section[]; schedule: Schedule }
+export interface Delivery { format: 'pdf' | 'html'; storage: string[]; email: { instanceId: string; to: string[] } | null; notify: string[] }
+export interface DeliveryResult { kind: 'storage' | 'email' | 'notify' | 'all'; instanceId: string | null; ok: boolean; code?: string; ref?: string }
+export interface TemplateInput { name: Bi; description: string; category: (typeof CATEGORIES)[number]; favorite: boolean; branding: Branding; sections: Section[]; schedule: Schedule; delivery?: Delivery | null }
 export interface Template extends TemplateInput { id: string; updatedAt?: string }
 export interface Preset extends TemplateInput { presetId: string }
 
 export interface SourceInfo { id: string; moduleId: string; label: Bi; columns: { key: string; label: Bi; type: string }[]; kpis: { key: string; label: Bi; unit: string }[] }
 export interface MetricSource { moduleId: string; instances: { id: string; name: string }[] }
 
-export interface ArchiveSummary { id: string; templateId: string; generatedAt: string; generatedBy: string; periodStart: string; periodEnd: string; trigger: 'manual' | 'schedule' | 'mcp'; status: 'ok' | 'degraded'; failedSections?: string[]; templateSnapshot?: { name: Bi } }
+export interface ArchiveSummary { id: string; templateId: string; generatedAt: string; generatedBy: string; periodStart: string; periodEnd: string; trigger: 'manual' | 'schedule' | 'mcp'; status: 'ok' | 'degraded'; failedSections?: string[]; deliveries?: DeliveryResult[]; templateSnapshot?: { name: Bi } }
 export interface Overview {
   recent: ArchiveSummary[]; favorites: { id: string; name: Bi }[]; upcoming: { templateId: string; name: Bi; at: string }[];
 }

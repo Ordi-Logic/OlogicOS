@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, HudPanel, inputClass } from '@ologicos/sdk';
+import { Button, HudPanel, IntegrationPicker, inputClass } from '@ologicos/sdk';
 import { api, useLoad } from './api';
 import { Paper } from './Paper';
+import DeliveryPanel, { recipientsValid } from './DeliveryPanel';
 import { CATEGORIES, SECTION_TYPES, type Doc, type Lang, type MetricSource, type Section, type SectionType, type SourceInfo, type Template, type TemplateInput } from './types';
 
 const bi = (n: { fr: string; en: string }, lang: Lang) => n[lang] ?? n.en;
@@ -12,6 +13,7 @@ export const emptyTemplate = (): TemplateInput => ({
   branding: { title: { fr: '', en: '' }, subtitle: { fr: '', en: '' }, logo: 'default', orientation: 'portrait', format: 'A4', toc: true, footerPagination: true },
   sections: [{ id: uid(), type: 'executive-summary', config: { markdown: '', ai: false } }],
   schedule: { enabled: false, frequency: 'weekly', dayOfWeek: 1, dayOfMonth: 1, hour: 6, periodDays: 7 },
+  delivery: null,
 });
 const defaultConfig = (type: SectionType): Section['config'] => ({
   'executive-summary': { markdown: '', ai: false }, 'text-notes': { markdown: '' }, 'kpi-grid': { items: [] }, 'module-table': { sourceId: '', columns: [], limit: 100 },
@@ -201,8 +203,10 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
           </div>
         </HudPanel>
 
+        <DeliveryPanel value={tpl.delivery} onChange={(delivery) => patch({ delivery })} />
+
         <div className="flex items-center gap-2">
-          <Button variant="primary" onClick={save} disabled={!valid || saving}>{saving ? t('builder.saving') : t('builder.save')}</Button>
+          <Button variant="primary" onClick={save} disabled={!valid || saving || !recipientsValid(tpl.delivery?.email?.to.join(' ') ?? '')}>{saving ? t('builder.saving') : t('builder.save')}</Button>
           <Button onClick={onCancel}>{t('cancel')}</Button>
           {!valid && <span className="text-xs text-hud-warn">{t('builder.nameRequired')}</span>}
           {error && <span className="text-xs text-hud-danger" role="alert">{error}</span>}

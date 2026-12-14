@@ -65,7 +65,10 @@
       "delay": "Pause",
       "notification": "Notification",
       "http_webhook": "Webhook HTTP",
-      "parallel": "Parallèle"
+      "parallel": "Parallèle",
+      "notify": "Envoyer une notification",
+      "send_email": "Envoyer un courriel",
+      "store_file": "Sauvegarder un fichier"
     }
   },
   "category": {
@@ -242,7 +245,18 @@
       "event": "type d'événement",
       "severity": "gravité de l'événement",
       "now": "date/heure courante"
-    }
+    },
+    "integrationNotify": "Instance de notification",
+    "integrationEmail": "Instance courriel",
+    "integrationStorage": "Instance de stockage",
+    "emailTo": "Destinataires",
+    "emailToHint": "vide = destinataires par défaut de l'instance",
+    "emailSubject": "Objet",
+    "emailBody": "Corps du message",
+    "filePath": "Dossier",
+    "fileName": "Nom du fichier",
+    "fileType": "Type de contenu",
+    "fileContent": "Contenu (variables {{…}} acceptées)"
   },
   "errors": {
     "generic": "Une erreur est survenue.",

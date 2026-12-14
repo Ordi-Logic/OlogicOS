@@ -18,8 +18,9 @@ export async function listArchives({ templateId, limit = 10 }, ctx) {
   }));
 }
 
-export async function generate({ templateId, periodDays = 7, includeAiSummary = false }, ctx) {
-  const a = await generateReport(ctx, ctx.instance, { templateId, period: { periodDays }, includeAi: includeAiSummary, actor: MCP_ACTOR, trigger: 'mcp' });
+export async function generate({ templateId, periodDays = 7, includeAiSummary = false, deliver = false }, ctx) {
+  const tpl = deliver ? await store.getTemplate(ctx, iid(ctx), templateId) : null;
+  const a = await generateReport(ctx, ctx.instance, { templateId, period: { periodDays }, includeAi: includeAiSummary, actor: MCP_ACTOR, trigger: 'mcp', delivery: tpl?.delivery ?? null });
   const full = await store.getArchive(ctx, iid(ctx), a.id);
-  return { archiveId: a.id, status: a.status, generatedAt: a.generatedAt, unavailableSections: a.failedSections, aiSummary: !!full?.aiSummaryText, keyIndicators: keyIndicators(full.templateSnapshot, full.resolvedData) };
+  return { archiveId: a.id, status: a.status, generatedAt: a.generatedAt, unavailableSections: a.failedSections, aiSummary: !!full?.aiSummaryText, deliveries: (a.deliveries ?? []).map(({ kind, ok, code }) => ({ kind, ok, ...(code ? { code } : {}) })), keyIndicators: keyIndicators(full.templateSnapshot, full.resolvedData) };
 }

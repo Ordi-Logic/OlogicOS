@@ -17,6 +17,7 @@ import { compare, inTimeWindow, evaluate } from '../../../modules/automation-eng
 import { parseCron, nextAfter } from '../../../modules/automation-engine/backend/cron.js';
 import { validateRule, isBlockedHost } from '../../../modules/automation-engine/backend/validate.js';
 import { redact } from '../../../modules/automation-engine/backend/redact.js';
+import { runAction } from '../../../modules/automation-engine/backend/actions.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const REAL = fileURLToPath(new URL('../../../modules/automation-engine', import.meta.url));
@@ -367,4 +368,41 @@ test('moindre privilège : sans permission, ni onAny ni catalogue ni causalité 
   const perms = (await app.inject({ url: '/api/modules/emitter/perms', headers: admin })).json();
   assert.deepEqual(perms, { onAny: 'undefined', catalog: 'undefined', causality: 'undefined', mcp: 'undefined' });
   assert.equal((await app.inject({ method: 'POST', url: '/api/modules/emitter/open', payload: {} })).statusCode, 401);
+});
+
+test('actions du hub : notify / send_email / store_file — validation, dry-run, exécution, erreurs génériques', async () => {
+  const base = { name: 'r', trigger: { type: 'manual' } };
+  const good = [
+    { stepId: 'n', type: 'notify', instanceId: 'discord-ops', severity: 'critical', title: 'T {{trigger.type}}', message: 'm' },
+    { stepId: 'e', type: 'send_email', to: 'a@x.io', subject: 'S', body: 'B' },
+    { stepId: 'f', type: 'store_file', instanceId: 'gdrive-1', path: 'auto/x', filename: 'r-{{trigger.type}}.json', content: '{}', contentType: 'application/json' },
+  ];
+  assert.deepEqual(validateRule({ ...base, actions: good }).errors, []);
+  for (const bad of [
+    { stepId: 'n', type: 'notify', severity: 'nope', title: 'T' }, { stepId: 'n', type: 'notify', severity: 'info', title: '' }, { stepId: 'n', type: 'notify', severity: 'info', title: 'T', instanceId: 'A B' },
+    { stepId: 'e', type: 'send_email', subject: '' }, { stepId: 'f', type: 'store_file', filename: '../x' }, { stepId: 'f', type: 'store_file', filename: 'a', path: 'a/../b' }, { stepId: 'f', type: 'store_file', filename: 'a', contentType: 'application/x-evil' },
+  ]) assert.ok(validateRule({ ...base, actions: [bad] }).errors.length, JSON.stringify(bad));
+
+  const calls = [];
+  const ctx = { integrations: {
+    notify: async (o) => { calls.push(['notify', o]); return o.instanceId === 'bad' ? { ok: false, code: 'DISABLED' } : { ok: true }; },
+    email: { send: async (o) => { calls.push(['email', o]); return { ok: true }; } },
+    storage: { upload: async (o) => { calls.push(['upload', o]); if (o.instanceId === 'down') throw Object.assign(new Error('secret-host'), { code: 'CONNECT' }); return { id: 'x', path: `${o.path}/${o.filename}`, size: o.bufferOrStream.length }; } },
+  } };
+  const scope = { trigger: { type: 'manual' } };
+  const run = { id: 'run1', ruleId: 'rule1', depth: 0 };
+  const [n, e, f] = good.map((g) => ({ onError: 'stop', name: '', ...g }));
+  assert.equal((await runAction(n, scope, { ...run, dryRun: true }, ctx)).status, 'would_run');
+  assert.equal(calls.length, 0);
+  assert.equal((await runAction(n, scope, run, ctx)).status, 'ok');
+  assert.deepEqual([calls[0][1].instanceId, calls[0][1].severity, calls[0][1].title], ['discord-ops', 'critical', 'T manual']);
+  assert.equal((await runAction({ ...n, instanceId: 'bad' }, scope, run, ctx)).error, 'DISABLED');
+  assert.equal((await runAction({ ...n, instanceId: '' }, scope, run, ctx)).status, 'ok'); assert.equal(calls.at(-1)[1].instanceId, undefined); // défaut de la catégorie
+  assert.equal((await runAction(e, scope, run, ctx)).status, 'ok'); assert.equal(calls.at(-1)[1].hud.message, 'B');
+  const up = await runAction(f, scope, run, ctx);
+  assert.equal(up.status, 'ok'); assert.equal(up.output.path, 'auto/x/r-manual.json'); assert.equal(calls.at(-1)[1].contentType, 'application/json');
+  const fail = await runAction({ ...f, instanceId: 'down' }, scope, run, ctx);
+  assert.equal(fail.error, 'CONNECT'); assert.ok(!JSON.stringify(fail).includes('secret-host'));
+  assert.equal((await runAction(n, scope, run, {})).error, 'INTEGRATIONS_UNAVAILABLE');
+  assert.equal((await runAction({ ...f, content: 'x'.repeat(5) }, scope, run, ctx)).status, 'ok');
 });

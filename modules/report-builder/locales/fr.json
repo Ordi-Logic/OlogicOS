@@ -57,7 +57,10 @@
     "from": "Début",
     "to": "Fin",
     "includeAi": "Inclure la synthèse IA (Co-Pilote)",
-    "generateError": "Échec de la génération (sources indisponibles ou droits insuffisants)."
+    "generateError": "Échec de la génération (sources indisponibles ou droits insuffisants).",
+    "deliver": "Livrer via les connecteurs du modèle",
+    "deliveryOk": "Rapport livré ({{count}} envoi(s)).",
+    "deliveryPartial": "Rapport généré, mais certaines livraisons ont échoué."
   },
   "settings": {
     "title": "Logo du rapport",
@@ -91,7 +94,8 @@
     "delete": "Supprimer",
     "confirmDelete": "Supprimer définitivement cette archive ?",
     "error": "Opération impossible (archive introuvable ou export refusé).",
-    "pick": "Sélectionnez un rapport dans la liste."
+    "pick": "Sélectionnez un rapport dans la liste.",
+    "deliveries": "Livraisons : {{ok}}/{{total}}"
   },
   "builder": {
     "editTitle": "Modifier le modèle",
@@ -204,6 +208,19 @@
   "events": {
     "generated": "Rapport généré",
     "failed": "Échec de génération du rapport",
-    "updated": "Modèles mis à jour"
+    "updated": "Modèles mis à jour",
+    "delivered": "Rapport livré",
+    "delivery_failed": "Livraison du rapport partiellement échouée"
+  },
+  "delivery": {
+    "title": "Livraison automatique",
+    "hint": "Après chaque génération planifiée, le rapport est expédié via les connecteurs choisis (Paramètres système → Connecteurs & Intégrations).",
+    "format": "Format du fichier livré",
+    "storage": "Stockage (archivage)",
+    "emailEnable": "Envoyer par courriel",
+    "emailInstance": "Instance courriel",
+    "recipients": "Destinataires",
+    "recipientsHint": "Vide = destinataires par défaut de l'instance.",
+    "notify": "Notifications"
   }
 }

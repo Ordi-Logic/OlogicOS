@@ -7,10 +7,10 @@ import type { Lang, Preset, Template, TemplateInput } from './types';
 type Period = '1' | '7' | '30' | 'custom';
 const bi = (n: { fr: string; en: string }, lang: Lang) => n[lang] ?? n.en;
 
-function GenerateForm({ busy, onGenerate, onCancel, defaultAi }: { busy: boolean; defaultAi: boolean; onGenerate: (p: { periodDays?: number; from?: string; to?: string; includeAi: boolean }) => void; onCancel: () => void }) {
+function GenerateForm({ busy, onGenerate, onCancel, defaultAi, hasDelivery }: { busy: boolean; defaultAi: boolean; hasDelivery: boolean; onGenerate: (p: { periodDays?: number; from?: string; to?: string; includeAi: boolean; deliver: boolean }) => void; onCancel: () => void }) {
   const { t } = useTranslation('mod:report-builder');
   const [period, setPeriod] = useState<Period>('7');
-  const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [ai, setAi] = useState(defaultAi);
+  const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [ai, setAi] = useState(defaultAi); const [deliver, setDeliver] = useState(false);
   const invalid = period === 'custom' && (!from || !to || to <= from);
   return (
     <div className="mt-2 flex flex-col gap-2 border-t border-hud-border pt-2 text-sm" data-testid="rb-generate-form">
@@ -27,8 +27,9 @@ function GenerateForm({ busy, onGenerate, onCancel, defaultAi }: { busy: boolean
         </div>
       )}
       <label className="flex items-center gap-2 text-xs text-hud-muted"><input type="checkbox" checked={ai} onChange={(e) => setAi(e.target.checked)} />{t('library.includeAi')}</label>
+      {hasDelivery && <label className="flex items-center gap-2 text-xs text-hud-muted"><input type="checkbox" checked={deliver} onChange={(e) => setDeliver(e.target.checked)} />{t('library.deliver')}</label>}
       <div className="flex gap-2">
-        <Button variant="primary" disabled={busy || invalid} onClick={() => onGenerate(period === 'custom' ? { from: new Date(from).toISOString(), to: new Date(to).toISOString(), includeAi: ai } : { periodDays: Number(period), includeAi: ai })}>{busy ? t('library.generating') : t('library.generate')}</Button>
+        <Button variant="primary" disabled={busy || invalid} onClick={() => onGenerate(period === 'custom' ? { from: new Date(from).toISOString(), to: new Date(to).toISOString(), includeAi: ai, deliver } : { periodDays: Number(period), includeAi: ai, deliver })}>{busy ? t('library.generating') : t('library.generate')}</Button>
         <Button onClick={onCancel}>{t('cancel')}</Button>
       </div>
     </div>
@@ -69,11 +70,16 @@ export default function Library({ instanceId, templates, lang, onEdit, onNew, on
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
 
-  const run = async (templateId: string, p: { periodDays?: number; from?: string; to?: string; includeAi: boolean }) => {
+  const run = async (templateId: string, { deliver, ...p }: { periodDays?: number; from?: string; to?: string; includeAi: boolean; deliver?: boolean }) => {
     setBusy(true); setMsg(null);
-    try { const r = await api.generate(instanceId, templateId, { ...p, lang }); setOpen(null); onGenerated(r.id); } catch { setMsg({ kind: 'error', text: t('library.generateError') }); } finally { setBusy(false); }
+    try {
+      const delivery = deliver ? templates.find((x) => x.id === templateId)?.delivery ?? null : null;
+      const r = await api.generate(instanceId, templateId, { ...p, lang, ...(delivery ? { delivery } : {}) });
+      if (r.deliveries?.some((d) => !d.ok)) setMsg({ kind: 'error', text: t('library.deliveryPartial') });
+      else if (r.deliveries?.length) setMsg({ kind: 'ok', text: t('library.deliveryOk', { count: r.deliveries.length }) });
+      setOpen(null); onGenerated(r.id); } catch { setMsg({ kind: 'error', text: t('library.generateError') }); } finally { setBusy(false); }
   };
-  const runPreset = async (p: Preset, opts: { periodDays?: number; from?: string; to?: string; includeAi: boolean }) => {
+  const runPreset = async (p: Preset, opts: { periodDays?: number; from?: string; to?: string; includeAi: boolean; deliver?: boolean }) => {
     setBusy(true); setMsg(null);
     try { const tpl = templates.find((x) => x.name.en === p.name.en) ?? await api.clonePreset(instanceId, p.presetId); reload(); await run(tpl.id, opts); } catch { setMsg({ kind: 'error', text: t('library.generateError') }); setBusy(false); }
   };
@@ -100,7 +106,7 @@ export default function Library({ instanceId, templates, lang, onEdit, onNew, on
                 {canWrite && <Button onClick={() => onEdit(x)}>{t('library.edit')}</Button>}
                 {canWrite && <Button onClick={() => remove(x)}>{t('library.delete')}</Button>}
               </div>
-              {open === x.id && <GenerateForm busy={busy} defaultAi={usesAi(x)} onGenerate={(p) => run(x.id, p)} onCancel={() => setOpen(null)} />}
+              {open === x.id && <GenerateForm busy={busy} hasDelivery={!!x.delivery} defaultAi={usesAi(x)} onGenerate={(p) => run(x.id, p)} onCancel={() => setOpen(null)} />}
             </div>
           ))}
         </div>
@@ -116,7 +122,7 @@ export default function Library({ instanceId, templates, lang, onEdit, onNew, on
                 <Button variant="primary" onClick={() => setOpen(open === p.presetId ? null : p.presetId)}>{t('library.generate')}</Button>
                 <Button onClick={() => { const { presetId, ...seed } = p; void presetId; onEdit(null, seed); }}>{t('library.customize')}</Button>
               </div>}
-              {open === p.presetId && <GenerateForm busy={busy} defaultAi={usesAi(p)} onGenerate={(o) => runPreset(p, o)} onCancel={() => setOpen(null)} />}
+              {open === p.presetId && <GenerateForm busy={busy} hasDelivery={false} defaultAi={usesAi(p)} onGenerate={(o) => runPreset(p, o)} onCancel={() => setOpen(null)} />}
             </div>
           ))}
         </div>

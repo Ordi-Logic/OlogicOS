@@ -1,6 +1,6 @@
 import { PRESETS, findPreset } from './presets.js';
 import { publicCatalog } from './sources.js';
-import { validateTemplate } from './validate.js';
+import { validateTemplate, validateDelivery } from './validate.js';
 import { generateReport } from './engine.js';
 import { buildDocument } from './doc.js';
 import { exportArchive } from './exporter.js';
@@ -98,12 +98,12 @@ export async function createRoutes(ctx) {
     return reply.code(201).send(t);
   });
 
-  const genBody = { type: 'object', additionalProperties: false, properties: { periodDays: { type: 'integer', minimum: 1, maximum: 90 }, from: str(40), to: str(40), includeAi: { type: 'boolean' }, lang: { enum: ['fr', 'en'] } } };
+  const genBody = { type: 'object', additionalProperties: false, properties: { periodDays: { type: 'integer', minimum: 1, maximum: 90 }, from: str(40), to: str(40), includeAi: { type: 'boolean' }, lang: { enum: ['fr', 'en'] }, delivery: { type: 'object' } } };
   const periodOf = (b) => (b.from || b.to ? { from: b.from, to: b.to } : { periodDays: b.periodDays ?? 7 });
   router.post('/instances/:id/templates/:tid/generate', { schema: { params: sub('tid'), body: genBody }, ...writer }, async (req) => {
     const i = await inst(req);
-    const a = await generateReport(ctx, i, { templateId: req.params.tid, period: periodOf(req.body ?? {}), includeAi: req.body?.includeAi === true, actor: actorOf(req.currentUser), trigger: 'manual', lang: langOf(req.body?.lang) ?? 'fr' });
-    return { id: a.id, status: a.status, failedSections: a.failedSections, generatedAt: a.generatedAt };
+    const a = await generateReport(ctx, i, { templateId: req.params.tid, period: periodOf(req.body ?? {}), includeAi: req.body?.includeAi === true, actor: actorOf(req.currentUser), trigger: 'manual', lang: langOf(req.body?.lang) ?? 'fr', delivery: validateDelivery(req.body?.delivery) });
+    return { id: a.id, status: a.status, failedSections: a.failedSections, generatedAt: a.generatedAt, deliveries: a.deliveries ?? [] };
   });
   // Aperçu éphémère du Constructeur : jamais archivé.
   router.post('/instances/:id/preview', { schema: { params: iidParams, body: { type: 'object', required: ['template'], properties: { ...genBody.properties, template: { type: 'object' } } } }, ...writer }, async (req) => {

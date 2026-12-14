@@ -4,12 +4,13 @@ import { apiFetch, ApiError, useModuleEvents } from '@ologicos/sdk';
 export const MODULE = 'automation-engine';
 export const B = `/api/modules/${MODULE}`;
 
-export type StepType = 'mcp_tool' | 'delay' | 'notification' | 'http_webhook' | 'parallel';
+export type StepType = 'mcp_tool' | 'delay' | 'notification' | 'http_webhook' | 'notify' | 'send_email' | 'store_file' | 'parallel';
 export interface ActionStep {
   stepId: string; name: string; type: StepType; onError: 'stop' | 'continue';
   toolName?: string; instanceId?: string; arguments?: Record<string, unknown>;
   seconds?: number; severity?: 'info' | 'warning' | 'critical'; title?: string; message?: string;
   method?: 'GET' | 'POST'; url?: string; headers?: Record<string, string>; body?: unknown; host?: string; steps?: ActionStep[];
+  to?: string; subject?: string; path?: string; filename?: string; content?: string; contentType?: string;
 }
 export interface Condition {
   kind?: 'payload' | 'time' | 'mcp'; path?: string; op?: string; value?: unknown; from?: string; to?: string;

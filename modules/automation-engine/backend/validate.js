@@ -4,6 +4,8 @@ import { validateTemplates } from './template.js';
 
 export const CATEGORIES = ['energy', 'thermal', 'security', 'maintenance', 'network', 'custom'];
 export const SEVERITIES = ['info', 'warning', 'critical'];
+const INSTANCE_ID = /^([a-z0-9][a-z0-9-]{1,59})?$/;
+const FILE_TYPES = ['text/plain', 'application/json', 'text/csv', 'text/markdown', 'text/html'];
 const ID = /^[a-z][a-z0-9_]{0,31}$/;
 const EVENT = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.(?:[a-z0-9_-]+|\*)$/;
 const HEADER = /^[A-Za-z0-9-]{1,64}$/;
@@ -151,6 +153,32 @@ export function validateRule(input, catalog = null) {
         if (a.body !== undefined && JSON.stringify(a.body).length > MAX_ARGS_CHARS) err(`${path}.body`, 'too_long');
         tpl(a.url, `${path}.url`); tpl(a.body, `${path}.body`); tpl(headers, `${path}.headers`);
         return { ...base, type: 'http_webhook', method: a.method ?? 'POST', url: a.url, headers: isObj(headers) ? headers : {}, ...(a.body !== undefined ? { body: a.body } : {}) };
+      }
+      case 'notify': {
+        // Notification via le hub d'intégrations (instance au choix ; vide = instance de notification par défaut).
+        if (!SEVERITIES.includes(a.severity)) err(`${path}.severity`, 'invalid');
+        if (!str(a.title, 200) || !a.title) err(`${path}.title`, 'required');
+        if (!str(a.message ?? '', 2000)) err(`${path}.message`, 'too_long');
+        if (!INSTANCE_ID.test(a.instanceId ?? '')) err(`${path}.instanceId`, 'invalid');
+        tpl(a.title, `${path}.title`); tpl(a.message, `${path}.message`);
+        return { ...base, type: 'notify', instanceId: a.instanceId ?? '', severity: a.severity, title: a.title, message: a.message ?? '' };
+      }
+      case 'send_email': {
+        if (!INSTANCE_ID.test(a.instanceId ?? '')) err(`${path}.instanceId`, 'invalid');
+        if (!str(a.to ?? '', 500)) err(`${path}.to`, 'too_long');
+        if (!str(a.subject, 200) || !a.subject) err(`${path}.subject`, 'required');
+        if (!str(a.body ?? '', 5000)) err(`${path}.body`, 'too_long');
+        tpl(a.to, `${path}.to`); tpl(a.subject, `${path}.subject`); tpl(a.body, `${path}.body`);
+        return { ...base, type: 'send_email', instanceId: a.instanceId ?? '', to: a.to ?? '', subject: a.subject, body: a.body ?? '', severity: SEVERITIES.includes(a.severity) ? a.severity : 'info' };
+      }
+      case 'store_file': {
+        if (!INSTANCE_ID.test(a.instanceId ?? '')) err(`${path}.instanceId`, 'invalid');
+        if (!str(a.filename, 200) || !a.filename || /[\\/\0]/.test(a.filename.replace(/\{\{[^}]*\}\}/g, ''))) err(`${path}.filename`, 'invalid');
+        if (!str(a.path ?? '', 200) || String(a.path ?? '').split(/[\\/]/).includes('..')) err(`${path}.path`, 'invalid');
+        if (!str(a.content ?? '', 20_000)) err(`${path}.content`, 'too_long');
+        if (!FILE_TYPES.includes(a.contentType ?? 'text/plain')) err(`${path}.contentType`, 'invalid');
+        tpl(a.filename, `${path}.filename`); tpl(a.path, `${path}.path`); tpl(a.content, `${path}.content`);
+        return { ...base, type: 'store_file', instanceId: a.instanceId ?? '', path: a.path ?? '', filename: a.filename, content: a.content ?? '', contentType: a.contentType ?? 'text/plain' };
       }
       case 'parallel': {
         if (nested) { err(`${path}.type`, 'parallel_nested'); return null; }

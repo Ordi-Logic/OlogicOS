@@ -94,8 +94,34 @@ function validateSection(s, i) {
   return out;
 }
 
+const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const ids = (v, path) => {
+  const a = v ?? [];
+  if (!Array.isArray(a) || a.length > 10 || a.some((x) => typeof x !== 'string' || !/^[a-z0-9][a-z0-9-]{1,59}$/.test(x))) throw err(path);
+  return [...new Set(a)];
+};
+/** Livraison d'un rapport via le hub d'intégrations (ids d'instances ; leur existence est vérifiée à l'envoi, jamais ici). */
+export function validateDelivery(d) {
+  if (d === undefined || d === null) return null;
+  only(d, ['format', 'storage', 'email', 'notify'], 'delivery');
+  const e = d.email ?? null;
+  if (e) {
+    only(e, ['instanceId', 'to'], 'delivery.email');
+    if (e.instanceId !== undefined && e.instanceId !== '' && !/^[a-z0-9][a-z0-9-]{1,59}$/.test(e.instanceId)) throw err('delivery.email.instanceId');
+    const to = e.to ?? [];
+    if (!Array.isArray(to) || to.length > 20 || to.some((x) => typeof x !== 'string' || !EMAIL_RE.test(x) || x.length > 254)) throw err('delivery.email.to');
+  }
+  const out = {
+    format: oneOf(d.format, ['pdf', 'html'], 'delivery.format', 'pdf'),
+    storage: ids(d.storage, 'delivery.storage'),
+    email: e ? { instanceId: e.instanceId || '', to: e.to ?? [] } : null,
+    notify: ids(d.notify, 'delivery.notify'),
+  };
+  return out.storage.length || out.email || out.notify.length ? out : null;
+}
+
 export function validateTemplate(input) {
-  only(input, ['id', 'name', 'description', 'category', 'favorite', 'branding', 'sections', 'schedule'], 'template');
+  only(input, ['id', 'name', 'description', 'category', 'favorite', 'branding', 'sections', 'schedule', 'delivery'], 'template');
   const b = input.branding ?? {};
   only(b, ['title', 'subtitle', 'logo', 'orientation', 'format', 'toc', 'footerPagination'], 'branding');
   const s = input.schedule ?? {};
@@ -126,6 +152,7 @@ export function validateTemplate(input) {
       hour: int(s.hour, 0, 23, 'schedule.hour', 6),
       periodDays: int(s.periodDays, 1, 90, 'schedule.periodDays', 7),
     },
+    delivery: validateDelivery(input.delivery),
   };
 }
 

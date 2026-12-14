@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, HudPanel, IconButton, inputClass, useInstances } from '@ologicos/sdk';
+import { Button, HudPanel, IconButton, IntegrationPicker, inputClass, useInstances } from '@ologicos/sdk';
 import ArgsForm, { VarInsert, type Variable } from './ArgsForm';
 import { emptyDraft, parseDetail, post, put, toFailure, type ActionStep, type Catalog, type Condition, type Failure, type Rule, type RuleDraft, type StepType, type ToolDef, type Trigger } from './api';
 
 const OPS = ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'startsWith', 'endsWith', 'in', 'exists'];
 const CATEGORIES = ['energy', 'thermal', 'security', 'maintenance', 'network', 'custom'];
 const TRIGGERS: Trigger['type'][] = ['module_event', 'schedule', 'webhook', 'manual'];
-const STEP_TYPES: StepType[] = ['mcp_tool', 'delay', 'notification', 'http_webhook', 'parallel'];
+const STEP_TYPES: StepType[] = ['mcp_tool', 'delay', 'notification', 'notify', 'send_email', 'store_file', 'http_webhook', 'parallel'];
 
 const Connector = () => <div aria-hidden className="mx-auto flex flex-col items-center"><div className="h-4 w-px bg-hud-accent" /><div className="h-2 w-2 rotate-45 border-b border-r border-hud-accent" /></div>;
 const flatten = (o: unknown, prefix = '', depth = 0): string[] => (o && typeof o === 'object' && !Array.isArray(o) && depth < 3
@@ -188,6 +188,32 @@ function StepEditor({ step, onChange, catalog, vars }: { step: ActionStep; onCha
         <div className="flex items-end gap-1 sm:col-span-2"><div className="flex-1"><Field label={t('builder.message')}><input className={inputClass} value={step.message ?? ''} onChange={(e) => onChange({ ...step, message: e.target.value })} /></Field></div><VarInsert vars={vars} label={t('builder.insertVarFor', { field: t('builder.message') })} onPick={(v) => append('message', v)} /></div>
       </div>
     );
+    case 'notify': return (
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="sm:col-span-2"><IntegrationPicker category="notification" label={t('builder.integrationNotify')} value={step.instanceId ? [step.instanceId] : []} onChange={(ids) => onChange({ ...step, instanceId: ids[0] ?? '' })} /></div>
+        <Field label={t('builder.severity')}><select className={inputClass} value={step.severity ?? 'info'} onChange={(e) => onChange({ ...step, severity: e.target.value as ActionStep['severity'] })}>{['info', 'warning', 'critical'].map((s) => <option key={s} value={s}>{t(`severity.${s}`)}</option>)}</select></Field>
+        <div className="flex items-end gap-1"><Field label={t('builder.title')}><input className={inputClass} value={step.title ?? ''} onChange={(e) => onChange({ ...step, title: e.target.value })} /></Field><VarInsert vars={vars} label={t('builder.insertVarFor', { field: t('builder.title') })} onPick={(v) => append('title', v)} /></div>
+        <div className="flex items-end gap-1 sm:col-span-2"><div className="flex-1"><Field label={t('builder.message')}><input className={inputClass} value={step.message ?? ''} onChange={(e) => onChange({ ...step, message: e.target.value })} /></Field></div><VarInsert vars={vars} label={t('builder.insertVarFor', { field: t('builder.message') })} onPick={(v) => append('message', v)} /></div>
+      </div>
+    );
+    case 'send_email': return (
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="sm:col-span-2"><IntegrationPicker category="email" label={t('builder.integrationEmail')} value={step.instanceId ? [step.instanceId] : []} onChange={(ids) => onChange({ ...step, instanceId: ids[0] ?? '' })} /></div>
+        <Field label={t('builder.emailTo')}><input className={inputClass} value={step.to ?? ''} placeholder={t('builder.emailToHint')} onChange={(e) => onChange({ ...step, to: e.target.value })} /></Field>
+        <Field label={t('builder.severity')}><select className={inputClass} value={step.severity ?? 'info'} onChange={(e) => onChange({ ...step, severity: e.target.value as ActionStep['severity'] })}>{['info', 'warning', 'critical'].map((s) => <option key={s} value={s}>{t(`severity.${s}`)}</option>)}</select></Field>
+        <div className="sm:col-span-2"><Field label={t('builder.emailSubject')}><input className={inputClass} value={step.subject ?? ''} maxLength={200} onChange={(e) => onChange({ ...step, subject: e.target.value })} /></Field></div>
+        <div className="sm:col-span-2"><Field label={t('builder.emailBody')}><textarea className={inputClass} rows={3} value={step.body as string ?? ''} maxLength={5000} onChange={(e) => onChange({ ...step, body: e.target.value })} /></Field></div>
+      </div>
+    );
+    case 'store_file': return (
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="sm:col-span-2"><IntegrationPicker category="storage" label={t('builder.integrationStorage')} value={step.instanceId ? [step.instanceId] : []} onChange={(ids) => onChange({ ...step, instanceId: ids[0] ?? '' })} /></div>
+        <Field label={t('builder.filePath')}><input className={inputClass} value={step.path ?? ''} placeholder="automation/{{trigger.type}}" onChange={(e) => onChange({ ...step, path: e.target.value })} /></Field>
+        <Field label={t('builder.fileName')}><input className={inputClass} value={step.filename ?? ''} onChange={(e) => onChange({ ...step, filename: e.target.value })} /></Field>
+        <Field label={t('builder.fileType')}><select className={inputClass} value={step.contentType ?? 'text/plain'} onChange={(e) => onChange({ ...step, contentType: e.target.value })}>{['text/plain', 'application/json', 'text/csv', 'text/markdown', 'text/html'].map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+        <div className="sm:col-span-2"><Field label={t('builder.fileContent')}><textarea className={`${inputClass} font-mono`} rows={4} value={step.content ?? ''} maxLength={20000} onChange={(e) => onChange({ ...step, content: e.target.value })} /></Field></div>
+      </div>
+    );
     case 'http_webhook': return (
       <div className="grid gap-2 sm:grid-cols-4">
         <Field label={t('builder.method')}><select className={inputClass} value={step.method ?? 'POST'} onChange={(e) => onChange({ ...step, method: e.target.value as 'GET' | 'POST' })}><option>POST</option><option>GET</option></select></Field>
@@ -214,7 +240,7 @@ function StepEditor({ step, onChange, catalog, vars }: { step: ActionStep; onCha
 
 const newStep = (type: StepType, stepId: string): ActionStep => ({
   stepId, name: '', type, onError: 'stop',
-  ...(type === 'delay' ? { seconds: 15 } : type === 'notification' ? { severity: 'info' as const, title: '', message: '' } : type === 'http_webhook' ? { method: 'POST' as const, url: '', headers: {} } : type === 'mcp_tool' ? { toolName: '', instanceId: '', arguments: {} } : { steps: [] }),
+  ...(type === 'delay' ? { seconds: 15 } : type === 'notification' ? { severity: 'info' as const, title: '', message: '' } : type === 'http_webhook' ? { method: 'POST' as const, url: '', headers: {} } : type === 'notify' ? { severity: 'info' as const, instanceId: '', title: '', message: '' } : type === 'send_email' ? { instanceId: '', to: '', subject: '', body: '', severity: 'info' as const } : type === 'store_file' ? { instanceId: '', path: '', filename: '', content: '', contentType: 'text/plain' } : type === 'mcp_tool' ? { toolName: '', instanceId: '', arguments: {} } : { steps: [] }),
 });
 
 function StepCard({ step, onChange, onRemove, onMove, catalog, vars }: { step: ActionStep; onChange: (s: ActionStep) => void; onRemove: () => void; onMove?: (d: -1 | 1) => void; catalog: Catalog; vars: Variable[] }) {

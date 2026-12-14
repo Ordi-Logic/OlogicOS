@@ -61,6 +61,11 @@ export default function Archives({ instanceId, templates, selectedId, onSelect }
                   <span className="block truncate text-hud-primary">{tplName(a)}</span>
                   <span className="block text-xs text-hud-muted">{new Date(a.generatedAt).toLocaleString(lang)} · {t(`archives.trigger.${a.trigger}`)}</span>
                   {a.status === 'degraded' && <span className="text-xs text-hud-warn">{t('archives.degraded')}</span>}
+                  {!!a.deliveries?.length && (
+                    <span className={`block text-xs ${a.deliveries.every((d) => d.ok) ? 'text-hud-ok' : 'text-hud-warn'}`} data-testid="rb-delivery-badge">
+                      {t('archives.deliveries', { ok: a.deliveries.filter((d) => d.ok).length, total: a.deliveries.length })}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}

@@ -357,7 +357,8 @@
       "general": "Général & rétention",
       "performance": "Performance & scheduler",
       "ai": "Co-Pilote IA & MCP",
-      "audit": "Journal d'audit"
+      "audit": "Journal d'audit",
+      "integrations": "Connecteurs & Intégrations"
     },
     "errors": {
       "generic": "Une erreur est survenue. Réessayez.",
@@ -464,32 +465,18 @@
       "publicSignup": "Inscription publique (désactivée, non disponible)"
     },
     "notify": {
-      "title": "Notifications système globales",
-      "hint": "Canal par défaut pour les alertes critiques du cœur.",
-      "enabled": "Activer les notifications globales",
-      "channel": "Canal",
-      "channels": {
-        "discord": "Discord (webhook)",
-        "slack": "Slack (webhook)",
-        "gotify": "Gotify",
-        "ntfy": "ntfy",
-        "voipms": "SMS via voip-ms"
-      },
+      "title": "Alertes système globales",
+      "hint": "Les alertes critiques du cœur sont envoyées via l'instance de notification par défaut (onglet « Connecteurs & Intégrations »).",
+      "enabled": "Activer les alertes globales",
       "minSeverity": "Sévérité minimale",
       "severity": {
         "warning": "Avertissement",
         "error": "Erreur",
         "critical": "Critique"
       },
-      "url": "URL du webhook",
-      "urlHint": "Stockée chiffrée ; jamais réaffichée.",
-      "urlSet": "Une URL est enregistrée (chiffrée). Saisissez-en une nouvelle pour la remplacer.",
-      "voipmsInstance": "Identifiant de l'instance voip-ms",
-      "smsTo": "Numéro de destination",
       "test": "Envoyer une notification de test",
       "testOk": "Notification envoyée.",
-      "testFail": "Échec de l'envoi (vérifiez la configuration enregistrée).",
-      "saveFirst": "Le test utilise la configuration enregistrée : enregistrez d'abord vos modifications."
+      "testFail": "Échec de l'envoi (aucune instance par défaut active ou instance en erreur)."
     },
     "perf": {
       "live": "État du scheduler",
@@ -562,6 +549,165 @@
         "settings_update": "Paramètres modifiés",
         "settings_notify_test": "Notification de test"
       }
+    },
+    "integrations": {
+      "intro": "Instances nommées de connecteurs (notifications, courriel, stockage), utilisables par tous les modules. Les secrets sont chiffrés (AES-256-GCM) et jamais réaffichés.",
+      "categories": {
+        "notification": "Notifications",
+        "email": "Courriel",
+        "storage": "Stockage"
+      },
+      "categoryHints": {
+        "notification": "Alertes formatées (Discord, Slack, Gotify, ntfy, Telegram, webhook, SMS VoIP.ms).",
+        "email": "Relais SMTP ou API transactionnelle pour les rapports et alertes.",
+        "storage": "Archivage des rapports, exports et configurations (GridFS, S3, Google Drive, local/NFS, SFTP)."
+      },
+      "empty": "Aucune instance configurée.",
+      "add": "Ajouter une instance",
+      "name": "Nom de l'instance",
+      "driver": "Type de connecteur",
+      "default": "Par défaut",
+      "setDefault": "Définir comme instance par défaut de la catégorie",
+      "makeDefault": "Définir par défaut",
+      "active": "Actif",
+      "inactive": "Inactif",
+      "test": "Tester",
+      "duplicate": "Dupliquer",
+      "createTitle": "Nouvelle instance",
+      "editTitle": "Modifier « {{name}} »",
+      "secretKeep": "Laisser vide pour conserver la valeur chiffrée existante.",
+      "deleteTitle": "Supprimer l'instance",
+      "deleteConfirm": "Supprimer définitivement « {{name}} » ? Les fichiers déjà archivés ne sont pas effacés.",
+      "testOk": "Test réussi ({{ms}} ms)",
+      "testFail": "Échec du test : {{code}}",
+      "drivers": {
+        "discord": "Discord",
+        "slack": "Slack",
+        "gotify": "Gotify",
+        "ntfy": "ntfy",
+        "telegram": "Telegram",
+        "webhook": "Webhook HTTP",
+        "voip-ms-bridge": "SMS VoIP.ms",
+        "smtp": "SMTP",
+        "resend": "Resend (API)",
+        "gridfs": "MongoDB GridFS",
+        "local-fs": "Dossier local / NFS-SMB",
+        "s3": "S3 / MinIO / R2 / B2",
+        "google-drive": "Google Drive",
+        "sftp": "SFTP"
+      },
+      "fields": {
+        "webhookUrl": "URL du webhook",
+        "url": "URL",
+        "token": "Jeton",
+        "topic": "Sujet (topic)",
+        "botToken": "Jeton du bot",
+        "chatId": "Identifiant du chat",
+        "parseMode": "Format du message",
+        "method": "Méthode HTTP",
+        "authType": "Authentification",
+        "authSecret": "Jeton Bearer ou « utilisateur:mot de passe »",
+        "headers": "En-têtes (JSON)",
+        "payloadTemplate": "Gabarit de charge JSON",
+        "voipmsInstanceId": "Identifiant de l'instance VoIP.ms",
+        "smsTo": "Numéros destinataires (astreinte)",
+        "toolName": "Outil SMS",
+        "host": "Hôte",
+        "port": "Port",
+        "security": "Sécurité",
+        "ignoreTlsErrors": "Ignorer les erreurs de certificat TLS",
+        "username": "Utilisateur",
+        "password": "Mot de passe",
+        "fromName": "Nom d'expéditeur",
+        "fromAddress": "Adresse d'expéditeur",
+        "defaultRecipients": "Destinataires par défaut",
+        "apiKey": "Clé d'API",
+        "bucketName": "Nom du bucket GridFS",
+        "mongoUri": "URI MongoDB secondaire (vide = base principale)",
+        "dbName": "Base de données",
+        "basePath": "Répertoire de base",
+        "endpoint": "Point d'accès (endpoint)",
+        "region": "Région",
+        "bucket": "Bucket",
+        "accessKeyId": "Identifiant de clé d'accès",
+        "secretAccessKey": "Clé secrète",
+        "forcePathStyle": "Adressage par chemin (MinIO / B2)",
+        "basePrefix": "Préfixe de base",
+        "serviceAccountJson": "JSON du compte de service",
+        "folderId": "Identifiant du dossier cible",
+        "privateKey": "Clé privée",
+        "passphrase": "Phrase secrète de la clé",
+        "hostKeySha256": "Empreinte de clé d'hôte (SHA-256)"
+      },
+      "options": {
+        "security": {
+          "starttls": "STARTTLS (587)",
+          "tls": "TLS implicite (465)",
+          "none": "Aucun (25)"
+        },
+        "authType": {
+          "none": "Aucune",
+          "bearer": "Bearer",
+          "basic": "Basic"
+        },
+        "parseMode": {
+          "HTML": "HTML",
+          "MarkdownV2": "MarkdownV2"
+        },
+        "method": {
+          "POST": "POST",
+          "PUT": "PUT"
+        }
+      },
+      "hints": {
+        "webhookUrl": "Contient un jeton : stockée chiffrée.",
+        "payloadTemplate": "Variables : {{title}}, {{message}}, {{severity}}, {{timestamp}}, {{module}}.",
+        "mongoUri": "Chiffrée : peut contenir des identifiants.",
+        "folderId": "Partagez ce dossier avec l'adresse du compte de service.",
+        "hostKeySha256": "Recommandé : épingle l'hôte (SHA256:… ou hexadécimal).",
+        "basePath": "Chemin absolu, sans « .. ».",
+        "defaultRecipients": "Adresses séparées par des virgules."
+      },
+      "errors": {
+        "name_taken": "Ce nom est déjà utilisé.",
+        "invalid_config": "Configuration invalide.",
+        "invalid_driver": "Type de connecteur invalide.",
+        "invalid_name": "Nom invalide.",
+        "disabled": "L'instance doit être active.",
+        "default_required": "Désignez une autre instance par défaut pour changer celle-ci.",
+        "not_found": "Instance introuvable."
+      },
+      "errorCodes": {
+        "required": "obligatoire",
+        "invalid": "valeur invalide",
+        "unknown": "champ inconnu",
+        "out_of_range": "hors limites",
+        "invalid_json": "JSON invalide",
+        "url_invalid": "URL invalide",
+        "url_scheme": "http(s) uniquement",
+        "url_credentials": "identifiants dans l'URL interdits",
+        "url_forbidden": "cible interdite",
+        "path_traversal": "« .. » interdit",
+        "path_not_absolute": "chemin absolu requis",
+        "path_invalid": "chemin invalide",
+        "NOT_CONFIGURED": "non configuré",
+        "DISABLED": "désactivée",
+        "TIMEOUT": "délai dépassé",
+        "CONNECT": "connexion impossible",
+        "AUTH": "authentification refusée",
+        "TLS": "certificat refusé",
+        "INVALID_TARGET": "cible interdite",
+        "INVALID_INPUT": "entrée invalide",
+        "NOT_FOUND": "introuvable",
+        "QUOTA": "quota atteint",
+        "TOO_LARGE": "fichier trop volumineux",
+        "UNSUPPORTED": "module requis indisponible",
+        "FAILED": "échec"
+      }
     }
+  },
+  "integrationPicker": {
+    "none": "aucune instance configurée (Paramètres système → Connecteurs & Intégrations).",
+    "default": "Instance par défaut de la catégorie"
   }
 }

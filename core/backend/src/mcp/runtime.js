@@ -3,10 +3,10 @@ import { canAccessModule } from './auth.js';
 
 export const MAX_RESULT_CHARS = 1_000_000;
 
-const coreTool = (name, description, properties, required = []) => ({
-  name, description, readOnly: true,
+const coreTool = (name, description, properties, required = [], { readOnly = true, destructive = false } = {}) => ({
+  name, description, readOnly, destructive,
   inputSchema: { type: 'object', properties, required, additionalProperties: false },
-  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && destructive, idempotentHint: readOnly, openWorldHint: !readOnly },
 });
 
 export const CORE_TOOLS = [
@@ -19,7 +19,20 @@ export const CORE_TOOLS = [
     severity: { type: 'string', description: 'liste séparée par des virgules : warning,error,critical' },
     limit: { type: 'integer', minimum: 1, maximum: 50 },
   }),
+  coreTool('core_list_integrations', 'Liste les connecteurs configurés et actifs (notification, email, stockage) : id, nom, driver, catégorie, défaut. Aucune configuration ni secret.', {
+    category: { type: 'string', enum: ['notification', 'email', 'storage'] },
+  }),
+  coreTool('core_send_notification', 'Envoie une notification (ou un courriel si l\'instance est de catégorie email) via un connecteur configuré. `instanceId` omis = connecteur de notification par défaut. Action sortante : validation humaine requise.', {
+    instanceId: { type: 'string', maxLength: 64 }, title: { type: 'string', minLength: 1, maxLength: 200 }, message: { type: 'string', maxLength: 4000 },
+    severity: { type: 'string', enum: ['info', 'warning', 'critical'], default: 'info' },
+    to: { type: 'string', maxLength: 500, description: 'Destinataires (courriel uniquement), séparés par des virgules ; défaut = destinataires par défaut de l\'instance' },
+  }, ['title', 'message'], { readOnly: false, destructive: true }),
+  coreTool('core_storage_list_files', 'Liste les fichiers archivés (rapports, exports) d\'une instance de stockage (200 max) : chemin, taille, date. `instanceId` omis = stockage par défaut.', {
+    instanceId: { type: 'string', maxLength: 64 }, prefix: { type: 'string', maxLength: 300 },
+  }),
 ];
+
+const INTEGRATION_RATE = { max: 10, windowMs: 60_000 };
 
 /** Convertit "mod://{instanceId}/x/{name}" en { regex, vars }. */
 function compileTemplate(tpl) {
@@ -33,7 +46,8 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getIntegrations = () => null }) {
+  const sendLog = new Map(); // anti-abus : envois sortants par principal
   const ajv = new Ajv({ allErrors: true, strict: false, useDefaults: true });
   const validators = new Map(); // nom d'outil → fonction de validation
   let table = null;
@@ -86,7 +100,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   /** Outils visibles par le principal : définitions MCP (nom, description, inputSchema, annotations). */
   function listTools(principal) {
     return [
-      ...CORE_TOOLS.map(({ readOnly, ...d }) => d),
+      ...CORE_TOOLS.filter((t) => !principal.readOnly || t.readOnly).map(({ readOnly, destructive, ...d }) => d),
       ...[...T().tools.values()].filter((t) => visible(principal, t)).map((t) => t.def),
     ];
   }
@@ -94,7 +108,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   /** Même liste, enrichie des métadonnées de classification (module, lecture seule, destructif). */
   function describeTools(principal) {
     return [
-      ...CORE_TOOLS.map((t) => ({ name: t.name, moduleId: null, description: t.description, inputSchema: t.inputSchema, readOnly: true, destructive: false })),
+      ...CORE_TOOLS.filter((t) => !principal.readOnly || t.readOnly).map((t) => ({ name: t.name, moduleId: null, description: t.description, inputSchema: t.inputSchema, readOnly: t.readOnly, destructive: t.destructive })),
       ...[...T().tools.values()].filter((t) => visible(principal, t)).map((t) => ({
         name: t.def.name, moduleId: t.moduleId, description: t.def.description, inputSchema: t.def.inputSchema, readOnly: t.readOnly, destructive: t.destructive,
       })),
@@ -136,6 +150,33 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         // Les pools sont globaux : visibles seulement d'un principal à accès complet.
         return res(await getHealth({ canAccess: (m) => canAccessModule(principal, m), includePool: principal.modules.includes('*') }));
       }
+      case 'core_list_integrations': {
+        const svc = getIntegrations(); if (!svc) return err('connecteurs indisponibles');
+        return res((await svc.options({ category: args.category })).filter((o) => o.enabled).map(({ id, name: n, driver, category, isDefault }) => ({ instanceId: id, name: n, driver, category, isDefault })));
+      }
+      case 'core_send_notification': {
+        const svc = getIntegrations(); if (!svc) return err('connecteurs indisponibles');
+        if (!principal.modules.includes('*')) return err('accès aux connecteurs refusé pour cette clé');
+        const hits = (sendLog.get(principal.name) ?? []).filter((t) => Date.now() - t < INTEGRATION_RATE.windowMs);
+        if (hits.length >= INTEGRATION_RATE.max) return err('trop d\'envois (limite 10 par minute)');
+        sendLog.set(principal.name, [...hits, Date.now()]);
+        const f = svc.facadeFor('mcp');
+        const target = args.instanceId ? (await svc.options()).find((o) => o.id === args.instanceId) : null;
+        if (args.instanceId && !target) return err('connecteur introuvable');
+        const r = target?.category === 'email'
+          ? await f.email.send({ instanceId: target.id, to: args.to, subject: args.title, hud: { title: args.title, message: args.message, severity: args.severity } })
+          : target?.category === 'storage' ? { ok: false, code: 'INVALID_CATEGORY' }
+          : await f.notify({ instanceId: args.instanceId, severity: args.severity, title: args.title, message: args.message });
+        return r.ok ? res({ delivered: true }) : err(`envoi impossible (${r.code})`);
+      }
+      case 'core_storage_list_files': {
+        const svc = getIntegrations(); if (!svc) return err('connecteurs indisponibles');
+        if (!principal.modules.includes('*')) return err('accès aux connecteurs refusé pour cette clé');
+        try {
+          const files = await svc.facadeFor('mcp').storage.list({ instanceId: args.instanceId, prefix: args.prefix ?? '' });
+          return res(files.slice(0, 200).map(({ id, path, name: n, size, modifiedAt }) => ({ id, path, name: n, size, modifiedAt })));
+        } catch (e) { return err(`listage impossible (${e.code ?? 'FAILED'})`); }
+      }
       case 'ologicos_get_recent_events': {
         if (args.moduleId && !canAccessModule(principal, args.moduleId)) return res([]);
         if (args.instanceId && !(await publicInstanceFor(principal, args.instanceId))) return err('instance introuvable');
@@ -153,9 +194,17 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   async function callTool(principal, name, args = {}, { signal } = {}) {
     const core = CORE_TOOLS.find((t) => t.name === name);
     if (core) {
+      if (principal.readOnly && !core.readOnly) {
+        audit(principal, 'core.mcp.denied', 'warning', {}, { tool: name, reason: 'key_read_only' });
+        return err('cette clé API est en lecture seule : outil refusé');
+      }
       const v = ajv.compile(core.inputSchema);
       if (!v(args)) return err(`arguments invalides : ${ajv.errorsText(v.errors)}`);
-      try { return await callCore(principal, name, args); } catch (e) { log.error({ err: e.message, tool: name }, 'Outil cœur en erreur'); return err('erreur interne'); }
+      const started = Date.now();
+      let out;
+      try { out = await callCore(principal, name, args); } catch (e) { log.error({ err: e.message, tool: name }, 'Outil cœur en erreur'); out = err('erreur interne'); }
+      if (!core.readOnly) audit(principal, 'core.mcp.audit', 'info', {}, { tool: name, destructive: core.destructive, outcome: out?.isError ? 'error' : 'ok', durationMs: Date.now() - started, argKeys: Object.keys(args) });
+      return out;
     }
 
     const tool = T().tools.get(name);

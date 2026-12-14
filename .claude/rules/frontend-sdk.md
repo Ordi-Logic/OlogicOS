@@ -28,7 +28,7 @@ paths:
   - `useAuthRole(roles)` (conditionnement d'affichage uniquement ; le serveur reste seul juge des permissions)
   - `useOpenWorkspace()` / `useWorkspaceHandoff(moduleId, handler)` (permet à un Widget d'ouvrir le Workspace de son module avec `{ instanceId, prompt }`, consommé une seule fois).
 - **Composants UI & Utilitaires :**
-  - `InstancePicker`, `HudPanel`, `StatusDot`, `Sparkline`, `Meter`, `Button`, `IconButton`, `inputClass`, `Icon`
+  - `IntegrationPicker` (`category`, `multiple`, `value` ids, `onChange`) et `useIntegrationOptions(category)` : instances du hub d'intégrations (id/nom/driver, sans config) ; `InstancePicker`, `HudPanel`, `StatusDot`, `Sparkline`, `Meter`, `Button`, `IconButton`, `inputClass`, `Icon`
   - `tm(moduleId, key, fallback)` (résolution des clés i18n du manifeste)
   - `Markdown` (GFM sécurisé : HTML brut ignoré, liens `http(s)` / `mailto` uniquement).
 

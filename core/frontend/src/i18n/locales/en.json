@@ -357,7 +357,8 @@
       "general": "General & retention",
       "performance": "Performance & scheduler",
       "ai": "AI Co-Pilot & MCP",
-      "audit": "Audit log"
+      "audit": "Audit log",
+      "integrations": "Connectors & Integrations"
     },
     "errors": {
       "generic": "Something went wrong. Please retry.",
@@ -464,32 +465,18 @@
       "publicSignup": "Public sign-up (disabled, not available)"
     },
     "notify": {
-      "title": "Global system notifications",
-      "hint": "Default channel for critical core alerts.",
-      "enabled": "Enable global notifications",
-      "channel": "Channel",
-      "channels": {
-        "discord": "Discord (webhook)",
-        "slack": "Slack (webhook)",
-        "gotify": "Gotify",
-        "ntfy": "ntfy",
-        "voipms": "SMS via voip-ms"
-      },
+      "title": "Global system alerts",
+      "hint": "Critical core alerts are sent through the default notification instance (“Connectors & Integrations” tab).",
+      "enabled": "Enable global alerts",
       "minSeverity": "Minimum severity",
       "severity": {
         "warning": "Warning",
         "error": "Error",
         "critical": "Critical"
       },
-      "url": "Webhook URL",
-      "urlHint": "Stored encrypted; never displayed again.",
-      "urlSet": "A URL is saved (encrypted). Enter a new one to replace it.",
-      "voipmsInstance": "voip-ms instance ID",
-      "smsTo": "Destination number",
       "test": "Send a test notification",
       "testOk": "Notification sent.",
-      "testFail": "Sending failed (check the saved configuration).",
-      "saveFirst": "The test uses the saved configuration: save your changes first."
+      "testFail": "Sending failed (no active default instance, or the instance is failing)."
     },
     "perf": {
       "live": "Scheduler status",
@@ -562,6 +549,165 @@
         "settings_update": "Settings changed",
         "settings_notify_test": "Test notification"
       }
+    },
+    "integrations": {
+      "intro": "Named connector instances (notifications, email, storage) usable by every module. Secrets are encrypted (AES-256-GCM) and never shown again.",
+      "categories": {
+        "notification": "Notifications",
+        "email": "Email",
+        "storage": "Storage"
+      },
+      "categoryHints": {
+        "notification": "Formatted alerts (Discord, Slack, Gotify, ntfy, Telegram, webhook, VoIP.ms SMS).",
+        "email": "SMTP relay or transactional API for reports and alerts.",
+        "storage": "Archive reports, exports and configurations (GridFS, S3, Google Drive, local/NFS, SFTP)."
+      },
+      "empty": "No instance configured.",
+      "add": "Add an instance",
+      "name": "Instance name",
+      "driver": "Connector type",
+      "default": "Default",
+      "setDefault": "Make this the category default instance",
+      "makeDefault": "Make default",
+      "active": "Active",
+      "inactive": "Inactive",
+      "test": "Test",
+      "duplicate": "Duplicate",
+      "createTitle": "New instance",
+      "editTitle": "Edit “{{name}}”",
+      "secretKeep": "Leave empty to keep the existing encrypted value.",
+      "deleteTitle": "Delete instance",
+      "deleteConfirm": "Permanently delete “{{name}}”? Files already archived are not erased.",
+      "testOk": "Test succeeded ({{ms}} ms)",
+      "testFail": "Test failed: {{code}}",
+      "drivers": {
+        "discord": "Discord",
+        "slack": "Slack",
+        "gotify": "Gotify",
+        "ntfy": "ntfy",
+        "telegram": "Telegram",
+        "webhook": "HTTP webhook",
+        "voip-ms-bridge": "VoIP.ms SMS",
+        "smtp": "SMTP",
+        "resend": "Resend (API)",
+        "gridfs": "MongoDB GridFS",
+        "local-fs": "Local folder / NFS-SMB",
+        "s3": "S3 / MinIO / R2 / B2",
+        "google-drive": "Google Drive",
+        "sftp": "SFTP"
+      },
+      "fields": {
+        "webhookUrl": "Webhook URL",
+        "url": "URL",
+        "token": "Token",
+        "topic": "Topic",
+        "botToken": "Bot token",
+        "chatId": "Chat ID",
+        "parseMode": "Message format",
+        "method": "HTTP method",
+        "authType": "Authentication",
+        "authSecret": "Bearer token or “user:password”",
+        "headers": "Headers (JSON)",
+        "payloadTemplate": "JSON payload template",
+        "voipmsInstanceId": "VoIP.ms instance ID",
+        "smsTo": "Recipient numbers (on-call)",
+        "toolName": "SMS tool",
+        "host": "Host",
+        "port": "Port",
+        "security": "Security",
+        "ignoreTlsErrors": "Ignore TLS certificate errors",
+        "username": "Username",
+        "password": "Password",
+        "fromName": "Sender name",
+        "fromAddress": "Sender address",
+        "defaultRecipients": "Default recipients",
+        "apiKey": "API key",
+        "bucketName": "GridFS bucket name",
+        "mongoUri": "Secondary MongoDB URI (empty = main database)",
+        "dbName": "Database",
+        "basePath": "Base directory",
+        "endpoint": "Endpoint",
+        "region": "Region",
+        "bucket": "Bucket",
+        "accessKeyId": "Access key ID",
+        "secretAccessKey": "Secret access key",
+        "forcePathStyle": "Path-style addressing (MinIO / B2)",
+        "basePrefix": "Base prefix",
+        "serviceAccountJson": "Service account JSON",
+        "folderId": "Target folder ID",
+        "privateKey": "Private key",
+        "passphrase": "Key passphrase",
+        "hostKeySha256": "Host key fingerprint (SHA-256)"
+      },
+      "options": {
+        "security": {
+          "starttls": "STARTTLS (587)",
+          "tls": "Implicit TLS (465)",
+          "none": "None (25)"
+        },
+        "authType": {
+          "none": "None",
+          "bearer": "Bearer",
+          "basic": "Basic"
+        },
+        "parseMode": {
+          "HTML": "HTML",
+          "MarkdownV2": "MarkdownV2"
+        },
+        "method": {
+          "POST": "POST",
+          "PUT": "PUT"
+        }
+      },
+      "hints": {
+        "webhookUrl": "Contains a token: stored encrypted.",
+        "payloadTemplate": "Variables: {{title}}, {{message}}, {{severity}}, {{timestamp}}, {{module}}.",
+        "mongoUri": "Encrypted: may contain credentials.",
+        "folderId": "Share this folder with the service account address.",
+        "hostKeySha256": "Recommended: pins the host (SHA256:… or hex).",
+        "basePath": "Absolute path, no “..”.",
+        "defaultRecipients": "Comma-separated addresses."
+      },
+      "errors": {
+        "name_taken": "This name is already in use.",
+        "invalid_config": "Invalid configuration.",
+        "invalid_driver": "Invalid connector type.",
+        "invalid_name": "Invalid name.",
+        "disabled": "The instance must be active.",
+        "default_required": "Pick another default instance to change this one.",
+        "not_found": "Instance not found."
+      },
+      "errorCodes": {
+        "required": "required",
+        "invalid": "invalid value",
+        "unknown": "unknown field",
+        "out_of_range": "out of range",
+        "invalid_json": "invalid JSON",
+        "url_invalid": "invalid URL",
+        "url_scheme": "http(s) only",
+        "url_credentials": "credentials in URL not allowed",
+        "url_forbidden": "forbidden target",
+        "path_traversal": "“..” not allowed",
+        "path_not_absolute": "absolute path required",
+        "path_invalid": "invalid path",
+        "NOT_CONFIGURED": "not configured",
+        "DISABLED": "disabled",
+        "TIMEOUT": "timed out",
+        "CONNECT": "connection failed",
+        "AUTH": "authentication refused",
+        "TLS": "certificate rejected",
+        "INVALID_TARGET": "forbidden target",
+        "INVALID_INPUT": "invalid input",
+        "NOT_FOUND": "not found",
+        "QUOTA": "quota reached",
+        "TOO_LARGE": "file too large",
+        "UNSUPPORTED": "required module unavailable",
+        "FAILED": "failed"
+      }
     }
+  },
+  "integrationPicker": {
+    "none": "no instance configured (System settings → Connectors & Integrations).",
+    "default": "Category default instance"
   }
 }

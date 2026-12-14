@@ -11,11 +11,14 @@
     "crypto:rotate": "node --env-file-if-exists=../../.env scripts/crypto-rotate.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/lib-storage": "^3.1189.0",
     "@fastify/cookie": "^11.1.5",
     "@fastify/helmet": "^13.2.1",
     "@fastify/jwt": "^10.2.9",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
+    "@googleapis/drive": "^28.0.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "ajv": "^8.20.0",
     "argon2": "^0.45.2",
@@ -26,10 +29,12 @@
     "mssql": "^12.8.4",
     "mysql2": "^3.26.6",
     "net-snmp": "^3.29.3",
+    "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
     "pg-cursor": "^2.22.1",
     "socket.io": "^4.8.4",
     "ssh2": "^1.17.0",
+    "ssh2-sftp-client": "^13.0.1",
     "undici": "^8.14.1",
     "ws": "^8.18.0"
   },

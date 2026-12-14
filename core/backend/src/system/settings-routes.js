@@ -27,7 +27,7 @@ export async function settingsRoutes(app, { settings, auditRepo, notifier, db, r
   app.post('/api/system/notify-test', { ...admin, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req, reply) => {
     if (!notifier) return reply.code(503).send({ error: 'unavailable' });
     const r = await notifier.send({ title: settings.get().general.instanceName, text: 'Test de notification / Test notification' });
-    audit(req, 'settings.notify_test', { outcome: r.ok ? 'success' : 'failure', meta: { channel: settings.get().notifications.channel, reason: r.code } });
+    audit(req, 'settings.notify_test', { outcome: r.ok ? 'success' : 'failure', meta: { reason: r.code } });
     return r.ok ? { ok: true } : reply.code(502).send({ error: 'notify_failed', code: r.code });
   });
 

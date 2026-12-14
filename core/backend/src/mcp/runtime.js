@@ -30,6 +30,12 @@ export const CORE_TOOLS = [
   coreTool('core_storage_list_files', 'Liste les fichiers archivés (rapports, exports) d\'une instance de stockage (200 max) : chemin, taille, date. `instanceId` omis = stockage par défaut.', {
     instanceId: { type: 'string', maxLength: 64 }, prefix: { type: 'string', maxLength: 300 },
   }),
+  coreTool('core_check_system_updates', 'Vérifie (ou retourne l\'état mis en cache) les mises à jour d\'OlogicOS sur GitHub Releases : version actuelle, dernière release éligible, type (patch/minor/major) et résumé des nouveautés.', {
+    refresh: { type: 'boolean', default: false, description: 'true = interroge GitHub maintenant' },
+  }),
+  coreTool('core_trigger_system_update', 'Déclenche la mise à jour d\'OlogicOS vers la dernière release (ou `targetTag`) : sauvegarde, build en staging, bascule puis REDÉMARRAGE du service avec repli automatique si /api/health échoue. Action critique : validation humaine obligatoire.', {
+    targetTag: { type: 'string', maxLength: 60, description: 'Tag de la release (ex. v0.3.0) ; omis = dernière release éligible' },
+  }, [], { readOnly: false, destructive: true }),
 ];
 
 const INTEGRATION_RATE = { max: 10, windowMs: 60_000 };
@@ -46,7 +52,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getIntegrations = () => null }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getIntegrations = () => null, getUpdater = () => null }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const ajv = new Ajv({ allErrors: true, strict: false, useDefaults: true });
   const validators = new Map(); // nom d'outil → fonction de validation
@@ -149,6 +155,27 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         if (!getHealth) return err('planificateur indisponible');
         // Les pools sont globaux : visibles seulement d'un principal à accès complet.
         return res(await getHealth({ canAccess: (m) => canAccessModule(principal, m), includePool: principal.modules.includes('*') }));
+      }
+      case 'core_check_system_updates': {
+        const up = getUpdater(); if (!up) return err('module de mise à jour indisponible');
+        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
+        const st = args.refresh ? await up.check() : up.status();
+        const l = st.latest;
+        return res({
+          currentVersion: st.currentVersion, enabled: st.enabled, updateAvailable: st.updateAvailable, checkedAt: st.checkedAt, lastError: st.lastError, deploymentMode: st.deploymentMode, updating: !!st.running,
+          latest: l ? { tag: l.tagName, version: l.version, kind: l.kind, publishedAt: l.publishedAt, url: l.htmlUrl, summary: l.body.slice(0, 1500) } : null,
+        });
+      }
+      case 'core_trigger_system_update': {
+        const up = getUpdater(); if (!up) return err('module de mise à jour indisponible');
+        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
+        const hits = (sendLog.get(`upd:${principal.name}`) ?? []).filter((t) => Date.now() - t < 10 * 60_000);
+        if (hits.length >= 2) return err('trop de tentatives (limite 2 par 10 minutes)');
+        sendLog.set(`upd:${principal.name}`, [...hits, Date.now()]);
+        try {
+          const r = await up.apply({ targetTag: args.targetTag, mode: 'manual', actor: `mcp:${principal.name}` });
+          return res({ started: true, historyId: r.historyId, tag: r.tag, version: r.version });
+        } catch (e) { return err(`mise à jour impossible (${e.code ?? 'ERROR'})`); }
       }
       case 'core_list_integrations': {
         const svc = getIntegrations(); if (!svc) return err('connecteurs indisponibles');

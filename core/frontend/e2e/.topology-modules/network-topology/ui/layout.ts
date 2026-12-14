@@ -3,11 +3,32 @@ import type { LayoutMode, Pos, TopoEdge, TopoNode } from './types';
 
 export const NODE_W = 176;
 export const NODE_H = 64;
+/** Espacement minimal centre à centre : 240 px horizontalement, 160 px verticalement entre niveaux. */
+export const GAP_X = 240;
+export const GAP_Y = 160;
+export const NODE_OVERLAP_PADDING = 32;
+
+/** Résolution explicite des collisions de boîtes : pousse horizontalement les nœuds qui se recouvrent (marge incluse). */
+export function resolveOverlaps(pos: Record<string, Pos>, padding = NODE_OVERLAP_PADDING): Record<string, Pos> {
+  const out: Record<string, Pos> = Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { ...p }]));
+  const keys = Object.keys(out);
+  for (let pass = 0; pass < 8; pass++) {
+    let moved = false;
+    keys.sort((a, b) => out[a].y - out[b].y || out[a].x - out[b].x);
+    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+      const a = out[keys[i]]; const b = out[keys[j]];
+      if (b.y - a.y >= NODE_H + padding) break;
+      if (Math.abs(b.x - a.x) < NODE_W + padding) { b.x = a.x + (b.x >= a.x ? NODE_W + padding : -(NODE_W + padding)); moved = true; }
+    }
+    if (!moved) break;
+  }
+  return out;
+}
 
 /** Positions « Hiérarchique » : dagre, rang = niveau réseau (passerelle en haut). */
 export function hierarchical(nodes: TopoNode[], edges: TopoEdge[]): Record<string, Pos> {
   const g = new graphlib.Graph();
-  g.setGraph({ rankdir: 'TB', nodesep: 36, ranksep: 90, marginx: 20, marginy: 20 });
+  g.setGraph({ rankdir: 'TB', nodesep: GAP_X - NODE_W, ranksep: GAP_Y - NODE_H, marginx: 20, marginy: 20 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const n of nodes) g.setNode(n.key, { width: NODE_W, height: NODE_H });
   const ids = new Set(nodes.map((n) => n.key));
@@ -37,7 +58,7 @@ export function radial(nodes: TopoNode[]): Record<string, Pos> {
 
 /** « Personnalisé » : positions sauvegardées ; un nœud sans position prend celle du calcul hiérarchique. */
 export function computePositions(mode: LayoutMode, nodes: TopoNode[], edges: TopoEdge[], saved: Record<string, Pos>): Record<string, Pos> {
-  const auto = mode === 'radial' ? radial(nodes) : hierarchical(nodes, edges);
+  const auto = resolveOverlaps(mode === 'radial' ? radial(nodes) : hierarchical(nodes, edges));
   if (mode !== 'custom') return auto;
   const out: Record<string, Pos> = {};
   for (const n of nodes) out[n.key] = saved[n.key] ?? auto[n.key];

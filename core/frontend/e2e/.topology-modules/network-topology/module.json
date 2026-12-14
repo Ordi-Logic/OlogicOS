@@ -14,15 +14,12 @@
     "schema": [
       { "key": "autoRebuildSec", "type": "number", "label": "module.fields.autoRebuildSec", "min": 15, "max": 3600, "default": 60 },
       { "key": "staleAfterMin", "type": "number", "label": "module.fields.staleAfterMin", "min": 1, "max": 1440, "default": 15 },
+      { "key": "offlineRetentionDays", "type": "number", "label": "module.fields.offlineRetentionDays", "min": 1, "max": 365, "default": 14 },
       { "key": "showVirtualByDefault", "type": "boolean", "label": "module.fields.showVirtualByDefault", "default": false }
     ]
   },
   "jobs": [{ "id": "rebuild", "handler": "rebuild", "defaultInterval": "5s", "configurable": false }],
-  "events": [
-    "network-topology.rebuilt", "network-topology.link-down", "network-topology.link-recovered",
-    "network-topology.node-appeared", "network-topology.node-lost", "network-topology.anomaly",
-    "network-topology.layout-saved", "network-topology.action"
-  ],
+  "events": ["network-topology.rebuilt", "network-topology.layout-saved"],
   "mcp": {
     "tools": [
       {

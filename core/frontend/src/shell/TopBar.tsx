@@ -6,6 +6,7 @@ import { useConnection } from '../sdk/socket';
 import { useDesktop } from '../store/desktop';
 import { useNotifications } from '../store/notifications';
 import { LOCALES } from '../i18n';
+import { VIEWPORT_PREFS, useViewportPref } from '../hooks/useViewportMode';
 import { changeLocale, changeTheme } from './preferences';
 import { Popover } from './Popover';
 import { describeEvent, severityClass } from './eventText';
@@ -29,6 +30,8 @@ const barBtn = 'relative grid h-8 w-8 place-items-center rounded-md text-hud-mut
 export function TopBar() {
   const { t, i18n } = useTranslation();
   const user = useAuth((s) => s.user)!;
+  const viewportPref = useViewportPref((s) => s.preference);
+  const setViewportPref = useViewportPref((s) => s.setPreference);
   const connected = useConnection((s) => s.connected);
   const { editing, setEditing } = useDesktop();
   const { items, unread, markAllRead } = useNotifications();
@@ -98,13 +101,25 @@ export function TopBar() {
 
         <div className="relative">
           <button className={barBtn} aria-label={t('shell.theme')} aria-expanded={menu === 'theme'} onClick={() => toggle('theme')}><Icon name="contrast" size={17} /></button>
-          <Popover open={menu === 'theme'} onClose={close} className="w-44">
+          <Popover open={menu === 'theme'} onClose={close} className="w-52">
             <ul role="radiogroup" aria-label={t('shell.theme')}>
               {THEMES.map((id) => (
                 <li key={id}>
                   <button role="radio" aria-checked={user.theme === id} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-hud-accent/15 ${user.theme === id ? 'text-hud-primary' : ''}`}
                     onClick={() => { void changeTheme(id, user.customTheme ?? { base: 'dark', accent: '#a78bfa' }); close(); }}>
                     <span className="w-4">{user.theme === id && <Icon name="check" size={14} />}</span>{t(`prefs.themes.${id}`)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="hud-label mt-1 border-t border-hud-border px-2 pt-2">{t('viewport.label')}</p>
+            <ul role="radiogroup" aria-label={t('viewport.label')}>
+              {VIEWPORT_PREFS.map((p) => (
+                <li key={p}>
+                  <button role="radio" aria-checked={viewportPref === p} data-testid={`viewport-${p}`}
+                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-hud-accent/15 ${viewportPref === p ? 'text-hud-primary' : ''}`}
+                    onClick={() => { setViewportPref(p); close(); }}>
+                    <span className="w-4">{viewportPref === p && <Icon name="check" size={14} />}</span>{t(`viewport.${p}`)}
                   </button>
                 </li>
               ))}

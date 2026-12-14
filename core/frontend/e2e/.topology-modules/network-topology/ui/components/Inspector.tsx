@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton, tm, useOpenWorkspace } from '@ologicos/sdk';
 import { fmtBps } from '../layout';
@@ -8,10 +9,19 @@ const Row = ({ k, v }: { k: string; v: React.ReactNode }) => (
 );
 
 /** Panneau HUD : détail d'un nœud ou d'un lien + « Ouvrir dans le module [Nom] » (Workspace ciblé sur l'instance source). */
-export function Inspector({ node, edge, nodes, onClose }: { node?: TopoNode | null; edge?: TopoEdge | null; nodes: TopoNode[]; onClose: () => void }) {
+/** « SG350X-48P • gi1/0/14 • VLAN 10 • 1 Gbps » : point d'attache physique d'un hôte (lien exact port ↔ équipement). */
+function attachment(e: TopoEdge, nodes: TopoNode[], t: TFunction): string | null {
+  if (!e.attach) return null;
+  const sw = nodes.find((n) => n.key === e.attach?.switch);
+  const speed = e.kind === 'poe' ? `${e.bandwidth ?? ''} PoE`.trim() : e.bandwidth;
+  return [sw?.model || sw?.name, e.attach.port, e.attach.vlan != null ? t('inspector.vlanN', { vlan: e.attach.vlan }) : null, speed].filter(Boolean).join(' • ');
+}
+
+export function Inspector({ node, edge, nodes, edges = [], onClose }: { node?: TopoNode | null; edge?: TopoEdge | null; nodes: TopoNode[]; edges?: TopoEdge[]; onClose: () => void }) {
   const { t } = useTranslation('mod:network-topology');
   const open = useOpenWorkspace();
   const name = (k: string) => nodes.find((n) => n.key === k)?.name ?? k;
+  const nodeAttach = node ? edges.filter((e) => e.attach && (e.a.node === node.key || e.b.node === node.key)).map((e) => attachment(e, nodes, t)).filter(Boolean) : [];
   return (
     <aside className="flex w-72 shrink-0 flex-col gap-2 overflow-auto border-l border-hud-border bg-hud-surface-strong p-3 text-hud-text" data-testid="topo-inspector" aria-label={t('inspector.title')}>
       <div className="flex items-center justify-between">
@@ -27,6 +37,10 @@ export function Inspector({ node, edge, nodes, onClose }: { node?: TopoNode | nu
             <Row k={t('inspector.mac')} v={node.macs.join(', ') || '—'} />
             {node.model && <Row k={t('inspector.model')} v={node.model} />}
             <Row k={t('inspector.vlans')} v={node.vlans.join(', ') || '—'} />
+            {typeof node.meta.vendor === 'string' && <Row k={t('inspector.vendor')} v={node.meta.vendor} />}
+            {typeof node.meta.hostname === 'string' && <Row k={t('inspector.hostname')} v={node.meta.hostname} />}
+            {typeof node.meta.dhcpType === 'string' && <Row k={t('inspector.dhcp')} v={t(`dhcpType.${node.meta.dhcpType}`)} />}
+            {nodeAttach.map((a) => <Row key={a} k={t('inspector.attachment')} v={a} />)}
             {node.children > 0 && <Row k={t('inspector.guests')} v={node.children} />}
           </dl>
           {node.sources.length > 0 && (
@@ -45,6 +59,7 @@ export function Inspector({ node, edge, nodes, onClose }: { node?: TopoNode | nu
         <dl>
           <Row k={t('inspector.endpoints')} v={`${name(edge.a.node)} ↔ ${name(edge.b.node)}`} />
           <Row k={t('inspector.ports')} v={[edge.a.port, edge.b.port].filter(Boolean).join(' ↔ ') || '—'} />
+          {edge.attach && <Row k={t('inspector.attachment')} v={attachment(edge, nodes, t)} />}
           <Row k={t('inspector.kind')} v={t(`kinds.${edge.kind}`)} />
           <Row k={t('inspector.status')} v={t(`health.${edge.status}`)} />
           <Row k={t('inspector.speed')} v={edge.bandwidth ?? '—'} />

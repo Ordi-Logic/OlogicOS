@@ -6,6 +6,8 @@ import * as A from './actions.js';
 import { stateOf, loadLatest, loadNetwork, audit } from './state.js';
 import { shortName } from './validate.js';
 import { matchEndpoint } from './endpoints.js';
+import { mergeNeighbors } from './neighbors.js';
+import { tracePhysicalPath as buildPath } from './path.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
 
@@ -81,7 +83,12 @@ export const getTopologyFacts = (_a, ctx) => guard(async () => {
     dhcpConflicts: (net?.conflicts ?? []).slice(0, 100).map((c) => ({ deviceKey: 'self', ip: c.ip })),
     devices: [{ key: 'self', role: model.deviceType === 'router' ? 'gateway' : 'switch', name: s?.identity?.sysName || ctx.instance.name, macs: own, ips: [...new Set(ips)], model: model.modelName ?? null, status }],
     ports: (s?.ports ?? []).map((p) => ({ deviceKey: 'self', name: p.name, speedMbps: p.speedMbps, status: p.state === 'up' ? 'up' : 'down', mode: p.role === 'uplink' ? 'trunk' : 'access', nativeVlan: p.vlan ?? null, allowedVlans: [], poeW: p.poe?.watts ?? null, rxBps: p.rxBps, txBps: p.txBps, learnedMacs: (byPort.get(shortName(p.name)) ?? []).slice(0, 200) })),
-    neighbors: [...ok(slow?.lldp), ...ok(slow?.cdp)].map((n) => ({ deviceKey: 'self', ...n })),
+    // Schéma fusionné ; les anciens champs (proto, remoteName, remotePortId) sont conservés : contrat factsVersion 1 inchangé.
+    neighbors: (net?.neighbors ?? mergeNeighbors({ lldp: ok(slow?.lldp), cdp: ok(slow?.cdp) })).map((n) => ({
+      deviceKey: 'self', proto: n.protocols.includes('LLDP') ? 'lldp' : 'cdp', protocols: n.protocols, localPort: n.localPort,
+      remoteName: n.remoteDeviceName, remotePortId: n.remotePort, remoteChassisId: n.remoteChassisId, remoteIp: n.remoteIp,
+      deviceType: n.deviceType, platform: n.platform, nativeVlan: n.nativeVlan, poeW: n.powerDrawnWatts,
+    })),
     tunnels: (s?.routing?.tunnels ?? []).filter((t) => t.destination).map((t) => ({ deviceKey: 'self', name: t.name, peerIp: t.destination, status: t.up ? 'up' : 'down' })),
   };
 });
@@ -131,4 +138,34 @@ export const createDhcpReservation = (args, ctx) => guard(async () => {
   const r = await A.dhcpReserve(ctx.instance, ctx, { ip: args.ipAddress, mac: args.macAddress, hostname: args.hostname, save: args.save === true }, { signal: ctx.signal });
   await audit(ctx, ctx.instance, 'dhcp-reserve', `${args.ipAddress}`, 'ok', 'mcp');
   return r;
+});
+
+// ── Voisins LLDP / CDP ──────────────────────────────────────────────────────────────────────────
+export const getNeighbors = (args, ctx) => guard(async () => {
+  const nets = args.allInstances ? await allNetworks(ctx) : [{ instanceId: ctx.instance.id, net: (await fresh(ctx), await loadNetwork(ctx, ctx.instance.id)) }];
+  const port = args.port ? shortName(args.port) : null; let total = 0;
+  const devices = [];
+  for (const { instanceId, net } of nets) {
+    if (!net?.capabilities?.lldp && !net?.capabilities?.cdp) continue;
+    const neighbors = (net.neighbors ?? []).filter((n) => (!args.protocol || n.protocols.includes(args.protocol)) && (!args.deviceType || n.deviceType === args.deviceType) && (!port || shortName(n.localPort) === port)).slice(0, 200);
+    total += neighbors.length;
+    devices.push({ instanceId, device: net.deviceName, model: net.vendorModel, capabilities: { lldp: !!net.capabilities.lldp, cdp: !!net.capabilities.cdp }, uplinkPorts: net.uplinkPorts ?? [], neighbors });
+  }
+  return { devices: devices.slice(0, 50), total, supported: devices.length > 0 };
+});
+
+export const tracePhysicalPath = (args, ctx) => guard(async () => {
+  const q = String(args.target ?? '').trim();
+  if (q.length < 2) throw Object.assign(new Error('invalid_input'), { code: 'invalid_input' });
+  const nets = await allNetworks(ctx);
+  const hits = [];
+  for (const { instanceId, net } of nets) {
+    for (const e of net.endpoints ?? []) {
+      if (!e.port || !(same(e.ip, q) || same(e.mac, q) || String(e.hostname ?? '').toLowerCase() === q.toLowerCase())) continue;
+      hits.push({ instanceId, port: e.port, vlan: e.vlan, ip: e.ip, mac: e.mac, hostname: e.hostname, vendor: e.vendor, speedMbps: e.speedMbps, poe: e.poeW != null || e.poeOper ? { watts: e.poeW, oper: e.poeOper } : null });
+    }
+  }
+  if (!hits.length) return { target: q, found: false, hops: [], links: [], complete: false };
+  const r = buildPath(nets, hits[0]);
+  return { target: q, found: true, ambiguous: hits.length > 1, ...r };
 });

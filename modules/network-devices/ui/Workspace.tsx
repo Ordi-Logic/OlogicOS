@@ -7,10 +7,11 @@ import Routing from './tabs/Routing';
 import VlanMac from './tabs/VlanMac';
 import Config from './tabs/Config';
 import Dhcp from './tabs/Dhcp';
+import Neighbors from './tabs/Neighbors';
 import ModelManager from './tabs/ModelManager';
 import { isL3, useModel, useSnapshot, type Model } from './useNetworkDevices';
 
-type Tab = 'faceplate' | 'routing' | 'vlanmac' | 'dhcp' | 'config' | 'models';
+type Tab = 'faceplate' | 'routing' | 'vlanmac' | 'neighbors' | 'dhcp' | 'config' | 'models';
 const LIVE_MS = 3;
 
 function Device({ instanceId, tab, setTab, protocol }: { instanceId: string; tab: Tab; setTab: (t: Tab) => void; protocol: string }) {
@@ -25,7 +26,9 @@ function Device({ instanceId, tab, setTab, protocol }: { instanceId: string; tab
   // Onglets conditionnés par le modèle : Routage = routeur / switch L3 ; Config = CLI disponible.
   // L'onglet DHCP n'apparaît que si le serveur DHCP a été DÉTECTÉ sur l'équipement (capabilities.dhcpServer).
   const dhcp = snapshot?.capabilities?.dhcpServer === true;
-  const tabs = useMemo<Tab[]>(() => ['faceplate', ...(l3 ? ['routing' as const] : []), 'vlanmac', ...(dhcp ? ['dhcp' as const] : []), 'config'], [l3, dhcp]);
+  // L'onglet Voisins n'apparaît que si LLDP ou CDP a été DÉTECTÉ sur l'équipement.
+  const nb = snapshot?.capabilities?.lldp === true || snapshot?.capabilities?.cdp === true;
+  const tabs = useMemo<Tab[]>(() => ['faceplate', ...(l3 ? ['routing' as const] : []), 'vlanmac', ...(nb ? ['neighbors' as const] : []), ...(dhcp ? ['dhcp' as const] : []), 'config'], [l3, nb, dhcp]);
   const active = tabs.includes(tab) ? tab : 'faceplate';
 
   const header = (
@@ -55,7 +58,8 @@ function Device({ instanceId, tab, setTab, protocol }: { instanceId: string; tab
       <div id="nd-panel-main" role="tabpanel" aria-labelledby={`nd-tab-${active}`} className="min-h-0 flex-1 overflow-auto">
         {active === 'faceplate' ? <FaceplateTab instanceId={instanceId} snapshot={snapshot} samples={samples} model={model} canAct={canAct} cliEnabled={cliEnabled} onChanged={() => void refresh().then(reload)} />
           : active === 'routing' ? <Routing snapshot={snapshot} />
-          : active === 'vlanmac' ? <VlanMac instanceId={instanceId} hosts={snapshot.capabilities?.macTable === true} />
+          : active === 'vlanmac' ? <VlanMac instanceId={instanceId} hosts={snapshot.capabilities?.macTable === true} neighbors={nb} />
+          : active === 'neighbors' ? <Neighbors instanceId={instanceId} />
           : active === 'dhcp' ? <Dhcp instanceId={instanceId} canAct={canAct && cliEnabled} canReserve={snapshot.capabilities?.dhcpReservations === true} />
           : <Config instanceId={instanceId} model={model} canAct={canAct} cliEnabled={cliEnabled} />}
       </div>

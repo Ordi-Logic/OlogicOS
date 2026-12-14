@@ -121,6 +121,15 @@
     "poe": "PoE power",
     "band": "Band / signal",
     "lag": "Aggregation (LAG)",
-    "confidence": "Confidence"
+    "confidence": "Confidence",
+    "vlanN": "VLAN {{vlan}}",
+    "vendor": "Vendor",
+    "hostname": "Hostname",
+    "dhcp": "DHCP lease",
+    "attachment": "Attachment point"
+  },
+  "dhcpType": {
+    "automatic": "Dynamic",
+    "manual": "Static"
   }
 }

@@ -17,7 +17,7 @@ function attachment(e: TopoEdge, nodes: TopoNode[], t: TFunction): string | null
   return [sw?.model || sw?.name, e.attach.port, e.attach.vlan != null ? t('inspector.vlanN', { vlan: e.attach.vlan }) : null, speed].filter(Boolean).join(' • ');
 }
 
-export function Inspector({ node, edge, nodes, edges = [], onClose }: { node?: TopoNode | null; edge?: TopoEdge | null; nodes: TopoNode[]; edges?: TopoEdge[]; onClose: () => void }) {
+export function Inspector({ node, edge, nodes, edges = [], onClose, onImport }: { node?: TopoNode | null; edge?: TopoEdge | null; nodes: TopoNode[]; edges?: TopoEdge[]; onClose: () => void; onImport?: (key: string) => void | Promise<void> }) {
   const { t } = useTranslation('mod:network-topology');
   const open = useOpenWorkspace();
   const name = (k: string) => nodes.find((n) => n.key === k)?.name ?? k;
@@ -42,7 +42,11 @@ export function Inspector({ node, edge, nodes, edges = [], onClose }: { node?: T
             {typeof node.meta.dhcpType === 'string' && <Row k={t('inspector.dhcp')} v={t(`dhcpType.${node.meta.dhcpType}`)} />}
             {nodeAttach.map((a) => <Row key={a} k={t('inspector.attachment')} v={a} />)}
             {node.children > 0 && <Row k={t('inspector.guests')} v={node.children} />}
+            {node.meta.discovered === true && <Row k={t('inspector.discoveredBy')} v={Array.isArray(node.meta.discoveredBy) ? node.meta.discoveredBy.join(' + ') : '—'} />}
           </dl>
+          {node.meta.discovered === true && node.meta.importable === true && onImport && (
+            <Button data-testid="topo-import" onClick={() => void onImport(node.key)}>{t('inspector.import')}</Button>
+          )}
           {node.sources.length > 0 && (
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-hud-muted">{t('inspector.openIn')}</span>
@@ -61,6 +65,7 @@ export function Inspector({ node, edge, nodes, edges = [], onClose }: { node?: T
           <Row k={t('inspector.ports')} v={[edge.a.port, edge.b.port].filter(Boolean).join(' ↔ ') || '—'} />
           {edge.attach && <Row k={t('inspector.attachment')} v={attachment(edge, nodes, t)} />}
           <Row k={t('inspector.kind')} v={t(`kinds.${edge.kind}`)} />
+          {edge.discovery && <Row k={t('inspector.discovery')} v={edge.discovery} />}
           <Row k={t('inspector.status')} v={t(`health.${edge.status}`)} />
           <Row k={t('inspector.speed')} v={edge.bandwidth ?? '—'} />
           <Row k={t('inspector.rx')} v={fmtBps(edge.rxBps)} />

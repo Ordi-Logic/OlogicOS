@@ -234,6 +234,15 @@
           "trap": "Trap SNMP reçu"
         },
         "export": "Configuration exportée"
+      },
+      "system": {
+        "update": {
+          "available": "Mise à jour disponible",
+          "restarting": "Redémarrage pour mise à jour",
+          "completed": "Mise à jour terminée",
+          "failed": "Échec de la mise à jour",
+          "rolled_back": "Mise à jour annulée (version précédente restaurée)"
+        }
       }
     },
     "module": "Module",
@@ -358,7 +367,8 @@
       "performance": "Performance & scheduler",
       "ai": "Co-Pilote IA & MCP",
       "audit": "Journal d'audit",
-      "integrations": "Connecteurs & Intégrations"
+      "integrations": "Connecteurs & Intégrations",
+      "updates": "Mises à jour & Versions"
     },
     "errors": {
       "generic": "Une erreur est survenue. Réessayez.",
@@ -703,6 +713,109 @@
         "TOO_LARGE": "fichier trop volumineux",
         "UNSUPPORTED": "module requis indisponible",
         "FAILED": "échec"
+      }
+    },
+    "updates": {
+      "badge": "Mise à jour {{version}} disponible",
+      "status": "État de la version",
+      "statusHint": "Source : GitHub Releases ({{repo}})",
+      "installed": "Version installée",
+      "latest": "Dernière version",
+      "upToDate": "À jour",
+      "lastCheck": "Dernier contrôle",
+      "mode": "Déploiement",
+      "deployment": {
+        "docker": "Docker / Compose",
+        "standalone": "Autonome (VM / bare-metal)",
+        "git": "Dépôt Git"
+      },
+      "kind": {
+        "patch": "Correctif (patch)",
+        "minor": "Nouvelles fonctionnalités (minor)",
+        "major": "Changement majeur : peut contenir des ruptures de compatibilité"
+      },
+      "checkNow": "Vérifier maintenant",
+      "checking": "Vérification…",
+      "install": "Installer la mise à jour v{{version}}",
+      "dockerManual": "Mode Docker : aucun webhook de mise à jour configuré (UPDATER_DOCKER_WEBHOOK_URL). Mettez à jour l'image manuellement (docker compose pull && up -d).",
+      "changelog": "Notes de version — v{{version}}",
+      "noNotes": "Aucune note de version publiée.",
+      "openOnGithub": "Voir sur GitHub",
+      "confirmTitle": "Installer OlogicOS v{{version}} ?",
+      "confirmBody": "Passage de v{{from}} à v{{to}}. Une sauvegarde est créée si l'option est active, la nouvelle version est compilée à part puis activée.",
+      "majorWarning": "Version majeure : lisez attentivement les notes ci-dessous avant de poursuivre.",
+      "confirmRestart": "Le service redémarrera (brève interruption). Si le contrôle de santé échoue pendant 30 secondes, la version précédente est restaurée automatiquement.",
+      "confirmDocker": "Un webhook déclenchera la recréation du conteneur par votre orchestrateur. Aucun repli automatique n'est disponible dans ce mode.",
+      "confirmInstall": "Installer v{{version}}",
+      "policy": "Politique de mise à jour",
+      "policyHint": "Les versions majeures ne sont jamais installées automatiquement sauf en mode « Auto tout ».",
+      "enabled": "Activer la vérification des mises à jour",
+      "repo": "Dépôt GitHub",
+      "repoHint": "Format propriétaire/dépôt",
+      "token": "Jeton d'accès GitHub",
+      "tokenHint": "Optionnel : dépôt privé ou limite de requêtes de l'API. Chiffré, jamais affiché.",
+      "tokenPlaceholder": "ghp_… (laisser vide : aucun)",
+      "channel": "Canal de versions",
+      "channels": {
+        "stable": "Stable (ignore pré-versions et brouillons)",
+        "prerelease": "Pré-versions incluses"
+      },
+      "interval": "Fréquence de vérification (heures)",
+      "updateMode": "Mode de mise à jour",
+      "updateModeHint": "Compare les versions selon SemVer (MAJEUR.MINEUR.CORRECTIF).",
+      "modes": {
+        "manual": "Manuel",
+        "auto-patch": "Auto Patch (correctifs)",
+        "auto-minor": "Auto Minor (correctifs + mineures)",
+        "auto-all": "Auto Tout (y compris majeures)"
+      },
+      "window": "N'installer automatiquement que dans la fenêtre de maintenance",
+      "windowStart": "Début (heure)",
+      "windowEnd": "Fin (heure)",
+      "backup": "Sauvegarde automatique avant chaque mise à jour",
+      "progress": "Progression en direct",
+      "waitingContainer": "En attente de la recréation du conteneur par l'orchestrateur…",
+      "steps": {
+        "checking": "Vérification",
+        "backing_up": "Sauvegarde",
+        "downloading": "Téléchargement",
+        "building": "Compilation",
+        "switching": "Bascule",
+        "restarting": "Redémarrage",
+        "completed": "Terminé",
+        "failed": "Échec",
+        "rolled_back": "Restauré (rollback)"
+      },
+      "history": "Historique des mises à jour",
+      "noHistory": "Aucune mise à jour effectuée.",
+      "colDate": "Date",
+      "colVersions": "Versions",
+      "colTrigger": "Déclenchement",
+      "colDuration": "Durée",
+      "colStatus": "Statut",
+      "triggers": {
+        "manual": "Manuel",
+        "auto": "Automatique"
+      },
+      "status_running": "En cours",
+      "status_completed": "Réussie",
+      "status_failed": "Échec",
+      "status_rolled_back": "Restaurée",
+      "errors": {
+        "DISABLED": "Les mises à jour sont désactivées.",
+        "REPO_INVALID": "Dépôt GitHub invalide.",
+        "NOT_FOUND": "Release ou dépôt introuvable (dépôt privé : jeton requis).",
+        "AUTH": "Accès refusé par GitHub : vérifiez le jeton.",
+        "RATE_LIMIT": "Limite de requêtes GitHub atteinte : ajoutez un jeton ou réessayez plus tard.",
+        "UPSTREAM": "GitHub est injoignable ou a répondu une erreur.",
+        "TIMEOUT": "Délai dépassé en contactant GitHub.",
+        "UPDATE_IN_PROGRESS": "Une mise à jour est déjà en cours.",
+        "TAG_INVALID": "Version cible invalide.",
+        "MANUAL_REQUIRED": "Aucun webhook Docker configuré : mise à jour manuelle requise.",
+        "BUILD_FAILED": "La compilation a échoué : l'instance en cours est intacte.",
+        "NOT_WRITABLE": "Le dossier parent de l'application n'est pas inscriptible.",
+        "CHECKSUM_MISMATCH": "Somme de contrôle SHA-256 invalide.",
+        "generic": "Une erreur est survenue. Réessayez."
       }
     }
   },

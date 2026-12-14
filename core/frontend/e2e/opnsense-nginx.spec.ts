@@ -92,9 +92,6 @@ test('opnsense : onglet Nginx seul, activations, reconfigure avec et sans config
     await ws.getByRole('tab', { name: 'Nginx' }).click();
     await expect(ws.getByText('www.example.org')).toBeVisible();
     await expect(ws.getByText('cert-www')).toBeVisible();
-    await expect(ws.getByText('/api')).toBeVisible();
-    await expect(ws.getByText('pool-app').first()).toBeVisible();
-    await expect(ws.getByText('3000')).toBeVisible();
 
     // Désactivation d'un serveur HTTP : appel de toggle, état relu, message « non appliquée ».
     const sw = ws.getByRole('checkbox', { name: 'Activer/désactiver www.example.org' });
@@ -104,29 +101,36 @@ test('opnsense : onglet Nginx seul, activations, reconfigure avec et sans config
     await expect(ws.getByRole('status')).toContainText('non appliquée');
     expect(world.enabled[HTTP]).toBe('0');
     expect(world.calls).toContain(`POST nginx/settings/toggleHttpserver/${HTTP}/0`);
+    await ws.getByRole('button', { name: 'Locations' }).click();
+    await expect(ws.getByText('/api')).toBeVisible();
+    await ws.getByRole('button', { name: 'Upstreams', exact: true }).click();
+    await expect(ws.getByText('pool-app').first()).toBeVisible();
+    await ws.getByRole('button', { name: 'Upstream Servers' }).click();
+    await expect(ws.getByText('3000')).toBeVisible();
     await ws.getByRole('checkbox', { name: 'Activer/désactiver 10.0.0.9' }).click(); // upstream server
     await expect.poll(() => world.enabled[UPS]).toBe('0');
     expect(world.calls).toContain(`POST nginx/settings/toggleUpstreamserver/${UPS}/0`);
 
     // Reconfigurer sans API configtest (404) : appliqué quand même.
-    await ws.getByRole('button', { name: 'Reconfigurer' }).click();
-    await expect(ws.getByRole('status')).toContainText('Configuration appliquée.');
+    await ws.getByRole('button', { name: 'Appliquer & Recharger le service' }).click();
+    await expect(ws.getByTestId('opnsense-nginx-bar').getByRole('status')).toContainText('Configuration appliquée.');
     expect(world.calls).toContain('POST nginx/service/reconfigure');
 
     // Avec configtest en échec : bloqué, aucun reconfigure supplémentaire.
     world.configtest = 'nginx: [emerg] unknown directive "foo"';
     const reconfigures = () => world.calls.filter((c) => c === 'POST nginx/service/reconfigure').length;
     const n = reconfigures();
-    await ws.getByRole('button', { name: 'Reconfigurer' }).click();
+    await ws.getByRole('button', { name: 'Appliquer & Recharger le service' }).click();
     await expect(ws.getByRole('alert')).toContainText('configuration non appliquée');
     expect(reconfigures()).toBe(n);
     // Corrigé : configtest puis reconfigure.
     world.configtest = 'syntax is ok';
-    await ws.getByRole('button', { name: 'Reconfigurer' }).click();
+    await ws.getByRole('button', { name: 'Appliquer & Recharger le service' }).click();
     await expect.poll(reconfigures).toBe(n + 1);
     expect(world.calls.lastIndexOf('POST nginx/service/reconfigure')).toBeGreaterThan(world.calls.lastIndexOf('GET nginx/service/configtest'));
 
     // Réactivation, puis MCP : état Nginx, pas d'HAProxy/ACME, aucun secret.
+    await ws.getByRole('button', { name: 'Serveurs HTTP/HTTPS' }).click();
     await sw.click();
     await expect(sw).toBeChecked();
     const c = new Client({ name: 'e2e', version: '1' });

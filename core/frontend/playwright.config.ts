@@ -7,7 +7,7 @@ const fixtures = fileURLToPath(new URL('./e2e/fixtures/modules', import.meta.url
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['**/desktop.spec.ts', '**/desktops.spec.ts'],
+  testMatch: ['**/desktop.spec.ts', '**/desktops.spec.ts', '**/pocket.spec.ts'],
   fullyParallel: false,
   workers: 1,
   timeout: 60_000,

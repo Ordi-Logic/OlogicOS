@@ -2,13 +2,13 @@ import { useTranslation } from 'react-i18next';
 import { Button, IconButton, InstancePicker } from '@ologicos/sdk';
 import { MODULE_ID, type ConvSummary } from '../api';
 
-export function Sidebar({ conversations, currentId, instanceId, onInstance, onSelect, onNew, onDelete, toolCount, busy }: {
+export function Sidebar({ conversations, currentId, instanceId, onInstance, onSelect, onNew, onDelete, toolCount, busy, wide = false }: {
   conversations: ConvSummary[]; currentId: string | null; instanceId?: string; onInstance: (id: string | undefined) => void;
-  onSelect: (id: string) => void; onNew: () => void; onDelete: (id: string) => void; toolCount: number | null; busy: boolean;
+  onSelect: (id: string) => void; onNew: () => void; onDelete: (id: string) => void; toolCount: number | null; busy: boolean; wide?: boolean;
 }) {
   const { t } = useTranslation('mod:ologicos-copilot');
   return (
-    <aside className="flex w-52 shrink-0 flex-col gap-2 border-r border-hud-border p-2" aria-label={t('sidebar.label')}>
+    <aside className={`flex shrink-0 flex-col gap-2 border-r border-hud-border p-2 ${wide ? 'w-full' : 'w-52'}`} aria-label={t('sidebar.label')}>
       <Button variant="primary" onClick={onNew} disabled={busy}>{t('sidebar.new')}</Button>
       <label className="flex flex-col gap-1 text-xs"><span className="hud-label">{t('sidebar.model')}</span>
         <InstancePicker moduleId={MODULE_ID} value={instanceId} onChange={onInstance} /></label>

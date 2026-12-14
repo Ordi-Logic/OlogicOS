@@ -14,7 +14,7 @@ export async function tick(instance, ctx) {
     const prev = await store.lastScheduled(ctx, iid, t.id);
     if (prev && (prev.slot === s.slot || new Date(prev.generatedAt) >= s.at)) continue;
     try {
-      await generateReport(ctx, instance, { templateId: t.id, period: { periodDays: t.schedule.periodDays ?? 7 }, includeAi: t.sections.some((x) => x.type === 'executive-summary' && x.config?.ai), actor: SYSTEM, trigger: 'schedule', slot: s.slot });
+      await generateReport(ctx, instance, { templateId: t.id, period: { periodDays: t.schedule.periodDays ?? 7 }, includeAi: t.sections.some((x) => x.type === 'executive-summary' && x.config?.ai), actor: SYSTEM, trigger: 'schedule', slot: s.slot, delivery: t.delivery ?? null });
       generated++;
     } catch (e) {
       ctx.logger.warn({ templateId: t.id, code: e.code ?? 'error' }, 'Génération planifiée échouée');

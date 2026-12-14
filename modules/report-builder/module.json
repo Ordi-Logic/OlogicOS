@@ -7,7 +7,7 @@
   "description": "module.description",
   "icon": "file-text",
   "category": "analytics",
-  "permissions": ["mcp:invoke", "metrics:read"],
+  "permissions": ["mcp:invoke", "metrics:read", "integrations:use"],
   "instanceConfig": {
     "autoGenerateFromSchema": true,
     "schema": [
@@ -22,7 +22,7 @@
     { "id": "tick", "handler": "tick", "defaultInterval": "5m", "configurable": false },
     { "id": "prune", "handler": "prune", "defaultInterval": "6h", "configurable": false }
   ],
-  "events": ["report-builder.generated", "report-builder.failed", "report-builder.updated"],
+  "events": ["report-builder.generated", "report-builder.failed", "report-builder.updated", "report-builder.delivered", "report-builder.delivery_failed"],
   "mcp": {
     "tools": [
       {
@@ -55,7 +55,8 @@
           "properties": {
             "templateId": { "type": "string", "maxLength": 64 },
             "periodDays": { "type": "integer", "minimum": 1, "maximum": 90, "default": 7 },
-            "includeAiSummary": { "type": "boolean", "default": false }
+            "includeAiSummary": { "type": "boolean", "default": false },
+            "deliver": { "type": "boolean", "default": false, "description": "Applique aussi la livraison configurée du modèle (stockage / courriel / notification du hub d'intégrations)." }
           },
           "additionalProperties": false
         }

@@ -65,7 +65,10 @@
       "delay": "Delay",
       "notification": "Notification",
       "http_webhook": "HTTP webhook",
-      "parallel": "Parallel"
+      "parallel": "Parallel",
+      "notify": "Send a notification",
+      "send_email": "Send an email",
+      "store_file": "Save a file"
     }
   },
   "category": {
@@ -242,7 +245,18 @@
       "event": "event type",
       "severity": "event severity",
       "now": "current date/time"
-    }
+    },
+    "integrationNotify": "Notification instance",
+    "integrationEmail": "Email instance",
+    "integrationStorage": "Storage instance",
+    "emailTo": "Recipients",
+    "emailToHint": "empty = the instance's default recipients",
+    "emailSubject": "Subject",
+    "emailBody": "Message body",
+    "filePath": "Folder",
+    "fileName": "File name",
+    "fileType": "Content type",
+    "fileContent": "Content ({{…}} variables allowed)"
   },
   "errors": {
     "generic": "Something went wrong.",

@@ -57,7 +57,10 @@
     "from": "Start",
     "to": "End",
     "includeAi": "Include AI summary (Co-Pilot)",
-    "generateError": "Generation failed (sources unavailable or insufficient rights)."
+    "generateError": "Generation failed (sources unavailable or insufficient rights).",
+    "deliver": "Deliver through the template's connectors",
+    "deliveryOk": "Report delivered ({{count}} send(s)).",
+    "deliveryPartial": "Report generated, but some deliveries failed."
   },
   "settings": {
     "title": "Report logo",
@@ -91,7 +94,8 @@
     "delete": "Delete",
     "confirmDelete": "Permanently delete this archive?",
     "error": "Operation failed (archive not found or export refused).",
-    "pick": "Select a report from the list."
+    "pick": "Select a report from the list.",
+    "deliveries": "Deliveries: {{ok}}/{{total}}"
   },
   "builder": {
     "editTitle": "Edit template",
@@ -204,6 +208,19 @@
   "events": {
     "generated": "Report generated",
     "failed": "Report generation failed",
-    "updated": "Templates updated"
+    "updated": "Templates updated",
+    "delivered": "Report delivered",
+    "delivery_failed": "Report delivery partially failed"
+  },
+  "delivery": {
+    "title": "Automatic delivery",
+    "hint": "After each scheduled generation, the report is sent through the chosen connectors (System settings → Connectors & Integrations).",
+    "format": "Delivered file format",
+    "storage": "Storage (archive)",
+    "emailEnable": "Send by email",
+    "emailInstance": "Email instance",
+    "recipients": "Recipients",
+    "recipientsHint": "Empty = the instance's default recipients.",
+    "notify": "Notifications"
   }
 }

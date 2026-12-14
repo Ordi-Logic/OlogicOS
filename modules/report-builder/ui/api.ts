@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiDownload, apiFetch, useInstances, useModuleEvents } from '@ologicos/sdk';
-import type { ArchiveSummary, Doc, Lang, MetricSource, Overview, Preset, SourceInfo, Template, TemplateInput } from './types';
+import type { ArchiveSummary, Delivery, DeliveryResult, Doc, Lang, MetricSource, Overview, Preset, SourceInfo, Template, TemplateInput } from './types';
 
 export const MODULE_ID = 'report-builder';
 const base = (iid: string) => `/api/modules/${MODULE_ID}/instances/${encodeURIComponent(iid)}`;
@@ -14,7 +14,7 @@ export const api = {
   saveTemplate: (i: string, t: TemplateInput, id?: string) => apiFetch<Template>(id ? `${base(i)}/templates/${id}` : `${base(i)}/templates`, { method: id ? 'PUT' : 'POST', json: t }),
   deleteTemplate: (i: string, id: string) => apiFetch(`${base(i)}/templates/${id}`, { method: 'DELETE' }),
   clonePreset: (i: string, presetId: string) => apiFetch<Template>(`${base(i)}/presets/${presetId}/clone`, { method: 'POST' }),
-  generate: (i: string, id: string, body: { periodDays?: number; from?: string; to?: string; includeAi?: boolean; lang: Lang }) => apiFetch<{ id: string; status: string }>(`${base(i)}/templates/${id}/generate`, { method: 'POST', json: body }),
+  generate: (i: string, id: string, body: { periodDays?: number; from?: string; to?: string; includeAi?: boolean; lang: Lang; delivery?: Delivery | null }) => apiFetch<{ id: string; status: string; deliveries?: DeliveryResult[] }>(`${base(i)}/templates/${id}/generate`, { method: 'POST', json: body }),
   preview: (i: string, template: TemplateInput, periodDays: number, lang: Lang) => apiFetch<Doc>(`${base(i)}/preview`, { method: 'POST', json: { template, periodDays, lang } }),
   archives: (i: string, q: { templateId?: string; from?: string; to?: string } = {}) => apiFetch<ArchiveSummary[]>(`${base(i)}/archives?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
   document: (i: string, id: string, lang: Lang) => apiFetch<Doc>(`${base(i)}/archives/${id}/document?lang=${lang}`),

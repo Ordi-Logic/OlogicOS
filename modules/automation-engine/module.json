@@ -8,7 +8,7 @@
   "category": "automation",
   "singleton": true,
   "connectors": ["rest"],
-  "permissions": ["mcp:invoke", "events:subscribe", "catalog:read"],
+  "permissions": ["mcp:invoke", "events:subscribe", "catalog:read", "integrations:use"],
   "publicRoutes": [{ "method": "POST", "path": "/hooks/:hookToken" }],
   "instanceConfig": {
     "autoGenerateFromSchema": true,

@@ -259,3 +259,34 @@ test('aucune couleur hexadécimale en dur dans le module', () => {
     assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(s.replace(/&#\d+;|href="#|#s-|`#\$|'#'|"#"|\/#/g, '')), `hex dans ${path.relative(ROOT, f)}`);
   }
 });
+
+test('livraison : stockage + courriel + notification via ctx.integrations, best-effort, consignée dans l\'archive', async () => {
+  const ctx = fakeCtx({ tools: okTools, instances: { 'proxmox-ve': PVE } });
+  const sent = { storage: [], email: [], notify: [] };
+  ctx.integrations = {
+    storage: { upload: async (o) => { if (o.instanceId === 'down') throw Object.assign(new Error('x'), { code: 'CONNECT' }); sent.storage.push(o); return { path: `${o.path}/${o.filename}` }; } },
+    email: { send: async (o) => { sent.email.push(o); return { ok: true }; } },
+    notify: async (o) => { sent.notify.push(o); return o.instanceId === 'bad' ? { ok: false, code: 'DISABLED' } : { ok: true }; },
+  };
+  const t = { ...mini(), delivery: { format: 'html', storage: ['drive-a', 'down'], email: { instanceId: 'smtp-1', to: ['a@x.io'] }, notify: ['bad'] } };
+  const store = await import('../../../modules/report-builder/backend/store.js');
+  const saved = await store.saveTemplate(ctx, 'inst1', validateTemplate(t));
+  assert.equal(saved.delivery.format, 'html');
+  const a = await generateReport(ctx, INST, { templateId: saved.id, period: { periodDays: 7 }, delivery: saved.delivery });
+  const byKind = Object.fromEntries(a.deliveries.map((d) => [`${d.kind}:${d.instanceId}`, d]));
+  assert.equal(byKind['storage:drive-a'].ok, true);
+  assert.equal(byKind['storage:down'].code, 'CONNECT');
+  assert.equal(byKind['email:smtp-1'].ok, true);
+  assert.equal(byKind['notify:bad'].code, 'DISABLED');
+  assert.match(sent.storage[0].path, /^reports\/.+\/\d{4}\/\d{2}$/);
+  assert.match(sent.storage[0].filename, /\.html$/); assert.ok(Buffer.isBuffer(sent.storage[0].bufferOrStream));
+  assert.equal(sent.email[0].attachments[0].contentType, 'text/html');
+  assert.equal(ctx.cols.get('archives').rows[0].deliveries.length, 4); // consigné
+  assert.ok(ctx.emitted.some((e) => e.type === 'report-builder.delivery_failed' && e.payload.failed === 2));
+  // sans delivery : aucun appel
+  sent.storage.length = 0;
+  const b = await generateReport(ctx, INST, { templateId: saved.id, period: { periodDays: 7 } });
+  assert.equal(b.deliveries, undefined); assert.equal(sent.storage.length, 0);
+  assert.throws(() => validateTemplate({ ...mini(), delivery: { storage: ['../x'] } }), { code: 'invalid_input' });
+  assert.throws(() => validateTemplate({ ...mini(), delivery: { email: { to: ['pas-un-mail'] } } }), { code: 'invalid_input' });
+});

@@ -50,6 +50,35 @@ export async function runAction(step, scope, run, ctx) {
         ctx.events.emit('automation-engine.notification', { ruleId: run.ruleId, runId: run.id, title, message }, { severity: SEV[step.severity] ?? 'info', persist: true });
         return done({ status: 'ok', input, output: { delivered: true } });
       }
+      case 'notify':
+      case 'send_email':
+      case 'store_file': {
+        const integ = ctx.integrations;
+        const instanceId = String(resolveString(step.instanceId ?? '', scope)) || undefined;
+        let input; let call;
+        if (step.type === 'notify') {
+          const title = String(resolveString(step.title, scope)).slice(0, 200); const message = String(resolveString(step.message ?? '', scope)).slice(0, 2000);
+          input = { instanceId: instanceId ?? 'default', severity: step.severity, title, message };
+          call = () => integ.notify({ instanceId, severity: SEV[step.severity] ?? 'info', title, message, fields: [{ name: 'rule', value: String(run.ruleId).slice(0, 64), inline: true }] });
+        } else if (step.type === 'send_email') {
+          const to = String(resolveString(step.to ?? '', scope)).slice(0, 500); const subject = String(resolveString(step.subject, scope)).slice(0, 200).replace(/[\r\n]+/g, ' '); const body = String(resolveString(step.body ?? '', scope)).slice(0, 5000);
+          input = { instanceId: instanceId ?? 'default', to: to || 'default', subject };
+          call = () => integ.email.send({ instanceId, to: to || undefined, subject, hud: { title: subject, message: body, severity: SEV[step.severity] ?? 'info' } });
+        } else {
+          const filename = String(resolveString(step.filename, scope)).slice(0, 200); const folder = String(resolveString(step.path ?? '', scope)).slice(0, 200);
+          const content = Buffer.from(String(resolveString(step.content ?? '', scope)));
+          input = { instanceId: instanceId ?? 'default', path: folder, filename, bytes: content.length };
+          if (content.length > 1024 * 1024) return done({ status: 'error', input, error: 'TOO_LARGE' });
+          call = async () => {
+            try { const r = await integ.storage.upload({ instanceId, path: folder, filename, bufferOrStream: content, contentType: step.contentType, metadata: { rule: String(run.ruleId).slice(0, 64), run: String(run.id).slice(0, 64) } }); return { ok: true, ...r }; }
+            catch (e) { return { ok: false, code: String(e?.code ?? 'FAILED').slice(0, 40) }; }
+          };
+        }
+        if (run.dryRun) return done({ status: 'would_run', input });
+        if (!integ) return done({ status: 'error', input, error: 'INTEGRATIONS_UNAVAILABLE' });
+        const r = await call();
+        return r.ok ? done({ status: 'ok', input, output: step.type === 'store_file' ? { path: r.path, id: r.id, size: r.size } : { delivered: true } }) : done({ status: 'error', input, error: String(r.code ?? 'FAILED') });
+      }
       case 'mcp_tool': {
         const args = resolveDeep(step.arguments ?? {}, scope);
         const def = run.tools.get(step.toolName);

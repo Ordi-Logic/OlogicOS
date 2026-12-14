@@ -4,6 +4,7 @@ import { runChart } from './chart-query.js';
 import { buildDigest, aiQuestion } from './digest.js';
 import { validatePeriod, validateTemplate } from './validate.js';
 import { getTemplate, insertArchive, settingsOf } from './store.js';
+import { deliverAndRecord } from './delivery.js';
 
 export const BLOCK_TIMEOUT_MS = 15_000;
 export const AI_TIMEOUT_MS = 120_000;
@@ -203,7 +204,10 @@ export async function generateReport(ctx, instance, opts) {
     }
     const archive = await insertArchive(ctx, iid, doc);
     ctx.events.emit('report-builder.generated', { archiveId: archive.id, templateId: template.id, trigger, status }, { instanceId: iid, severity: 'info', persist: true });
-    return archive;
+    // Livraison explicite (route/MCP) ou celle du modèle pour une génération planifiée ; best-effort, jamais bloquante pour le rapport.
+    const delivery = opts.delivery === undefined ? null : opts.delivery;
+    const deliveries = delivery ? await deliverAndRecord(ctx, instance, archive, delivery, { lang }) : [];
+    return deliveries.length ? { ...archive, deliveries } : archive;
   } finally {
     if (persist) running.delete(template.id);
   }

@@ -15,6 +15,7 @@ vi.mock('@ologicos/sdk', async (orig) => ({
   apiDownload: (...a: unknown[]) => apiDownload(...a),
   useModuleEvents: () => undefined,
   useAuthRole: () => true,
+  IntegrationPicker: () => null,
   useWorkspaceHandoff: () => undefined,
   useOpenWorkspace: () => vi.fn(),
   useInstances: () => ({ data: [{ id: 'r1', name: 'Reports', enabled: true, status: 'ok', config: {} }] }),

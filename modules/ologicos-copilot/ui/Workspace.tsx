@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconButton, useAuthRole, useInstances, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
+import { IconButton, useAuthRole, useInstances, useIsPocket, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
 import { api, MODULE_ID, type ConvSummary, type ToolCatalog } from './api';
 import { useChat } from './useChat';
 import { Sidebar } from './components/Sidebar';
@@ -15,7 +15,9 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const [instanceId, setInstanceId] = useState<string | undefined>(initialInstanceId);
   const [list, setList] = useState<ConvSummary[]>([]);
   const [catalog, setCatalog] = useState<ToolCatalog | null>(null);
+  const pocket = useIsPocket();
   const [drawer, setDrawer] = useState(false);
+  const [history, setHistory] = useState(false);
   const [disabledModules, setDisabledModules] = useState<string[]>([]);
 
   const refreshList = useCallback(() => { void api.conversations().then((r) => setList(r.conversations)).catch(() => {}); }, []);
@@ -41,14 +43,19 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const remove = async (id: string) => { await api.remove(id).catch(() => {}); if (chat.conv.id === id) await chat.open(null); refreshList(); };
 
   return (
-    <div className="flex h-full min-h-0 text-hud-text" data-testid="copilot-workspace">
-      <Sidebar
-        conversations={list} currentId={chat.conv.id} instanceId={instanceId} onInstance={setInstanceId}
-        onSelect={(id) => void chat.open(id)} onNew={() => void chat.open(null)} onDelete={(id) => void remove(id)}
-        toolCount={activeCount} busy={chat.live.running}
-      />
+    <div className="relative flex h-full min-h-0 text-hud-text" data-testid="copilot-workspace">
+      {(!pocket || history) && (
+        <div className={pocket ? 'absolute inset-y-0 left-0 z-20 flex w-72 max-w-[85%] bg-hud-surface-strong shadow-hud-glow' : 'flex'}>
+          <Sidebar
+            conversations={list} currentId={chat.conv.id} instanceId={instanceId} onInstance={setInstanceId}
+            onSelect={(id) => { void chat.open(id); setHistory(false); }} onNew={() => { void chat.open(null); setHistory(false); }} onDelete={(id) => void remove(id)}
+            toolCount={activeCount} busy={chat.live.running} wide={pocket}
+          />
+        </div>
+      )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-end border-b border-hud-border px-2 py-1">
+        <div className="flex items-center justify-between border-b border-hud-border px-2 py-1">
+          {pocket ? <IconButton icon="list" label={t('sidebar.toggle')} className="!h-11 !w-11" aria-pressed={history} onClick={() => setHistory((h) => !h)} /> : <span />}
           <IconButton icon="sliders" label={t('inspector.toggle')} aria-pressed={drawer} onClick={() => setDrawer((d) => !d)} />
         </div>
         <ChatFlow

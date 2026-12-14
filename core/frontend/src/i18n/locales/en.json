@@ -48,6 +48,73 @@
     "error": "Failed",
     "disabled": "Disabled"
   },
+  "pwa": {
+    "offline": "Offline — Reconnecting to OlogicOS...",
+    "install": "Install the app",
+    "installIos": "On iPhone / iPad: tap Share, then “Add to Home Screen”.",
+    "updateReady": "A new version is ready.",
+    "updateAction": "Reload"
+  },
+  "viewport": {
+    "label": "Display",
+    "auto": "Auto",
+    "pocket": "Mobile / Pocket",
+    "desktop": "Desktop"
+  },
+  "pocket": {
+    "nav": "Pocket navigation",
+    "tabs": { "urgence": "Pocket", "modules": "Modules", "assistant": "AI Co-Pilot", "system": "System" },
+    "health": {
+      "ok": "All systems OK",
+      "incidents_one": "{{count}} open incident",
+      "incidents_other": "{{count}} open incidents"
+    },
+    "back": "← Back to modules",
+    "incidents": {
+      "title": "Active incidents",
+      "empty": "No open incident.",
+      "ack": "Ack",
+      "ackLabel": "Acknowledge incident: {{title}}",
+      "ackError": "Could not acknowledge.",
+      "swipeHint": "Swipe right to acknowledge.",
+      "severity": { "info": "Info", "warning": "Warning", "error": "Error", "critical": "Critical" }
+    },
+    "actions": {
+      "title": "Quick actions",
+      "empty": "No quick action pinned.",
+      "manage": "Choose actions",
+      "manageHint": "Pin the actions declared by your modules.",
+      "noneAvailable": "No active module declares a quick action.",
+      "confirmTitle": "Confirm action",
+      "confirmBody": "Run “{{name}}”? This action may take effect immediately.",
+      "confirm": "Run",
+      "cancel": "Cancel",
+      "running": "Running…",
+      "done": "Action completed.",
+      "error": "Action failed.",
+      "done_close": "Close"
+    },
+    "widgets": { "title": "Favorite widgets", "empty": "No widget pinned on this desktop." },
+    "modules": {
+      "search": "Search a module",
+      "empty": "No active module.",
+      "config": "Settings",
+      "noWorkspace": "This module has no full-screen application.",
+      "groups": { "infrastructure": "Infrastructure", "network": "Network", "database": "Databases", "home": "Home & Media", "ops": "Ops & Reports", "other": "Other" }
+    },
+    "assistant": { "none": "No AI assistant active. Enable a Co-Pilot module to use it here." },
+    "system": {
+      "title": "System",
+      "sections": "Administration",
+      "back": "← Back",
+      "scheduler": "Scheduler",
+      "schedulerRunning": "{{running}} running · {{queued}} queued",
+      "schedulerUnavailable": "Unavailable",
+      "display": "Display",
+      "app": "Application",
+      "account": "Account"
+    }
+  },
   "shell": {
     "editDesktop": "Arrange desktop",
     "doneEditing": "Done",

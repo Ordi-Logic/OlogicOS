@@ -270,6 +270,140 @@
             }
           }
         }
+      },
+      {
+        "name": "opnsense_haproxy_publish_service",
+        "description": "Publie un service web sur HAProxy (os-haproxy) : crée un Real Server, un Backend Pool et une règle ACL « Host » sur un frontend existant, exécute configtest puis applique. En cas d'échec tout est annulé. Modifie le trafic en production.",
+        "handler": "haproxyPublishService",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "domain",
+            "backendIp",
+            "backendPort",
+            "frontendUuid"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "domain": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            },
+            "backendIp": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[A-Za-z0-9.:-]+$"
+            },
+            "backendPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "frontendUuid": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "sslEnabled": {
+              "type": "boolean",
+              "description": "Le backend parle TLS (HTTPS vers le serveur réel)."
+            }
+          }
+        }
+      },
+      {
+        "name": "opnsense_acme_create_certificate",
+        "description": "Crée une demande de certificat Let's Encrypt (os-acme-client) et déclenche l'émission initiale. Sollicite l'autorité de certification (limites de débit).",
+        "handler": "acmeCreateCertificate",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "commonName",
+            "accountUuid",
+            "validationUuid"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "commonName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[A-Za-z0-9*._-]+$"
+            },
+            "altNames": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253,
+                "pattern": "^[A-Za-z0-9*._-]+$"
+              }
+            },
+            "accountUuid": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "validationUuid": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "restartActionUuids": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "opnsense_nginx_upsert_server",
+        "description": "Crée ou met à jour (idempotent) un HTTP Server Nginx avec son Upstream et sa Location pour un domaine, recharge Nginx et vérifie que le démon tourne. Modifie le trafic en production.",
+        "handler": "nginxUpsertServer",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "domain",
+            "upstreamIp",
+            "upstreamPort"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "domain": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            },
+            "upstreamIp": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[A-Za-z0-9.:-]+$"
+            },
+            "upstreamPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "certUuid": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{6,64}$",
+              "description": "Identifiant du certificat TLS (lookups Nginx/ACME)."
+            },
+            "enableWebsocket": {
+              "type": "boolean"
+            }
+          }
+        }
       }
     ]
   },

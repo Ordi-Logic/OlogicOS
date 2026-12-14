@@ -96,3 +96,36 @@ export const haproxyToggleServer = (args, ctx) => guard(async () => {
   await audit(ctx, ctx.instance, 'mcp.haproxy.server.toggle', args.serverUuid, error ?? (args.enabled ? 'enabled' : 'disabled'));
   return { instanceId: ctx.instance.id, uuid: args.serverUuid, enabled: args.enabled, ...(args.mode ? { mode: args.mode } : {}), applied, ...(error ? { error } : {}) };
 });
+
+/** Publie un service web HAProxy : Real Server + Backend + ACL Host + règle sur un frontend existant, configtest puis reconfigure (rollback si échec). */
+export const haproxyPublishService = (args, ctx) => guard(async () => {
+  requirePlugin(stateOf(ctx.instance.id), 'haproxy');
+  let res; let error;
+  try { res = await Haproxy.publishService(api(ctx), args); } catch (e) { error = e.code ?? 'error'; }
+  await audit(ctx, ctx.instance, 'mcp.haproxy.publish', String(args.domain ?? '').slice(0, 100), error ?? 'applied');
+  if (error) throw new Error(error);
+  return { instanceId: ctx.instance.id, ...res };
+});
+
+/** Crée la demande de certificat ACME puis lance l'émission initiale (peut échouer côté CA sans perdre la demande). */
+export const acmeCreateCertificate = (args, ctx) => guard(async () => {
+  requirePlugin(stateOf(ctx.instance.id), 'acme');
+  const { accountUuid, validationUuid, restartActionUuids, ...rest } = args;
+  let res; let error;
+  try {
+    res = await Acme.createCertificate(api(ctx), { ...rest, account: accountUuid, validationMethod: validationUuid, ...(restartActionUuids ? { restartActions: restartActionUuids } : {}) });
+  } catch (e) { error = e.code ?? 'error'; }
+  await audit(ctx, ctx.instance, 'mcp.acme.create', String(args.commonName ?? '').slice(0, 100), error ?? (res.started ? 'started' : 'created'));
+  if (error) throw new Error(error);
+  return { instanceId: ctx.instance.id, ...res };
+});
+
+/** Crée ou met à jour (idempotent) HTTP Server + Upstream + Location Nginx pour un domaine, puis recharge et vérifie le démon. */
+export const nginxUpsertServer = (args, ctx) => guard(async () => {
+  requirePlugin(stateOf(ctx.instance.id), 'nginx');
+  let res; let error;
+  try { res = await Nginx.upsertServer(api(ctx), args); } catch (e) { error = e.code ?? 'error'; }
+  await audit(ctx, ctx.instance, 'mcp.nginx.upsert', String(args.domain ?? '').slice(0, 100), error ?? 'applied');
+  if (error) throw new Error(error);
+  return { instanceId: ctx.instance.id, ...res };
+});

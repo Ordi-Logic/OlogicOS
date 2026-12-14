@@ -42,7 +42,7 @@ function Detail({ instanceId }: { instanceId: string }) {
           : tab === 'network' ? <Interfaces instanceId={instanceId} snapshot={snapshot} />
           : tab === 'firewall' ? <Firewall instanceId={instanceId} canAct={canAct} pending={pending} onChanged={() => void reload()} />
           : tab === 'acme' ? <Acme instanceId={instanceId} canAct={canAct} onChanged={() => void reload()} />
-          : tab === 'haproxy' ? <Haproxy instanceId={instanceId} canAct={canAct} onChanged={() => void reload()} />
+          : tab === 'haproxy' ? <Haproxy instanceId={instanceId} canAct={canAct} hasAcme={!!caps?.acme} onChanged={() => void reload()} />
           : tab === 'nginx' ? <Nginx instanceId={instanceId} canAct={canAct} onChanged={() => void reload()} />
           : <Services instanceId={instanceId} snapshot={snapshot} canAct={canAct} onChanged={() => void refresh()} />}
       </div>

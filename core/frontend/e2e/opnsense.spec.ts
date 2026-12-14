@@ -71,6 +71,7 @@ test('opnsense : plugins détectés, onglets conditionnels, ACME, configtest blo
       const installed = plugin === 'haproxy' ? 'os-haproxy' : plugin === 'nginx' ? 'os-nginx' : plugin === 'acmeclient' ? 'os-acme-client' : null;
       if (installed && !world.packages.includes(installed)) return send(404, {}); // plugin absent : le module ne doit jamais arriver ici
       if (path === 'haproxy/service/reconfigure') return send(200, { status: 'ok' });
+      if (path.startsWith('haproxy/settings/getServer/')) return send(200, { server: { ...world.server } });
       if (path.startsWith('haproxy/settings/setServer/')) { Object.assign(world.server, (JSON.parse(raw) as { server: Record<string, string> }).server); return send(200, { result: 'saved' }); }
       if (path.startsWith('haproxy/settings/toggleServer/')) { world.server.enabled = path.endsWith('/1') ? '1' : '0'; return send(200, { result: path.endsWith('/1') ? 'Enabled' : 'Disabled' }); }
       if (path.startsWith('acmeclient/certificates/signCertificate/')) return send(200, { status: 'ok' });
@@ -113,7 +114,7 @@ test('opnsense : plugins détectés, onglets conditionnels, ACME, configtest blo
 
     // ACME : jours restants, SANs, challenge, renouvellement.
     await ws.getByRole('tab', { name: 'ACME / Certificats SSL' }).click();
-    const row = ws.getByTestId('opnsense-acme-row');
+    const row = ws.getByTestId('opnsense-row-acme-certificates');
     await expect(row).toContainText('a.example.org');
     await expect(row).toContainText('b.example.org');
     await expect(row).toContainText('DNS-01');
@@ -124,6 +125,7 @@ test('opnsense : plugins détectés, onglets conditionnels, ACME, configtest blo
 
     // HAProxy : configtest invalide → application bloquée.
     await ws.getByRole('tab', { name: 'HAProxy' }).click();
+    await ws.getByRole('button', { name: 'Real Servers' }).click();
     await expect(ws.getByText('web1')).toBeVisible();
     await ws.getByRole('button', { name: 'Tester la configuration & Appliquer' }).click();
     await expect(ws.getByTestId('opnsense-haproxy-error')).toContainText('configuration non appliquée');
@@ -137,12 +139,12 @@ test('opnsense : plugins détectés, onglets conditionnels, ACME, configtest blo
     expect(world.calls.lastIndexOf('POST haproxy/service/reconfigure')).toBeGreaterThan(world.calls.lastIndexOf('GET haproxy/service/configtest'));
 
     // Édition rapide d'un real server.
-    await ws.getByRole('button', { name: 'Modifier' }).click();
-    const form = ws.getByTestId('opnsense-haproxy-edit');
-    await form.locator('input[type=number]').fill('9090');
-    await form.getByRole('combobox').selectOption('backup');
+    await ws.getByRole('button', { name: 'Modifier web1' }).click();
+    const form = page.getByTestId('opnsense-drawer');
+    await form.getByLabel('Port', { exact: true }).fill('9090');
+    await form.getByLabel('Mode', { exact: true }).selectOption('backup');
     await form.getByRole('button', { name: 'Enregistrer' }).click();
-    await expect(ws.getByRole('status')).toContainText('non appliquée');
+    await expect(form).toHaveCount(0);
     expect(world.server).toMatchObject({ port: '9090', mode: 'backup', address: '10.0.0.5' });
 
     // MCP : outils déclarés (annotations), état proxy/SSL, mise en maintenance appliquée, aucun secret.

@@ -26,7 +26,7 @@ export default function EntityPanel({ instanceId, plugin, seg, listKey, title, c
   const rows = list.data?.[listKey] ?? [];
   const columns = cols ?? COLS[key] ?? [];
   const after = () => { list.reload(); onMutated(); };
-  const nameOf = (r: Row) => String(r.name ?? r.description ?? r.commonName ?? (Array.isArray(r.serverNames) ? r.serverNames.join(',') : null) ?? r.address ?? r.path ?? r.uuid.slice(0, 8));
+  const nameOf = (r: Row) => String([r.name, r.description, r.commonName, Array.isArray(r.serverNames) ? r.serverNames.join(',') : null, r.address, r.path].find((x) => typeof x === 'string' && x !== '') ?? r.uuid.slice(0, 8));
   const names = (lk?: string) => new Map(lkList(lookups, lk).map((i) => [i.uuid, i.name]));
 
   const cell = (r: Row, c: Col) => {

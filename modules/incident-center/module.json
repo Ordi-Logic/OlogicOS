@@ -60,5 +60,5 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {}, "pocket": { "incidents": { "list": "/incidents?status=open", "ack": "/incidents/:id/ack" } } }
 }

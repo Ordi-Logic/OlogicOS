@@ -45,6 +45,7 @@ import { integrationsRoutes } from './integrations/routes.js';
 import { migrateLegacyNotifications } from './integrations/migrate.js';
 import { createUpdater } from './updater/index.js';
 import { updaterRoutes } from './routes/updater.js';
+import { pocketRoutes } from './routes/pocket.js';
 
 /**
  * @param {object} opts
@@ -182,6 +183,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     }
     await app.register(coreModuleRoutes, { registry, service });
     await app.register(mcpRoutes, { registry, service, repos, bus, config, runtime: toolRuntime });
+    await app.register(pocketRoutes, { registry, service, runtime: toolRuntime });
     await app.register(exportRoutes, { registry, service, repos, bus });
     await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler });
     await app.register(systemRoutes, { getHealth });

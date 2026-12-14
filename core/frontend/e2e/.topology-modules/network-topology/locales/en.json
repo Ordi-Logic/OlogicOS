@@ -5,18 +5,13 @@
     "fields": {
       "autoRebuildSec": "Automatic rebuild (s)",
       "staleAfterMin": "Source stale after (min)",
+      "offlineRetentionDays": "Keep offline devices (days)",
       "showVirtualByDefault": "Show VMs/LXC by default"
     }
   },
   "events": {
     "rebuilt": "Topology rebuilt",
-    "link-down": "Link down",
-    "link-recovered": "Link recovered",
-    "node-appeared": "New device",
-    "node-lost": "Device lost",
-    "anomaly": "Topology anomaly",
-    "layout-saved": "Layout saved",
-    "action": "Action"
+    "layout-saved": "Layout saved"
   },
   "widget": {
     "title": "Network topology",
@@ -62,9 +57,13 @@
   "layers": {
     "virtual": "VMs / LXC",
     "wifi": "Wi-Fi clients",
-    "discovered": "Discovered hosts"
+    "discovered": "Discovered hosts",
+    "infraOnly": "Infrastructure only",
+    "hideOffline": "Hide offline devices"
   },
   "node": {
+    "offline": "Offline",
+    "lastSeen": "Last seen {{date}}",
     "expand": "Expand guests",
     "collapse": "Collapse guests"
   },
@@ -126,7 +125,10 @@
     "vendor": "Vendor",
     "hostname": "Hostname",
     "dhcp": "DHCP lease",
-    "attachment": "Attachment point"
+    "attachment": "Attachment point",
+    "discovery": "Discovery",
+    "import": "Import onto the map",
+    "discoveredBy": "Discovered by"
   },
   "dhcpType": {
     "automatic": "Dynamic",

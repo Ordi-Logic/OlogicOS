@@ -118,6 +118,12 @@
       "configurable": false
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "mysql-manager.down", "label": {"fr": "MySQL injoignable", "en": "MySQL unreachable"}, "description": {"fr": "Le serveur MySQL ne répond plus.", "en": "The MySQL server stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "mysql-manager.connections-high", "label": {"fr": "Connexions presque saturées", "en": "Connections nearly exhausted"}, "description": {"fr": "L'utilisation des connexions dépasse le seuil de l'instance.", "en": "Connection usage exceeds the instance threshold."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "mysql-manager.locks-blocking", "label": {"fr": "Verrous bloquants", "en": "Blocking locks"}, "description": {"fr": "Des sessions sont bloquées par un verrou prolongé.", "en": "Sessions are blocked by a long-held lock."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "mysql-manager.cache-low-hit-ratio", "label": {"fr": "Taux de succès du cache bas", "en": "Low cache hit ratio"}, "description": {"fr": "Le taux de succès du buffer pool passe sous le seuil de l'instance (cacheWarnPct).", "en": "The buffer pool hit ratio dropped below the instance threshold (cacheWarnPct)."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "mysql-manager.metrics",
     "mysql-manager.down",

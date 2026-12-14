@@ -56,6 +56,13 @@
       "configurable": true
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "truenas.down", "label": {"fr": "TrueNAS injoignable", "en": "TrueNAS unreachable"}, "description": {"fr": "L'API TrueNAS ne répond plus.", "en": "The TrueNAS API stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "truenas.pool-degraded", "label": {"fr": "Pool ZFS dégradé", "en": "ZFS pool degraded"}, "description": {"fr": "Un pool ZFS est dégradé ou en erreur.", "en": "A ZFS pool is degraded or faulted."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "truenas.disk-high-temp", "label": {"fr": "Disque trop chaud", "en": "Disk too hot"}, "description": {"fr": "La température d'un disque dépasse le seuil.", "en": "A disk temperature exceeds the threshold."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1, "defaultThreshold": {"value": 50, "unit": "°C", "min": 30, "max": 70}},
+    {"eventKey": "truenas.alert-critical", "label": {"fr": "Alerte critique TrueNAS", "en": "TrueNAS critical alert"}, "description": {"fr": "TrueNAS a levé une alerte de niveau critique.", "en": "TrueNAS raised a critical-level alert."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "truenas.replication-failed", "label": {"fr": "Réplication en échec", "en": "Replication failed"}, "description": {"fr": "Une tâche de réplication a échoué.", "en": "A replication task failed."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "truenas.metrics",
     "truenas.down",

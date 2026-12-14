@@ -118,6 +118,12 @@
       "configurable": false
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "postgres-manager.down", "label": {"fr": "PostgreSQL injoignable", "en": "PostgreSQL unreachable"}, "description": {"fr": "Le serveur PostgreSQL ne répond plus.", "en": "The PostgreSQL server stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "postgres-manager.connections-high", "label": {"fr": "Connexions presque saturées", "en": "Connections nearly exhausted"}, "description": {"fr": "L'utilisation des connexions dépasse le seuil de l'instance.", "en": "Connection usage exceeds the instance threshold."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "postgres-manager.locks-blocking", "label": {"fr": "Verrous bloquants", "en": "Blocking locks"}, "description": {"fr": "Des sessions sont bloquées par un verrou prolongé.", "en": "Sessions are blocked by a long-held lock."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "postgres-manager.cache-low-hit-ratio", "label": {"fr": "Taux de succès du cache bas", "en": "Low cache hit ratio"}, "description": {"fr": "Le taux de succès du cache passe sous le seuil de l'instance (cacheWarnPct).", "en": "The cache hit ratio dropped below the instance threshold (cacheWarnPct)."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "postgres-manager.metrics",
     "postgres-manager.down",

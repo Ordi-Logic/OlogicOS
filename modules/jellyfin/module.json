@@ -20,6 +20,10 @@
     ]
   },
   "jobs": [{ "id": "collect", "handler": "collectMetrics", "defaultInterval": "5s", "configurable": true }],
+  "alertDefinitions": [
+    {"eventKey": "jellyfin.server.offline", "label": {"fr": "Serveur Jellyfin hors ligne", "en": "Jellyfin server offline"}, "description": {"fr": "Le serveur Jellyfin ne répond plus.", "en": "The Jellyfin server stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "jellyfin.transcode.high_load", "label": {"fr": "Charge de transcodage élevée", "en": "High transcoding load"}, "description": {"fr": "Le nombre de transcodages simultanés atteint le seuil configuré dans l'instance.", "en": "Concurrent transcodes reached the threshold configured in the instance."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "jellyfin.metrics", "jellyfin.server.offline", "jellyfin.server.recovered",
     "jellyfin.transcode.high_load", "jellyfin.transcode.recovered", "jellyfin.update.available",

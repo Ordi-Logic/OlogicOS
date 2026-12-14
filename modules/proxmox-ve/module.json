@@ -78,6 +78,13 @@
       "configurable": true
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "proxmox-ve.down", "label": {"fr": "Proxmox VE injoignable", "en": "Proxmox VE unreachable"}, "description": {"fr": "L'API Proxmox ne répond plus.", "en": "The Proxmox API stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "proxmox-ve.node-offline", "label": {"fr": "Nœud Proxmox hors ligne", "en": "Proxmox node offline"}, "description": {"fr": "Un nœud du cluster est passé hors ligne.", "en": "A cluster node went offline."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "proxmox-ve.vm-stopped-unexpectedly", "label": {"fr": "VM/CT arrêté de façon inattendue", "en": "VM/CT stopped unexpectedly"}, "description": {"fr": "Un invité s'est arrêté sans action de l'opérateur.", "en": "A guest stopped without operator action."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "proxmox-ve.storage-high-usage", "label": {"fr": "Stockage presque plein", "en": "Storage almost full"}, "description": {"fr": "L'occupation d'un stockage dépasse le seuil de l'instance (usageWarnPct).", "en": "Storage usage exceeds the instance threshold (usageWarnPct)."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "proxmox-ve.task-failed", "label": {"fr": "Tâche Proxmox en échec", "en": "Proxmox task failed"}, "description": {"fr": "Une tâche (sauvegarde, migration…) a échoué.", "en": "A task (backup, migration…) failed."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "proxmox-ve.metrics",
     "proxmox-ve.node-offline",

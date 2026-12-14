@@ -22,6 +22,10 @@
     { "id": "tick", "handler": "tick", "defaultInterval": "5m", "configurable": false },
     { "id": "prune", "handler": "prune", "defaultInterval": "6h", "configurable": false }
   ],
+  "alertDefinitions": [
+    {"eventKey": "report-builder.failed", "label": {"fr": "Génération de rapport en échec", "en": "Report generation failed"}, "description": {"fr": "Un rapport planifié n'a pas pu être généré.", "en": "A scheduled report could not be generated."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "report-builder.delivery_failed", "label": {"fr": "Livraison de rapport en échec", "en": "Report delivery failed"}, "description": {"fr": "Un rapport généré n'a pas pu être livré.", "en": "A generated report could not be delivered."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": ["report-builder.generated", "report-builder.failed", "report-builder.updated", "report-builder.delivered", "report-builder.delivery_failed"],
   "mcp": {
     "tools": [

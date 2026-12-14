@@ -11,6 +11,7 @@ export function createStore(ctx) {
   const incidents = () => ctx.db.collection('incidents');
   const maintenances = () => ctx.db.collection('maintenances');
   const policies = () => ctx.db.collection('policies');
+  const pending = () => ctx.db.collection('pending');
   const save = async (col, doc) => { const { _id, ...rest } = copy(doc); await col.updateOne({ _id }, { $set: rest }, { upsert: true }); };
   return {
     newId: () => randomUUID(),
@@ -21,6 +22,8 @@ export function createStore(ctx) {
         c.createIndex({ fingerprint: 1, active: 1 }),
         c.createIndex({ active: 1, severity: 1 }),
         c.createIndex({ resolvedAt: 1 }),
+        c.createIndex({ fingerprint: 1, resolvedAt: -1 }),
+        pending().createIndex({ lastSeenAt: 1 }, { expireAfterSeconds: 7 * 86_400 }), // filet de sécurité : une observation orpheline disparaît
       ]).catch(() => {});
     },
     // Incidents
@@ -35,6 +38,12 @@ export function createStore(ctx) {
     },
     async childrenOf(id) { return (await incidents().find({ parentIncidentId: String(id) }).toArray()).map(copy); },
     async purgeResolved(before) { await incidents().deleteMany({ active: false, resolvedAt: { $lt: before } }); },
+    async findResolvedSince(fp, since) { return copy(await incidents().findOne({ fingerprint: fp, active: false, resolvedAt: { $gte: since } })); },
+    // Anomalies en observation (anti-battement) : clé = `${module}:${instance}:${règle}:${entité}`
+    savePending: (doc) => save(pending(), doc),
+    async getPending(key) { return copy(await pending().findOne({ _id: String(key) })); },
+    async listPending() { return (await pending().find({}).toArray()).map(copy); },
+    async deletePending(key) { await pending().deleteMany({ _id: String(key) }); },
     // Maintenances
     saveMaintenance: (doc) => save(maintenances(), doc),
     async getMaintenance(id) { return copy(await maintenances().findOne({ _id: String(id) })); },

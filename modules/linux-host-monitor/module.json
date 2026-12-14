@@ -111,6 +111,12 @@
       "configurable": true
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "linux-host-monitor.down", "label": {"fr": "Hôte Linux injoignable", "en": "Linux host unreachable"}, "description": {"fr": "La collecte SSH de l'hôte échoue.", "en": "SSH collection from the host is failing."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "linux-host-monitor.disk-high", "label": {"fr": "Disque presque plein", "en": "Disk almost full"}, "description": {"fr": "L'occupation d'un point de montage dépasse le seuil.", "en": "A mount point usage exceeds the threshold."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1, "defaultThreshold": {"value": 85, "unit": "%", "min": 50, "max": 99}},
+    {"eventKey": "linux-host-monitor.service-failed", "label": {"fr": "Service systemd en échec", "en": "Failed systemd service"}, "description": {"fr": "Une unité systemd est passée en échec.", "en": "A systemd unit entered the failed state."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "linux-host-monitor.reboot-required", "label": {"fr": "Redémarrage requis", "en": "Reboot required"}, "description": {"fr": "Des mises à jour exigent un redémarrage de l'hôte.", "en": "Updates require the host to be rebooted."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "linux-host-monitor.metrics",
     "linux-host-monitor.down",

@@ -14,7 +14,7 @@ export async function exportRoutes(app, { registry, service, repos, bus }) {
       format: 'ologicos-config/1',
       exportedAt: new Date().toISOString(),
       modules: [...registry.values()].map((e) => ({ id: e.moduleId, status: e.status, version: e.manifest?.version ?? null })),
-      instances: instances.map((i) => ({ moduleId: i.moduleId, name: i.name, enabled: i.enabled, tags: i.tags ?? [], config: i.config })),
+      instances: instances.map((i) => ({ moduleId: i.moduleId, name: i.name, enabled: i.enabled, tags: i.tags ?? [], config: i.config, alertPolicies: i.alertPolicies ?? {} })),
       jobs: jobs.filter((j) => nameOf.has(String(j.instanceId))).map((j) => ({ moduleId: j.moduleId, instance: nameOf.get(String(j.instanceId)), jobId: j.jobId, intervalMs: j.intervalMs, enabled: j.enabled })),
       mcpKeys: keys.map((k) => ({ name: k.name, prefix: k.prefix, modules: k.modules, readOnly: k.readOnly, revoked: !!k.revokedAt })),
     };

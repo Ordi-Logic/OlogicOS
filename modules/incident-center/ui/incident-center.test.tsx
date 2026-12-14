@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { getI18n } from 'react-i18next';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -59,6 +59,24 @@ describe('Widget', () => {
 });
 
 describe('Workspace', () => {
+  it('anomalies en observation : section dédiée avec streak 1/3, sans incident créé', async () => {
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string) => (url.endsWith('/observing')
+      ? [{ id: 'k', eventType: 'ping-monitor.down', sourceModule: 'ping-monitor', sourceInstanceId: 'i1', sourceEntityId: 'srv9', severity: 'critical', streak: 1, required: 3, intervalSec: 30, firstSeenAt: new Date().toISOString(), confirmsAt: new Date(Date.now() + 60_000).toISOString() }]
+      : base(url)));
+    render(<Workspace />);
+    const box = await screen.findByTestId('observing');
+    expect(box).toHaveTextContent('Anomalies en observation (1)');
+    const row = within(box).getByTestId('observing-row');
+    expect(row).toHaveTextContent('1/3');
+    expect(row).toHaveTextContent('ping-monitor.down · srv9');
+    expect(screen.getAllByTestId('incident-row')).toHaveLength(2); // les observations ne sont pas des incidents
+  });
+  it('aucune observation : la section est masquée', async () => {
+    render(<Workspace />);
+    await screen.findAllByTestId('incident-row');
+    expect(screen.queryByTestId('observing')).toBeNull();
+  });
   it('en-tête MTTR, liste filtrable et panneau de détail avec chronologie et actions', async () => {
     render(<Workspace />);
     await waitFor(() => expect(screen.getByTestId('mttr')).toHaveTextContent('90 min'));

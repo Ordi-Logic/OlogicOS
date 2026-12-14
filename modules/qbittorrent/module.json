@@ -21,6 +21,11 @@
     ]
   },
   "jobs": [{ "id": "collect", "handler": "collectMetrics", "defaultInterval": "5s", "configurable": true }],
+  "alertDefinitions": [
+    {"eventKey": "qbittorrent.server.offline", "label": {"fr": "Serveur qBittorrent hors ligne", "en": "qBittorrent server offline"}, "description": {"fr": "L'API qBittorrent ne répond plus.", "en": "The qBittorrent API stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "qbittorrent.connection.disconnected", "label": {"fr": "qBittorrent déconnecté du réseau", "en": "qBittorrent disconnected"}, "description": {"fr": "Le client n'a plus de connectivité entrante/sortante.", "en": "The client lost its network connectivity."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "qbittorrent.disk.low_space", "label": {"fr": "Espace disque faible", "en": "Low disk space"}, "description": {"fr": "L'espace libre passe sous la limite de l'instance.", "en": "Free space dropped below the instance limit."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "qbittorrent.metrics", "qbittorrent.torrent.completed",
     "qbittorrent.connection.disconnected", "qbittorrent.connection.recovered",

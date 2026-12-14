@@ -63,7 +63,12 @@
   },
   "pocket": {
     "nav": "Navigation Pocket",
-    "tabs": { "urgence": "Pocket", "modules": "Modules", "assistant": "Co-Pilote IA", "system": "Système" },
+    "tabs": {
+      "urgence": "Pocket",
+      "modules": "Modules",
+      "assistant": "Co-Pilote IA",
+      "system": "Système"
+    },
     "health": {
       "ok": "Tous systèmes OK",
       "incidents_one": "{{count}} incident ouvert",
@@ -77,7 +82,12 @@
       "ackLabel": "Acquitter l'incident : {{title}}",
       "ackError": "Acquittement impossible.",
       "swipeHint": "Glissez vers la droite pour acquitter.",
-      "severity": { "info": "Info", "warning": "Avertissement", "error": "Erreur", "critical": "Critique" }
+      "severity": {
+        "info": "Info",
+        "warning": "Avertissement",
+        "error": "Erreur",
+        "critical": "Critique"
+      }
     },
     "actions": {
       "title": "Actions rapides",
@@ -94,15 +104,27 @@
       "error": "Échec de l'action.",
       "done_close": "Fermer"
     },
-    "widgets": { "title": "Widgets favoris", "empty": "Aucun widget épinglé sur ce bureau." },
+    "widgets": {
+      "title": "Widgets favoris",
+      "empty": "Aucun widget épinglé sur ce bureau."
+    },
     "modules": {
       "search": "Rechercher un module",
       "empty": "Aucun module actif.",
       "config": "Configuration",
       "noWorkspace": "Ce module n'a pas d'application plein écran.",
-      "groups": { "infrastructure": "Infrastructure", "network": "Réseau", "database": "Bases de données", "home": "Domotique & Médias", "ops": "Ops & Rapports", "other": "Autres" }
+      "groups": {
+        "infrastructure": "Infrastructure",
+        "network": "Réseau",
+        "database": "Bases de données",
+        "home": "Domotique & Médias",
+        "ops": "Ops & Rapports",
+        "other": "Autres"
+      }
     },
-    "assistant": { "none": "Aucun assistant IA actif. Activez un module Co-Pilote pour l'utiliser ici." },
+    "assistant": {
+      "none": "Aucun assistant IA actif. Activez un module Co-Pilote pour l'utiliser ici."
+    },
     "system": {
       "title": "Système",
       "sections": "Administration",
@@ -431,7 +453,7 @@
       "profile": "Mon profil & sécurité",
       "users": "Utilisateurs & rôles",
       "general": "Général & rétention",
-      "performance": "Performance & scheduler",
+      "performance": "Performance & Scalabilité",
       "ai": "Co-Pilote IA & MCP",
       "audit": "Journal d'audit",
       "integrations": "Connecteurs & Intégrations",
@@ -578,7 +600,43 @@
       "breakerEnabled": "Activer le circuit breaker",
       "breakerFailures": "Échecs avant pause temporaire",
       "breakerHint": "Aussi le seuil de passage d'une instance en « hors service ».",
-      "applied": "Réglages appliqués."
+      "applied": "Réglages appliqués.",
+      "engine": "Moteur Node.js",
+      "engineHint": "Event Loop Lag (p99 sur 5 s), mémoire et CPU du processus. Rafraîchi toutes les 5 secondes.",
+      "lagP99": "Event Loop Lag (p99)",
+      "heap": "Heap utilisé / total",
+      "rss": "Mémoire RSS",
+      "cpu": "CPU",
+      "lagTrend": "Lag de la boucle d'événements (5 min)",
+      "rssTrend": "RSS (5 min)",
+      "activeInstances": "Instances actives",
+      "workers": "Workers actifs",
+      "queue": "File d'attente",
+      "skipped": "Cycles ignorés",
+      "avgPerModule": "Durée moyenne par module",
+      "proto": {
+        "ssh": "SSH / Telnet",
+        "snmp": "SNMP",
+        "http": "HTTP / WebSocket / Docker",
+        "db": "Bases de données"
+      },
+      "sim": {
+        "title": "Simulateur de charge",
+        "hint": "Simule des instances virtuelles pendant 60 s (en mémoire uniquement, aucune vraie instance touchée) pour mesurer le lag, le CPU et la RAM. Arrêt automatique en cas de surcharge.",
+        "count": "Instances virtuelles",
+        "start": "Lancer le test",
+        "stop": "Arrêter",
+        "progress": "{{elapsed}}/{{total}} s · {{ticks}} collectes · lag p99 {{lag}} ms",
+        "lagMax": "Lag p99 max",
+        "lagBase": "Lag p99 avant test",
+        "throughput": "Débit",
+        "failures": "Échecs simulés",
+        "verdict": {
+          "ok": "Aucune saturation : le moteur absorbe cette charge.",
+          "degraded": "Charge supportée mais dégradée (lag p99 ≥ 100 ms) : réduire les instances ou la fréquence.",
+          "overload": "Test interrompu : saturation de la boucle d'événements (p99 > 500 ms)."
+        }
+      }
     },
     "ai": {
       "copilot": "Co-Pilote IA",
@@ -889,5 +947,51 @@
   "integrationPicker": {
     "none": "aucune instance configurée (Paramètres système → Connecteurs & Intégrations).",
     "default": "Instance par défaut de la catégorie"
+  },
+  "alerts": {
+    "tab": {
+      "config": "Configuration",
+      "alerts": "Règles d'alertes & seuils"
+    },
+    "title": "Règles d'alertes & anti-battement",
+    "intro": "Choisissez, pour cette instance, quelles alertes déclenchent un incident, après combien de détections consécutives et avec quelle sévérité.",
+    "saveFirst": "Enregistrez d'abord l'instance pour configurer ses règles d'alertes.",
+    "loading": "Chargement des règles…",
+    "loadError": "Impossible de charger les règles d'alertes.",
+    "enableAll": "Tout activer",
+    "disableAll": "Tout désactiver",
+    "resetAll": "Réinitialiser par défaut",
+    "save": "Enregistrer les règles",
+    "saved": "Règles enregistrées.",
+    "unsaved": "Modifications non enregistrées",
+    "error": "Enregistrement impossible.",
+    "enabled": "Actif",
+    "disabled": "Désactivé",
+    "severity": "Sévérité",
+    "sev": {
+      "default": "Défaut",
+      "info": "Info",
+      "warning": "Avertissement",
+      "critical": "Critique"
+    },
+    "consecutive": "Répétitions avant incident",
+    "consecutiveHelp": "L'incident est créé si l'anomalie persiste pendant (N − 1) × l'intervalle de collecte ; un rétablissement remet le compteur à zéro.",
+    "immediate": "Incident immédiat",
+    "delay": "Confirmation après ≈ {{duration}}",
+    "threshold": "Seuil personnalisé",
+    "thresholdDefault": "Défaut : {{value}} {{unit}}",
+    "thresholdRange": "Entre {{min}} et {{max}}",
+    "cooldown": "Délai avant réouverture (min)",
+    "cooldownHelp": "Délai minimum avant de rouvrir un incident identique après sa résolution (0 = aucun).",
+    "interval": "Intervalle de collecte : {{duration}}",
+    "customized": "Personnalisé",
+    "reset": "Défaut",
+    "duration": {
+      "s": "{{n}} s",
+      "m": "{{n}} min",
+      "ms": "{{m}} min {{s}} s",
+      "h": "{{n}} h",
+      "hm": "{{h}} h {{m}} min"
+    }
   }
 }

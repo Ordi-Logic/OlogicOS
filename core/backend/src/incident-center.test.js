@@ -487,3 +487,88 @@ test('émetteurs : bloc standard (proxmox-ve, postgres-manager) — rétablissem
   const done = (await s.store.listResolved()).find((i) => i.sourceModule === 'postgres-manager');
   assert.equal(done.diagnostics.snapshot.rawError, 'blockingPid: 42\nuser: app\ndb: shop\nmaxWaitMs: 9000');
 });
+
+// ── Gatekeeper : politiques d'alertes par instance (anti-battement) ─────────────────────────────────────
+const withPolicy = (s, p) => { s.ctx.alerts = { resolve: async (m, i, t) => (p ? { eventKey: t, enabled: true, consecutiveCount: 1, cooldownMinutes: 0, severityOverride: null, intervalSec: 30, ...p } : null) }; return s; };
+
+test('gatekeeper : sans politique déclarée, passage direct (rétrocompatible)', async () => {
+  const s = withPolicy(setup(), null);
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  assert.equal((await s.engine.list()).length, 1);
+  assert.equal((await s.engine.observing()).length, 0);
+});
+
+test('gatekeeper : alerte désactivée → ignorée silencieusement (ni incident ni notification)', async () => {
+  const s = withPolicy(setup(), { enabled: false });
+  await s.store.savePolicy(policy());
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  await s.advance(60_000);
+  assert.equal((await s.engine.list()).length, 0);
+  assert.equal(s.sent.length, 0);
+  assert.equal(s.engine.gateStats().droppedByPolicy, 1);
+});
+
+test('gatekeeper : N=3 à 30 s → observation 1/3, 2/3, puis incident « confirmé » à 60 s, escalade seulement après', async () => {
+  const s = withPolicy(setup(), { consecutiveCount: 3 });
+  await s.store.savePolicy(policy());
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  assert.equal((await s.engine.list()).length, 0);
+  let [o] = await s.engine.observing();
+  assert.deepEqual([o.streak, o.required, o.sourceEntityId], [1, 3, 'srv1']);
+  await s.advance(30_000);
+  [o] = await s.engine.observing();
+  assert.equal(o.streak, 2);
+  assert.equal((await s.engine.list()).length, 0);
+  assert.equal(s.sent.length, 0);
+  await s.advance(30_000);
+  const list = await s.engine.list();
+  assert.equal(list.length, 1);
+  assert.equal((await s.engine.observing()).length, 0);
+  const inc = await s.store.getIncident(list[0].id);
+  assert.ok(inc.timeline.some((t) => t.type === 'confirmed' && t.count === 3));
+  await s.advance(5_000);
+  assert.ok(s.sent.length >= 1); // l'escalade ne démarre qu'après confirmation
+});
+
+test('gatekeeper : un rétablissement pendant l\'observation remet le compteur à zéro (aucun incident)', async () => {
+  const s = withPolicy(setup(), { consecutiveCount: 3 });
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  await s.advance(10_000);
+  await s.fire(ev('ping-monitor.recovered', { host: 'srv1' }, { severity: 'info' }));
+  assert.equal((await s.engine.observing()).length, 0);
+  await s.advance(120_000);
+  assert.equal((await s.engine.list()).length, 0);
+  // une nouvelle panne repart de 1/3
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  assert.equal((await s.engine.observing())[0].streak, 1);
+});
+
+test('gatekeeper : severityOverride, cooldown et politique disparue', async () => {
+  const s = withPolicy(setup(), { severityOverride: 'warning' });
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  assert.equal((await s.engine.list())[0].severity, 'warning'); // 'down' est critique par défaut
+  await s.fire(ev('ping-monitor.recovered', { host: 'srv1' }, { severity: 'info' }));
+  withPolicy(s, { cooldownMinutes: 15 });
+  await s.advance(5 * 60_000);
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  assert.equal((await s.engine.list()).length, 0); // résolu il y a < 15 min
+  await s.advance(11 * 60_000);
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  assert.equal((await s.engine.list()).length, 1);
+
+  const t = withPolicy(setup(), { consecutiveCount: 3 });
+  await t.fire(ev('ping-monitor.down', { host: 'srv9' }));
+  withPolicy(t, null); // instance supprimée : l'observation est abandonnée, jamais confirmée
+  await t.advance(120_000);
+  assert.equal((await t.engine.list()).length, 0);
+  assert.equal((await t.engine.observing()).length, 0);
+});
+
+test('gatekeeper : suppression d\'une instance (core.instance.removed) → observations purgées', async () => {
+  const s = withPolicy(setup(), { consecutiveCount: 3 });
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  assert.equal((await s.engine.observing()).length, 1);
+  s.engine.handleEvent({ type: 'core.instance.removed', severity: 'info', payload: { moduleId: 'ping-monitor', instanceId: 'i1' } });
+  await s.engine.idle();
+  assert.equal((await s.engine.observing()).length, 0);
+});

@@ -184,7 +184,7 @@ export function buildSnapshot(out, st, now) {
   const disks = parseDf(s.df).sort((a, b) => (a.mount === '/' ? -1 : b.mount === '/' ? 1 : a.mount.localeCompare(b.mount)));
   const failed = parseFailed(s.failed);
   const reboot = txt(s.reboot) === 'yes';
-  const diskHigh = disks.some((d) => d.pct >= DISK_HIGH_PCT);
+  const diskHigh = disks.some((d) => d.pct >= (st.diskHighPct ?? DISK_HIGH_PCT));
   const sysState = txt(s.sysstate).split('\n')[0] || null;
 
   st.prevCpu = cpuNow; st.prevNet = Object.fromEntries(Object.values(nets).map((n) => [n.name, { rxBytes: n.rxBytes, txBytes: n.txBytes }]));
@@ -203,14 +203,15 @@ export function buildSnapshot(out, st, now) {
 }
 
 /** Alertes sur transitions uniquement (aucun secret dans les payloads). */
-function transitions(snap, st, ctx, instance) {
+export function transitions(snap, st, ctx, instance) {
   const emit = (type, payload, o) => ctx.events.emit(`${EV}.${type}`, payload, { instanceId: instance.id, ...o });
   if (snap.rebootRequired && !st.rebootRequired) emit('reboot-required', { kernel: snap.kernel }, { severity: 'warning', persist: true });
   else if (!snap.rebootRequired && st.rebootRequired) emit('reboot-cleared', {}, { severity: 'info', persist: true });
   st.rebootRequired = snap.rebootRequired;
-  const high = new Set(snap.disks.filter((d) => d.pct >= DISK_HIGH_PCT).map((d) => d.mount));
+  const diskLimit = st.diskHighPct ?? DISK_HIGH_PCT;
+  const high = new Set(snap.disks.filter((d) => d.pct >= diskLimit).map((d) => d.mount));
   for (const d of snap.disks) {
-    if (high.has(d.mount) && !st.diskHigh.has(d.mount)) emit('disk-high', { mount: d.mount, pct: d.pct, thresholdPct: DISK_HIGH_PCT }, { severity: 'warning', persist: true });
+    if (high.has(d.mount) && !st.diskHigh.has(d.mount)) emit('disk-high', { mount: d.mount, pct: d.pct, thresholdPct: diskLimit }, { severity: 'warning', persist: true });
   }
   for (const m of st.diskHigh) if (!high.has(m)) emit('disk-recovered', { mount: m }, { severity: 'info', persist: true });
   st.diskHigh = high;
@@ -250,6 +251,8 @@ async function go(instance, ctx, cfg, st, now, signal) {
     if (signal?.aborted) return { status: 'unknown' };
     out = r.stdout;
   } catch (e) { return fail(instance, ctx, st, e.code ?? 'CONNECT', now); }
+  // Seuil d'occupation disque de l'instance (règles d'alertes) ; repli = valeur historique.
+  st.diskHighPct = (await ctx.getInstanceAlertThreshold?.(instance.id, 'linux-host-monitor.disk-high').catch(() => null)) ?? DISK_HIGH_PCT;
   let snap;
   try { snap = buildSnapshot(out, st, now); } catch (e) { return fail(instance, ctx, st, e.code ?? 'PROTOCOL', now); }
   st.failures = 0;

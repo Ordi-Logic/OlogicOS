@@ -48,19 +48,19 @@ export function normStats(s) {
   };
 }
 
-function normList(f, kind, now) {
+function normList(f, kind, now, staleMs = STALE_MS) {
   const t = typeof f?.last_updated === 'string' ? Date.parse(f.last_updated) : NaN;
   const valid = Number.isFinite(t) && t > Date.parse('2000-01-01');
   const enabled = f?.enabled !== false;
   return {
     id: String(f?.id ?? f?.url ?? ''), name: str(f?.name, 100), url: str(f?.url, 2048), kind, enabled, rulesCount: int(f?.rules_count),
-    lastUpdated: valid ? new Date(t).toISOString() : null, stale: enabled && valid && now - t > STALE_MS,
+    lastUpdated: valid ? new Date(t).toISOString() : null, stale: enabled && valid && now - t > staleMs,
   };
 }
 
-export function normFiltering(f, now = Date.now()) {
+export function normFiltering(f, now = Date.now(), staleMs = STALE_MS) {
   if (typeof f !== 'object' || f === null) return null;
-  const lists = [...arr(f.filters).map((x) => normList(x, 'block', now)), ...arr(f.whitelist_filters).map((x) => normList(x, 'allow', now))];
+  const lists = [...arr(f.filters).map((x) => normList(x, 'block', now, staleMs)), ...arr(f.whitelist_filters).map((x) => normList(x, 'allow', now, staleMs))];
   const userRules = arr(f.user_rules).filter((r) => typeof r === 'string');
   return { enabled: f.enabled !== false, intervalH: num(f.interval), lists, userRules, rulesTotal: lists.filter((l) => l.enabled).reduce((a, l) => a + l.rulesCount, 0) + userRules.length };
 }
@@ -91,12 +91,12 @@ export function normQueryLog(body) {
 }
 
 /** Snapshot normalisé (pure ; exportée pour les tests). `fast` = { status, stats, filtering } de résultats `{ ok, v | code }`. */
-export function buildSnapshot({ fast, now = Date.now() }) {
+export function buildSnapshot({ fast, now = Date.now(), staleMs = STALE_MS }) {
   const v = (r) => (r?.ok ? r.v : undefined);
   const unavailable = Object.entries(fast).filter(([, r]) => !r.ok).map(([section, r]) => ({ section, code: r.code }));
   const st = normStatus(v(fast.status), now);
   const stats = normStats(v(fast.stats));
-  const flt = normFiltering(v(fast.filtering), now);
+  const flt = normFiltering(v(fast.filtering), now, staleMs);
   const alerts = [];
   if (st && !st.running) alerts.push({ kind: 'dns-not-running', severity: 'critical' });
   if (st && !st.protectionEnabled) alerts.push({ kind: 'protection-off', severity: 'warning', pausedUntil: st.pausedUntil });

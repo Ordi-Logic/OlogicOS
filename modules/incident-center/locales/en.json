@@ -22,9 +22,11 @@
     "addNote": "Add note", "create": "Create", "delete": "Delete", "edit": "Edit"
   },
   "filters": { "severity": "Severity", "module": "Module", "status": "Status", "allSeverities": "All severities", "allModules": "All modules", "allStatuses": "All statuses", "open": "Open", "acknowledged": "Acknowledged", "correlated": "Correlated" },
+  "observing": { "title": "Anomalies under observation ({{n}})", "hint": "Detected but unconfirmed anomalies: no incident or notification until the required number of consecutive detections is reached. A recovery clears them.", "confirmsIn": "confirms in {{n}} s" },
   "incidents": { "empty": "No active incident.", "select": "Select an incident to see its details.", "children_one": "{{count}} child", "children_other": "{{count}} children" },
   "detail": { "notePlaceholder": "Intervention note", "children": "Correlated child incidents", "timeline": "Timeline" },
   "timeline": {
+    "confirmed": "Confirmed after {{n}} consecutive detections",
     "created": "Incident created", "occurrence": "New occurrence", "severity": "Severity raised", "correlated": "Attached to a parent incident", "parent_resolved": "Parent incident resolved: escalation resumed",
     "notified": "Notification sent", "escalated": "Escalation", "acknowledged": "Acknowledged", "note": "Note", "snoozed": "Snoozed", "maintenance": "Suppressed by a maintenance window",
     "reopened": "Reopened", "resolved": "Resolved", "how": { "auto_resolved": "recovery detected", "auto_expired": "expired (no longer seen)", "manual": "manual resolution" }, "ok": "success", "failed": "failed"

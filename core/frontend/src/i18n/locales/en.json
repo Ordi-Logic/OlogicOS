@@ -63,7 +63,12 @@
   },
   "pocket": {
     "nav": "Pocket navigation",
-    "tabs": { "urgence": "Pocket", "modules": "Modules", "assistant": "AI Co-Pilot", "system": "System" },
+    "tabs": {
+      "urgence": "Pocket",
+      "modules": "Modules",
+      "assistant": "AI Co-Pilot",
+      "system": "System"
+    },
     "health": {
       "ok": "All systems OK",
       "incidents_one": "{{count}} open incident",
@@ -77,7 +82,12 @@
       "ackLabel": "Acknowledge incident: {{title}}",
       "ackError": "Could not acknowledge.",
       "swipeHint": "Swipe right to acknowledge.",
-      "severity": { "info": "Info", "warning": "Warning", "error": "Error", "critical": "Critical" }
+      "severity": {
+        "info": "Info",
+        "warning": "Warning",
+        "error": "Error",
+        "critical": "Critical"
+      }
     },
     "actions": {
       "title": "Quick actions",
@@ -94,15 +104,27 @@
       "error": "Action failed.",
       "done_close": "Close"
     },
-    "widgets": { "title": "Favorite widgets", "empty": "No widget pinned on this desktop." },
+    "widgets": {
+      "title": "Favorite widgets",
+      "empty": "No widget pinned on this desktop."
+    },
     "modules": {
       "search": "Search a module",
       "empty": "No active module.",
       "config": "Settings",
       "noWorkspace": "This module has no full-screen application.",
-      "groups": { "infrastructure": "Infrastructure", "network": "Network", "database": "Databases", "home": "Home & Media", "ops": "Ops & Reports", "other": "Other" }
+      "groups": {
+        "infrastructure": "Infrastructure",
+        "network": "Network",
+        "database": "Databases",
+        "home": "Home & Media",
+        "ops": "Ops & Reports",
+        "other": "Other"
+      }
     },
-    "assistant": { "none": "No AI assistant active. Enable a Co-Pilot module to use it here." },
+    "assistant": {
+      "none": "No AI assistant active. Enable a Co-Pilot module to use it here."
+    },
     "system": {
       "title": "System",
       "sections": "Administration",
@@ -431,7 +453,7 @@
       "profile": "My profile & security",
       "users": "Users & roles",
       "general": "General & retention",
-      "performance": "Performance & scheduler",
+      "performance": "Performance & scalability",
       "ai": "AI Co-Pilot & MCP",
       "audit": "Audit log",
       "integrations": "Connectors & Integrations",
@@ -578,7 +600,43 @@
       "breakerEnabled": "Enable circuit breaker",
       "breakerFailures": "Failures before temporary pause",
       "breakerHint": "Also the threshold at which an instance becomes “down”.",
-      "applied": "Settings applied."
+      "applied": "Settings applied.",
+      "engine": "Node.js engine",
+      "engineHint": "Event loop lag (p99 over 5 s), process memory and CPU. Refreshed every 5 seconds.",
+      "lagP99": "Event loop lag (p99)",
+      "heap": "Heap used / total",
+      "rss": "RSS memory",
+      "cpu": "CPU",
+      "lagTrend": "Event loop lag (5 min)",
+      "rssTrend": "RSS (5 min)",
+      "activeInstances": "Active instances",
+      "workers": "Active workers",
+      "queue": "Queue",
+      "skipped": "Skipped cycles",
+      "avgPerModule": "Average duration per module",
+      "proto": {
+        "ssh": "SSH / Telnet",
+        "snmp": "SNMP",
+        "http": "HTTP / WebSocket / Docker",
+        "db": "Databases"
+      },
+      "sim": {
+        "title": "Load simulator",
+        "hint": "Simulates virtual instances for 60 s (in memory only, no real instance is touched) to measure lag, CPU and RAM. Stops automatically on overload.",
+        "count": "Virtual instances",
+        "start": "Start test",
+        "stop": "Stop",
+        "progress": "{{elapsed}}/{{total}} s · {{ticks}} polls · p99 lag {{lag}} ms",
+        "lagMax": "Max p99 lag",
+        "lagBase": "p99 lag before test",
+        "throughput": "Throughput",
+        "failures": "Simulated failures",
+        "verdict": {
+          "ok": "No saturation: the engine handles this load.",
+          "degraded": "Load handled but degraded (p99 lag ≥ 100 ms): reduce instances or polling frequency.",
+          "overload": "Test aborted: event loop saturation (p99 > 500 ms)."
+        }
+      }
     },
     "ai": {
       "copilot": "AI Co-Pilot",
@@ -889,5 +947,51 @@
   "integrationPicker": {
     "none": "no instance configured (System settings → Connectors & Integrations).",
     "default": "Category default instance"
+  },
+  "alerts": {
+    "tab": {
+      "config": "Configuration",
+      "alerts": "Alert rules & thresholds"
+    },
+    "title": "Alert rules & anti-flapping",
+    "intro": "Choose, for this instance, which alerts raise an incident, after how many consecutive detections and with which severity.",
+    "saveFirst": "Save the instance first to configure its alert rules.",
+    "loading": "Loading rules…",
+    "loadError": "Unable to load alert rules.",
+    "enableAll": "Enable all",
+    "disableAll": "Disable all",
+    "resetAll": "Reset to defaults",
+    "save": "Save rules",
+    "saved": "Rules saved.",
+    "unsaved": "Unsaved changes",
+    "error": "Unable to save.",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "severity": "Severity",
+    "sev": {
+      "default": "Default",
+      "info": "Info",
+      "warning": "Warning",
+      "critical": "Critical"
+    },
+    "consecutive": "Repetitions before incident",
+    "consecutiveHelp": "The incident is raised if the anomaly persists for (N − 1) × the polling interval; a recovery resets the counter to zero.",
+    "immediate": "Immediate incident",
+    "delay": "Confirmed after ≈ {{duration}}",
+    "threshold": "Custom threshold",
+    "thresholdDefault": "Default: {{value}} {{unit}}",
+    "thresholdRange": "Between {{min}} and {{max}}",
+    "cooldown": "Reopen delay (min)",
+    "cooldownHelp": "Minimum delay before reopening an identical incident after it was resolved (0 = none).",
+    "interval": "Polling interval: {{duration}}",
+    "customized": "Customized",
+    "reset": "Default",
+    "duration": {
+      "s": "{{n}} s",
+      "m": "{{n}} min",
+      "ms": "{{m}} min {{s}} s",
+      "h": "{{n}} h",
+      "hm": "{{h}} h {{m}} min"
+    }
   }
 }

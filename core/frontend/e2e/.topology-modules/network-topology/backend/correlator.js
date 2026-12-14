@@ -117,12 +117,41 @@ export function correlate(factsList, manual = {}) {
       vlans: p.mode === 'trunk' ? (p.allowedVlans ?? []) : uniq([p.nativeVlan]), kind: p.mode === 'trunk' ? 'trunk' : p.poeW > 0 ? 'poe' : 'access' };
   };
 
-  // (a) LLDP / CDP
+  // (a) LLDP / CDP (priorité absolue : liens physiques vérifiés, ports aux deux extrémités). Un lien vu des deux côtés (A→B et B→A)
+  // aboutit à la même arête (id stable par paire) : `upsert` complète les ports de chaque extrémité et cumule les protocoles.
+  const NB_ROLE = { router: 'gateway', switch: 'switch', ap: 'wifi-ap', server: 'server', phone: 'iot', unknown: 'endpoint' };
+  const MAX_NB_NODES = 100; let nbNodes = 0;
+  const slugOf = (nb, mac) => mac ?? (ipOk(nb.remoteIp) ? nb.remoteIp : String(nb.remoteName ?? '').toLowerCase().split('.')[0].replace(/[^\w.-]/g, '-').slice(0, 48) || null);
+  /** Voisin non supervisé : nœud « découvert » (importable en 1 clic) ; un nœud importé (`man:nb:<id>` du layout) est complété au lieu d'être recréé. */
+  const discoverNeighbor = (f, nb, mac) => {
+    const slug = slugOf(nb, mac); if (!slug) return null;
+    const dkey = `nb:${slug}`; const mkey = `man:${dkey}`;
+    const protos = (nb.protocols ?? [String(nb.proto ?? 'lldp').toUpperCase()]).slice(0, 2);
+    const src = { moduleId: f.source.moduleId, instanceId: f.source.instanceId, label: f.source.label };
+    let n = byKey.get(mkey) ?? byKey.get(dkey);
+    if (!n) {
+      if (nbNodes >= MAX_NB_NODES) return null;
+      nbNodes++;
+      n = { key: dkey, role: NB_ROLE[nb.deviceType] ?? 'endpoint', name: String(nb.remoteName ?? nb.remoteIp ?? mac ?? slug).slice(0, 80), macs: [], ips: [], model: null, status: 'up', level: null, vlans: [], sources: [src], meta: {}, parent: null, children: 0, manual: false };
+      byKey.set(dkey, n); nodes.push(n); byName.set(n.name.toLowerCase(), n);
+    }
+    if (mac && !n.macs.includes(mac)) { n.macs.push(mac); byMac.set(mac, n); }
+    if (ipOk(nb.remoteIp) && !n.ips.includes(nb.remoteIp)) { n.ips.push(nb.remoteIp); if (!byIp.has(nb.remoteIp)) byIp.set(nb.remoteIp, n); }
+    if (nb.platform && !n.model) n.model = String(nb.platform).slice(0, 80);
+    const imported = n.manual === true;
+    Object.assign(n.meta, { discovered: true, discoveredBy: protos, deviceType: nb.deviceType ?? 'unknown', importable: !imported, imported });
+    return n;
+  };
   for (const f of factsList) for (const nb of f.neighbors ?? []) {
-    const local = nodeOfDev(f, nb.deviceKey);
-    const remote = byMac.get(normMac(nb.remoteChassisId)) ?? byName.get(String(nb.remoteName ?? '').toLowerCase().split('.')[0]) ?? byName.get(String(nb.remoteName ?? '').toLowerCase()) ?? byIp.get(nb.remoteIp);
-    if (!local || !remote) continue;
-    upsert(local, remote, { aPort: nb.localPort, bPort: nb.remotePortId, ...portPatch(local, nb.localPort), confidence: 'high', sources: [nb.proto ?? 'lldp'] });
+    const local = nodeOfDev(f, nb.deviceKey); if (!local) continue;
+    const rmac = normMac(nb.remoteChassisId);
+    let remote = (rmac && byMac.get(rmac)) ?? byName.get(String(nb.remoteName ?? '').toLowerCase().split('.')[0]) ?? byName.get(String(nb.remoteName ?? '').toLowerCase()) ?? (ipOk(nb.remoteIp) ? byIp.get(nb.remoteIp) : null);
+    if (!remote || remote.key === `man:nb:${slugOf(nb, rmac)}`) remote = discoverNeighbor(f, nb, rmac) ?? remote; // nœud importé : complété (IP, MAC, modèle)
+    if (!remote) continue;
+    const protos = (Array.isArray(nb.protocols) && nb.protocols.length ? nb.protocols : [nb.proto ?? 'lldp']).map((p) => String(p).toLowerCase());
+    const patch = portPatch(local, nb.localPort);
+    const infra = nb.deviceType === 'switch' || nb.deviceType === 'router';
+    upsert(local, remote, { aPort: nb.localPort, bPort: nb.remotePortId, ...patch, kind: infra ? 'trunk' : patch.kind, poeW: patch.poeW ?? (nb.poeW > 0 ? nb.poeW : null), vlans: uniq([...(patch.vlans ?? []), nb.nativeVlan]), confidence: 'high', sources: protos });
   }
   // (a2) hôtes résolus par les switches (table MAC des ports d'accès + ARP + DHCP) : lien exact port ↔ équipement, hostname DHCP, constructeur
   const hostLinked = new Set(); const discovered = []; let discoveredNodes = 0;
@@ -186,7 +215,10 @@ export function correlate(factsList, manual = {}) {
   // (h) manuels
   for (const m of manual.manualEdges ?? []) { const a = byKey.get(m.a); const b = byKey.get(m.b); if (a && b) upsert(a, b, { aPort: m.aPort, bPort: m.bPort, kind: m.kind ?? 'access', label: m.label ?? null, confidence: 'high', manual: true, sources: ['manual'] }); }
 
-  const edgeList = [...edges.values()].map((e) => ({ ...e, bandwidth: bandLabel(e.speedMbps) }));
+  const edgeList = [...edges.values()].map((e) => {
+    const protocols = ['LLDP', 'CDP'].filter((p) => e.sources.includes(p.toLowerCase())); // découverte de voisinage (LLDP / CDP) : lien physique vérifié
+    return { ...e, bandwidth: bandLabel(e.speedMbps), ...(protocols.length ? { protocols, discovery: protocols.join('+') } : {}) };
+  });
 
   // ── Niveaux (BFS depuis les passerelles) ─────────────────────────────────────────────
   const adj = new Map(nodes.map((n) => [n.key, []]));

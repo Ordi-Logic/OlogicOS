@@ -2,7 +2,12 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { existsSync } from 'node:fs';
+import { rm, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { openApp, launcherHas } from './helpers';
+
+const AWAY_FLAG = fileURLToPath(new URL('./.topology-modules/fakesrc/away.flag', import.meta.url));
 
 const BACKEND = 'http://127.0.0.1:3102';
 const MCP_KEY = 'e2e-mcp-root-key-0123456789-abc';
@@ -137,4 +142,79 @@ test('MCP : résumé, chemin jusqu’à la passerelle, voisins (lecture seule, s
   const err = await c.callTool({ name: 'network_topology_trace_path', arguments: { instanceId: topo.id, from: 'zzz' } });
   expect(err.isError).toBe(true);
   await c.close();
+});
+
+test('filtre « infrastructure uniquement » : masque clients/VM, grise les calques, persiste au rechargement', async ({ page, request }) => {
+  const { headers } = await seed(request);
+  expect((await request.post(`${BACKEND}/api/modules/network-topology/rebuild`, { headers })).status()).toBe(200);
+  await login(page);
+  await openApp(page, 'network-topology');
+  let ws = page.getByTestId('window-workspace').last();
+  await ws.getByTestId('topo-toggle-virtual').check();
+  await ws.getByTestId('topo-toggle-wifi').check();
+  await ws.getByTestId('topo-toggle-discovered').check();
+  await expect(node(page, 'phone-e2e')).toBeVisible();
+  await expect(node(page, 'vm-e2e')).toBeVisible();
+
+  await ws.getByTestId('topo-toggle-infra').check();
+  await expect(node(page, 'phone-e2e')).toHaveCount(0);
+  await expect(node(page, 'vm-e2e')).toHaveCount(0);
+  for (const n of ['fw-e2e', 'core-sw', 'ap-e2e', 'pve-e2e', 'nas-e2e']) await expect(node(page, n)).toBeVisible();
+  await expect(ws.getByTestId('topo-toggle-virtual')).toBeDisabled();
+  await expect(ws.getByTestId('topo-toggle-discovered')).toBeDisabled();
+
+  // Préférence conservée par l'appareil (localStorage) après rechargement.
+  await page.reload();
+  const email = page.getByLabel('Adresse e-mail');
+  await expect(email.or(page.getByTestId('dock-launcher'))).toBeVisible();
+  if (await email.isVisible()) await login(page); // session perdue au rechargement : reconnexion
+  await openApp(page, 'network-topology');
+  ws = page.getByTestId('window-workspace').last();
+  await expect(ws.getByTestId('topo-toggle-infra')).toBeChecked();
+  await expect(node(page, 'core-sw')).toBeVisible();
+  await ws.getByTestId('topo-toggle-infra').uncheck();
+  await expect(ws.getByTestId('topo-toggle-discovered')).toBeEnabled();
+});
+
+test('appareil disparu : affiché hors ligne (sans alerte), masquable via « Masquer les appareils hors ligne »', async ({ page, request }) => {
+  const { headers } = await seed(request);
+  const rebuild = async () => expect((await request.post(`${BACKEND}/api/modules/network-topology/rebuild`, { headers })).status()).toBe(200);
+  await rm(AWAY_FLAG, { force: true });
+  await rebuild(); // le téléphone est vu au moins une fois
+  const before = await (await request.get(`${BACKEND}/api/modules/network-topology/graph`, { headers })).json();
+  const eventsBefore = await request.get(`${BACKEND}/api/events?limit=200`, { headers });
+  try {
+    await writeFile(AWAY_FLAG, 'away');
+    expect(existsSync(AWAY_FLAG)).toBe(true);
+    await rebuild();
+
+    const g = await (await request.get(`${BACKEND}/api/modules/network-topology/graph?hideWifi=false`, { headers })).json();
+    const ghost = g.nodes.find((n: { name: string }) => n.name === 'phone-e2e');
+    expect(ghost?.status).toBe('offline');
+    expect(g.summary.offline).toBeGreaterThanOrEqual(1);
+    expect(g.summary.nodes).toBeLessThan(before.summary.nodes + 1);
+    // Aucune alerte de disparition n'est émise sur le bus.
+    if (eventsBefore.ok()) {
+      const after = JSON.stringify(await (await request.get(`${BACKEND}/api/events?limit=200`, { headers })).json());
+      expect(after).not.toMatch(/network-topology\.(node-lost|node-appeared|link-down|anomaly)/);
+    }
+
+    await login(page);
+    await openApp(page, 'network-topology');
+    const ws = page.getByTestId('window-workspace').last();
+    await ws.getByTestId('topo-toggle-wifi').check();
+    await ws.getByTestId('topo-toggle-discovered').check();
+    await expect(node(page, 'phone-e2e')).toBeVisible();
+    await expect(node(page, 'phone-e2e')).toHaveAttribute('data-status', 'offline');
+    await expect(node(page, 'phone-e2e')).toHaveClass(/opacity-50/);
+
+    await ws.getByTestId('topo-toggle-hide-offline').check();
+    await expect(node(page, 'phone-e2e')).toHaveCount(0);
+    await expect(node(page, 'ap-e2e')).toBeVisible();
+    await ws.getByTestId('topo-toggle-hide-offline').uncheck();
+    await expect(node(page, 'phone-e2e')).toBeVisible();
+  } finally {
+    await rm(AWAY_FLAG, { force: true });
+    await rebuild();
+  }
 });

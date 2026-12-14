@@ -9,7 +9,7 @@ import { createMetrics } from './metrics.js';
 
 export const SUPPORTED_API_VERSION = 1;
 /** Types d'événements émis par le cœur (catalogue `ctx.catalog`). */
-export const CORE_EVENT_TYPES = ['core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export'];
+export const CORE_EVENT_TYPES = ['core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export', 'core.integration.failed', 'core.integration.recovered'];
 const OS_TYPES = new Set(['linux', 'cisco-ios', 'cisco-aireos', 'freebsd']);
 const RESERVED_IDS = new Set(['ologicos', 'core', 'system', 'api', 'mcp']);
 const SCHEMA_URL = new URL('../../../shared/schemas/module.schema.json', import.meta.url);
@@ -47,7 +47,7 @@ export function semanticErrors(manifest, dirName) {
  * Auto-découverte de modulesDir/*. Un module invalide est consigné en erreur,
  * jamais fatal pour le cœur. Retourne le registre (Map moduleId → entrée).
  */
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }) }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null }) {
   const validate = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(await readFile(SCHEMA_URL, 'utf8')));
   const log = app.log;
 
@@ -133,6 +133,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
               /** callTool(name, args, { actor, modules, readOnly, signal }) → { found, isError, value|message, durationMs }. */
               callTool: (name, args, o = {}) => toolRuntime.callTool(principalOf(o), name, args ?? {}, { signal: o.signal }),
             };
+          }
+          if (perms.has('integrations:use') && integrations) {
+            /** Hub d'intégrations du cœur : notify / email.send / storage.* / list. Jamais de configuration ni de secret côté module. */
+            ctx.integrations = integrations.facadeFor(manifest.id);
           }
           if (perms.has('system:policy')) {
             /** Politique globale (Paramètres système), lue à chaud : `{ confirmDestructiveTools }`. Lecture seule, sans secret. */

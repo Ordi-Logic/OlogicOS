@@ -35,3 +35,4 @@ export function useRefreshInstances() {
   const qc = useQueryClient();
   return () => qc.invalidateQueries({ queryKey: ['instances'] });
 }
+

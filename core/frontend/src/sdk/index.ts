@@ -10,6 +10,9 @@ export type { WorkspaceHandoff } from './workspace';
 export { Markdown } from '../components/Markdown';
 export { useInstances, useModules } from './data';
 export { InstancePicker } from '../components/InstancePicker';
+export { IntegrationPicker } from '../components/IntegrationPicker';
+export { useIntegrationOptions } from '../apps/system/integrationsApi';
+export type { IntegrationOption, IntegrationCategory } from '../apps/system/integrationsApi';
 export { HudPanel, StatusDot, Button, IconButton, inputClass } from '../components/ui';
 import { useAuth } from '../auth/session';
 /** Vrai si l'utilisateur connecté a l'un des rôles donnés (l'autorisation réelle reste appliquée par le serveur). */

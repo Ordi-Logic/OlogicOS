@@ -6,13 +6,14 @@ import { Icon } from '../components/Icon';
 const sections = [
   { id: 'profile', icon: 'user', admin: false, C: lazy(() => import('./system/ProfileSection')) },
   { id: 'users', icon: 'shield', admin: true, C: lazy(() => import('./system/UsersSection')) },
+  { id: 'integrations', icon: 'plug', admin: true, C: lazy(() => import('./system/IntegrationsSection')) },
   { id: 'general', icon: 'sliders', admin: true, C: lazy(() => import('./system/GeneralSection')) },
   { id: 'performance', icon: 'activity', admin: true, C: lazy(() => import('./system/PerformanceSection')) },
   { id: 'ai', icon: 'cpu', admin: true, C: lazy(() => import('./system/AiMcpSection')) },
   { id: 'audit', icon: 'list', admin: true, C: lazy(() => import('./system/AuditSection')) },
 ] as const;
 
-/** Paramètres système : le profil est ouvert à tous ; les 5 autres sections sont réservées à l'admin (et refusées par le serveur). */
+/** Paramètres système : le profil est ouvert à tous ; les autres sections sont réservées à l'admin (et refusées par le serveur). */
 export default function SystemSettingsApp() {
   const { t } = useTranslation();
   const isAdmin = useAuth((s) => s.user?.role === 'admin');

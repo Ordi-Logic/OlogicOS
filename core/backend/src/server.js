@@ -39,6 +39,10 @@ import { createSettingsService } from './system/settings.js';
 import { settingsRoutes } from './system/settings-routes.js';
 import { createNotifier } from './system/notify.js';
 import { applyRetention } from './system/retention.js';
+import { createIntegrations } from './integrations/index.js';
+import { createIntegrationsRepo } from './integrations/repo.js';
+import { integrationsRoutes } from './integrations/routes.js';
+import { migrateLegacyNotifications } from './integrations/migrate.js';
 
 /**
  * @param {object} opts
@@ -46,7 +50,7 @@ import { applyRetention } from './system/retention.js';
  * @param {object}  [opts.repos]        repos injectés (tests) : { users, refreshTokens }
  * @param {object}  [opts.config]       configuration (défaut : variables d'environnement)
  */
-export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides } = {}) {
+export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides, integrationFactories } = {}) {
   const app = Fastify({ logger: { level: config.logLevel } });
   const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
   // CSP stricte (aucun script inline, aucune ressource externe). `upgrade-insecure-requests` et HSTS ne sont activés que
@@ -82,6 +86,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       desktops: createDesktopsRepo(db),
       audit: createAuditRepo(db),
       settings: createSettingsRepo(db),
+      integrations: createIntegrationsRepo(db),
     };
     await repos.users.backfill();
     await seedAdmin(repos.users, config, app.log);
@@ -136,7 +141,15 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (settings) connectors.rest.setDefaultTimeout?.(settings.get().scheduler.defaultRequestTimeoutMs);
     // Registre d'outils MCP partagé par /mcp et par ctx.mcp (modules ayant la permission « mcp:invoke »).
     const getHealth = createHealthProvider({ get scheduler() { return scheduler; }, connectors, service });
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth });
+    // Hub d'intégrations (notifications / email / stockage) : créé avant les modules, qui le reçoivent via ctx.integrations.
+    let integrations = null;
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getIntegrations: () => integrations?.service ?? null });
+    if (repos.integrations) {
+      integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
+      await integrations.ready();
+      app.decorate('integrations', integrations.service);
+      app.addHook('onClose', async () => integrations.service.closeAll());
+    }
     let gateway = null;
     const clientMessages = { handlers: new Map(), disconnect: new Set() };
     await loadModules({
@@ -145,6 +158,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
+      integrations: integrations?.service ?? null,
     });
     // Modules à instance unique (manifeste `singleton`) : l'instance est semée au démarrage.
     for (const e of registry.values()) {
@@ -157,8 +171,10 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     await app.register(exportRoutes, { registry, service, repos, bus });
     await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler });
     await app.register(systemRoutes, { getHealth });
-    if (settings && repos.audit) {
-      const notifier = createNotifier({ settings, connectors, toolRuntime, registry, bus, log: app.log });
+    if (integrations) await app.register(integrationsRoutes, { service: integrations.service });
+    if (settings && repos.audit && integrations) {
+      await migrateLegacyNotifications({ service: integrations.service, settings, log: app.log });
+      const notifier = createNotifier({ settings, integrations: integrations.service, bus, log: app.log });
       await app.register(settingsRoutes, { settings, auditRepo: repos.audit, notifier, db: injectedDb, runtime: toolRuntime, registry });
       // Réglages appliqués à chaud, sans redémarrage ; au démarrage, les surcharges en base sont appliquées une première fois.
       const hot = async (s, _before, changed = ['scheduler', 'general', 'security']) => {

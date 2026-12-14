@@ -13,6 +13,8 @@ import { createInstancesRepo } from '../src/repos/instances.js';
 import { rotateSecrets } from '../src/crypto/rotate.js';
 import { createIntegrationsRepo } from '../src/integrations/repo.js';
 import { rotateIntegrationSecrets } from '../src/integrations/rotate.js';
+import { createSettingsRepo } from '../src/repos/settings.js';
+import { rotateSettingsSecrets } from '../src/system/rotate.js';
 
 const dryRun = process.argv.includes('--dry-run');
 const config = loadConfig();
@@ -28,7 +30,10 @@ try {
   const ri = await rotateIntegrationSecrets({ repo: createIntegrationsRepo(db), crypto, dryRun });
   console.log(`connecteurs : ${ri.integrations} · secrets : ${ri.secrets} · rechiffrés : ${ri.rotated} · déjà à jour : ${ri.upToDate} · conflits : ${ri.conflicts} · échecs : ${ri.failed.length}`);
   for (const f of ri.failed) console.error(`  ÉCHEC connecteur ${f.id} champ ${f.field} : ${f.reason}`);
-  r.failed.push(...ri.failed); r.conflicts += ri.conflicts;
+  const rs = await rotateSettingsSecrets({ repo: createSettingsRepo(db), crypto, dryRun });
+  console.log(`réglages système : ${rs.secrets} secret(s) · rechiffrés : ${rs.rotated} · déjà à jour : ${rs.upToDate} · conflits : ${rs.conflicts} · échecs : ${rs.failed.length}`);
+  for (const f of rs.failed) console.error(`  ÉCHEC réglages champ ${f.field} : ${f.reason}`);
+  r.failed.push(...ri.failed, ...rs.failed); r.conflicts += ri.conflicts + rs.conflicts;
   if (r.failed.length || r.conflicts) { code = 1; console.error('Relancez la commande après correction ; ne retirez pas l\'ancienne clé tant que le rapport n\'est pas propre.'); }
   else if (!dryRun) console.log('Terminé : vous pouvez retirer l\'ancienne clé de OLD_ENCRYPTION_KEYS.');
 } finally {

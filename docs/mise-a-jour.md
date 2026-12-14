@@ -1,0 +1,53 @@
+# Mises à jour d'OlogicOS (GitHub Releases)
+
+Le cœur vérifie périodiquement les releases GitHub, affiche les notes de version et installe la mise à jour en 1 clic
+ou automatiquement. Réglages : **Paramètres système → Mises à jour & Versions** (admin uniquement).
+
+## Réglages (`system_settings.updater`)
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `enabled` | `true` | Active la vérification périodique |
+| `githubRepo` | `Ordi-Logic/OlogicOS` | `propriétaire/dépôt` |
+| `githubToken` | — | Optionnel (dépôt privé / quota API). **Chiffré AES-256-GCM**, masqué `********`, abandonné si le dépôt change, couvert par `npm run crypto:rotate` |
+| `releaseChannel` | `stable` | `stable` ignore brouillons et pré-versions |
+| `checkIntervalHours` | `6` (1–168) | Fréquence de vérification |
+| `updateMode` | `manual` | `manual`, `auto-patch`, `auto-minor`, `auto-all` (SemVer : une version **majeure** n'est jamais automatique sauf `auto-all`) |
+| `maintenanceWindow` | 02 h → 05 h | En mode automatique, n'installe que dans la fenêtre (fuseau « Général ») ; passage de minuit géré |
+| `backupBeforeUpdate` | `true` | `tar.gz` du code + dump JSON de la configuration Mongo dans `backups/updates/` (5 derniers conservés) |
+
+Variables d'environnement : `DEPLOYMENT_MODE` (`docker`, `standalone`, `git` — auto-détecté), `UPDATER_RESTART`
+(`exit` | `systemd` | `pm2`), `UPDATER_RESTART_TARGET`, `UPDATER_HEALTH_TIMEOUT_S` (30), `UPDATER_DOCKER_WEBHOOK_URL`/`_TOKEN`.
+
+## Mode standalone / git (`DEPLOYMENT_MODE=standalone|git`)
+
+1. **Vérification** du tag (regex stricte, release éligible), pré-contrôles (dossier parent inscriptible, `tar`/`git`).
+2. **Sauvegarde** (si activée).
+3. **Téléchargement** de l'archive (hôtes GitHub uniquement, taille bornée, SHA-256 vérifié si un asset `*.sha256`/`SHA256SUMS` est publié) ou `git fetch --tags` + `checkout` du tag (mode git).
+4. **Build en staging** (`<racine>.staging` : `npm ci`, `npm run build`, `npm prune --omit=dev`). Un échec supprime le staging : **l'instance en cours reste intacte**.
+5. **Bascule atomique** par `rename` : `<racine>` → `<racine>.previous`, staging → `<racine>`. `.env`, `backups/` et les modules ajoutés localement sont reportés.
+6. **Redémarrage** : le processus se termine (code 0) et le superviseur le relance. Un **chien de garde détaché** (`core/backend/scripts/updater-watchdog.mjs`, état dans `<racine>.updater/`) sonde `/api/health` pendant 30 s ; sans réponse saine il arrête le nouveau processus, restaure `<racine>.previous` (le code échoué est gardé dans `<racine>.failed`) et redémarre → statut `rolled_back`.
+
+Exigences : le **dossier parent** de l'application doit être inscriptible par l'utilisateur du service ; le service doit être relancé
+automatiquement après `exit 0` — systemd : `Restart=always` ; PM2 : `autorestart` (défaut) ; sinon `UPDATER_RESTART=systemd|pm2` + `UPDATER_RESTART_TARGET`.
+
+Restauration manuelle : arrêter le service, `mv <racine> <racine>.failed && mv <racine>.previous <racine>`, redémarrer.
+
+## Mode Docker (`DEPLOYMENT_MODE=docker`)
+
+Une image est immuable et le conteneur n'a pas (et ne doit pas avoir) le socket Docker : OlogicOS **n'écrase pas** son propre conteneur.
+Configurez `UPDATER_DOCKER_WEBHOOK_URL` (Watchtower HTTP API, webhook Portainer…) : le bouton « Installer » appelle ce webhook (POST JSON
+`{ tag, version, repo }`, jeton optionnel `UPDATER_DOCKER_WEBHOOK_TOKEN`). Sans webhook : mise à jour manuelle (`docker compose pull && up -d`).
+Aucun rollback automatique dans ce mode (le `HEALTHCHECK` de l'image et l'orchestrateur gardent la main) ; l'historique est clos au
+démarrage suivant si la version cible est atteinte.
+
+## API et temps réel
+
+`GET /api/system/updater/status`, `POST /check`, `POST /apply { targetTag }` (verrou : 409 `UPDATE_IN_PROGRESS`), `GET /history` — rôle `admin`.
+Socket.io (salle admin) : `system.update.progress` (`checking → backing_up → downloading → building → switching → restarting → completed | failed | rolled_back`)
+et `system.update.available`. Événements du bus : `system.update.available|restarting|completed|failed|rolled_back`.
+
+## MCP
+
+`core_check_system_updates` (`readOnly`) et `core_trigger_system_update` (`destructive: true` — validation humaine dans le Co-Pilote).
+Les deux exigent une clé à accès complet ; le déclenchement est limité à 2 appels / 10 min.

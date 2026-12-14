@@ -2,20 +2,25 @@
 // Entrées : table MAC (par port), ARP, baux DHCP, état des ports, voisins LLDP/CDP. Sortie : `resolvedEndpoints[]`.
 import { lookupVendor } from './oui.js';
 import { shortName } from './validate.js';
+import { INFRA_TYPES } from './neighbors.js';
 
 const MAX = 2000;
 const TRUNK_MACS = 64; // au-delà, un port « apprend » trop d'adresses pour être un port d'accès final
-const NEIGHBOR_MACS = 3; // port avec voisin LLDP/CDP et plus de MAC que cela ⇒ lien inter-équipements
+const NEIGHBOR_MACS = 3; // port avec voisin non-infrastructure (AP, hyperviseur…) et plus de MAC que cela ⇒ lien inter-équipements
 
 const vlanOfIface = (itf) => { const m = /^vlan\s*(\d+)$/i.exec(itf ?? ''); return m ? Number(m[1]) : null; };
 
 /**
  * @param {{ macs?: object[], arp?: object[], bindings?: object[], ports?: object[], neighbors?: object[] }} d
- * @returns {{ endpoints: object[], excludedPorts: string[] }}
+ * Un port portant un voisin LLDP/CDP de type switch|router est TOUJOURS un port d'infrastructure (uplink / inter-switch) : ses MAC ne sont jamais attribuées à ce port.
+ * @returns {{ endpoints: object[], excludedPorts: string[], uplinkPorts: object[] }}
  */
 export function resolveEndpoints({ macs = [], arp = [], bindings = [], ports = [], neighbors = [] }) {
   const portBy = new Map(ports.map((p) => [shortName(p.name), p]));
-  const nbBy = new Map(neighbors.map((n) => [shortName(n.localPort), n]));
+  const nbBy = new Map();
+  for (const n of neighbors) { const k = shortName(n.localPort); if (!nbBy.has(k) || (INFRA_TYPES.has(n.deviceType) && !INFRA_TYPES.has(nbBy.get(k).deviceType))) nbBy.set(k, n); }
+  const nbName = (n) => n?.remoteDeviceName ?? n?.remoteName ?? null;
+  const infra = (k) => INFRA_TYPES.has(nbBy.get(k)?.deviceType);
   const arpBy = new Map(); // mac -> [entries]
   for (const a of arp) { if (!a.mac || a.self) continue; if (!arpBy.has(a.mac)) arpBy.set(a.mac, []); arpBy.get(a.mac).push(a); }
   const bindBy = new Map(); // mac -> binding (le plus récent en dernier)
@@ -27,8 +32,10 @@ export function resolveEndpoints({ macs = [], arp = [], bindings = [], ports = [
   for (const [k, n] of perPort) {
     const p = portBy.get(k);
     if (p && (p.role === 'uplink' || p.role === 'wan-routed')) excluded.add(k);
-    else if (n > TRUNK_MACS || (nbBy.has(k) && n > NEIGHBOR_MACS)) excluded.add(k);
+    else if (n > TRUNK_MACS || infra(k) || (nbBy.has(k) && n > NEIGHBOR_MACS)) excluded.add(k);
   }
+  const uplinkPorts = [];
+  for (const [k, n] of nbBy) if (infra(k)) { excluded.add(k); uplinkPorts.push({ port: k, neighbor: nbName(n), remotePort: n.remotePort ?? n.remotePortId ?? null, deviceType: n.deviceType, protocols: n.protocols ?? [n.proto?.toUpperCase()].filter(Boolean) }); }
 
   const out = []; const seen = new Set();
   const build = (mac, extra) => {
@@ -41,7 +48,7 @@ export function resolveEndpoints({ macs = [], arp = [], bindings = [], ports = [
       mac, ip, hostname: b?.hostname ?? null, vendor, randomizedMac: randomized,
       port: extra.port ?? null, vlan: extra.vlan ?? vlanOfIface(a?.interface) ?? p?.vlan ?? null,
       speedMbps: p?.speedMbps ?? null, portState: p?.state ?? null, poeW: p?.poe?.watts ?? null, poeOper: p?.poe?.oper ?? null,
-      neighbor: extra.port ? nbBy.get(shortName(extra.port))?.remoteName ?? null : null,
+      neighbor: extra.port ? nbName(nbBy.get(shortName(extra.port))) : null,
       dhcp: b ? { type: b.type, expires: b.expires ?? null, infinite: !!b.infinite, pool: b.pool ?? null } : null,
       sources: [extra.port ? 'mac-table' : null, a ? 'arp' : null, b ? 'dhcp' : null].filter(Boolean),
     };
@@ -56,7 +63,7 @@ export function resolveEndpoints({ macs = [], arp = [], bindings = [], ports = [
     if (seen.has(mac) || out.length >= MAX) continue;
     seen.add(mac); out.push(build(mac, { port: null, vlan: null }));
   }
-  return { endpoints: out, excludedPorts: [...excluded].sort() };
+  return { endpoints: out, excludedPorts: [...excluded].sort(), uplinkPorts: uplinkPorts.sort((a, b) => a.port.localeCompare(b.port, 'en', { numeric: true })) };
 }
 
 /** Recherche texte (IP, MAC, hostname, constructeur, port) : insensible à la casse et au format de MAC. */

@@ -1,5 +1,6 @@
 // Parseurs de sorties CLI partagés. Tous sont tolérants : une ligne illisible est ignorée, jamais une exception.
 import { IFACE, shortName } from '../validate.js';
+import { capTokens } from '../neighbors.js';
 
 export const clean = (s) => String(s ?? '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replaceAll('\r\n', '\n').replaceAll('\r', '');
 const lines = (s) => clean(s).split('\n');
@@ -231,29 +232,105 @@ export function parsePoe(out) {
   return { budgetWatts: avail ? Number(avail[1]) : null, usedWatts: used ? Number(used[1]) : null, ports };
 }
 
-/** Voisins LLDP (`show lldp neighbors detail`, format IOS) : un bloc par voisin, séparé par une ligne de tirets. */
+// ── Voisins LLDP / CDP ──────────────────────────────────────────────────────────────────────────
+// Tous les parseurs renvoient des enregistrements bruts { proto, localPort, remoteChassisId, remotePortId, remoteName, remoteIp, platform,
+// systemDescription, capabilities[], nativeVlan, vlanId, powerDrawnWatts } (fusionnés ensuite par neighbors.js). Tolérants : un bloc illisible est ignoré.
+const val = (block, re, max = 120) => { const m = re.exec(block); return m ? m[1].trim().slice(0, max) || null : null; };
+const vlanNum = (s) => { const n = Number(/(\d{1,4})/.exec(String(s ?? ''))?.[1]); return Number.isInteger(n) && n > 0 && n < 4095 ? n : null; };
+/** Puissance annoncée : « 15.4 Watts », « 15400 mW » ou valeur brute (> 100 ⇒ mW). */
+const wattsOf = (s) => {
+  const m = /([\d.]+)\s*(mW|W|Watts?)?/i.exec(String(s ?? '')); if (!m) return null;
+  const n = Number(m[1]); if (!Number.isFinite(n)) return null;
+  return /^mw$/i.test(m[2] ?? '') || (!m[2] && n > 100) ? Math.round(n) / 1000 : n;
+};
+/** Description multi-lignes (IOS : « System Description: » suivi du texte jusqu'au champ suivant). */
+const multiline = (block, label, stop) => {
+  const m = new RegExp(`^${label}\\s*:[ \\t]*\\n?([\\s\\S]*?)(?=^(?:${stop})|$(?![\\s\\S]))`, 'im').exec(block);
+  return m ? m[1].replace(/\s+/g, ' ').trim().slice(0, 200) || null : null;
+};
+const blocks = (out, lead) => String(out ?? '').split(new RegExp(`^(?=[ \\t]*${lead})`, 'im')).filter((b) => new RegExp(`^[ \\t]*${lead}`, 'i').test(b));
+
+/** Voisins LLDP (`show lldp neighbors detail`, IOS / IOS-XE) : un bloc par « Local Intf: ». */
 export function parseLldpDetail(out) {
   const res = [];
-  for (const block of String(out ?? '').split(/^-{10,}\s*$/m)) {
+  for (const block of blocks(clean(out), 'Local Intf:')) {
     const local = /Local Intf:\s*(\S+)/i.exec(block); if (!local) continue;
-    const chassis = /Chassis id:\s*(\S+)/i.exec(block);
-    const portId = /^Port id:\s*(.+)$/im.exec(block);
-    const name = /System Name:\s*(.+)$/im.exec(block);
-    const ip = /(?:Management Addresses:[\s\S]*?)IP:\s*(\d{1,3}(?:\.\d{1,3}){3})/i.exec(block);
-    res.push({ proto: 'lldp', localPort: shortName(local[1]), remoteChassisId: normMac(chassis?.[1]) ?? chassis?.[1] ?? null, remotePortId: portId?.[1].trim().slice(0, 40) ?? null, remoteName: name?.[1].trim().slice(0, 80) ?? null, remoteIp: ip?.[1] ?? null });
+    const chassis = val(block, /^Chassis id:\s*(\S+)/im); const portId = val(block, /^Port id:\s*(.+)$/im, 64);
+    const caps = val(block, /^Enabled Capabilities:\s*(.+)$/im) ?? val(block, /^System Capabilities:\s*(.+)$/im);
+    const mgmt = /Management Addresses?:[\s\S]*?IP(?:v4)?:\s*(\d{1,3}(?:\.\d{1,3}){3})/i.exec(block);
+    const power = val(block, /(?:Power (?:allocated|consumption|drawn)|Power requested)\s*[:=]\s*([\d.]+\s*\w*)/i, 32);
+    res.push({
+      proto: 'lldp', localPort: shortName(local[1]), remoteChassisId: normMac(chassis) ?? chassis, remotePortId: portId ?? val(block, /^Port Description:\s*(.+)$/im, 64),
+      remoteName: val(block, /^System Name:\s*(.+)$/im, 80), remoteIp: mgmt?.[1] ?? null,
+      systemDescription: multiline(block, 'System Description', 'Time remaining|System Capabilities|Enabled Capabilities|Management Addresses|Auto Negotiation|Vlan ID'),
+      capabilities: capTokens(caps), vlanId: vlanNum(val(block, /^Vlan ID:\s*(.+)$/im, 16)), nativeVlan: null, powerDrawnWatts: wattsOf(power), platform: null,
+    });
     if (res.length >= 200) break;
   }
   return res;
 }
 
-/** Voisins CDP (`show cdp neighbors detail`, format IOS). */
+/** Voisins CDP (`show cdp neighbors detail`, IOS / IOS-XE / SBX) : un bloc par « Device ID: ». */
 export function parseCdpDetail(out) {
   const res = [];
-  for (const block of String(out ?? '').split(/^-{10,}\s*$/m)) {
+  for (const block of blocks(clean(out), 'Device ID:')) {
     const dev = /Device ID:\s*(.+)$/im.exec(block); const itf = /Interface:\s*([^,\s]+)/i.exec(block); if (!dev || !itf) continue;
-    const port = /Port ID \(outgoing port\):\s*(.+)$/im.exec(block);
-    const ip = /IP(?:v4)? address:\s*(\d{1,3}(?:\.\d{1,3}){3})/i.exec(block);
-    res.push({ proto: 'cdp', localPort: shortName(itf[1]), remoteChassisId: null, remotePortId: port?.[1].trim().slice(0, 40) ?? null, remoteName: dev[1].trim().slice(0, 80), remoteIp: ip?.[1] ?? null });
+    const port = val(block, /Port ID \(outgoing port\):\s*(.+)$/im, 64);
+    const ip = /(?:Entry address\(es\):[\s\S]*?)?IP(?:v4)? address:\s*(\d{1,3}(?:\.\d{1,3}){3})/i.exec(block) ?? /Mgmt address\(es\):[\s\S]*?IP(?:v4)? address:\s*(\d{1,3}(?:\.\d{1,3}){3})/i.exec(block);
+    const platCaps = /Platform:\s*([^\n]*?)(?:,\s*Capabilities:\s*(.*))?$/im.exec(block);
+    const platform = platCaps?.[1]?.trim().slice(0, 80) || null;
+    const version = multiline(block, 'Version', 'advertisement version|Duplex|VTP|Native VLAN|Management address|Power|Interface|Holdtime');
+    res.push({
+      proto: 'cdp', localPort: shortName(itf[1]), remoteChassisId: null, remotePortId: port, remoteName: dev[1].trim().slice(0, 80), remoteIp: ip?.[1] ?? null,
+      platform: platform ? platform.replace(/^cisco\s+/i, 'Cisco ') : null, systemDescription: version, capabilities: capTokens(platCaps?.[2]),
+      nativeVlan: vlanNum(val(block, /^Native VLAN:\s*(.+)$/im, 16)), vlanId: null, powerDrawnWatts: wattsOf(val(block, /^Power drawn:\s*(.+)$/im, 32)),
+    });
+    if (res.length >= 200) break;
+  }
+  return res;
+}
+
+/**
+ * Voisins LLDP Cisco Small Business / SG350X (`show lldp neighbors detailed`, repli sur le tableau `show lldp neighbors`).
+ * NON VALIDÉ sur matériel réel : le parseur accepte les blocs « Port: gi1/0/1 / Device ID: … » ET les lignes de tableau.
+ */
+export function parseSbxLldp(out) {
+  const text = clean(out); const byPort = new Map();
+  for (const block of blocks(text, 'Port:')) {
+    const local = /^[ \t]*Port:\s*(\S+)/im.exec(block); if (!local || !IFACE.test(local[1])) continue;
+    const chassis = val(block, /^[ \t]*Device ID:\s*(\S+)/im); const mgmt = /Management address[^\n]*?:\s*(\d{1,3}(?:\.\d{1,3}){3})/i.exec(block);
+    byPort.set(shortName(local[1]), {
+      proto: 'lldp', localPort: shortName(local[1]), remoteChassisId: normMac(chassis) ?? chassis, remotePortId: val(block, /^[ \t]*Port ID:\s*(.+)$/im, 64),
+      remoteName: val(block, /^[ \t]*System name:\s*(.+)$/im, 80), remoteIp: mgmt?.[1] ?? null, systemDescription: val(block, /^[ \t]*System description:\s*(.+)$/im, 200),
+      capabilities: capTokens(val(block, /^[ \t]*Capabilities:\s*(.+)$/im)), vlanId: null, nativeVlan: null, powerDrawnWatts: null, platform: null,
+    });
+  }
+  // Tableau : « Port  Device ID  Port ID  System Name  Capabilities  TTL »
+  for (const l of text.split('\n')) {
+    const m = /^(\S+)\s+((?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|\S+)\s+(\S+)\s+(\S+)\s+([A-Za-z, ]*?)\s+\d+\s*$/.exec(l.trim());
+    if (!m || !IFACE.test(m[1]) || byPort.has(shortName(m[1]))) continue;
+    byPort.set(shortName(m[1]), { proto: 'lldp', localPort: shortName(m[1]), remoteChassisId: normMac(m[2]) ?? m[2], remotePortId: m[3].slice(0, 64), remoteName: m[4].slice(0, 80), remoteIp: null, capabilities: capTokens(m[5]) });
+  }
+  return [...byPort.values()].slice(0, 200);
+}
+
+/**
+ * Voisins LLDP TP-Link Omada / JetStream (`show lldp neighbor-information`) : blocs « LLDP neighbor-information of port N: ».
+ * NON VALIDÉ sur matériel réel. Le numéro de port est converti au nom du layout (`gi1/0/N`) ; « 1/0/N » est conservé tel quel.
+ */
+export function parseOmadaLldp(out) {
+  const res = [];
+  for (const block of blocks(clean(out), 'LLDP neighbor-information of port')) {
+    const p = /of port\s+(\S+?):?\s*$/im.exec(block.split('\n')[0]); if (!p) continue;
+    const local = /^\d+$/.test(p[1]) ? `gi1/0/${p[1]}` : /^\d+\/\d+\/\d+$/.test(p[1]) ? `gi${p[1]}` : p[1];
+    if (!IFACE.test(local)) continue;
+    const chassis = val(block, /^\s*Chassis ID\s*:\s*(.+)$/im, 64); const mgmt = /Management address\s*:\s*(\d{1,3}(?:\.\d{1,3}){3})/i.exec(block);
+    res.push({
+      proto: 'lldp', localPort: shortName(local), remoteChassisId: normMac(chassis) ?? chassis, remotePortId: val(block, /^\s*Port ID\s*:\s*(.+)$/im, 64),
+      remoteName: val(block, /^\s*System name\s*:\s*(.+)$/im, 80), remoteIp: mgmt?.[1] ?? null, systemDescription: val(block, /^\s*System description\s*:\s*(.+)$/im, 200),
+      capabilities: capTokens(val(block, /^\s*System capabilities enabled\s*:\s*(.+)$/im) ?? val(block, /^\s*System capabilities supported\s*:\s*(.+)$/im)),
+      vlanId: null, nativeVlan: null, powerDrawnWatts: null, platform: null,
+    });
     if (res.length >= 200) break;
   }
   return res;

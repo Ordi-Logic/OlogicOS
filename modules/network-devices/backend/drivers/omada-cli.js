@@ -9,7 +9,7 @@ export default {
   enable: true,
   init: ['terminal length 0'],
   config: { enter: 'configure', exit: 'end', iface: 'interface gigabitEthernet {ifnum}' },
-  cmd: { status: 'show interface status', vlans: 'show vlan brief', mac: 'show mac address-table', runningConfig: 'show running-config' },
+  cmd: { status: 'show interface status', vlans: 'show vlan brief', mac: 'show mac address-table', lldp: 'show lldp neighbor-information', runningConfig: 'show running-config' },
   actions: {
     shutdown: ['shutdown'], noShutdown: ['no shutdown'], setVlan: ['switchport general allowed vlan {vlan} untagged', 'switchport pvid {vlan}'],
     poeOff: [], poeAuto: [],
@@ -17,5 +17,5 @@ export default {
   save: { command: 'copy running-config startup-config', confirm: null },
   features: { dhcpServer: false, arpTable: false, macTable: true, dhcpReservations: false }, // switch L2/L2+ : ni serveur DHCP ni ARP exploitables par CLI
   needsRunningConfig: true,
-  parse: { status: P.parseTokenStatus, vlans: P.parseSbxVlans, mac: P.parseMacTable },
+  parse: { status: P.parseTokenStatus, vlans: P.parseSbxVlans, mac: P.parseMacTable, lldp: P.parseOmadaLldp }, // CDP : non pris en charge par JetStream/Omada
 };

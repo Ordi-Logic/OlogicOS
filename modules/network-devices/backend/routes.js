@@ -74,6 +74,10 @@ export async function createRoutes(ctx) {
     const { inst, net } = await network(req);
     return { instanceId: inst.id, capabilities: net?.capabilities ?? null, at: net?.at ?? null, endpoints: net?.endpoints ?? [], arp: net?.arp ?? [], excludedPorts: net?.excludedPorts ?? [] };
   });
+  router.get('/instances/:id/neighbors', { schema: { params, querystring: q } }, async (req) => {
+    const { inst, net } = await network(req);
+    return { instanceId: inst.id, capabilities: { lldp: !!net?.capabilities?.lldp, cdp: !!net?.capabilities?.cdp }, at: net?.at ?? null, neighbors: net?.neighbors ?? [], uplinkPorts: net?.uplinkPorts ?? [] };
+  });
   router.get('/instances/:id/running-config', { schema: { params }, ...act }, async (req) => {
     const inst = await getInstance(req.params.id);
     return { instanceId: inst.id, ...(await wrapErr(() => A.runningConfig(inst, ctx))) };

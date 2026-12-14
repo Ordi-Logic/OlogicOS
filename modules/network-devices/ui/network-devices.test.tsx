@@ -241,6 +241,39 @@ describe('DHCP : widget, onglet, actions', () => {
     SNAPS = { a: snap(), r: router() };
   });
 
+  const NB = [
+    { localPort: 'gi1/0/48', remoteDeviceName: 'C1101-4P.ordi-logic.ca', remotePort: 'GigabitEthernet0/0/0', remoteIp: '10.0.0.1', remoteChassisId: '00:11:22:33:44:55', platform: 'Cisco C1101-4P', systemDescription: null, deviceType: 'router', protocols: ['LLDP', 'CDP'], vlanId: null, nativeVlan: 1, powerDrawnWatts: null },
+    { localPort: 'gi1/0/20', remoteDeviceName: 'AP3802i-Bureau', remotePort: 'GigabitEthernet0', remoteIp: '10.0.0.60', remoteChassisId: null, platform: 'Cisco AIR-AP3802I-A-K9', systemDescription: null, deviceType: 'ap', protocols: ['CDP'], vlanId: null, nativeVlan: 10, powerDrawnWatts: 15.4 },
+  ];
+  const nbRoutes = () => { const base = apiFetch.getMockImplementation()!; apiFetch.mockImplementation(async (url: string, o?: unknown) => (url.endsWith('/neighbors') ? { neighbors: NB, uplinkPorts: [{ port: 'gi1/0/48', neighbor: 'C1101-4P.ordi-logic.ca', remotePort: 'GigabitEthernet0/0/0', deviceType: 'router', protocols: ['LLDP', 'CDP'] }] } : url.endsWith('/vlans') ? { vlans: [], error: null } : url.endsWith('/mac') ? { entries: [{ mac: 'aa:aa:aa:aa:aa:01', vlan: 10, port: 'gi1/0/48', type: 'dynamic' }], error: null } : base(url, o))); return () => apiFetch.mockImplementation(base); };
+
+  it('voisins LLDP/CDP : compteur du widget (seulement si détecté), onglet détaillé, badge UPLINK sur la table MAC', async () => {
+    SNAPS = { a: snap({ capabilities: { dhcpServer: false, arpTable: false, macTable: true, dhcpReservations: false, lldp: true, cdp: true }, neighbors: { count: 6, lldp: 4, cdp: 5 } }), r: router() };
+    const { default: Widget } = await import('./Widget');
+    const w = render(<Widget instanceId="a" mode="single" />);
+    expect(await screen.findByTestId('nd-widget-neighbors')).toHaveTextContent('6 voisin(s) LLDP/CDP');
+    w.unmount();
+    render(<Widget instanceId="r" mode="single" />);
+    await screen.findByTestId('nd-widget');
+    expect(screen.queryByTestId('nd-widget-neighbors')).toBeNull();
+    const restore = nbRoutes();
+    const { default: Neighbors } = await import('./tabs/Neighbors');
+    const n = render(<Neighbors instanceId="a" />);
+    await waitFor(() => expect(screen.getAllByTestId('nd-nb-row')).toHaveLength(2));
+    const rows = screen.getAllByTestId('nd-nb-row');
+    expect(rows[0]).toHaveTextContent('C1101-4P.ordi-logic.ca'); expect(rows[0]).toHaveTextContent('Routeur'); expect(within(rows[0]!).getAllByTestId('nd-nb-proto')).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent('Borne Wi-Fi'); expect(rows[1]).toHaveTextContent('15.4 W'); expect(rows[1]).toHaveTextContent('VLAN 10');
+    fireEvent.change(screen.getByTestId('nd-nb-search'), { target: { value: 'aironet' } });
+    fireEvent.change(screen.getByTestId('nd-nb-search'), { target: { value: 'air-ap' } });
+    await waitFor(() => expect(screen.getAllByTestId('nd-nb-row')).toHaveLength(1));
+    n.unmount();
+    const { default: VlanMac } = await import('./tabs/VlanMac');
+    render(<VlanMac instanceId="a" neighbors />);
+    expect(await screen.findByTestId('nd-uplink-badge')).toHaveTextContent('UPLINK LLDP/CDP → C1101-4P.ordi-logic.ca (GigabitEthernet0/0/0)');
+    restore();
+    SNAPS = { a: snap(), r: router() };
+  });
+
   it('onglet DHCP : pools, baux, recherche, badges, libération avec confirmation', async () => {
     const restore = useRoutes();
     const { default: Dhcp } = await import('./tabs/Dhcp');

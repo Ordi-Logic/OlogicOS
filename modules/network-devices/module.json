@@ -180,7 +180,8 @@
     "network-devices.wan-down",
     "network-devices.config-saved",
     "network-devices.action",
-    "network-devices.endpoints-updated"
+    "network-devices.endpoints-updated",
+    "network-devices.neighbors-updated"
   ],
   "mcp": {
     "tools": [
@@ -337,6 +338,66 @@
               "minLength": 2,
               "maxLength": 64,
               "description": "IP, MAC (tout format), nom d'hôte ou constructeur."
+            }
+          }
+        }
+      },
+      {
+        "name": "network_devices_get_neighbors",
+        "description": "Voisins LLDP et CDP découverts (fusionnés) : port local, équipement distant, port distant, IP de gestion, plateforme, type (switch, router, ap, phone, server), protocoles, VLAN natif et consommation PoE. `allInstances: true` agrège tous les équipements réseau supervisés du module (instanceId : n'importe quelle instance). Filtrable par protocole, type ou port local.",
+        "handler": "getNeighbors",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allInstances": {
+              "type": "boolean",
+              "default": false
+            },
+            "protocol": {
+              "type": "string",
+              "enum": [
+                "LLDP",
+                "CDP"
+              ]
+            },
+            "deviceType": {
+              "type": "string",
+              "enum": [
+                "switch",
+                "router",
+                "ap",
+                "phone",
+                "server",
+                "unknown"
+              ]
+            },
+            "port": {
+              "type": "string",
+              "maxLength": 32,
+              "description": "Port local (ex. gi1/0/48)."
+            }
+          }
+        }
+      },
+      {
+        "name": "network_devices_trace_physical_path",
+        "description": "Trace le chemin physique de bout en bout jusqu'à un équipement cible (IP, MAC ou nom d'hôte) : port d'accès et VLAN sur le switch, puis chaque lien d'infrastructure LLDP/CDP (ports aux deux extrémités, protocole) jusqu'au routeur le plus proche. S'appuie sur tous les équipements supervisés du module (instanceId : n'importe quelle instance).",
+        "handler": "tracePhysicalPath",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "target"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "target": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 64,
+              "description": "IP, MAC (tout format) ou nom d'hôte."
             }
           }
         }

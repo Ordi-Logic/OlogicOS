@@ -1,6 +1,7 @@
-import { fetchSnmp, fetchSnmpTables } from './snmp.js';
+import { fetchSnmp, fetchSnmpTables, fetchSnmpNeighbors } from './snmp.js';
 import { fastCli, slowData, cliUsable, SLOW_MS } from './cli.js';
-import { driverFor, candidateFeatures } from './drivers/index.js';
+import { driverFor, candidateFeatures, neighborFeatures } from './drivers/index.js';
+import { mergeNeighbors, countNeighbors, eventNeighbors } from './neighbors.js';
 import { resolveEndpoints } from './endpoints.js';
 import { getModel } from './models.js';
 import { normConfig, expandLayout, shortName, IFACE } from './validate.js';
@@ -20,7 +21,7 @@ export function rate(prev, cur, now) {
 }
 
 /** Construit le snapshot normalisé (pure, exportée pour les tests). */
-export function buildSnapshot({ model, cfg, snmp, cli, slow, counters, now, snmpTables = null, driver = null }) {
+export function buildSnapshot({ model, cfg, snmp, cli, slow, counters, now, snmpTables = null, driver = null, neighborInfo = null }) {
   const cap = model.capabilities;
   const layout = expandLayout(model.layout);
   const snmpIf = new Map((snmp?.interfaces ?? []).map((i) => [i.short, i]));
@@ -93,6 +94,9 @@ export function buildSnapshot({ model, cfg, snmp, cli, slow, counters, now, snmp
     arpTable: cand.arpTable && (!!val(slow?.arp)?.length || !!snmpTables?.arp?.length || (slow?.arp?.ok === true)),
     macTable: cand.macTable && (slow?.mac?.ok === true || !!snmpTables?.mac?.length),
     dhcpReservations: cand.dhcpReservations && !!dhcp && !!slow,
+    // Voisins : détectés = réponse valide de la CLI (même vide) ou table SNMP présente.
+    lldp: neighborInfo?.lldp === true,
+    cdp: neighborInfo?.cdp === true,
   };
   for (const p of dhcp?.pools ?? []) if (p.usagePct !== null && p.usagePct >= 90) alerts.push({ kind: 'dhcp-pool', id: p.name, severity: 'warning' });
   const dhcpSummary = dhcp ? {
@@ -107,7 +111,7 @@ export function buildSnapshot({ model, cfg, snmp, cli, slow, counters, now, snmp
       uptimeSec: snmp?.uptimeSec ?? null, cpuPct: snmp?.cpuPct ?? null, memPct: snmp?.memPct ?? null, tempC: snmp?.tempC ?? null,
       ports, totals: { portsTotal: ports.length, portsUp: upCount, rxBps: ports.reduce((a, p) => a + (p.rxBps ?? 0), 0), txBps: ports.reduce((a, p) => a + (p.txBps ?? 0), 0) },
       poe, routing, wan, vlanCount: vlans.length || null, macCount: (val(slow?.mac) ?? snmpTables?.mac)?.length ?? null,
-      capabilities, dhcp: dhcpSummary,
+      capabilities, dhcp: dhcpSummary, neighbors: neighborInfo ? countNeighbors(neighborInfo.neighbors) : null,
       alerts, unavailable, transports: { snmp: !!snmp, cli: !!cli },
     },
     counters: nextCounters,
@@ -202,7 +206,8 @@ async function run(instance, ctx, signal, st, now, force = false) {
     try { st.snmpTables = await fetchSnmpTables(cfg, ctx, snmp.interfaces, { arp: needArp, mac: needMac }); } catch { /* repli : tables vides */ }
   }
   const snmpTables = needArp || needMac ? st.snmpTables : null;
-  const built = buildSnapshot({ model, cfg, snmp, cli, slow, counters: st.counters, now, snmpTables, driver });
+  const neighborInfo = await neighborData({ cfg, ctx, st, snmp, slow, model, driver, now });
+  const built = buildSnapshot({ model, cfg, snmp, cli, slow, counters: st.counters, now, snmpTables, driver, neighborInfo });
   const snapshot = built.snapshot;
   if (cliFailed || snmpFailed) {
     snapshot.status = 'degraded';
@@ -221,7 +226,7 @@ async function run(instance, ctx, signal, st, now, force = false) {
   const sample = { ts: snapshot.ts, portsUp: snapshot.totals.portsUp, rxBps: snapshot.totals.rxBps, txBps: snapshot.totals.txBps, poeWatts: snapshot.poe?.usedWatts ?? null, cpu: snapshot.cpuPct, mem: snapshot.memPct, tempC: snapshot.tempC };
   pushSample(instance.id, sample);
   await persistSnapshot(ctx, instance.id, snapshot, sample, model.modelId);
-  await publishNetwork({ ctx, instance, st, snapshot, slow, snmpTables, model, now });
+  await publishNetwork({ ctx, instance, cfg, st, snapshot, slow, snmpTables, model, now, neighbors: neighborInfo?.neighbors ?? [] });
   ctx.events.emit('network-devices.metrics', { status: snapshot.status, ts: snapshot.ts, totals: snapshot.totals, poe: snapshot.poe, alerts: snapshot.alerts }, { instanceId: instance.id, severity: 'info' });
   return { status: snapshot.status };
 }
@@ -230,20 +235,25 @@ async function run(instance, ctx, signal, st, now, force = false) {
  * Inventaire réseau de l'équipement : { pools, bindings, conflicts, arp, endpoints } (mémoire + Mongo `network`).
  * Émet `network-devices.endpoints-updated` (résumé + compteurs, aucun secret) quand l'inventaire change.
  */
-async function publishNetwork({ ctx, instance, st, snapshot, slow, snmpTables, model, now }) {
+async function publishNetwork({ ctx, instance, cfg, st, snapshot, slow, snmpTables, model, now, neighbors = [] }) {
   const cap = snapshot.capabilities;
-  if (!cap || (!cap.dhcpServer && !cap.arpTable && !cap.macTable)) return;
+  if (!cap || (!cap.dhcpServer && !cap.arpTable && !cap.macTable && !cap.lldp && !cap.cdp)) return;
   const dhcp = val(slow?.dhcp)?.pools ? val(slow.dhcp) : null;
   const arp = val2(slow?.arp) ?? snmpTables?.arp ?? [];
   const macs = val2(slow?.mac) ?? snmpTables?.mac ?? [];
-  const neighbors = [...(val(slow?.lldp) ?? []), ...(val(slow?.cdp) ?? [])];
-  const { endpoints, excludedPorts } = resolveEndpoints({ macs, arp, bindings: dhcp?.bindings ?? [], ports: snapshot.ports, neighbors });
+  const { endpoints, excludedPorts, uplinkPorts } = resolveEndpoints({ macs, arp, bindings: dhcp?.bindings ?? [], ports: snapshot.ports, neighbors });
   const net = {
-    at: now, deviceName: snapshot.identity.sysName || instance.name, instanceName: instance.name, vendorModel: `${model.vendor} ${model.modelName}`, capabilities: cap, pools: dhcp?.pools ?? [], bindings: dhcp?.bindings ?? [], conflicts: dhcp?.conflicts ?? [], arp: arp.slice(0, 2000), endpoints, excludedPorts,
+    at: now, deviceName: snapshot.identity.sysName || instance.name, instanceName: instance.name, vendorModel: `${model.vendor} ${model.modelName}`, capabilities: cap, pools: dhcp?.pools ?? [], bindings: dhcp?.bindings ?? [], conflicts: dhcp?.conflicts ?? [], arp: arp.slice(0, 2000), endpoints, excludedPorts, neighbors, uplinkPorts,
+    identity: { name: snapshot.identity.sysName || instance.name, host: cfg.host, deviceType: model.deviceType },
   };
   st.net = net;
   const sig = `${endpoints.length}|${net.bindings.length}|${arp.length}|${endpoints.map((e) => `${e.mac}${e.ip ?? ''}${e.port ?? ''}${e.hostname ?? ''}`).join(',')}`;
   await persistNetwork(ctx, instance.id, net);
+  const nsig = neighbors.map((n) => `${n.localPort}|${n.remoteDeviceName}|${n.remotePort}|${n.remoteIp}|${n.deviceType}|${n.protocols.join('+')}`).join(',');
+  if (nsig !== st.neighSig) {
+    const first = st.neighSig === null; st.neighSig = nsig;
+    if (!first || neighbors.length) ctx.events.emit('network-devices.neighbors-updated', { instanceId: instance.id, deviceName: net.deviceName, neighbors: eventNeighbors(neighbors) }, { instanceId: instance.id, severity: 'info' });
+  }
   if (sig === st.netSig) return;
   st.netSig = sig;
   ctx.events.emit('network-devices.endpoints-updated', {
@@ -251,4 +261,24 @@ async function publishNetwork({ ctx, instance, st, snapshot, slow, snmpTables, m
     dhcpPools: net.pools.map((p) => ({ name: p.name, cidr: p.cidr, vlan: p.vlan, total: p.total, allocated: p.allocated, usagePct: p.usagePct })),
     counts: { dhcpBindings: net.bindings.length, arpTable: arp.length, portMappings: endpoints.filter((e) => e.port).length, resolved: endpoints.filter((e) => e.ip).length },
   }, { instanceId: instance.id, severity: 'info' });
+}
+
+/**
+ * Voisins LLDP/CDP fusionnés + capacités détectées. La CLI fait foi pour un protocole quand elle a répondu (même sans voisin) ;
+ * sinon (pas de commande, échec, modèle SNMP seul) repli SNMP LLDP-MIB / CISCO-CDP-MIB, espacé comme les tables ARP/MAC.
+ */
+async function neighborData({ cfg, ctx, st, snmp, slow, model, driver, now }) {
+  const nf = neighborFeatures(model, driver);
+  if (!nf.lldp && !nf.cdp) return null;
+  const cliLldp = slow?.lldp?.ok === true; const cliCdp = slow?.cdp?.ok === true;
+  const need = { lldp: nf.lldp && !cliLldp, cdp: nf.cdp && !cliCdp };
+  if (snmp && nf.snmp && (need.lldp || need.cdp) && now - st.snmpNbAt > SLOW_MS) {
+    st.snmpNbAt = now;
+    try { st.snmpNb = { ...(await fetchSnmpNeighbors(cfg, ctx, snmp.interfaces, need)), need }; } catch { /* repli : conserve le dernier jeu */ }
+  }
+  const sn = snmp && nf.snmp ? st.snmpNb : null;
+  const useSn = (p) => !!sn && need[p] && sn.need?.[p] !== false;
+  const lldp = val(slow?.lldp) ?? []; const cdp = val(slow?.cdp) ?? [];
+  const neighbors = mergeNeighbors({ lldp, cdp, snmp: [...(useSn('lldp') ? sn.lldp : []), ...(useSn('cdp') ? sn.cdp : [])] });
+  return { neighbors, lldp: cliLldp || (useSn('lldp') && sn.lldpSupported), cdp: cliCdp || (useSn('cdp') && sn.cdpSupported) };
 }

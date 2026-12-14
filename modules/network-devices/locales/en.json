@@ -44,7 +44,8 @@
     "config": "Configuration & backup",
     "models": "Model Manager",
     "backToDevices": "← Devices",
-    "dhcp": "DHCP server & leases"
+    "dhcp": "DHCP server & leases",
+    "neighbors": "LLDP / CDP neighbors"
   },
   "deviceType": {
     "switch": "Switch",
@@ -269,7 +270,8 @@
     "tunnelsShort": "T {{up}}/{{total}}",
     "alerts": "{{count}} alert(s)",
     "summary": "{{online}} device(s) online out of {{count}}.",
-    "dhcp": "DHCP: {{used}} / {{total}} IPs"
+    "dhcp": "DHCP: {{used}} / {{total}} IPs",
+    "neighbors": "{{count}} LLDP/CDP neighbor(s)"
   },
   "settings": {
     "required": "Required field.",
@@ -327,7 +329,8 @@
     "wan-down": "WAN link down",
     "config-saved": "Configuration saved",
     "action": "Administration action",
-    "endpoints-updated": "Host inventory updated"
+    "endpoints-updated": "Host inventory updated",
+    "neighbors-updated": "LLDP/CDP neighbors updated"
   },
   "degraded": {
     "title": "Partial collection",
@@ -383,6 +386,31 @@
         "title": "Clear DHCP conflicts?",
         "warn": "Detected conflicts will be cleared; they will reappear if they persist."
       }
+    }
+  },
+  "neighbors": {
+    "title": "LLDP / CDP neighbors ({{count}})",
+    "search": "Search a port, device, IP or model",
+    "none": "No LLDP/CDP neighbor detected.",
+    "localPort": "Local port",
+    "remoteDevice": "Remote device",
+    "remotePort": "Remote port",
+    "mgmtIp": "Management IP",
+    "platform": "Model / Platform",
+    "typeCol": "Type",
+    "protocols": "Protocols",
+    "poeVlan": "PoE / Native VLAN",
+    "poeW": "{{watts}} W",
+    "vlanN": "VLAN {{vlan}}",
+    "uplinkBadge": "UPLINK LLDP/CDP → {{name}} ({{port}})",
+    "uplinkBadgeNoPort": "UPLINK LLDP/CDP → {{name}}",
+    "type": {
+      "switch": "Switch",
+      "router": "Router",
+      "ap": "Wi-Fi AP",
+      "phone": "Phone",
+      "server": "Server",
+      "unknown": "Unknown"
     }
   }
 }

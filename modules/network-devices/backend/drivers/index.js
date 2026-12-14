@@ -36,3 +36,12 @@ export function candidateFeatures(model, driver) {
     dhcpReservations: dhcpServer && !!f.dhcpReservations && !!driver.dhcpActions?.reserve,
   };
 }
+
+/**
+ * Voisins LLDP / CDP *candidats* : commande CLI déclarée par le pilote, ou SNMP (LLDP-MIB / CISCO-CDP-MIB) si le modèle l'autorise.
+ * Confirmés ensuite à l'exécution (réponse valide) dans `capabilities.lldp` / `capabilities.cdp`.
+ */
+export function neighborFeatures(model, driver) {
+  const snmp = model?.capabilities?.supportsSnmp === true;
+  return { lldp: !!driver?.cmd?.lldp || snmp, cdp: !!driver?.cmd?.cdp || snmp, snmp };
+}

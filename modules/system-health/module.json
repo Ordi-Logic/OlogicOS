@@ -17,6 +17,9 @@
     ]
   },
   "jobs": [{ "id": "collect", "handler": "collect", "defaultInterval": "10s", "configurable": true }],
+  "alertDefinitions": [
+    {"eventKey": "system-health.threshold", "label": {"fr": "Seuil système dépassé", "en": "System threshold exceeded"}, "description": {"fr": "CPU, mémoire ou disque dépasse un seuil de l'instance.", "en": "CPU, memory or disk exceeds an instance threshold."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": ["system-health.metrics", "system-health.threshold", "system-health.recovered"],
   "mcp": {
     "tools": [

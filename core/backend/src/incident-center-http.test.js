@@ -50,7 +50,8 @@ function fakeDb() {
 }
 
 const EMITTER = {
-  manifest: { id: 'emitter', version: '1.0.0', apiVersion: 1, name: 'emitter', instanceConfig: { schema: [] }, events: ['emitter.down', 'emitter.recovered'] },
+  manifest: { id: 'emitter', version: '1.0.0', apiVersion: 1, name: 'emitter', instanceConfig: { schema: [] }, events: ['emitter.down', 'emitter.recovered'],
+    alertDefinitions: [{ eventKey: 'emitter.down', label: { fr: 'Hors ligne', en: 'Offline' }, description: { fr: 'Cible hors ligne', en: 'Target offline' }, defaultSeverity: 'critical', defaultThreshold: { value: 90, unit: '%', min: 50, max: 99 } }] },
   code: `export async function register(ctx) {
   ctx.router.post('/emit', async (req) => { ctx.events.emit(req.body.type, req.body.payload ?? {}, { instanceId: req.body.instanceId, severity: req.body.severity ?? 'warning' }); return { ok: true }; });
   return {};
@@ -155,4 +156,48 @@ test('MCP : 5 outils avec drapeaux, maintenance destructive, acquittement', asyn
   const ack = JSON.parse((await c.callTool({ name: 'incident_center_acknowledge', arguments: { instanceId, incidentId: act.incidents[0].id, note: 'copilot' } })).content[0].text);
   assert.equal(ack.status, 'acknowledged');
   assert.equal((await c.callTool({ name: 'incident_center_acknowledge', arguments: { instanceId, incidentId: 'nope' } })).isError, true);
+});
+
+test('règles d\'alertes : routes (RBAC, validation), désactivation, anti-battement et rétablissement de bout en bout', async () => {
+  const { app, admin, viewer, e, api, emit } = await setup();
+  const url = `/api/instances/${e.id}/alert-policies`;
+  const put = (alertPolicies, headers = admin) => app.inject({ method: 'PUT', url, headers, payload: { alertPolicies } });
+  const get = (headers = admin) => app.inject({ method: 'GET', url, headers });
+
+  const v = (await get(viewer)).json(); // lecture ouverte aux rôles autorisés sur le module
+  assert.equal(v.definitions[0].eventKey, 'emitter.down');
+  assert.equal(v.effective[0].consecutiveCount, 1);
+  assert.equal((await put({ 'emitter.down': { enabled: false } }, viewer)).statusCode, 403);
+  assert.equal((await put({ 'emitter.nope': { enabled: false } })).statusCode, 400);
+  assert.equal((await put({ 'emitter.down': { consecutiveCount: 21 } })).statusCode, 400);
+  assert.equal((await put({ 'emitter.down': { thresholdOverride: 10 } })).statusCode, 400);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/instances/ffffffffffffffffffffffff/alert-policies', headers: admin })).statusCode, 404);
+  assert.equal((await app.inject({ method: 'GET', url })).statusCode, 401);
+
+  // Désactivée : aucune trace d'incident ni d'observation.
+  assert.equal((await put({ 'emitter.down': { enabled: false } })).statusCode, 200);
+  assert.equal((await get()).json().effective[0].enabled, false);
+  assert.equal((await app.inject({ url: '/api/instances', headers: admin })).json().find((i) => i.id === e.id).alertPolicies['emitter.down'].enabled, false);
+  await emit('emitter.down', { host: 'a' });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal((await api('GET', '/incidents')).body.length, 0);
+  assert.equal((await api('GET', '/observing')).body.length, 0);
+
+  // Anti-battement : 3 répétitions ⇒ observation (pas d'incident) ; un rétablissement l'efface.
+  assert.equal((await put({ 'emitter.down': { consecutiveCount: 3 } })).statusCode, 200);
+  await emit('emitter.down', { host: 'b' });
+  const obs = await waitFor(async () => { const r = (await api('GET', '/observing')).body; return r.length ? r : null; });
+  assert.deepEqual([obs[0].streak, obs[0].required, obs[0].sourceEntityId], [1, 3, 'b']);
+  assert.equal((await api('GET', '/incidents')).body.length, 0);
+  assert.equal((await api('GET', '/summary')).body.observing, 1);
+  await emit('emitter.recovered', { host: 'b' }, 'info');
+  await waitFor(async () => (await api('GET', '/observing')).body.length === 0);
+  assert.equal((await api('GET', '/incidents')).body.length, 0);
+
+  // Réinitialisation : retour au comportement par défaut (incident immédiat).
+  assert.equal((await app.inject({ method: 'POST', url: `${url}/reset`, headers: admin })).statusCode, 200);
+  assert.deepEqual((await get()).json().alertPolicies, {});
+  await emit('emitter.down', { host: 'c' });
+  await waitFor(async () => (await api('GET', '/incidents')).body.length === 1);
+  assert.equal((await api('GET', '/observing', undefined, viewer)).status, 200);
 });

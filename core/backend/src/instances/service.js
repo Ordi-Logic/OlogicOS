@@ -29,6 +29,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       status: inst.status,
       lastSeenAt: inst.lastSeenAt,
       tags: inst.tags,
+      alertPolicies: inst.alertPolicies ?? {},
       createdAt: inst.createdAt,
       updatedAt: inst.updatedAt,
     };

@@ -107,7 +107,8 @@ function createSshTransport(t, { connectTimeoutMs, log }) {
   }
   const getClient = () => (client && ready ? ready : connect());
 
-  const agent = new Agent({ keepAlive: false, maxSockets: 16 });
+  // keepAlive reste false : chaque socket est un canal `docker system dial-stdio` SSH, pas un socket TCP réutilisable.
+  const agent = new Agent({ keepAlive: false, maxSockets: 20 });
   agent.createConnection = (_opts, cb) => {
     getClient().then((c) => c.exec('docker system dial-stdio', (err, stream) => {
       if (err) return cb(err);

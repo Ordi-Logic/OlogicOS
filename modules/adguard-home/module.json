@@ -21,6 +21,11 @@
     ]
   },
   "jobs": [{ "id": "collect", "handler": "collectMetrics", "defaultInterval": "5s", "configurable": true }],
+  "alertDefinitions": [
+    {"eventKey": "adguard-home.down", "label": {"fr": "AdGuard Home injoignable", "en": "AdGuard Home unreachable"}, "description": {"fr": "L'API AdGuard Home ne répond plus.", "en": "The AdGuard Home API stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "adguard-home.protection-paused-long", "label": {"fr": "Protection en pause prolongée", "en": "Protection paused for too long"}, "description": {"fr": "Le filtrage DNS reste désactivé au-delà de la durée attendue.", "en": "DNS filtering has been disabled longer than expected."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "adguard-home.filter-outdated", "label": {"fr": "Liste de filtres obsolète", "en": "Filter list outdated"}, "description": {"fr": "Une liste de filtres n'a pas été mise à jour depuis plus longtemps que le seuil (7 jours par défaut).", "en": "A filter list has not been updated for longer than the threshold (7 days by default)."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1, "defaultThreshold": {"value": 7, "unit": "d", "min": 1, "max": 90}}
+  ],
   "events": [
     "adguard-home.metrics", "adguard-home.down", "adguard-home.recovered",
     "adguard-home.protection-paused-long", "adguard-home.protection-recovered",

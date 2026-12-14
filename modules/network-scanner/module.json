@@ -117,6 +117,10 @@
       "configurable": true
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "network-scanner.host-offline", "label": {"fr": "Hôte surveillé hors ligne", "en": "Monitored host offline"}, "description": {"fr": "Un hôte précédemment découvert ne répond plus.", "en": "A previously discovered host stopped answering."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "network-scanner.risky-port", "label": {"fr": "Port à risque ouvert", "en": "Risky port open"}, "description": {"fr": "Un service sensible est exposé sur un hôte.", "en": "A sensitive service is exposed on a host."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "network-scanner.scan-progress",
     "network-scanner.scan-complete",

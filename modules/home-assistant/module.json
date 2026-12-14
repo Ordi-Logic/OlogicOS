@@ -68,6 +68,9 @@
       "configurable": true
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "home-assistant.connection_lost", "label": {"fr": "Connexion Home Assistant perdue", "en": "Home Assistant connection lost"}, "description": {"fr": "La session WebSocket vers Home Assistant est interrompue.", "en": "The WebSocket session to Home Assistant was interrupted."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "home-assistant.entity_changed",
     "home-assistant.connection_lost",

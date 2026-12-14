@@ -28,6 +28,12 @@
     ]
   },
   "jobs": [{ "id": "collect", "handler": "collectMetrics", "defaultInterval": "10s", "configurable": true }],
+  "alertDefinitions": [
+    {"eventKey": "backup-monitor.down", "label": {"fr": "Serveur de sauvegarde injoignable", "en": "Backup server unreachable"}, "description": {"fr": "L'API du serveur de sauvegarde ne répond plus.", "en": "The backup server API stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "backup-monitor.job-failed", "label": {"fr": "Tâche de sauvegarde en échec", "en": "Backup job failed"}, "description": {"fr": "Une tâche de sauvegarde ou de vérification a échoué.", "en": "A backup or verification job failed."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "backup-monitor.sla-stale", "label": {"fr": "Sauvegarde trop ancienne (SLA)", "en": "Backup too old (SLA)"}, "description": {"fr": "Le dernier point de restauration dépasse l'âge maximal autorisé.", "en": "The latest restore point exceeds the maximum allowed age."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "backup-monitor.datastore-high-usage", "label": {"fr": "Datastore presque plein", "en": "Datastore almost full"}, "description": {"fr": "L'occupation d'un datastore dépasse le seuil.", "en": "A datastore usage exceeds the threshold."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1, "defaultThreshold": {"value": 85, "unit": "%", "min": 50, "max": 99}}
+  ],
   "events": [
     "backup-monitor.metrics",
     "backup-monitor.job-failed",

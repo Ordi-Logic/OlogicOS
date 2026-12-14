@@ -97,13 +97,13 @@ async function fetchPush(ctx, instance) {
 }
 
 // ── Construction du snapshot (pure, exportée pour les tests) ──────────────────────────────────────────────────────────
-export function buildSnapshot({ data, prev, now, maxAgeH, activeStores = new Set() }) {
+export function buildSnapshot({ data, prev, now, maxAgeH, activeStores = new Set(), highPct = HIGH_USAGE_PCT }) {
   const assets = data.assets.map((a) => ({ ...a, ...classify(a, now, maxAgeH), updatedAt: new Date(now).toISOString() }))
     .sort((x, y) => ORDER[x.state] - ORDER[y.state] || x.name.localeCompare(y.name));
   const byId = new Map((prev?.jobs ?? []).map((j) => [j.jobId, j]));
   for (const j of data.jobs) byId.set(j.jobId, j); // données fraîches prioritaires
   const jobs = [...byId.values()].sort((x, y) => Date.parse(y.startedAt ?? 0) - Date.parse(x.startedAt ?? 0)).slice(0, MAX_JOBS);
-  const datastores = data.datastores.map((d) => ({ ...d, alert: d.usedPct !== null && (d.usedPct >= HIGH_USAGE_PCT || (activeStores.has(d.store) && d.usedPct >= HIGH_USAGE_PCT - HYSTERESIS)) }));
+  const datastores = data.datastores.map((d) => ({ ...d, alert: d.usedPct !== null && (d.usedPct >= highPct || (activeStores.has(d.store) && d.usedPct >= highPct - HYSTERESIS)) }));
   const summary = summarize(assets);
   const lastSuccessAt = assets.reduce((m, a) => (a.lastSuccessAt && (!m || Date.parse(a.lastSuccessAt) > Date.parse(m)) ? a.lastSuccessAt : m), null);
   const bad = summary.stale + summary.failed > 0 || datastores.some((d) => d.alert);
@@ -185,7 +185,8 @@ async function run(instance, ctx, signal, st, cfg, now) {
   }
 
   st.failures = 0;
-  const snap = buildSnapshot({ data, prev: st.snapshot ?? prev, now, maxAgeH, activeStores: st.activeStores });
+  const highPct = (await ctx.getInstanceAlertThreshold?.(instance.id, 'backup-monitor.datastore-high-usage').catch(() => null)) ?? HIGH_USAGE_PCT;
+  const snap = buildSnapshot({ data, prev: st.snapshot ?? prev, now, maxAgeH, activeStores: st.activeStores, highPct });
   diffEvents(snap, st, emit, { skipJobs: cfg.providerType === 'webhook-push' }); // push : l'échec est émis à la réception
   if (st.prevStatus === 'down') ctx.events.emit('backup-monitor.recovered', {}, { instanceId: instance.id, severity: 'info', persist: true });
   st.prevStatus = snap.status; st.snapshot = snap;

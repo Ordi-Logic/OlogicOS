@@ -5,6 +5,9 @@
   "type": "object",
   "required": ["id", "version", "apiVersion", "name", "instanceConfig"],
   "additionalProperties": false,
+  "definitions": {
+    "i18nText": { "type": "object", "required": ["fr", "en"], "additionalProperties": false, "properties": { "fr": { "type": "string", "minLength": 1, "maxLength": 300 }, "en": { "type": "string", "minLength": 1, "maxLength": 300 } } }
+  },
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
     "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
@@ -103,6 +106,34 @@
           "handler": { "type": "string" },
           "defaultInterval": { "type": "string" },
           "configurable": { "type": "boolean" }
+        }
+      }
+    },
+    "alertDefinitions": {
+      "type": "array",
+      "description": "Catalogue des alertes que le module peut émettre. Le cœur génère l'onglet « Règles d'alertes » de chaque instance ; incident-center applique la politique (alertPolicies) avant de créer un incident. `eventKey` = type d'événement du bus (préfixé par l'id du module, présent dans `events`).",
+      "items": {
+        "type": "object",
+        "required": ["eventKey", "label", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "eventKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]*\\.[A-Za-z0-9_.-]+$" },
+          "label": { "$ref": "#/definitions/i18nText" },
+          "description": { "$ref": "#/definitions/i18nText" },
+          "defaultEnabled": { "type": "boolean", "default": true },
+          "defaultSeverity": { "enum": ["info", "warning", "critical"] },
+          "defaultConsecutiveCount": { "type": "integer", "minimum": 1, "maximum": 20, "default": 1 },
+          "defaultThreshold": {
+            "type": "object",
+            "required": ["value", "unit"],
+            "additionalProperties": false,
+            "properties": {
+              "value": { "type": "number" },
+              "unit": { "type": "string", "maxLength": 16 },
+              "min": { "type": "number" },
+              "max": { "type": "number" }
+            }
+          }
         }
       }
     },

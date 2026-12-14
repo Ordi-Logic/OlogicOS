@@ -6,7 +6,7 @@ import { AiTriageCard, IdentityHeader, ImpactCard, MetricsCard, RawErrorCard, Su
 import MaintenanceTab from './MaintenanceTab';
 import PoliciesTab from './PoliciesTab';
 import StatsTab from './StatsTab';
-import { B, humanDuration, post, sevDot, titleOf, toFailure, useLoad, type Failure, type Incident, type Severity, type Summary } from './api';
+import { B, humanDuration, post, sevDot, titleOf, toFailure, useLoad, type Failure, type Incident, type ObservedAlert, type Severity, type Summary } from './api';
 
 type Tab = 'incidents' | 'maintenance' | 'policies' | 'stats';
 type StatusFilter = '' | 'open' | 'acknowledged' | 'correlated';
@@ -59,7 +59,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
           <ol className="mt-1 flex flex-col gap-1">
             {(inc.timeline ?? []).slice().reverse().map((e, k) => (
               <li key={`${e.at}-${k}`} className="border-l-2 border-hud-border pl-2" data-testid="timeline-entry">
-                <span className="tabular-nums text-hud-muted">{when(e.at)}</span> — {t(`timeline.${e.type}`, { defaultValue: e.type })}
+                <span className="tabular-nums text-hud-muted">{when(e.at)}</span> — {t(`timeline.${e.type}`, { defaultValue: e.type, n: e.count as number | undefined })}
                 {e.by && e.by !== 'system' ? ` (${e.by})` : ''}{e.note ? ` : ${e.note}` : ''}
                 {e.type === 'occurrence' && e.count ? ` ×${String(e.count)}` : ''}
                 {e.type === 'resolved' && e.how ? ` — ${t(`timeline.how.${String(e.how)}`, { defaultValue: String(e.how) })}` : ''}
@@ -70,6 +70,28 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         </section>
       </div>
     </HudPanel>
+  );
+}
+
+/** Anomalies en observation (anti-battement) : pré-alertes qui ne créent ni incident ni escalade tant que le seuil de confirmation n'est pas atteint. */
+function Observing() {
+  const { t } = useTranslation('mod:incident-center');
+  const { data: rows = [] } = useLoad<ObservedAlert[]>(`${B}/observing`, 5_000);
+  if (rows.length === 0) return null;
+  return (
+    <details className="rounded border border-hud-border bg-hud-surface p-2" data-testid="observing">
+      <summary className="cursor-pointer text-sm text-hud-warn">{t('observing.title', { n: rows.length })}</summary>
+      <p className="mt-1 text-xs text-hud-muted">{t('observing.hint')}</p>
+      <ul className="mt-2 flex flex-col gap-1">
+        {rows.map((o) => (
+          <li key={o.id} className="flex items-center gap-2 text-xs" data-testid="observing-row">
+            <span className="tabular-nums text-hud-warn">{o.streak}/{o.required}</span>
+            <span className="min-w-0 flex-1 truncate">{o.eventType}{o.sourceEntityId !== '-' ? ` · ${o.sourceEntityId}` : ''}</span>
+            <span className="text-hud-muted">{t('observing.confirmsIn', { n: Math.max(0, Math.ceil((+new Date(o.confirmsAt) - Date.now()) / 1000)) })}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -94,6 +116,7 @@ function Incidents({ summary }: { summary?: Summary }) {
   return (
     <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-2">
+        <Observing />
         <div className="flex flex-wrap gap-2">
           <select className={`${inputClass} !w-auto`} aria-label={t('filters.severity')} value={severity} onChange={(e) => setSeverity(e.target.value as '' | Severity)}>
             <option value="">{t('filters.allSeverities')}</option>

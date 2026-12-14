@@ -1,8 +1,22 @@
 import { parseDuration } from './duration.js';
-import { createLimiter, targetKeyOf } from './limiter.js';
+import { createLimiter, targetKeyOf, protocolOf } from './limiter.js';
 
 const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const VALID_STATUS = new Set(['ok', 'degraded', 'down']);
+
+/** Hash FNV-1a 32 bits + finalisation murmur : décalage déterministe (stable d'un redémarrage à l'autre). */
+export function hash32(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  // Finalisation (murmur3 fmix32) : FNV-1a brasse mal les bits de poids faible sur des identifiants proches (ObjectId consécutifs).
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
+  return h >>> 0;
+}
+/** Décalage initial d'un job : hash(clé) mod min(intervalle, plafond). */
+export function staggerOffset(key, intervalMs, capMs = intervalMs) {
+  const span = Math.max(0, Math.min(intervalMs, capMs));
+  return span ? hash32(key) % span : 0;
+}
 
 /**
  * Planificateur par instance. Une chaîne de setTimeout par (instance, job) :
@@ -14,11 +28,11 @@ export function createScheduler({
   registry, instancesRepo, jobsRepo, getInstance, bus, log,
   jobTimeoutMs = 60_000, minIntervalMs = 1000, maxIntervalMs = 7 * 86_400_000,
   maxBackoffFactor = 8, failuresBeforeDown = 3, maxJitterMs = 60_000,
-  maxConcurrentJobs = 6, maxJobsPerHost = 1,
-  breakerBackoffMs = [120_000, 300_000], // paliers du circuit breaker (le dernier se répète)
+  maxConcurrentJobs = 12, maxJobsPerHost = 1, protocolLimits, rearmJitterPct = 0.05,
+  breakerBackoffMs = [60_000, 120_000, 300_000], // paliers du circuit breaker (le dernier se répète)
   breakerEnabled = true,
 }) {
-  const limiter = createLimiter({ maxGlobal: maxConcurrentJobs, maxPerHost: maxJobsPerHost });
+  const limiter = createLimiter({ maxGlobal: maxConcurrentJobs, maxPerHost: maxJobsPerHost, ...(protocolLimits ? { protocolLimits } : {}) });
   const perf = { skipped: 0 };
   const state = new Map(); // `${instanceId}:${jobId}` → { doc, timer, running, instance }
   let stopped = false;
@@ -29,13 +43,16 @@ export function createScheduler({
   const circuitOpen = (doc) => breakerEnabled && doc.consecutiveFailures >= failuresBeforeDown;
 
   function delayFor(doc, jittered) {
-    if (jittered) return Math.floor(Math.random() * Math.min(maxJitterMs, doc.intervalMs));
+    // Étalement déterministe au premier armement : hash(instance:job) mod min(intervalle, plafond).
+    if (jittered) return staggerOffset(`${doc.instanceId}:${doc.jobId}`, doc.intervalMs, maxJitterMs);
     if (circuitOpen(doc) && breakerBackoffMs.length) {
       // Circuit ouvert : paliers 2 min, 5 min… (jamais plus rapide que l'intervalle configuré).
       const step = Math.min(doc.consecutiveFailures - failuresBeforeDown, breakerBackoffMs.length - 1);
       return Math.max(doc.intervalMs, breakerBackoffMs[step]);
     }
     const factor = doc.consecutiveFailures > 0 ? Math.min(2 ** doc.consecutiveFailures, maxBackoffFactor) : 1;
+    // Cycle nominal : ±5 % pour éviter que les chaînes se réalignent avec le temps (désactivé si maxJitterMs = 0).
+    if (factor === 1 && maxJitterMs > 0 && rearmJitterPct > 0) return Math.round(doc.intervalMs * (1 + (Math.random() * 2 - 1) * rearmJitterPct));
     return doc.intervalMs * factor;
   }
 
@@ -52,11 +69,13 @@ export function createScheduler({
     clearTimer(st);
     if (stopped || !st.doc.enabled) return;
     st.nextRunAt = new Date(Date.now() + delay);
-    st.timer = setTimeout(() => execute(st).catch((e) => log.error({ err: e.message }, 'Erreur planificateur')), delay);
+    st.timer = setTimeout(() => execute(st, { tick: true }).catch((e) => log.error({ err: e.message }, 'Erreur planificateur')), delay);
     st.timer.unref?.();
   }
 
-  async function execute(st, { manual = false } = {}) {
+  async function execute(st, { manual = false, tick = false } = {}) {
+    // Single-flight : un tick de timer pendant une collecte en cours est ignoré (compté), la collecte en cours réarme elle-même.
+    if (tick && (st.running || st.queued)) { st.skipped = (st.skipped ?? 0) + 1; perf.skipped++; return { status: 'skipped', error: null, durationMs: 0, result: undefined }; }
     if (st.running || st.queued) { st.skipped = (st.skipped ?? 0) + 1; perf.skipped++; throw httpError(409, 'Job déjà en cours'); }
     st.queued = true; st.queuedAt = Date.now();
     const { doc } = st;
@@ -84,7 +103,7 @@ export function createScheduler({
         } catch (e) {
           error = String(e.message ?? e).slice(0, 500);
         } finally { clearTimeout(timer); }
-      }, { onStart: (w) => { waited = w; } });
+      }, { onStart: (w) => { waited = w; }, protocol: protocolOf(entry.manifest.connectors) });
     } catch (e) {
       error = String(e.message ?? e).slice(0, 500);
     }
@@ -171,6 +190,7 @@ export function createScheduler({
     /** Réglages à chaud (paramètres système) : pris en compte dès la prochaine exécution / replanification. */
     applyTuning(t = {}) {
       if (Number.isInteger(t.maxConcurrentJobs) && t.maxConcurrentJobs > 0) limiter.setMaxGlobal(t.maxConcurrentJobs);
+      if (t.protocolLimits && typeof t.protocolLimits === 'object') limiter.setProtocolLimits(t.protocolLimits);
       if (Number.isFinite(t.jobTimeoutMs) && t.jobTimeoutMs > 0) jobTimeoutMs = t.jobTimeoutMs;
       if (Number.isInteger(t.failuresBeforeDown) && t.failuresBeforeDown > 0) failuresBeforeDown = t.failuresBeforeDown;
       if (typeof t.breakerEnabled === 'boolean') breakerEnabled = t.breakerEnabled;
@@ -210,6 +230,8 @@ export function createScheduler({
       const outcome = await execute(st, { manual: true });
       return outcome;
     },
+    /** Exécute `fn` à travers le vrai limiteur (hôte → protocole → global) : sert au simulateur de charge, sans état ni persistance. */
+    runVirtual: (hostKey, protocol, fn, opts) => limiter.run(hostKey, fn, { protocol, ...opts }),
     nextRun: (instanceId, jobId) => state.get(keyOf(String(instanceId), jobId))?.nextRunAt ?? null,
     /** Diagnostic : file d'attente, durées, instances en circuit breaker, compteurs. Aucune donnée sensible. */
     getStats() {
@@ -224,6 +246,7 @@ export function createScheduler({
           runs: m?.runs ?? 0, failures: m?.failures ?? 0, skipped: st.skipped ?? 0,
           avgDurationMs: m?.ewmaMs ?? null, p95DurationMs: sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : null,
           lastWaitMs: m?.lastWaitMs ?? 0, maxWaitMs: m?.maxWaitMs ?? 0,
+          skippedCycles: st.skipped ?? 0, circuit: circuitOpen(st.doc) ? (st.running ? 'half-open' : 'open') : 'closed',
           lastStatus: st.doc.lastStatus ?? null, consecutiveFailures: st.doc.consecutiveFailures, nextRunAt: st.nextRunAt ?? null,
         };
         jobs.push(entry);
@@ -238,7 +261,7 @@ export function createScheduler({
         if (j.state === 'running') a.running++;
       }
       return {
-        limiter: limiter.stats(), skipped: perf.skipped, jobs,
+        limiter: limiter.stats(), skipped: perf.skipped, skippedCycles: perf.skipped, jobs,
         queue: jobs.filter((j) => j.state === 'queued' || j.state === 'running'),
         modules: Object.entries(byModule).map(([moduleId, a]) => ({ moduleId, jobs: a.jobs, runs: a.runs, avgDurationMs: a.withAvg ? Math.round(a.totalAvg / a.withAvg) : null, queued: a.queued, running: a.running })),
         breakers,

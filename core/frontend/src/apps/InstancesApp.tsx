@@ -7,6 +7,7 @@ import { getModuleUi } from '../registry';
 import { tm } from '../i18n';
 import { SchemaForm, type InstanceDraft } from '../components/SchemaForm';
 import { Button, IconButton, Modal, StatusDot } from '../components/ui';
+import { AlertPoliciesPanel } from '../components/AlertPoliciesPanel';
 import { Icon } from '../components/Icon';
 import type { Instance, ModuleInfo } from '../types';
 
@@ -22,6 +23,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const [dialog, setDialog] = useState<Dialog>(null);
   const [cat, setCat] = useState('all');
   const [query, setQuery] = useState('');
+  const [formTab, setFormTab] = useState<'config' | 'alerts'>('config');
 
   useEffect(() => { if (!selected && modules.length) setSelected(modules[0]!.id); }, [modules, selected]);
   const mod = modules.find((m) => m.id === selected);
@@ -53,9 +55,10 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     onSuccess: () => void refresh(),
   });
 
-  const closeDialog = () => { setDialog(null); save.reset(); remove.reset(); };
+  const closeDialog = () => { setFormTab('config'); setDialog(null); save.reset(); remove.reset(); };
   const customSettings = mod?.manifest?.instanceConfig.autoGenerateFromSchema === false && ui?.Settings;
   const Settings = ui?.Settings;
+  const alertDefs = mod?.manifest?.alertDefinitions ?? [];
 
   if (isLoading) return <p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>;
   if (!modules.length) return <p className="p-6 text-sm text-hud-muted">{t('instances.noModules')}</p>;
@@ -150,17 +153,33 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
 
       {dialog?.kind === 'form' && mod?.manifest && (
         <Modal wide onClose={closeDialog} title={dialog.instance ? t('instances.editTitle', { name: dialog.instance.name }) : t('instances.addTitle', { module: modName(mod) })}>
-          {customSettings && Settings ? (
-            <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
-              <Settings moduleId={mod.id} instance={dialog.instance} onClose={() => { void refresh(); closeDialog(); }} />
-            </Suspense>
-          ) : (
-            <SchemaForm
-              moduleId={mod.id} manifest={mod.manifest} instance={dialog.instance} submitting={save.isPending}
-              serverError={save.error instanceof ApiError ? save.error : save.error ? new ApiError(0, t('common.error')) : null}
-              onSubmit={(draft) => save.mutate({ draft, instance: dialog.instance })} onCancel={closeDialog}
-            />
+          {alertDefs.length > 0 && (
+            <div role="tablist" aria-label={t('alerts.title')} className="mb-3 flex gap-1 border-b border-hud-border">
+              {(['config', 'alerts'] as const).map((k) => (
+                <button key={k} type="button" role="tab" aria-selected={formTab === k} onClick={() => setFormTab(k)}
+                  className={`px-3 py-1.5 text-sm ${formTab === k ? 'border-b-2 border-hud-accent text-hud-primary' : 'text-hud-muted hover:text-hud-text'}`}>{t(`alerts.tab.${k}`)}</button>
+              ))}
+            </div>
           )}
+          {alertDefs.length > 0 && formTab === 'alerts' && (
+            dialog.instance
+              ? <AlertPoliciesPanel instanceId={dialog.instance.id} definitions={alertDefs} canWrite={canWrite} />
+              : <p className="text-sm text-hud-muted">{t('alerts.saveFirst')}</p>
+          )}
+          {/* Toujours monté (masqué) : basculer d'onglet ne perd pas la saisie en cours. */}
+          <div hidden={alertDefs.length > 0 && formTab === 'alerts'}>
+            {customSettings && Settings ? (
+              <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
+                <Settings moduleId={mod.id} instance={dialog.instance} onClose={() => { void refresh(); closeDialog(); }} />
+              </Suspense>
+            ) : (
+              <SchemaForm
+                moduleId={mod.id} manifest={mod.manifest} instance={dialog.instance} submitting={save.isPending}
+                serverError={save.error instanceof ApiError ? save.error : save.error ? new ApiError(0, t('common.error')) : null}
+                onSubmit={(draft) => save.mutate({ draft, instance: dialog.instance })} onCancel={closeDialog}
+              />
+            )}
+          </div>
         </Modal>
       )}
 

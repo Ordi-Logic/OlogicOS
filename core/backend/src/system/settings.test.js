@@ -37,7 +37,7 @@ test('RBAC : /api/system/settings, notify-test, audit, db-stats, mcp-tools → a
 test('repli sur l\'environnement puis surcharge validée, retour au défaut avec null', async () => {
   const { app, call } = await setup();
   const v0 = (await call('admin', 'GET', '/api/system/settings')).json();
-  assert.equal(v0.settings.scheduler.maxConcurrentJobs, 6);
+  assert.equal(v0.settings.scheduler.maxConcurrentJobs, 12);
   assert.equal(v0.settings.general.timezone, 'America/Toronto');
   const r = await call('admin', 'PATCH', '/api/system/settings', { scheduler: { maxConcurrentJobs: 2 }, general: { instanceName: 'OlogicOS — NOC' } });
   assert.equal(r.statusCode, 200);
@@ -47,14 +47,14 @@ test('repli sur l\'environnement puis surcharge validée, retour au défaut avec
     assert.equal((await call('admin', 'PATCH', '/api/system/settings', bad)).statusCode, 400, JSON.stringify(bad));
   }
   const back = await call('admin', 'PATCH', '/api/system/settings', { scheduler: { maxConcurrentJobs: null } });
-  assert.equal(back.json().settings.scheduler.maxConcurrentJobs, 6);
+  assert.equal(back.json().settings.scheduler.maxConcurrentJobs, 12);
   await app.close();
 });
 
 test('rechargement à chaud : le limiteur du scheduler change sans redémarrage', async () => {
   const { app, call } = await setup();
   const sched = app.modules.scheduler;
-  assert.equal(sched.getTuning().maxConcurrentJobs, 6);
+  assert.equal(sched.getTuning().maxConcurrentJobs, 12);
   await call('admin', 'PATCH', '/api/system/settings', { scheduler: { maxConcurrentJobs: 3, breakerEnabled: false, breakerFailures: 5 } });
   assert.deepEqual({ ...sched.getTuning() }, { maxConcurrentJobs: 3, jobTimeoutMs: 60000, failuresBeforeDown: 5, breakerEnabled: false });
   assert.equal((await call('op', 'GET', '/api/system/scheduler-stats')).json().limiter.maxGlobal, 3, 'visible dans les stats');
@@ -107,5 +107,30 @@ test('audit : connexions et modifications consultables par l\'admin, filtrées p
   assert.ok(rows.length >= 1 && rows.every((r) => r.action.startsWith('settings')));
   const all = (await call('admin', 'GET', '/api/system/audit')).json();
   assert.ok(all.some((r) => r.action === 'auth.login.success'));
+  await app.close();
+});
+
+test('GET /api/system/performance : admin uniquement, télémétrie sans donnée sensible', async () => {
+  const { app, call } = await setup();
+  assert.equal((await call('op', 'GET', '/api/system/performance')).statusCode, 403);
+  const r = await call('admin', 'GET', '/api/system/performance');
+  assert.equal(r.statusCode, 200);
+  const j = r.json();
+  assert.ok(j.node.current.rssMB > 0 && 'p99' in j.node.current.lagMs);
+  assert.ok(j.scheduler.workers.max >= 1 && j.scheduler.protocols.ssh.max === 4);
+  await app.close();
+});
+
+test('simulateur de charge : admin uniquement, bornes, audit, arrêt', async () => {
+  const { app, call } = await setup();
+  assert.equal((await call('op', 'POST', '/api/system/performance/simulate', { instances: 50 })).statusCode, 403);
+  assert.equal((await call('admin', 'POST', '/api/system/performance/simulate', { instances: 5000 })).statusCode, 400);
+  const ok = await call('admin', 'POST', '/api/system/performance/simulate', { instances: 20, durationSec: 30 });
+  assert.equal(ok.statusCode, 202);
+  assert.equal((await call('admin', 'POST', '/api/system/performance/simulate', { instances: 20 })).statusCode, 409);
+  assert.equal((await call('admin', 'GET', '/api/system/performance/simulation')).json().state, 'running');
+  const stop = await call('admin', 'DELETE', '/api/system/performance/simulate');
+  assert.equal(stop.json().result.reason, 'stopped');
+  assert.equal((await call('admin', 'GET', '/api/system/performance/simulation')).json().state, 'idle');
   await app.close();
 });

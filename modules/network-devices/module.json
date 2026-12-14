@@ -170,6 +170,12 @@
       "configurable": true
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "network-devices.down", "label": {"fr": "Équipement réseau injoignable", "en": "Network device unreachable"}, "description": {"fr": "L'équipement ne répond plus à la collecte.", "en": "The device no longer answers collection."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "network-devices.tunnel-down", "label": {"fr": "Tunnel VPN coupé", "en": "VPN tunnel down"}, "description": {"fr": "Un tunnel VPN site à site est tombé.", "en": "A site-to-site VPN tunnel went down."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "network-devices.wan-down", "label": {"fr": "Lien WAN hors ligne", "en": "WAN link down"}, "description": {"fr": "Une interface WAN est passée hors ligne.", "en": "A WAN interface went offline."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "network-devices.poe-fault", "label": {"fr": "Défaut PoE", "en": "PoE fault"}, "description": {"fr": "Un port PoE signale un défaut d'alimentation.", "en": "A PoE port reports a power fault."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "network-devices.metrics",
     "network-devices.down",

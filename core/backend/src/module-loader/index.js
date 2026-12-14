@@ -3,13 +3,14 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import Ajv from 'ajv';
 import { createScopedDb } from './scoped-db.js';
+import { createWriteBuffer } from './write-buffer.js';
 import { ensureCollectionIndexes } from './indexes.js';
 import { runWithOrigin } from '../events/causality.js';
 import { createMetrics } from './metrics.js';
 
 export const SUPPORTED_API_VERSION = 1;
 /** Types d'événements émis par le cœur (catalogue `ctx.catalog`). */
-export const CORE_EVENT_TYPES = ['core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export', 'core.integration.failed', 'core.integration.recovered'];
+export const CORE_EVENT_TYPES = ['core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export', 'core.integration.failed', 'core.integration.recovered', 'core.instance.removed'];
 const OS_TYPES = new Set(['linux', 'cisco-ios', 'cisco-aireos', 'freebsd']);
 const RESERVED_IDS = new Set(['ologicos', 'core', 'system', 'api', 'mcp']);
 const SCHEMA_URL = new URL('../../../shared/schemas/module.schema.json', import.meta.url);
@@ -44,6 +45,14 @@ export function semanticErrors(manifest, dirName) {
     if (pocket.incidents && (pocket.incidents.list.includes('..') || pocket.incidents.ack.includes('..'))) errs.push('ui.pocket.incidents : chemin invalide');
   }
   for (const e of manifest.events ?? []) if (!e.startsWith(`${manifest.id}.`)) errs.push(`événement "${e}" doit commencer par "${manifest.id}."`);
+  const declared = new Set(manifest.events ?? []);
+  dup((manifest.alertDefinitions ?? []).map((d) => d.eventKey), 'eventKey d\'alertDefinitions');
+  for (const d of manifest.alertDefinitions ?? []) {
+    if (!d.eventKey.startsWith(`${manifest.id}.`)) errs.push(`alerte "${d.eventKey}" doit commencer par "${manifest.id}."`);
+    else if (!declared.has(d.eventKey)) errs.push(`alerte "${d.eventKey}" absente de events`);
+    const t = d.defaultThreshold;
+    if (t && ((t.min !== undefined && t.value < t.min) || (t.max !== undefined && t.value > t.max))) errs.push(`alerte "${d.eventKey}" : seuil par défaut hors bornes`);
+  }
   for (const f of manifest.instanceConfig.schema) {
     if (f.type === 'select' && !f.options?.length) errs.push(`champ ${f.key}: select sans options`);
   }
@@ -54,7 +63,10 @@ export function semanticErrors(manifest, dirName) {
  * Auto-découverte de modulesDir/*. Un module invalide est consigné en erreur,
  * jamais fatal pour le cœur. Retourne le registre (Map moduleId → entrée).
  */
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null }) {
+  // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
+  const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
+  if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
   const validate = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(await readFile(SCHEMA_URL, 'utf8')));
   const log = app.log;
 
@@ -100,7 +112,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             router: scope,
             // Seuls les connecteurs déclarés dans module.json sont accessibles (moindre privilège).
             connectors: connectors ? connectors.forModule(manifest.connectors ?? []) : {},
-            db: createScopedDb(db, manifest.id),
+            db: createScopedDb(db, manifest.id, { buffer: writeBuffer, buffered: new Set((manifest.collections ?? []).map((c) => c.name)) }),
             events: {
               /** emit(type, payload, { instanceId, severity, persist }) — ne jamais mettre de secret dans payload. */
               emit(type, payload = {}, opts = {}) {
@@ -126,6 +138,8 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             },
             logger: log.child({ module: manifest.id }),
             getInstance: (id) => getInstance(id, manifest.id),
+            /** Seuil d'alerte de l'instance : `thresholdOverride ?? defaultThreshold.value ?? null` (alerte déclarée par CE module). */
+            getInstanceAlertThreshold: (instanceId, eventKey) => (alerts ? alerts.threshold(manifest.id, String(instanceId), eventKey) : Promise.resolve(null)),
           };
           // Permissions explicites du manifeste (`permissions`) : le cœur n'ouvre ces services qu'à la demande.
           const perms = new Set(manifest.permissions ?? []);
@@ -144,6 +158,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           if (perms.has('integrations:use') && integrations) {
             /** Hub d'intégrations du cœur : notify / email.send / storage.* / list. Jamais de configuration ni de secret côté module. */
             ctx.integrations = integrations.facadeFor(manifest.id);
+          }
+          if (perms.has('alerts:read') && alerts) {
+            /** Politique d'alerte effective d'une instance (lecture seule, sans secret) : null si l'alerte n'est pas déclarée. */
+            ctx.alerts = { resolve: (moduleId, instanceId, eventType) => alerts.resolve(moduleId, instanceId, eventType) };
           }
           if (perms.has('system:policy')) {
             /** Politique globale (Paramètres système), lue à chaud : `{ confirmDestructiveTools }`. Lecture seule, sans secret. */

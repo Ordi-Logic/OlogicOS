@@ -4,8 +4,19 @@
  * `run(hostKey, fn)` : `fn` démarre quand les deux slots sont obtenus ; `onStart(waitedMs)` est appelé à ce moment-là
  * (le scheduler y démarre son minuteur de timeout : l'attente en file n'est jamais comptée).
  */
-export function createLimiter({ maxGlobal = 6, maxPerHost = 1 } = {}) {
+export const DEFAULT_PROTOCOL_LIMITS = { ssh: 4, snmp: 6, http: 8, db: 6 };
+const PROTOCOL_OF = { ssh: 'ssh', telnet: 'ssh', snmp: 'snmp', rest: 'http', websocket: 'http', docker: 'http', pg: 'db', mysql: 'db', mssql: 'db', mongo: 'db' };
+
+/** Protocole « de plafonnement » d'un module d'après son manifeste `connectors` (le plus contraint d'abord) ; null = non borné. */
+export function protocolOf(connectors) {
+  const found = new Set((connectors ?? []).map((c) => PROTOCOL_OF[c]).filter(Boolean));
+  for (const p of ['ssh', 'snmp', 'db', 'http']) if (found.has(p)) return p;
+  return null;
+}
+
+export function createLimiter({ maxGlobal = 6, maxPerHost = 1, protocolLimits = DEFAULT_PROTOCOL_LIMITS } = {}) {
   const global = { max: Math.max(1, maxGlobal | 0), active: 0, waiters: [] };
+  const protocols = new Map(Object.entries(protocolLimits).map(([k, n]) => [k, { max: Math.max(1, n | 0), active: 0, waiters: [] }]));
   const hosts = new Map(); // clé → { active, waiters: [] }
   const perHost = Math.max(1, maxPerHost | 0);
 
@@ -18,7 +29,7 @@ export function createLimiter({ maxGlobal = 6, maxPerHost = 1 } = {}) {
     else slot.active--;
   };
 
-  async function run(hostKey, fn, { onStart } = {}) {
+  async function run(hostKey, fn, { onStart, protocol = null } = {}) {
     const queuedAt = Date.now();
     let host = null;
     if (hostKey) {
@@ -27,11 +38,16 @@ export function createLimiter({ maxGlobal = 6, maxPerHost = 1 } = {}) {
       await acquire(host);
     }
     try {
-      await acquire(global);
+      // Ordre fixe hôte → protocole → global : un slot global n'est jamais retenu en attendant un autre slot (pas d'interblocage).
+      const proto = protocol ? protocols.get(protocol) : null;
+      if (proto) await acquire(proto);
       try {
-        onStart?.(Date.now() - queuedAt);
-        return await fn();
-      } finally { release(global); }
+        await acquire(global);
+        try {
+          onStart?.(Date.now() - queuedAt);
+          return await fn();
+        } finally { release(global); }
+      } finally { if (proto) release(proto); }
     } finally {
       if (host) {
         release(host);
@@ -47,7 +63,16 @@ export function createLimiter({ maxGlobal = 6, maxPerHost = 1 } = {}) {
       global.max = Math.max(1, n | 0);
       while (global.active < global.max && global.waiters.length) { global.active++; global.waiters.shift()(); }
     },
+    setProtocolLimits(limits = {}) {
+      for (const [k, n] of Object.entries(limits)) {
+        if (!Number.isInteger(n) || n < 1) continue;
+        const slot = protocols.get(k) ?? { max: n, active: 0, waiters: [] };
+        slot.max = n; protocols.set(k, slot);
+        while (slot.active < slot.max && slot.waiters.length) { slot.active++; slot.waiters.shift()(); }
+      }
+    },
     stats: () => ({
+      protocols: Object.fromEntries([...protocols].map(([k, v]) => [k, { max: v.max, running: v.active, waiting: v.waiters.length }])),
       maxGlobal: global.max, maxPerHost: perHost, running: global.active,
       waitingGlobal: global.waiters.length,
       waitingHosts: [...hosts.values()].reduce((n, h) => n + h.waiters.length, 0),

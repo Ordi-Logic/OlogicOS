@@ -27,6 +27,7 @@ export async function createRoutes(ctx, { engine, store }) {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: {
       severity: { type: 'string', enum: SEV }, module: { type: 'string', maxLength: 64 }, status: { type: 'string', enum: STATUS }, correlated: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 500 } } } },
   }, async (req) => engine.list(req.query));
+  router.get('/observing', async () => engine.observing());
   router.get('/incidents/:id', { schema: { params: idParams } }, async (req) => engine.detail(req.params.id));
   router.get('/history', { schema: { querystring: { type: 'object', additionalProperties: false, properties: { days: { type: 'integer', minimum: 1, maximum: 365 }, limit: { type: 'integer', minimum: 1, maximum: 500 } } } } }, async (req) => {
     const since = new Date(Date.now() - (req.query.days ?? 30) * 86_400_000);

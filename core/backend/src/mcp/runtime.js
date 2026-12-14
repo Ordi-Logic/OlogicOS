@@ -14,6 +14,7 @@ export const CORE_TOOLS = [
   coreTool('ologicos_list_instances', 'Liste les instances configurées (id, module, nom, état). Filtrable par module.', { moduleId: { type: 'string' } }),
   coreTool('ologicos_get_instance_status', 'État détaillé d\'une instance : statut, jobs planifiés et derniers événements.', { instanceId: { type: 'string' } }, ['instanceId']),
   coreTool('core_get_scheduler_health', 'Santé du planificateur : file d\'attente, durée moyenne par module/instance, instances en circuit breaker (backoff), connexions actives des pools REST/SSH/SNMP. Sert à identifier quel module ralentit le système.', {}),
+  coreTool('core_get_performance', 'Performance du moteur : lag de la boucle d\'événements, mémoire heap/RSS, CPU, workers du planificateur, file, circuit breakers, limites par protocole. Admin / clé à accès complet.', {}),
   coreTool('ologicos_get_recent_events', 'Derniers événements du journal (alertes, pannes, récupérations).', {
     moduleId: { type: 'string' }, instanceId: { type: 'string' },
     severity: { type: 'string', description: 'liste séparée par des virgules : warning,error,critical' },
@@ -36,6 +37,19 @@ export const CORE_TOOLS = [
   coreTool('core_trigger_system_update', 'Déclenche la mise à jour d\'OlogicOS vers la dernière release (ou `targetTag`) : sauvegarde, build en staging, bascule puis REDÉMARRAGE du service avec repli automatique si /api/health échoue. Action critique : validation humaine obligatoire.', {
     targetTag: { type: 'string', maxLength: 60, description: 'Tag de la release (ex. v0.3.0) ; omis = dernière release éligible' },
   }, [], { readOnly: false, destructive: true }),
+  coreTool('core_list_instance_alerts', 'Liste les règles d\'alerte d\'une instance : eventKey, libellé, activation, répétitions avant incident, cooldown, sévérité, seuil effectif (défauts du module + surcharges). Sert à découvrir les eventKey avant core_configure_instance_alerts.', {
+    instanceId: { type: 'string', minLength: 1, maxLength: 64 },
+  }, ['instanceId']),
+  coreTool('core_configure_instance_alerts', 'Ajuste la politique d\'une alerte d\'une instance (anti-battement) : activation, nombre de détections consécutives avant incident (1–20), cooldown, sévérité, seuil personnalisé. `null` = retour à la valeur par défaut du module. Modifie le comportement des alertes : validation humaine requise.', {
+    instanceId: { type: 'string', minLength: 1, maxLength: 64 },
+    moduleId: { type: 'string', maxLength: 64, description: 'Optionnel : refusé si l\'instance n\'appartient pas à ce module' },
+    eventKey: { type: 'string', minLength: 1, maxLength: 100, description: 'Voir core_list_instance_alerts' },
+    enabled: { type: ['boolean', 'null'] },
+    consecutiveCount: { type: ['integer', 'null'], minimum: 1, maximum: 20 },
+    cooldownMinutes: { type: ['integer', 'null'], minimum: 0, maximum: 1440 },
+    severityOverride: { type: ['string', 'null'], enum: ['default', 'info', 'warning', 'critical', null] },
+    thresholdOverride: { type: ['number', 'null'] },
+  }, ['instanceId', 'eventKey'], { readOnly: false, destructive: true }),
 ];
 
 const INTEGRATION_RATE = { max: 10, windowMs: 60_000 };
@@ -52,7 +66,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getIntegrations = () => null, getUpdater = () => null }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getUpdater = () => null, getAlerts = () => null }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const ajv = new Ajv({ allErrors: true, strict: false, useDefaults: true });
   const validators = new Map(); // nom d'outil → fonction de validation
@@ -156,6 +170,11 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         // Les pools sont globaux : visibles seulement d'un principal à accès complet.
         return res(await getHealth({ canAccess: (m) => canAccessModule(principal, m), includePool: principal.modules.includes('*') }));
       }
+      case 'core_get_performance': {
+        if (!getPerformance) return err('télémétrie indisponible');
+        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
+        return res(await getPerformance());
+      }
       case 'core_check_system_updates': {
         const up = getUpdater(); if (!up) return err('module de mise à jour indisponible');
         if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
@@ -203,6 +222,22 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
           const files = await svc.facadeFor('mcp').storage.list({ instanceId: args.instanceId, prefix: args.prefix ?? '' });
           return res(files.slice(0, 200).map(({ id, path, name: n, size, modifiedAt }) => ({ id, path, name: n, size, modifiedAt })));
         } catch (e) { return err(`listage impossible (${e.code ?? 'FAILED'})`); }
+      }
+      case 'core_list_instance_alerts':
+      case 'core_configure_instance_alerts': {
+        const svc = getAlerts(); if (!svc) return err('alertes indisponibles');
+        const inst = await publicInstanceFor(principal, args.instanceId);
+        if (!inst || (args.moduleId && inst.moduleId !== args.moduleId)) return err('instance introuvable');
+        try {
+          if (name === 'core_list_instance_alerts') {
+            const v = await svc.get(args.instanceId);
+            return res({ instanceId: v.instanceId, moduleId: v.moduleId, pollingIntervalSec: v.intervalSec, alerts: v.definitions.map((d, i) => ({ eventKey: d.eventKey, label: d.label, ...v.effective[i], hasThreshold: !!d.defaultThreshold, thresholdUnit: d.defaultThreshold?.unit ?? null })) });
+          }
+          const { instanceId, moduleId, eventKey, ...patch } = args;
+          const v = await svc.patchOne(instanceId, eventKey, patch, { moduleId: inst.moduleId });
+          const eff = v.effective.find((e) => e.eventKey === eventKey);
+          return res({ updated: true, eventKey, effective: eff });
+        } catch (e) { return err(e.statusCode === 400 ? `politique invalide : ${(e.details ?? []).join('; ')}` : e.statusCode === 404 ? 'alerte ou instance introuvable' : 'mise à jour impossible'); }
       }
       case 'ologicos_get_recent_events': {
         if (args.moduleId && !canAccessModule(principal, args.moduleId)) return res([]);

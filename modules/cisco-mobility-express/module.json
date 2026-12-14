@@ -129,6 +129,11 @@
       "configurable": true
     }
   ],
+  "alertDefinitions": [
+    {"eventKey": "cisco-mobility-express.down", "label": {"fr": "Contrôleur Wi-Fi injoignable", "en": "Wi-Fi controller unreachable"}, "description": {"fr": "Le contrôleur Mobility Express ne répond plus.", "en": "The Mobility Express controller stopped responding."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "cisco-mobility-express.ap-disjoined", "label": {"fr": "Point d'accès déconnecté", "en": "Access point disjoined"}, "description": {"fr": "Un point d'accès a quitté le contrôleur.", "en": "An access point left the controller."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "cisco-mobility-express.master-failover", "label": {"fr": "Bascule du contrôleur maître", "en": "Master controller failover"}, "description": {"fr": "Le rôle de contrôleur maître a changé de point d'accès.", "en": "The master controller role moved to another access point."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1}
+  ],
   "events": [
     "cisco-mobility-express.metrics",
     "cisco-mobility-express.down",

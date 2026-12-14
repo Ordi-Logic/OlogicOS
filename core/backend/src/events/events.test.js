@@ -108,7 +108,7 @@ async function setup(schedulerOptions = {}, extraConfig = {}) {
   await repos.users.create({ email: 'admin@x.io', passwordHash: pw, role: 'admin' });
   await repos.users.create({ email: 'viewer@x.io', passwordHash: pw, role: 'viewer' });
   const config = {
-    ...loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: dir }),
+    ...loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: dir, METRICS_BATCH_MS: '0' }),
     schedulerOptions: { minIntervalMs: 10, maxJitterMs: 0, jobTimeoutMs: 60000, breakerBackoffMs: [40, 80], ...schedulerOptions },
     ...extraConfig,
   };
@@ -421,4 +421,28 @@ test('causalité : l\'origine se propage dans un contexte async et reste hors de
   assert.equal(seen[0].origin, undefined);
   assert.deepEqual({ ...seen[1].origin }, { runId: 'r1', depth: 2 });
   assert.ok(!Object.keys(seen[1]).includes('origin')); // jamais sérialisé (Socket.io, persistance)
+});
+
+test('socket.io : metrics.batch regroupe les info par module, instance isolée, warning+ immédiat', async () => {
+  const { app, viewerToken, adminToken, mkInstance } = await setup({}, { metricsBatchMs: 100 });
+  const url = await listen(app);
+  const a = await mkInstance('A'); const b = await mkInstance('B');
+  const viewer = client(url, viewerToken); const admin = client(url, adminToken);
+  await Promise.all([once(viewer, 'connect'), once(admin, 'connect')]);
+  await emitAck(viewer, 'subscribe', { moduleId: 'ticker', instanceId: a.id });
+  await emitAck(admin, 'subscribe', { moduleId: 'ticker' });
+  const vb = []; const ab = []; const imm = [];
+  viewer.on('metrics.batch', (m) => vb.push(...m.items)); admin.on('metrics.batch', (m) => ab.push(...m.items));
+  viewer.on('event', (e) => imm.push(e));
+  const bus = app.modules.bus;
+  for (let i = 0; i < 3; i++) bus.emit({ type: 'ticker.x', moduleId: 'ticker', instanceId: a.id, payload: { i } });
+  bus.emit({ type: 'ticker.x', moduleId: 'ticker', instanceId: b.id, payload: {} });
+  bus.emit({ type: 'ticker.alert', moduleId: 'ticker', instanceId: a.id, severity: 'critical', payload: {} });
+  await waitFor(() => ab.filter((e) => e.type === 'ticker.x').length >= 4 && vb.filter((e) => e.type === 'ticker.x').length >= 3);
+  await sleep(150);
+  assert.equal(vb.filter((e) => e.type === 'ticker.x').length, 3, 'viewer : instance A seulement, sans doublon');
+  assert.ok(vb.every((e) => e.instanceId === a.id));
+  assert.equal(ab.filter((e) => e.type === 'ticker.x').length, 4);
+  assert.ok(imm.some((e) => e.type === 'ticker.alert') && !imm.some((e) => e.type === 'ticker.x'));
+  viewer.close(); admin.close();
 });

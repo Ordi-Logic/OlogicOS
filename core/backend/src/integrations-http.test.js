@@ -95,7 +95,7 @@ test('MCP cœur : list sans secret, send destructif (refusé en lecture seule, a
   const rt = createToolRuntime({ registry: new Map(), service: {}, repos: {}, bus: { emit: (e) => events.push(e) }, config: { mcpToolTimeoutMs: 5000 }, log: { error() {} }, getIntegrations: () => hub.service });
   const full = { type: 'api-key', name: 'k', modules: ['*'], readOnly: false }; const ro = { ...full, readOnly: true }; const limited = { ...full, modules: ['x'] };
   const tools = rt.describeTools(full).filter((t) => t.name.startsWith('core_') && t.name !== 'core_get_scheduler_health');
-  assert.deepEqual(tools.map((t) => [t.name, t.readOnly, t.destructive]), [['core_list_integrations', true, false], ['core_send_notification', false, true], ['core_storage_list_files', true, false]]);
+  assert.deepEqual(tools.map((t) => [t.name, t.readOnly, t.destructive]), [['core_list_integrations', true, false], ['core_send_notification', false, true], ['core_storage_list_files', true, false], ['core_check_system_updates', true, false], ['core_trigger_system_update', false, true]]);
   assert.ok(!rt.describeTools(ro).some((t) => t.name === 'core_send_notification'));
   const list = await rt.callTool(full, 'core_list_integrations', {});
   assert.equal(list.value[0].driver, 'discord'); assert.ok(!JSON.stringify(list).includes('TOPSECRET'));

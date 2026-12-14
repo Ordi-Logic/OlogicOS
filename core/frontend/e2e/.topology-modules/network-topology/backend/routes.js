@@ -10,9 +10,9 @@ export async function createRoutes(ctx, { engine, store }) {
   const { router } = ctx;
   const operate = { preHandler: router.requireRole('admin', 'operator') };
 
-  router.get('/graph', { schema: { querystring: { type: 'object', properties: { vlan: q1(8), hide: q1(80), hideWifi: { type: 'boolean' } } } } }, async (req) => {
+  router.get('/graph', { schema: { querystring: { type: 'object', properties: { vlan: q1(8), hide: q1(80), hideWifi: { type: 'boolean' }, hideOffline: { type: 'boolean' }, infraOnly: { type: 'boolean' } } } } }, async (req) => {
     const g = await engine.get();
-    const f = filterGraph(g, { vlan: req.query.vlan || null, hideRoles: csv(req.query.hide), hideWifi: !!req.query.hideWifi });
+    const f = filterGraph(g, { vlan: req.query.vlan || null, hideRoles: csv(req.query.hide), hideWifi: !!req.query.hideWifi, hideOffline: !!req.query.hideOffline, infraOnly: !!req.query.infraOnly });
     return { ...f, vlans: [...new Set(g.edges.flatMap((e) => e.vlans.map(String)))].sort((a, b) => Number(a) - Number(b)), summary: summarize(g) };
   });
   router.get('/summary', async () => ({ ...summarize(await engine.get()) }));
@@ -35,6 +35,21 @@ export async function createRoutes(ctx, { engine, store }) {
   });
   router.get('/nodes/:key/neighbors', { schema: { params: { type: 'object', required: ['key'], properties: { key: q1(96) } } } }, async (req) => {
     const n = neighbors(await engine.get(), req.params.key); if (!n) throw httpError(404, 'NODE_NOT_FOUND'); return n;
+  });
+  // Import en 1 clic d'un voisin LLDP/CDP non supervisé : devient un nœud manuel du layout global (`man:<clé>`), câblé par la découverte au même port.
+  router.post('/nodes/:key/import', { ...operate, schema: { params: { type: 'object', required: ['key'], properties: { key: q1(96) } } } }, async (req) => {
+    const n = (await engine.get()).nodes.find((x) => x.key === req.params.key);
+    if (!n) throw httpError(404, 'NODE_NOT_FOUND');
+    if (n.meta?.importable !== true) throw httpError(409, 'NOT_IMPORTABLE');
+    const layout = await store.getLayout('global'); const key = `man:${n.key}`;
+    if (layout.manualNodes.some((m) => m.key === key)) throw httpError(409, 'ALREADY_IMPORTED');
+    if (layout.manualNodes.length >= 200) throw httpError(409, 'LIMIT');
+    const saved = await store.saveLayout('global', { ...layout, manualNodes: [...layout.manualNodes, { key, label: String(n.name).slice(0, 80), role: n.role }] }, layout.rev ?? 0);
+    if (!saved) throw httpError(409, 'layout_conflict');
+    await store.audit(req.user?.id, 'node.import', n.key, 'ok');
+    ctx.events.emit('network-topology.layout-saved', { scope: 'global' }, {});
+    await engine.build({}).catch(() => {});
+    return { key, role: n.role };
   });
   // Layout : global (admin/operator écrit) ; `scope=user` = positions personnelles.
   router.get('/layout', { schema: { querystring: { type: 'object', properties: { scope: { enum: ['global', 'user'] } } } } }, async (req) => store.getLayout(layoutScope(req.user, req.query.scope)));

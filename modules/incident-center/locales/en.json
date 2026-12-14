@@ -16,7 +16,7 @@
   "severity": { "critical": "Critical", "warning": "Warning", "info": "Info" },
   "status": { "open": "Open", "acknowledged": "Acknowledged", "suppressed": "Snoozed / maintenance", "resolved": "Resolved", "correlated": "Correlated" },
   "header": { "mttr": "MTTR", "open": "Open incidents", "correlated": "Correlated", "quickMaintenance": "+ Start an immediate maintenance" },
-  "widget": { "title": "Incidents", "critical": "Critical", "warning": "Warnings", "suppressed": "In maintenance", "none": "No open incident", "correlated": "correlated", "escalating": "Escalation in progress" },
+  "widget": { "title": "Incidents", "critical": "Critical", "warning": "Warnings", "suppressed": "In maintenance", "none": "No open incident", "correlated": "correlated", "since": "For {{value}} {{unit}}", "escalating": "Escalation in progress" },
   "actions": {
     "ack": "Acknowledge", "resolve": "Mark resolved", "snooze60": "Snooze 1 h", "snooze240": "Snooze 4 h", "snooze1440": "Snooze 24 h",
     "addNote": "Add note", "create": "Create", "delete": "Delete", "edit": "Edit"
@@ -27,7 +27,7 @@
   "timeline": {
     "created": "Incident created", "occurrence": "New occurrence", "severity": "Severity raised", "correlated": "Attached to a parent incident", "parent_resolved": "Parent incident resolved: escalation resumed",
     "notified": "Notification sent", "escalated": "Escalation", "acknowledged": "Acknowledged", "note": "Note", "snoozed": "Snoozed", "maintenance": "Suppressed by a maintenance window",
-    "reopened": "Reopened", "resolved": "Resolved", "ok": "success", "failed": "failed"
+    "reopened": "Reopened", "resolved": "Resolved", "how": { "auto_resolved": "recovery detected", "auto_expired": "expired (no longer seen)", "manual": "manual resolution" }, "ok": "success", "failed": "failed"
   },
   "maintenance": {
     "empty": "No maintenance window.", "new": "New maintenance window", "name": "Name", "reason": "Reason", "moduleId": "Target module", "instance": "Instance", "module": "Module",
@@ -43,7 +43,21 @@
     "onlyCritical": "Critical only", "addStep": "Add a step"
   },
   "stats": { "period": "Period", "days_one": "{{count}} day", "days_other": "{{count}} days", "total": "Incidents", "resolved": "Resolved", "topSources": "Noisiest modules", "noisy": "Most repetitive alerts", "archive": "Resolved incidents", "emptyArchive": "No resolved incident over the period." },
+  "entity": { "vm": "VM", "container": "Container", "host": "Host", "switch": "Switch", "database": "Database", "certificate": "Certificate", "service": "Service", "backup-job": "Backup job", "sensor": "Sensor" },
+  "metric": { "usage": "Usage", "cpu": "CPU", "memory": "Memory", "cacheHit": "Cache hit ratio", "packetLoss": "Packet loss", "latency": "Latency", "daysLeft": "Expiry", "blocked": "Blocked sessions", "connections": "Connections", "backupAge": "Last backup age", "updates": "Updates" },
+  "metricState": { "ok": "Normal", "warn": "Threshold crossed", "danger": "Critical", "unknown": "No threshold" },
+  "forensics": {
+    "openSource": "Open in source module", "partial": "Partial context: some sources did not answer in time.", "metrics": "Metrics & thresholds at incident time",
+    "indicator": "Indicator", "measured": "Measured value", "threshold": "Alert threshold", "state": "State", "rawError": "Technical error & log excerpt",
+    "copy": "Copy", "copied": "Copied", "copyFailed": "Copy failed", "impact": "Impact & topology", "parent": "Parent / uplink",
+    "impacted_one": "{{count}} impacted device", "impacted_other": "{{count}} impacted devices", "ai": "Co-Pilot AI analysis & leads",
+    "aiNone": "No pre-diagnosis available.", "aiPending": "Analysis in progress…", "aiFailed": "The pre-diagnosis could not be produced.", "probableCause": "Probable cause",
+    "checks": "Suggested checks", "investigate": "Ask the Co-Pilot for a deeper investigation", "retriage": "Run the analysis again",
+    "suggested": "Suggested actions", "suggestedHint": "Informational only: no action is run automatically.",
+    "promptIntro": "Investigate Incident Center incident {{id}} (read-only). Technical context:", "promptOutro": "Give the most probable cause, the checks to run and the risk of propagation."
+  },
   "errors": {
+    "no_diagnostics": "No diagnostics for this incident.", "copilot_unavailable": "The Co-Pilot is not available.",
     "generic": "Something went wrong.", "incident_not_found": "Incident not found.", "incident_not_active": "The incident is no longer active.", "invalid_request": "Invalid request.",
     "invalid_maintenance": "Invalid maintenance window.", "invalid_policy": "Invalid policy.", "maintenance_not_found": "Maintenance not found.", "policy_not_found": "Policy not found."
   }

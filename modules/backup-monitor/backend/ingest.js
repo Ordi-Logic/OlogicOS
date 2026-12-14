@@ -62,7 +62,7 @@ export async function applyRecord(ctx, instance, rec) {
   await saveJobs(ctx, instance.id, [job]);
   const st = stateOf(instance.id);
   st.dirty = true; // le prochain tick réévalue sans attendre pollingIntervalSec
-  if (rec.status === 'failed') ctx.events.emit('backup-monitor.job-failed', { jobId: job.jobId, kind: 'ingest', assetId: rec.assetId }, { instanceId: instance.id, severity: 'warning', persist: true });
+  if (rec.status === 'failed') ctx.events.emit('backup-monitor.job-failed', { jobId: job.jobId, kind: 'ingest', assetId: rec.assetId, entity: { type: 'backup-job', id: String(rec.assetId), name: rec.name ?? rec.assetId }, rawOutput: `kind: ingest\nstatus: failed` }, { instanceId: instance.id, severity: 'warning', persist: true });
   ctx.events.emit('backup-monitor.ingest', { assetId: rec.assetId, status: rec.status }, { instanceId: instance.id, severity: 'info' });
   return { classified: classify(asset, Date.now(), Number(instance.config?.maxBackupAgeHours) || 26).state };
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, useAuthRole, type WidgetProps } from '@ologicos/sdk';
-import { B, post, sevDot, titleOf, useLoad, type Summary } from './api';
+import { B, contextText, post, sevDot, sinceText, titleOf, useLoad, type Summary } from './api';
 
 /** Vue compacte : le module est à instance unique (le cœur fournit toujours son instanceId). */
 export default function Widget({ compact = false }: WidgetProps) {
@@ -36,7 +36,12 @@ export default function Widget({ compact = false }: WidgetProps) {
         {(data?.top ?? []).slice(0, compact ? 2 : 4).map((i) => (
           <li key={i.id} className="flex items-center gap-2" data-testid="widget-incident">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${sevDot(i.severity)}`} role="img" aria-label={t(`severity.${i.severity}`)} />
-            <span className="min-w-0 flex-1 truncate" title={titleOf(i, i18n.language)}>{titleOf(i, i18n.language)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate" title={titleOf(i, i18n.language)}>{titleOf(i, i18n.language)}</span>
+              <span className="block truncate text-xs text-hud-muted" data-testid="widget-context" title={contextText(i.contextLine, i.sourceModule, t)}>
+                {[contextText(i.contextLine, i.sourceModule, t), sinceText(i.firstSeenAt, t)].filter(Boolean).join(' • ')}
+              </span>
+            </span>
             {i.occurrenceCount > 1 && <span className="tabular-nums text-hud-muted">×{i.occurrenceCount}</span>}
             {i.correlated && <span className="text-hud-muted">{t('widget.correlated')}</span>}
             {i.escalating && <span className="text-hud-warn" title={t('widget.escalating')} aria-label={t('widget.escalating')}>▲</span>}

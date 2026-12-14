@@ -3,6 +3,8 @@
 
 const TOOL = 'network_topology_get_dependencies';
 const TTL_MS = 30_000;
+/** Délai maximal d'une sonde d'enrichissement/corrélation : le bus ne doit jamais être ralenti. */
+export const PROBE_TIMEOUT_MS = 2500;
 const low = (v) => String(v ?? '').trim().toLowerCase();
 
 /** Client de dépendances (avec cache court). `mcp` = ctx.mcp. */
@@ -11,7 +13,7 @@ export function createTopologyClient(ctx) {
   const cache = new Map();
   const names = { map: new Map(), at: 0 };
 
-  async function listInstances(signal) {
+  async function listInstances(signal = AbortSignal.timeout(PROBE_TIMEOUT_MS)) {
     const r = await ctx.mcp.callTool('ologicos_list_instances', {}, { actor: 'correlator', readOnly: true, signal });
     return r.found && !r.isError && Array.isArray(r.value) ? r.value : [];
   }
@@ -22,6 +24,10 @@ export function createTopologyClient(ctx) {
     return inst.id;
   }
   return {
+    /** Id de la première instance activée d'un module (ex. Co-Pilote) ; null si absente. */
+    async findInstance(moduleId) {
+      try { return (await listInstances()).find((i) => i.moduleId === moduleId && i.enabled !== false)?.instanceId ?? null; } catch { return null; }
+    },
     /** Nom lisible d'une instance (cache 60 s) ; null si inconnu. */
     async instanceName(moduleId, instanceId) {
       try {
@@ -41,7 +47,7 @@ export function createTopologyClient(ctx) {
         if (tid) {
           const args = { instanceId: tid, hints };
           if (moduleId && moduleId !== 'core') { args.moduleId = moduleId; if (instanceId && instanceId !== '-') args.sourceInstanceId = String(instanceId); }
-          const r = await ctx.mcp.callTool(TOOL, args, { actor: 'correlator', readOnly: true, signal: AbortSignal.timeout(4000) });
+          const r = await ctx.mcp.callTool(TOOL, args, { actor: 'correlator', readOnly: true, signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
           if (r.found && !r.isError && Array.isArray(r.value?.upstream)) value = r.value.upstream;
         }
       } catch { /* corrélation désactivée pour cet événement */ }

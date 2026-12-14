@@ -1,10 +1,12 @@
 // Moteur d'incidents : ingestion du bus (déduplication par fingerprint), auto-résolution, corrélation, maintenance,
 // escalade temporelle persistée. Toutes les mutations d'incident passent par `serial` (file unique) : pas de course.
 import { classify, fingerprintOf, titleOf, hintsOf, SEVERITY_RANK } from './classify.js';
-import { createTopologyClient, pickParent } from './correlate.js';
+import { createTopologyClient, pickParent, PROBE_TIMEOUT_MS } from './correlate.js';
 import { findActive as findMaintenance, activeWindow, nextStart } from './maintenance.js';
 import { pickPolicy, nextStep, sendStep } from './escalation.js';
 import { pushTimeline, toPublic } from './store.js';
+import { normalizePayload } from './normalize.js';
+import { buildDiagnostics, contextLineOf, createTriage, withTimeout } from './forensics.js';
 
 const httpError = (statusCode, error) => Object.assign(new Error(error), { statusCode });
 const SNOOZE_MIN = new Set([60, 240, 1440]);
@@ -16,12 +18,14 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
   const cfg = { correlationWindowSec: 60, staleResolveMin: 60, retentionDays: 90, graceSec: 15 };
   const topo = createTopologyClient(ctx);
   let queue = Promise.resolve();
+  let triage = null;
   let unsub = null; let lastPurge = 0; let catalog = { at: 0, recovery: new Set() };
   const serial = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
   const log = (e, msg) => ctx.logger?.warn?.({ code: e?.code ?? 'ERR' }, msg);
   const emit = (type, payload, severity = 'info', persist = true) => { try { ctx.events.emit(type, payload, { severity, persist }); } catch (e) { log(e, 'incident-center emit'); } };
   const actorOf = (a) => bound(a ?? 'system', 120) || 'system';
   const at = () => new Date(now());
+  triage = createTriage(ctx, { store, serial, topo, now, log });
 
   /** Les événements de rétablissement déclarés au catalogue : `module|stem`. Sert à repérer les alertes sans rétablissement. */
   function hasRecovery(moduleId, ruleKey) {
@@ -61,10 +65,10 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       await store.saveIncident(existing);
       return;
     }
-    const instanceName = instanceId === '-' ? null : await topo.instanceName(moduleId, instanceId);
+    const instanceName = instanceId === '-' ? null : await withTimeout(topo.instanceName(moduleId, instanceId));
     const inc = {
       _id: store.newId(), fingerprint: fp, active: true, eventType: ev.type, ruleKey: c.ruleKey,
-      title: titleOf(ev.type, c.entityId, instanceName), description: '',
+      title: titleOf(ev.type, c.entityId, instanceName, normalizePayload(ev.payload).title), description: normalizePayload(ev.payload).summary ?? '',
       sourceModule: moduleId, sourceInstanceId: instanceId, sourceInstanceName: instanceName, sourceEntityId: c.entityId, sourceHints: hintsOf(ev.payload),
       severity: c.severity, status: 'open', occurrenceCount: 1, firstSeenAt: t, lastSeenAt: t,
       acknowledgedAt: null, acknowledgedBy: null, resolvedAt: null, parentIncidentId: null, correlated: false,
@@ -73,18 +77,21 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
     };
     pushTimeline(inc, { type: 'created', eventType: ev.type, severity: c.severity });
     const policies = await store.listPolicies();
+    let upstream = [];
     const maint = findMaintenance(await store.listMaintenances(), { moduleId, instanceId, entityId: c.entityId }, now());
     if (maint) {
       inc.status = 'suppressed'; inc.suppressedBy = { maintenanceId: maint._id, name: maint.name };
       pushTimeline(inc, { type: 'maintenance', maintenanceId: maint._id, name: maint.name });
     } else {
-      const upstream = await topo.upstream({ moduleId, instanceId, hints: inc.sourceHints });
+      upstream = await withTimeout(topo.upstream({ moduleId, instanceId, hints: inc.sourceHints }), PROBE_TIMEOUT_MS, []);
       inc.upstreamKnown = upstream.length > 0;
       const parent = pickParent(inc, upstream, await store.listActive(), { windowSec: cfg.correlationWindowSec });
       if (parent) attach(inc, parent);
       else schedule(inc, policies, { grace: inc.upstreamKnown });
     }
+    try { inc.diagnostics = buildDiagnostics({ ev, c, inc, upstream, now: now() }); } catch (err) { log(err, 'incident-center forensics'); inc.diagnostics = null; }
     await store.saveIncident(inc);
+    if (inc.diagnostics && !inc.correlated && inc.status === 'open') void triage.request(inc._id); // asynchrone : jamais attendu
     emit('incident-center.opened', { incidentId: inc._id, severity: inc.severity, sourceModule: moduleId, status: inc.status, correlated: inc.correlated }, inc.severity === 'critical' ? 'critical' : 'warning');
   }
 
@@ -180,6 +187,19 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       return toPublic(inc);
     }),
 
+    /** Relance manuelle du pré-diagnostic IA (opérateur). */
+    async retriage(id) {
+      const inc = await store.getIncident(id);
+      if (!inc) throw httpError(404, 'incident_not_found');
+      if (!inc.active) throw httpError(409, 'incident_not_active');
+      if (!inc.diagnostics) throw httpError(409, 'no_diagnostics');
+      if (!triage.available()) throw httpError(409, 'copilot_unavailable');
+      void triage.request(id, { force: true });
+      return { ok: true };
+    },
+    /** Pour les tests : attend la fin du triage en cours. */
+    triageIdle: () => triage.request('__none__'),
+
     // ── Maintenance ──
     createMaintenance: (m) => serial(async () => {
       const doc = { ...m, _id: m._id ?? store.newId(), enabled: m.enabled !== false, createdAt: at() };
@@ -203,13 +223,20 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
           && (correlated == null || (i.correlated === true) === correlated))
         .sort((a, b) => (SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]) || (+new Date(a.firstSeenAt) - +new Date(b.firstSeenAt)))
         .slice(0, limit)
-        .map((i) => { const { timeline, ...rest } = toPublic(i); return { ...rest, childCount: kids.get(i._id) ?? 0, escalating: i.status === 'open' && !i.correlated && i.nextStepAt != null }; });
+        .map((i) => { const { timeline, diagnostics, ...rest } = toPublic(i); return { ...rest, contextLine: contextLineOf(i), childCount: kids.get(i._id) ?? 0, escalating: i.status === 'open' && !i.correlated && i.nextStepAt != null }; });
     },
     async detail(id) {
       const inc = await store.getIncident(id);
       if (!inc) throw httpError(404, 'incident_not_found');
-      const children = (await store.childrenOf(id)).map((c) => { const { timeline, ...r } = toPublic(c); return r; });
-      return { ...toPublic(inc), children, escalating: inc.status === 'open' && !inc.correlated && inc.nextStepAt != null };
+      const kids = await store.childrenOf(id);
+      const children = kids.map((c) => { const { timeline, diagnostics, ...r } = toPublic(c); return { ...r, contextLine: contextLineOf(c) }; });
+      const pub = toPublic(inc);
+      if (pub.diagnostics) {
+        const parent = inc.parentIncidentId ? await store.getIncident(inc.parentIncidentId) : null;
+        pub.diagnostics.snapshot.topologyContext.impacted = kids.filter((k) => k.active).slice(0, 20).map((k) => ({ incidentId: k._id, name: k.diagnostics?.target?.entityName ?? k.sourceEntityId, moduleId: k.sourceModule, instanceId: k.sourceInstanceId, entityType: k.diagnostics?.target?.entityType ?? null, severity: k.severity }));
+        if (parent && !pub.diagnostics.snapshot.topologyContext.parent) pub.diagnostics.snapshot.topologyContext.parent = { name: parent.diagnostics?.target?.entityName ?? parent.sourceEntityId, ips: [], status: null, moduleId: parent.sourceModule, instanceId: parent.sourceInstanceId, incidentId: parent._id };
+      }
+      return { ...pub, children, copilotAvailable: triage.available(), escalating: inc.status === 'open' && !inc.correlated && inc.nextStepAt != null };
     },
     async summary() {
       const all = await store.listActive();
@@ -222,7 +249,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
         critical: count('critical'), warning: count('warning'), info: count('info'),
         suppressed: all.filter((i) => i.status === 'suppressed').length, unacknowledged: open.length, correlated: all.filter((i) => i.correlated).length,
         activeMaintenances: (await store.listMaintenances()).filter((m) => activeWindow(m, now())).length, mttrMs: stats.mttrMs,
-        top: open.slice(0, 4).map((i) => ({ id: i._id, title: i.title, severity: i.severity, occurrenceCount: i.occurrenceCount, correlated: i.correlated, escalating: !i.correlated && i.nextStepAt != null, sourceModule: i.sourceModule, firstSeenAt: i.firstSeenAt })),
+        top: open.slice(0, 4).map((i) => ({ contextLine: contextLineOf(i), id: i._id, title: i.title, severity: i.severity, occurrenceCount: i.occurrenceCount, correlated: i.correlated, escalating: !i.correlated && i.nextStepAt != null, sourceModule: i.sourceModule, firstSeenAt: i.firstSeenAt })),
       };
     },
     async stats(days = 7) {
@@ -277,7 +304,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       }
       // Corrélation tardive : enfant reçu avant son parent.
       if (inc.status === 'open' && !inc.correlated && inc.upstreamKnown && !inc.notifiedCount && t - +new Date(inc.firstSeenAt) < (cfg.correlationWindowSec + cfg.graceSec) * 1000) {
-        const parent = pickParent(inc, await topo.upstream({ moduleId: inc.sourceModule, instanceId: inc.sourceInstanceId, hints: inc.sourceHints }), active, { windowSec: cfg.correlationWindowSec });
+        const parent = pickParent(inc, await withTimeout(topo.upstream({ moduleId: inc.sourceModule, instanceId: inc.sourceInstanceId, hints: inc.sourceHints }), PROBE_TIMEOUT_MS, []), active, { windowSec: cfg.correlationWindowSec });
         if (parent) { attach(inc, parent); dirty = true; }
       }
       // Alerte sans rétablissement connu : résolue si plus revue depuis staleResolveMin.

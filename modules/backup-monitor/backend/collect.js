@@ -120,18 +120,18 @@ export function diffEvents(snap, st, emit, { skipJobs = false } = {}) {
   if (ready) {
     for (const a of snap.assets) {
       const was = st.prevStates.get(a.assetId);
-      if (a.state === 'stale' && was !== 'stale') emit('backup-monitor.sla-stale', { assetId: a.assetId, name: a.name, reason: a.reason, rpoAgeH: a.rpoAgeH, maxBackupAgeHours: snap.maxBackupAgeHours }, 'warning');
-      else if ((was === 'stale' || was === 'failed') && (a.state === 'healthy' || a.state === 'warning')) emit('backup-monitor.sla-recovered', { assetId: a.assetId, name: a.name }, 'info');
+      if (a.state === 'stale' && was !== 'stale') emit('backup-monitor.sla-stale', { assetId: a.assetId, name: a.name, reason: a.reason, rpoAgeH: a.rpoAgeH, maxBackupAgeHours: snap.maxBackupAgeHours, entity: { type: 'backup-job', id: a.assetId, name: a.name ?? a.assetId }, metrics: a.rpoAgeH == null ? [] : [{ label: 'backupAge', value: a.rpoAgeH, unit: 'h', threshold: snap.maxBackupAgeHours }], rawOutput: a.reason ? `reason: ${a.reason}` : undefined }, 'warning');
+      else if ((was === 'stale' || was === 'failed') && (a.state === 'healthy' || a.state === 'warning')) emit('backup-monitor.sla-recovered', { assetId: a.assetId, name: a.name, entity: { type: 'backup-job', id: a.assetId, name: a.name ?? a.assetId } }, 'info');
     }
     for (const d of snap.datastores) {
       const was = st.activeStores.has(d.store);
-      if (d.alert && !was) emit('backup-monitor.datastore-high-usage', { store: d.store, pct: d.usedPct }, d.usedPct >= CRITICAL_PCT ? 'critical' : 'warning');
-      else if (!d.alert && was) emit('backup-monitor.datastore-recovered', { store: d.store, pct: d.usedPct }, 'info');
+      if (d.alert && !was) emit('backup-monitor.datastore-high-usage', { store: d.store, pct: d.usedPct, entity: { type: 'service', id: d.store, name: `Datastore ${d.store}` }, metrics: [{ label: 'usage', value: d.usedPct, unit: '%', threshold: HIGH_USAGE_PCT }] }, d.usedPct >= CRITICAL_PCT ? 'critical' : 'warning');
+      else if (!d.alert && was) emit('backup-monitor.datastore-recovered', { store: d.store, pct: d.usedPct, entity: { type: 'service', id: d.store, name: `Datastore ${d.store}` } }, 'info');
     }
     if (!skipJobs) {
       for (const j of snap.jobs) {
         if (j.status !== 'failed' || st.seenJobs.has(j.jobId) || !['backup', 'verify', 'replication', 'cloudsync'].includes(j.kind)) continue;
-        emit('backup-monitor.job-failed', { jobId: j.jobId, kind: j.kind, assetId: j.assetId ?? null, store: j.store ?? null }, 'warning'); // message d'erreur volontairement exclu
+        emit('backup-monitor.job-failed', { jobId: j.jobId, kind: j.kind, assetId: j.assetId ?? null, store: j.store ?? null, entity: { type: 'backup-job', id: String(j.assetId ?? j.store ?? j.kind), name: `${j.kind} ${j.assetId ?? j.store ?? ''}`.trim() }, rawOutput: `kind: ${j.kind}\njobId: ${j.jobId}\nstatus: failed` }, 'warning'); // message d'erreur volontairement exclu
       }
     }
   }
@@ -179,7 +179,7 @@ async function run(instance, ctx, signal, st, cfg, now) {
     const status = st.failures >= FAIL_BEFORE_DOWN ? 'down' : 'degraded';
     st.snapshot = { ...(st.snapshot ?? prev ?? { assets: [], jobs: [], datastores: [], summary: summarize([]) }), ts: new Date(now).toISOString(), status, error: code };
     ctx.events.emit('backup-monitor.metrics', { status, error: code, ts: st.snapshot.ts }, { instanceId: instance.id, severity: 'info' });
-    if (status === 'down' && st.prevStatus !== 'down') ctx.events.emit('backup-monitor.down', { error: code }, { instanceId: instance.id, severity: 'warning', persist: true });
+    if (status === 'down' && st.prevStatus !== 'down') ctx.events.emit('backup-monitor.down', { error: code, entity: { type: 'service', name: instance.name }, rawOutput: `error: ${code}` }, { instanceId: instance.id, severity: 'warning', persist: true });
     st.prevStatus = status;
     return { status };
   }

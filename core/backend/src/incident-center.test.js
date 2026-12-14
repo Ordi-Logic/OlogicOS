@@ -10,6 +10,8 @@ import { validatePolicy, normalizePolicy, pickPolicy, nextStep } from '../../../
 import { pickParent } from '../../../modules/incident-center/backend/correlate.js';
 import { createStore } from '../../../modules/incident-center/backend/store.js';
 import { createEngine } from '../../../modules/incident-center/backend/engine.js';
+import { normalizePayload, redact, metricState } from '../../../modules/incident-center/backend/normalize.js';
+import { parseTriage } from '../../../modules/incident-center/backend/forensics.js';
 import * as mcp from '../../../modules/incident-center/backend/mcp.js';
 import { dependencies } from '../../../modules/network-topology/backend/graph.js';
 
@@ -379,4 +381,109 @@ test('MCP : actifs triés, acquittement, maintenance destructive, statistiques',
   assert.ok(m.maintenanceId);
   assert.equal((await mcp.getActive({}, c)).incidents.length, 1); // x.disk-high mis en maintenance
   assert.equal((await mcp.getStats({ days: 30 }, c)).days, 30);
+});
+
+// ── Forensic Context Snapshot ───────────────────────────────────────────────────────────────────────────
+test('normalize : bloc standard borné, types en liste blanche, secrets expurgés', () => {
+  const n = normalizePayload({ title: 'T', entity: { type: 'weird', id: 5, name: 'VM-104', ip: '10.0.0.4' }, metrics: [{ label: 'CPU', value: 98.4, unit: '%', threshold: 90 }, { label: '', value: 1 }, 'x'],
+    rawOutput: 'vzdump failed password=hunter2 Authorization: Bearer abcdefghijkl1234 https://u:pw123@h/x', suggestedActions: [{ label: 'Restart', actionType: 'rm -rf', payload: { id: 1, nested: {} } }] });
+  assert.equal(n.entity.type, 'service'); assert.equal(n.entity.id, '5'); assert.equal(n.metrics.length, 1);
+  assert.ok(!/hunter2|abcdefghijkl1234|pw123/.test(n.rawOutput), n.rawOutput);
+  assert.equal(n.suggestedActions[0].actionType, 'custom'); assert.deepEqual(n.suggestedActions[0].payload, { id: 1 });
+  assert.equal(normalizePayload(null).metrics.length, 0);
+  assert.ok(redact('x'.repeat(10_000)).length <= 4096);
+  assert.equal(metricState({ value: 98, threshold: 90, direction: 'above' }, 'critical'), 'danger');
+  assert.equal(metricState({ value: 5, threshold: 7, direction: 'below' }, 'warning'), 'warn');
+  assert.equal(metricState({ value: 5, threshold: null }, 'warning'), 'unknown');
+  assert.deepEqual(parseTriage('blabla {"probableCause":"Disque plein","suggestedChecks":["df -h","a","b","c"]}'), { probableCause: 'Disque plein', suggestedChecks: ['df -h', 'a', 'b'] });
+});
+
+test('forensics : payload simple (repli par module) et payload standard, rétrocompatibles', async () => {
+  const s = setup({ instances: [{ moduleId: 'proxmox-ve', instanceId: 'i1', name: 'Proxmox-R730xd', enabled: true }] });
+  await s.fire(ev('proxmox-ve.vm-stopped-unexpectedly', { vmid: 104, name: 'Authentik', node: 'pve1', type: 'qemu' }));
+  await s.fire(ev('proxmox-ve.storage-high-usage', { storage: 'local-zfs', pct: 93.5 }, { severity: 'warning' }));
+  await s.fire(ev('x.disk-high', { disk: '/', error: 'EIO password=abc', entity: { type: 'host', id: 'srv', name: 'SRV', ip: '10.1.1.1' }, title: 'Disque saturé', metrics: [{ label: 'Libre', value: 2.1, unit: 'Go', threshold: 5, direction: 'below' }] }));
+  const all = await s.store.listActive();
+  const vm = all.find((i) => i.eventType === 'proxmox-ve.vm-stopped-unexpectedly').diagnostics;
+  assert.equal(vm.target.instanceName, 'Proxmox-R730xd'); assert.equal(vm.target.entityType, 'vm'); assert.equal(vm.target.entityName, 'VM-104 (Authentik)');
+  assert.deepEqual(vm.target.deepLink, { moduleId: 'proxmox-ve', instanceId: 'i1', entityType: 'vm', entityId: '104' });
+  assert.equal(vm.snapshot.topologyContext.parent.name, 'pve1');
+  const st = all.find((i) => i.eventType === 'proxmox-ve.storage-high-usage').diagnostics;
+  assert.equal(st.snapshot.metrics[0].value, 93.5); assert.equal(st.snapshot.metrics[0].threshold, null); assert.equal(st.snapshot.metrics[0].state, 'unknown');
+  const std = all.find((i) => i.sourceModule === 'x');
+  assert.equal(std.title.fr, 'Disque saturé'); assert.equal(std.sourceEntityId, 'srv');
+  assert.equal(std.diagnostics.target.ipAddress, '10.1.1.1'); assert.equal(std.diagnostics.snapshot.metrics[0].state, 'warn');
+  assert.ok(!std.diagnostics.snapshot.rawError.includes('abc')); assert.ok(!JSON.stringify(std.diagnostics).includes('password=abc'));
+  // La liste reste légère : jamais de diagnostics complet ni rawError.
+  const list = await s.engine.list();
+  assert.ok(list.every((i) => i.diagnostics === undefined && i.contextLine));
+  assert.equal(list.find((i) => i.eventType === 'proxmox-ve.storage-high-usage').contextLine.keyMetric.value, 93.5);
+});
+
+test('forensics : sonde lente ⇒ incident quand même créé (partial), jamais de blocage', async () => {
+  const s = setup();
+  s.ctx.mcp.callTool = () => new Promise(() => {}); // ne répond jamais
+  const t0 = Date.now();
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }));
+  assert.ok(Date.now() - t0 < 9000);
+  const [inc] = await s.store.listActive();
+  assert.equal(inc.diagnostics.partial, true); // nom d'instance introuvable dans le délai
+  assert.ok(inc.diagnostics && inc.diagnostics.target.entityName);
+});
+
+test('forensics : impact = enfants corrélés ; incident ancien sans diagnostics supporté ; MCP get_details', async () => {
+  const s = setup({ upstream: [{ key: 'sw', name: 'sw-core', ips: ['10.0.0.2'], status: 'up', sources: [{ moduleId: 'network-devices', instanceId: 'swi' }] }] });
+  await s.fire(ev('network-devices.down', { host: 'sw-core' }, { instanceId: 'swi', severity: 'critical' }));
+  await s.fire(ev('ping-monitor.down', { host: 'srv1' }, { severity: 'critical' }));
+  const parent = (await s.store.listActive()).find((i) => i.sourceModule === 'network-devices');
+  const d = await s.engine.detail(parent._id);
+  assert.equal(d.diagnostics.snapshot.topologyContext.impacted.length, 1);
+  assert.equal(d.diagnostics.snapshot.topologyContext.impacted[0].name, 'srv1');
+  // incident hérité sans diagnostics
+  await s.store.saveIncident({ ...parent, _id: 'legacy', fingerprint: 'legacy', diagnostics: undefined, parentIncidentId: null, correlated: false });
+  const legacy = await s.engine.detail('legacy');
+  assert.equal(legacy.diagnostics, undefined);
+  const out = await mcp.getDetails({ incidentId: 'legacy' }, { engine: s.engine });
+  assert.equal(out.diagnostics, null);
+  const full = await mcp.getDetails({ incidentId: parent._id }, { engine: s.engine });
+  assert.ok(full.diagnostics.target && Array.isArray(full.diagnostics.metrics) && full.timeline.length >= 1);
+  await assert.rejects(mcp.getDetails({ incidentId: 'zzz' }, { engine: s.engine }), { message: 'incident_not_found' });
+});
+
+test('triage IA : absent ⇒ rien ; présent ⇒ pending puis done ; échec ⇒ failed', async () => {
+  const s = setup({ instances: [{ moduleId: 'ologicos-copilot', instanceId: 'cp', name: 'Copilot', enabled: true }] });
+  const base = s.ctx.mcp.callTool;
+  await s.fire(ev('ping-monitor.down', { host: 'a' }, { severity: 'critical' }));
+  await s.engine.triageIdle();
+  assert.equal((await s.store.listActive())[0].diagnostics.aiTriage, null); // pas de listTools ⇒ Co-Pilote indisponible
+  s.ctx.mcp.listTools = () => [{ name: 'ologicos_copilot_ask_diagnostic', readOnly: true }];
+  s.ctx.mcp.callTool = async (n, a, o) => (n === 'ologicos_copilot_ask_diagnostic' ? { found: true, isError: false, value: { report: '{"probableCause":"Hôte éteint","suggestedChecks":["ping","vérifier PSU"]}' } } : base(n, a, o));
+  await s.fire(ev('ping-monitor.down', { host: 'b' }, { severity: 'critical' }));
+  await s.engine.triageIdle();
+  const b = (await s.store.listActive()).find((i) => i.sourceEntityId === 'b').diagnostics.aiTriage;
+  assert.equal(b.status, 'done'); assert.equal(b.probableCause, 'Hôte éteint'); assert.equal(b.suggestedChecks.length, 2);
+  s.ctx.mcp.callTool = async (n, a, o) => { if (n === 'ologicos_copilot_ask_diagnostic') throw new Error('boom'); return base(n, a, o); };
+  await s.fire(ev('ping-monitor.down', { host: 'c' }, { severity: 'critical' }));
+  await s.engine.triageIdle();
+  assert.equal((await s.store.listActive()).find((i) => i.sourceEntityId === 'c').diagnostics.aiTriage.status, 'failed');
+});
+
+test('émetteurs : bloc standard (proxmox-ve, postgres-manager) — rétablissement par entité, métriques avec seuil, aucun SQL', async () => {
+  const s = setup();
+  const stor = (id, pct) => ({ storage: id, pct, entity: { type: 'service', id, name: id }, metrics: [{ label: 'usage', value: pct, unit: '%', threshold: 85 }] });
+  await s.fire(ev('proxmox-ve.storage-high-usage', stor('local', 91)));
+  await s.fire(ev('proxmox-ve.storage-high-usage', stor('tank', 96), { severity: 'critical' }));
+  assert.equal((await s.engine.list()).length, 2); // une alerte par stockage (avant : fusionnées sur '-')
+  await s.fire(ev('proxmox-ve.storage-recovered', stor('local', 70), { severity: 'info' }));
+  const left = await s.engine.list();
+  assert.deepEqual(left.map((i) => i.sourceEntityId), ['tank']);
+  const d = (await s.store.listActive())[0].diagnostics;
+  assert.deepEqual([d.snapshot.metrics[0].threshold, d.snapshot.metrics[0].state, d.target.entityName], [85, 'danger', 'tank']);
+
+  const lock = { blockingPid: 42, blocked: 3, maxWaitMs: 9000, user: 'app', db: 'shop', entity: { type: 'database', id: '42', name: 'Blocking pid 42' }, metrics: [{ label: 'blocked', value: 3, unit: '', threshold: null }], rawOutput: 'blockingPid: 42\nuser: app\ndb: shop\nmaxWaitMs: 9000' };
+  await s.fire(ev('postgres-manager.locks-blocking', lock));
+  await s.fire(ev('postgres-manager.locks-cleared', { id: '42', entity: { type: 'database', id: '42', name: '42' } }, { severity: 'info' }));
+  assert.ok(!(await s.engine.list()).some((i) => i.sourceModule === 'postgres-manager'));
+  const done = (await s.store.listResolved()).find((i) => i.sourceModule === 'postgres-manager');
+  assert.equal(done.diagnostics.snapshot.rawError, 'blockingPid: 42\nuser: app\ndb: shop\nmaxWaitMs: 9000');
 });

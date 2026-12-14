@@ -62,8 +62,9 @@ export function slowCli(cfg, model, driver, ctx, { signal, st = null }) {
     const out = { at: Date.now() };
     out.vlans = await runParsed(cli, driver, 'vlans');
     out.mac = await runParsed(cli, driver, 'mac');
-    out.lldp = await runParsed(cli, driver, 'lldp', { allowError: true }); // voisins : indisponible ⇒ { ok:false } (jamais bloquant)
-    out.cdp = await runParsed(cli, driver, 'cdp', { allowError: true });
+    // voisins : indisponible ⇒ { ok:false } (jamais bloquant) ; commande non déclarée par le pilote ⇒ ignorée
+    if (driver.cmd.lldp) out.lldp = await runParsed(cli, driver, 'lldp', { allowError: true });
+    if (driver.cmd.cdp) out.cdp = await runParsed(cli, driver, 'cdp', { allowError: true });
     // running-config lue une seule fois : interfaces (SBX / Omada) et configuration DHCP (pools, réservations).
     const dhcpFromRc = feat.dhcpServer && driver.cmd.dhcpConfig === driver.cmd.runningConfig;
     let rc = null;

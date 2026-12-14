@@ -44,7 +44,8 @@
     "config": "Configuration & sauvegarde",
     "models": "Gestionnaire de modèles",
     "backToDevices": "← Équipements",
-    "dhcp": "Serveur DHCP & baux"
+    "dhcp": "Serveur DHCP & baux",
+    "neighbors": "Voisins LLDP / CDP"
   },
   "deviceType": {
     "switch": "Switch",
@@ -269,7 +270,8 @@
     "tunnelsShort": "T {{up}}/{{total}}",
     "alerts": "{{count}} alerte(s)",
     "summary": "{{online}} équipement(s) en ligne sur {{count}}.",
-    "dhcp": "DHCP : {{used}} / {{total}} IPs"
+    "dhcp": "DHCP : {{used}} / {{total}} IPs",
+    "neighbors": "{{count}} voisin(s) LLDP/CDP"
   },
   "settings": {
     "required": "Champ requis.",
@@ -327,7 +329,8 @@
     "wan-down": "Lien WAN coupé",
     "config-saved": "Configuration sauvegardée",
     "action": "Action d'administration",
-    "endpoints-updated": "Inventaire des hôtes mis à jour"
+    "endpoints-updated": "Inventaire des hôtes mis à jour",
+    "neighbors-updated": "Voisins LLDP/CDP mis à jour"
   },
   "degraded": {
     "title": "Collecte partielle",
@@ -383,6 +386,31 @@
         "title": "Purger les conflits DHCP ?",
         "warn": "Les conflits détectés seront effacés ; ils réapparaîtront s’ils persistent."
       }
+    }
+  },
+  "neighbors": {
+    "title": "Voisins LLDP / CDP ({{count}})",
+    "search": "Rechercher un port, un équipement, une IP ou un modèle",
+    "none": "Aucun voisin LLDP/CDP détecté.",
+    "localPort": "Port local",
+    "remoteDevice": "Équipement distant",
+    "remotePort": "Port distant",
+    "mgmtIp": "IP de gestion",
+    "platform": "Modèle / Plateforme",
+    "typeCol": "Type",
+    "protocols": "Protocoles",
+    "poeVlan": "PoE / VLAN natif",
+    "poeW": "{{watts}} W",
+    "vlanN": "VLAN {{vlan}}",
+    "uplinkBadge": "UPLINK LLDP/CDP → {{name}} ({{port}})",
+    "uplinkBadgeNoPort": "UPLINK LLDP/CDP → {{name}}",
+    "type": {
+      "switch": "Switch",
+      "router": "Routeur",
+      "ap": "Borne Wi-Fi",
+      "phone": "Téléphone",
+      "server": "Serveur",
+      "unknown": "Inconnu"
     }
   }
 }

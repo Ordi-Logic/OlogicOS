@@ -157,7 +157,7 @@ test('loader réel : manifeste chargé, outils MCP, secrets masqués et déchiff
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('docker_manager_'));
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['docker_manager_control_container', 'docker_manager_deploy_compose_stack', 'docker_manager_deploy_container', 'docker_manager_get_container_logs', 'docker_manager_get_host_summary', 'docker_manager_inspect_container', 'docker_manager_list_containers']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['docker_manager_control_container', 'docker_manager_deploy_compose_stack', 'docker_manager_deploy_container', 'docker_manager_estimate_prune', 'docker_manager_get_container_logs', 'docker_manager_get_host_summary', 'docker_manager_inspect_container', 'docker_manager_list_containers', 'docker_manager_prune']);
   assert.equal(tools.find((t) => t.name === 'docker_manager_control_container').annotations?.destructiveHint, true);
   const body = JSON.stringify((await app.inject({ url: '/api/instances', headers: admin })).json());
   for (const s of ['SECRET-KEY-MATERIAL', 'SECRET-PW-1', 'SECRET-PP-2']) assert.ok(!body.includes(s), `${s} fuité`);
@@ -390,4 +390,34 @@ test('modèles : catalogue lisible et chaque modèle est un Compose valide', asy
     const vars = Object.fromEntries(t.variables.map((x) => [x.key, x.default || 'x']));
     assert.doesNotThrow(() => parseCompose(t.composeYaml, { stackName: t.id, vars, policy }), t.id);
   }
+});
+
+test('MCP : prune — estimation sans effet, confirm obligatoire, kind en liste blanche', async () => {
+  const { dock, url, id } = await setup();
+  const c = new Client({ name: 't', version: '1' });
+  await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
+  cleanups.push(() => c.close());
+  const call = (name, args) => c.callTool({ name: `docker_manager_${name}`, arguments: { instanceId: id, ...args } }).catch((e) => ({ isError: true, e }));
+  const json = (r) => { assert.notEqual(r.isError, true, JSON.stringify(r)); return JSON.parse(r.content[0].text); };
+  const pruned = () => dock.w.calls.filter((x) => x[0].startsWith('prune'));
+
+  const dangling = json(await call('estimate_prune', { kind: 'images' }));
+  assert.deepEqual([dangling.count, dangling.reclaimableBytes], [1, 50]);
+  assert.equal(json(await call('estimate_prune', { kind: 'images', all: true })).count, 2);
+  assert.deepEqual(json(await call('estimate_prune', { kind: 'volumes' })).items, [{ id: 'orphan', size: 1000 }]);
+
+  assert.equal((await call('prune', { kind: 'images' })).isError, true);
+  assert.equal((await call('prune', { kind: 'images', confirm: false })).isError, true);
+  assert.equal((await call('prune', { kind: 'containers', confirm: true })).isError, true);
+  assert.deepEqual(pruned(), []);
+
+  assert.deepEqual(json(await call('prune', { kind: 'images', all: true, confirm: true })), { instanceId: id, kind: 'images', deleted: 2, reclaimedBytes: 57 });
+  assert.deepEqual(pruned(), [['pruneImages', { all: true }]]);
+});
+
+test('MCP : prune sans confirm refusé par le handler lui-même (hors validation de schéma) et audité', async () => {
+  const events = [];
+  const ctx = { instance: { id: 'prune-guard', config: {} }, events: { emit: (type, payload) => events.push({ type, payload }) }, db: null };
+  await assert.rejects(M.prune({ kind: 'volumes' }, ctx), { message: 'confirmation_required' });
+  assert.deepEqual(events.map((e) => [e.payload.action, e.payload.result]), [['prune.volumes', 'confirmation_required']]);
 });

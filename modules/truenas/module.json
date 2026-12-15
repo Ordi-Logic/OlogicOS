@@ -188,7 +188,8 @@
           "properties": {},
           "additionalProperties": false
         }
-      }
+      },
+      {"name": "truenas_manage_scrub", "description": "Démarre ou arrête le scrub (vérification d'intégrité) d'un pool ZFS désigné par son nom (voir truenas_get_storage_health). Un scrub charge fortement les disques pendant des heures.", "handler": "manageScrub", "destructive": true, "inputSchema": {"type": "object", "required": ["pool", "action"], "additionalProperties": false, "properties": {"pool": {"type": "string", "minLength": 1, "maxLength": 255}, "action": {"type": "string", "enum": ["start", "stop"]}}}}
     ]
   },
   "ui": {
@@ -203,7 +204,8 @@
   "copilot": {
     "recipes": [
       {"id": "storage-health", "description": "TrueNAS storage health: pools, scrubs, disks (SMART), alerts and capacity", "triggers": ["état du stockage", "santé truenas", "truenas health", "pool dégradé", "degraded pool", "zfs pool", "alertes truenas", "disque smart"], "tools": ["truenas_get_storage_health", "truenas_list_alerts", "truenas_list_datasets_and_snapshots", "truenas_manage_service"], "steps": ["`truenas_get_storage_health`: ZFS pools (capacity, health, last scrub), disk temperatures and SMART.", "`truenas_list_alerts`: unacknowledged alerts by severity.", "`truenas_list_datasets_and_snapshots` for the datasets that are nearly full.", "Summarise by priority (degraded pool or SMART failures first).", "Restart/stop a service (cifs, nfs…) only after approval and a warning that clients will be disconnected."]},
-      {"id": "snapshot-before-change", "description": "Create a ZFS snapshot of a dataset before a risky operation", "triggers": ["snapshot zfs", "crée un snapshot du dataset", "zfs snapshot", "snapshot the dataset", "avant la mise à jour du nas"], "tools": ["truenas_list_datasets_and_snapshots", "truenas_create_zfs_snapshot"], "steps": ["`truenas_list_datasets_and_snapshots`: confirm the dataset exists and see its recent snapshots.", "Choose a clear name (letters, digits, - _ . : only), e.g. pre-<operation>-<date>.", "`truenas_create_zfs_snapshot`, then list again to confirm."]}
+      {"id": "snapshot-before-change", "description": "Create a ZFS snapshot of a dataset before a risky operation", "triggers": ["snapshot zfs", "crée un snapshot du dataset", "zfs snapshot", "snapshot the dataset", "avant la mise à jour du nas"], "tools": ["truenas_list_datasets_and_snapshots", "truenas_create_zfs_snapshot"], "steps": ["`truenas_list_datasets_and_snapshots`: confirm the dataset exists and see its recent snapshots.", "Choose a clear name (letters, digits, - _ . : only), e.g. pre-<operation>-<date>.", "`truenas_create_zfs_snapshot`, then list again to confirm."]},
+      {"id": "zfs-scrub", "description": "Start or stop a ZFS scrub on a TrueNAS pool", "triggers": ["lance un scrub", "arrête le scrub", "start a scrub", "stop the scrub", "scrub du pool"], "tools": ["truenas_get_storage_health", "truenas_manage_scrub"], "steps": ["`truenas_get_storage_health`: exact pool name, health and whether a scrub is already running.", "Warn that a scrub loads the disks for hours, then `truenas_manage_scrub` (human approval).", "`truenas_get_storage_health` again to confirm the scan state."]}
     ]
   }
 }

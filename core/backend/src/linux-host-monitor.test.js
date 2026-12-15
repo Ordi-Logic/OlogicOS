@@ -296,7 +296,7 @@ test('loader réel : manifeste valide, outils MCP, secrets masqués, RBAC, doubl
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('linux_host_monitor_')).sort();
-  assert.deepEqual(names, ['linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_get_topology_facts', 'linux_host_monitor_manage_service']);
+  assert.deepEqual(names, ['linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_get_topology_facts', 'linux_host_monitor_manage_service', 'linux_host_monitor_reboot_host']);
 
   const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'linux-host-monitor', name: 'web01', config: { instanceName: 'web01', host: '10.0.0.5', username: 'ologicos-mon', authType: 'password', password: 'SECRET-PW-1', sudoPassword: 'SECRET-SUDO-2', privateKey: 'SECRET-KEY-3' } } });
   assert.equal(mk.statusCode, 201, mk.body);
@@ -343,7 +343,7 @@ test('MCP : outils d\'action masqués aux clés en lecture seule ; handlers lect
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name);
   assert.ok(names.includes('linux_host_monitor_get_host_status') && names.includes('linux_host_monitor_check_available_updates'));
-  assert.ok(!names.includes('linux_host_monitor_apply_security_updates') && !names.includes('linux_host_monitor_manage_service'));
+  assert.ok(!names.includes('linux_host_monitor_apply_security_updates') && !names.includes('linux_host_monitor_manage_service') && !names.includes('linux_host_monitor_reboot_host'));
 });
 
 test('handlers MCP : statut, mises à jour, application (confirm), service (audité)', async () => {
@@ -365,4 +365,18 @@ test('handlers MCP : statut, mises à jour, application (confirm), service (audi
   await assert.rejects(M.manageService({ serviceName: 'x;y.service', action: 'restart' }, mctx), { message: 'invalid_unit' });
   const audits = events.filter((e) => e.type === 'linux-host-monitor.action');
   assert.ok(audits.length >= 2 && audits.every((e) => !JSON.stringify(e).includes(SUDO_PW)));
+});
+
+test('handler MCP reboot : nom d\'hôte exact exigé, aucune commande sinon ; audité sans secret', async () => {
+  const { w, ctx, events, instance } = setup();
+  const mctx = { ...ctx, instance: instance() };
+  for (const confirmHostname of [undefined, '', 'web02', 'WEB01', 'web01 ']) {
+    await assert.rejects(M.rebootHost({ confirmHostname }, mctx), { message: 'FORBIDDEN' }, String(confirmHostname));
+  }
+  assert.ok(!w.rebooted); assert.equal(w.calls.length, 0);
+  assert.deepEqual(await M.rebootHost({ confirmHostname: 'web01' }, mctx), { instanceId: mctx.instance.id, scheduled: true });
+  assert.ok(w.rebooted);
+  const audits = events.filter((e) => e.type === 'linux-host-monitor.action').map((e) => e.payload.result);
+  assert.deepEqual(audits, [...Array(5).fill('FORBIDDEN'), 'ok']);
+  assert.ok(!JSON.stringify(events).includes(SUDO_PW));
 });

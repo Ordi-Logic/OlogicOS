@@ -73,6 +73,19 @@ export const manageService = (args, ctx) => guard(async () => {
   } catch (e) { await audit(ctx, ctx.instance, 'service', `${args.serviceName}:restart`, e.code ?? 'error', 'mcp'); throw e; }
 });
 
+/** Même confirmation que la route HTTP : le nom d'hôte (ou le nom de l'instance) doit être fourni à l'identique. */
+export const rebootHost = (args, ctx) => guard(async () => {
+  const inst = ctx.instance;
+  try {
+    const snap = await loadLatest(ctx, inst.id);
+    const expected = [snap?.hostname, inst.config?.instanceName, inst.name].filter(Boolean);
+    if (!expected.includes(args.confirmHostname)) throw Object.assign(new Error('x'), { code: 'FORBIDDEN' });
+    const r = await A.rebootHost(ctx, cfgOf(ctx));
+    await audit(ctx, inst, 'reboot', 'host', 'ok', 'mcp');
+    return { instanceId: inst.id, ...r };
+  } catch (e) { await audit(ctx, inst, 'reboot', 'host', e.code ?? 'error', 'mcp'); throw e; }
+});
+
 /** Faits de topologie (factsVersion 1) : l'hôte Linux (IP de connexion + MAC des interfaces si connues). Lecture seule. */
 export const getTopologyFacts = (_a, ctx) => guard(async () => {
   const snap = (await loadLatest(ctx, ctx.instance.id)) ?? null;

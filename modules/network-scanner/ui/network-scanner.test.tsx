@@ -16,12 +16,14 @@ const host = (ip: string, over: Partial<Host> = {}): Host => ({
 }) as Host;
 let hosts: Host[] = [];
 const apiFetch = vi.fn();
-let handler: ((e: { type: string; instanceId: string | null; payload: Record<string, unknown> }) => void) | null = null;
+type Ev = { type: string; instanceId: string | null; payload: Record<string, unknown> };
+const handlers = new Set<(e: Ev) => void>(); // plusieurs hooks écoutent le bus (progression, inventaire, services)
+let handler: ((e: Ev) => void) | null = null;
 
 vi.mock('@ologicos/sdk', async (orig) => ({
   ...(await orig<typeof import('@ologicos/sdk')>()),
   apiFetch: (...a: unknown[]) => apiFetch(...a),
-  useModuleEvents: (_m: string, _i: string | undefined, fn: typeof handler) => { handler = fn; },
+  useModuleEvents: (_m: string, _i: string | undefined, fn: (e: Ev) => void) => { handlers.add(fn); handler = (e) => handlers.forEach((f) => f(e)); },
   useAuthRole: () => true,
   InstancePicker: () => null,
   useInstances: () => ({ data: [{ id: 'a', name: 'VLAN-10-Serveurs', enabled: true, status: 'ok', config: {} }, { id: 'b', name: 'VLAN-20-IoT', enabled: true, status: 'ok', config: {} }] }),
@@ -42,13 +44,16 @@ beforeEach(() => {
     host('10.0.10.9', { isTrusted: false, firstSeenAt: new Date().toISOString(), openPorts: [port(23, { serviceName: 'Telnet', riskLevel: 'high' })] }),
     host('10.0.10.20', { status: 'offline', isTrusted: true }),
   ];
-  handler = null;
+  handler = null; handlers.clear();
   apiFetch.mockReset();
   apiFetch.mockImplementation(async (url: string, opts?: { method?: string; json?: unknown }) => {
     if (url.endsWith('/hosts') ) return { hosts: url.includes('/instances/a/') ? hosts : [] };
     if (/\/hosts\/10\.0\.10\.\d+$/.test(url) && opts?.method === 'PATCH') return { host: { ...hosts[0], ...(opts.json as object) } };
     if (/\/hosts\/10\.0\.10\.\d+$/.test(url)) return { host: hosts[0], changes: [{ at: '2026-01-02T00:00:00Z', type: 'port-opened', ip: '10.0.10.5', port: 8006, detail: null }] };
     if (url.includes('/changes')) return { changes: [{ at: '2026-01-02T10:00:00Z', type: 'host-discovered', ip: '10.0.10.9', port: null, detail: null }, { at: '2026-01-03T10:00:00Z', type: 'port-opened', ip: '10.0.10.5', port: 8006, detail: null }] };
+    if (url.endsWith('/services')) return { services: url.includes('/instances/a/') ? [
+      { ip: '10.0.10.30', hostname: null, port: 3306, scheme: 'tcp', app: 'MySQL / MariaDB', version: '8.0.36', category: 'database', targetModuleId: 'mysql-manager', confidence: 'high', suggestedName: 'MySQL (10.0.10.30)', prefill: { name: 'MySQL (10.0.10.30)', config: { host: '10.0.10.30', port: 3306 } }, status: 'unmanaged', managedBy: null },
+      { ip: '10.0.10.5', hostname: 'pve1', port: 8006, scheme: 'https', app: 'Proxmox VE', version: null, category: 'virtualization', targetModuleId: 'proxmox-ve', confidence: 'high', suggestedName: 'Proxmox VE (10.0.10.5)', prefill: { name: 'x', config: {} }, status: 'managed', managedBy: { instanceId: 'z', name: 'PVE-R730' } }] : [], modules: { 'mysql-manager': 'module.name', 'proxmox-ve': 'module.name' } };
     if (url.endsWith('/scan') && !opts?.method) return { running: null, scans: [] };
     if (url.endsWith('/scan')) return { ok: true, scanId: 'x', targets: 254 };
     if (url.endsWith('/adhoc')) return { ip: '10.0.10.5', alive: true, latencyMs: 2, hostname: 'pve1', openPorts: [port(22)] };
@@ -118,6 +123,7 @@ describe('Workspace', () => {
   it('inventaire : lignes, ports, lien externe sûr, statut approuvé/non approuvé', async () => {
     const { default: Workspace } = await import('./Workspace');
     render(<Workspace />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Inventaire des hôtes' }));
     const rows = await screen.findAllByTestId('host-row');
     expect(rows).toHaveLength(3);
     expect(within(rows[0]).getByText('Serveur Dell R730xd')).toBeInTheDocument();
@@ -130,6 +136,7 @@ describe('Workspace', () => {
   it('filtres rapides', async () => {
     const { default: Workspace } = await import('./Workspace');
     render(<Workspace />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Inventaire des hôtes' }));
     await screen.findAllByTestId('host-row');
     fireEvent.click(screen.getByRole('button', { name: 'Nouveaux / non approuvés' }));
     expect(screen.getAllByTestId('host-row')).toHaveLength(1);
@@ -141,6 +148,7 @@ describe('Workspace', () => {
   it('tiroir : bannières, description du port, enregistrement du nom/notes/approbation', async () => {
     const { default: Workspace } = await import('./Workspace');
     render(<Workspace />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Inventaire des hôtes' }));
     fireEvent.click((await screen.findAllByTestId('host-row'))[0]);
     const drawer = await screen.findByTestId('host-drawer');
     expect(within(drawer).getByText('SSH-2.0-OpenSSH_9.6')).toBeInTheDocument();
@@ -156,10 +164,11 @@ describe('Workspace', () => {
   it('« Scanner maintenant » lance un scan par plage et suit la progression Socket.io', async () => {
     const { default: Workspace } = await import('./Workspace');
     render(<Workspace />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Inventaire des hôtes' }));
     await screen.findAllByTestId('host-row');
     fireEvent.click(screen.getByRole('button', { name: 'Scanner maintenant' }));
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/network-scanner/instances/b/scan', { method: 'POST', json: {} }));
-    expect(apiFetch).toHaveBeenCalledWith('/api/modules/network-scanner/instances/a/scan', { method: 'POST', json: {} });
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/network-scanner/instances/b/scan', { method: 'POST', json: { profile: 'ologicos' } }));
+    expect(apiFetch).toHaveBeenCalledWith('/api/modules/network-scanner/instances/a/scan', { method: 'POST', json: { profile: 'ologicos' } });
     act(() => { handler?.({ type: 'network-scanner.scan-progress', instanceId: 'a', payload: { percent: 40, hostsFound: 3 } }); handler?.({ type: 'network-scanner.scan-progress', instanceId: 'b', payload: { percent: 60, hostsFound: 1 } }); });
     expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
     act(() => { handler?.({ type: 'network-scanner.scan-complete', instanceId: 'a', payload: {} }); handler?.({ type: 'network-scanner.scan-complete', instanceId: 'b', payload: {} }); });
@@ -168,6 +177,7 @@ describe('Workspace', () => {
   it('matrice : regroupe par port, hôtes en ligne seulement', async () => {
     const { default: Workspace } = await import('./Workspace');
     render(<Workspace />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Inventaire des hôtes' }));
     await screen.findAllByTestId('host-row');
     fireEvent.click(screen.getByRole('tab', { name: 'Ports & services' }));
     const rows = await screen.findAllByTestId('matrix-row');
@@ -191,6 +201,21 @@ describe('Workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scanner' }));
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/network-scanner/adhoc', { method: 'POST', json: { host: '10.0.10.5', ports: '22,80,443,8006' } }));
     expect(await screen.findByTestId('adhoc-result')).toHaveTextContent('Résultat pour 10.0.10.5');
+  });
+  it('services : regroupés par module, statut Nouveau/Supervisé, Ignorer et Configurer', async () => {
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace />);
+    fireEvent.click(await screen.findByRole('button', { name: /Tous/ }));
+    const rows = await screen.findAllByTestId('service-row');
+    expect(rows).toHaveLength(2);
+    expect(screen.getByTestId('services-group-proxmox-ve')).toBeInTheDocument();
+    expect(within(rows[0]).getByTestId('service-status-unmanaged')).toBeInTheDocument();
+    expect(within(rows[1]).getByTestId('service-status-managed')).toHaveTextContent('Déjà configuré');
+    expect(within(rows[1]).getByText('Instance : PVE-R730')).toBeInTheDocument();
+    expect(within(rows[1]).queryByRole('button')).toBeNull();
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Ignorer' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/network-scanner/instances/a/services/ignore', { method: 'POST', json: { ip: '10.0.10.30', port: 3306, targetModuleId: 'mysql-manager' } }));
+    fireEvent.click(within(rows[0]).getByRole('button', { name: '+ Configurer l\'instance' }));
   });
 });
 

@@ -251,7 +251,7 @@ test('configuration invalide, scan concurrent et hors portée', async () => {
   const inst = await mk('LAN3', [sshP]);
   const c = await client();
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('network_scanner_')).sort();
-  assert.deepEqual(names, ['network_scanner_find_service', 'network_scanner_get_host_details', 'network_scanner_get_topology_facts', 'network_scanner_list_hosts', 'network_scanner_trigger_scan']);
+  assert.deepEqual(names, ['network_scanner_discover_services', 'network_scanner_find_service', 'network_scanner_get_host_details', 'network_scanner_get_topology_facts', 'network_scanner_list_hosts', 'network_scanner_list_services', 'network_scanner_trigger_scan']);
   // IP hors des plages de l'instance : refus (la clé MCP n'est pas un scanner arbitraire)
   const r = await c.callTool({ name: 'network_scanner_trigger_scan', arguments: { instanceId: inst.id, targetIp: '10.1.2.3' } });
   assert.equal(r.isError, true); assert.match(r.content[0].text, /out_of_scope/);
@@ -286,7 +286,7 @@ test('MCP : lecture, recherche de service, clés lecture seule, audit', async ()
   // clé lecture seule : trigger_scan masqué
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const roNames = (await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('network_scanner_')).sort();
-  assert.deepEqual(roNames, ['network_scanner_find_service', 'network_scanner_get_host_details', 'network_scanner_get_topology_facts', 'network_scanner_list_hosts']);
+  assert.deepEqual(roNames, ['network_scanner_find_service', 'network_scanner_get_host_details', 'network_scanner_get_topology_facts', 'network_scanner_list_hosts', 'network_scanner_list_services']);
   const aud = repos.events._all.filter((e) => e.type === 'core.mcp.audit' || e.type === 'network-scanner.action');
   assert.ok(Array.isArray(aud));
 });

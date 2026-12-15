@@ -1,3 +1,4 @@
+import { createInstancesIndex } from './instances-index.js';
 import { readdir, readFile, access } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -165,6 +166,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           if (perms.has('alerts:read') && alerts) {
             /** Politique d'alerte effective d'une instance (lecture seule, sans secret) : null si l'alerte n'est pas déclarée. */
             ctx.alerts = { resolve: (moduleId, instanceId, eventType) => alerts.resolve(moduleId, instanceId, eventType) };
+          }
+          if (perms.has('instances:read') && listInstances) {
+            /** Index lecture seule des cibles (hôte + ports) des instances de tous les modules chargés : sans config ni secret. */
+            ctx.instancesIndex = createInstancesIndex({ registry, listInstances });
           }
           if (perms.has('license:read') && license) {
             /** Édition & quotas (lecture seule) : getStatus(), hasFeature(key), canAddInstance(). Aucune clé, aucune écriture. */

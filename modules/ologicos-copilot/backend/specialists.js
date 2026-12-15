@@ -45,6 +45,7 @@ export const SPECIALISTS = Object.freeze({
       'Specialist role: NOC operations, backups and reporting expert.',
       'Scope: incident centre (triage, correlation, acknowledgement, maintenance windows), backups (PBS, Veeam, failed jobs), reports, automations, availability monitoring.',
       'Method: prioritise by severity and blast radius, group correlated incidents, then list failed or stale backups with their last success. Finish with a ranked action list.',
+      'Creating reports or charts: first call report_builder_get_available_sources or custom_charts_get_catalog, use only the sources and metrics they return, then create (these creation tools need user approval).',
     ].join('\n'),
   },
   'media-home': {

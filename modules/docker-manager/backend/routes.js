@@ -1,13 +1,18 @@
 import * as A from './actions.js';
-import { DmError, MASK, CONTAINER_ACTIONS, STACK_ACTIONS, PRUNE_KINDS, normConfig, clampTail } from './validate.js';
+import { DmError, MASK, isImageRef, CONTAINER_ACTIONS, STACK_ACTIONS, PRUNE_KINDS, normConfig, clampTail } from './validate.js';
 import { audit, listActions } from './state.js';
+import { startDeploy, validateStack, policyOf } from './deployer.js';
+import { normContainerSpec, normEnvVars, normStackName } from './deploy-validate.js';
+import { listStacks } from './stacks-store.js';
+import { TEMPLATES } from './templates.js';
 
 const str = (max = 255) => ({ type: 'string', maxLength: max });
 const P = { instanceId: str(64) };
 const params = (extra = {}) => ({ type: 'object', required: ['instanceId', ...Object.keys(extra)], properties: { ...P, ...extra } });
 
-const BAD = ['invalid_input', 'invalid_target', 'invalid_auth', 'invalid_container', 'invalid_stack', 'invalid_image', 'confirmation_required', 'INVALID_TARGET'];
-const CONFLICT = ['CONFLICT'];
+const BAD = ['invalid_input', 'invalid_target', 'invalid_auth', 'invalid_container', 'invalid_stack', 'invalid_image', 'confirmation_required', 'INVALID_TARGET',
+  'invalid_name', 'invalid_port', 'invalid_volume', 'invalid_env', 'invalid_limit', 'invalid_compose', 'yaml_syntax', 'missing_services', 'unsupported_feature', 'port_conflict', 'bind_mount_forbidden', 'host_network_forbidden', 'capability_forbidden', 'missing_variable', 'invalid_network'];
+const CONFLICT = ['CONFLICT', 'deploy_in_progress'];
 /** Traduit une erreur en réponse HTTP : un code, jamais le message brut ni un secret. */
 export function toHttp(e) {
   if (!e?.code) throw e;
@@ -83,6 +88,50 @@ export async function createRoutes(ctx) {
     router.post(`/:instanceId/stacks/:project/${action}`, { ...act, schema: { params: params({ project: str(128) }) } },
       doAction(`stack.${action}`, (r) => r.params.project.slice(0, 64), (i, r) => A.controlStack(ctx, i, r.params.project, action)));
   }
+
+  // ── Déploiement (admin / operator) : 202 + progression Socket.io `docker-manager.deploy-progress` ──────────────
+  const arr = (max, items = {}) => ({ type: 'array', maxItems: max, items });
+  const obj = (props, required = []) => ({ type: 'object', additionalProperties: false, required, properties: props });
+  const deployRoute = (kind, schema) => async (req, reply) => {
+    const i = await inst(req);
+    if (kind === 'container') wrapSync(() => normContainerCheck(req.body, i));
+    else wrapSync(() => normStackName(req.body.stackName));
+    const d = startDeploy(ctx, i, kind, req.body, { userId: userOf(req) });
+    if (d.busy) throw toHttp(new DmError('deploy_in_progress'));
+    d.done.catch(() => {});
+    return reply.code(202).send({ deployId: d.deployId });
+  };
+  const wrapSync = (fn) => { try { return fn(); } catch (e) { throw toHttp(e); } };
+  const normContainerCheck = (b, i) => normContainerSpec(b, policyOf(i.config)); // validation synchrone : 400 immédiat avant le 202
+  router.post('/:instanceId/containers/deploy', { ...act, schema: { params: params(), body: obj({
+    name: str(128), image: str(256), pullPolicy: { enum: ['always', 'if-not-present'] }, restartPolicy: { enum: ['unless-stopped', 'always', 'on-failure', 'no'] },
+    ports: arr(20, obj({ hostPort: { type: 'integer' }, containerPort: { type: 'integer' }, protocol: { enum: ['tcp', 'udp'] }, hostIp: str(45) }, ['hostPort', 'containerPort'])),
+    volumes: arr(50, obj({ source: str(1024), target: str(1024), readOnly: { type: 'boolean' } }, ['source', 'target'])),
+    env: arr(200, obj({ key: str(128), value: str(16384), isSecret: { type: 'boolean' } }, ['key', 'value'])),
+    networkMode: str(128), labels: { type: 'object', additionalProperties: str(1024) }, memoryLimitMb: { type: 'number' }, cpuLimit: { type: 'number' }, autoStart: { type: 'boolean' },
+  }, ['name', 'image']) } }, deployRoute('container'));
+
+  const stackBody = obj({ stackName: str(63), composeYaml: str(262144), envVars: arr(200, obj({ key: str(128), value: str(16384), isSecret: { type: 'boolean' } }, ['key'])) }, ['stackName']);
+  router.post('/:instanceId/stacks/validate', { ...act, schema: { params: params(), body: stackBody } }, async (req) => wrap(async () => {
+    const i = await inst(req); const b = req.body;
+    const envVars = normEnvVars(b.envVars); const stackName = normStackName(b.stackName);
+    const { plan, ...r } = validateStack(await A.snapshotFor(ctx, i), b.composeYaml, { stackName, envVars, policy: policyOf(i.config) });
+    return r;
+  }));
+  router.post('/:instanceId/stacks/deploy', { ...act, schema: { params: params(), body: stackBody } }, deployRoute('stack'));
+  router.get('/:instanceId/stacks/saved', { ...act, schema: { params: params() } }, async (req) => ({ stacks: await listStacks(ctx, await inst(req)) }));
+  router.get('/:instanceId/stacks/saved/:stackName', { ...act, schema: { params: params({ stackName: str(63) }) } }, async (req) => wrap(async () => {
+    const { loadStack } = await import('./stacks-store.js');
+    const r = await loadStack(ctx, await inst(req), normStackName(req.params.stackName));
+    if (!r) throw new DmError('NOT_FOUND');
+    return r; // secrets masqués
+  }));
+  router.post('/:instanceId/images/check', { ...act, schema: { params: params(), body: obj({ image: str(256) }, ['image']) } }, async (req) => wrap(async () => {
+    const i = await inst(req); const image = req.body.image;
+    if (!isImageRef(image)) throw new DmError('invalid_image');
+    try { await A.clientOf(ctx, i.config).inspectImage(image); return { image, status: 'local' }; } catch (e) { if (e.code !== 'NOT_FOUND') throw e; return { image, status: 'unknown' }; }
+  }));
+  router.get('/templates', { schema: {} }, async () => ({ templates: TEMPLATES }));
 
   // ── Maintenance ────────────────────────────────────────────────────────────────────────
   router.post('/:instanceId/prune/:kind', {

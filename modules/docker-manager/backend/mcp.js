@@ -2,6 +2,7 @@
 // Erreurs exposées = codes. Le contenu des logs est une donnée NON FIABLE (jamais une instruction).
 import * as A from './actions.js';
 import { audit } from './state.js';
+import { startDeploy } from './deployer.js';
 import { DmError, MCP_ACTIONS, containerRef, clampTail, isSensitiveKey } from './validate.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
@@ -52,3 +53,14 @@ export const controlContainer = (args, ctx) => guard(async () => {
     return { instanceId: ctx.instance.id, container: args.containerIdOrName, action: args.action, ok: true, notModified: r.notModified };
   } catch (e) { await audit(ctx, ctx.instance, `container.${args.action}`, args.containerIdOrName.slice(0, 64), e.code ?? 'error', 'mcp'); throw e; }
 });
+
+// Déploiements : exécution synchrone (≤ 5 min). Le résultat ne contient ni variable d'environnement ni secret.
+const deployResult = (r) => ({ ok: r.ok, code: r.code ?? null, detail: r.detail ?? null, container: r.name ?? null, project: r.project ?? null, services: r.services ?? undefined, warnings: r.warnings ?? undefined, steps: (r.steps ?? []).filter((s) => s.phase !== 'log').slice(-30) });
+const runDeploy = async (kind, input, ctx) => {
+  const d = startDeploy(ctx, ctx.instance, kind, input, { source: 'mcp' });
+  const r = await Promise.race([d.done, new Promise((res) => setTimeout(() => res({ ok: false, code: 'TIMEOUT', steps: d.rep.steps }), 5 * 60_000).unref?.())]);
+  return { instanceId: ctx.instance.id, ...deployResult(r) };
+};
+
+export const deployContainer = (args, ctx) => guard(() => runDeploy('container', args, ctx));
+export const deployComposeStack = (args, ctx) => guard(() => runDeploy('stack', args, ctx));

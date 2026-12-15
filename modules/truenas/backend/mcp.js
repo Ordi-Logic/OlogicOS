@@ -65,6 +65,14 @@ export const manageService = (args, ctx) => guard(async () => {
   return r;
 });
 
+export const manageScrub = (args, ctx) => guard(() => audited(ctx, 'pool.scrub', `${args.pool}:${args.action}`, async () => {
+  const action = V.scrubAction(args.action);
+  const client = api(ctx);
+  const pool = (await client.getArray('pool')).find((p) => p.name === args.pool);
+  if (!pool) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
+  return { instanceId: ctx.instance.id, ...(await A.scrub(client, pool.id, action)) };
+}));
+
 export const listAlerts = (_args, ctx) => guard(async () => {
   const s = await fresh(ctx);
   const active = (s?.alerts ?? []).filter((a) => !a.dismissed);

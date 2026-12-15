@@ -13,7 +13,7 @@ Supervision/administration d'hôtes Docker (1 instance = 1 hôte) via le **conne
 - Lecture d'inventaire : tout rôle authentifié. **Logs, inspect, flux live : `admin`/`operator`.** `?reveal=true` (valeurs d'env sensibles) : `admin` seulement, audité ; le masquage est fait **côté serveur** (`PASSWORD|PASSWD|SECRET|TOKEN|KEY|CREDENTIAL`, URL à identifiants).
 - Mutations : `requireRole('admin','operator')` + `ctx.getInstance`, audit (`actions`, 30 j) + événement `container-action`. Suppression : saisie du nom exact (`confirm`). Prune : `dryRun` par défaut ; exécution = `dryRun:false` + `confirm:true`.
 - Logs live : privés par session (`realtime:session` + `emitToUser`), 3 flux/socket max, 60 min max, fermés à la déconnexion ; aucune ligne de log dans les logs serveur.
-- Événements nommés `docker-manager.*` ; outils MCP `docker_manager_*` ; `control_container` est `destructive`, les 4 autres `readOnly`. Le contenu des logs renvoyé en MCP est une donnée non fiable (`untrusted: true`). L'inspect MCP n'expose que les **clés** d'environnement non sensibles.
+- Événements nommés `docker-manager.*` ; outils MCP `docker_manager_*` ; `control_container` et `prune` (`confirm: true` obligatoire) sont `destructive` ; `get_*`, `list_containers`, `inspect_container` et `estimate_prune` sont `readOnly`. Le contenu des logs renvoyé en MCP est une donnée non fiable (`untrusted: true`). L'inspect MCP n'expose que les **clés** d'environnement non sensibles.
 
 ## Déploiement (conteneur, stack Compose, modèles)
 Détails : `docs/docker-deploiement.md`. Moteur natif via le connecteur `docker` (pull, create, start) : **pas de CLI `docker compose`, pas de fichier temporaire**.

@@ -38,7 +38,7 @@ async function setup() {
 }
 const CFG = { instanceName: 'SQL-Lab', host: 'sql1.lab', port: 1433, username: 'ologicos_monitor', password: PW, readOnlyMode: true };
 
-test('loader réel : manifeste valide, 5 outils MCP sqlserver_manager_* en lecture seule, mot de passe chiffré et masqué', async () => {
+test('loader réel : manifeste valide, outils MCP sqlserver_manager_* (un seul destructif), mot de passe chiffré et masqué', async () => {
   const { app, admin, url } = await setup();
   const m = (await app.inject({ url: '/api/modules', headers: admin })).json().find((x) => x.id === 'sqlserver-manager');
   assert.equal(m?.status, 'loaded', m?.error);
@@ -47,7 +47,8 @@ test('loader réel : manifeste valide, 5 outils MCP sqlserver_manager_* en lectu
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('sqlserver_manager_'));
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['sqlserver_manager_check_blocking_sessions', 'sqlserver_manager_get_failed_jobs', 'sqlserver_manager_get_index_fragmentation', 'sqlserver_manager_get_instance_health', 'sqlserver_manager_run_readonly_select']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['sqlserver_manager_check_blocking_sessions', 'sqlserver_manager_get_failed_jobs', 'sqlserver_manager_get_index_fragmentation', 'sqlserver_manager_get_instance_health', 'sqlserver_manager_kill_session', 'sqlserver_manager_run_readonly_select']);
+  assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name), ['sqlserver_manager_kill_session']);
   for (const t of tools) assert.ok(t.inputSchema.required?.includes('instanceId'), `${t.name} : instanceId injecté par le cœur`);
 
   const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'sqlserver-manager', name: 'SQL-Lab', config: CFG } });
@@ -96,4 +97,39 @@ test('routes HTTP : JWT exigé, test-connection réservé aux admins, écritures
   assert.equal(job.statusCode, 403);
   assert.equal(seen.queries.length, n, 'aucune requête SQL pour les écritures refusées');
   assert.equal((await app.inject({ url: `${base}/instances/inconnue/sessions`, headers: admin })).statusCode, 404);
+});
+
+test('MCP kill_session : refusé en lecture seule, session système ou de supervision ; KILL seulement après préflight', async () => {
+  const { app, admin, url } = await setup();
+  let preflight = [];
+  const sql = [];
+  app.modules.connectors.mssql.withPool = async (_target, fn) => fn({ query: async (text) => {
+    sql.push(text);
+    return { rows: /dm_exec_sessions s WHERE s.session_id = @spid/.test(text) ? preflight : [], columns: [], truncated: false };
+  } });
+  const mk = async (name, readOnlyMode) => {
+    const r = (await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'sqlserver-manager', name, config: { ...CFG, instanceName: name, readOnlyMode } } })).json();
+    return r.id ?? r._id;
+  };
+  const ro = await mk('SQL-RO', true); const rw = await mk('SQL-RW', false);
+  const c = new Client({ name: 't', version: '1' });
+  await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
+  cleanups.push(() => c.close());
+  const call = (instanceId, spid) => c.callTool({ name: 'sqlserver_manager_kill_session', arguments: { instanceId, spid } }).catch((e) => ({ isError: true, content: [{ text: String(e) }] }));
+  const refused = async (id, spid, code) => {
+    const r = await call(id, spid);
+    assert.equal(r.isError, true); if (code) assert.match(r.content[0].text, code);
+    assert.ok(!sql.some((q) => /^KILL/.test(q)), 'aucun KILL émis');
+  };
+  sql.length = 0;
+  await refused(ro, 77, /read_only/);
+  assert.deepEqual(sql, [], 'lecture seule : aucune requête');
+  await refused(rw, 12);
+  await refused(rw, 77, /NOT_FOUND/);
+  preflight = [{ spid: 77, isUser: 0, isSelf: 0 }]; await refused(rw, 77, /FORBIDDEN/);
+  preflight = [{ spid: 77, isUser: 1, isSelf: 1 }]; await refused(rw, 77, /FORBIDDEN/);
+  preflight = [{ spid: 77, isUser: 1, isSelf: 0 }];
+  const ok = await call(rw, 77);
+  assert.notEqual(ok.isError, true, JSON.stringify(ok));
+  assert.deepEqual(sql.filter((q) => /^KILL/.test(q)), ['KILL 77']);
 });

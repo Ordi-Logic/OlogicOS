@@ -55,7 +55,7 @@ export default function GuestDrawer({ guest: g, canAct, onClose, onChanged }: { 
   const field = (label: string, el: React.ReactNode) => <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{label}</span>{el}</label>;
 
   return (
-    <aside role="complementary" aria-label={g.name} className="fixed inset-y-0 right-0 z-40 flex w-full max-w-lg flex-col gap-3 overflow-auto border-l border-hud-border bg-hud-surface p-4 shadow-hud-glow" data-testid="proxmox-drawer">
+    <aside role="complementary" aria-label={g.name} className="fixed inset-y-0 right-0 z-40 flex w-full max-w-lg flex-col gap-3 overflow-auto border-l border-hud-border bg-hud-surface-strong backdrop-blur-md p-4 shadow-hud-glow" data-testid="proxmox-drawer">
       <div className="flex items-center justify-between gap-2">
         <h3 className="truncate text-hud-primary">{g.name} <span className="text-sm text-hud-muted">#{g.vmid} · {g.node}</span></h3>
         <Button onClick={onClose}>{t('close')}</Button>

@@ -114,7 +114,7 @@ export default function EntityDrawer({ title, fields, lookups, initial, edit, bu
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-hud-bg/70" role="presentation">
-      <form role="dialog" aria-modal="true" aria-label={title} data-testid="opnsense-drawer" className="flex h-full w-full max-w-lg flex-col gap-3 overflow-auto border-l border-hud-border bg-hud-surface p-4 shadow-hud-glow"
+      <form role="dialog" aria-modal="true" aria-label={title} data-testid="opnsense-drawer" className="flex h-full w-full max-w-lg flex-col gap-3 overflow-auto border-l border-hud-border bg-hud-surface-strong backdrop-blur-md p-4 shadow-hud-glow"
         onSubmit={(e) => { e.preventDefault(); if (valid && !busy) onSave(toPayload(visible, v, edit)); }}>
         <h3 className="text-hud-primary">{title}</h3>
         {error && <p role="alert" className="text-sm text-hud-danger" data-testid="opnsense-drawer-error">{t(`errors.${error}`, { defaultValue: error })}</p>}

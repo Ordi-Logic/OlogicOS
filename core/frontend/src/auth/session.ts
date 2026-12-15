@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import type { User } from '../types';
+import i18n from '../i18n';
 
 /** Erreur API normalisée (statut HTTP + détails de validation du serveur). */
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public details: string[] = [], public body: Record<string, unknown> = {}) {
+  constructor(public status: number, message: string, public details: string[] = [], public body: Record<string, unknown> = {}, public code?: string) {
     super(message);
     this.name = 'ApiError';
   }
@@ -44,7 +45,15 @@ async function parse(res: Response): Promise<unknown> {
 function toError(res: Response, body: unknown): ApiError {
   const b = (body && typeof body === 'object' ? body : {}) as { message?: string; error?: string; details?: unknown };
   const details = Array.isArray(b.details) ? b.details.map(String) : [];
-  return new ApiError(res.status, b.message ?? b.error ?? res.statusText, details, b as Record<string, unknown>);
+  const code = typeof b.error === 'string' ? b.error : undefined;
+  // Erreurs de licence (quota, fonctionnalité réservée) : message traduit et explicite, partout dans l'interface.
+  if (res.status === 402 && (code === 'LICENSE_FEATURE_REQUIRED' || code === 'LICENSE_INSTANCE_LIMIT_REACHED')) {
+    const x = b as Record<string, unknown>;
+    const edition = i18n.t(`system.license.editions.${String(x.edition ?? 'community')}`);
+    const feature = i18n.t(`system.license.features.${String(x.feature ?? '')}`, { defaultValue: String(x.feature ?? '') });
+    return new ApiError(res.status, i18n.t(`system.license.errors.${code}`, { edition, feature, current: String(x.current ?? ''), limit: String(x.limit ?? '') }), details, x, code);
+  }
+  return new ApiError(res.status, b.message ?? b.error ?? res.statusText, details, b as Record<string, unknown>, code);
 }
 
 /** Renouvellement unique même si plusieurs requêtes reçoivent un 401 en même temps. */

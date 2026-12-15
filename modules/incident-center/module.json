@@ -8,7 +8,7 @@
   "category": "operations",
   "singleton": true,
   "connectors": [],
-  "permissions": ["mcp:invoke", "events:subscribe", "catalog:read", "integrations:use", "alerts:read"],
+  "permissions": ["mcp:invoke", "events:subscribe", "catalog:read", "integrations:use", "alerts:read", "license:read"],
   "instanceConfig": {
     "autoGenerateFromSchema": true,
     "schema": [

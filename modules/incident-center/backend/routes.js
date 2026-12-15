@@ -96,14 +96,20 @@ export async function createRoutes(ctx, { engine, store }) {
     match: { type: 'object', additionalProperties: false, properties: { modules: { type: 'array', maxItems: 50, items: { type: 'string', maxLength: 64 } }, instanceIds: { type: 'array', maxItems: 50, items: { type: 'string', maxLength: 64 } }, minSeverity: { type: 'string', enum: SEV } } },
     steps: { type: 'array', maxItems: 6, items: { type: 'object', additionalProperties: false, properties: { afterMin: { type: 'integer' }, channel: { type: 'string' }, integrationId: { type: 'string', maxLength: 64 }, to: { type: 'string', maxLength: 500 }, onlySeverity: { type: 'string' } } } },
   } };
+  /** Fonctionnalité de licence (`ctx.license`, permission license:read) : 402 si l'édition ne l'inclut pas. Jamais appliqué à la supervision existante. */
+  const needs = (feature) => async (_req, reply) => {
+    if (ctx.license && !ctx.license.hasFeature(feature)) {
+      return reply.code(402).send({ error: 'LICENSE_FEATURE_REQUIRED', message: 'LICENSE_FEATURE_REQUIRED', feature, edition: ctx.license.getStatus().edition });
+    }
+  };
   const checkedPolicy = (b) => { const errors = validatePolicy(b); if (errors.length) throw httpError(400, 'invalid_policy', errors); return normalizePolicy(b); };
   router.get('/policies', async () => (await store.listPolicies()).map(toPublic));
-  router.post('/policies', { ...admin, schema: { body: policyBody } }, async (req) => {
+  router.post('/policies', { preHandler: [router.requireRole('admin'), needs('incident-escalation')], schema: { body: policyBody } }, async (req) => {
     const doc = { ...checkedPolicy(req.body), _id: store.newId(), createdAt: new Date() };
     await store.savePolicy(doc); audit('policy_create', req, { policyId: doc._id });
     return toPublic(doc);
   });
-  router.put('/policies/:id', { ...admin, schema: { params: idParams, body: policyBody } }, async (req) => {
+  router.put('/policies/:id', { preHandler: [router.requireRole('admin'), needs('incident-escalation')], schema: { params: idParams, body: policyBody } }, async (req) => {
     const prev = await store.getPolicy(req.params.id); if (!prev) throw httpError(404, 'policy_not_found');
     const doc = { ...prev, ...checkedPolicy(req.body), _id: prev._id, updatedAt: new Date() };
     await store.savePolicy(doc); audit('policy_update', req, { policyId: doc._id });

@@ -3,7 +3,14 @@ import { publicDrivers, CATEGORIES } from './schema.js';
 const idParams = { type: 'object', required: ['id'], properties: { id: { type: 'string', maxLength: 64 } } };
 
 /** Administration des intégrations : TOUT exige le rôle admin côté serveur (sauf `options`, lecture sans config). */
-export async function integrationsRoutes(app, { service }) {
+/** Drivers de la fonctionnalité de licence `integrations-pro` (stockage distant). Notifications et courriel restent libres : les alertes ne dépendent jamais de l'édition. */
+export const PRO_DRIVERS = new Set(['s3', 'google-drive', 'sftp']);
+
+export async function integrationsRoutes(app, { service, license = null }) {
+  const proBlocked = (reply, driver) => {
+    if (!license || !PRO_DRIVERS.has(driver) || license.hasFeature('integrations-pro')) return null;
+    return reply.code(402).send({ error: 'LICENSE_FEATURE_REQUIRED', message: 'LICENSE_FEATURE_REQUIRED', feature: 'integrations-pro', edition: license.getStatus().edition });
+  };
   const admin = { preHandler: app.requireRole('admin') };
   const reader = { preHandler: app.requireRole('admin', 'operator') };
   const audit = (req, action, id, outcome = 'success', meta) => app.audit?.(req, action, { target: id ? { type: 'integration', id } : undefined, outcome, meta });
@@ -19,6 +26,7 @@ export async function integrationsRoutes(app, { service }) {
   app.get('/api/system/integrations/options', { ...reader, schema: { querystring: category } }, async (req) => (await service.options({ category: req.query.category })).filter((o) => o.enabled));
 
   app.post('/api/system/integrations', { ...admin, schema: { body: { type: 'object', required: ['name', 'driver'] } } }, async (req, reply) => {
+    const blocked = proBlocked(reply, req.body.driver); if (blocked) return blocked;
     try {
       const r = await service.create(req.body, req.currentUser);
       audit(req, 'integration.create', r.id, 'success', { driver: r.driver, category: r.category });
@@ -34,6 +42,7 @@ export async function integrationsRoutes(app, { service }) {
     catch (e) { audit(req, 'integration.delete', req.params.id, 'failure'); return fail(reply, e); }
   });
   app.post('/api/system/integrations/:id/duplicate', { ...admin, schema: { params: idParams } }, async (req, reply) => {
+    const blocked = proBlocked(reply, (await service.get(req.params.id).catch(() => null))?.driver); if (blocked) return blocked;
     try { const r = await service.duplicate(req.params.id); audit(req, 'integration.duplicate', r.id, 'success', { from: req.params.id }); return reply.code(201).send(r); }
     catch (e) { return fail(reply, e); }
   });

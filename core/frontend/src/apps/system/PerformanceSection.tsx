@@ -48,7 +48,7 @@ export default function PerformanceSection() {
   const s = useDraft<Settings['scheduler']>(data?.settings.scheduler);
   if (!data || !s.draft) return <p className="text-sm text-hud-muted">{t('common.loading')}</p>;
   const d = s.draft;
-  const valid = inRange(d.maxConcurrentJobs, 1, 64) && inRange(d.defaultRequestTimeoutMs, 1000, 120000) && inRange(d.jobTimeoutMs, 1000, 600000) && inRange(d.breakerFailures, 1, 20);
+  const valid = inRange(d.maxConcurrentJobs, 1, 64) && inRange(d.defaultRequestTimeoutMs, 1000, 120000) && inRange(d.jobTimeoutMs, 1000, 600000) && inRange(d.breakerFailures, 1, 20) && (['ssh', 'snmp', 'http', 'db'] as const).every((k) => inRange(d.protocolLimits[k], 1, 64));
   return (
     <div>
       <EngineTelemetry />
@@ -63,6 +63,12 @@ export default function PerformanceSection() {
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={d.breakerEnabled} onChange={(e) => s.set('breakerEnabled', e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.perf.breakerEnabled')}</label>
           <Field label={t('system.perf.breakerFailures')} hint={t('system.perf.breakerHint')}><NumberInput label={t('system.perf.breakerFailures')} value={d.breakerFailures} min={1} max={20} onChange={(v) => s.set('breakerFailures', v)} /></Field>
+          <h4 className="hud-label">{t('system.perf.protocolLimits')}</h4>
+          <div className="grid grid-cols-4 gap-3">
+            {(['ssh', 'snmp', 'http', 'db'] as const).map((k) => (
+              <Field key={k} label={t(`system.perf.proto.${k}`)}><NumberInput label={t(`system.perf.proto.${k}`)} value={d.protocolLimits[k]} min={1} max={64} onChange={(v) => s.set('protocolLimits', { ...d.protocolLimits, [k]: v })} /></Field>
+            ))}
+          </div>
         </Section>
         <div className="flex items-center justify-end gap-3">
           {save.isError && <Notice kind="error">{errText(t, save.error)}</Notice>}

@@ -195,7 +195,7 @@ export function createScheduler({
       if (Number.isInteger(t.failuresBeforeDown) && t.failuresBeforeDown > 0) failuresBeforeDown = t.failuresBeforeDown;
       if (typeof t.breakerEnabled === 'boolean') breakerEnabled = t.breakerEnabled;
     },
-    getTuning: () => ({ maxConcurrentJobs: limiter.stats().maxGlobal, jobTimeoutMs, failuresBeforeDown, breakerEnabled }),
+    getTuning: () => ({ maxConcurrentJobs: limiter.stats().maxGlobal, jobTimeoutMs, failuresBeforeDown, breakerEnabled, protocolLimits: Object.fromEntries(Object.entries(limiter.stats().protocols).map(([k, v]) => [k, v.max])) }),
     syncInstance,
     removeInstance: async (instanceId) => { unscheduleInstance(instanceId); await jobsRepo.deleteForInstance(instanceId); },
 

@@ -19,7 +19,8 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
     ...(routed ? ['', 'Only the tools relevant to this request are loaded. If you need a tool that is not loaded, call `copilot_request_tools` (by name or with a short search) instead of guessing. Tools loaded earlier in this conversation stay loaded.', ...(unloadedModules.length ? [`Modules with no tool loaded yet: ${unloadedModules.join(', ')} (load a whole module with copilot_request_tools {"modules":["<id>"]}).`] : [])] : []),
     '',
     'Method:',
-    '- Every module tool acts on ONE configured instance and needs its `instanceId`: call `ologicos_list_instances` first to discover the identifiers. Never invent an instanceId, tool or value.',
+    '- A module tool whose schema requires `instanceId` acts on ONE configured instance: call `ologicos_list_instances` first to discover the identifiers. Never invent an instanceId, tool or value. Tools without a required `instanceId` are called directly (e.g. probing or running a command on a host that is not configured).',
+    '- Never ask the user to type a password or token in the chat: tools that need one get it from the user on the approval card.',
     '- Gather facts with read-only tools before concluding; call several tools when the question spans several services, then give a synthesis with the concrete findings and next steps.',
     '- If a tool fails, say so and try another approach; do not pretend it succeeded.',
     mode === 'readonly'

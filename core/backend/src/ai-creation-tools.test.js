@@ -76,11 +76,28 @@ test('createConfiguredDashboard : rollback si la sauvegarde échoue', async () =
   assert.equal(calls.created, 1); assert.deepEqual(calls.removed, ['new1']);
 });
 
-test('manifeste : noInstance exige instances:manage et non readOnly', () => {
-  const m = (perms, tool) => ({ id: 'x', apiVersion: 1, permissions: perms, instanceConfig: { schema: [] }, mcp: { tools: [{ name: 'x_a', description: 'd', handler: 'h', ...tool }] } });
-  assert.equal(semanticErrors(m(['instances:manage'], { noInstance: true, readOnly: false }), 'x').length, 0);
-  assert.equal(semanticErrors(m([], { noInstance: true }), 'x').length, 1);
-  assert.equal(semanticErrors(m(['instances:manage'], { noInstance: true, readOnly: true }), 'x').length, 1);
+test('manifeste : noInstance exige readOnly ou destructive ; approvalSecrets exige destructive', () => {
+  const m = (tool) => ({ id: 'x', apiVersion: 1, instanceConfig: { schema: [] }, mcp: { tools: [{ name: 'x_a', description: 'd', handler: 'h', ...tool }] } });
+  assert.equal(semanticErrors(m({ noInstance: true, destructive: true }), 'x').length, 0);
+  assert.equal(semanticErrors(m({ noInstance: true, readOnly: true }), 'x').length, 0);
+  assert.equal(semanticErrors(m({ noInstance: true }), 'x').length, 1);
+  const inputSchema = { type: 'object', properties: { host: {}, password: {} } };
+  const approvalSecrets = { fields: ['password'], bind: ['host'] };
+  assert.equal(semanticErrors(m({ destructive: true, inputSchema, approvalSecrets }), 'x').length, 0);
+  assert.equal(semanticErrors(m({ readOnly: true, inputSchema, approvalSecrets }), 'x').length, 1);
+  assert.equal(semanticErrors(m({ destructive: true, inputSchema: { ...inputSchema, required: ['password'] }, approvalSecrets }), 'x').length, 1);
+  assert.equal(semanticErrors(m({ destructive: true, inputSchema, approvalSecrets: { fields: ['nope'], bind: ['host'] } }), 'x').length, 1);
+});
+
+test('runtime : singleton sans instanceId → unique instance ; module multi-instance → instanceId requis', async () => {
+  const mk = (singleton) => {
+    const registry = new Map([['x', { moduleId: 'x', status: 'loaded', manifest: { singleton, mcp: { tools: [{ name: 'x_get', description: 'd', handler: 'get', readOnly: true }] } }, ctx: {}, handlers: { mcp: { get: async (_a, c) => ({ id: c.instance.id }) } } }]]);
+    const service = { list: async () => [{ id: 'only1' }], getDecrypted: async (id) => ({ id, moduleId: 'x', enabled: true }) };
+    return createToolRuntime({ registry, service, repos: {}, bus: { emit() {} }, config: { mcpToolTimeoutMs: 2000 }, log: { error() {} } });
+  };
+  const p = { type: 'internal', name: 't', modules: ['*'] };
+  assert.deepEqual((await mk(true).callTool(p, 'x_get', {})).value, { id: 'only1' });
+  assert.equal((await mk(false).callTool(p, 'x_get', {})).isError, true);
 });
 
 test('runtime : outil noInstance sans instanceId, handler appelé avec instance null', async () => {
@@ -89,4 +106,17 @@ test('runtime : outil noInstance sans instanceId, handler appelé avec instance 
   const rt = createToolRuntime({ registry, service: { getDecrypted: async () => { throw new Error('ne doit pas être appelé'); } }, repos: {}, bus: { emit() {} }, config: { mcpToolTimeoutMs: 2000 }, log: { error() {} } });
   const r = await rt.callTool({ type: 'internal', name: 't', modules: ['*'] }, 'x_make', { a: '1' });
   assert.equal(r.isError, false); assert.equal(seen.instance, null); assert.deepEqual(seen.args, { a: '1' });
+});
+
+test('ping_monitor_probe : cible en arguments, adresses locales/link-local refusées même via DNS', async () => {
+  const { probeTarget } = await import('../../../modules/ping-monitor/backend/check.js');
+  const lookup = (address) => ({ lookup: async () => [{ address, family: 4 }] });
+  let seen = null;
+  const ctx = { connectors: { rest: { request: async (o) => { seen = o; return { status: 204, ms: 7 }; } } } };
+  assert.deepEqual(await probeTarget({ kind: 'https', host: 'nas.lan' }, ctx, lookup('192.168.1.5')), { kind: 'https', host: 'nas.lan', address: '192.168.1.5', ok: true, latencyMs: 7, httpStatus: 204 });
+  assert.equal(seen.baseUrl, 'https://nas.lan');
+  for (const ip of ['127.0.0.1', '169.254.169.254', '0.0.0.0']) assert.equal((await probeTarget({ kind: 'http', host: 'evil.lan' }, ctx, lookup(ip))).error, 'forbidden_target');
+  assert.equal((await probeTarget({ host: 'x; rm -rf /' }, ctx)).error, 'invalid_target');
+  assert.equal((await probeTarget({ host: 'nx.lan' }, ctx, { lookup: async () => { throw new Error('nx'); } })).error, 'dns_failed');
+  assert.equal((await probeTarget({ kind: 'tcp', host: 'nas.lan' }, ctx, lookup('192.168.1.5'))).error, 'port_required');
 });

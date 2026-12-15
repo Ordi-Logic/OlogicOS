@@ -34,7 +34,13 @@ export function semanticErrors(manifest, dirName) {
     }
   }
   for (const t of manifest.mcp?.tools ?? []) {
-    if (t.noInstance && (t.readOnly === true || !(manifest.permissions ?? []).includes('instances:manage'))) errs.push(`outil MCP "${t.name}" : noInstance exige readOnly: false et la permission instances:manage`);
+    if (t.noInstance && t.readOnly !== true && t.destructive !== true) errs.push(`outil MCP "${t.name}" : noInstance exige readOnly: true ou destructive: true`);
+    if (t.approvalSecrets) {
+      const props = Object.keys(t.inputSchema?.properties ?? {});
+      if (t.destructive !== true || t.readOnly === true) errs.push(`outil MCP "${t.name}" : approvalSecrets exige destructive: true`);
+      if ([...t.approvalSecrets.fields, ...t.approvalSecrets.bind].some((k) => !props.includes(k))) errs.push(`outil MCP "${t.name}" : approvalSecrets référence un argument absent de inputSchema`);
+      if (t.approvalSecrets.fields.some((k) => (t.inputSchema?.required ?? []).includes(k))) errs.push(`outil MCP "${t.name}" : un champ approvalSecrets ne peut pas être requis dans inputSchema`);
+    }
   }
   for (const r of manifest.mcp?.resources ?? []) {
     if (!r.uriTemplate.startsWith(`${manifest.id}://`)) errs.push(`ressource MCP "${r.uriTemplate}" doit commencer par "${manifest.id}://"`);

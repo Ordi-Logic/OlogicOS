@@ -151,7 +151,8 @@ export async function runAgent({
   async function preflight(def, tc) {
     const schema = def.inputSchema ?? {};
     const args = tc.args ?? {};
-    const needsInstance = !!schema.properties?.instanceId;
+    // Facultatif (module singleton) ou absent (outil `noInstance`) : le cœur s'en charge.
+    const needsInstance = (schema.required ?? []).includes('instanceId') || (!!schema.properties?.instanceId && !!args.instanceId);
     const missing = (schema.required ?? []).filter((k) => k !== 'instanceId' && (args[k] === undefined || args[k] === null || args[k] === ''));
     if (missing.length) {
       const props = Object.keys(schema.properties ?? {}).filter((k) => k !== 'instanceId');
@@ -189,13 +190,19 @@ export async function runAgent({
 
   async function executeCall(tc) {
     const def = active.get(tc.name);
+    // Un secret réservé à la carte d'approbation n'est jamais accepté du modèle.
+    const secretSpec = def?.approvalSecrets ?? null;
+    if (secretSpec && tc.args) tc.args = Object.fromEntries(Object.entries(tc.args).filter(([k]) => !secretSpec.fields.includes(k)));
     const argsMasked = redactDeep(tc.args);
+    let secrets = null;
+    /** Défense en profondeur : une valeur saisie sur la carte ne revient ni au LLM, ni au navigateur, ni en base. */
+    const scrub = (text) => Object.values(secrets ?? {}).reduce((acc, v) => acc.split(JSON.stringify(v).slice(1, -1)).join('********'), text);
     const part = { type: 'tool', id: tc.id, name: tc.name, moduleId: def?.moduleId ?? null, args: argsMasked, status: 'running' };
     parts.push(part);
     emit('tool-executing', { callId: tc.id, name: tc.name, moduleId: part.moduleId, args: argsMasked, instanceId: tc.args?.instanceId ?? null });
 
     const finish = (st, value, durationMs = 0) => {
-      const text = boundedJson(redactDeep(value));
+      const text = scrub(boundedJson(redactDeep(value)));
       Object.assign(part, { status: st, durationMs, result: text });
       emit('tool-result', { callId: tc.id, status: st, durationMs, result: text });
       return text;
@@ -214,22 +221,23 @@ export async function runAgent({
     // Politique globale (Paramètres système) : par défaut, tout outil destructif exige une confirmation humaine ; l'option
     // d'instance peut, en plus, l'exiger pour tous les outils modificateurs.
     const confirmDestructive = ctx.policy?.get().confirmDestructiveTools !== false;
-    const needsApproval = !def.readOnly && ((def.destructive && confirmDestructive) || config.requireApprovalForDangerousTools);
+    const needsApproval = !def.readOnly && (!!secretSpec || (def.destructive && confirmDestructive) || config.requireApprovalForDangerousTools);
     if (needsApproval) {
       if (!approve || mode === 'readonly') return finish('rejected', { error: 'not_permitted', message: 'This action is not permitted in the current mode.' });
       const instanceId = tc.args?.instanceId ?? null;
-      const decision = await approve({ callId: tc.id, name: tc.name, moduleId: def.moduleId, destructive: def.destructive, args: tc.args, argsMasked, instanceId, instanceName: await nameOf(instanceId) });
+      const decision = await approve({ callId: tc.id, name: tc.name, moduleId: def.moduleId, destructive: def.destructive, args: tc.args, argsMasked, instanceId, instanceName: await nameOf(instanceId), secretSpec });
       part.approval = { decision: decision.decision, by: decision.by, at: decision.at };
       if (decision.decision !== 'approved') {
         const why = decision.decision === 'rejected' ? 'rejected_by_admin' : decision.decision === 'expired' ? 'approval_expired' : 'cancelled';
         return finish('rejected', { error: why, message: 'The administrator did not approve this action: it was NOT executed. Do not retry it; propose alternatives.' });
       }
+      secrets = decision.secrets ?? null;
     }
 
     const started = Date.now();
     let r;
     try {
-      r = await ctx.mcp.callTool(tc.name, tc.args, { actor: actor.id, readOnly: mode === 'readonly', signal });
+      r = await ctx.mcp.callTool(tc.name, { ...tc.args, ...secrets }, { actor: actor.id, readOnly: mode === 'readonly', signal });
     } catch (e) {
       r = { found: true, isError: true, message: e.message };
     }

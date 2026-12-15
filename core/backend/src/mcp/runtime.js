@@ -159,16 +159,20 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       if (entry.status !== 'loaded') continue;
       for (const t of entry.manifest.mcp?.tools ?? []) {
         const base = t.inputSchema ?? { type: 'object', properties: {} };
-        // `noInstance` (outil non lecture seule uniquement) : l'outil crée sa propre instance, aucun instanceId requis.
+        // `noInstance` : outil sans instance configurée (cible en arguments, outil transverse…), aucun instanceId.
+        // Module `singleton` : instanceId facultatif, l'unique instance est résolue côté serveur.
         const readOnly = t.readOnly === true;
-        const noInstance = t.noInstance === true && !readOnly;
+        const noInstance = t.noInstance === true;
+        const singleton = entry.manifest.singleton === true;
+        const required = (base.required ?? []).filter((r) => r !== 'instanceId');
         const inputSchema = noInstance ? { ...base, type: 'object' } : {
           ...base, type: 'object',
-          properties: { ...(base.properties ?? {}), instanceId: { type: 'string', description: 'Identifiant de l\'instance cible (voir ologicos_list_instances)' } },
-          required: ['instanceId', ...(base.required ?? []).filter((r) => r !== 'instanceId')],
+          properties: { ...(base.properties ?? {}), instanceId: { type: 'string', description: singleton ? 'Facultatif : ce module n\'a qu\'une instance, utilisée par défaut' : 'Identifiant de l\'instance cible (voir ologicos_list_instances)' } },
+          required: singleton ? required : ['instanceId', ...required],
         };
         tools.set(t.name, {
-          moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true, noInstance,
+          moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true, noInstance, singleton,
+          approvalSecrets: t.approvalSecrets ?? null,
           def: { name: t.name, description: t.description, inputSchema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && t.destructive === true, openWorldHint: true } },
         });
         validators.set(t.name, ajv.compile(inputSchema));
@@ -178,6 +182,12 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     return { tools, resources };
   }
   const T = () => (table ??= build());
+  // Un outil devenu `noInstance` tolère l'`instanceId` que d'anciens clients envoient encore.
+  const argsFor = (tool, args) => {
+    if (!tool?.noInstance || !args || !('instanceId' in args)) return args;
+    const { instanceId: _ignored, ...rest } = args;
+    return rest;
+  };
 
   const visible = (principal, t) => canAccessModule(principal, t.moduleId) && (!principal.readOnly || t.readOnly);
   const audit = (principal, type, severity, e, payload) => bus.emit({ type, severity, persist: true, moduleId: e.moduleId ?? null, instanceId: e.instanceId ?? null, payload: { key: principal.name, ...payload } });
@@ -212,6 +222,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       ...CORE_TOOLS.filter((t) => !principal.readOnly || t.readOnly).map((t) => ({ name: t.name, moduleId: null, description: t.description, inputSchema: t.inputSchema, readOnly: t.readOnly, destructive: t.destructive })),
       ...[...T().tools.values()].filter((t) => visible(principal, t)).map((t) => ({
         name: t.def.name, moduleId: t.moduleId, description: t.def.description, inputSchema: t.def.inputSchema, readOnly: t.readOnly, destructive: t.destructive,
+        ...(t.approvalSecrets ? { approvalSecrets: t.approvalSecrets } : {}),
       })),
     ];
   }
@@ -252,6 +263,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (!core && (!tool || !canAccessModule(principal, tool.moduleId))) return { ok: false, message: 'outil inconnu' };
     if (principal.readOnly && !(core ?? tool).readOnly) return { ok: false, message: 'lecture seule : outil refusé' };
     const validate = core ? ajv.compile(core.inputSchema) : validators.get(name);
+    args = argsFor(tool, args);
     if (!validate(args)) return { ok: false, message: `arguments invalides : ${ajvErrors(validate.errors)}` };
     const rr = resolveRefs(principal, args);
     if (rr.error) return { ok: false, message: rr.error };
@@ -482,10 +494,12 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     }
 
     const validate = validators.get(name);
+    args = argsFor(tool, args);
     if (!validate(args)) return err(`arguments invalides : ${ajvErrors(validate.errors)}`);
     const rr = resolveRefs(principal, args);
     if (rr.error) return err(rr.error);
-    const { instanceId, ...rest } = rr.args;
+    let { instanceId, ...rest } = rr.args;
+    if (!instanceId && tool.singleton && !tool.noInstance) instanceId = (await service.list({ moduleId: tool.moduleId }))[0]?.id;
     const instance = tool.noInstance ? null : await instanceFor(principal, instanceId, tool.moduleId);
     if (!tool.noInstance) {
       if (!instance) return err(`instance introuvable pour le module ${tool.moduleId} : ${instanceId}`);

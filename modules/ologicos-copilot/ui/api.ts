@@ -23,6 +23,7 @@ export interface Msg { role: 'user' | 'assistant'; content: string; parts?: Part
 export interface Approval {
   approvalId: string; callId: string; name: string; moduleId: string | null; destructive: boolean;
   args: Record<string, unknown>; instanceId: string | null; instanceName: string | null; expiresAt: string;
+  secretFields?: string[]; secretsCached?: boolean;
 }
 export interface ConvSummary { id: string; title: string; instanceId: string; status: string; updatedAt: string }
 export interface ConvDetail { id: string; title: string; instanceId: string; status: string; messages: Msg[]; running: boolean }
@@ -42,7 +43,7 @@ export const api = {
   chat: (instanceId: string, body: { message: string; conversationId?: string; language: 'fr' | 'en'; disabledModules?: string[] }) =>
     apiFetch<{ conversationId: string; runId: string; mode: 'full' | 'readonly' }>(`${BASE}/instances/${instanceId}/chat`, { method: 'POST', json: body }),
   cancel: (runId: string) => apiFetch(`${BASE}/runs/${runId}/cancel`, { method: 'POST' }),
-  decide: (approvalId: string, verb: 'approve' | 'reject') => apiFetch(`${BASE}/approvals/${approvalId}/${verb}`, { method: 'POST' }),
+  decide: (approvalId: string, verb: 'approve' | 'reject', secrets?: Record<string, string>) => apiFetch(`${BASE}/approvals/${approvalId}/${verb}`, { method: 'POST', ...(secrets ? { json: { secrets } } : {}) }),
   tools: () => apiFetch<ToolCatalog>(`${BASE}/tools`),
   specialists: () => apiFetch<{ specialists: Specialist[] }>(`${BASE}/specialists`),
   setSpecialists: (items: Record<string, { enabled?: boolean; addendum?: string }>) => apiFetch(`${BASE}/specialists`, { method: 'PUT', json: { items } }),

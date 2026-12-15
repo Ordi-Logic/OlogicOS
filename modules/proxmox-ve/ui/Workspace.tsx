@@ -5,9 +5,10 @@ import { mergeSnapshots, useAllSnapshots, useSnapshot, type View } from './usePr
 import Overview from './tabs/Overview';
 import Guests, { type GuestRow } from './tabs/Guests';
 import StorageTasks from './tabs/StorageTasks';
+import Updates from './tabs/Updates';
 import GuestDrawer from './components/GuestDrawer';
 
-const TABS = ['overview', 'guests', 'storage'] as const;
+const TABS = ['overview', 'guests', 'storage', 'updates'] as const;
 type Tab = (typeof TABS)[number];
 const LIVE_MS = 3;
 
@@ -26,6 +27,7 @@ function Body({ view, multi, canAct, onChanged, header }: { view: View; multi: b
       <div id="pve-panel" role="tabpanel" aria-labelledby={`pve-tab-${tab}`} className="min-h-0 flex-1 overflow-auto">
         {tab === 'overview' ? <Overview view={view} multi={multi} />
           : tab === 'guests' ? <Guests view={view} multi={multi} canAct={canAct} onOpen={setOpen} onChanged={onChanged} />
+          : tab === 'updates' ? <Updates view={view} multi={multi} canAct={canAct} />
           : <StorageTasks view={view} multi={multi} />}
       </div>
       {open && <GuestDrawer key={`${open.instanceId}/${open.id}`} guest={open} canAct={canAct} onClose={() => setOpen(null)} onChanged={onChanged} />}

@@ -10,7 +10,11 @@
       "apiTokenSecret": "Secret du jeton API",
       "ignoreSslErrors": "Ignorer les erreurs de certificat (auto-signé)",
       "pollingIntervalSec": "Intervalle de collecte (s)",
-      "usageWarnPct": "Seuil d'alerte d'utilisation (%)"
+      "usageWarnPct": "Seuil d'alerte d'utilisation (%)",
+      "sshUsername": "Utilisateur SSH",
+      "sshPort": "Port SSH",
+      "sshPassword": "Mot de passe SSH",
+      "sshPrivateKey": "Clé privée SSH"
     }
   },
   "title": "Proxmox VE",
@@ -35,7 +39,8 @@
   "tabs": {
     "overview": "Vue d'ensemble",
     "guests": "Machines virtuelles & LXC",
-    "storage": "Stockage & tâches"
+    "storage": "Stockage & tâches",
+    "updates": "Mises à jour"
   },
   "stats": {
     "version": "Version",
@@ -61,7 +66,8 @@
     "running": "actives",
     "stopped": "arrêtées",
     "alerts": "{{count}} alerte(s)",
-    "summary": "{{count}} serveur(s), {{down}} hors ligne"
+    "summary": "{{count}} serveur(s), {{down}} hors ligne",
+    "updates": "{{count}} mise(s) à jour disponible(s)"
   },
   "alerts": {
     "title": "Alertes actives",
@@ -211,7 +217,12 @@
     "test": "Tester la connexion",
     "testOk": "Connexion réussie : Proxmox VE {{version}}, {{nodes}} nœud(s), {{guests}} machine(s).",
     "testFail": "Échec : {{reason}}",
-    "saveError": "Enregistrement impossible."
+    "saveError": "Enregistrement impossible.",
+    "ssh": {
+      "title": "Accès SSH (optionnel)",
+      "hint": "Nécessaire uniquement pour installer les mises à jour des nœuds (mot de passe ou clé privée). Utilisateur root, ou un utilisateur avec sudo sans mot de passe. En cluster, les mêmes identifiants servent pour tous les nœuds.",
+      "remove": "Supprimer les identifiants SSH enregistrés"
+    }
   },
   "errors": {
     "error": "Erreur inconnue",
@@ -227,7 +238,15 @@
     "invalid_token": "Format de jeton invalide",
     "invalid_request": "Requête refusée par Proxmox",
     "TOO_LARGE": "Réponse trop volumineuse",
-    "NO_RESOURCES": "Aucune ressource visible : le jeton n'a pas de droits. Décochez « Privilege Separation » ou donnez-lui un rôle (ex. PVEAuditor sur /)."
+    "NO_RESOURCES": "Aucune ressource visible : le jeton n'a pas de droits. Décochez « Privilege Separation » ou donnez-lui un rôle (ex. PVEAuditor sur /).",
+    "SSH_NOT_CONFIGURED": "Accès SSH non configuré sur cette instance",
+    "HOST_KEY": "La clé d'hôte SSH du nœud a changé. Vérifiez qu'il s'agit bien de votre serveur.",
+    "SUDO_DENIED": "sudo refusé : utilisez root ou autorisez sudo sans mot de passe",
+    "SSH_COMMAND_FAILED": "La commande SSH a échoué sur le nœud",
+    "NO_SYSTEMD": "systemd-run est introuvable sur le nœud",
+    "START_FAILED": "Impossible de lancer la mise à jour sur le nœud",
+    "NO_NODE_ADDRESS": "Adresse IP du nœud inconnue du cluster",
+    "update_in_progress": "Une mise à jour est déjà en cours sur ce nœud"
   },
   "events": {
     "metrics": "Collecte",
@@ -239,6 +258,42 @@
     "task-failed": "Tâche en échec",
     "down": "Serveur injoignable",
     "recovered": "Serveur rétabli",
-    "action": "Action effectuée"
+    "action": "Action effectuée",
+    "updates-available": "Mises à jour disponibles",
+    "updates-cleared": "Nœud à jour",
+    "update-finished": "Mise à jour terminée",
+    "update-failed": "Mise à jour en échec",
+    "update-recovered": "Mise à jour rétablie"
+  },
+  "updates": {
+    "refresh": "Rechercher",
+    "install": "Installer",
+    "count": "{{count}} mise(s) à jour disponible(s)",
+    "upToDate": "À jour",
+    "checkedAt": "vérifié le {{time}}",
+    "neverChecked": "Liste pas encore récupérée",
+    "forbidden": "Le jeton API ne peut pas lire les mises à jour : donnez-lui le privilège Sys.Modify sur /nodes.",
+    "sshRequired": "Pour installer depuis OlogicOS, ajoutez un accès SSH dans la configuration de l'instance.",
+    "kernelWarning": "Un nouveau noyau est proposé : le nœud devra être redémarré après l'installation.",
+    "package": "Paquet",
+    "current": "Installée",
+    "candidate": "Disponible",
+    "newPackage": "nouveau",
+    "changelog": "Changelog",
+    "refreshPending": "La recherche est encore en cours sur le nœud. Réessayez dans un instant.",
+    "refreshFailed": "apt update a signalé une erreur sur le nœud (dépôt inaccessible ?). Voir les tâches récentes.",
+    "forgetHostKey": "Oublier la clé d'hôte enregistrée",
+    "hostKeyForgotten": "Clé oubliée. La prochaine installation enregistrera la nouvelle.",
+    "state": {
+      "idle": "Aucune installation",
+      "running": "Installation en cours…",
+      "success": "Installation terminée",
+      "failed": "Installation en échec (code {{code}})",
+      "interrupted": "Installation interrompue avant la fin : vérifiez le nœud"
+    },
+    "confirm": {
+      "title": "Mettre à jour {{node}} ?",
+      "warning": "apt-get dist-upgrade va installer les mises à jour sur {{node}} ({{count}} paquet(s) listé(s)). Des services Proxmox peuvent redémarrer. Le nœud ne sera pas redémarré automatiquement. Une fois lancée, l'installation ne peut pas être annulée d'ici."
+    }
   }
 }

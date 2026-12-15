@@ -3,8 +3,9 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import https from 'node:https';
 import net from 'node:net';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import ssh2 from 'ssh2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -64,6 +65,8 @@ async function fakePve({ validToken = TOKEN_ID, world = freshWorld() } = {}) {
           { type: 'storage', storage: 'local-zfs', node: 'pve1', plugintype: 'zfspool', content: 'images,rootdir', status: 'available', disk: world.storageUsed, maxdisk: 1000, id: 'storage/pve1/local-zfs' },
         ],
         'cluster/status': [{ type: 'node', name: 'pve1', online: 1 }],
+        'nodes/pve1/apt/update': world.apt ?? [],
+        'nodes/pve1/apt/changelog': 'pve-manager (8.2.7) bookworm; urgency=medium',
         'cluster/tasks': world.tasks,
         'nodes/pve1/status': { loadavg: ['0.5', '0.4', '0.3'], pveversion: 'pve-manager/8.2.4/abc', swap: { used: 0, total: 100 }, rootfs: { used: 10, total: 100 }, kversion: 'Linux 6.8 #1' },
         'nodes/pve1/services': [{ service: 'pveproxy', state: 'running' }, { service: 'pvedaemon', state: 'running' }, { service: 'cron', state: 'stopped' }],
@@ -73,6 +76,8 @@ async function fakePve({ validToken = TOKEN_ID, world = freshWorld() } = {}) {
         [`nodes/pve1/tasks/${UPID}/status`]: { status: 'stopped', exitstatus: 'OK', type: 'qmstart' },
         [`nodes/pve1/tasks/${UPID}/log`]: [{ n: 1, t: 'TASK OK' }],
       };
+      if (path.startsWith('nodes/pve1/apt/') && world.aptForbidden) return send(403, null);
+      if (req.method === 'POST' && path === 'nodes/pve1/apt/update') return send(200, UPID);
       if (req.method !== 'GET' && /^nodes\/pve1\/(qemu|lxc)\/\d+\/(status\/\w+|snapshot(\/[\w-]+(\/rollback)?)?)$/.test(path)) return send(200, UPID);
       if (req.method === 'POST' && path === 'nodes/pve1/vzdump') return send(200, UPID);
       if (req.method === 'PUT' && path.endsWith('/config')) return send(200, null);
@@ -162,15 +167,15 @@ test('buildSnapshot : alertes stockage (seuil, hystérésis), nœud offline, quo
   assert.ok(kinds(buildSnapshot({ fast: fast(10, 'offline'), now: 0 })).includes('node-offline'));
 });
 
-test('manifeste valide, 5 outils MCP ; une clé lecture seule ne voit que les outils readOnly', async () => {
+test('manifeste valide, outils MCP ; une clé lecture seule ne voit que les outils readOnly', async () => {
   const { app, admin, client } = await setup();
   const m = (await app.inject({ url: '/api/modules', headers: admin })).json().find((x) => x.id === 'proxmox-ve');
   assert.equal(m?.status, 'loaded', m?.error);
   const names = (await (await client()).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('proxmox_ve_')).sort();
-  assert.deepEqual(names, ['proxmox_ve_create_snapshot', 'proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_guest_power', 'proxmox_ve_list_guests', 'proxmox_ve_list_tasks']);
+  assert.deepEqual(names, ['proxmox_ve_create_snapshot', 'proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_get_update_status', 'proxmox_ve_guest_power', 'proxmox_ve_install_updates', 'proxmox_ve_list_guests', 'proxmox_ve_list_tasks', 'proxmox_ve_list_updates', 'proxmox_ve_refresh_updates']);
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const roNames = (await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('proxmox_ve_')).sort();
-  assert.deepEqual(roNames, ['proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_list_guests', 'proxmox_ve_list_tasks']);
+  assert.deepEqual(roNames, ['proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_get_update_status', 'proxmox_ve_list_guests', 'proxmox_ve_list_tasks', 'proxmox_ve_list_updates']);
 });
 
 test('test-connection : succès, jeton erroné, secrets masqués réutilisés ; jamais de secret en réponse', async () => {
@@ -331,4 +336,221 @@ test('jeton sans droits (liste vide) : test-connection et collecte signalent NO_
   const inst = await mk('noperm', port);
   assert.equal((await call(inst, 'POST', '/refresh')).json().status, 'degraded');
   assert.equal((await call(inst, 'GET', '/latest')).json().snapshot.error, 'NO_RESOURCES');
+});
+
+// ── Mises à jour des nœuds ────────────────────────────────────────────────────────────────────
+const APT = [
+  { Package: 'pve-manager', OldVersion: '8.2.4', Version: '8.2.7', Origin: 'Proxmox', Title: 'Proxmox VE management' },
+  { Package: 'proxmox-kernel-6.8.12-4-pve-signed', Version: '6.8.12-4', Origin: 'Proxmox', Title: 'Kernel' },
+];
+const N = '/nodes/pve1/updates';
+
+/**
+ * Faux nœud : serveur ssh2 qui exécute réellement les commandes reçues dans `sh`, avec apt-get, systemctl,
+ * systemd-run et sudo factices dans le PATH, et le répertoire d'état redirigé vers un dossier temporaire.
+ */
+async function fakeNode({ username = 'root' } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'pve-node-'));
+  const bin = (name, body) => { writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`); chmodSync(join(dir, name), 0o755); };
+  bin('apt-get', `echo "$*" >> ${dir}/apt.calls
+case "$*" in
+  update) exit 0;;
+  "-s dist-upgrade") cat ${dir}/sim 2>/dev/null; exit 0;;
+  *) echo "Setting up pve-manager (8.2.7)"; exit $(cat ${dir}/apt.rc 2>/dev/null || echo 0);;
+esac`);
+  bin('systemctl', `[ -f ${dir}/active ]`);
+  bin('systemd-run', `echo "$*" >> ${dir}/systemd.calls
+for last; do :; done
+[ -f ${dir}/hold ] && { touch ${dir}/active; exit 0; }
+/bin/sh "$last"; exit 0`);
+  bin('sudo', `echo "$1 $2" >> ${dir}/sudo.calls\nshift 2\nexec "$@"`);
+  let keys = ssh2.utils.generateKeyPairSync('ed25519');
+  const commands = [];
+  const make = () => new ssh2.Server({ hostKeys: [keys.private] }, (client) => {
+    client.on('error', () => {});
+    client.on('authentication', (a) => (a.method === 'password' && a.username === username && a.password === 'SSH-very-secret' ? a.accept() : a.reject(['password'])));
+    client.on('ready', () => client.on('session', (accept) => accept().on('exec', (ok, _no, info) => {
+      const stream = ok();
+      commands.push(info.command);
+      const p = spawn('sh', ['-c', info.command.replaceAll('/var/lib/ologicos-pve-upgrade', join(dir, 'state'))], { env: { PATH: `${dir}:/usr/bin:/bin` }, stdio: ['ignore', 'pipe', 'pipe'] });
+      p.stdout.on('data', (d) => stream.write(d));
+      p.stderr.on('data', (d) => stream.stderr.write(d));
+      p.on('close', (code) => { stream.exit(code ?? 1); stream.end(); });
+    })));
+  });
+  const server = make();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  cleanups.push(() => { server.close(); rmSync(dir, { recursive: true, force: true }); });
+  const read = (f) => { try { return readFileSync(join(dir, f), 'utf8'); } catch { return ''; } };
+  return {
+    port: server.address().port, dir, commands, read,
+    set: (f, v) => writeFileSync(join(dir, f), v), unset: (f) => rmSync(join(dir, f), { force: true }),
+  };
+}
+const ssh = (node, username = 'root') => ({ sshUsername: username, sshPort: node.port, sshPassword: 'SSH-very-secret' });
+
+test('mises à jour : liste, compteur dans le snapshot, rafraîchissement, changelog, rôles', async () => {
+  const { mk, call, viewer } = await setup();
+  const pve = await fakePve({ world: { ...freshWorld(), apt: APT } });
+  const inst = await mk('pve', pve.port);
+  await call(inst, 'POST', '/refresh');
+  assert.equal((await call(inst, 'GET', '/latest')).json().snapshot.nodes[0].updates, 2);
+  const got = (await call(inst, 'GET', '/updates', viewer)).json();
+  assert.equal(got.sshConfigured, false);
+  assert.deepEqual(got.nodes.pve1.packages.map((p) => [p.name, p.current, p.candidate, p.kernel]), [['proxmox-kernel-6.8.12-4-pve-signed', null, '6.8.12-4', true], ['pve-manager', '8.2.4', '8.2.7', false]]);
+
+  pve.world.apt = APT.slice(0, 1);
+  const r = await call(inst, 'POST', `${N}/refresh`);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.equal(r.json().packages.length, 1);
+  assert.equal(r.json().pending, false);
+  assert.ok(pve.calls.some((c) => c.method === 'POST' && c.path === 'nodes/pve1/apt/update'));
+  assert.equal((await call(inst, 'POST', `${N}/refresh`, viewer)).statusCode, 403);
+
+  assert.match((await call(inst, 'GET', `${N}/changelog?name=pve-manager`, viewer)).json().text, /8\.2\.7/);
+  const before = pve.calls.length;
+  assert.equal((await call(inst, 'GET', `${N}/changelog?name=${encodeURIComponent('../../x;rm')}`)).statusCode, 400);
+  assert.equal(pve.calls.length, before);
+});
+
+test('mises à jour : transitions 0 → N → 0', async () => {
+  const { mk, call, repos } = await setup();
+  const pve = await fakePve();
+  const inst = await mk('pve', pve.port);
+  await call(inst, 'POST', '/refresh');
+  const count = (t) => repos.events._all.filter((e) => e.type === `proxmox-ve.${t}`).length;
+  assert.equal(count('updates-available'), 0);
+  pve.world.apt = APT;
+  await call(inst, 'POST', `${N}/refresh`);
+  assert.equal(count('updates-available'), 1);
+  await call(inst, 'POST', `${N}/refresh`);
+  assert.equal(count('updates-available'), 1);
+  pve.world.apt = [];
+  await call(inst, 'POST', `${N}/refresh`);
+  assert.equal(count('updates-cleared'), 1);
+});
+
+test('mises à jour : jeton sans Sys.Modify → FORBIDDEN sur le nœud, la collecte reste saine', async () => {
+  const { mk, call } = await setup();
+  const pve = await fakePve({ world: { ...freshWorld(), aptForbidden: true } });
+  const inst = await mk('pve', pve.port);
+  assert.equal((await call(inst, 'POST', '/refresh')).json().status, 'ok');
+  assert.equal((await call(inst, 'GET', '/updates')).json().nodes.pve1.error, 'FORBIDDEN');
+  assert.equal((await call(inst, 'GET', '/latest')).json().snapshot.nodes[0].updates, null);
+  assert.equal((await call(inst, 'POST', `${N}/refresh`)).statusCode, 403);
+});
+
+test('installation : refusée sans identifiants SSH, et aux viewers', async () => {
+  const { mk, call, viewer } = await setup();
+  const pve = await fakePve();
+  const inst = await mk('pve', pve.port);
+  const r = await call(inst, 'POST', `${N}/install`);
+  assert.equal(r.statusCode, 409);
+  assert.match(r.body, /SSH_NOT_CONFIGURED/);
+  assert.equal((await call(inst, 'POST', `${N}/install`, viewer)).statusCode, 403);
+  assert.equal((await call(inst, 'GET', `${N}/install`, viewer)).statusCode, 403);
+});
+
+test('installation : dist-upgrade dans une unité systemd, statut, événement de fin unique, aucun secret', async () => {
+  const { app, admin, mk, call, repos } = await setup();
+  const pve = await fakePve();
+  const node = await fakeNode();
+  const inst = await mk('pve', pve.port, ssh(node));
+  assert.ok(!(await app.inject({ url: `/api/instances/${inst.id}`, headers: admin })).body.includes('SSH-very-secret'));
+  assert.deepEqual((await call(inst, 'GET', `${N}/install`)).json().state, 'idle');
+  assert.equal(node.commands.length, 0, 'une lecture ne se connecte pas tant qu\'aucune clé n\'est épinglée');
+
+  const r = await call(inst, 'POST', `${N}/install`);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.match(node.read('systemd.calls'), /^--quiet --collect --unit=ologicos-pve-upgrade \/bin\/sh \S+\/job\.sh$/m);
+  assert.deepEqual(node.read('apt.calls').trim().split('\n'), [
+    'update', '-s dist-upgrade',
+    '-y -o DPkg::Lock::Timeout=120 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade',
+  ]);
+  const s = (await call(inst, 'GET', `${N}/install`)).json();
+  assert.equal(s.state, 'success'); assert.equal(s.exitCode, 0); assert.equal(s.runId, r.json().runId);
+  assert.match(s.log, /Setting up pve-manager/);
+  await call(inst, 'GET', `${N}/install`);
+  const done = repos.events._all.filter((e) => e.type === 'proxmox-ve.update-finished');
+  assert.equal(done.length, 1);
+  assert.ok(!JSON.stringify([repos.events._all, r.body, s]).includes('SSH-very-secret'));
+});
+
+test('installation : refus si la simulation retire proxmox-ve ; échec apt ; le collecteur émet update-failed', async () => {
+  const { mk, call, repos } = await setup();
+  const pve = await fakePve();
+  const node = await fakeNode();
+  const inst = await mk('pve', pve.port, ssh(node));
+  node.set('sim', 'Inst foo (1.0)\nRemv proxmox-ve [8.2.0]\n');
+  assert.equal((await call(inst, 'POST', `${N}/install`)).statusCode, 200);
+  assert.deepEqual(node.read('apt.calls').trim().split('\n'), ['update', '-s dist-upgrade'], 'aucune installation');
+  await call(inst, 'POST', '/refresh'); // personne ne consulte le statut : c'est le collecteur qui conclut
+  let failed = repos.events._all.filter((e) => e.type === 'proxmox-ve.update-failed');
+  assert.equal(failed.length, 1); assert.equal(failed[0].payload.exitCode, 90);
+
+  node.unset('sim'); node.set('apt.rc', '100');
+  assert.equal((await call(inst, 'POST', `${N}/install`)).statusCode, 200);
+  const s = (await call(inst, 'GET', `${N}/install`)).json();
+  assert.equal(s.state, 'failed'); assert.equal(s.exitCode, 100);
+  failed = repos.events._all.filter((e) => e.type === 'proxmox-ve.update-failed');
+  assert.equal(failed.length, 2);
+});
+
+test('installation : une seule à la fois par nœud ; unité disparue sans code de sortie → interrupted', async () => {
+  const { mk, call } = await setup();
+  const pve = await fakePve();
+  const node = await fakeNode();
+  const inst = await mk('pve', pve.port, ssh(node));
+  node.set('hold', '');
+  assert.equal((await call(inst, 'POST', `${N}/install`)).statusCode, 200);
+  assert.equal((await call(inst, 'GET', `${N}/install`)).json().state, 'running');
+  const again = await call(inst, 'POST', `${N}/install`);
+  assert.equal(again.statusCode, 409);
+  assert.match(again.body, /update_in_progress/);
+  node.unset('active');
+  assert.equal((await call(inst, 'GET', `${N}/install`)).json().state, 'interrupted');
+});
+
+test('installation : utilisateur non root → sudo -n', async () => {
+  const { mk, call } = await setup();
+  const pve = await fakePve();
+  const node = await fakeNode({ username: 'ops' });
+  const inst = await mk('pve', pve.port, ssh(node, 'ops'));
+  assert.equal((await call(inst, 'POST', `${N}/install`)).statusCode, 200);
+  assert.match(node.read('sudo.calls'), /^-n --$/m);
+  assert.ok(node.commands.every((c) => c.startsWith('sudo -n -- sh -c ')));
+});
+
+test('installation : clé d\'hôte différente de celle épinglée → HOST_KEY, rien n\'est exécuté ; un admin peut l\'oublier', async () => {
+  const { app, admin, mk, call } = await setup();
+  const pve = await fakePve();
+  const first = await fakeNode();
+  const inst = await mk('pve', pve.port, ssh(first));
+  assert.equal((await call(inst, 'POST', `${N}/install`)).statusCode, 200);
+  const other = await fakeNode(); // même identifiants, autre clé d'hôte
+  const p = await app.inject({ method: 'PATCH', url: `/api/instances/${inst.id}`, headers: admin, payload: { config: { sshPort: other.port } } });
+  assert.equal(p.statusCode, 200, p.body);
+  const r = await call(inst, 'POST', `${N}/install`);
+  assert.equal(r.statusCode, 502);
+  assert.match(r.body, /HOST_KEY/);
+  assert.equal(other.commands.length, 0);
+  assert.equal((await call(inst, 'DELETE', '/nodes/pve1/ssh-host-key')).statusCode, 200);
+  assert.equal((await call(inst, 'POST', `${N}/install`)).statusCode, 200);
+  assert.equal(other.commands.length, 1);
+});
+
+test('MCP : mises à jour (liste, rafraîchissement, installation, statut)', async () => {
+  const { mk, client, repos } = await setup();
+  const pve = await fakePve({ world: { ...freshWorld(), apt: APT } });
+  const node = await fakeNode();
+  const inst = await mk('pve', pve.port, ssh(node));
+  const c = await client();
+  const run = async (name, args = {}) => { const r = await c.callTool({ name, arguments: { instanceId: inst.id, ...args } }); assert.ok(!r.isError, JSON.stringify(r)); return out(r); };
+  const l = await run('proxmox_ve_list_updates');
+  assert.equal(l.installConfigured, true); assert.equal(l.nodes[0].count, 2);
+  assert.equal((await run('proxmox_ve_get_cluster_summary')).nodes[0].updates, 2);
+  assert.equal((await run('proxmox_ve_refresh_updates', { node: 'pve1' })).refreshFailed, false);
+  assert.equal((await run('proxmox_ve_install_updates', { node: 'pve1' })).state, 'running');
+  assert.equal((await run('proxmox_ve_get_update_status', { node: 'pve1' })).state, 'success');
+  assert.ok(!JSON.stringify(repos.events._all).includes('SSH-very-secret'));
 });

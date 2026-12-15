@@ -3,6 +3,9 @@ import { collect } from './collect.js';
 import { stateOf, loadLatest, loadHistory, audit, noteAction } from './state.js';
 import * as A from './actions.js';
 import * as C from './collectors.js';
+import * as U from './updates.js';
+import * as G from './upgrade.js';
+import { checkNode } from './validate.js';
 
 const MASK = '********';
 const str = (max = 255) => ({ type: 'string', maxLength: max });
@@ -14,7 +17,8 @@ const guestParams = mk({ node: 1, type: 1, vmid: 1 });
 // Traduit une erreur en réponse HTTP : code seulement, jamais le message brut ni de secret.
 function toHttp(e) {
   const bad = ['invalid_input', 'invalid_target', 'invalid_token', 'invalid_request'];
-  const statusCode = bad.includes(e.code) ? 400 : e.code === 'NOT_FOUND' ? 404 : e.code === 'FORBIDDEN' ? 403 : 502;
+  const conflict = ['update_in_progress', 'SSH_NOT_CONFIGURED'];
+  const statusCode = bad.includes(e.code) ? 400 : conflict.includes(e.code) ? 409 : e.code === 'NOT_FOUND' ? 404 : e.code === 'FORBIDDEN' ? 403 : 502;
   return Object.assign(new Error(e.code ?? 'error'), { statusCode });
 }
 
@@ -77,6 +81,25 @@ export async function createRoutes(ctx) {
     doAction('config.update', (api, req) => A.setConfig(api, ...g(req), req.body), (req) => `${tgt(req)}:${Object.keys(req.body).join(',')}`));
   router.post(`${base}/backup`, { schema: { params: guestParams, body: { type: 'object', required: ['storage'], additionalProperties: false, properties: { storage: str(64), mode: str(16), compress: str(8) } } }, ...act },
     doAction('backup', (api, req) => A.backup(api, req.params.node, req.params.vmid, req.body), (req) => `${tgt(req)}→${req.body.storage}`));
+
+  // ── Mises à jour des nœuds (liste et changelog : API ; installation : SSH) ──────────────────
+  const nodeParams = mk({ node: 1 });
+  const node = (req) => req.params.node;
+  const nodeBase = '/instances/:id/nodes/:node';
+  router.get('/instances/:id/updates', { schema: { params } }, async (req) => {
+    const inst = await getInstance(req.params.id);
+    return { instanceId: inst.id, sshConfigured: G.sshConfigured(inst.config), nodes: await U.loadUpdates(ctx, inst.id) };
+  });
+  router.get(`${nodeBase}/updates/changelog`, { schema: { params: nodeParams, querystring: { type: 'object', required: ['name'], properties: { name: str(128) } } } },
+    run((api, req) => U.changelog(api, node(req), req.query.name)));
+  router.post(`${nodeBase}/updates/refresh`, { schema: { params: nodeParams }, ...act },
+    doAction('updates.refresh', (api, req, inst) => U.refreshNode(api, ctx, inst, checkNode(node(req))), node));
+  router.post(`${nodeBase}/updates/install`, { schema: { params: nodeParams }, ...act },
+    doAction('updates.install', (api, req, inst) => G.startInstall(ctx, inst, node(req)), node));
+  router.get(`${nodeBase}/updates/install`, { schema: { params: nodeParams }, ...act },
+    run((api, req, inst) => G.installStatus(ctx, inst, node(req))));
+  router.delete(`${nodeBase}/ssh-host-key`, { schema: { params: nodeParams }, preHandler: router.requireRole('admin') },
+    doAction('ssh.forget-host-key', (api, req, inst) => G.forgetHostKey(ctx, inst, node(req)), node));
 
   // ── Test de connexion (formulaire non enregistré) ───────────────────────────────────────────
   // admin uniquement : fait contacter un hôte arbitraire au serveur avec des identifiants saisis.

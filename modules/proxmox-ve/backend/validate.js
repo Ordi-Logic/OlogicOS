@@ -25,6 +25,7 @@ export function checkVmid(v) {
 export function checkSnapName(v) { if (typeof v !== 'string' || !SNAPNAME.test(v) || v === 'current') throw bad(); return v; }
 export function checkStorage(v) { if (typeof v !== 'string' || !STORAGE.test(v)) throw bad(); return v; }
 export function checkUpid(v) { if (typeof v !== 'string' || !UPID.test(v)) throw bad(); return v; }
+export function checkPackageName(v) { if (typeof v !== 'string' || !/^[a-z0-9][a-z0-9+.-]{0,127}$/.test(v)) throw bad(); return v; }
 export function checkAction(type, v) {
   if (!POWER_ACTIONS.includes(v)) throw bad();
   if (type === 'lxc' && (v === 'suspend' || v === 'resume')) throw bad(); // pas de pause pour LXC

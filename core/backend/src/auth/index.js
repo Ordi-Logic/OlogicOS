@@ -72,6 +72,12 @@ async function auth(app, { config, repos }) {
     });
   }
 
+  /** Ouvre une session (cookie refresh + jeton d'accès) sans passer par /api/auth/login : utilisé par l'assistant de premier démarrage. */
+  app.decorate('issueSession', async (reply, user) => {
+    await issueRefresh(reply, user._id);
+    return { accessToken: signAccess(user), user: publicUser(user) };
+  });
+
   const clearRefresh = (reply) => reply.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
 
   // Garde globale JWT + contrôle de tokenVersion (révocation).
@@ -92,7 +98,8 @@ async function auth(app, { config, repos }) {
 
   app.addHook('onRequest', async (req, reply) => {
     const path = req.url.split('?')[0];
-    if (!path.startsWith('/api/') || PUBLIC_ROUTES.has(path)) return;
+    // L'assistant de premier démarrage (/api/system/setup/*) est public ; chaque route se verrouille elle-même (403) une fois l'installation terminée.
+    if (!path.startsWith('/api/') || PUBLIC_ROUTES.has(path) || path.startsWith('/api/system/setup/')) return;
     if (modulePublicRoutes.has(`${req.method} ${req.routeOptions?.url}`)) return;
     return app.authenticate(req, reply);
   });

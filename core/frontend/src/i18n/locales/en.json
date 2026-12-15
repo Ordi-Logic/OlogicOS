@@ -994,5 +994,167 @@
       "h": "{{n}} h",
       "hm": "{{h}} h {{m}} min"
     }
+  },
+  "wizard": {
+    "title": "First-run wizard",
+    "step": "Step {{n}} of {{total}}",
+    "next": "Continue",
+    "back": "Back",
+    "skip": "Configure later",
+    "mode": {
+      "native": "Native local install",
+      "docker": "Docker container"
+    },
+    "steps": {
+      "welcome": "Welcome",
+      "admin": "Administrator",
+      "discovery": "Network",
+      "integrations": "Alerts & AI",
+      "summary": "Launch"
+    },
+    "welcome": {
+      "heading": "Welcome to OlogicOS",
+      "intro": "Let's set up your platform in a few minutes.",
+      "language": "Language",
+      "org": "Organization or site name",
+      "orgPlaceholder": "My lab",
+      "profile": "Usage profile",
+      "timezone": "Time zone",
+      "token": "Setup token",
+      "tokenHint": "Shown in the server logs and in data/secrets/setup-token (docker compose logs ologicos).",
+      "tokenInvalid": "Token rejected."
+    },
+    "profiles": {
+      "homelab": {
+        "name": "Homelab",
+        "desc": "A few machines at home, personal use."
+      },
+      "smb": {
+        "name": "SMB / IT team",
+        "desc": "Company estate, monitoring and reports."
+      },
+      "msp": {
+        "name": "Multi-site MSP",
+        "desc": "Several customers or sites, large scale."
+      }
+    },
+    "mongo": {
+      "heading": "MongoDB database",
+      "connected": "Connected",
+      "disconnected": "Unreachable",
+      "customize": "Customize the MongoDB URI",
+      "uri": "Connection URI",
+      "db": "Database name",
+      "test": "Test",
+      "save": "Test and save",
+      "ok": "Connection successful.",
+      "saved": "Saved, reconnecting…",
+      "envLocked": "MONGO_URI is set in the environment and takes precedence.",
+      "codes": {
+        "AUTH": "Credentials rejected.",
+        "TIMEOUT": "Server unreachable (timeout).",
+        "DNS": "Host name not found.",
+        "INVALID": "Invalid URI.",
+        "UNKNOWN": "Connection failed.",
+        "ENV_OVERRIDE": "Environment MONGO_URI takes precedence."
+      },
+      "waiting": "Waiting for MongoDB…"
+    },
+    "admin": {
+      "heading": "Administrator account",
+      "name": "Full name",
+      "email": "Email (login)",
+      "password": "Password",
+      "confirm": "Confirm password",
+      "mismatch": "Passwords do not match.",
+      "invalidEmail": "Invalid email.",
+      "strength": {
+        "0": "Very weak",
+        "1": "Weak",
+        "2": "Fair",
+        "3": "Strong",
+        "4": "Very strong"
+      },
+      "strengthLabel": "Strength",
+      "keyHeading": "Master encryption key",
+      "keyText": "An AES-256-GCM key was securely generated. It protects all stored credentials; without it they cannot be recovered.",
+      "download": "Download the recovery key",
+      "downloaded": "Key downloaded.",
+      "ack": "I have stored the recovery key safely.",
+      "keyError": "Key unavailable."
+    },
+    "discovery": {
+      "heading": "Network discovery",
+      "scan": "Scan my local network",
+      "scanning": "Scanning… {{scanned}} / {{total}}",
+      "range": "CIDR range",
+      "rangeHint": "e.g. 192.168.1.0/24 (private networks, /22 max)",
+      "go": "Scan",
+      "none": "No recognized device.",
+      "containerNote": "In a container the detected network is the container's: enter your range manually.",
+      "interfaces": "Detected interfaces",
+      "select": "Add",
+      "type": "Type",
+      "configure": "Credentials",
+      "configured": "Configured",
+      "needsConfig": "To configure",
+      "errors": {
+        "cidr_not_private": "Non-private range refused.",
+        "cidr_size": "Range too large (/22 max).",
+        "invalid_cidr": "Invalid CIDR.",
+        "scan_running": "A scan is already running."
+      },
+      "ports": "Open ports"
+    },
+    "integrations": {
+      "heading": "Notifications & AI Co-Pilot",
+      "optional": "Optional",
+      "channel": "Alert channel",
+      "none": "None",
+      "discord": "Discord (webhook)",
+      "smtp": "Email (SMTP)",
+      "webhookUrl": "Webhook URL",
+      "host": "SMTP server",
+      "port": "Port",
+      "username": "Username",
+      "password": "Password",
+      "fromAddress": "From address",
+      "defaultRecipients": "Recipients",
+      "ai": "AI Co-Pilot",
+      "detect": "Detect Ollama",
+      "detecting": "Looking for Ollama…",
+      "found": "Ollama detected: {{url}}",
+      "notFound": "Ollama not found on this machine or the network.",
+      "model": "Model",
+      "useOllama": "Use Ollama",
+      "cloud": "Or a cloud API key",
+      "provider": "Provider",
+      "baseUrl": "Base URL",
+      "apiKey": "API key",
+      "modelName": "Model name"
+    },
+    "summary": {
+      "heading": "Everything is ready",
+      "org": "Organization",
+      "profile": "Profile",
+      "language": "Language",
+      "admin": "Administrator",
+      "instances": "Devices added",
+      "notification": "Alert channel",
+      "ai": "Co-Pilot",
+      "none": "None",
+      "launch": "Open my OlogicOS desktop",
+      "launching": "Initializing…"
+    },
+    "errors": {
+      "weak_password": "Password too weak for the security policy.",
+      "instance_invalid": "A device has an invalid configuration: {{d}}",
+      "notification_invalid": "Invalid alert channel.",
+      "setup_locked": "Setup is already complete.",
+      "setup_token_required": "Setup token required.",
+      "mongo_unavailable": "MongoDB is unreachable.",
+      "invalid_email": "Invalid email.",
+      "generic": "Initialization failed."
+    }
   }
 }

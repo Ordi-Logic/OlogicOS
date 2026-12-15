@@ -994,5 +994,167 @@
       "h": "{{n}} h",
       "hm": "{{h}} h {{m}} min"
     }
+  },
+  "wizard": {
+    "title": "Assistant de premier démarrage",
+    "step": "Étape {{n}} sur {{total}}",
+    "next": "Continuer",
+    "back": "Retour",
+    "skip": "Configurer plus tard",
+    "mode": {
+      "native": "Installation locale native",
+      "docker": "Conteneur Docker"
+    },
+    "steps": {
+      "welcome": "Bienvenue",
+      "admin": "Administrateur",
+      "discovery": "Réseau",
+      "integrations": "Alertes & IA",
+      "summary": "Lancement"
+    },
+    "welcome": {
+      "heading": "Bienvenue dans OlogicOS",
+      "intro": "Configurons votre plateforme en quelques minutes.",
+      "language": "Langue",
+      "org": "Nom de l'organisation ou du site",
+      "orgPlaceholder": "Mon laboratoire",
+      "profile": "Profil d'utilisation",
+      "timezone": "Fuseau horaire",
+      "token": "Jeton d'installation",
+      "tokenHint": "Affiché dans les journaux du serveur et dans data/secrets/setup-token (docker compose logs ologicos).",
+      "tokenInvalid": "Jeton refusé."
+    },
+    "profiles": {
+      "homelab": {
+        "name": "Homelab",
+        "desc": "Quelques machines à la maison, usage personnel."
+      },
+      "smb": {
+        "name": "PME / Équipe TI",
+        "desc": "Parc d'entreprise, supervision et rapports."
+      },
+      "msp": {
+        "name": "MSP multi-sites",
+        "desc": "Plusieurs clients ou sites, grande échelle."
+      }
+    },
+    "mongo": {
+      "heading": "Base de données MongoDB",
+      "connected": "Connectée",
+      "disconnected": "Injoignable",
+      "customize": "Personnaliser l'URI MongoDB",
+      "uri": "URI de connexion",
+      "db": "Nom de la base",
+      "test": "Tester",
+      "save": "Tester et enregistrer",
+      "ok": "Connexion réussie.",
+      "saved": "Enregistrée, redémarrage de la connexion…",
+      "envLocked": "MONGO_URI est défini dans l'environnement : il est prioritaire.",
+      "codes": {
+        "AUTH": "Identifiants refusés.",
+        "TIMEOUT": "Serveur injoignable (délai dépassé).",
+        "DNS": "Nom d'hôte introuvable.",
+        "INVALID": "URI invalide.",
+        "UNKNOWN": "Échec de connexion.",
+        "ENV_OVERRIDE": "MONGO_URI d'environnement prioritaire."
+      },
+      "waiting": "En attente de MongoDB…"
+    },
+    "admin": {
+      "heading": "Compte administrateur",
+      "name": "Nom complet",
+      "email": "Courriel (identifiant)",
+      "password": "Mot de passe",
+      "confirm": "Confirmer le mot de passe",
+      "mismatch": "Les mots de passe diffèrent.",
+      "invalidEmail": "Courriel invalide.",
+      "strength": {
+        "0": "Très faible",
+        "1": "Faible",
+        "2": "Moyen",
+        "3": "Fort",
+        "4": "Très fort"
+      },
+      "strengthLabel": "Robustesse",
+      "keyHeading": "Clé maître de chiffrement",
+      "keyText": "Une clé AES-256-GCM a été générée de façon sécurisée. Elle protège tous les identifiants enregistrés ; sans elle, ils sont irrécupérables.",
+      "download": "Télécharger la clé de récupération",
+      "downloaded": "Clé téléchargée.",
+      "ack": "J'ai conservé la clé de récupération en lieu sûr.",
+      "keyError": "Clé indisponible."
+    },
+    "discovery": {
+      "heading": "Découverte réseau",
+      "scan": "Scanner mon réseau local",
+      "scanning": "Analyse en cours… {{scanned}} / {{total}}",
+      "range": "Plage CIDR",
+      "rangeHint": "ex. 192.168.1.0/24 (réseaux privés, /22 maximum)",
+      "go": "Analyser",
+      "none": "Aucun équipement reconnu.",
+      "containerNote": "En conteneur, le réseau détecté est celui du conteneur : saisissez votre plage manuellement.",
+      "interfaces": "Interfaces détectées",
+      "select": "Ajouter",
+      "type": "Type",
+      "configure": "Identifiants",
+      "configured": "Configuré",
+      "needsConfig": "À configurer",
+      "errors": {
+        "cidr_not_private": "Plage non privée refusée.",
+        "cidr_size": "Plage trop large (/22 maximum).",
+        "invalid_cidr": "CIDR invalide.",
+        "scan_running": "Un scan est déjà en cours."
+      },
+      "ports": "Ports ouverts"
+    },
+    "integrations": {
+      "heading": "Notifications & Co-Pilote IA",
+      "optional": "Optionnel",
+      "channel": "Canal d'alerte",
+      "none": "Aucun",
+      "discord": "Discord (webhook)",
+      "smtp": "E-mail (SMTP)",
+      "webhookUrl": "URL du webhook",
+      "host": "Serveur SMTP",
+      "port": "Port",
+      "username": "Utilisateur",
+      "password": "Mot de passe",
+      "fromAddress": "Adresse d'expédition",
+      "defaultRecipients": "Destinataires",
+      "ai": "Co-Pilote IA",
+      "detect": "Détecter Ollama",
+      "detecting": "Recherche d'Ollama…",
+      "found": "Ollama détecté : {{url}}",
+      "notFound": "Ollama introuvable sur cette machine ni sur le réseau.",
+      "model": "Modèle",
+      "useOllama": "Utiliser Ollama",
+      "cloud": "Ou une clé API cloud",
+      "provider": "Fournisseur",
+      "baseUrl": "URL de base",
+      "apiKey": "Clé API",
+      "modelName": "Nom du modèle"
+    },
+    "summary": {
+      "heading": "Tout est prêt",
+      "org": "Organisation",
+      "profile": "Profil",
+      "language": "Langue",
+      "admin": "Administrateur",
+      "instances": "Équipements ajoutés",
+      "notification": "Canal d'alerte",
+      "ai": "Co-Pilote",
+      "none": "Aucun",
+      "launch": "Accéder à mon bureau OlogicOS",
+      "launching": "Initialisation…"
+    },
+    "errors": {
+      "weak_password": "Mot de passe trop faible pour la politique de sécurité.",
+      "instance_invalid": "Un équipement a une configuration invalide : {{d}}",
+      "notification_invalid": "Canal d'alerte invalide.",
+      "setup_locked": "L'installation est déjà terminée.",
+      "setup_token_required": "Jeton d'installation requis.",
+      "mongo_unavailable": "MongoDB est injoignable.",
+      "invalid_email": "Courriel invalide.",
+      "generic": "Échec de l'initialisation."
+    }
   }
 }

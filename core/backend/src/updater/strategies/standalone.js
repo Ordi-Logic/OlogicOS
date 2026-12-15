@@ -97,6 +97,8 @@ export async function carryOver({ rootDir, staging }) {
   // Hard links (aucun espace supplémentaire) : l'arbre précédent conserve ses sauvegardes en cas de restauration.
   await mkdir(path.join(staging, 'backups'), { recursive: true });
   await run('cp', ['-al', '--no-target-directory', path.join(rootDir, 'backups'), path.join(staging, 'backups')]).catch(() => run('cp', ['-a', '--no-target-directory', path.join(rootDir, 'backups'), path.join(staging, 'backups')])).catch(() => {});
+  // Données locales (clés générées, configuration runtime, jeton d'installation) : jamais perdues par une mise à jour.
+  await cp(path.join(rootDir, 'data'), path.join(staging, 'data'), { recursive: true, preserveTimestamps: true }).catch(() => {});
   const local = await readdir(path.join(rootDir, 'modules')).catch(() => []);
   const shipped = new Set(await readdir(path.join(staging, 'modules')).catch(() => []));
   for (const m of local) if (!shipped.has(m)) await cp(path.join(rootDir, 'modules', m), path.join(staging, 'modules', m), { recursive: true });

@@ -1,0 +1,105 @@
+# Installer OlogicOS
+
+OlogicOS démarre **sans aucune configuration** : au premier accès, un assistant en 5 étapes (navigateur) crée l'administrateur, détecte votre réseau et configure les alertes. Deux méthodes, au choix.
+
+| | Natif (Option A) | Docker (Option B) |
+|---|---|---|
+| Prérequis | Node.js ≥ 20, MongoDB 6+ | Docker + Compose v2 |
+| Données OlogicOS | `./data` (à la racine du dépôt) | volume `ologicos_data` (`/data/ologicos`) |
+| Base de données | MongoDB local ou distant | conteneur `mongo:7` inclus |
+
+> **À sauvegarder :** le dossier de données (`data/` ou le volume `ologicos_data`). Il contient `secrets/keys.json`, la clé maître AES-256-GCM : **sans elle, les mots de passe et jetons enregistrés en base sont irrécupérables.** L'assistant propose aussi de télécharger cette clé (étape 2).
+
+---
+
+## Option A — Installation locale native (Linux / Windows / systemd / PM2)
+
+### 1. Préparer
+```bash
+git clone https://github.com/Ordi-Logic/OlogicOS.git && cd OlogicOS
+npm ci
+npm run build          # compile l'interface web (une seule fois, et après chaque mise à jour du code)
+```
+MongoDB doit tourner (par défaut `mongodb://127.0.0.1:27017`). S'il est absent ou protégé, ce n'est pas bloquant : l'assistant permet de saisir une autre URI.
+
+### 2. Démarrer
+```bash
+npm start              # production
+npm run dev            # développement (rechargement automatique)
+```
+Ouvrez **http://localhost:3000**. Les clés sont générées dans `./data/secrets/keys.json` (0600 sous Linux/macOS). Un `.env` reste possible (`cp .env.example .env`) et reste **prioritaire** sur tout le reste.
+
+- **Depuis une autre machine** : l'assistant exige un *jeton d'installation*, affiché dans les journaux au démarrage et stocké dans `data/secrets/setup-token`. Depuis `localhost`, il n'est pas demandé.
+- **Autre emplacement des données** : `OLOGICOS_DATA_DIR=/chemin/absolu`.
+- **Sans assistant (automatisation)** : définir `ADMIN_EMAIL` et `ADMIN_PASSWORD` crée l'administrateur au démarrage.
+
+### 3. Service systemd (Linux)
+`/etc/systemd/system/ologicos.service` :
+```ini
+[Unit]
+Description=OlogicOS
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ologicos
+WorkingDirectory=/opt/OlogicOS
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --env-file-if-exists=/opt/OlogicOS/.env core/backend/src/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+```bash
+sudo useradd --system --home /opt/OlogicOS ologicos && sudo chown -R ologicos /opt/OlogicOS
+sudo systemctl enable --now ologicos && journalctl -u ologicos -f
+```
+`Restart=always` permet aussi les mises à jour automatiques (redémarrage supervisé).
+
+### 4. PM2 (Linux / Windows)
+```bash
+npm i -g pm2
+pm2 start core/backend/src/server.js --name ologicos --node-args="--env-file-if-exists=.env"
+pm2 save && pm2 startup      # démarrage automatique
+```
+Windows : exécutez ces commandes dans PowerShell ; `pm2-windows-startup` (ou le Planificateur de tâches) relance PM2 au démarrage. Le fichier `keys.json` s'appuie sur les droits du profil utilisateur (le mode `0600` n'existe pas sous Windows) : lancez le service avec un compte dédié.
+
+---
+
+## Option B — Docker Compose (une commande)
+
+```bash
+git clone https://github.com/Ordi-Logic/OlogicOS.git && cd OlogicOS
+docker compose up -d
+```
+Ouvrez **http://\<hôte\>:3000**. Aucun `.env` n'est requis. Le jeton d'installation (accès distant à l'assistant) s'obtient avec :
+```bash
+docker compose logs ologicos | grep -i jeton
+```
+Personnalisation (facultative, via `.env` ou l'environnement) : `OLOGICOS_PORT` (port publié), `MONGO_URI` / `MONGO_DB` (base externe ; l'URI d'environnement est prioritaire sur l'assistant).
+
+- **Volumes** : `ologicos_data` (clés, configuration) et `ologicos_mongo_data` (base). MongoDB n'est jamais publié sur l'hôte.
+- **Santé** : `docker compose ps` ; le conteneur expose `/api/health` (200 même en attente de MongoDB, pour éviter une boucle de redémarrage).
+- **Découverte réseau** : en réseau bridge, l'assistant voit le réseau du conteneur ; saisissez votre plage (ex. `192.168.1.0/24`) à l'étape 3.
+- **Mise à jour** : `git pull && docker compose up -d --build` (les volumes sont conservés), ou webhook Watchtower/Portainer (voir `docs/mise-a-jour.md`).
+- **Sauvegarde de la clé** : `docker run --rm -v ologicos_data:/d -v "$PWD":/b alpine cp /d/secrets/keys.json /b/`
+
+---
+
+## L'assistant de premier démarrage
+
+1. **Bienvenue** — langue FR/EN, nom de l'organisation, état de MongoDB (URI personnalisable : authentification, port, cluster), profil *Homelab / PME / MSP*.
+2. **Administrateur** — compte, jauge de robustesse, téléchargement de la clé de récupération.
+3. **Réseau** — scan des plages privées (≤ /22) : Proxmox, OPNsense, Home Assistant, bases de données, Docker, SSH… à ajouter en un clic.
+4. **Alertes & IA** *(optionnel)* — Discord ou SMTP ; Ollama détecté automatiquement.
+5. **Récapitulatif** — « Accéder à mon bureau » : vous êtes connecté directement.
+
+Une fois terminé, l'assistant est **verrouillé définitivement** (HTTP 403) : il ne peut plus créer de compte ni modifier la configuration. Les réglages se changent ensuite dans *Paramètres système*.
+
+## Dépannage
+- **MongoDB injoignable au démarrage** : le serveur reste en « mode installation » et reprend seul dès que la base répond (ou après enregistrement d'une URI dans l'assistant) ; rien à relancer.
+- **« Clé maître introuvable alors que la base contient des données »** : restaurez `data/secrets/keys.json` (ou définissez `MASTER_ENCRYPTION_KEY`). OlogicOS refuse volontairement d'en générer une nouvelle.
+- **Rotation de clé** : `npm run crypto:rotate` (voir `.env.example`).

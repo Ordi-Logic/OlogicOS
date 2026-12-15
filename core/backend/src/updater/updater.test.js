@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { classify, isEligible, pickLatest, inWindow, isValidTag } from './semver.js';
 import { listReleases } from './github.js';
-import { expectedChecksum } from './strategies/standalone.js';
+import { expectedChecksum, carryOver } from './strategies/standalone.js';
 import { createUpdater } from './index.js';
 import { createHistory } from './history.js';
 import { createState } from './state.js';
@@ -206,4 +206,13 @@ test('mode auto-patch : applique un correctif dans la fenêtre, jamais un majeur
   await m.updater.init(); await m.updater.check(); await sleep(500);
   assert.equal(m.exited(), 0); assert.equal(m.updater.status().autoEligible, false);
 
+});
+
+test('carryOver : data/ (clés générées, runtime.json, jeton) et .env sont reportés dans le staging', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'upd-root-')); const staging = mkdtempSync(path.join(tmpdir(), 'upd-stg-'));
+  mkdirSync(path.join(root, 'data', 'secrets'), { recursive: true }); mkdirSync(path.join(root, 'modules'), { recursive: true }); mkdirSync(path.join(staging, 'modules'), { recursive: true });
+  writeFileSync(path.join(root, 'data', 'secrets', 'keys.json'), '{"masterKey":"k"}'); writeFileSync(path.join(root, '.env'), 'PORT=3001\n');
+  await carryOver({ rootDir: root, staging });
+  assert.equal(readFileSync(path.join(staging, 'data', 'secrets', 'keys.json'), 'utf8'), '{"masterKey":"k"}');
+  assert.equal(readFileSync(path.join(staging, '.env'), 'utf8'), 'PORT=3001\n');
 });

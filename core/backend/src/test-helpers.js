@@ -6,6 +6,7 @@ let n = 0;
 
 import { createMemoryDesktopsRepo } from './repos/desktops.js';
 import { createMemoryIntegrationsRepo } from './integrations/repo.js';
+import { createMemorySetupRepo } from './repos/setup.js';
 
 export function memoryRepos() {
   const users = []; const insts = []; const jobs = []; const events = []; const keys = []; const audits = [];
@@ -69,6 +70,7 @@ export function memoryRepos() {
       _all: events,
     },
     desktops: createMemoryDesktopsRepo(),
+    setup: createMemorySetupRepo(),
     integrations: createMemoryIntegrationsRepo(),
     apiKeys: {
       insert: async (d) => { const k = { _id: `k${++n}`, ...d }; keys.push(k); return { ...k }; },

@@ -7,6 +7,10 @@
 //   3. npm run crypto:rotate -- --dry-run   (simulation), puis npm run crypto:rotate
 //   4. Quand le rapport est propre : retirer l'ancienne clé de OLD_ENCRYPTION_KEYS et redémarrer.
 import { loadConfig } from '../src/config/env.js';
+import { resolveDataDir } from '../src/bootstrap/paths.js';
+import { ensureSecrets } from '../src/bootstrap/autoSecrets.js';
+import { readRuntimeConfig, writeRuntimeConfig, resolveMongo, runtimeFile } from '../src/bootstrap/runtimeConfig.js';
+import { existsSync } from 'node:fs';
 import { connectDb, closeDb } from '../src/config/db.js';
 import { createCrypto } from '../src/crypto/index.js';
 import { createInstancesRepo } from '../src/repos/instances.js';
@@ -17,7 +21,13 @@ import { createSettingsRepo } from '../src/repos/settings.js';
 import { rotateSettingsSecrets } from '../src/system/rotate.js';
 
 const dryRun = process.argv.includes('--dry-run');
-const config = loadConfig();
+// Clés : variables d'environnement, sinon `${DATA_DIR}/secrets/keys.json` (génération automatique). Jamais de nouvelle clé ici.
+const dataDir = resolveDataDir();
+const secrets = ensureSecrets({ env: process.env, dataDir, dataExists: true });
+const base = loadConfig({ ...process.env, JWT_SECRET: secrets.jwtSecret, MASTER_ENCRYPTION_KEY: secrets.masterKey });
+const runtime = readRuntimeConfig({ dataDir, masterKey: base.masterKey, masterKeyId: base.masterKeyId, oldKeys: base.oldKeys });
+const mongo = resolveMongo({ env: process.env, runtime });
+const config = loadConfig({ ...process.env, JWT_SECRET: secrets.jwtSecret, MASTER_ENCRYPTION_KEY: secrets.masterKey, MONGO_URI: mongo.mongoUri, MONGO_DB: mongo.mongoDb });
 const crypto = createCrypto({ masterKey: config.masterKey, masterKeyId: config.masterKeyId, oldKeys: config.oldKeys });
 
 const db = await connectDb(config);
@@ -35,7 +45,11 @@ try {
   for (const f of rs.failed) console.error(`  ÉCHEC réglages champ ${f.field} : ${f.reason}`);
   r.failed.push(...ri.failed, ...rs.failed); r.conflicts += ri.conflicts + rs.conflicts;
   if (r.failed.length || r.conflicts) { code = 1; console.error('Relancez la commande après correction ; ne retirez pas l\'ancienne clé tant que le rapport n\'est pas propre.'); }
-  else if (!dryRun) console.log('Terminé : vous pouvez retirer l\'ancienne clé de OLD_ENCRYPTION_KEYS.');
+  else if (!dryRun && existsSync(runtimeFile(dataDir)) && runtime.mongoUri) {
+    writeRuntimeConfig({ dataDir, masterKey: config.masterKey, masterKeyId: config.masterKeyId, oldKeys: config.oldKeys, mongoUri: runtime.mongoUri, mongoDb: runtime.mongoDb });
+    console.log('configuration runtime (runtime.json) : rechiffrée avec la clé courante');
+  }
+  if (!r.failed.length && !r.conflicts && !dryRun) console.log('Terminé : vous pouvez retirer l\'ancienne clé de OLD_ENCRYPTION_KEYS.');
 } finally {
   await closeDb();
 }

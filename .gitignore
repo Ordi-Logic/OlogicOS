@@ -10,3 +10,6 @@ core/frontend/e2e/screens/
 
 # Mises à jour automatiques (sauvegardes, arbres temporaires de bascule)
 backups/
+
+# Données locales (clés générées, configuration runtime) — ne jamais versionner
+data/

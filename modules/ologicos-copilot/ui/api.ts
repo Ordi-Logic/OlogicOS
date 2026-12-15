@@ -9,7 +9,16 @@ export interface ToolPart {
   durationMs?: number; result?: string; approval?: { decision: string; by: string | null; at: string };
 }
 export interface TextPart { type: 'text'; text: string }
-export type Part = TextPart | ToolPart;
+export type StepName = 'intent' | 'specialist' | 'synthesis' | 'extend';
+/** Étape du pipeline (routage → spécialiste → outils → synthèse), diffusée en direct puis conservée dans le message. */
+export interface PipelineStep {
+  step: StepName; status: 'running' | 'ok' | 'fallback' | 'error' | 'cancelled'; ts: string; model?: string; durationMs?: number;
+  specialistId?: string; tools?: string[]; loaded?: number; total?: number; reasoning?: string; confidence?: number; reason?: string | null; code?: string;
+  tokens?: { in: number; out: number; estimated: boolean };
+}
+export interface PipelinePart { type: 'pipeline'; steps: PipelineStep[] }
+export type Part = TextPart | ToolPart | PipelinePart;
+export interface Specialist { id: string; icon: string; enabled: boolean; moduleIds: string[]; addendum?: string }
 export interface Msg { role: 'user' | 'assistant'; content: string; parts?: Part[]; status?: string; errorCode?: string }
 export interface Approval {
   approvalId: string; callId: string; name: string; moduleId: string | null; destructive: boolean;
@@ -35,6 +44,8 @@ export const api = {
   cancel: (runId: string) => apiFetch(`${BASE}/runs/${runId}/cancel`, { method: 'POST' }),
   decide: (approvalId: string, verb: 'approve' | 'reject') => apiFetch(`${BASE}/approvals/${approvalId}/${verb}`, { method: 'POST' }),
   tools: () => apiFetch<ToolCatalog>(`${BASE}/tools`),
+  specialists: () => apiFetch<{ specialists: Specialist[] }>(`${BASE}/specialists`),
+  setSpecialists: (items: Record<string, { enabled?: boolean; addendum?: string }>) => apiFetch(`${BASE}/specialists`, { method: 'PUT', json: { items } }),
   setPolicy: (p: { deniedModules: string[]; deniedTools: string[] }) => apiFetch(`${BASE}/tools/policy`, { method: 'PUT', json: p }),
   testTool: (name: string, args: Record<string, unknown>, confirm: boolean) =>
     apiFetch<{ isError: boolean; result?: string; message?: string; durationMs: number }>(`${BASE}/tools/${name}/test`, { method: 'POST', json: { args, confirm } }),

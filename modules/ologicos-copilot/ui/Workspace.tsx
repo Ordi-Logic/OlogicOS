@@ -19,6 +19,8 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const [drawer, setDrawer] = useState(false);
   const [history, setHistory] = useState(false);
   const [disabledModules, setDisabledModules] = useState<string[]>([]);
+  // Cheminement (pipeline) : défaut de l'instance, surchargé par la bascule locale de l'utilisateur.
+  const [pipelinePref, setPipelinePref] = useState<boolean | null>(() => { try { const v = localStorage.getItem('ologicos-copilot.pipeline'); return v === null ? null : v === '1'; } catch { return null; } });
 
   const refreshList = useCallback(() => { void api.conversations().then((r) => setList(r.conversations)).catch(() => {}); }, []);
   const refreshCatalog = useCallback(() => { void api.tools().then(setCatalog).catch(() => {}); }, []);
@@ -29,6 +31,8 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   useEffect(() => { if (!instanceId) setInstanceId(instances.find((i) => i.enabled)?.id); }, [instances, instanceId]);
 
   const lang = i18n.language;
+  const showPipeline = pipelinePref ?? (instances.find((i) => i.id === instanceId)?.config?.showPipelineDefault === true);
+  const togglePipeline = () => { const v = !showPipeline; setPipelinePref(v); try { localStorage.setItem('ologicos-copilot.pipeline', v ? '1' : '0'); } catch { /* stockage indisponible */ } };
   const sendRef = useRef(chat.send);
   sendRef.current = chat.send;
   // Prompt déposé par le Widget : nouvelle session sur l'instance choisie, lancée immédiatement.
@@ -56,11 +60,14 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between border-b border-hud-border px-2 py-1">
           {pocket ? <IconButton icon="list" label={t('sidebar.toggle')} className="!h-11 !w-11" aria-pressed={history} onClick={() => setHistory((h) => !h)} /> : <span />}
-          <IconButton icon="sliders" label={t('inspector.toggle')} aria-pressed={drawer} onClick={() => setDrawer((d) => !d)} />
+          <div className="flex items-center gap-1">
+            <IconButton icon="radar" label={t('pipeline.toggle')} aria-pressed={showPipeline} onClick={togglePipeline} />
+            <IconButton icon="sliders" label={t('inspector.toggle')} aria-pressed={drawer} onClick={() => setDrawer((d) => !d)} />
+          </div>
         </div>
         <ChatFlow
           messages={chat.conv.messages} live={chat.live} running={chat.live.running} error={chat.live.error} sendError={chat.sendError}
-          disabled={!instanceId} readOnlyMode={!canAct}
+          disabled={!instanceId} readOnlyMode={!canAct} showPipeline={showPipeline}
           onSend={(text) => instanceId && void chat.send(instanceId, text, lang, disabledModules)} onStop={() => void chat.stop()}
         />
       </div>

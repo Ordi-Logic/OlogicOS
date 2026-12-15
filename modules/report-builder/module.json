@@ -7,7 +7,7 @@
   "description": "module.description",
   "icon": "file-text",
   "category": "analytics",
-  "permissions": ["mcp:invoke", "metrics:read", "integrations:use"],
+  "permissions": ["mcp:invoke", "metrics:read", "integrations:use", "license:read"],
   "instanceConfig": {
     "autoGenerateFromSchema": true,
     "schema": [

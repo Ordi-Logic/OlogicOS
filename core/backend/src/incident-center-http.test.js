@@ -12,6 +12,16 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { KEY_PREFIX, b64urlEncode, signingInput } from './licensing/format.js';
+
+// Licence de test (clé publique de test via l'environnement) : `incident-escalation` est une fonctionnalité réservée.
+const lic = generateKeyPairSync('ed25519');
+process.env.OLOGICOS_LICENSE_PUBLIC_KEY = lic.publicKey.export({ type: 'spki', format: 'pem' });
+const licenseKey = (features) => {
+  const b = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'T', tier: 'pro', maxInstances: 25, features, issuedAt: new Date().toISOString(), expiresAt: null, supportUntil: null }));
+  return `${KEY_PREFIX}.${b}.${b64urlEncode(sign(null, signingInput(b), lic.privateKey))}`;
+};
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const REAL = fileURLToPath(new URL('../../../modules/incident-center', import.meta.url));
@@ -68,13 +78,14 @@ before(async () => {
 });
 after(() => rm(modDir, { recursive: true, force: true }));
 
-async function setup() {
+async function setup({ escalation = true } = {}) {
   const repos = memoryRepos(); const db = fakeDb();
   const pw = await hashPassword('correct-horse');
   await repos.users.create({ email: 'admin@x.io', passwordHash: pw, role: 'admin' });
   await repos.users.create({ email: 'viewer@x.io', passwordHash: pw, role: 'viewer' });
   const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MCP_API_KEY: ROOT, SCHEDULER_ENABLED: 'false', MODULES_DIR: modDir });
   const app = await buildServer({ withDb: false, repos, db, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
+  if (escalation) await app.license.activate(licenseKey(['incident-escalation']));
   await app.listen({ host: '127.0.0.1', port: 0 });
   cleanups.push(() => app.close());
   const url = `http://127.0.0.1:${app.server.address().port}`;
@@ -200,4 +211,17 @@ test('règles d\'alertes : routes (RBAC, validation), désactivation, anti-batte
   await emit('emitter.down', { host: 'c' });
   await waitFor(async () => (await api('GET', '/incidents')).body.length === 1);
   assert.equal((await api('GET', '/observing', undefined, viewer)).status, 200);
+});
+
+test('licence : créer/modifier une politique d\'escalade exige `incident-escalation` (402) ; lecture, suppression et incidents intacts', async () => {
+  const { api, emit, e } = await setup({ escalation: false });
+  const body = { name: 'NOC', steps: [] };
+  for (const [m, u] of [['POST', '/policies'], ['PUT', '/policies/x']]) {
+    const r = await api(m, u, body);
+    assert.equal(r.status, 402); assert.deepEqual([r.body.error, r.body.feature, r.body.edition], ['LICENSE_FEATURE_REQUIRED', 'incident-escalation', 'community']);
+  }
+  assert.equal((await api('GET', '/policies')).status, 200);
+  assert.equal((await api('DELETE', '/policies/x')).status, 404); // la garde ne bloque pas la suppression
+  assert.equal((await emit('emitter.down', {}, 'critical')).statusCode, 200); // la supervision continue
+  assert.ok(e.id);
 });

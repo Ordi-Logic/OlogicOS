@@ -8,7 +8,24 @@ const aadFor = (moduleId, instanceId, key) => `${moduleId}:${instanceId}:${key}`
  * Logique métier des ModuleInstances : validation contre le manifeste,
  * chiffrement des secrets au repos, masquage dans toute réponse publique.
  */
-export function createInstancesService({ instances, crypto, registry, hooks = {} }) {
+export function createInstancesService({ instances, crypto, registry, hooks = {}, license = null }) {
+  // Quota de licence : sérialise « vérifier + insérer » pour qu'une rafale de créations ne dépasse pas le plafond.
+  let quotaChain = Promise.resolve();
+  const withQuota = (manifest, fn) => {
+    if (!license || manifest?.singleton) return fn();
+    const run = quotaChain.then(async () => { await assertQuota(); return fn(); });
+    quotaChain = run.catch(() => {});
+    return run;
+  };
+  async function assertQuota() {
+    const q = await license.canAddInstance();
+    if (!q.ok) {
+      throw Object.assign(new Error('LICENSE_INSTANCE_LIMIT_REACHED'), {
+        statusCode: 402, code: 'LICENSE_INSTANCE_LIMIT_REACHED', license: { limit: q.limit, current: q.current, edition: q.edition, state: q.state },
+      });
+    }
+  }
+
   const manifestOf = (moduleId, { requireLoaded = true } = {}) => {
     const entry = registry.get(moduleId);
     if (!entry) throw httpError(404, `Module inconnu : ${moduleId}`);
@@ -60,6 +77,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     if (errors.length) throw httpError(400, 'Configuration invalide', errors);
     if (await instances.findByName(moduleId, name)) throw httpError(409, `Une instance « ${name} » existe déjà pour ${moduleId}`);
 
+    return withQuota(manifest, async () => {
     const _id = instances.newId();
     const now = new Date();
     const doc = {
@@ -75,6 +93,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     await instances.insert(doc);
     await hooks.changed?.(String(_id));
     return toPublic(doc);
+    });
   }
 
   async function getRaw(id) {
@@ -97,6 +116,8 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     }
     if (patch.enabled !== undefined) {
       if (typeof patch.enabled !== 'boolean') throw httpError(400, 'enabled: booléen attendu');
+      // Réactiver une instance consomme du quota ; la désactiver n'est jamais bloquée.
+      if (patch.enabled && inst.enabled === false && license && !manifest.singleton) await assertQuota();
       set.enabled = patch.enabled;
     }
     if (patch.tags !== undefined) set.tags = checkTags(patch.tags);

@@ -41,7 +41,7 @@ export default function HostDrawer({ host, canAct, onClose, onSaved }: { host: H
 
   return (
     <aside ref={ref} tabIndex={-1} role="dialog" aria-label={t('host.details', { ip: host.ip })} data-testid="host-drawer"
-      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col gap-3 overflow-auto border-l border-hud-border bg-hud-surface p-4 text-hud-text shadow-hud-glow">
+      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col gap-3 overflow-auto border-l border-hud-border bg-hud-surface-strong backdrop-blur-md p-4 text-hud-text shadow-hud-glow">
       <div className="flex items-center justify-between">
         <h3 className="text-hud-primary">{host.ip}</h3>
         <IconButton icon="x" label={t('host.close')} onClick={onClose} />

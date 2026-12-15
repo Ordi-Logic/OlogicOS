@@ -13,6 +13,41 @@
   "description": "module.description",
   "icon": "database",
   "category": "database",
+  "copilot": {
+    "aliases": [
+      "postgres",
+      "postgresql",
+      "pg"
+    ],
+    "provisioning": {
+      "images": [
+        {
+          "match": [
+            "postgres",
+            "postgresql",
+            "pg"
+          ],
+          "image": "postgres:17",
+          "port": 5432,
+          "dataPath": "/var/lib/postgresql/data",
+          "env": [
+            {
+              "key": "POSTGRES_PASSWORD",
+              "value": "{secret}"
+            }
+          ]
+        }
+      ],
+      "instanceConfig": {
+        "instanceName": "{name}",
+        "host": "{host}",
+        "port": "{port}",
+        "username": "postgres",
+        "password": "{secret}"
+      },
+      "healthTool": "postgres_manager_get_server_health"
+    }
+  },
   "connectors": [
     "pg"
   ],

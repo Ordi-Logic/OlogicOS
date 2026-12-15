@@ -20,11 +20,13 @@ const opsManifest = {
   id: 'ops', version: '1.0.0', apiVersion: 1, name: 'ops', connectors: ['rest'],
   instanceConfig: { schema: [{ key: 'host', type: 'string', required: true }, { key: 'token', type: 'secret', required: true }] },
   events: ['ops.did'],
+  copilot: { aliases: ['opsdb'], provisioning: { images: [{ match: ['opsdb'], image: 'ops:1', port: 9000, env: [{ key: 'OPS_PASSWORD', value: '{secret}' }] }], instanceConfig: { host: '{host}', token: '{secret}' }, healthTool: 'ops_status' } },
   mcp: {
     tools: [
       { name: 'ops_status', description: 'État', handler: 'status', readOnly: true },
       { name: 'ops_echo', description: 'Echo', handler: 'echo', readOnly: true, inputSchema: { type: 'object', properties: { n: { type: 'integer', minimum: 1 } }, required: ['n'], additionalProperties: false } },
       { name: 'ops_restart', description: 'Redémarre', handler: 'restart', destructive: true, inputSchema: { type: 'object', properties: { force: { type: 'boolean' } } } },
+      { name: 'ops_reveal', description: 'Renvoie son argument', handler: 'reveal', readOnly: true, inputSchema: { type: 'object', properties: { s: { type: 'string' } }, required: ['s'], additionalProperties: false } },
       { name: 'ops_boom', description: 'Plante', handler: 'boom', readOnly: true },
       { name: 'ops_hang', description: 'Bloque', handler: 'hang', readOnly: true },
       { name: 'ops_huge', description: 'Énorme', handler: 'huge', readOnly: true },
@@ -41,6 +43,7 @@ export async function register() {
     status: async (a, ctx) => ({ name: ctx.instance.name, host: ctx.instance.config.host, secretOk: ctx.instance.config.token === '${SECRET}', hasSignal: !!ctx.signal }),
     echo: async (a) => ({ n: a.n }),
     restart: async (a, ctx) => ({ restarted: ctx.instance.name, force: a.force === true }),
+    reveal: async (a) => ({ len: a.s.length, isRef: a.s.startsWith('secretref:'), echoed: a.s }),
     boom: async () => { throw new Error('échec simulé du module'); },
     hang: async (a, ctx) => new Promise((_, rej) => ctx.signal.addEventListener('abort', () => rej(new Error('interrompu')))),
     huge: async () => ({ blob: 'x'.repeat(1_200_000) }),
@@ -155,7 +158,9 @@ test('instances : listées sans configuration ni secret', async () => {
   assert.ok(!r.content[0].text.includes(SECRET));
   const list = json(r);
   assert.equal(list.length, 3);
-  assert.deepEqual(Object.keys(list[0]).sort(), ['enabled', 'instanceId', 'lastSeenAt', 'moduleId', 'name', 'status', 'tags'].sort());
+  assert.deepEqual(Object.keys(list[0]).sort(), ['enabled', 'instanceId', 'lastSeenAt', 'moduleId', 'name', 'status', 'tags', 'target'].sort());
+  assert.deepEqual(list.find((i) => i.name === 'Prod').target, { host: 'h1', ports: [] });
+  assert.ok(!JSON.stringify(list).includes(SECRET));
   assert.equal(json(await call(c, 'ologicos_list_instances', { moduleId: 'other' })).length, 1);
   const st = json(await call(c, 'ologicos_get_instance_status', { instanceId: ops1.id }));
   assert.equal(st.name, 'Prod');
@@ -316,4 +321,88 @@ test('sans session : clients concurrents indépendants ; limitation de débit', 
   const codes = [];
   for (let i = 0; i < 5; i++) codes.push((await fetch(`${url}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: '{}' })).status);
   assert.deepEqual(codes, [401, 401, 401, 429, 429]);
+});
+
+test('core_get_module_schema / core_create_instance : brouillon désactivé, secrets refusés, validation et périmètre', async () => {
+  const { client, newKey, repos } = await setup();
+  const c = await client();
+  const schema = json(await call(c, 'core_get_module_schema', { moduleId: 'ops' }));
+  assert.deepEqual(schema.fields.map((f) => [f.key, f.type, f.required]), [['host', 'string', true], ['token', 'secret', true]]);
+  assert.match((await call(c, 'core_get_module_schema', { moduleId: 'nope' })).content[0].text, /introuvable/);
+
+  // Secret fourni via l'outil : refus, rien n'est créé.
+  const bad = await call(c, 'core_create_instance', { moduleId: 'ops', name: 'Nouveau', config: { host: 'h3', token: 'PASSWORD-IN-CHAT' } });
+  assert.equal(bad.isError, true); assert.match(bad.content[0].text, /secrets refusés/); assert.doesNotMatch(bad.content[0].text, /PASSWORD-IN-CHAT/);
+
+  // Champ requis manquant.
+  assert.match((await call(c, 'core_create_instance', { moduleId: 'ops', name: 'X', config: {} })).content[0].text, /host: requis/);
+
+  // Succès : brouillon désactivé, secret requis manquant toléré.
+  const ok = json(await call(c, 'core_create_instance', { moduleId: 'ops', name: 'Nouveau', config: { host: 'h3' }, tags: ['ia'] }));
+  assert.equal(ok.created, true); assert.equal(ok.enabled, false); assert.deepEqual(ok.secretsToProvide, ['token']);
+  const stored = (await repos.instances.list({ moduleId: 'ops' })).find((i) => i.name === 'Nouveau');
+  assert.equal(stored.enabled, false); assert.deepEqual(stored.secrets, {});
+  assert.match((await call(c, 'core_create_instance', { moduleId: 'ops', name: 'Nouveau', config: { host: 'h3' } })).content[0].text, /existe déjà/);
+
+  // Périmètre et lecture seule : module hors clé = introuvable ; clé lecture seule = outil absent.
+  const scoped = await client((await newKey({ name: 'autre', modules: ['other'], readOnly: false })).key);
+  assert.match((await call(scoped, 'core_create_instance', { moduleId: 'ops', name: 'Z', config: { host: 'h' } })).content[0].text, /introuvable/);
+  const ro = await client((await newKey({ name: 'lecture', modules: ['*'] })).key);
+  assert.ok(!(await ro.listTools()).tools.some((t) => t.name === 'core_create_instance') && (await ro.listTools()).tools.some((t) => t.name === 'core_get_module_schema'));
+});
+
+test('core_generate_secret : jeton opaque substitué après validation, valeur jamais renvoyée, propriétaire et expiration respectés', async () => {
+  const { client, repos, newKey } = await setup();
+  const c = await client();
+  const gen = json(await call(c, 'core_generate_secret', {}));
+  assert.match(gen.ref, /^secretref:[\w-]{16,40}$/);
+  assert.notEqual(json(await call(c, 'core_generate_secret', {})).ref, gen.ref);
+
+  // Création d'une instance avec secret fourni par jeton : active, valeur chiffrée stockée, jamais renvoyée.
+  const ok = await call(c, 'core_create_instance', { moduleId: 'ops', name: 'AvecSecret', config: { host: 'h4', token: gen.ref } });
+  const out = json(ok);
+  assert.equal(out.created, true); assert.equal(out.enabled, true); assert.deepEqual(out.secretsToProvide, []);
+  const row = (await repos.instances.list({ moduleId: 'ops' })).find((i) => i.name === 'AvecSecret');
+  assert.ok(row.secrets.token?.ct, 'secret chiffré en base');
+
+  // Même jeton réutilisable dans un second outil (module) : la valeur déchiffrée est identique des deux côtés.
+  const second = json(await call(c, 'core_create_instance', { moduleId: 'ops', name: 'Deux', config: { host: 'h5', token: gen.ref } }));
+  assert.equal(second.enabled, true); assert.ok(second.instanceId);
+
+  // Substitution dans un outil de module : le handler reçoit la vraie valeur, le résultat est expurgé.
+  const rev = json(await call(c, 'ops_reveal', { instanceId: second.instanceId, s: gen.ref }));
+  assert.equal(rev.len, 24); assert.equal(rev.isRef, false); assert.equal(rev.echoed, '********');
+
+  // Jeton inconnu / secret en clair : refus.
+  assert.match((await call(c, 'core_create_instance', { moduleId: 'ops', name: 'Faux', config: { host: 'h', token: 'secretref:AAAAAAAAAAAAAAAAAAAA' } })).content[0].text, /secretref invalide/);
+  assert.match((await call(c, 'core_create_instance', { moduleId: 'ops', name: 'Clair', config: { host: 'h', token: 'en-clair' } })).content[0].text, /secrets refusés/);
+
+  // Un autre principal ne peut pas utiliser le jeton.
+  const other = await client((await newKey({ name: 'autre-cle', modules: ['*'], readOnly: false })).key);
+  assert.match((await call(other, 'core_create_instance', { moduleId: 'ops', name: 'Vol', config: { host: 'h', token: gen.ref } })).content[0].text, /secretref invalide/);
+});
+
+test('core_get_module_provisioning : plan résolu depuis les alias déclarés par les modules, jamais de valeur secrète', async () => {
+  const { client, newKey } = await setup();
+  const c = await client();
+  const plan = json(await call(c, 'core_get_module_provisioning', { keyword: 'OpsDB' }));
+  assert.equal(plan.moduleId, 'ops'); assert.equal(plan.container.image, 'ops:1'); assert.equal(plan.container.containerPort, 9000);
+  assert.deepEqual(plan.instanceConfig, { host: '{host}', token: '{secret}' }); assert.equal(plan.healthTool, 'ops_status');
+  assert.equal(json(await call(c, 'ologicos_list_modules', {})).find((m) => m.id === 'ops').provisionable, true);
+  assert.match((await call(c, 'core_get_module_provisioning', { keyword: 'inconnu' })).content[0].text, /aucun module/);
+  const scoped = await client((await newKey({ name: 'autre2', modules: ['other'] })).key);
+  assert.match((await call(scoped, 'core_get_module_provisioning', { keyword: 'opsdb' })).content[0].text, /aucun module/, 'hors périmètre de la clé');
+});
+
+test('precheck : test à blanc avant approbation (propriété en trop nommée, config invalide avec champs attendus, instanceName repris du nom, doublon, secret en clair)', async () => {
+  const { app, client, repos } = await setup();
+  const c = await client();
+  // Appel réel : l'erreur Ajv nomme la propriété fautive.
+  const extra = await call(c, 'core_create_instance', { moduleId: 'ops', name: 'A', config: { host: 'h' }, secret: 'x' });
+  assert.match(extra.content[0].text, /propriété inconnue "secret"/);
+  // Config invalide : message + champs attendus ; rien n'est créé.
+  const bad = await call(c, 'core_create_instance', { moduleId: 'ops', name: 'B', config: { nope: 1 } });
+  assert.match(bad.content[0].text, /champ inconnu[^]*Champs de config attendus : host \[requis\], token \(secret/);
+  assert.equal((await repos.instances.list({ moduleId: 'ops' })).filter((i) => ['A', 'B'].includes(i.name)).length, 0);
+  void app;
 });

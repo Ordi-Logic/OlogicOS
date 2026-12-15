@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { runAgent, historyOf } from './agent.js';
+import { runAgent, historyOf, sessionOf } from './agent.js';
 import { saveConversation, capMessages } from './store.js';
 
 /**
@@ -30,11 +30,12 @@ export function createRuns(ctx, approvals) {
       let status = 'done'; let errorCode = null; let usage = null; let result = null;
       const userMsg = { role: 'user', content: text, ts: new Date() };
       const base = conversation.messages ?? [];
+      const session = sessionOf(conversation);
       try {
         await saveConversation(ctx, conversation._id, { status: 'running', instanceId: instance.id, messages: capMessages([...base, userMsg]) });
         result = await runAgent({
           ctx, instance, config, history: historyOf(base), userText: text, language, actor: user, mode, disabledModules,
-          signal: ac.signal, emit, approve, parts,
+          signal: ac.signal, emit, approve, parts, session,
         });
         status = result.status; usage = result.usage;
       } catch (e) {
@@ -47,7 +48,7 @@ export function createRuns(ctx, approvals) {
         const content = parts.filter((p) => p.type === 'text').map((p) => p.text).join('\n\n');
         const assistant = { role: 'assistant', content, parts, status, ts: new Date(), ...(errorCode ? { errorCode } : {}), ...(usage ? { usage } : {}) };
         try {
-          await saveConversation(ctx, conversation._id, { status: status === 'error' ? 'error' : 'idle', messages: capMessages([...base, userMsg, assistant]) });
+          await saveConversation(ctx, conversation._id, { status: status === 'error' ? 'error' : 'idle', messages: capMessages([...base, userMsg, assistant]), sessionTools: session.tools, specialistIds: session.specialistIds, recipeId: session.recipeId ?? null });
         } catch (e) { ctx.logger.warn({ err: e.message }, 'Conversation non sauvegardée'); }
         emit('stream-done', { status, errorCode, usage });
       }

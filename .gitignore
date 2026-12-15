@@ -13,3 +13,7 @@ backups/
 
 # Données locales (clés générées, configuration runtime) — ne jamais versionner
 data/
+
+# Licences OlogicOS : clé privée éditeur — ne jamais versionner
+secrets/
+*.pem

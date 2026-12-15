@@ -22,7 +22,7 @@ const FAIL_STEPS = new Set(['failed', 'rolled_back']);
 export function createUpdater({
   settings, db = null, bus, integrations = null, log = console, config = {}, emitProgress = () => {}, emitAvailable = () => {},
   rootDir = config.updaterRootDir || DEFAULT_ROOT, githubBase, dispatcher, fetchImpl, exit = () => setTimeout(() => process.exit(0), 1500), timers = true, allowAnyHost = false,
-  history = createHistory({ db }), state = createState({ db }),
+  history = createHistory({ db }), state = createState({ db }), autoAllowed = () => true,
 }) {
   const mode = config.deploymentMode || 'standalone'; // docker | standalone | git
   const dirs = standalone.dirsFor(rootDir);
@@ -250,7 +250,8 @@ export function createUpdater({
 
   async function maybeAuto() {
     const c = cfg();
-    if (!c.enabled || c.updateMode === 'manual' || !latest || running) return;
+    // Mises à jour automatiques : fonctionnalité de licence `auto-updater` (le mode manuel reste toujours disponible).
+    if (!c.enabled || c.updateMode === 'manual' || !latest || running || !autoAllowed()) return;
     if (failed.has(latest.tagName) || !isEligible(c.updateMode, classify(current, clean(latest.tagName)))) return;
     if (mode === 'docker' && !dockerAvailable({ webhookUrl: config.updaterDockerWebhookUrl }).ok) return;
     if (!inWindow(c.maintenanceWindow, new Date(), settings.get().general?.timezone || 'UTC')) return;

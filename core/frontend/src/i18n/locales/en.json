@@ -205,7 +205,8 @@
     "coffee": "Buy me a coffee",
     "description": "Modular WebOS platform and central MCP server to run your infrastructure.",
     "version": "Version {{version}}",
-    "copyright": "© {{publisher}} — all rights reserved"
+    "copyright": "© {{publisher}} — all rights reserved",
+    "edition": "{{edition}} edition"
   },
   "apps": {
     "about": "About",
@@ -457,7 +458,8 @@
       "ai": "AI Co-Pilot & MCP",
       "audit": "Audit log",
       "integrations": "Connectors & Integrations",
-      "updates": "Updates & Versions"
+      "updates": "Updates & Versions",
+      "license": "License & Edition"
     },
     "errors": {
       "generic": "Something went wrong. Please retry.",
@@ -941,6 +943,63 @@
         "BUILD_FAILED": "The build failed: the running instance is untouched.",
         "NOT_WRITABLE": "The application's parent folder is not writable.",
         "CHECKSUM_MISMATCH": "Invalid SHA-256 checksum.",
+        "generic": "Something went wrong. Please retry."
+      }
+    },
+    "license": {
+      "status": "License status",
+      "statusHint": "Signed license verified offline: no activation server is ever contacted.",
+      "editions": {
+        "community": "Community",
+        "pro": "OlogicOS Pro",
+        "enterprise": "OlogicOS Enterprise"
+      },
+      "states": {
+        "community": "No license: free edition",
+        "active": "License active",
+        "grace_period": "Grace period",
+        "expired": "License expired"
+      },
+      "licensedTo": "Licensed to",
+      "licenseId": "License ID",
+      "expiresAt": "Expiration",
+      "perpetual": "Perpetual",
+      "supportUntil": "Support & updates until",
+      "daysLeft": "Time remaining",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "grace": "Your license has expired. Grace period: {{days}} day(s) left (until {{date}}). Monitoring, alerts and backups keep running normally; renew your license to keep your entitlements.",
+      "expiredBanner": "License expired on {{date}}. Community limits now apply: existing instances stay active, but no new instance or reserved feature is available.",
+      "usageTitle": "Instance usage",
+      "usageLabel": "Active instances",
+      "usage": "{{current}} / {{max}} active instances",
+      "usageUnlimited": "{{current}} active instances — Unlimited",
+      "overQuota": "The limit is exceeded: your existing instances are kept, but no new one can be added.",
+      "featuresTitle": "Features",
+      "featureOn": "unlocked",
+      "featureOff": "not included",
+      "features": {
+        "ai-copilot": "AI Copilot",
+        "report-builder": "Report builder",
+        "incident-escalation": "Incident escalation",
+        "auto-updater": "Automatic updates",
+        "integrations-pro": "Pro integrations"
+      },
+      "activateTitle": "Activate a license",
+      "activateHint": "Paste the key received from Ordi-Logic (OLOGIC-V1…). It applies immediately, no restart needed.",
+      "keyLabel": "License key",
+      "activate": "Activate license",
+      "activating": "Verifying…",
+      "activated": "License activated.",
+      "remove": "Remove license",
+      "removeConfirm": "Switch back to Community edition?",
+      "removeYes": "Remove",
+      "errors": {
+        "INVALID_LICENSE_SIGNATURE": "Invalid signature: key is corrupted or was not issued by Ordi-Logic.",
+        "INVALID_LICENSE_FORMAT": "Invalid key format (OLOGIC-V1.… expected).",
+        "LICENSE_EXPIRED": "This license has expired.",
+        "LICENSE_INSTANCE_LIMIT_REACHED": "Instance limit reached for the {{edition}} edition ({{current}} / {{limit}}). Remove an instance or activate a higher license (System settings → License & Edition).",
+        "LICENSE_FEATURE_REQUIRED": "Feature not included in your edition.",
         "generic": "Something went wrong. Please retry."
       }
     }

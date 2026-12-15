@@ -15,6 +15,10 @@ type Dialog = { kind: 'form'; instance: Instance | null } | { kind: 'delete'; in
 
 export default function InstancesApp({ initialModuleId }: { initialModuleId?: string } = {}) {
   const { t, i18n } = useTranslation();
+  /** Erreurs de licence : message clair (édition, plafond) au lieu du code brut. */
+  const friendly = (e: ApiError) => (e.message.startsWith('LICENSE_')
+    ? new ApiError(e.status, t(`system.license.errors.${e.message}`, { defaultValue: e.message, edition: t(`system.license.editions.${String(e.body.edition ?? 'community')}`), current: String(e.body.current ?? ''), limit: String(e.body.limit ?? '') }), e.details, e.body)
+    : e);
   const qc = useQueryClient();
   const canWrite = useAuth((s) => s.user?.role === 'admin');
   const { data: modules = [], isLoading } = useModules();
@@ -175,7 +179,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
             ) : (
               <SchemaForm
                 moduleId={mod.id} manifest={mod.manifest} instance={dialog.instance} submitting={save.isPending}
-                serverError={save.error instanceof ApiError ? save.error : save.error ? new ApiError(0, t('common.error')) : null}
+                serverError={save.error instanceof ApiError ? friendly(save.error) : save.error ? new ApiError(0, t('common.error')) : null}
                 onSubmit={(draft) => save.mutate({ draft, instance: dialog.instance })} onCancel={closeDialog}
               />
             )}

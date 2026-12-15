@@ -32,6 +32,7 @@ async function setup() {
   await repos.users.create({ email: 'viewer@x.io', passwordHash: pw, role: 'viewer' });
   const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MCP_API_KEY: ROOT, SCHEDULER_ENABLED: 'false' }); // modules réels : MODULES_DIR par défaut
   const app = await buildServer({ withDb: false, repos, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
+  app.license.canAddInstance = async () => ({ ok: true, limit: -1, current: 0, edition: 'enterprise', state: 'active' }); // ces tests créent de nombreuses instances : quota Community hors sujet
   await app.listen({ host: '127.0.0.1', port: 0 });
   cleanups.push(() => app.close());
   const url = `http://127.0.0.1:${app.server.address().port}`;

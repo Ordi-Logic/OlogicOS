@@ -52,6 +52,10 @@ import { updaterRoutes } from './routes/updater.js';
 import { pocketRoutes } from './routes/pocket.js';
 import { setupRoutes } from './routes/setup.js';
 import { createSetupRepo } from './repos/setup.js';
+import { createLicenseRepo } from './repos/license.js';
+import { createLicenseService } from './licensing/service.js';
+import { resolvePublicKey } from './licensing/publicKey.js';
+import { licenseRoutes } from './routes/license.js';
 import { createSetupService } from './setup/service.js';
 import { launch } from './bootstrap/launcher.js';
 import rateLimit from '@fastify/rate-limit';
@@ -105,6 +109,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       settings: createSettingsRepo(db),
       integrations: createIntegrationsRepo(db),
       setup: createSetupRepo(db),
+      license: createLicenseRepo(db),
     };
     await repos.users.backfill();
     await seedAdmin(repos.users, config, app.log);
@@ -129,7 +134,18 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   if (repos?.instances && crypto) {
     const bus = createBus({ onError: (e) => app.log.error({ err: e.message }, 'Écouteur d\'événement en erreur') });
     const hooks = {};
-    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks });
+    // Licence signée hors ligne (Ed25519) : quota d'instances actives (hors modules `singleton`, semés par le système).
+    let license = null;
+    if (repos.license) {
+      const countActiveInstances = async () => (await repos.instances.list()).filter((i) => i.enabled !== false && !registry.get(i.moduleId)?.manifest?.singleton).length;
+      license = createLicenseService({ repo: repos.license, countActiveInstances, publicKey: resolvePublicKey(), log: app.log });
+      await license.load();
+      app.decorate('license', license);
+      const daily = setInterval(() => license.touch().catch(() => {}), 6 * 3_600_000);
+      daily.unref();
+      app.addHook('onClose', async () => clearInterval(daily));
+    }
+    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license });
     let scheduler = null;
     // Politiques d'alertes par instance (cœur) : lues par incident-center (ctx.alerts) et par les collecteurs (seuils).
     const alerts = createAlertPolicies({
@@ -183,7 +199,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     let integrations = null;
     let updater = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater, getAlerts: () => alerts });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
@@ -195,6 +211,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (settings) {
       updater = createUpdater({
         settings, db: injectedDb, bus, integrations: integrations?.service ?? null, log: app.log, config,
+        autoAllowed: () => license?.hasFeature('auto-updater') ?? true,
         emitProgress: (p) => gateway?.io?.to('system:updater').emit('system.update.progress', p),
         emitAvailable: (p) => gateway?.io?.to('system:updater').emit('system.update.available', p),
         ...(config.updaterOptions ?? {}),
@@ -208,13 +225,22 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
-      integrations: integrations?.service ?? null, alerts,
+      integrations: integrations?.service ?? null, alerts, license,
     });
     // Modules à instance unique (manifeste `singleton`) : l'instance est semée au démarrage.
     for (const e of registry.values()) {
       if (e.status === 'loaded' && e.manifest.singleton && !(await repos.instances.list({ moduleId: e.moduleId })).length) {
         await service.create(e.moduleId, { name: e.manifest.id, config: {} }).catch((err) => app.log.error({ module: e.moduleId, err: err.message }, 'Instance unique non créée'));
       }
+    }
+    if (license) {
+      await app.register(licenseRoutes, { license });
+      // Transitions d'état (grâce, expiration) → événements persistés pour notifications / incidents.
+      license.onChange((st, prev) => {
+        if (st.state === prev) return;
+        if (st.state === 'grace_period') bus.emit({ type: 'system.license.grace_started', severity: 'warning', persist: true, payload: { graceEndsAt: st.graceEndsAt, tier: st.licensedTier } });
+        if (st.state === 'expired') bus.emit({ type: 'system.license.expired', severity: 'warning', persist: true, payload: { tier: st.licensedTier } });
+      });
     }
     await app.register(coreModuleRoutes, { registry, service });
     await app.register(alertPolicyRoutes, { alerts, instances: repos.instances });

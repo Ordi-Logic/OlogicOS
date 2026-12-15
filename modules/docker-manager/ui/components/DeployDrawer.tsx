@@ -24,7 +24,7 @@ export default function DeployDrawer({ instanceId, networks, onClose, onDeployed
   const start = (path: string, body: unknown) => void act.run(() => post<{ deployId: string }>(`${base(instanceId)}/${path}`, body)).then((r) => { if (r) { setResult(null); setDeployId(r.deployId); } });
   const finish = () => { if (result && result.phase === 'done' && result.ok !== false) onDeployed(result); onClose(); };
   return (
-    <aside role="dialog" aria-modal="true" aria-label={t('deploy.title')} data-testid="dm-deploy-drawer" className="absolute inset-y-0 right-0 z-40 flex w-full max-w-2xl flex-col bg-hud-bg border-l border-hud-border shadow-hud-window">
+    <aside role="dialog" aria-modal="true" aria-label={t('deploy.title')} data-testid="dm-deploy-drawer" className="absolute inset-y-0 right-0 z-40 flex w-full max-w-2xl flex-col bg-hud-surface-strong backdrop-blur-md border-l border-hud-border shadow-hud-window">
       <header className="flex items-center justify-between gap-2 border-b border-hud-border px-4 py-2">
         <h3 className="text-hud-primary">{t('deploy.title')}</h3>
         <IconButton icon="x" label={t('deploy.close')} onClick={deployId && !result ? onClose : finish} data-testid="dm-deploy-close" />

@@ -5,7 +5,7 @@ import { apiFetch, ApiError } from '../../auth/session';
 export interface PasswordPolicy { minLength: number; requireMixedCase: boolean; requireDigit: boolean; requireSymbol: boolean }
 export interface Settings {
   general: { instanceName: string; timezone: string; defaultLanguage: 'fr' | 'en'; metricsRetentionDays: number; eventsRetentionDays: number };
-  scheduler: { maxConcurrentJobs: number; defaultRequestTimeoutMs: number; jobTimeoutMs: number; breakerEnabled: boolean; breakerFailures: number };
+  scheduler: { maxConcurrentJobs: number; defaultRequestTimeoutMs: number; jobTimeoutMs: number; breakerEnabled: boolean; breakerFailures: number; protocolLimits: { ssh: number; snmp: number; http: number; db: number } };
   security: { sessionDurationHours: number; auditRetentionDays: number; allowPublicSignup: boolean; passwordPolicy: PasswordPolicy };
   ai: { confirmDestructiveTools: boolean };
   updater: { enabled: boolean; githubRepo: string; githubToken: string; releaseChannel: 'stable' | 'prerelease'; checkIntervalHours: number; updateMode: 'manual' | 'auto-patch' | 'auto-minor' | 'auto-all'; maintenanceWindow: { enabled: boolean; startHour: number; endHour: number }; backupBeforeUpdate: boolean };

@@ -141,7 +141,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       scheduler = createScheduler({
         registry, instancesRepo: repos.instances, jobsRepo: repos.jobs, getInstance: service.getDecrypted,
         bus, log: app.log, jobTimeoutMs: config.jobTimeoutMs,
-        maxConcurrentJobs: config.maxConcurrentJobs, maxJobsPerHost: config.maxJobsPerHost, maxJitterMs: config.jitterMaxMs,
+        maxConcurrentJobs: config.maxConcurrentJobs, maxJobsPerHost: config.maxJobsPerHost, protocolLimits: config.protocolLimits, maxJitterMs: config.jitterMaxMs,
         failuresBeforeDown: config.breakerFailures, breakerBackoffMs: config.breakerBackoffMs,
         ...(config.schedulerOptions ?? {}),
       });

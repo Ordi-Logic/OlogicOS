@@ -147,6 +147,8 @@ describe('Workspace', () => {
     const { emptyTemplate } = await import('./Builder');
     const init = { ...emptyTemplate(), name: { fr: 'A', en: 'A' } };
     render(<Builder instanceId="r1" initial={init} editing={null} lang="fr" onSaved={() => undefined} onCancel={() => undefined} />);
+    fireEvent.click(within(screen.getByTestId('rb-panel-sections')).getByText(fr.builder.sections));
+    expect(screen.getByTestId('rb-panel-info').querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(screen.getByText(`+ ${fr.blocks['text-notes']}`));
     fireEvent.click(screen.getByText(`+ ${fr.blocks['alerts-digest']}`));
     const names = () => within(screen.getByTestId('rb-sections')).getAllByRole('listitem').map((li) => li.querySelector('button')?.textContent ?? '');

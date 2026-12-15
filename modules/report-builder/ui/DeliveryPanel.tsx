@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { HudPanel, IntegrationPicker, inputClass } from '@ologicos/sdk';
+import { IntegrationPicker, inputClass } from '@ologicos/sdk';
 import type { Delivery } from './types';
 
 const EMPTY: Delivery = { format: 'pdf', storage: [], email: null, notify: [] };
@@ -7,7 +7,7 @@ const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 export const parseRecipients = (s: string) => s.split(/[,;\s]+/).filter(Boolean);
 export const recipientsValid = (s: string) => parseRecipients(s).every((x) => EMAIL.test(x));
 
-/** Livraison automatique du rapport : instances de stockage / courriel / notification du hub d'intégrations (Paramètres système). */
+/** Contenu (sans cadre : le conteneur repliable est fourni par le constructeur) de la livraison automatique du rapport : instances de stockage / courriel / notification du hub d'intégrations (Paramètres système). */
 export default function DeliveryPanel({ value, onChange }: { value: Delivery | null | undefined; onChange: (d: Delivery | null) => void }) {
   const { t } = useTranslation('mod:report-builder');
   const d = value ?? EMPTY;
@@ -17,8 +17,7 @@ export default function DeliveryPanel({ value, onChange }: { value: Delivery | n
   };
   const recipients = d.email?.to.join(', ') ?? '';
   return (
-    <HudPanel title={t('delivery.title')}>
-      <div className="flex flex-col gap-3 text-sm" data-testid="rb-delivery">
+    <div className="flex flex-col gap-3 text-sm" data-testid="rb-delivery">
         <p className="text-xs text-hud-muted">{t('delivery.hint')}</p>
         <label className="flex flex-col gap-1 text-xs text-hud-muted">{t('delivery.format')}
           <select className={inputClass} value={d.format} onChange={(e) => set({ format: e.target.value as Delivery['format'] })}>
@@ -41,6 +40,5 @@ export default function DeliveryPanel({ value, onChange }: { value: Delivery | n
         </div>
         <IntegrationPicker category="notification" multiple label={t('delivery.notify')} value={d.notify} onChange={(notify) => set({ notify })} />
       </div>
-    </HudPanel>
   );
 }

@@ -46,7 +46,7 @@ test('réglages : défauts, jeton GitHub chiffré/masqué, abandonné si le dép
   const v0 = (await call('admin', 'GET', '/api/system/settings')).json().settings.updater;
   assert.deepEqual({ ...v0, githubToken: '' }, { enabled: true, githubRepo: 'Ordi-Logic/OlogicOS', releaseChannel: 'stable', checkIntervalHours: 6, updateMode: 'manual', maintenanceWindow: { enabled: true, startHour: 2, endHour: 5 }, backupBeforeUpdate: true, githubToken: '' });
 
-  const p = await call('admin', 'PATCH', '/api/system/settings', { updater: { githubToken: 'ghp_SECRETVALUE', updateMode: 'auto-patch' } });
+  const p = await call('admin', 'PATCH', '/api/system/settings', { updater: { githubToken: 'ghp_SECRETVALUE' } });
   assert.equal(p.statusCode, 200);
   assert.equal(p.json().settings.updater.githubToken, '********');
   assert.ok(!JSON.stringify(p.json()).includes('ghp_SECRETVALUE'));

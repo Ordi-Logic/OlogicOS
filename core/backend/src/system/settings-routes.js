@@ -16,6 +16,10 @@ export async function settingsRoutes(app, { settings, auditRepo, notifier, db, r
   app.get('/api/system/settings', admin, async () => settings.view());
 
   app.patch('/api/system/settings', { ...admin, schema: { body: { type: 'object', minProperties: 1 } } }, async (req, reply) => {
+    const wantsAuto = String(req.body?.updater?.updateMode ?? '').startsWith('auto');
+    if (wantsAuto && app.license && !app.license.hasFeature('auto-updater')) {
+      return reply.code(402).send({ error: 'LICENSE_FEATURE_REQUIRED', message: 'LICENSE_FEATURE_REQUIRED', feature: 'auto-updater', edition: app.license.getStatus().edition });
+    }
     try {
       const { changed, view } = await settings.patch(req.body);
       audit(req, 'settings.update', { meta: { section: changed.join(',') } });

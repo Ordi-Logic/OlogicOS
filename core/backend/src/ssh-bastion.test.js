@@ -203,7 +203,7 @@ test('MCP : outils, exec destructif, aucun secret', async () => {
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('ssh_bastion_'));
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['ssh_bastion_exec_command', 'ssh_bastion_get_active_sessions', 'ssh_bastion_list_available_targets']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['ssh_bastion_exec_adhoc', 'ssh_bastion_exec_command', 'ssh_bastion_get_active_sessions', 'ssh_bastion_get_host_key', 'ssh_bastion_list_available_targets']);
   const call = async (name, args) => { const r = await c.callTool({ name, arguments: { instanceId: own.id, ...args } }); return { err: r.isError, text: r.content[0].text }; };
   const l = await call('ssh_bastion_list_available_targets', {});
   assert.ok(!l.err && !/SECRET/.test(l.text) && l.text.includes('web01'));
@@ -214,4 +214,18 @@ test('MCP : outils, exec destructif, aucun secret', async () => {
   assert.ok(!e.text.includes('SECRET'));
   assert.ok((await call('ssh_bastion_exec_command', { targetId: 'x:y', command: 'uptime' })).err);
   assert.ok(!(await call('ssh_bastion_get_active_sessions', {})).err);
+
+  // Cible non configurée, sans instanceId.
+  const bare = async (name, args) => { const r = await c.callTool({ name, arguments: args }); return { err: r.isError, text: r.content[0].text }; };
+  const hk = await bare('ssh_bastion_get_host_key', { host: '10.1.1.1' });
+  assert.ok(!hk.err && hk.text.includes('SHA256:abc'), hk.text);
+  assert.ok((await bare('ssh_bastion_get_host_key', { host: '127.0.0.1' })).err);
+  const adhoc = { host: '10.1.1.1', username: 'u', password: 'ADHOC-PW', hostKeySha256: 'SHA256:0123456789abcdef', command: 'uptime' };
+  const ax = await bare('ssh_bastion_exec_adhoc', adhoc);
+  assert.ok(!ax.err && !ax.text.includes('ADHOC-PW'), ax.text);
+  assert.equal(w.execs.at(-1).target.password, 'ADHOC-PW');
+  assert.equal(w.execs.at(-1).target.hostKeySha256, adhoc.hostKeySha256);
+  const nopw = await bare('ssh_bastion_exec_adhoc', { ...adhoc, password: undefined });
+  assert.ok(nopw.err && nopw.text.includes('invalid_auth'), nopw.text);
+  assert.ok((await bare('ssh_bastion_exec_adhoc', { ...adhoc, host: '169.254.169.254' })).err);
 });

@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { getI18n } from 'react-i18next';
 import fr from '../locales/fr.json';
 import en from '../locales/en.json';
-import { reduceLive } from './useChat';
+import { reduceLive, sessionToolCount } from './useChat';
 
 const apiFetch = vi.fn();
 const openWorkspace = vi.fn();
@@ -176,5 +176,21 @@ describe('Markdown du SDK', () => {
     expect(container.querySelector('script')).toBeNull();
     const links = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['https://example.com']);
+  });
+});
+
+describe('sessionToolCount', () => {
+  const ts = '';
+  const intent = { step: 'intent' as const, status: 'ok' as const, ts, tools: ['a', 'b', 'c'] };
+  const extend = { step: 'extend' as const, status: 'ok' as const, ts, tools: ['c', 'd'] };
+  const saved = [{ role: 'assistant' as const, content: '', parts: [{ type: 'pipeline' as const, steps: [intent, extend] }] }];
+  it('compte les outils routés et chargés en cours de route', () => {
+    expect(sessionToolCount([], [], 40)).toBe(0);
+    expect(sessionToolCount(saved, [], 40)).toBe(4);
+    expect(sessionToolCount(saved, [{ step: 'intent', status: 'running', ts }], 40)).toBe(4);
+    expect(sessionToolCount(saved, [intent], 40)).toBe(3);
+  });
+  it('sans routage : tout le catalogue autorisé', () => {
+    expect(sessionToolCount([], [{ step: 'synthesis', status: 'running', ts }], 40)).toBe(40);
   });
 });

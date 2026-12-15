@@ -46,13 +46,31 @@
         "description": "Lance immédiatement une vérification de la cible et enregistre le résultat (peut déclencher une alerte).",
         "handler": "checkNow",
         "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      },
+      {
+        "name": "ping_monitor_probe",
+        "description": "Teste immédiatement un hôte quelconque, sans instance configurée : ping ICMP (défaut), port TCP, ou requête HTTP(S). Ne crée aucune instance, n'enregistre rien et ne déclenche aucune alerte.",
+        "handler": "probe",
+        "readOnly": true,
+        "noInstance": true,
+        "inputSchema": {
+          "type": "object", "required": ["host"], "additionalProperties": false,
+          "properties": {
+            "host": { "type": "string", "maxLength": 253, "description": "Nom d'hôte ou adresse IPv4" },
+            "kind": { "enum": ["icmp", "tcp", "http", "https"], "default": "icmp" },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Obligatoire pour tcp" },
+            "path": { "type": "string", "maxLength": 512, "description": "Chemin (http/https)" },
+            "insecure": { "type": "boolean", "default": false, "description": "Accepter un certificat TLS invalide" },
+            "timeout": { "type": "string", "maxLength": 8, "default": "5s" }
+          }
+        }
       }
     ]
   },
   "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} },
   "copilot": {
     "recipes": [
-      {"id": "target-check", "description": "Check a monitored target: status, availability, latency history, and an immediate probe", "triggers": ["la cible répond", "est-ce que le serveur répond", "is the host up", "is it reachable", "latence de la cible", "ping la cible", "disponibilité de"], "tools": ["ping_monitor_get_status", "ping_monitor_get_history", "ping_monitor_check_now"], "steps": ["`ping_monitor_get_status`: last result, availability and average/p95 latency.", "`ping_monitor_get_history`: recent samples to see whether it is a blip or a trend.", "If the data is old or the user wants certainty, `ping_monitor_check_now` (records the result and may raise an alert).", "Conclude: up, degraded or down, since when."]}
+      {"id": "target-check", "description": "Check a monitored target: status, availability, latency history, and an immediate probe", "triggers": ["la cible répond", "est-ce que le serveur répond", "is the host up", "is it reachable", "latence de la cible", "ping la cible", "disponibilité de"], "tools": ["ping_monitor_get_status", "ping_monitor_get_history", "ping_monitor_check_now", "ping_monitor_probe"], "steps": ["If the host is not a configured ping-monitor instance, call `ping_monitor_probe` with the host (no instanceId) and skip the next steps.", "`ping_monitor_get_status`: last result, availability and average/p95 latency.", "`ping_monitor_get_history`: recent samples to see whether it is a blip or a trend.", "If the data is old or the user wants certainty, `ping_monitor_check_now` (records the result and may raise an alert).", "Conclude: up, degraded or down, since when."]}
     ]
   }
 }

@@ -2,9 +2,9 @@ import { useTranslation } from 'react-i18next';
 import { Button, IconButton, InstancePicker } from '@ologicos/sdk';
 import { MODULE_ID, type ConvSummary } from '../api';
 
-export function Sidebar({ conversations, currentId, instanceId, onInstance, onSelect, onNew, onDelete, toolCount, busy, wide = false }: {
+export function Sidebar({ conversations, currentId, instanceId, onInstance, onSelect, onNew, onDelete, toolCount, sessionCount, busy, wide = false }: {
   conversations: ConvSummary[]; currentId: string | null; instanceId?: string; onInstance: (id: string | undefined) => void;
-  onSelect: (id: string) => void; onNew: () => void; onDelete: (id: string) => void; toolCount: number | null; busy: boolean; wide?: boolean;
+  onSelect: (id: string) => void; onNew: () => void; onDelete: (id: string) => void; toolCount: number | null; sessionCount: number | null; busy: boolean; wide?: boolean;
 }) {
   const { t } = useTranslation('mod:ologicos-copilot');
   return (
@@ -15,6 +15,11 @@ export function Sidebar({ conversations, currentId, instanceId, onInstance, onSe
       <span className="w-fit rounded-full border border-hud-accent px-2 py-0.5 text-xs text-hud-primary" data-testid="tool-count">
         {toolCount === null ? '…' : t('sidebar.tools', { count: toolCount })}
       </span>
+      {sessionCount !== null && (
+        <span className="w-fit rounded-full border border-hud-border px-2 py-0.5 text-xs text-hud-text" data-testid="session-tool-count" title={t('sidebar.sessionToolsHint')}>
+          {t('sidebar.sessionTools', { count: sessionCount })}
+        </span>
+      )}
       <div className="hud-label mt-1">{t('sidebar.history')}</div>
       <ul className="min-h-0 flex-1 overflow-auto">
         {conversations.length === 0 && <li className="text-xs text-hud-muted">{t('sidebar.empty')}</li>}

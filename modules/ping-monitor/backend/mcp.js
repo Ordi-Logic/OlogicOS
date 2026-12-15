@@ -1,4 +1,4 @@
-import { performCheck, snapshot } from './check.js';
+import { performCheck, probeTarget, snapshot } from './check.js';
 import { stateOf } from './state.js';
 
 // ctx.instance est déjà résolu et autorisé par le cœur ; config sans secret dans ce module.
@@ -13,4 +13,9 @@ export async function getHistory(args, ctx) {
 
 export async function checkNow(_args, ctx) {
   return performCheck(ctx.instance, ctx);
+}
+
+// Outil `noInstance` : ctx.instance = null, la cible vient des arguments.
+export async function probe(args, ctx) {
+  return probeTarget(args, ctx);
 }

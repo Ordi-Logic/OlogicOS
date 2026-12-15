@@ -225,7 +225,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
-      integrations: integrations?.service ?? null, alerts, license,
+      integrations: integrations?.service ?? null, alerts, license, instancesService: service,
     });
     // Modules à instance unique (manifeste `singleton`) : l'instance est semée au démarrage.
     for (const e of registry.values()) {

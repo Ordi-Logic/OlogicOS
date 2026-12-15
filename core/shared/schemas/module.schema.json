@@ -154,7 +154,8 @@
               "handler": { "type": "string" },
               "inputSchema": { "type": "object" },
               "readOnly": { "type": "boolean" },
-              "destructive": { "type": "boolean" }
+              "destructive": { "type": "boolean" },
+              "noInstance": { "type": "boolean", "description": "true = l'outil crée sa propre instance : aucun instanceId requis, ctx.instance = null. Refusé avec readOnly: true (permission instances:manage requise)." }
             }
           }
         },

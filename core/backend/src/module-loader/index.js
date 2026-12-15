@@ -32,6 +32,9 @@ export function semanticErrors(manifest, dirName) {
       errs.push(`outil MCP "${t.name}" doit commencer par "${manifest.id.replaceAll('-', '_')}_"`);
     }
   }
+  for (const t of manifest.mcp?.tools ?? []) {
+    if (t.noInstance && (t.readOnly === true || !(manifest.permissions ?? []).includes('instances:manage'))) errs.push(`outil MCP "${t.name}" : noInstance exige readOnly: false et la permission instances:manage`);
+  }
   for (const r of manifest.mcp?.resources ?? []) {
     if (!r.uriTemplate.startsWith(`${manifest.id}://`)) errs.push(`ressource MCP "${r.uriTemplate}" doit commencer par "${manifest.id}://"`);
     if (!r.uriTemplate.includes('{instanceId}')) errs.push(`ressource MCP "${r.uriTemplate}" doit contenir {instanceId}`);
@@ -63,7 +66,7 @@ export function semanticErrors(manifest, dirName) {
  * Auto-découverte de modulesDir/*. Un module invalide est consigné en erreur,
  * jamais fatal pour le cœur. Retourne le registre (Map moduleId → entrée).
  */
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -166,6 +169,17 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           if (perms.has('license:read') && license) {
             /** Édition & quotas (lecture seule) : getStatus(), hasFeature(key), canAddInstance(). Aucune clé, aucune écriture. */
             ctx.license = license.forModule();
+          }
+          if (perms.has('instances:manage') && instancesService) {
+            /** Cycle de vie des instances DU PRÉSENT module uniquement (moduleId imposé) : quota de licence, validation du manifeste, hooks du scheduler. */
+            ctx.instances = {
+              create: async ({ name, config, tags } = {}) => instancesService.create(manifest.id, { name, config, tags }, null),
+              remove: async (id) => {
+                const inst = await instancesService.get(String(id));
+                if (inst.moduleId !== manifest.id) throw Object.assign(new Error('Instance introuvable'), { statusCode: 404 });
+                return instancesService.remove(String(id));
+              },
+            };
           }
           if (perms.has('system:policy')) {
             /** Politique globale (Paramètres système), lue à chaud : `{ confirmDestructiveTools }`. Lecture seule, sans secret. */

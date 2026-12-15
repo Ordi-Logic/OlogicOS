@@ -55,5 +55,10 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {}, "pocket": { "chat": true } }
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {}, "pocket": { "chat": true } },
+  "copilot": {
+    "recipes": [
+      {"id": "cross-diagnostic", "description": "Cross-domain diagnosis: collect facts from several modules, then answer from them", "triggers": ["diagnostic croisé", "cross diagnostic", "tout est lent", "everything is slow", "corréler les événements", "correlate events"], "tools": ["ologicos_list_instances", "ologicos_get_instance_status", "ologicos_get_recent_events", "ologicos_copilot_ask_diagnostic"], "steps": ["`ologicos_get_recent_events`: what changed or alerted recently.", "`ologicos_list_instances` then `ologicos_get_instance_status` for the instances involved.", "Load the specialist tools of each suspected domain (copilot_request_tools if needed) and read their status — do not speculate.", "Give a short ranked list of probable causes with the evidence for each."]}
+    ]
+  }
 }

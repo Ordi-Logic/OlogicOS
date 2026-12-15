@@ -790,3 +790,20 @@ test('session : fusion récence-d\'abord plafonnée, outils de base et virtuel j
   assert.deepEqual(mergeSessionTools(['a', 'b', 'c'], ['d'], 3), ['b', 'c', 'd']);
   assert.deepEqual(mergeSessionTools([], ['ologicos_list_instances', 'copilot_request_tools', 'x']), ['x']);
 });
+
+test('recettes de modules : fusion avec la recette intégrée, spécialiste dérivé, déclencheur le plus long, entrées invalides ignorées', async () => {
+  const { buildRecipes, detectRecipe } = await import('../../../modules/ologicos-copilot/backend/recipes.js');
+  const declared = [
+    { id: 'a.diag', moduleId: 'a', category: 'database', description: 'Diag', triggers: ['base lente', 'base de données lente'], tools: ['a_health'], steps: ['one', 'two'] },
+    { id: 'provision-test-service', moduleId: 'x', triggers: ['sandbox'], tools: [], steps: [] },
+    { id: 'bad', steps: 'pas un tableau', tools: [] },
+  ];
+  const rec = buildRecipes(declared, (r) => (r.category === 'database' ? 'database' : 'general'));
+  assert.equal(rec['a.diag'].specialist, 'database');
+  assert.match(rec['a.diag'].steps, /Recipe "a\.diag"[^]*1\. one\n2\. two/);
+  assert.equal(rec['provision-test-service'].specialist, 'infra', 'la recette intégrée n\'est pas écrasée');
+  assert.equal(rec.bad, undefined);
+  assert.equal(detectRecipe('ma base de données lente', rec), 'a.diag');
+  assert.equal(detectRecipe('bac à sable pour tester', rec), 'provision-test-service');
+  assert.equal(detectRecipe('bonjour', rec), null);
+});

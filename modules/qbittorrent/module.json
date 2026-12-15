@@ -90,5 +90,10 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 4 }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 4 }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "torrent-management", "description": "qBittorrent: transfer stats, torrent list, adding magnets, pausing and bandwidth limiting", "triggers": ["mes torrents", "qbittorrent", "ajouter un torrent", "add a torrent", "add magnet", "bridage", "alt speed", "limiter la bande passante"], "tools": ["qbittorrent_get_transfer_stats", "qbittorrent_list_torrents", "qbittorrent_add_magnet", "qbittorrent_control_torrents", "qbittorrent_toggle_alt_speed"], "steps": ["`qbittorrent_get_transfer_stats`: current speeds, Turtle mode, network status and free disk space.", "`qbittorrent_list_torrents` (filter by state/category) to find hashes; never guess a hash.", "Add with `qbittorrent_add_magnet` (optional category); check disk space first.", "`qbittorrent_toggle_alt_speed` to throttle or release bandwidth.", "`qbittorrent_control_torrents` pause/resume/recheck freely; deletion (and deleting files) needs explicit confirmation of which torrents and whether files go too (human approval)."]}
+    ]
+  }
 }

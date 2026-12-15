@@ -67,6 +67,9 @@ export const CORE_TOOLS = [
   coreTool('core_get_module_provisioning', 'Plan pour brancher un service déployé en conteneur de test sur son module OlogicOS (ex. « mariadb » → module de base MySQL/MariaDB) : module, image conseillée, port du conteneur, variables d\'environnement (le placeholder {secret} se remplace par un jeton core_generate_secret), configuration d\'instance à créer ({host} = hôte Docker, {port} = port publié, {secret}, {name}) et outil de santé. `keyword` = mot-clé libre (mariadb, postgres…). Lecture seule.', {
     keyword: { type: 'string', minLength: 1, maxLength: 60 },
   }, ['keyword']),
+  coreTool('core_list_recipes', 'Recettes (playbooks multi-étapes) déclarées par les modules chargés et accessibles : id `<module>.<recette>`, module, catégorie, description, déclencheurs, outils et étapes. Sans `moduleId`, renvoie la liste complète ; lecture seule.', {
+    moduleId: { type: 'string', minLength: 1, maxLength: 64 },
+  }, []),
   coreTool('core_get_module_schema', 'Schéma de configuration d\'instance d\'un module (clé, type, requis, défaut, options, secret) et indicateur instance unique. Aucun secret ni valeur d\'instance. À appeler avant core_create_instance.', {
     moduleId: { type: 'string', minLength: 1, maxLength: 64 },
   }, ['moduleId']),
@@ -388,6 +391,16 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
             'healthTool pour vérifier la connexion',
           ],
         });
+      }
+      case 'core_list_recipes': {
+        const out = [];
+        for (const e of registry.values()) {
+          if (e.status !== 'loaded' || !canAccessModule(principal, e.moduleId) || (args.moduleId && args.moduleId !== e.moduleId)) continue;
+          for (const r of e.manifest?.copilot?.recipes ?? []) {
+            out.push({ id: `${e.moduleId}.${r.id}`, moduleId: e.moduleId, category: e.manifest.category ?? null, description: r.description, triggers: r.triggers, tools: r.tools, steps: r.steps });
+          }
+        }
+        return res(out);
       }
       case 'core_generate_secret':
         return res({ ref: newSecret(principal.name, args.length ?? 24), note: 'Utilisez ce jeton tel quel comme valeur de champ secret ; la valeur reste inconnue de vous.' });

@@ -271,5 +271,10 @@
     },
     "workspace": {},
     "settings": {}
+  },
+  "copilot": {
+    "recipes": [
+      {"id": "discover-network", "description": "Discover what is on the network and which services could be added to OlogicOS", "triggers": ["scanner le réseau", "scan du réseau", "découvrir les services", "scan the network", "discover services", "what is on my network", "nouveaux équipements"], "tools": ["network_scanner_list_hosts", "network_scanner_discover_services", "network_scanner_list_services", "network_scanner_trigger_scan", "network_scanner_find_service", "network_scanner_get_host_details", "core_get_module_schema", "core_create_instance"], "steps": ["Pick the scanner instance. `network_scanner_list_services` shows the last scan results without scanning; if too old, `network_scanner_trigger_scan`.", "`network_scanner_discover_services` (optionally on a cidr inside the instance ranges) for services recognised as OlogicOS modules, noting those not yet supervised.", "Use `network_scanner_find_service` / `network_scanner_get_host_details` to look closer at a port, an application or an IP.", "To bring a service under supervision: `core_get_module_schema`, ask for the non-secret fields, then `core_create_instance` (draft; secrets entered by the user in the module settings)."]}
+    ]
   }
 }

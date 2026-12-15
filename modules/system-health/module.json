@@ -32,5 +32,10 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "host-resources", "description": "Check the machine hosting OlogicOS: CPU, memory, disk, load", "triggers": ["santé d'ologicos", "la machine ologicos", "ologicos health", "host resources", "disque plein", "disk is full", "manque de mémoire", "out of memory"], "tools": ["system_health_get_metrics", "core_get_performance"], "steps": ["`system_health_get_metrics`: CPU, memory, disk of the configured path, load and availability.", "`core_get_performance` if the platform itself seems slow (scheduler, queues, skipped cycles).", "Conclude with the bottleneck and a recommendation (free disk, reduce polling, add RAM)."]}
+    ]
+  }
 }

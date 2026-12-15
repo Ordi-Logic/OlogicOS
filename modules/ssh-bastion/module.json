@@ -227,5 +227,10 @@
     },
     "workspace": {},
     "settings": {}
+  },
+  "copilot": {
+    "recipes": [
+      {"id": "run-remote-command", "description": "Run one non-interactive command on a listed machine through the bastion", "triggers": ["exécute la commande sur", "run the command on", "commande ssh", "ssh command", "execute on the server", "sessions ssh"], "tools": ["ssh_bastion_list_available_targets", "ssh_bastion_get_active_sessions", "ssh_bastion_exec_command"], "steps": ["`ssh_bastion_list_available_targets`: find the targetId of the machine (never invent one).", "Show the exact command and what it does; refuse interactive or open-ended shells, and avoid anything destructive unless the user clearly asks.", "`ssh_bastion_exec_command` with ONE command (human approval).", "Show the output and interpret it; `ssh_bastion_get_active_sessions` shows the audit trail if asked."]}
+    ]
   }
 }

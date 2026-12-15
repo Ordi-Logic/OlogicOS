@@ -10,7 +10,11 @@
       "apiTokenSecret": "API token secret",
       "ignoreSslErrors": "Ignore certificate errors (self-signed)",
       "pollingIntervalSec": "Polling interval (s)",
-      "usageWarnPct": "Usage alert threshold (%)"
+      "usageWarnPct": "Usage alert threshold (%)",
+      "sshUsername": "SSH user",
+      "sshPort": "SSH port",
+      "sshPassword": "SSH password",
+      "sshPrivateKey": "SSH private key"
     }
   },
   "title": "Proxmox VE",
@@ -35,7 +39,8 @@
   "tabs": {
     "overview": "Overview",
     "guests": "Virtual machines & LXC",
-    "storage": "Storage & tasks"
+    "storage": "Storage & tasks",
+    "updates": "Updates"
   },
   "stats": {
     "version": "Version",
@@ -61,7 +66,8 @@
     "running": "running",
     "stopped": "stopped",
     "alerts": "{{count}} alert(s)",
-    "summary": "{{count}} server(s), {{down}} down"
+    "summary": "{{count}} server(s), {{down}} down",
+    "updates": "{{count}} update(s) available"
   },
   "alerts": {
     "title": "Active alerts",
@@ -211,7 +217,12 @@
     "test": "Test connection",
     "testOk": "Connection successful: Proxmox VE {{version}}, {{nodes}} node(s), {{guests}} guest(s).",
     "testFail": "Failed: {{reason}}",
-    "saveError": "Unable to save."
+    "saveError": "Unable to save.",
+    "ssh": {
+      "title": "SSH access (optional)",
+      "hint": "Only needed to install node updates (password or private key). Use root, or a user with passwordless sudo. In a cluster, the same credentials are used for every node.",
+      "remove": "Delete the stored SSH credentials"
+    }
   },
   "errors": {
     "error": "Unknown error",
@@ -227,7 +238,15 @@
     "invalid_token": "Invalid token format",
     "invalid_request": "Request rejected by Proxmox",
     "TOO_LARGE": "Response too large",
-    "NO_RESOURCES": "No resource visible: the token has no privileges. Untick “Privilege Separation” or grant it a role (e.g. PVEAuditor on /)."
+    "NO_RESOURCES": "No resource visible: the token has no privileges. Untick “Privilege Separation” or grant it a role (e.g. PVEAuditor on /).",
+    "SSH_NOT_CONFIGURED": "SSH access is not configured on this instance",
+    "HOST_KEY": "The node's SSH host key has changed. Make sure this really is your server.",
+    "SUDO_DENIED": "sudo refused: use root or allow passwordless sudo",
+    "SSH_COMMAND_FAILED": "The SSH command failed on the node",
+    "NO_SYSTEMD": "systemd-run was not found on the node",
+    "START_FAILED": "Could not start the update on the node",
+    "NO_NODE_ADDRESS": "The cluster does not report an IP address for this node",
+    "update_in_progress": "An update is already running on this node"
   },
   "events": {
     "metrics": "Metrics",
@@ -239,6 +258,42 @@
     "task-failed": "Task failed",
     "down": "Server unreachable",
     "recovered": "Server recovered",
-    "action": "Action performed"
+    "action": "Action performed",
+    "updates-available": "Updates available",
+    "updates-cleared": "Node up to date",
+    "update-finished": "Update finished",
+    "update-failed": "Update failed",
+    "update-recovered": "Update recovered"
+  },
+  "updates": {
+    "refresh": "Check",
+    "install": "Install",
+    "count": "{{count}} update(s) available",
+    "upToDate": "Up to date",
+    "checkedAt": "checked {{time}}",
+    "neverChecked": "List not fetched yet",
+    "forbidden": "The API token cannot read updates: grant it the Sys.Modify privilege on /nodes.",
+    "sshRequired": "To install from OlogicOS, add SSH access in the instance settings.",
+    "kernelWarning": "A new kernel is available: the node will need a reboot after installing.",
+    "package": "Package",
+    "current": "Installed",
+    "candidate": "Available",
+    "newPackage": "new",
+    "changelog": "Changelog",
+    "refreshPending": "The check is still running on the node. Try again in a moment.",
+    "refreshFailed": "apt update reported an error on the node (unreachable repository?). See recent tasks.",
+    "forgetHostKey": "Forget the stored host key",
+    "hostKeyForgotten": "Key forgotten. The next install will store the new one.",
+    "state": {
+      "idle": "No install",
+      "running": "Installing…",
+      "success": "Install finished",
+      "failed": "Install failed (code {{code}})",
+      "interrupted": "Install stopped before completing: check the node"
+    },
+    "confirm": {
+      "title": "Update {{node}}?",
+      "warning": "apt-get dist-upgrade will install the updates on {{node}} ({{count}} package(s) listed). Proxmox services may restart. The node will not be rebooted automatically. Once started, the install cannot be cancelled from here."
+    }
   }
 }

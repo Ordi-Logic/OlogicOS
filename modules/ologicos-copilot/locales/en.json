@@ -12,7 +12,17 @@
       "maxToolIterations": "Max tool iterations (1–20)",
       "requireApprovalForDangerousTools": "Require human approval before any modifying action",
       "systemPromptOverride": "Custom directives (additional system prompt)",
-      "ignoreSslErrors": "Ignore certificate errors (self-signed)"
+      "ignoreSslErrors": "Ignore certificate errors (self-signed)",
+      "routingEnabled": "Intent routing (load only the relevant tools)",
+      "routingMinConfidence": "Router minimum confidence (0–1)",
+      "intentSameAsMain": "Use the same model as the main model",
+      "intentProviderType": "Routing model provider",
+      "intentBaseUrl": "Routing model base URL",
+      "intentApiKey": "Routing model API key",
+      "intentModelName": "Fast routing model (e.g. qwen2.5:7b)",
+      "intentTemperature": "Routing temperature (0–0.1)",
+      "intentTimeoutSec": "Routing timeout in seconds (3–30)",
+      "showPipelineDefault": "Show the pipeline path by default"
     }
   },
   "loading": "Loading…",
@@ -134,6 +144,20 @@
       "ollama": "Ollama",
       "openai-compatible": "OpenAI-compatible (vLLM, LM Studio, OpenAI…)",
       "anthropic": "Anthropic (Claude)"
+    },
+    "intent": {
+      "title": "Intent routing model (step 1)",
+      "help": "A light model picks the specialist and the tools needed before the main model runs.",
+      "test": "Test routing model",
+      "testJson": "Valid routing JSON reply"
+    },
+    "specialists": {
+      "title": "Specialists",
+      "help": "Enable or disable a specialist and add custom instructions to its prompt.",
+      "addendum": "Custom instructions: {{name}}",
+      "addendumPlaceholder": "Additional instructions (optional)",
+      "save": "Save specialists",
+      "saved": "Specialists saved."
     }
   },
   "errors": {
@@ -159,7 +183,14 @@
     "invalid_base_url": "Invalid base URL.",
     "model_required": "Model required.",
     "not_found": "Not found.",
-    "forbidden": "Action not allowed."
+    "forbidden": "Action not allowed.",
+    "INTENT_INVALID_JSON": "The router did not produce usable JSON.",
+    "INTENT_UNKNOWN_SPECIALIST": "The router chose an unknown or disabled specialist.",
+    "INTENT_LOW_CONFIDENCE": "Router confidence too low.",
+    "INTENT_NO_TOOLS": "The router selected no valid tool.",
+    "INTENT_TIMEOUT": "The router timed out.",
+    "INTENT_ERROR": "The router is unavailable.",
+    "invalid_specialists": "Invalid specialist settings."
   },
   "pocket": {
     "chips": {
@@ -180,6 +211,54 @@
         "label": "Backup status",
         "text": "What is the backup status? List recent failures and non-compliant assets."
       }
+    }
+  },
+  "pipeline": {
+    "title": "Request pipeline",
+    "toggle": "Show pipeline path",
+    "nodes": {
+      "request": "Request",
+      "intent": "Router: intent",
+      "synthesis": "Final synthesis"
+    },
+    "model": "Model",
+    "duration": "Duration",
+    "specialist": "Specialist",
+    "domain": "Domain",
+    "toolsLoaded": "Tools loaded",
+    "loadedOf": "{{loaded}} / {{total}} tools loaded",
+    "tools": "Selected tools",
+    "reasoning": "Reasoning",
+    "confidence": "Confidence",
+    "fallback": "Fallback",
+    "fallbackGeneric": "Routing unavailable: general specialist and core tools.",
+    "tokens": "Tokens",
+    "tokensValue": "{{in}} in · {{out}} out"
+  },
+  "specialists": {
+    "general": {
+      "name": "General assistant & orchestrator",
+      "domain": "Global state, navigation, settings, updates, licences, cross-cutting tasks"
+    },
+    "network": {
+      "name": "Network & Security specialist",
+      "domain": "OPNsense, switches, VLANs, network mapping, VoIP"
+    },
+    "infra": {
+      "name": "Infrastructure & Containers specialist",
+      "domain": "Proxmox VE, Docker, storage, CPU/RAM/disk resources"
+    },
+    "database": {
+      "name": "Databases specialist",
+      "domain": "PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB"
+    },
+    "ops": {
+      "name": "Operations & Backups specialist",
+      "domain": "Incidents, backups, reports, automations"
+    },
+    "media-home": {
+      "name": "Home & Media specialist",
+      "domain": "Home Assistant, Jellyfin, Plex, Immich"
     }
   }
 }

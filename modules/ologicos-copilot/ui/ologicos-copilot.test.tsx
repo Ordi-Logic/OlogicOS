@@ -34,7 +34,7 @@ describe('locales', () => {
 
 describe('flux temps réel (réducteur)', () => {
   it('assemble texte et appels d\'outils dans l\'ordre, puis les résultats et approbations', () => {
-    let s = reduceLive(reduceLive({ parts: [], approvals: [], running: false, runId: null, error: null, status: null }, { t: 'reset' }), { t: 'start', runId: 'r1' });
+    let s = reduceLive(reduceLive({ steps: [], parts: [], approvals: [], running: false, runId: null, error: null, status: null }, { t: 'reset' }), { t: 'start', runId: 'r1' });
     s = reduceLive(s, { t: 'chunk', text: 'Je ' }); s = reduceLive(s, { t: 'chunk', text: 'vérifie.' });
     s = reduceLive(s, { t: 'exec', part: { type: 'tool', id: 'c1', name: 'ops_restart', moduleId: 'ops', args: {}, status: 'running' } });
     s = reduceLive(s, { t: 'approval', a: { approvalId: 'a1', callId: 'c1', name: 'ops_restart', moduleId: 'ops', destructive: true, args: {}, instanceId: 'i', instanceName: 'Prod', expiresAt: new Date().toISOString() } });
@@ -47,6 +47,44 @@ describe('flux temps réel (réducteur)', () => {
     expect(s.parts.map((p) => p.type)).toEqual(['text', 'tool', 'text']);
     expect(s.parts[1]).toMatchObject({ status: 'ok', durationMs: 12 });
     expect(reduceLive(s, { t: 'done', status: 'done' }).running).toBe(false);
+  });
+});
+
+describe('pipeline (réducteur + diagramme)', () => {
+  const intent = { step: 'intent' as const, status: 'ok' as const, ts: 't', model: 'qwen2.5:7b', durationMs: 320, specialistId: 'network', tools: ['ologicos_list_instances', 'opnsense_get_gateways'], loaded: 2, total: 42, reasoning: 'passerelles', confidence: 0.9 };
+  it('remplace une étape existante et conserve les extensions', () => {
+    const base = { steps: [], parts: [], approvals: [], running: true, runId: 'r', error: null, status: null };
+    let s = reduceLive(base, { t: 'step', step: { ...intent, status: 'running' } });
+    s = reduceLive(s, { t: 'step', step: intent });
+    s = reduceLive(s, { t: 'step', step: { step: 'extend', status: 'ok', ts: 't', tools: ['a'] } });
+    s = reduceLive(s, { t: 'step', step: { step: 'extend', status: 'ok', ts: 't', tools: ['b'] } });
+    expect(s.steps.map((x) => `${x.step}:${x.status}`)).toEqual(['intent:ok', 'extend:ok', 'extend:ok']);
+  });
+  it('affiche les nœuds, les durées et déplie les détails au clic', async () => {
+    const { PipelineGraph } = await import('./components/PipelineGraph');
+    render(<PipelineGraph query="État des passerelles ?" running={false}
+      steps={[intent, { step: 'specialist', status: 'ok', ts: 't', specialistId: 'network' }, { step: 'synthesis', status: 'ok', ts: 't', model: 'qwen3', durationMs: 1400, tokens: { in: 10, out: 20, estimated: true } }]}
+      tools={[{ type: 'tool', id: 'c1', name: 'opnsense_get_gateways', moduleId: 'opnsense', args: {}, status: 'ok', durationMs: 90, result: '{"up":2}' }]} />);
+    expect(screen.getByRole('button', { name: /Routeur : intention \(320 ms\)/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Spécialiste Réseau & Sécurité/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Synthèse finale \(1\.4 s\)/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Routeur : intention/ }));
+    const d = screen.getByTestId('pipeline-details');
+    expect(d.textContent).toMatch(/2 \/ 42 outils chargés/); expect(d.textContent).toMatch(/passerelles/); expect(d.textContent).toMatch(/90 %/);
+    fireEvent.click(screen.getAllByRole('button', { name: /opnsense_get_gateways/ })[0]!);
+    expect(screen.getByTestId('pipeline-details')).toBeTruthy();
+  });
+  it('un repli est signalé en ambre avec son motif', async () => {
+    const { PipelineGraph } = await import('./components/PipelineGraph');
+    render(<PipelineGraph query="q" running={false} tools={[]} steps={[{ step: 'intent', status: 'fallback', ts: 't', reason: 'INTENT_TIMEOUT', specialistId: 'general', loaded: 4, total: 42, tools: [] }]} />);
+    const node = screen.getByRole('button', { name: /Routeur/ });
+    expect(node.getAttribute('data-tone')).toBe('warn');
+    fireEvent.click(node);
+    expect(screen.getByTestId('pipeline-details').textContent).toMatch(/dépassé son délai/);
+  });
+  it('aucune couleur hexadécimale dans les composants du module', async () => {
+    const srcs = [(await import('./components/PipelineGraph.tsx?raw')).default, (await import('./components/ChatFlow.tsx?raw')).default, (await import('./Settings.tsx?raw')).default];
+    for (const src of srcs) expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 });
 
@@ -108,8 +146,25 @@ describe('Settings', () => {
     const res = await screen.findByTestId('llm-test-result');
     await waitFor(() => expect(res.textContent).toMatch(/Appel d'outils \(tool calling\) supporté : non/));
     expect(res.textContent).toMatch(/ne supporte pas l'appel d'outils/);
-    const body = apiFetch.mock.calls[0]![1].json;
+    const body = apiFetch.mock.calls.find((c) => String(c[0]).endsWith('/test-connection'))![1].json;
     expect(body.instanceId).toBe('llm1'); expect(body.config.apiKey).toBeUndefined();
+  });
+});
+
+describe('Settings : routage', () => {
+  it('« même modèle » par défaut ; décocher révèle le modèle dédié, testé avec target=intent', async () => {
+    const { default: Settings } = await import('./Settings');
+    apiFetch.mockImplementation((url: string) => Promise.resolve(url.endsWith('/specialists') ? { specialists: [{ id: 'general', icon: 'layers', enabled: true, moduleIds: [] }] } : { ok: true, reachable: true, modelFound: true, jsonOutput: true, models: [], warnings: [] }));
+    render(<Settings moduleId="ologicos-copilot" onClose={() => {}} instance={{ id: 'llm1', name: 'L', config: { providerType: 'ollama', baseUrl: 'http://10.0.0.5:11434', modelName: 'big' } } as never} />);
+    expect(screen.queryByLabelText(/Modèle de routage rapide/)).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Utiliser le même modèle/));
+    fireEvent.change(screen.getByLabelText(/URL de base du modèle de routage/), { target: { value: 'http://10.0.0.6:11434' } });
+    fireEvent.change(screen.getByLabelText(/Modèle de routage rapide/), { target: { value: 'qwen2.5:7b' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tester le modèle de routage' }));
+    await waitFor(() => expect(screen.getByTestId('intent-test-result').textContent).toMatch(/JSON de routage valide : oui/));
+    const call = apiFetch.mock.calls.find((c) => String(c[0]).endsWith('/test-connection'))!;
+    expect(call[1].json.target).toBe('intent'); expect(call[1].json.config.intentApiKey).toBeUndefined();
+    expect(await screen.findByTestId('specialists-settings')).toBeTruthy();
   });
 });
 

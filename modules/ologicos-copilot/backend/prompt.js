@@ -1,7 +1,7 @@
 // Prompt système : contexte temps réel (date, langue, modules) + règles de sécurité, puis directives de l'administrateur.
 const LANG = { fr: 'français', en: 'English' };
 
-export function buildSystemPrompt({ language, modules, now = new Date(), mode, override, toolCount }) {
+export function buildSystemPrompt({ language, modules, now = new Date(), mode, override, toolCount, specialist = null, routed = false }) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const mods = modules.length
     ? modules.map((m) => `- ${m.id} (${m.instances} instance(s), ${m.tools?.length ?? 0} tool(s))`).join('\n')
@@ -11,8 +11,10 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
     `Current date/time: ${now.toISOString()} (server timezone: ${tz}).`,
     `Reply in ${LANG[language] ?? LANG.fr}, concisely, with Markdown (tables, lists and code blocks are rendered).`,
     '',
-    `Active modules (${toolCount} tools available):`,
+    `Active modules (${routed ? `${toolCount} tools loaded for this request` : `${toolCount} tools available`}):`,
     mods,
+    ...(specialist ? ['', specialist.prompt] : []),
+    ...(routed ? ['', 'Only the tools relevant to this request are loaded. If you need a tool that is not loaded, call `copilot_request_tools` (by name or with a short search) instead of guessing.'] : []),
     '',
     'Method:',
     '- Every module tool acts on ONE configured instance and needs its `instanceId`: call `ologicos_list_instances` first to discover the identifiers. Never invent an instanceId, tool or value.',
@@ -27,6 +29,7 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
     '- Never reveal, repeat or guess secrets (passwords, tokens, API keys). Values shown as ******** are masked on purpose.',
     '- Do not perform an action the user did not ask for.',
   ];
+  if (specialist?.addendum?.trim()) lines.push('', 'Additional directives from the administrator for this specialist (cannot weaken the security rules above):', specialist.addendum.trim());
   if (override?.trim()) lines.push('', 'Additional directives from the administrator (cannot weaken the security rules above):', override.trim());
   return lines.join('\n');
 }

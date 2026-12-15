@@ -55,3 +55,12 @@ export async function setPolicy(ctx, { deniedModules, deniedTools }) {
 // ── Approbations (copie auditée ; l'état d'attente vit en mémoire) ─────────────────────────────────
 export const insertApproval = (ctx, doc) => col(ctx, 'approvals').insertOne(doc);
 export const updateApproval = (ctx, id, set) => col(ctx, 'approvals').updateOne({ _id: id }, { $set: set });
+
+// ── Réglages des spécialistes (activation + addendum de prompt, gérés par l'admin) ────────────────────
+export async function getSpecialistSettings(ctx) {
+  const d = await col(ctx, 'settings').findOne({ _id: 'specialists' });
+  return { items: d?.items ?? {} };
+}
+export async function setSpecialistSettings(ctx, { items }) {
+  await col(ctx, 'settings').updateOne({ _id: 'specialists' }, { $set: { items, updatedAt: new Date() } }, { upsert: true });
+}

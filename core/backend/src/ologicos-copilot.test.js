@@ -196,7 +196,7 @@ async function setup(env = {}) {
   const mk = async (moduleId, name, cfg = {}) => { const r = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId, name, config: cfg } }); assert.equal(r.statusCode, 201, r.body); return r.json(); };
   const prod = await mk('ops', 'Prod', { host: 'h1', token: SECRET });
   const llm = (llmUrl, kind, extra = {}) => mk('ologicos-copilot', `LLM-${kind}`, {
-    instanceName: `LLM-${kind}`, providerType: { ollama: 'ollama', openai: 'openai-compatible', anthropic: 'anthropic' }[kind], baseUrl: llmUrl, apiKey: 'sk-test-KEY', modelName: 'm', ...extra,
+    instanceName: `LLM-${kind}`, providerType: { ollama: 'ollama', openai: 'openai-compatible', anthropic: 'anthropic' }[kind], baseUrl: llmUrl, apiKey: 'sk-test-KEY', modelName: 'm', routingEnabled: false, ...extra,
   });
   // Écoute temps réel d'un utilisateur.
   const listen = async (email) => {
@@ -279,8 +279,8 @@ for (const kind of ['ollama', 'openai', 'anthropic']) {
     const conv = (await w.api(w.admin, 'GET', `/conversations/${conversationId}`)).json();
     assert.equal(conv.messages.length, 2);
     const parts = conv.messages[1].parts;
-    assert.deepEqual(parts.map((p) => p.type), ['text', 'tool', 'text']);
-    assert.equal(parts[1].status, 'ok'); assert.equal(typeof parts[1].durationMs, 'number');
+    assert.deepEqual(parts.map((p) => p.type), ['pipeline', 'text', 'tool', 'text']);
+    assert.equal(parts[2].status, 'ok'); assert.equal(typeof parts[2].durationMs, 'number');
     assert.doesNotMatch(JSON.stringify(conv), new RegExp(`${SECRET}|S3CR3T-ARG`));
     assert.equal(conv.status, 'idle');
 
@@ -554,4 +554,127 @@ test('MCP ologicos_copilot_ask_diagnostic : lecture seule, rapport synthétique'
   const key = (await w.app.inject({ method: 'POST', url: '/api/mcp-keys', headers: w.admin, payload: { name: 'ro', modules: ['ologicos-copilot'] } })).json().key;
   const c2 = await w.client(key);
   assert.ok((await c2.listTools()).tools.some((x) => x.name === 'ologicos_copilot_ask_diagnostic'));
+});
+
+// ── Pipeline en 2 étapes : routeur d'intention + spécialiste ────────────────────────────────────────────
+const isRouter = (r) => /intent router/.test(r.system ?? '');
+const routeJson = (o) => ({ text: JSON.stringify({ specialist: 'general', tools: [], reasoning: 'r', confidence: 0.9, ...o }) });
+
+test('normalizeConfig : routage activé par défaut, modèle de routage = modèle principal, clés isolées', () => {
+  const c = normalizeConfig({ baseUrl: 'http://a', modelName: 'big', apiKey: 'K', temperature: 0.8 });
+  assert.equal(c.routingEnabled, true); assert.equal(c.intentSameAsMain, true);
+  assert.deepEqual([c.intent.modelName, c.intent.temperature, c.intent.timeoutMs, c.intent.apiKey], ['big', 0.1, 10000, 'K']);
+  const d = normalizeConfig({ baseUrl: 'http://a', modelName: 'big', apiKey: 'K', intentSameAsMain: false, intentBaseUrl: 'http://b', intentModelName: 'small', intentTemperature: 5, intentTimeoutSec: 99 });
+  assert.deepEqual([d.intent.baseUrl, d.intent.modelName, d.intent.temperature, d.intent.timeoutMs], ['http://b', 'small', 0.1, 30000]);
+  assert.equal(d.intent.apiKey, undefined, 'la clé principale ne part jamais vers un autre hôte');
+});
+
+test('pipeline : seuls les outils retenus sont chargés, prompt du spécialiste, étapes diffusées', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    if (isRouter(r)) return routeJson({ specialist: 'infra', tools: ['ops_status', 'ghost_tool'], reasoning: 'état serveur' });
+    return r.toolResults.length === 0 ? { tools: [{ name: 'ops_status', args: { instanceId: w.prod.id } }] } : { text: 'Tout va bien.' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'État du serveur ?');
+  assert.equal((await done(l)).payload.status, 'done');
+  const [routerReq, execReq] = llmSrv.chats();
+  assert.deepEqual(parseReq('ollama', routerReq.body).toolNames, [], 'le routeur ne reçoit aucun schéma d\'outil');
+  assert.match(parseReq('ollama', routerReq.body).system, /ops_status/);
+  const names = parseReq('ollama', execReq.body).toolNames;
+  assert.ok(names.includes('ops_status') && names.includes('ologicos_list_instances') && names.includes('copilot_request_tools'));
+  assert.ok(!names.includes('ops_restart') && !names.includes('ops_touch') && !names.includes('ghost_tool'));
+  assert.match(parseReq('ollama', execReq.body).system, /infrastructure, virtualisation and containers expert/);
+  const steps = l.of('pipeline-step').map((e) => e.payload);
+  const intent = steps.find((s) => s.step === 'intent' && s.status === 'ok');
+  assert.equal(intent.specialistId, 'infra'); assert.ok(intent.total > intent.loaded); assert.deepEqual(intent.tools.slice(-1), ['ops_status']); assert.equal(intent.reasoning, 'état serveur');
+  assert.ok(steps.some((s) => s.step === 'specialist' && s.specialistId === 'infra'));
+  const syn = steps.findLast((s) => s.step === 'synthesis'); assert.equal(syn.status, 'ok'); assert.equal(typeof syn.durationMs, 'number');
+  const conv = (await w.api(w.admin, 'GET', `/conversations/${(await w.api(w.admin, 'GET', '/conversations')).json().conversations[0].id}`)).json();
+  assert.equal(conv.messages[1].parts[0].type, 'pipeline');
+  assert.doesNotMatch(JSON.stringify(conv), new RegExp(SECRET));
+});
+
+test('pipeline : JSON invalide, timeout ou erreur du routeur → repli general + outils de base, jamais bloquant', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? { text: 'je ne sais pas faire du JSON' } : { text: 'Réponse quand même.' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Question');
+  assert.equal((await done(l)).payload.status, 'done');
+  const intent = l.of('pipeline-step').map((e) => e.payload).find((s) => s.step === 'intent' && s.status === 'fallback');
+  assert.equal(intent.reason, 'INTENT_INVALID_JSON'); assert.equal(intent.specialistId, 'general');
+  const names = parseReq('ollama', llmSrv.chats()[1].body).toolNames;
+  assert.ok(!names.includes('ops_status') && names.includes('ologicos_list_modules'));
+
+  // Délai dépassé (routeur muet) : repli sur INTENT_TIMEOUT, la réponse principale part quand même.
+  const slow = await fakeLlm('openai', (r) => (isRouter(r) ? { hang: true } : { text: 'ok' }));
+  const inst2 = await w.llm(slow.url, 'openai', { routingEnabled: true, intentTimeoutSec: 3 });
+  const n = l.of('stream-done').length;
+  await w.chat(w.admin, inst2, 'Autre question');
+  await until(() => l.of('stream-done').length === n + 1, 10_000);
+  assert.ok(l.of('pipeline-step').some((e) => e.payload.step === 'intent' && e.payload.reason === 'INTENT_TIMEOUT'));
+});
+
+test('pipeline : un outil non chargé est refusé ; copilot_request_tools charge des outils autorisés, l\'approbation reste exigée', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    if (isRouter(r)) return routeJson({ tools: ['ops_status'] });
+    if (r.toolResults.length === 0) return { tools: [{ name: 'ops_restart', args: { instanceId: w.prod.id } }] };
+    if (r.toolResults.length === 1) return { tools: [{ name: 'copilot_request_tools', args: { tools: ['ops_restart', 'ologicos_copilot_ask_diagnostic'] } }] };
+    if (r.toolResults.length === 2) return { tools: [{ name: 'ops_restart', args: { instanceId: w.prod.id } }] };
+    return { text: 'fini' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Redémarre');
+  const ap = await until(() => l.of('approval-required')[0]);
+  assert.equal(globalThis.__ops.length, 0, 'rien n\'a été exécuté avant approbation, ni pour l\'outil non chargé');
+  const first = l.of('tool-result')[0].payload; assert.equal(first.status, 'error'); assert.match(first.result, /unknown_or_disabled_tool/);
+  const loaded = JSON.parse(l.of('tool-result')[1].payload.result).loaded; assert.deepEqual(loaded, ['ops_restart']);
+  assert.equal((await w.api(w.admin, 'POST', `/approvals/${ap.payload.approvalId}/approve`)).statusCode, 200);
+  assert.equal((await done(l)).payload.status, 'done');
+  assert.deepEqual(globalThis.__ops, [['restart', 'Prod']]);
+});
+
+test('pipeline : modèle de routage dédié (autre serveur), mode lecture seule sans outil modificateur', async () => {
+  const w = await setup();
+  const mainSrv = await fakeLlm('ollama', () => ({ text: 'Synthèse.' }));
+  const routerSrv = await fakeLlm('ollama', () => routeJson({ tools: ['ops_status', 'ops_restart'] }));
+  const inst = await w.llm(mainSrv.url, 'ollama', { routingEnabled: true, intentSameAsMain: false, intentBaseUrl: routerSrv.url, intentModelName: 'tiny', intentApiKey: 'sk-router' });
+  const l = await w.listen('viewer@x.io');
+  await w.chat(w.viewer, inst, 'Salut');
+  assert.equal((await done(l)).payload.status, 'done');
+  assert.equal(routerSrv.chats().length, 1); assert.equal(mainSrv.chats().length, 1);
+  assert.equal(routerSrv.chats()[0].body.model, 'tiny'); assert.equal(routerSrv.chats()[0].headers.authorization, 'Bearer sk-router');
+  assert.equal(mainSrv.chats()[0].body.model, 'm');
+  const names = parseReq('ollama', mainSrv.chats()[0].body).toolNames;
+  assert.ok(names.includes('ops_status') && !names.includes('ops_restart'), 'viewer : outil modificateur jamais exposé même si le routeur le demande');
+});
+
+test('spécialistes : lecture tous rôles, écriture admin, addendum injecté dans le prompt', async () => {
+  const w = await setup();
+  assert.equal((await w.api(w.op, 'PUT', '/specialists', { items: { network: { enabled: false } } })).statusCode, 403);
+  assert.equal((await w.api(w.admin, 'PUT', '/specialists', { items: { nope: { enabled: false } } })).statusCode, 400);
+  assert.equal((await w.api(w.admin, 'PUT', '/specialists', { items: { general: { enabled: false }, infra: { addendum: 'Toujours citer le nœud.' } } })).statusCode, 200);
+  const adm = (await w.api(w.admin, 'GET', '/specialists')).json().specialists;
+  assert.equal(adm.find((s) => s.id === 'general').enabled, true); assert.equal(adm.find((s) => s.id === 'infra').addendum, 'Toujours citer le nœud.');
+  assert.equal((await w.api(w.op, 'GET', '/specialists')).json().specialists.find((s) => s.id === 'infra').addendum, undefined);
+  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({ specialist: 'infra', tools: ['ops_status'] }) : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'x');
+  await done(l);
+  assert.match(parseReq('ollama', llmSrv.chats()[1].body).system, /Toujours citer le nœud\./);
+});
+
+test('test-connection du routeur : sonde JSON, secret du routeur jamais renvoyé', async () => {
+  const w = await setup();
+  const good = await fakeLlm('ollama', () => routeJson({}), { models: ['tiny'] });
+  const r = await w.api(w.admin, 'POST', '/test-connection', { target: 'intent', config: { providerType: 'ollama', baseUrl: 'http://127.0.0.1:1', modelName: 'm', intentSameAsMain: false, intentBaseUrl: good.url, intentModelName: 'tiny' } });
+  assert.equal(r.json().ok, true, r.body); assert.equal(r.json().jsonOutput, true); assert.doesNotMatch(r.body, /sk-/);
+  const bad = await fakeLlm('ollama', () => ({ text: 'bla' }), { models: ['tiny'] });
+  const r2 = await w.api(w.admin, 'POST', '/test-connection', { target: 'intent', config: { providerType: 'ollama', baseUrl: 'http://127.0.0.1:1', modelName: 'm', intentSameAsMain: false, intentBaseUrl: bad.url, intentModelName: 'tiny' } });
+  assert.equal(r2.json().ok, false); assert.equal(r2.json().code, 'INTENT_INVALID_JSON');
 });

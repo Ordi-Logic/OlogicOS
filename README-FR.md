@@ -36,10 +36,11 @@ Si OlogicOS vous fait gagner du temps, vous pouvez aider le projet à vivre en m
 ## Sommaire
 
 1. [Architecture & fonctionnalités](#architecture--fonctionnalités)
-2. [Modules disponibles](#modules-disponibles)
-3. [Installation & configuration](#installation--configuration)
-4. [Développement & création de modules](#développement--création-de-modules)
-5. [Feuille de route & contribution](#feuille-de-route--contribution)
+2. [Éditions & licences](#éditions--licences)
+3. [Modules disponibles](#modules-disponibles)
+4. [Installation & configuration](#installation--configuration)
+5. [Développement & création de modules](#développement--création-de-modules)
+6. [Feuille de route & contribution](#feuille-de-route--contribution)
 
 ---
 
@@ -71,6 +72,34 @@ Si OlogicOS vous fait gagner du temps, vous pouvez aider le projet à vivre en m
 - **Scheduler** — jobs par instance avec décalage aléatoire, limites de concurrence globale et par hôte, circuit breaker et backoff exponentiel ; une cible injoignable est un *résultat* (`ok` / `degraded` / `down`), pas un crash.
 - **Connecteurs mutualisés** — `rest`, `ssh`, `telnet`, `snmp` (+ récepteur de traps), `mongo`, `mssql`, `pg`, `mysql`, `ipmi`, `net`, `docker`, `websocket`.
 - **Production en origine unique** — le backend sert le frontend compilé, `/api`, `/mcp` et `/socket.io`.
+
+---
+
+## Éditions & licences
+
+OlogicOS existe en trois éditions. L'édition est définie par une clé de licence signée Ed25519 (`OLOGIC-V1.…`) vérifiée **100 % hors ligne** — aucun serveur d'activation, aucune télémétrie. Sans clé, le produit fonctionne en **Community**.
+
+| | **Community** | **OlogicOS Pro** | **OlogicOS Enterprise** |
+|---|:---:|:---:|:---:|
+| Clé de licence | aucune | clé signée | clé signée |
+| Instances actives¹ | jusqu'à **5** | selon la clé (**25** par défaut) | **illimitées** |
+| Bureau (HUD), modules, serveur MCP, alertes, scheduler | ✅ | ✅ | ✅ |
+| Co-Pilote IA (`ai-copilot`) | — | ✅² | ✅ |
+| Générateur de rapports (`report-builder`) | — | ✅² | ✅ |
+| Politiques d'escalade d'incidents (`incident-escalation`) | — | ✅² | ✅ |
+| Mises à jour automatiques (`auto-updater`) | — | ✅² | ✅ |
+| Intégrations de stockage distant — S3, Google Drive, SFTP (`integrations-pro`) | — | ✅² | ✅ |
+| Validité | — | durée fixe ou perpétuelle | durée fixe ou perpétuelle |
+| Période de grâce après expiration | — | 14 jours, droits inchangés | 14 jours, droits inchangés |
+| Fenêtre de support & mises à jour | communautaire (GitHub) | jusqu'à la date indiquée dans la clé | jusqu'à la date indiquée dans la clé |
+
+¹ Instances activées, hors modules `singleton` semés par le système. À la limite, l'ajout ou la réactivation d'une instance est refusé (`402 LICENSE_INSTANCE_LIMIT_REACHED`) ; les instances existantes ne sont **jamais** désactivées ni supprimées.
+² Les fonctionnalités sont listées dans chaque clé : une clé Pro émise peut en inclure n'importe quel sous-ensemble. Les fonctionnalités réservées ne protègent que la *création / modification / nouvelle exécution* (`402 LICENSE_FEATURE_REQUIRED`) ; lecture, suppression, supervision, alertes et escalades déjà configurées continuent de fonctionner.
+
+**Après expiration**, une *période de grâce* de 14 jours conserve tous les droits et affiche un bandeau ambre dans *Paramètres système → Licence & Édition*. Ensuite, les limites Community s'appliquent aux nouveaux ajouts uniquement : supervision, alertes et sauvegardes ne sont jamais interrompues.
+
+- **Activer** : *Paramètres système → Licence & Édition* (admin) — collez la clé ; elle s'applique immédiatement, sans redémarrage.
+- **Émettre des clés** (éditeur) : `node scripts/generate-license.js --client "Acme" --tier pro --instances 25 --months 12` — voir [docs/licences.md](docs/licences.md).
 
 ---
 
@@ -285,7 +314,7 @@ D'après le `TODO.md` du projet et l'orientation actuelle (sans engagement de da
 
 ## Licence
 
-ISC — voir [LICENSE](LICENSE) — © Ordi-Logic.
+Le code source est publié sous licence ISC — voir [LICENSE](LICENSE) — © Ordi-Logic. Les éditions Pro / Enterprise sont des droits d'usage commerciaux (clés signées, support et fenêtre de mises à jour) décrits dans [Éditions & licences](#éditions--licences) ; le nom et le logo OlogicOS restent la propriété d'Ordi-Logic.
 
 <div align="center">
 

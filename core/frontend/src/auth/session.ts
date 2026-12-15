@@ -66,6 +66,9 @@ export function refreshSession(): Promise<User | null> {
   return refreshing;
 }
 
+/** Adopte une session déjà émise par le serveur (assistant de premier démarrage) sans passer par /api/auth/login. */
+export function adoptSession(token: string, user: User): void { setSession(token, user); }
+
 export async function bootstrap(): Promise<void> {
   await refreshSession();
 }

@@ -1,0 +1,117 @@
+import { MongoClient } from 'mongodb';
+import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { createDiscovery, detectOllama, listInterfaces, isPrivateV4 } from '../setup/discovery.js';
+import { PROFILES } from '../setup/profiles.js';
+import { isLocalRequest, tokenMatches } from '../setup/token.js';
+import { publicDeploymentMode } from '../bootstrap/paths.js';
+import { writeRuntimeConfig, redactMongoUri } from '../bootstrap/runtimeConfig.js';
+
+const MONGO_URI = /^mongodb(\+srv)?:\/\/[^\s]{1,2000}$/;
+const DB_NAME = /^[A-Za-z0-9_-]{1,63}$/;
+
+/** Classe une erreur de connexion Mongo en code générique (jamais de message brut : il peut contenir l'URI et ses identifiants). */
+export function mongoErrorCode(e) {
+  const msg = `${e?.name ?? ''} ${e?.codeName ?? ''} ${e?.message ?? ''}`;
+  if (e?.code === 18 || /Authentication|AuthenticationFailed|auth/i.test(msg)) return 'AUTH';
+  if (/ENOTFOUND|EAI_AGAIN|querySrv|DNS/i.test(msg)) return 'DNS';
+  if (/ServerSelection|timed out|ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH/i.test(msg)) return 'TIMEOUT';
+  if (/Invalid|scheme|connection string/i.test(msg)) return 'INVALID';
+  return 'UNKNOWN';
+}
+
+export async function testMongo(uri, dbName, { timeoutMs = 5000 } = {}) {
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: timeoutMs, connectTimeoutMS: timeoutMs });
+  try { await client.connect(); await client.db(dbName).command({ ping: 1 }); return { ok: true }; }
+  catch (e) { return { ok: false, code: mongoErrorCode(e) }; }
+  finally { await client.close().catch(() => {}); }
+}
+
+/**
+ * Routes `/api/system/setup/*` (publiques, verrouillées une fois l'installation terminée).
+ * @param ctx { config, dataDir, setupToken, masterKey, service|null, mongoConnected(), reload(), registry?, modulesDir, discovery? }
+ * `service` est null quand MongoDB est injoignable (serveur « setup-only ») : seules status / test-mongo restent utiles.
+ */
+export async function setupRoutes(app, ctx) {
+  const { config, dataDir, setupToken } = ctx;
+  const has = (id) => (ctx.registry ? ctx.registry.get(id)?.status === 'loaded' : existsSync(path.join(ctx.modulesDir ?? '', id, 'module.json')));
+  const discovery = ctx.discovery ?? createDiscovery({ has });
+  app.addHook('onClose', async () => discovery.stopAll());
+  const initialized = async () => (ctx.service ? ctx.service.isInitialized() : false);
+  const limit = (max) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
+
+  // Garde commune : 403 dès que l'installation est terminée ; jeton d'installation exigé hors connexion locale.
+  const guard = async (req, reply) => {
+    if (await initialized()) return reply.code(403).send({ error: 'setup_locked' });
+    if (!isLocalRequest(req) && !tokenMatches(setupToken, req.headers['x-setup-token'])) return reply.code(403).send({ error: 'setup_token_required' });
+  };
+
+  app.get('/api/system/setup/status', limit(60), async (req) => {
+    const local = isLocalRequest(req);
+    const isInit = await initialized();
+    return {
+      isInitialized: isInit,
+      deploymentMode: publicDeploymentMode(config.deploymentMode),
+      mongoConnected: ctx.mongoConnected(),
+      // Chemin complet réservé à une connexion locale : avant authentification, il ne doit pas fuiter sur le réseau.
+      dataDir: local ? dataDir : `…/${path.basename(dataDir)}`,
+      setupTokenRequired: !isInit && !local,
+      mongoEnvLocked: ctx.mongoEnvLocked?.() ?? false,
+      profiles: Object.keys(PROFILES),
+    };
+  });
+
+  app.post('/api/system/setup/test-mongo', { onRequest: guard, ...limit(10), schema: { body: { type: 'object', required: ['uri'], additionalProperties: false, properties: {
+    uri: { type: 'string', maxLength: 2048 }, db: { type: 'string', maxLength: 63 }, save: { type: 'boolean' },
+  } } } }, async (req, reply) => {
+    const { uri, save = false } = req.body;
+    const db = req.body.db || config.mongoDb;
+    if (!MONGO_URI.test(uri) || !DB_NAME.test(db)) return reply.code(400).send({ ok: false, code: 'INVALID' });
+    const result = await testMongo(uri, db);
+    const out = { ok: result.ok, ...(result.code ? { code: result.code } : {}), uri: redactMongoUri(uri) };
+    if (!result.ok || !save) return out;
+    if (ctx.mongoEnvLocked?.()) return reply.code(409).send({ ok: false, code: 'ENV_OVERRIDE' }); // MONGO_URI d'environnement prioritaire : l'enregistrement serait sans effet
+    writeRuntimeConfig({ dataDir, masterKey: ctx.masterKey, masterKeyId: config.masterKeyId, oldKeys: config.oldKeys, mongoUri: uri, mongoDb: db });
+    setTimeout(() => ctx.reload().catch((e) => app.log.error({ err: e.message }, 'Rechargement après enregistrement de l\'URI Mongo en échec')), 250);
+    return { ...out, saved: true, restarting: true };
+  });
+
+  app.post('/api/system/setup/network-scan', { onRequest: guard, ...limit(10), schema: { body: { type: 'object', additionalProperties: false, properties: { cidr: { type: 'string', maxLength: 18 } } } } }, async (req, reply) => {
+    if (!req.body?.cidr) return { interfaces: listInterfaces(), container: publicDeploymentMode(config.deploymentMode) === 'docker' };
+    try { return { scanId: discovery.start(req.body.cidr) }; }
+    catch (e) { return reply.code(e.code === 'scan_running' ? 409 : 400).send({ error: e.code ?? 'invalid_cidr' }); }
+  });
+  app.get('/api/system/setup/network-scan/:id', { onRequest: guard, ...limit(120) }, async (req, reply) => discovery.get(req.params.id) ?? reply.code(404).send({ error: 'not_found' }));
+
+  app.post('/api/system/setup/detect-ollama', { onRequest: guard, ...limit(10), schema: { body: { type: 'object', additionalProperties: false, properties: { hosts: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 15 } } } } } }, async (req) => {
+    const extra = (req.body?.hosts ?? []).filter((h) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) && isPrivateV4(h)).map((h) => `http://${h}:11434`);
+    const found = await detectOllama({ candidates: ['http://127.0.0.1:11434', 'http://host.docker.internal:11434', ...extra], fetchImpl: ctx.fetchImpl });
+    return { found };
+  });
+
+  // Catalogue (formulaires dynamiques de l'étape 3) : manifestes des modules chargés, hors modules à instance unique.
+  app.get('/api/system/setup/catalog', { onRequest: guard, ...limit(30) }, async (req, reply) => {
+    if (!ctx.registry) return reply.code(503).send({ error: 'mongo_unavailable' });
+    return { modules: [...ctx.registry.values()].filter((e) => e.status === 'loaded' && !e.manifest.singleton && e.manifest.instanceConfig).map((e) => ({
+      id: e.moduleId, name: e.manifest.name, icon: e.manifest.icon, category: e.manifest.category,
+      fields: (e.manifest.instanceConfig.schema ?? []).map(({ key, type, label, required, options, default: d, min, max }) => ({ key, type, label, required, options, default: d, min, max })),
+    })) };
+  });
+
+  // Clé de récupération : la clé maître elle-même, servie uniquement pendant l'installation (puis 403) et jamais mise en cache.
+  app.get('/api/system/setup/recovery-key', { onRequest: guard, ...limit(10) }, async (_req, reply) => {
+    reply.header('cache-control', 'no-store');
+    return { masterKeyId: config.masterKeyId, masterKey: ctx.masterKey, jwtSecretIncluded: false };
+  });
+
+  app.post('/api/system/setup/complete', { onRequest: guard, ...limit(5) }, async (req, reply) => {
+    if (!ctx.service) return reply.code(503).send({ error: 'mongo_unavailable' });
+    try {
+      const { user, summary } = await ctx.service.complete(req.body);
+      app.audit?.(req, 'setup.completed', { actor: user, meta: { profile: summary.deploymentProfile, instances: summary.instances.length } });
+      return { ...(await app.issueSession(reply, user)), summary };
+    } catch (e) {
+      return reply.code(e.statusCode ?? 500).send({ error: typeof e.code === 'string' ? e.code : 'setup_failed', details: e.details });
+    }
+  });
+}

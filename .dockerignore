@@ -12,3 +12,4 @@ core/frontend/e2e/screens
 docker
 docs
 *.log
+data

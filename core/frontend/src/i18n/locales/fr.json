@@ -15,7 +15,22 @@
     "loading": "Initialisation du système…",
     "invalid": "Identifiants invalides.",
     "tooMany": "Trop de tentatives. Réessayez dans une minute.",
-    "generic": "Connexion impossible. Vérifiez que le serveur est joignable."
+    "generic": "Connexion impossible. Vérifiez que le serveur est joignable.",
+    "twoFactor": {
+      "title": "Vérification en deux étapes",
+      "hint": "Saisissez le code à 6 chiffres de votre application d’authentification.",
+      "backupHint": "Saisissez l’un de vos codes de secours (usage unique).",
+      "codeLabel": "Code à 6 chiffres",
+      "digit": "Chiffre {{n}}",
+      "backupLabel": "Code de secours",
+      "verify": "Vérifier",
+      "invalidCode": "Code invalide ou expiré.",
+      "useBackup": "Utiliser un code de secours",
+      "useApp": "Utiliser mon application d’authentification",
+      "trust": "Ce poste est sécurisé (ne plus demander pendant {{days}} jours)",
+      "back": "Retour à la connexion",
+      "expired": "La vérification a expiré ou trop d’essais ont eu lieu : reconnectez-vous."
+    }
   },
   "common": {
     "cancel": "Annuler",
@@ -499,7 +514,47 @@
       "confirmPassword": "Confirmer le nouveau mot de passe",
       "mismatch": "Les mots de passe ne correspondent pas.",
       "changePassword": "Changer le mot de passe",
-      "passwordChanged": "Mot de passe modifié."
+      "passwordChanged": "Mot de passe modifié.",
+      "twoFactor": {
+        "title": "Authentification à deux facteurs (2FA)",
+        "hint": "Protégez votre compte avec un code temporaire (TOTP) généré par une application d’authentification.",
+        "statusOn": "2FA activé",
+        "statusOff": "2FA désactivé",
+        "enable": "Activer le 2FA",
+        "disable": "Désactiver",
+        "required": "Votre administrateur impose le 2FA : activez-le pour accéder au reste de l’application.",
+        "wizardTitle": "Activer le 2FA",
+        "scan": "Scannez ce QR code avec votre application (Google Authenticator, Aegis, 1Password…), puis saisissez le premier code.",
+        "qrAlt": "QR code d’enrôlement 2FA",
+        "manualKey": "Clé manuelle",
+        "copy": "Copier",
+        "copied": "Copié",
+        "firstCode": "Code à 6 chiffres",
+        "badCode": "Code invalide.",
+        "activate": "Valider et activer",
+        "enabledOk": "Le 2FA est activé.",
+        "codesWarning": "Conservez ces 8 codes de secours en lieu sûr : ils ne seront plus jamais affichés. Chacun n’est utilisable qu’une fois.",
+        "backupCodes": "Codes de secours",
+        "copyCodes": "Copier les codes",
+        "downloadCodes": "Télécharger (.txt)",
+        "done": "J’ai conservé mes codes",
+        "disableTitle": "Désactiver le 2FA",
+        "disableHint": "Confirmez avec votre mot de passe et un code TOTP (ou de secours). Tous les postes de confiance seront révoqués.",
+        "codeOrBackup": "Code TOTP ou code de secours",
+        "disableFailed": "Mot de passe ou code incorrect.",
+        "devicesTitle": "Postes de confiance",
+        "devicesHint": "Ces navigateurs ne demandent plus le code 2FA jusqu’à leur expiration.",
+        "noDevices": "Aucun poste de confiance.",
+        "thisDevice": "ce poste",
+        "revoke": "Révoquer cet appareil",
+        "revokeAll": "Révoquer tous les postes",
+        "col": {
+          "device": "Appareil",
+          "ip": "IP",
+          "lastUsed": "Dernière utilisation",
+          "expires": "Expire le"
+        }
+      }
     },
     "users": {
       "intro": "Comptes de la plateforme. Les modifications de rôle, d'accès ou de mot de passe déconnectent immédiatement l'utilisateur concerné.",
@@ -535,7 +590,10 @@
         "modules": "Modules",
         "status": "État",
         "lastLogin": "Dernière connexion"
-      }
+      },
+      "reset2fa": "Réinitialiser le 2FA",
+      "reset2faTitle": "Réinitialiser le 2FA",
+      "reset2faConfirm": "Désactiver le 2FA de « {{name}} », révoquer ses postes de confiance et fermer ses sessions ? Cette action est journalisée."
     },
     "general": {
       "identity": "Identité de la plateforme",
@@ -563,7 +621,12 @@
       "requireMixedCase": "Majuscules et minuscules",
       "requireDigit": "Au moins un chiffre",
       "requireSymbol": "Au moins un symbole",
-      "publicSignup": "Inscription publique (désactivée, non disponible)"
+      "publicSignup": "Inscription publique (désactivée, non disponible)",
+      "trustedDays": "Postes de confiance",
+      "trustedHint": "Durée pendant laquelle un poste « sécurisé » n’a plus à saisir le code 2FA.",
+      "trustedOff": "Désactivé",
+      "trustedN": "{{count}} jours",
+      "require2fa": "Imposer le 2FA aux comptes administrateur"
     },
     "notify": {
       "title": "Alertes système globales",

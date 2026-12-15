@@ -7,6 +7,7 @@ import { changeLocale, changeTheme } from '../../shell/preferences';
 import { Button, inputClass } from '../../components/ui';
 import type { ThemeId } from '../../types';
 import { Field, Notice, Section, errText } from './shared';
+import SecuritySection from './SecuritySection';
 
 const THEMES: ThemeId[] = ['ologicos-dark', 'ologicos-light'];
 
@@ -58,6 +59,8 @@ export default function ProfileSection() {
           <div><Button type="submit" variant="primary" disabled={!valid || change.isPending}>{t('system.profile.changePassword')}</Button></div>
         </form>
       </Section>
+
+      <SecuritySection />
     </div>
   );
 }

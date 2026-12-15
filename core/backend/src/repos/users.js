@@ -25,6 +25,7 @@ export function createUsersRepo(db) {
         allowedModules,
         isActive,
         desktopLayout: [],
+        twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 },
         tokenVersion: 0,
         createdAt: new Date(),
         lastLoginAt: null,
@@ -47,12 +48,26 @@ export function createUsersRepo(db) {
     async updatePreferences(id, set) {
       return col.findOneAndUpdate({ _id: toId(id) }, { $set: set }, { returnDocument: 'after' });
     },
+    /** Consomme atomiquement un code de secours non utilisé (true si consommé). */
+    async consumeBackupCode(id, codeHash) {
+      const r = await col.updateOne(
+        { _id: toId(id), 'twoFactor.backupCodes': { $elemMatch: { codeHash, used: false } } },
+        { $set: { 'twoFactor.backupCodes.$.used': true, 'twoFactor.backupCodes.$.usedAt': new Date() } },
+      );
+      return r.modifiedCount === 1;
+    },
+    /** Avance le dernier pas TOTP accepté seulement s'il est strictement supérieur (anti-rejeu atomique). */
+    async advanceTotpStep(id, step) {
+      const r = await col.updateOne({ _id: toId(id), 'twoFactor.enabled': true, 'twoFactor.lastStep': { $lt: step } }, { $set: { 'twoFactor.lastStep': step } });
+      return r.modifiedCount === 1;
+    },
     touchLogin: (id) => col.updateOne({ _id: toId(id) }, { $set: { lastLoginAt: new Date() } }),
     bumpTokenVersion: (id) => col.updateOne({ _id: toId(id) }, { $inc: { tokenVersion: 1 } }),
     /** Migration idempotente : champs ajoutés par la gestion des utilisateurs. */
     async backfill() {
       await col.updateMany({ isActive: { $exists: false } }, { $set: { isActive: true } });
       await col.updateMany({ allowedModules: { $exists: false } }, { $set: { allowedModules: '*' } });
+      await col.updateMany({ twoFactor: { $exists: false } }, { $set: { twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } } });
       const missing = await col.find({ displayName: { $exists: false } }).project({ email: 1 }).toArray();
       for (const u of missing) await col.updateOne({ _id: u._id }, { $set: { displayName: String(u.email).split('@')[0] } });
     },

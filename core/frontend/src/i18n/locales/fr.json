@@ -205,7 +205,8 @@
     "coffee": "Offrez-moi un café",
     "description": "Plateforme WebOS modulaire et serveur MCP central pour piloter votre infrastructure.",
     "version": "Version {{version}}",
-    "copyright": "© {{publisher}} — tous droits réservés"
+    "copyright": "© {{publisher}} — tous droits réservés",
+    "edition": "Édition {{edition}}"
   },
   "apps": {
     "about": "À propos",
@@ -457,7 +458,8 @@
       "ai": "Co-Pilote IA & MCP",
       "audit": "Journal d'audit",
       "integrations": "Connecteurs & Intégrations",
-      "updates": "Mises à jour & Versions"
+      "updates": "Mises à jour & Versions",
+      "license": "Licence & Édition"
     },
     "errors": {
       "generic": "Une erreur est survenue. Réessayez.",
@@ -941,6 +943,63 @@
         "BUILD_FAILED": "La compilation a échoué : l'instance en cours est intacte.",
         "NOT_WRITABLE": "Le dossier parent de l'application n'est pas inscriptible.",
         "CHECKSUM_MISMATCH": "Somme de contrôle SHA-256 invalide.",
+        "generic": "Une erreur est survenue. Réessayez."
+      }
+    },
+    "license": {
+      "status": "État de la licence",
+      "statusHint": "Licence signée vérifiée hors ligne : aucune connexion à un serveur d'activation.",
+      "editions": {
+        "community": "Community",
+        "pro": "OlogicOS Pro",
+        "enterprise": "OlogicOS Enterprise"
+      },
+      "states": {
+        "community": "Aucune licence : édition gratuite",
+        "active": "Licence active",
+        "grace_period": "Période de grâce",
+        "expired": "Licence expirée"
+      },
+      "licensedTo": "Titulaire",
+      "licenseId": "ID de licence",
+      "expiresAt": "Expiration",
+      "perpetual": "Perpétuelle",
+      "supportUntil": "Support & mises à jour jusqu'au",
+      "daysLeft": "Temps restant",
+      "days_one": "{{count}} jour",
+      "days_other": "{{count}} jours",
+      "grace": "Votre licence a expiré. Période de grâce : {{days}} jour(s) restant(s) (jusqu'au {{date}}). Supervision, alertes et sauvegardes continuent normalement ; renouvelez votre licence pour conserver vos droits.",
+      "expiredBanner": "Licence expirée le {{date}}. Les limites Community s'appliquent : vos instances existantes restent actives, mais aucune nouvelle instance ni fonctionnalité réservée n'est disponible.",
+      "usageTitle": "Utilisation des instances",
+      "usageLabel": "Instances actives",
+      "usage": "{{current}} / {{max}} instances actives",
+      "usageUnlimited": "{{current}} instances actives — Illimité",
+      "overQuota": "Le plafond est dépassé : vos instances existantes sont conservées, mais aucune nouvelle ne peut être ajoutée.",
+      "featuresTitle": "Fonctionnalités",
+      "featureOn": "débloquée",
+      "featureOff": "non incluse",
+      "features": {
+        "ai-copilot": "Co-Pilote IA",
+        "report-builder": "Générateur de rapports",
+        "incident-escalation": "Escalade des incidents",
+        "auto-updater": "Mises à jour automatiques",
+        "integrations-pro": "Intégrations Pro"
+      },
+      "activateTitle": "Activer une licence",
+      "activateHint": "Collez la clé reçue d'Ordi-Logic (OLOGIC-V1…). Elle s'applique immédiatement, sans redémarrage.",
+      "keyLabel": "Clé de licence",
+      "activate": "Activer la licence",
+      "activating": "Vérification…",
+      "activated": "Licence activée.",
+      "remove": "Retirer la licence",
+      "removeConfirm": "Repasser en édition Community ?",
+      "removeYes": "Retirer",
+      "errors": {
+        "INVALID_LICENSE_SIGNATURE": "Signature invalide : clé corrompue ou non émise par Ordi-Logic.",
+        "INVALID_LICENSE_FORMAT": "Format de clé invalide (OLOGIC-V1.… attendu).",
+        "LICENSE_EXPIRED": "Cette licence est expirée.",
+        "LICENSE_INSTANCE_LIMIT_REACHED": "Limite d'instances atteinte pour l'édition {{edition}} ({{current}} / {{limit}}). Retirez une instance ou activez une licence supérieure (Paramètres système → Licence & Édition).",
+        "LICENSE_FEATURE_REQUIRED": "La fonctionnalité « {{feature}} » n'est pas incluse dans votre édition ({{edition}}). Activez une licence adaptée (Paramètres système → Licence & Édition).",
         "generic": "Une erreur est survenue. Réessayez."
       }
     }

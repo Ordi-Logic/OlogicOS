@@ -31,6 +31,7 @@ export const CORE_TOOLS = [
   coreTool('core_storage_list_files', 'Liste les fichiers archivés (rapports, exports) d\'une instance de stockage (200 max) : chemin, taille, date. `instanceId` omis = stockage par défaut.', {
     instanceId: { type: 'string', maxLength: 64 }, prefix: { type: 'string', maxLength: 300 },
   }),
+  coreTool('core_get_license', 'Édition OlogicOS active (community/pro/enterprise), titulaire, état (active/grace_period/expired), jours restants, utilisation des instances et fonctionnalités débloquées. Lecture seule : ne révèle jamais la clé.', {}),
   coreTool('core_check_system_updates', 'Vérifie (ou retourne l\'état mis en cache) les mises à jour d\'OlogicOS sur GitHub Releases : version actuelle, dernière release éligible, type (patch/minor/major) et résumé des nouveautés.', {
     refresh: { type: 'boolean', default: false, description: 'true = interroge GitHub maintenant' },
   }),
@@ -66,7 +67,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getUpdater = () => null, getAlerts = () => null }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const ajv = new Ajv({ allErrors: true, strict: false, useDefaults: true });
   const validators = new Map(); // nom d'outil → fonction de validation
@@ -174,6 +175,13 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         if (!getPerformance) return err('télémétrie indisponible');
         if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
         return res(await getPerformance());
+      }
+      case 'core_get_license': {
+        const lic = getLicense(); if (!lic) return err('licence indisponible');
+        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
+        await lic.refreshCount().catch(() => {});
+        const { licenseId: _id, ...st } = lic.getStatus();
+        return res(st);
       }
       case 'core_check_system_updates': {
         const up = getUpdater(); if (!up) return err('module de mise à jour indisponible');

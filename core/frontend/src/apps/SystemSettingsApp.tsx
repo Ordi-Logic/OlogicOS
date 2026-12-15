@@ -9,6 +9,7 @@ const sections = [
   { id: 'users', icon: 'shield', admin: true, C: lazy(() => import('./system/UsersSection')) },
   { id: 'integrations', icon: 'plug', admin: true, C: lazy(() => import('./system/IntegrationsSection')) },
   { id: 'updates', icon: 'download', admin: true, C: lazy(() => import('./system/UpdatesSection')) },
+  { id: 'license', icon: 'key', admin: true, C: lazy(() => import('./system/LicenseSection')) },
   { id: 'general', icon: 'sliders', admin: true, C: lazy(() => import('./system/GeneralSection')) },
   { id: 'performance', icon: 'activity', admin: true, C: lazy(() => import('./system/PerformanceSection')) },
   { id: 'ai', icon: 'cpu', admin: true, C: lazy(() => import('./system/AiMcpSection')) },

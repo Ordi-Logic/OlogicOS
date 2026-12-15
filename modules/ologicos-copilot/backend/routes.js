@@ -14,9 +14,16 @@ export async function createRoutes(ctx, { approvals, runs }) {
   const { router, getInstance } = ctx;
   const act = { preHandler: router.requireRole('admin', 'operator') };
   const admin = { preHandler: router.requireRole('admin') };
+  /** Fonctionnalité de licence (`ctx.license`, permission license:read) : 402 si l'édition ne l'inclut pas. Jamais appliqué à la supervision existante. */
+  const needs = (feature) => async (_req, reply) => {
+    if (ctx.license && !ctx.license.hasFeature(feature)) {
+      return reply.code(402).send({ error: 'LICENSE_FEATURE_REQUIRED', message: 'LICENSE_FEATURE_REQUIRED', feature, edition: ctx.license.getStatus().edition });
+    }
+  };
 
   // ── Conversations ──────────────────────────────────────────────────────────────────────────────
   router.post('/instances/:id/chat', {
+    preHandler: needs('ai-copilot'),
     schema: {
       params: { type: 'object', required: ['id'], properties: { id: str(64) } },
       body: { type: 'object', required: ['message'], additionalProperties: false, properties: {

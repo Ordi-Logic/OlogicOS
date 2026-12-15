@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import pkg from '../../package.json';
+import { useLicense } from '../store/license';
 
 export default function AboutApp() {
   const { t } = useTranslation();
+  const { data: license } = useLicense();
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
       <img src="/logo-ologicos.svg" alt="" aria-hidden="true" className="h-16 w-auto" />
@@ -19,6 +21,7 @@ export default function AboutApp() {
         {t('about.coffee')}
       </a>
       <p className="hud-label">{t('about.version', { version: pkg.version })}</p>
+      {license && <p className="text-xs text-hud-muted" data-testid="about-edition">{t('about.edition', { edition: t(`system.license.editions.${license.edition}`) })}</p>}
       <p className="text-xs text-hud-muted">{t('about.copyright', { publisher: t('app.publisher') })}</p>
     </div>
   );

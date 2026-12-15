@@ -20,7 +20,8 @@
     "lint": "echo \"lint: configuré en phase 0b\"",
     "crypto:rotate": "npm run crypto:rotate -w @ologicos/backend --",
     "bench:scheduler": "node scripts/bench-scheduler.mjs",
-    "new-module": "node scripts/new-module.js"
+    "new-module": "node scripts/new-module.js",
+    "license:generate": "node scripts/generate-license.js"
   },
   "license": "ISC",
   "author": "Ordi-Logic"

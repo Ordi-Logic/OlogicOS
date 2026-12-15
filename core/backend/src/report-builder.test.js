@@ -243,7 +243,7 @@ test('manifeste : valide contre module.schema.json, outils MCP annotés, i18n FR
   assert.ok(validate(manifest), JSON.stringify(validate.errors));
   for (const t of manifest.mcp.tools) {
     assert.match(t.name, /^report_builder_/);
-    assert.ok(t.readOnly === true || t.destructive === false, t.name);
+    assert.ok(t.readOnly === true || typeof t.destructive === 'boolean', t.name); // destructive explicite (create_template = true : approbation humaine)
     assert.ok(!('dangerous' in t));
   }
   const flat = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? flat(v, `${p}${k}.`) : [`${p}${k}`]));

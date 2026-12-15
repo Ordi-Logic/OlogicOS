@@ -49,7 +49,7 @@ test('rejets : signature altérée, payload altéré, mauvaise clé, mauvais pr�
 });
 
 test('clé publique : surcharge par variable d\'environnement (PEM et DER base64), absente = null', () => {
-  assert.equal(resolvePublicKey({}), null);
+  assert.equal(resolvePublicKey({}).asymmetricKeyType, 'ed25519'); // clé officielle embarquée
   assert.ok(resolvePublicKey({ OLOGICOS_LICENSE_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }) }));
   assert.ok(resolvePublicKey({ OLOGICOS_LICENSE_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).toString('base64') }));
   assert.equal(resolvePublicKey({ OLOGICOS_LICENSE_PUBLIC_KEY: 'garbage' }), null);

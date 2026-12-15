@@ -249,7 +249,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     await app.register(exportRoutes, { registry, service, repos, bus });
     await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler });
     await app.register(systemRoutes, { getHealth, getPerformance, loadSim });
-    if (integrations) await app.register(integrationsRoutes, { service: integrations.service });
+    if (integrations) await app.register(integrationsRoutes, { service: integrations.service, license });
     if (settings && repos.audit && integrations) {
       await migrateLegacyNotifications({ service: integrations.service, settings, log: app.log });
       const notifier = createNotifier({ settings, integrations: integrations.service, bus, log: app.log });

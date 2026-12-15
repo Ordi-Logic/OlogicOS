@@ -38,7 +38,7 @@ export default function LicenseSection() {
   const { data: st, isLoading, isError } = useLicense();
   const [key, setKey] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const errCode = (e: unknown) => t(`system.license.errors.${e instanceof ApiError ? e.message : 'generic'}`, { defaultValue: t('system.errors.generic') });
+  const errCode = (e: unknown) => t(`system.license.errors.${e instanceof ApiError ? (e.code ?? e.message) : 'generic'}`, { defaultValue: t('system.errors.generic') });
 
   const activate = useMutation({
     mutationFn: () => apiFetch<LicenseStatus>('/api/system/license/activate', { method: 'POST', json: { key: key.trim() } }),

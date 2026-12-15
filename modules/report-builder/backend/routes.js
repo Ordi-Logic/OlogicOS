@@ -27,6 +27,13 @@ export async function createRoutes(ctx) {
   const { router, getInstance } = ctx;
   const writer = { preHandler: router.requireRole('admin', 'operator') };
   const adminOnly = { preHandler: router.requireRole('admin') };
+  /** Fonctionnalité de licence (`ctx.license`, permission license:read) : 402 si l'édition ne l'inclut pas. Jamais appliqué à la supervision existante. */
+  const needs = (feature) => async (_req, reply) => {
+    if (ctx.license && !ctx.license.hasFeature(feature)) {
+      return reply.code(402).send({ error: 'LICENSE_FEATURE_REQUIRED', message: 'LICENSE_FEATURE_REQUIRED', feature, edition: ctx.license.getStatus().edition });
+    }
+  };
+  const licensedWriter = { preHandler: [router.requireRole('admin', 'operator'), needs('report-builder')] };
   const inst = async (req) => getInstance(req.params.id); // 404 si l'instance n'appartient pas au module
   store.ensureIndexes(ctx).catch(() => {});
 
@@ -70,13 +77,13 @@ export async function createRoutes(ctx) {
     if (!t) throw fail('not_found', 404);
     return t;
   });
-  router.post('/instances/:id/templates', { schema: { params: iidParams }, ...writer }, async (req, reply) => {
+  router.post('/instances/:id/templates', { schema: { params: iidParams }, ...licensedWriter }, async (req, reply) => {
     const i = await inst(req);
     const t = await store.saveTemplate(ctx, i.id, validateTemplate(req.body), { user: nameOf(req.currentUser) });
     ctx.events.emit('report-builder.updated', { ts: Date.now() }, { instanceId: String(i.id) });
     return reply.code(201).send(t);
   });
-  router.put('/instances/:id/templates/:tid', { schema: { params: sub('tid') }, ...writer }, async (req) => {
+  router.put('/instances/:id/templates/:tid', { schema: { params: sub('tid') }, ...licensedWriter }, async (req) => {
     const i = await inst(req);
     const t = await store.saveTemplate(ctx, i.id, validateTemplate(req.body), { id: req.params.tid });
     if (!t) throw fail('not_found', 404);
@@ -89,7 +96,7 @@ export async function createRoutes(ctx) {
     ctx.events.emit('report-builder.updated', { ts: Date.now() }, { instanceId: String(i.id) });
     return { ok: true };
   });
-  router.post('/instances/:id/presets/:presetId/clone', { schema: { params: sub('presetId') }, ...writer }, async (req, reply) => {
+  router.post('/instances/:id/presets/:presetId/clone', { schema: { params: sub('presetId') }, ...licensedWriter }, async (req, reply) => {
     const i = await inst(req);
     const p = findPreset(req.params.presetId);
     if (!p) throw fail('not_found', 404);
@@ -100,13 +107,13 @@ export async function createRoutes(ctx) {
 
   const genBody = { type: 'object', additionalProperties: false, properties: { periodDays: { type: 'integer', minimum: 1, maximum: 90 }, from: str(40), to: str(40), includeAi: { type: 'boolean' }, lang: { enum: ['fr', 'en'] }, delivery: { type: 'object' } } };
   const periodOf = (b) => (b.from || b.to ? { from: b.from, to: b.to } : { periodDays: b.periodDays ?? 7 });
-  router.post('/instances/:id/templates/:tid/generate', { schema: { params: sub('tid'), body: genBody }, ...writer }, async (req) => {
+  router.post('/instances/:id/templates/:tid/generate', { schema: { params: sub('tid'), body: genBody }, ...licensedWriter }, async (req) => {
     const i = await inst(req);
     const a = await generateReport(ctx, i, { templateId: req.params.tid, period: periodOf(req.body ?? {}), includeAi: req.body?.includeAi === true, actor: actorOf(req.currentUser), trigger: 'manual', lang: langOf(req.body?.lang) ?? 'fr', delivery: validateDelivery(req.body?.delivery) });
     return { id: a.id, status: a.status, failedSections: a.failedSections, generatedAt: a.generatedAt, deliveries: a.deliveries ?? [] };
   });
   // Aperçu éphémère du Constructeur : jamais archivé.
-  router.post('/instances/:id/preview', { schema: { params: iidParams, body: { type: 'object', required: ['template'], properties: { ...genBody.properties, template: { type: 'object' } } } }, ...writer }, async (req) => {
+  router.post('/instances/:id/preview', { schema: { params: iidParams, body: { type: 'object', required: ['template'], properties: { ...genBody.properties, template: { type: 'object' } } } }, ...licensedWriter }, async (req) => {
     const i = await inst(req);
     const a = await generateReport(ctx, i, { template: req.body.template, period: periodOf(req.body), includeAi: false, actor: actorOf(req.currentUser), trigger: 'manual', persist: false, lang: langOf(req.body.lang) ?? 'fr' });
     const logo = a.templateSnapshot.branding.logo === 'custom' ? await store.getLogo(ctx, i.id) : null;

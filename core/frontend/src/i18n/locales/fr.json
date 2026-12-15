@@ -999,7 +999,7 @@
         "INVALID_LICENSE_FORMAT": "Format de clé invalide (OLOGIC-V1.… attendu).",
         "LICENSE_EXPIRED": "Cette licence est expirée.",
         "LICENSE_INSTANCE_LIMIT_REACHED": "Limite d'instances atteinte pour l'édition {{edition}} ({{current}} / {{limit}}). Retirez une instance ou activez une licence supérieure (Paramètres système → Licence & Édition).",
-        "LICENSE_FEATURE_REQUIRED": "Fonctionnalité non incluse dans votre édition.",
+        "LICENSE_FEATURE_REQUIRED": "La fonctionnalité « {{feature}} » n'est pas incluse dans votre édition ({{edition}}). Activez une licence adaptée (Paramètres système → Licence & Édition).",
         "generic": "Une erreur est survenue. Réessayez."
       }
     }

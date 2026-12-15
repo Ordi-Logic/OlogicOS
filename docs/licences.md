@@ -22,5 +22,15 @@ Sauvegardez la clé privée **hors dépôt** : la perdre ou la régénérer (`--
 | `grace_period` (14 j après `expiresAt`) | droits inchangés, bandeau ambre dans Paramètres système |
 | `expired` | limites Community pour les nouveaux ajouts ; instances existantes conservées |
 
-Fonctionnalités : `ai-copilot`, `report-builder`, `incident-escalation`, `auto-updater`, `integrations-pro`. Aujourd'hui le cœur applique `auto-updater` (modes de mise à jour automatiques) ; les modules et le hub d'intégrations peuvent protéger leurs fonctions via `ctx.license.hasFeature()` (permission `license:read`) ou `app.requireFeature()`.
+Fonctionnalités (402 `LICENSE_FEATURE_REQUIRED` si absente) — seuls la **création / modification / nouvelle exécution** sont protégés ; lecture, suppression, supervision, alertes et escalades déjà configurées ne sont jamais coupées :
+
+| Fonctionnalité | Protège |
+|---|---|
+| `ai-copilot` | `POST …/ologicos-copilot/instances/:id/chat` (nouvelles conversations) |
+| `report-builder` | création/modification de modèles, clonage de préréglage, génération, aperçu (archives, exports et rapports planifiés existants inchangés) |
+| `incident-escalation` | `POST/PUT …/incident-center/policies` (les politiques existantes continuent d'escalader) |
+| `auto-updater` | modes de mise à jour automatiques (la mise à jour manuelle reste libre) |
+| `integrations-pro` | création/duplication d'intégrations de stockage distant `s3`, `google-drive`, `sftp` (notifications et courriel libres) |
+
+Un module protège ses propres fonctions via `ctx.license.hasFeature()` (permission `license:read`) ; le cœur via `app.requireFeature()`.
 Les instances des modules `singleton` ne comptent pas dans le quota.

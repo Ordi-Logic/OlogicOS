@@ -9,6 +9,16 @@ import { io as ioc } from 'socket.io-client';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { buildServer } from './server.js';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { KEY_PREFIX, b64urlEncode, signingInput } from './licensing/format.js';
+
+// Licence de test : `ai-copilot` est une fonctionnalité réservée (clé publique de test via l'environnement).
+const lic = generateKeyPairSync('ed25519');
+process.env.OLOGICOS_LICENSE_PUBLIC_KEY = lic.publicKey.export({ type: 'spki', format: 'pem' });
+const copilotLicense = () => {
+  const b = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'T', tier: 'pro', maxInstances: 25, features: ['ai-copilot'], issuedAt: new Date().toISOString(), expiresAt: null, supportUntil: null }));
+  return `${KEY_PREFIX}.${b}.${b64urlEncode(sign(null, signingInput(b), lic.privateKey))}`;
+};
 import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
@@ -176,6 +186,7 @@ async function setup(env = {}) {
   for (const [email, role] of [['admin@x.io', 'admin'], ['op@x.io', 'operator'], ['op2@x.io', 'operator'], ['viewer@x.io', 'viewer']]) await repos.users.create({ email, passwordHash: pw, role });
   const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: dir, MCP_API_KEY: ROOT, MCP_TOOL_TIMEOUT_MS: '5000', SCHEDULER_ENABLED: 'false', ...env });
   const app = await buildServer({ withDb: false, repos, db, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
+  await app.license.activate(copilotLicense());
   await app.listen({ host: '127.0.0.1', port: 0 });
   cleanups.push(() => app.close());
   const url = `http://127.0.0.1:${app.server.address().port}`;

@@ -193,7 +193,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           }
           if (perms.has('instances:read') && listInstances) {
             /** Index lecture seule des cibles (hôte + ports) des instances de tous les modules chargés : sans config ni secret. */
-            ctx.instancesIndex = createInstancesIndex({ registry, listInstances });
+            ctx.instancesIndex = createInstancesIndex({ registry, listInstances, getInstanceAny });
           }
           if (perms.has('license:read') && license) {
             /** Édition & quotas (lecture seule) : getStatus(), hasFeature(key), canAddInstance(). Aucune clé, aucune écriture. */

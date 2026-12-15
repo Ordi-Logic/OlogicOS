@@ -7,6 +7,7 @@
   "description": "module.description",
   "icon": "database",
   "category": "database",
+  "targetUriKey": "connectionUri",
   "connectors": ["mongo"],
   "instanceConfig": {
     "autoGenerateFromSchema": false,

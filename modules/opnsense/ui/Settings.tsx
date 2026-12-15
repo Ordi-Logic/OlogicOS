@@ -7,11 +7,11 @@ import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@olo
 interface Form { instanceName: string; host: string; port: string; apiKey: string; apiSecret: string; ignoreSslErrors: boolean; pollingIntervalSec: string }
 type Test = { state: 'idle' | 'running' } | { state: 'ok'; version: string | null } | { state: 'fail'; reason: string };
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:opnsense');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', host: String(c.host ?? ''), port: String(c.port ?? 443), apiKey: '', apiSecret: '',
+    instanceName: instance?.name ?? defaults?.name ?? '', host: String(c.host ?? ''), port: String(c.port ?? 443), apiKey: '', apiSecret: '',
     ignoreSslErrors: c.ignoreSslErrors !== false, pollingIntervalSec: String(c.pollingIntervalSec ?? 30),
   });
   const [test, setTest] = useState<Test>({ state: 'idle' });

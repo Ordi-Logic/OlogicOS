@@ -16,12 +16,12 @@ interface Form {
 interface Probe { ok: boolean; error?: string; snmp: { ok: boolean; sysDescr?: string; error?: string } | null; cli: { ok: boolean; privileged?: boolean; error?: string } | null }
 type Test = { state: 'idle' | 'running' } | ({ state: 'done' } & Probe) | { state: 'fail'; reason: string };
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:network-devices');
   const { models } = useModels();
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', modelId: String(c.modelId ?? ''), host: String(c.host ?? ''), protocolPriority: String(c.protocolPriority ?? 'ssh+snmp'), sshPort: String(c.sshPort ?? 22), telnetPort: String(c.telnetPort ?? 23),
+    instanceName: instance?.name ?? defaults?.name ?? '', modelId: String(c.modelId ?? ''), host: String(c.host ?? ''), protocolPriority: String(c.protocolPriority ?? 'ssh+snmp'), sshPort: String(c.sshPort ?? 22), telnetPort: String(c.telnetPort ?? 23),
     sshHostKeySha256: String(c.sshHostKeySha256 ?? ''), username: String(c.username ?? ''), password: '', enablePassword: '', snmpVersion: String(c.snmpVersion ?? 'v2c'), snmpPort: String(c.snmpPort ?? 161), snmpCommunity: '',
     snmpV3User: String(c.snmpV3User ?? ''), snmpV3Level: String(c.snmpV3Level ?? 'authPriv'), snmpV3AuthKey: '', snmpV3PrivKey: '', pollingIntervalSec: String(c.pollingIntervalSec ?? 30),
   });

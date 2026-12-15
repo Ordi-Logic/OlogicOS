@@ -25,6 +25,7 @@
     "singleton": { "type": "boolean" },
     "viewerWrite": { "type": "boolean", "description": "true = le module applique lui-même la lecture seule du rôle viewer sur ses routes non-GET (ex. Co-Pilote en mode lecture seule). Défaut : le cœur refuse (403) toute écriture d'un viewer sous /api/modules/<id>." },
     "targetKey": { "type": "string", "description": "Clé de config désignant l'hôte/URL cible (verrou « 1 job à la fois par hôte » du scheduler). Défaut : détection host/ip/address/baseUrl/url." },
+    "targetUriKey": { "type": "string", "description": "Clé de config (secrète ou non) portant une URI de connexion. L'index `instances:read` n'en expose que les couples hôte/port, jamais les identifiants." },
     "collections": {
       "type": "array",
       "description": "Collections de métriques du module (préfixe mod_<id>_ implicite) : le cœur crée l'index (instanceId, timeField) et, si ttlDays, l'index TTL.",

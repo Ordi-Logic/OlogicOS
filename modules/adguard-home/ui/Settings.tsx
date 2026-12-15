@@ -8,11 +8,11 @@ interface Form { instanceName: string; baseUrl: string; username: string; passwo
 type Test = { state: 'idle' | 'running' } | { state: 'ok'; version: string | null; protectionEnabled: boolean; dnsPort: number | null } | { state: 'fail'; reason: string };
 const validUrl = (v: string) => { try { const u = new URL(v.trim()); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password && !u.search && !u.hash; } catch { return false; } };
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:adguard-home');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', baseUrl: String(c.baseUrl ?? ''), username: String(c.username ?? ''), password: '',
+    instanceName: instance?.name ?? defaults?.name ?? '', baseUrl: String(c.baseUrl ?? ''), username: String(c.username ?? ''), password: '',
     ignoreSslErrors: c.ignoreSslErrors !== false, pollingIntervalSec: String(c.pollingIntervalSec ?? 15), protectionPauseAlertMin: String(c.protectionPauseAlertMin ?? 30),
   });
   const [test, setTest] = useState<Test>({ state: 'idle' });

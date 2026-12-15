@@ -3,6 +3,8 @@ import { buildCatalog } from './tools.js';
 import * as S from './store.js';
 import { validateMessage, validateBaseUrl, normalizeConfig, langOf, stringList, ID, TOOL_NAME } from './validate.js';
 import { redactDeep, boundedJson, MASK } from './redact.js';
+import { resolveSpecialists, validateSpecialistSettings } from './specialists.js';
+import { parseRoutingJson } from './router.js';
 
 const str = (max = 255) => ({ type: 'string', maxLength: max });
 const httpError = (statusCode, error) => Object.assign(new Error(error), { statusCode });
@@ -140,9 +142,26 @@ export async function createRoutes(ctx, { approvals, runs }) {
       : { isError: false, result: boundedJson(redactDeep(r.value), 50_000), durationMs: r.durationMs ?? 0 };
   });
 
+  // ── Spécialistes (lecture : tous rôles, sans prompt interne ; addendum visible et modifiable par l'admin) ─────────
+  router.get('/specialists', async (req) => {
+    const user = userOf(req);
+    const list = resolveSpecialists(await S.getSpecialistSettings(ctx));
+    return { specialists: list.map((x) => ({ id: x.id, icon: x.icon, enabled: x.enabled, moduleIds: x.moduleIds, ...(user.role === 'admin' ? { addendum: x.addendum } : {}) })) };
+  });
+  router.put('/specialists', {
+    schema: { body: { type: 'object', required: ['items'], additionalProperties: false, properties: { items: { type: 'object', maxProperties: 20 } } } },
+    ...admin,
+  }, async (req) => {
+    const v = validateSpecialistSettings(req.body);
+    if (!v) throw httpError(400, 'invalid_specialists');
+    const current = await S.getSpecialistSettings(ctx);
+    await S.setSpecialistSettings(ctx, { items: { ...current.items, ...v.items } });
+    return { ok: true };
+  });
+
   // ── Test de connexion LLM ──────────────────────────────────────────────────────────────────────
   router.post('/test-connection', {
-    schema: { body: { type: 'object', required: ['config'], additionalProperties: false, properties: { instanceId: str(64), config: { type: 'object' } } } },
+    schema: { body: { type: 'object', required: ['config'], additionalProperties: false, properties: { instanceId: str(64), config: { type: 'object' }, target: { enum: ['main', 'intent'] } } } },
     ...admin,
   }, async (req) => {
     const input = req.body.config ?? {};
@@ -150,7 +169,14 @@ export async function createRoutes(ctx, { approvals, runs }) {
     if (req.body.instanceId) stored = await getInstance(req.body.instanceId); // 404 si hors module
     // Le secret stocké n'est réutilisé que si l'URL de base est inchangée (jamais renvoyé).
     const reuse = stored && stored.config?.baseUrl === input.baseUrl && (!input.apiKey || input.apiKey === MASK);
-    const config = normalizeConfig({ ...input, apiKey: reuse ? stored.config.apiKey : (input.apiKey === MASK ? undefined : input.apiKey) });
+    const normalized = normalizeConfig({
+      ...input, apiKey: reuse ? stored.config.apiKey : (input.apiKey === MASK ? undefined : input.apiKey),
+      // Clé du routeur : réutilisée seulement si l'URL du routeur est inchangée.
+      intentApiKey: input.intentApiKey && input.intentApiKey !== MASK ? input.intentApiKey
+        : (stored && stored.config?.intentBaseUrl === input.intentBaseUrl ? stored.config.intentApiKey : undefined),
+    });
+    const probeIntent = req.body.target === 'intent';
+    const config = probeIntent ? { ...normalized.intent } : normalized;
     const out = { ok: false, reachable: false, modelListed: null, modelFound: null, toolCalling: null, models: [], latencyMs: null, code: null, warnings: [] };
     if (!config.baseUrl || validateBaseUrl(config.baseUrl)) return { ...out, code: 'invalid_base_url' };
     if (!config.modelName) return { ...out, code: 'model_required' };
@@ -169,6 +195,24 @@ export async function createRoutes(ctx, { approvals, runs }) {
       return { ...out, code: e instanceof LlmError ? e.code : 'CONNECT' };
     }
     if (out.modelFound === false) return { ...out, latencyMs: Date.now() - started, code: 'MODEL_NOT_FOUND' };
+    if (probeIntent) {
+      // Le routeur n'utilise pas d'outils : on vérifie qu'il produit un JSON de routage exploitable.
+      try {
+        const probe = await provider.chat({
+          ctx, config, system: 'You are a router. Reply with ONE JSON object only.',
+          messages: [{ role: 'user', content: 'Reply with {"specialist":"general","tools":[],"reasoning":"ok","confidence":1}' }],
+          tools: [], maxTokens: 120, signal: AbortSignal.timeout(config.timeoutMs),
+        });
+        out.reachable = true;
+        out.jsonOutput = parseRoutingJson(probe.text)?.specialist === 'general';
+        if (!out.jsonOutput) out.code = 'INTENT_INVALID_JSON';
+      } catch (e) {
+        out.code = e instanceof LlmError ? e.code : (e.name === 'TimeoutError' ? 'TIMEOUT' : 'CONNECT');
+      }
+      out.latencyMs = Date.now() - started;
+      out.ok = out.reachable && out.jsonOutput === true && out.modelFound !== false;
+      return out;
+    }
     // Sonde de tool-calling : un seul outil factice, on attend un appel.
     try {
       const probe = await provider.chat({

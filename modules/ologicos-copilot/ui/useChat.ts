@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useUserEvents } from '@ologicos/sdk';
-import { api, langOf, MODULE_ID, type Approval, type ConvDetail, type Msg, type Part, type ToolPart } from './api';
+import { api, langOf, MODULE_ID, type Approval, type ConvDetail, type Msg, type Part, type PipelineStep, type ToolPart } from './api';
 
-interface Live { parts: Part[]; approvals: Approval[]; running: boolean; runId: string | null; error: string | null; status: string | null }
-const EMPTY: Live = { parts: [], approvals: [], running: false, runId: null, error: null, status: null };
+interface Live { steps: PipelineStep[]; parts: Part[]; approvals: Approval[]; running: boolean; runId: string | null; error: string | null; status: string | null }
+const EMPTY: Live = { steps: [], parts: [], approvals: [], running: false, runId: null, error: null, status: null };
 
 type Act =
   | { t: 'reset' } | { t: 'start'; runId: string } | { t: 'chunk'; text: string }
   | { t: 'exec'; part: ToolPart } | { t: 'result'; callId: string; status: ToolPart['status']; durationMs: number; result: string }
-  | { t: 'approval'; a: Approval } | { t: 'resolved'; approvalId: string } | { t: 'error'; code: string } | { t: 'done'; status: string };
+  | { t: 'step'; step: PipelineStep } | { t: 'approval'; a: Approval } | { t: 'resolved'; approvalId: string } | { t: 'error'; code: string } | { t: 'done'; status: string };
 
 /** Réducteur du flux temps réel : reconstitue la réponse en cours (texte et appels d'outils, dans l'ordre d'arrivée). */
 export function reduceLive(s: Live, a: Act): Live {
@@ -22,6 +22,11 @@ export function reduceLive(s: Live, a: Act): Live {
     }
     case 'exec': return { ...s, parts: [...s.parts, a.part] };
     case 'result': return { ...s, parts: s.parts.map((p) => (p.type === 'tool' && p.id === a.callId ? { ...p, status: a.status, durationMs: a.durationMs, result: a.result } : p)) };
+    case 'step': {
+      const steps = s.steps ?? [];
+      const i = a.step.step === 'extend' ? -1 : steps.findIndex((x) => x.step === a.step.step);
+      return { ...s, steps: i >= 0 ? steps.map((x, j) => (j === i ? a.step : x)) : [...steps, a.step] };
+    }
     case 'approval': return { ...s, approvals: [...s.approvals.filter((x) => x.approvalId !== a.a.approvalId), a.a] };
     case 'resolved': return { ...s, approvals: s.approvals.filter((x) => x.approvalId !== a.approvalId) };
     case 'error': return { ...s, error: a.code };
@@ -54,6 +59,7 @@ export function useChat(onListChanged: () => void) {
         if (mine) dispatch({ t: 'exec', part: { type: 'tool', id: String(p.callId), name: String(p.name), moduleId: (p.moduleId as string | null) ?? null, args: (p.args as Record<string, unknown>) ?? {}, status: 'running' } });
         break;
       case 'tool-result': if (mine) dispatch({ t: 'result', callId: String(p.callId), status: p.status as ToolPart['status'], durationMs: Number(p.durationMs ?? 0), result: String(p.result ?? '') }); break;
+      case 'pipeline-step': if (mine) dispatch({ t: 'step', step: p as unknown as PipelineStep }); break;
       case 'approval-required': if (mine) dispatch({ t: 'approval', a: p as unknown as Approval }); break;
       case 'approval-resolved': if (mine) dispatch({ t: 'resolved', approvalId: String(p.approvalId) }); break;
       case 'error': if (mine) dispatch({ t: 'error', code: String(p.code ?? 'error') }); break;

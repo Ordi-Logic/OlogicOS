@@ -12,7 +12,17 @@
       "maxToolIterations": "Itérations d'outils max (1–20)",
       "requireApprovalForDangerousTools": "Exiger une approbation humaine avant toute action modificatrice",
       "systemPromptOverride": "Directives personnalisées (prompt système additionnel)",
-      "ignoreSslErrors": "Ignorer les erreurs de certificat (auto-signé)"
+      "ignoreSslErrors": "Ignorer les erreurs de certificat (auto-signé)",
+      "routingEnabled": "Routage d'intention (charger uniquement les outils pertinents)",
+      "routingMinConfidence": "Confiance minimale du routeur (0–1)",
+      "intentSameAsMain": "Utiliser le même modèle que le modèle principal",
+      "intentProviderType": "Fournisseur du modèle de routage",
+      "intentBaseUrl": "URL de base du modèle de routage",
+      "intentApiKey": "Clé d'API du modèle de routage",
+      "intentModelName": "Modèle de routage rapide (ex. qwen2.5:7b)",
+      "intentTemperature": "Température du routage (0–0,1)",
+      "intentTimeoutSec": "Délai du routage en secondes (3–30)",
+      "showPipelineDefault": "Afficher le cheminement (pipeline) par défaut"
     }
   },
   "loading": "Chargement…",
@@ -134,6 +144,20 @@
       "ollama": "Ollama",
       "openai-compatible": "OpenAI-compatible (vLLM, LM Studio, OpenAI…)",
       "anthropic": "Anthropic (Claude)"
+    },
+    "intent": {
+      "title": "Modèle de routage d'intention (étape 1)",
+      "help": "Un modèle léger choisit le spécialiste et les outils nécessaires avant l'exécution par le modèle principal.",
+      "test": "Tester le modèle de routage",
+      "testJson": "Réponse JSON de routage valide"
+    },
+    "specialists": {
+      "title": "Spécialistes",
+      "help": "Activez ou désactivez un spécialiste et ajoutez des instructions personnalisées à son prompt.",
+      "addendum": "Instructions personnalisées : {{name}}",
+      "addendumPlaceholder": "Instructions supplémentaires (optionnel)",
+      "save": "Enregistrer les spécialistes",
+      "saved": "Spécialistes enregistrés."
     }
   },
   "errors": {
@@ -159,7 +183,14 @@
     "invalid_base_url": "URL de base invalide.",
     "model_required": "Modèle requis.",
     "not_found": "Introuvable.",
-    "forbidden": "Action non autorisée."
+    "forbidden": "Action non autorisée.",
+    "INTENT_INVALID_JSON": "Le routeur n'a pas produit un JSON exploitable.",
+    "INTENT_UNKNOWN_SPECIALIST": "Le routeur a choisi un spécialiste inconnu ou désactivé.",
+    "INTENT_LOW_CONFIDENCE": "Confiance du routeur insuffisante.",
+    "INTENT_NO_TOOLS": "Le routeur n'a retenu aucun outil valide.",
+    "INTENT_TIMEOUT": "Le routeur a dépassé son délai.",
+    "INTENT_ERROR": "Le routeur est indisponible.",
+    "invalid_specialists": "Réglages de spécialistes invalides."
   },
   "pocket": {
     "chips": {
@@ -180,6 +211,54 @@
         "label": "Statut des backups",
         "text": "Quel est le statut des sauvegardes ? Liste les échecs récents et les actifs non conformes."
       }
+    }
+  },
+  "pipeline": {
+    "title": "Cheminement de la requête",
+    "toggle": "Afficher le cheminement (Pipeline)",
+    "nodes": {
+      "request": "Requête",
+      "intent": "Routeur : intention",
+      "synthesis": "Synthèse finale"
+    },
+    "model": "Modèle",
+    "duration": "Durée",
+    "specialist": "Spécialiste",
+    "domain": "Domaine",
+    "toolsLoaded": "Outils chargés",
+    "loadedOf": "{{loaded}} / {{total}} outils chargés",
+    "tools": "Outils retenus",
+    "reasoning": "Justification",
+    "confidence": "Confiance",
+    "fallback": "Repli",
+    "fallbackGeneric": "Routage indisponible : spécialiste général et outils de base.",
+    "tokens": "Jetons",
+    "tokensValue": "{{in}} entrée · {{out}} sortie"
+  },
+  "specialists": {
+    "general": {
+      "name": "Assistant général & orchestrateur",
+      "domain": "État global, navigation, paramètres, mises à jour, licences, tâches transversales"
+    },
+    "network": {
+      "name": "Spécialiste Réseau & Sécurité",
+      "domain": "OPNsense, switches, VLANs, cartographie réseau, VoIP"
+    },
+    "infra": {
+      "name": "Spécialiste Infrastructure & Conteneurs",
+      "domain": "Proxmox VE, Docker, stockage, ressources CPU/RAM/disque"
+    },
+    "database": {
+      "name": "Spécialiste Bases de données",
+      "domain": "PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB"
+    },
+    "ops": {
+      "name": "Spécialiste Exploitation & Sauvegardes",
+      "domain": "Incidents, sauvegardes, rapports, automatisations"
+    },
+    "media-home": {
+      "name": "Spécialiste Domotique & Médias",
+      "domain": "Home Assistant, Jellyfin, Plex, Immich"
     }
   }
 }

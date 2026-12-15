@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError, login } from './session';
 import { LOCALES, setLanguage } from '../i18n';
 import { Button, inputClass } from '../components/ui';
+import { TwoFactorPrompt } from './TwoFactorPrompt';
 
 export function LoginScreen() {
   const { t, i18n } = useTranslation();
@@ -10,12 +11,14 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [challenge, setChallenge] = useState<{ token: string; days: number } | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      await login(email.trim(), password);
+      const r = await login(email.trim(), password);
+      if (r.requires2FA) { setPassword(''); setChallenge({ token: r.challengeToken, days: r.trustedDeviceDays }); }
     } catch (err) {
       setError(err instanceof ApiError ? (err.status === 401 ? t('auth.invalid') : err.status === 429 ? t('auth.tooMany') : t('auth.generic')) : t('auth.generic'));
     } finally {
@@ -23,6 +26,7 @@ export function LoginScreen() {
     }
   }
 
+  const Shell = (challenge ? 'div' : 'form') as 'form';
   return (
     <main className="hud-desktop grid h-full place-items-center p-4">
       <div className="absolute right-4 top-4 inline-flex overflow-hidden rounded-md border border-hud-border" role="group" aria-label={t('shell.language')}>
@@ -31,7 +35,7 @@ export function LoginScreen() {
             className={`px-2.5 py-1 text-xs uppercase ${i18n.language === l ? 'bg-hud-accent text-hud-accent-contrast' : 'text-hud-muted hover:bg-hud-accent/15'}`}>{l}</button>
         ))}
       </div>
-      <form onSubmit={submit} className="hud-glass-strong hud-corners animate-hud-in w-full max-w-sm rounded-xl border border-hud-border p-7 shadow-hud-glow" aria-labelledby="login-title">
+      <Shell {...(challenge ? {} : { onSubmit: submit })} className="hud-glass-strong hud-corners animate-hud-in w-full max-w-sm rounded-xl border border-hud-border p-7 shadow-hud-glow" aria-labelledby="login-title">
         <div className="mb-6 text-center">
           <img src="/logo-ologicos.svg" alt="" aria-hidden="true" className="mx-auto mb-3 h-12 w-auto" />
           <h1 className="text-lg font-semibold tracking-[0.3em] text-hud-primary">{t('app.name')}</h1>
@@ -39,13 +43,18 @@ export function LoginScreen() {
           <p className="mt-1 text-xs text-hud-muted">{t('auth.subtitle')}</p>
         </div>
         <h2 id="login-title" className="sr-only">{t('auth.title')}</h2>
+        {challenge ? (
+          <TwoFactorPrompt challengeToken={challenge.token} trustedDays={challenge.days} onBack={() => setChallenge(null)}
+            onExpired={() => { setChallenge(null); setError(t('auth.twoFactor.expired')); }} />
+        ) : (<>
         <label className="mb-3 flex flex-col gap-1"><span className="hud-label">{t('auth.email')}</span>
           <input className={inputClass} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></label>
         <label className="mb-4 flex flex-col gap-1"><span className="hud-label">{t('auth.password')}</span>
           <input className={inputClass} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {error && <p role="alert" className="mb-3 text-sm text-hud-danger">{error}</p>}
         <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? t('auth.submitting') : t('auth.submit')}</Button>
-      </form>
+        </>)}
+      </Shell>
     </main>
   );
 }

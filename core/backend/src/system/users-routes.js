@@ -33,11 +33,12 @@ const patchSchema = {
  * Aucune réponse n'expose `passwordHash` ni `tokenVersion`. Anti-verrouillage : on ne supprime / désactive / rétrograde
  * ni son propre compte, ni le dernier administrateur actif.
  */
-export async function usersRoutes(app, { users, refreshTokens, registry }) {
+export async function usersRoutes(app, { users, refreshTokens, trustedDevices, twoFactorChallenges, registry }) {
   const admin = { preHandler: app.requireRole('admin') };
   const policy = () => app.systemSettings?.get().security?.passwordPolicy ?? DEFAULT_PASSWORD_POLICY;
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
   const revoke = async (id) => { await users.bumpTokenVersion(id); await refreshTokens.deleteAllForUser(id); };
+  const dropDevices = async (id) => { await trustedDevices?.deleteAllForUser(id); await twoFactorChallenges?.deleteAllForUser(id); };
   const unknownModules = (list) => (Array.isArray(list) ? list.filter((m) => registry && !registry.has(m)) : []);
   const dup = (e) => e?.code === 11000;
 
@@ -92,12 +93,23 @@ export async function usersRoutes(app, { users, refreshTokens, registry }) {
     let updated;
     try { updated = await users.update(target._id, set); } catch (e) { if (dup(e)) return reply.code(409).send({ error: 'username_taken' }); throw e; }
     // Droits, état ou mot de passe modifiés : les sessions existantes de la cible sont révoquées immédiatement.
-    if (password !== undefined || rest.role !== undefined || rest.isActive !== undefined || rest.allowedModules !== undefined) await revoke(target._id);
+    if (password !== undefined || rest.role !== undefined || rest.isActive !== undefined || rest.allowedModules !== undefined) { await revoke(target._id); if (password !== undefined || rest.isActive === false) await dropDevices(target._id); }
     audit(req, password !== undefined ? 'users.password_reset' : 'users.update', {
       target: { type: 'user', id: target._id },
       meta: { fields: Object.keys({ ...rest, ...(defaultLanguage ? { defaultLanguage } : {}), ...(password !== undefined ? { password: 1 } : {}) }), email: target.email, role: nextRole },
     });
     return adminView(updated);
+  });
+
+  // Réinitialisation d'urgence du 2FA d'un compte verrouillé : désactive le facteur, révoque postes de confiance et sessions.
+  app.post('/api/system/users/:id/reset-2fa', { ...admin, schema: { params: idParams } }, async (req, reply) => {
+    const target = await users.findById(req.params.id);
+    if (!target) return reply.code(404).send({ error: 'not_found' });
+    await users.update(target._id, { twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } });
+    await dropDevices(target._id);
+    await revoke(target._id);
+    audit(req, 'users.2fa_reset', { target: { type: 'user', id: target._id }, meta: { email: target.email, hadTwoFactor: target.twoFactor?.enabled === true } });
+    return { ok: true };
   });
 
   app.delete('/api/system/users/:id', { ...admin, schema: { params: idParams } }, async (req, reply) => {
@@ -107,6 +119,7 @@ export async function usersRoutes(app, { users, refreshTokens, registry }) {
     if (target.role === 'admin' && target.isActive !== false && (await users.countActiveAdmins()) <= 1) return reply.code(409).send({ error: 'last_admin' });
     await users.remove(target._id);
     await refreshTokens.deleteAllForUser(target._id);
+    await dropDevices(target._id);
     audit(req, 'users.delete', { target: { type: 'user', id: target._id }, meta: { email: target.email, role: target.role } });
     return { ok: true };
   });

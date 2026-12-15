@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import QRCode from 'qrcode';
 import fp from 'fastify-plugin';
 import fastifyJwt from '@fastify/jwt';
 import fastifyCookie from '@fastify/cookie';
@@ -6,16 +7,29 @@ import rateLimit from '@fastify/rate-limit';
 import { verifyPassword, dummyVerify, hashPassword } from './password.js';
 import { checkPassword, DEFAULT_PASSWORD_POLICY } from './policy.js';
 import { widgetSchema } from '../desktops/schema.js';
+import { generateSecret, verifyTotp, otpauthUri, generateBackupCodes, hashBackupCode, isBackupCodeShape } from './totp.js';
+import { createMemoryTrustedDevicesRepo, createMemoryTwoFactorChallengesRepo } from '../repos/trusted-devices.js';
 
 const REFRESH_COOKIE = 'ologicos_refresh';
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/refresh', '/api/auth/logout']);
+const TRUST_COOKIE = 'ologicos_trusted_device';
+const CHALLENGE_TTL_S = 300;
+const MAX_2FA_ATTEMPTS = 5;
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/login/2fa', '/api/auth/refresh', '/api/auth/logout']);
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 export const publicUser = (u) => ({
   id: String(u._id), email: u.email, role: u.role, locale: u.locale, theme: u.theme,
   displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false,
-  customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [],
+  customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], twoFactorEnabled: u.twoFactor?.enabled === true,
 });
+
+/** Libellé lisible d'un poste, déduit du User-Agent (ex. « Chrome sur Windows 11 »). */
+export function deviceLabelFromUA(ua = '') {
+  const s = String(ua).slice(0, 400);
+  const os = /iPad/.test(s) ? 'iPad' : /iPhone/.test(s) ? 'iPhone' : /Android/.test(s) ? 'Android' : /Windows NT 1[01]/.test(s) ? 'Windows 10/11' : /Windows/.test(s) ? 'Windows' : /Mac OS X|Macintosh/.test(s) ? 'macOS' : /CrOS/.test(s) ? 'ChromeOS' : /Linux/.test(s) ? 'Linux' : null;
+  const br = /Edg\//.test(s) ? 'Edge' : /OPR\/|Opera/.test(s) ? 'Opera' : /Firefox\//.test(s) ? 'Firefox' : /Chrome\/|CriOS/.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : null;
+  return br && os ? `${br} sur ${os}` : br ?? os ?? 'Navigateur inconnu';
+}
 
 const HEX = '^#[0-9a-fA-F]{6}$';
 const preferencesSchema = {
@@ -43,11 +57,21 @@ const profileSchema = {
  * Plugin d'authentification. Toute route /api/* exige un JWT valide,
  * sauf PUBLIC_ROUTES. Dépend de repos { users, refreshTokens } (injectés).
  */
-async function auth(app, { config, repos }) {
+async function auth(app, { config, repos, crypto }) {
   if (!config.jwtSecret || config.jwtSecret.length < 32 || config.jwtSecret === 'change-me') {
     throw new Error('JWT_SECRET manquant ou trop faible (32 caractères minimum, openssl rand -hex 32)');
   }
   const { users, refreshTokens } = repos;
+  const trustedDevices = repos.trustedDevices ?? createMemoryTrustedDevicesRepo();
+  const challenges = repos.twoFactorChallenges ?? createMemoryTwoFactorChallengesRepo();
+  const trustedDays = () => app.systemSettings?.get().security?.trustedDeviceDays ?? 30;
+  const require2fa = () => app.systemSettings?.get().security?.require2faForAdmins === true;
+  const needsSetup = (u) => require2fa() && u.role === 'admin' && u.twoFactor?.enabled !== true;
+  const view = (u) => ({ ...publicUser(u), mustSetup2fa: needsSetup(u) });
+  const aadOf = (u) => `user:${u._id}:totp`;
+  const sealSecret = (u, secret) => crypto.encrypt(secret, aadOf(u));
+  const openSecret = (u, payload) => crypto.decrypt(payload, aadOf(u));
+  const sha256hex = (s) => createHash('sha256').update(s).digest('hex');
   // Réglages dynamiques (système) : durée de session (refresh) et politique de mot de passe, avec repli sur l'env/défauts.
   const refreshDays = () => app.systemSettings?.get().security?.sessionDurationHours / 24 || config.refreshTtlDays;
   const policy = () => app.systemSettings?.get().security?.passwordPolicy ?? DEFAULT_PASSWORD_POLICY;
@@ -75,7 +99,7 @@ async function auth(app, { config, repos }) {
   /** Ouvre une session (cookie refresh + jeton d'accès) sans passer par /api/auth/login : utilisé par l'assistant de premier démarrage. */
   app.decorate('issueSession', async (reply, user) => {
     await issueRefresh(reply, user._id);
-    return { accessToken: signAccess(user), user: publicUser(user) };
+    return { accessToken: signAccess(user), user: view(user) };
   });
 
   const clearRefresh = (reply) => reply.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
@@ -88,8 +112,10 @@ async function auth(app, { config, repos }) {
       return reply.code(401).send({ error: 'unauthorized' });
     }
     const user = await users.findById(req.user.sub);
-    if (!user || user.isActive === false || user.tokenVersion !== req.user.tv) return reply.code(401).send({ error: 'unauthorized' });
+    if (req.user.scope || !user || user.isActive === false || user.tokenVersion !== req.user.tv) return reply.code(401).send({ error: 'unauthorized' });
     req.currentUser = user;
+    // 2FA imposé aux administrateurs : tant qu'il n'est pas activé, seules les routes /api/auth/* restent accessibles.
+    if (needsSetup(user) && !req.url.startsWith('/api/auth/')) return reply.code(403).send({ error: '2fa_setup_required' });
   });
 
   // Routes publiques déclarées par les manifestes (`publicRoutes`), clé « METHOD /pattern/de/route ».
@@ -139,12 +165,86 @@ async function auth(app, { config, repos }) {
         audit(req, 'auth.login.failure', { actor: user, outcome: 'failure', meta: { reason: 'suspended' } });
         return reply.code(401).send({ error: 'invalid_credentials' });
       }
+      if (user.twoFactor?.enabled === true) {
+        const cookie = req.cookies?.[TRUST_COOKIE];
+        const device = cookie && trustedDays() > 0 ? await trustedDevices.findValid(user._id, sha256hex(cookie)) : null;
+        if (device) {
+          await trustedDevices.touch(device.id, req.ip);
+          audit(req, 'auth.login.success', { actor: user, meta: { trustedDevice: true } });
+        } else {
+          const jti = randomUUID();
+          await challenges.create({ jti, userId: user._id, expiresAt: new Date(Date.now() + CHALLENGE_TTL_S * 1000) });
+          const challengeToken = app.jwt.sign({ sub: String(user._id), scope: '2fa_pending', jti }, { expiresIn: CHALLENGE_TTL_S });
+          return { requires2FA: true, challengeToken, trustedDeviceDays: trustedDays() };
+        }
+      } else {
+        audit(req, 'auth.login.success', { actor: user });
+      }
       await users.touchLogin(user._id);
-      audit(req, 'auth.login.success', { actor: user });
       await issueRefresh(reply, user._id);
-      return { accessToken: signAccess(user), user: publicUser(user) };
+      return { accessToken: signAccess(user), user: view(user) };
     },
   );
+
+  /** Vérifie un code TOTP ou de secours pour `user`. Retourne 'totp' | 'backup' | null ; consomme le pas / le code. */
+  async function checkSecondFactor(user, code) {
+    const tf = user.twoFactor;
+    if (!tf?.enabled || !tf.secretEncrypted || typeof code !== 'string') return null;
+    const c = code.trim();
+    if (/^\d{6}$/.test(c)) {
+      const step = verifyTotp(openSecret(user, tf.secretEncrypted), c, { lastStep: tf.lastStep ?? -1 });
+      if (step === null) return null;
+      if (users.advanceTotpStep) return (await users.advanceTotpStep(user._id, step)) ? 'totp' : null;
+      await users.update(user._id, { twoFactor: { ...tf, lastStep: step } });
+      return 'totp';
+    }
+    if (!isBackupCodeShape(c)) return null;
+    const h = hashBackupCode(c);
+    if (users.consumeBackupCode) return (await users.consumeBackupCode(user._id, h)) ? 'backup' : null;
+    const entry = tf.backupCodes?.find((b) => b.codeHash === h && !b.used);
+    if (!entry) return null;
+    await users.update(user._id, { twoFactor: { ...tf, backupCodes: tf.backupCodes.map((b) => (b === entry ? { ...b, used: true, usedAt: new Date() } : b)) } });
+    return 'backup';
+  }
+
+  app.post('/api/auth/login/2fa', {
+    config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['challengeToken', 'code'], additionalProperties: false, properties: {
+      challengeToken: { type: 'string', maxLength: 2048 }, code: { type: 'string', maxLength: 32 }, trustDevice: { type: 'boolean' },
+    } } },
+  }, async (req, reply) => {
+    const { challengeToken, code, trustDevice } = req.body;
+    let claims;
+    try { claims = app.jwt.verify(challengeToken); } catch { return reply.code(401).send({ error: 'invalid_challenge' }); }
+    if (claims.scope !== '2fa_pending' || !claims.jti) return reply.code(401).send({ error: 'invalid_challenge' });
+    const attempts = await challenges.attempt(claims.jti);
+    if (attempts === null) return reply.code(401).send({ error: 'invalid_challenge' });
+    const user = await users.findById(claims.sub);
+    if (!user || user.isActive === false || user.twoFactor?.enabled !== true) { await challenges.delete(claims.jti); return reply.code(401).send({ error: 'invalid_challenge' }); }
+    if (attempts > MAX_2FA_ATTEMPTS) {
+      await challenges.delete(claims.jti);
+      audit(req, 'auth.2fa.login.failure', { actor: user, outcome: 'failure', meta: { reason: 'too_many_attempts' } });
+      return reply.code(429).send({ error: 'too_many_attempts' });
+    }
+    const kind = await checkSecondFactor(user, code);
+    if (!kind) {
+      audit(req, 'auth.2fa.login.failure', { actor: user, outcome: 'failure', meta: { reason: 'bad_code', attempt: attempts } });
+      return reply.code(401).send({ error: 'invalid_code', attemptsLeft: Math.max(0, MAX_2FA_ATTEMPTS - attempts) });
+    }
+    await challenges.delete(claims.jti);
+    if (kind === 'backup') audit(req, 'auth.2fa.backup_used', { actor: user });
+    if (trustDevice === true && trustedDays() > 0) {
+      const token = randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + trustedDays() * 86_400_000);
+      await trustedDevices.create({ userId: user._id, tokenHash: sha256hex(token), deviceLabel: deviceLabelFromUA(req.headers['user-agent']), ipAddress: req.ip, expiresAt });
+      reply.setCookie(TRUST_COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: config.cookieSecure, path: '/api/auth', expires: expiresAt });
+      audit(req, 'auth.trusted_device.created', { actor: user });
+    }
+    await users.touchLogin(user._id);
+    audit(req, 'auth.login.success', { actor: user, meta: { twoFactor: kind } });
+    await issueRefresh(reply, user._id);
+    return { accessToken: signAccess(user), user: view(user) };
+  });
 
   app.post('/api/auth/refresh', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const token = req.cookies?.[REFRESH_COOKIE];
@@ -158,7 +258,7 @@ async function auth(app, { config, repos }) {
     const user = await users.findById(row.userId);
     if (!user || user.isActive === false) return reply.code(401).send({ error: 'unauthorized' });
     await issueRefresh(reply, user._id); // rotation
-    return { accessToken: signAccess(user), user: publicUser(user) };
+    return { accessToken: signAccess(user), user: view(user) };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
@@ -168,7 +268,7 @@ async function auth(app, { config, repos }) {
     return { ok: true };
   });
 
-  app.get('/api/auth/me', async (req) => publicUser(req.currentUser));
+  app.get('/api/auth/me', async (req) => view(req.currentUser));
 
   // Préférences de l'utilisateur connecté : langue, thème, thème personnalisé, disposition des widgets.
   // Note : Fastify/Ajv RETIRE les champs inconnus (removeAdditional) au lieu de les rejeter ; un corps vide
@@ -176,7 +276,7 @@ async function auth(app, { config, repos }) {
   app.patch('/api/auth/me', { schema: { body: preferencesSchema } }, async (req, reply) => {
     if (!Object.keys(req.body ?? {}).length) return reply.code(400).send({ error: 'bad_request', message: 'aucune préférence valide' });
     const updated = await users.updatePreferences(req.currentUser._id, req.body);
-    return publicUser(updated);
+    return view(updated);
   });
 
   // Profil personnel : mot de passe (ancien requis), nom d'affichage, langue, thème. Tout rôle connecté.
@@ -198,22 +298,93 @@ async function auth(app, { config, repos }) {
       // Révocation de toutes les autres sessions ; la session courante est ré-émise.
       await users.bumpTokenVersion(req.currentUser._id);
       await refreshTokens.deleteAllForUser(req.currentUser._id);
+      await trustedDevices.deleteAllForUser(req.currentUser._id);
       const fresh = await users.findById(req.currentUser._id);
       await issueRefresh(reply, fresh._id);
       audit(req, 'auth.password.change', { meta: { fields: ['password', ...Object.keys(prefs)] } });
-      return { user: publicUser(fresh), accessToken: signAccess(fresh) };
+      return { user: view(fresh), accessToken: signAccess(fresh) };
     }
     const updated = await users.updatePreferences(req.currentUser._id, prefs);
     audit(req, 'auth.profile.update', { meta: { fields: Object.keys(prefs) } });
-    return { user: publicUser(updated) };
+    return { user: view(updated) };
   });
 
   // Déconnexion globale : invalide tous les JWT et refresh tokens de l'utilisateur.
   app.post('/api/auth/logout-all', async (req, reply) => {
     await users.bumpTokenVersion(req.currentUser._id);
     await refreshTokens.deleteAllForUser(req.currentUser._id);
+    await trustedDevices.deleteAllForUser(req.currentUser._id);
     clearRefresh(reply);
     audit(req, 'auth.logout_all');
+    return { ok: true };
+  });
+
+  // ───── 2FA : enrôlement, désactivation, postes de confiance (utilisateur courant) ─────
+  const noCrypto = (reply) => reply.code(503).send({ error: 'crypto_unavailable' });
+  const strict = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
+  const clearTrust = (reply) => reply.clearCookie(TRUST_COOKIE, { path: '/api/auth' });
+
+  app.post('/api/auth/2fa/setup', strict, async (req, reply) => {
+    if (!crypto) return noCrypto(reply);
+    const user = req.currentUser;
+    if (user.twoFactor?.enabled === true) return reply.code(409).send({ error: '2fa_already_enabled' });
+    const secret = generateSecret();
+    await users.update(user._id, { twoFactor: { ...(user.twoFactor ?? {}), enabled: false, pendingSecretEncrypted: sealSecret(user, secret) } });
+    const otpauth = otpauthUri(user.email, secret);
+    return { qrCodeDataUrl: await QRCode.toDataURL(otpauth, { margin: 1, width: 240 }), manualSecret: secret, otpauthUri: otpauth };
+  });
+
+  app.post('/api/auth/2fa/verify-setup', { ...strict, schema: { body: { type: 'object', required: ['code'], additionalProperties: false, properties: { code: { type: 'string', pattern: '^\\d{6}$' } } } } }, async (req, reply) => {
+    if (!crypto) return noCrypto(reply);
+    const user = req.currentUser; const tf = user.twoFactor ?? {};
+    if (tf.enabled === true) return reply.code(409).send({ error: '2fa_already_enabled' });
+    if (!tf.pendingSecretEncrypted) return reply.code(400).send({ error: 'no_pending_setup' });
+    const step = verifyTotp(openSecret(user, tf.pendingSecretEncrypted), req.body.code);
+    if (step === null) { audit(req, 'auth.2fa.enable', { outcome: 'failure', meta: { reason: 'bad_code' } }); return reply.code(401).send({ error: 'invalid_code' }); }
+    const backupCodes = generateBackupCodes(8);
+    await users.update(user._id, { twoFactor: {
+      enabled: true, secretEncrypted: tf.pendingSecretEncrypted, enabledAt: new Date(), lastStep: step,
+      backupCodes: backupCodes.map((c) => ({ codeHash: hashBackupCode(c), used: false })),
+    } });
+    // Les autres sessions sont révoquées ; la session courante est ré-émise.
+    await users.bumpTokenVersion(user._id);
+    await refreshTokens.deleteAllForUser(user._id);
+    const fresh = await users.findById(user._id);
+    await issueRefresh(reply, fresh._id);
+    audit(req, 'auth.2fa.enabled');
+    return { backupCodes, accessToken: signAccess(fresh), user: view(fresh) };
+  });
+
+  app.post('/api/auth/2fa/disable', { ...strict, schema: { body: { type: 'object', required: ['password', 'code'], additionalProperties: false, properties: { password: { type: 'string', maxLength: 512 }, code: { type: 'string', maxLength: 32 } } } } }, async (req, reply) => {
+    if (!crypto) return noCrypto(reply);
+    const user = req.currentUser;
+    if (user.twoFactor?.enabled !== true) return reply.code(409).send({ error: '2fa_not_enabled' });
+    if (!(await verifyPassword(user.passwordHash, req.body.password))) { audit(req, 'auth.2fa.disable', { outcome: 'failure', meta: { reason: 'bad_password' } }); return reply.code(403).send({ error: 'invalid_current_password' }); }
+    if (!(await checkSecondFactor(user, req.body.code))) { audit(req, 'auth.2fa.disable', { outcome: 'failure', meta: { reason: 'bad_code' } }); return reply.code(401).send({ error: 'invalid_code' }); }
+    await users.update(user._id, { twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } });
+    await trustedDevices.deleteAllForUser(user._id);
+    clearTrust(reply);
+    audit(req, 'auth.2fa.disabled');
+    return { ok: true, user: view(await users.findById(user._id)) };
+  });
+
+  app.get('/api/auth/2fa/trusted-devices', async (req) => {
+    const current = req.cookies?.[TRUST_COOKIE];
+    const currentHash = current ? sha256hex(current) : null;
+    const rows = await trustedDevices.list(req.currentUser._id);
+    return rows.map(({ id, deviceLabel, ipAddress, createdAt, lastUsedAt, expiresAt, tokenHash }) => ({ id, deviceLabel, ipAddress, createdAt, lastUsedAt, expiresAt, current: !!currentHash && tokenHash === currentHash }));
+  });
+
+  app.delete('/api/auth/2fa/trusted-devices/:deviceId', { schema: { params: { type: 'object', required: ['deviceId'], properties: { deviceId: { type: 'string', maxLength: 64 } } } } }, async (req, reply) => {
+    if (!(await trustedDevices.delete(req.currentUser._id, req.params.deviceId))) return reply.code(404).send({ error: 'not_found' });
+    audit(req, 'auth.trusted_device.revoked');
+    return { ok: true };
+  });
+
+  app.delete('/api/auth/2fa/trusted-devices', async (req, reply) => {
+    await trustedDevices.deleteAllForUser(req.currentUser._id);
+    clearTrust(reply);
+    audit(req, 'auth.trusted_device.revoked', { meta: { all: true } });
     return { ok: true };
   });
 }

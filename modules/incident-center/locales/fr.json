@@ -5,6 +5,7 @@
     "fields": {
       "correlationWindowSec": "Fenêtre de corrélation parent/enfant (s)",
       "staleResolveMin": "Expiration des alertes sans rétablissement (min)",
+      "aiTriageEnabled": "Triage IA des incidents (Co-Pilote)",
       "retentionDays": "Rétention des incidents résolus (jours)"
     }
   },
@@ -59,7 +60,7 @@
     "promptIntro": "Investigue en lecture seule l'incident {{id}} du Centre d'incidents. Contexte technique :", "promptOutro": "Donne la cause la plus probable, les vérifications à effectuer et les risques de propagation."
   },
   "errors": {
-    "no_diagnostics": "Aucun diagnostic pour cet incident.", "copilot_unavailable": "Le Co-Pilote n'est pas disponible.",
+    "no_diagnostics": "Aucun diagnostic pour cet incident.", "copilot_unavailable": "Le Co-Pilote n'est pas disponible.", "ai_triage_disabled": "L'analyse IA est désactivée pour ce centre d'incidents.",
     "generic": "Une erreur est survenue.", "incident_not_found": "Incident introuvable.", "incident_not_active": "L'incident n'est plus actif.", "invalid_request": "Requête invalide.",
     "invalid_maintenance": "Fenêtre de maintenance invalide.", "invalid_policy": "Politique invalide.", "maintenance_not_found": "Maintenance introuvable.", "policy_not_found": "Politique introuvable."
   }

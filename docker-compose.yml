@@ -1,0 +1,41 @@
+# OlogicOS — déploiement en une commande : docker compose up -d
+# Puis ouvrir http://<hôte>:3000 : l'assistant de premier démarrage guide la configuration.
+# Aucun fichier .env n'est requis (les clés maîtres sont générées dans le volume ologicos_data).
+# Jeton d'installation (accès distant à l'assistant) : docker compose logs ologicos | grep -i jeton
+services:
+  ologicos:
+    build: .
+    image: ologicos:latest
+    restart: unless-stopped
+    ports:
+      - "${OLOGICOS_PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017}
+      MONGO_DB: ${MONGO_DB:-ologicos}
+    volumes:
+      - ologicos_data:/data/ologicos          # clés générées, configuration runtime : À SAUVEGARDER
+      # Module docker-manager en mode « local-socket » uniquement : équivaut à un accès root à l'hôte.
+      # Préférez le mode SSH ou un docker-socket-proxy en lecture seule.
+      # - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - ologicos_mongo_data:/data/db          # aucun port publié : seul le service « ologicos » y accède
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+volumes:
+  ologicos_data:
+  ologicos_mongo_data:

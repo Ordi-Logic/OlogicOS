@@ -6,7 +6,9 @@ const WEAK = new Set(['', 'change-me', 'admin', 'password']);
 export async function seedAdmin(users, { adminEmail, adminPassword }, log = console) {
   if ((await users.count()) > 0) return false;
   if (!adminEmail || WEAK.has(adminPassword) || adminPassword.length < 8) {
-    log.warn?.('Aucun utilisateur et ADMIN_EMAIL/ADMIN_PASSWORD absents ou trop faibles : admin non créé');
+    // Sans ADMIN_EMAIL, c'est le cas normal d'un premier démarrage : l'assistant (/api/system/setup) créera le compte.
+    if (adminEmail) log.warn?.('ADMIN_EMAIL/ADMIN_PASSWORD trop faibles (8 caractères minimum, hors valeurs d\'exemple) : admin non créé');
+    else log.info?.('Aucun utilisateur : le premier administrateur sera créé par l\'assistant de premier démarrage');
     return false;
   }
   await users.create({ email: adminEmail, passwordHash: await hashPassword(adminPassword), role: 'admin' });

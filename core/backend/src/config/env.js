@@ -22,7 +22,7 @@ export function loadConfig(env = process.env) {
     host: env.HOST ?? '0.0.0.0',
     port: num(env.PORT, 3000),
     logLevel: env.LOG_LEVEL ?? 'info',
-    mongoUri: env.MONGO_URI ?? 'mongodb://127.0.0.1:27017',
+    mongoUri: env.MONGO_URI ?? env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017',
     mongoDb: env.MONGO_DB ?? 'ologicos',
     jwtSecret: env.JWT_SECRET ?? '',
     accessTtl: env.ACCESS_TOKEN_TTL ?? '15m',
@@ -82,6 +82,5 @@ export function checkConfig(cfg) {
   if (weak(cfg.masterKey) || !HEX64.test(cfg.masterKey)) errors.push('MASTER_ENCRYPTION_KEY manquante ou invalide (64 caractères hexadécimaux) → openssl rand -hex 32 — à sauvegarder à part : sans elle, les secrets en base sont irrécupérables');
   if (!cfg.mongoUri) errors.push('MONGO_URI manquant');
   if (cfg.mcpApiKey && (weak(cfg.mcpApiKey) || cfg.mcpApiKey.length < 24)) warnings.push('MCP_API_KEY d\'exemple ou < 24 caractères : la clé racine MCP est désactivée (utilisez des clés dédiées depuis l\'application, ou openssl rand -hex 24)');
-  if (!cfg.adminEmail || weak(cfg.adminPassword)) warnings.push('ADMIN_EMAIL / ADMIN_PASSWORD absents ou d\'exemple : le premier administrateur ne sera créé que s\'ils sont valides (8 caractères minimum)');
   return { errors, warnings };
 }

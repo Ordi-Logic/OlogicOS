@@ -1,0 +1,120 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { buildServer, buildSetupServer } from '../server.js';
+import { loadConfig } from '../config/env.js';
+import { createCrypto } from '../crypto/index.js';
+import { hashPassword } from '../auth/password.js';
+import { memoryRepos } from '../test-helpers.js';
+import { ensureDataDir } from '../bootstrap/paths.js';
+
+const masterKey = 'e'.repeat(64);
+const crypto = createCrypto({ masterKey });
+const SECRET_PW = 'Sup3r-Secret-Pass!';
+
+function modulesDir() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'olo-mods-'));
+  const m = path.join(dir, 'dummy'); mkdirSync(path.join(m, 'backend'), { recursive: true });
+  writeFileSync(path.join(m, 'module.json'), JSON.stringify({ id: 'dummy', version: '1.0.0', apiVersion: 1, name: 'n', description: 'd', icon: 'x', category: 'other', connectors: ['rest'],
+    instanceConfig: { autoGenerateFromSchema: true, schema: [{ key: 'host', type: 'string', label: 'h', required: true }, { key: 'token', type: 'secret', label: 't', encrypted: true }] } }));
+  writeFileSync(path.join(m, 'backend', 'index.js'), 'export function register() {}\n');
+  return dir;
+}
+
+async function boot({ withAdmin = false } = {}) {
+  const repos = memoryRepos();
+  if (withAdmin) await repos.users.create({ email: 'old@x.io', passwordHash: await hashPassword('whatever-123'), role: 'admin' });
+  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: modulesDir(), SCHEDULER_ENABLED: 'false', LOGIN_RATE_LIMIT: '1000' });
+  const dataDir = ensureDataDir(mkdtempSync(path.join(tmpdir(), 'olo-data-')));
+  const app = await buildServer({ withDb: false, repos, config, crypto, setup: { dataDir, masterKey, setupToken: 'tok-for-tests-123', reload: async () => {}, mongoEnvLocked: () => false } });
+  const call = (method, url, payload, headers = {}) => app.inject({ method, url, payload, headers });
+  return { app, repos, call, config };
+}
+const payload = (over = {}) => ({ organizationName: 'Maison', language: 'en', deploymentProfile: 'smb', timezone: 'America/Toronto', admin: { displayName: 'Ada', email: 'Ada@Example.com', password: SECRET_PW }, ...over });
+const REMOTE = { 'x-forwarded-for': '203.0.113.7' };
+
+test('status : public, non initialisé, chemin tronqué pour un client distant', async () => {
+  const { app, call } = await boot();
+  const r = await call('GET', '/api/system/setup/status', undefined, REMOTE);
+  assert.equal(r.statusCode, 200);
+  const b = r.json();
+  assert.equal(b.isInitialized, false); assert.equal(b.mongoConnected, true); assert.equal(b.deploymentMode, 'native'); assert.equal(b.setupTokenRequired, true);
+  assert.match(b.dataDir, /^…\//);
+  assert.equal((await call('GET', '/api/system/setup/status')).json().setupTokenRequired, false);
+  await app.close();
+});
+
+test('routes sensibles : jeton requis hors connexion locale', async () => {
+  const { app, call } = await boot();
+  assert.equal((await call('POST', '/api/system/setup/complete', payload(), REMOTE)).statusCode, 403);
+  assert.equal((await call('POST', '/api/system/setup/complete', payload(), REMOTE)).json().error, 'setup_token_required');
+  assert.equal((await call('GET', '/api/system/setup/recovery-key', undefined, REMOTE)).statusCode, 403);
+  assert.equal((await call('GET', '/api/system/setup/recovery-key', undefined, { ...REMOTE, 'x-setup-token': 'tok-for-tests-123' })).statusCode, 200);
+  await app.close();
+});
+
+test('complete : crée admin + réglages + instance chiffrée, renvoie une session valide, puis tout /setup/* → 403', async () => {
+  const { app, repos, call } = await boot();
+  const r = await call('POST', '/api/system/setup/complete', payload({ instances: [{ moduleId: 'dummy', name: 'Box', config: { host: '10.0.0.5', token: 'TOPSECRET-TOKEN' } }] }));
+  assert.equal(r.statusCode, 200, r.body);
+  const b = r.json();
+  assert.ok(b.accessToken); assert.equal(b.user.role, 'admin'); assert.equal(b.user.email, 'ada@example.com'); assert.equal(b.user.locale, 'en');
+  assert.ok(!r.body.includes(SECRET_PW) && !r.body.includes('TOPSECRET-TOKEN') && !r.body.includes('passwordHash'));
+  assert.ok(String(r.headers['set-cookie']).includes('ologicos_refresh'));
+  const me = await call('GET', '/api/auth/me', undefined, { authorization: `Bearer ${b.accessToken}` });
+  assert.equal(me.statusCode, 200);
+  const inst = repos.instances._all.find((i) => i.moduleId === 'dummy');
+  assert.equal(inst.config.host, '10.0.0.5'); assert.ok(inst.secrets.token.ct); assert.ok(!JSON.stringify(inst).includes('TOPSECRET-TOKEN'));
+  const s = (await call('GET', '/api/system/settings', undefined, { authorization: `Bearer ${b.accessToken}` })).json().settings;
+  assert.equal(s.general.instanceName, 'Maison'); assert.equal(s.general.deploymentProfile, 'smb'); assert.equal(s.general.defaultLanguage, 'en'); assert.equal(s.scheduler.maxConcurrentJobs, 12);
+  const st = (await call('GET', '/api/system/setup/status')).json();
+  assert.equal(st.isInitialized, true);
+  for (const [m, u] of [['POST', '/api/system/setup/complete'], ['POST', '/api/system/setup/test-mongo'], ['POST', '/api/system/setup/network-scan'], ['GET', '/api/system/setup/recovery-key'], ['GET', '/api/system/setup/catalog']]) {
+    assert.equal((await call(m, u, m === 'POST' ? payload({ admin: { displayName: 'X', email: 'x@y.io', password: SECRET_PW } }) : undefined)).statusCode, 403, `${m} ${u}`);
+  }
+  assert.equal(repos.users._all?.length ?? (await repos.users.list()).length, 1);
+  await app.close();
+});
+
+test('complete : mot de passe faible, instance invalide → rien n\'est créé (rollback) et le verrou est relâché', async () => {
+  const { app, repos, call } = await boot();
+  assert.equal((await call('POST', '/api/system/setup/complete', payload({ admin: { displayName: 'A', email: 'a@b.io', password: 'short' } }))).json().error, 'weak_password');
+  const bad = await call('POST', '/api/system/setup/complete', payload({ instances: [{ moduleId: 'dummy', name: 'Box', config: {} }] })); // host requis manquant
+  assert.equal(bad.statusCode, 400); assert.equal(bad.json().error, 'instance_invalid');
+  assert.equal((await repos.users.list()).length, 0); assert.equal(repos.instances._all.length, 0);
+  assert.equal((await call('GET', '/api/system/setup/status')).json().isInitialized, false);
+  assert.equal((await call('POST', '/api/system/setup/complete', payload())).statusCode, 200, 'une nouvelle tentative réussit');
+  await app.close();
+});
+
+test('complete : module inconnu refusé ; appels concurrents → un seul administrateur', async () => {
+  const { app, repos, call } = await boot();
+  assert.equal((await call('POST', '/api/system/setup/complete', payload({ instances: [{ moduleId: 'nope', name: 'x' }] }))).json().error, 'unknown_module');
+  const rs = await Promise.all([1, 2, 3].map((i) => call('POST', '/api/system/setup/complete', payload({ admin: { displayName: `A${i}`, email: `a${i}@x.io`, password: SECRET_PW } }))));
+  assert.equal(rs.filter((r) => r.statusCode === 200).length, 1, rs.map((r) => r.statusCode).join());
+  assert.equal((await repos.users.list()).length, 1);
+  await app.close();
+});
+
+test('installation existante (admin déjà présent, ex. ADMIN_EMAIL) : assistant jamais proposé', async () => {
+  const { app, call } = await boot({ withAdmin: true });
+  assert.equal((await call('GET', '/api/system/setup/status')).json().isInitialized, true);
+  assert.equal((await call('POST', '/api/system/setup/complete', payload())).statusCode, 403);
+  await app.close();
+});
+
+test('serveur setup-only (Mongo absent) : santé 200, statut non initialisé, complete → 503, test-mongo → code générique sans URI', async () => {
+  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', FRONTEND_DIR: '' });
+  const dataDir = ensureDataDir(mkdtempSync(path.join(tmpdir(), 'olo-data-')));
+  const app = await buildSetupServer({ config, setup: { dataDir, masterKey, setupToken: 'tok-for-tests-123', reload: async () => {}, mongoEnvLocked: () => false } });
+  assert.equal((await app.inject({ method: 'GET', url: '/api/health' })).statusCode, 200);
+  const st = (await app.inject({ method: 'GET', url: '/api/system/setup/status' })).json();
+  assert.equal(st.isInitialized, false); assert.equal(st.mongoConnected, false);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/system/setup/complete', payload: payload() })).statusCode, 503);
+  const t = await app.inject({ method: 'POST', url: '/api/system/setup/test-mongo', payload: { uri: 'mongodb://user:SECRETPW@127.0.0.1:1/?serverSelectionTimeoutMS=300' } });
+  assert.equal(t.json().ok, false); assert.ok(['TIMEOUT', 'AUTH', 'UNKNOWN'].includes(t.json().code)); assert.ok(!t.body.includes('SECRETPW'));
+  assert.equal((await app.inject({ method: 'POST', url: '/api/system/setup/test-mongo', payload: { uri: 'http://evil' } })).statusCode, 400);
+  await app.close();
+});

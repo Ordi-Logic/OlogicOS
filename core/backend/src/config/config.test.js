@@ -7,7 +7,7 @@ test('checkConfig : signale toutes les valeurs d\'exemple d\'un coup, accepte un
   assert.equal(bad.errors.length, 2);
   assert.match(bad.errors.join('\n'), /JWT_SECRET/);
   assert.match(bad.errors.join('\n'), /MASTER_ENCRYPTION_KEY/);
-  assert.equal(bad.warnings.length, 2); // MCP désactivée + admin non créé : pas bloquant
+  assert.equal(bad.warnings.length, 1); // MCP désactivée : pas bloquant (le premier admin est créé par l'assistant de premier démarrage)
   const ok = checkConfig(loadConfig({ JWT_SECRET: 'j'.repeat(40), MASTER_ENCRYPTION_KEY: 'ab'.repeat(32), ADMIN_EMAIL: 'a@b.io', ADMIN_PASSWORD: 'long-enough-1' }));
   assert.deepEqual(ok, { errors: [], warnings: [] });
   assert.equal(checkConfig(loadConfig({ JWT_SECRET: 'j'.repeat(40), MASTER_ENCRYPTION_KEY: 'zz'.repeat(32) })).errors.length, 1); // non hexadécimale

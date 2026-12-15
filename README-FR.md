@@ -148,7 +148,7 @@ Si OlogicOS vous fait gagner du temps, vous pouvez aider le projet à vivre en m
 
 ```bash
 cp .env.example .env        # puis remplacer TOUS les « change-me »
-docker compose -f docker/docker-compose.yml --env-file .env up --build
+docker compose up -d
 ```
 
 L'interface est servie par le backend sur `http://<hôte>:3000` (ou `$PORT`). MongoDB n'est pas publié : seul le service `app` y accède.

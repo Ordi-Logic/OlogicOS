@@ -228,5 +228,11 @@
     },
     "workspace": {},
     "settings": {}
+  },
+  "copilot": {
+    "recipes": [
+      {"id": "hardware-health", "description": "Physical server health through the BMC: power, temperatures, fans and hardware event log", "triggers": ["température du serveur", "ventilateurs", "server temperature", "hardware health", "idrac", "journal matériel", "hardware log", "sel log"], "tools": ["server_oob_get_telemetry", "server_oob_read_sel_logs", "server_oob_set_fan_speed"], "steps": ["`server_oob_get_telemetry`: power state, global health, temperatures (inlet…), fans, PSUs.", "`server_oob_read_sel_logs` filtered on warning/critical: most recent hardware events first.", "Correlate (temperature vs fans vs events) and conclude.", "To act on noise or heat, `server_oob_set_fan_speed`: auto:true to give control back to the BMC, or a percent between 15 and 100 (human approval; a low value can overheat the server)."]},
+      {"id": "server-power", "description": "Power operations on a physical server, with a health check before and after", "triggers": ["redémarrer le serveur physique", "éteindre le serveur physique", "power cycle", "power on the server", "shutdown the physical server", "allumer le serveur"], "tools": ["server_oob_get_telemetry", "server_oob_power_action", "linux_host_monitor_get_host_status"], "steps": ["`server_oob_get_telemetry`: current power state and health.", "Prefer GracefulShutdown over ForceRestart/PowerCycle; warn that the workloads running on the server will be interrupted (check them if a supervision instance exists).", "`server_oob_power_action` (human approval).", "Poll `server_oob_get_telemetry` until the expected power state is reached and report."]}
+    ]
   }
 }

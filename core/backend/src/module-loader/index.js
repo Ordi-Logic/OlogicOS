@@ -72,6 +72,13 @@ export function semanticErrors(manifest, dirName) {
       if (f.required && f.default === undefined && !(f.key in prov.instanceConfig)) errs.push(`copilot.provisioning.instanceConfig : champ requis "${f.key}" non renseigné`);
     }
   }
+  const recipes = manifest.copilot?.recipes ?? [];
+  dup(recipes.map((r) => r.id), 'ids de recettes copilot');
+  const ownTools = new Set((manifest.mcp?.tools ?? []).map((t) => t.name));
+  for (const r of recipes) {
+    // Outils d'autres modules ou du cœur autorisés (chaînes inter-modules) : le catalogue autorisé les intersecte à l'exécution.
+    if (!r.tools.some((t) => ownTools.has(t))) errs.push(`copilot.recipes "${r.id}" : doit utiliser au moins un outil du module`);
+  }
   for (const f of manifest.instanceConfig.schema) {
     if (f.type === 'select' && !f.options?.length) errs.push(`champ ${f.key}: select sans options`);
   }

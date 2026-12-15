@@ -76,5 +76,10 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "plex-overview", "description": "Plex overview: active streams, libraries and media availability, terminating a stream on request", "triggers": ["qui regarde plex", "flux plex", "plex sessions", "plex streams", "film disponible sur plex", "is on plex", "analyser la bibliothèque plex"], "tools": ["plex_get_active_sessions", "plex_list_libraries", "plex_search_media", "plex_scan_library", "plex_terminate_session"], "steps": ["`plex_get_active_sessions`: user, media, progress, Direct Play or transcode.", "`plex_list_libraries` for the inventory and any scan in progress.", "`plex_search_media` for availability; if the title is missing, offer `plex_scan_library` on the right section.", "`plex_terminate_session` only on explicit request, with a message (human approval)."]}
+    ]
+  }
 }

@@ -72,5 +72,10 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "mongodb-diagnostic", "description": "MongoDB diagnosis: server health, slow operations and a read-only look at the data", "triggers": ["mongodb lent", "mongodb slow", "santé mongodb", "mongodb health", "requêtes lentes mongo", "slow mongo queries"], "tools": ["mongodb_manager_get_server_health", "mongodb_manager_analyze_slow_queries", "mongodb_manager_list_databases_and_collections", "mongodb_manager_run_readonly_query"], "steps": ["`mongodb_manager_get_server_health`: connections, WiredTiger cache, ops/s, replica set state.", "`mongodb_manager_analyze_slow_queries`: long or COLLSCAN operations.", "`mongodb_manager_list_databases_and_collections`: sizes and index counts to spot a missing index.", "To confirm a hypothesis, `mongodb_manager_run_readonly_query` with explain (executionStats) on the suspect collection; never try to modify data.", "Conclude with cause and suggested index/fix for the user to apply."]}
+    ]
+  }
 }

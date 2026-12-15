@@ -14,6 +14,9 @@
   "icon": "database",
   "category": "database",
   "copilot": {
+    "recipes": [
+      {"id": "mysql-diagnostic", "description": "MySQL/MariaDB diagnosis: health, running queries, locks and schema; kill a runaway query on request", "triggers": ["mysql lent", "mariadb lent", "mysql slow", "mariadb slow", "santé mysql", "verrou mysql", "mysql lock", "mysql health"], "tools": ["mysql_manager_get_server_health", "mysql_manager_get_active_processes_and_locks", "mysql_manager_inspect_schema", "mysql_manager_run_readonly_query", "mysql_manager_kill_process"], "steps": ["`mysql_manager_get_server_health`: engine and version, connection usage, uptime.", "`mysql_manager_get_active_processes_and_locks`: slow queries (> 5 s) and blocking InnoDB transactions.", "If needed, `mysql_manager_inspect_schema` and a read-only `mysql_manager_run_readonly_query` (EXPLAIN) to understand the query.", "Only after the user agrees, `mysql_manager_kill_process` (KILL QUERY preferred over KILL CONNECTION; human approval), then re-check the locks."]}
+    ],
     "aliases": [
       "mysql",
       "mariadb",

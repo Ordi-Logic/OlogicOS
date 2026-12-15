@@ -61,5 +61,11 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {}, "pocket": { "incidents": { "list": "/incidents?status=open", "ack": "/incidents/:id/ack" } } }
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {}, "pocket": { "incidents": { "list": "/incidents?status=open", "ack": "/incidents/:id/ack" } } },
+  "copilot": {
+    "recipes": [
+      {"id": "incident-triage", "description": "Triage open incidents: prioritised list, evidence, acknowledgement and possible maintenance window", "triggers": ["incidents ouverts", "incident en cours", "open incidents", "active incidents", "que se passe-t-il", "what is going on", "triage des incidents"], "tools": ["incident_center_get_active", "incident_center_get_details", "incident_center_acknowledge", "incident_center_create_maintenance", "ologicos_get_recent_events"], "steps": ["`incident_center_get_active`: incidents sorted by severity then age; if none, say so and stop.", "For the most severe ones, `incident_center_get_details`: target, metrics vs thresholds, timeline.", "Correlate with `ologicos_get_recent_events` and, if useful, the status of the affected instance (`ologicos_get_instance_status`).", "Propose next actions per incident. `incident_center_acknowledge` (with a note) when the user takes charge of it.", "For planned work, `incident_center_create_maintenance` on the right scope (module, instance or entity) after the user confirms the duration (human approval)."]},
+      {"id": "reliability-report", "description": "Reliability review over 7 or 30 days: MTTR, severity breakdown and noisiest sources", "triggers": ["bilan de fiabilité", "mttr des incidents", "sources les plus bruyantes", "reliability review", "noisiest alerts", "alertes bruyantes"], "tools": ["incident_center_get_stats", "incident_center_get_active", "core_list_instance_alerts"], "steps": ["Ask for the period if not given (7 or 30 days) and call `incident_center_get_stats`.", "Present incidents by severity, MTTR and the noisiest sources.", "For each noisy source, read its alert rules with `core_list_instance_alerts` and suggest a threshold, consecutive-count or cooldown change (do not apply it here)."]}
+    ]
+  }
 }

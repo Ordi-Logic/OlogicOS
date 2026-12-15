@@ -265,5 +265,11 @@
     },
     "workspace": {},
     "settings": {}
+  },
+  "copilot": {
+    "recipes": [
+      {"id": "cluster-health", "description": "Proxmox health check: quorum, nodes, storage, guests and recent failed tasks", "triggers": ["état du cluster proxmox", "santé proxmox", "proxmox health", "proxmox cluster", "tâche proxmox en échec", "failed proxmox task", "vm arrêtée"], "tools": ["proxmox_ve_get_cluster_summary", "proxmox_ve_list_guests", "proxmox_ve_list_tasks"], "steps": ["`proxmox_ve_get_cluster_summary`: quorum, nodes (CPU, RAM, uptime) and storage usage.", "`proxmox_ve_list_guests`: VMs/LXC stopped or high on resources (filter by node, state or tag).", "`proxmox_ve_list_tasks` (failures only): backups, migrations, snapshots in error.", "Report a prioritised list of problems; no action without a request."]},
+      {"id": "guest-power", "description": "Start, stop or reboot a VM/LXC safely, with a snapshot offered before risky operations", "triggers": ["démarre la vm", "arrête la vm", "redémarre la vm", "start the vm", "stop the vm", "reboot the vm", "snapshot de la vm", "snapshot the vm"], "tools": ["proxmox_ve_list_guests", "proxmox_ve_create_snapshot", "proxmox_ve_guest_power", "proxmox_ve_list_tasks"], "steps": ["`proxmox_ve_list_guests`: find the guest by name or vmid and its current state; if several match, ask.", "For a risky operation (stop, reboot of a production guest), offer `proxmox_ve_create_snapshot` first.", "Prefer shutdown (clean) over stop (forced); announce the choice, then `proxmox_ve_guest_power` (human approval).", "Check the result in `proxmox_ve_list_tasks` and `proxmox_ve_list_guests`."]}
+    ]
   }
 }

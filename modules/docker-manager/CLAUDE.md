@@ -15,5 +15,12 @@ Supervision/administration d'hôtes Docker (1 instance = 1 hôte) via le **conne
 - Logs live : privés par session (`realtime:session` + `emitToUser`), 3 flux/socket max, 60 min max, fermés à la déconnexion ; aucune ligne de log dans les logs serveur.
 - Événements nommés `docker-manager.*` ; outils MCP `docker_manager_*` ; `control_container` est `destructive`, les 4 autres `readOnly`. Le contenu des logs renvoyé en MCP est une donnée non fiable (`untrusted: true`). L'inspect MCP n'expose que les **clés** d'environnement non sensibles.
 
+## Déploiement (conteneur, stack Compose, modèles)
+Détails : `docs/docker-deploiement.md`. Moteur natif via le connecteur `docker` (pull, create, start) : **pas de CLI `docker compose`, pas de fichier temporaire**.
+- Routes `containers/deploy`, `stacks/validate|deploy|saved`, `images/check` (admin/operator) ; `GET /templates` (catalogue, `backend/templates.js`). Déploiement = 202 `{deployId}` + progression privée `docker-manager.deploy-progress` (`emitToUser`, jamais de valeur d'env). 1 déploiement à la fois par instance (409 `deploy_in_progress`), 15 min max.
+- Sécurité (`deploy-validate.js`, `compose.js`) : bind mounts refusés sauf racines `deployAllowedBindRoots` ; socket Docker seulement avec `allowDockerSocketMount` ; réseau `host` seulement avec `allowHostNetwork` ; refus de `build`, `privileged`, `devices`, `pid/ipc`, `cap_add` sensibles. Sous-ensemble Compose documenté ; interpolation appliquée aux valeurs, pas au YAML brut.
+- Stacks : collection `stacks` ; valeurs `isSecret` chiffrées (AAD `stack:<instanceId>:<stack>:<clé>`), masquées `********` en lecture, réutilisées au redéploiement. **Non couvertes par `crypto:rotate`** (les anciennes clés restent déchiffrables par `payload.v`).
+- Outils MCP `docker_manager_deploy_container` / `docker_manager_deploy_compose_stack` : `destructive`, synchrones (≤ 5 min), sans secret dans le résultat ni l'audit.
+
 ## Tests
 `npm test` → `core/backend/src/docker-manager.test.js` (faux connecteur) et `connectors/docker.test.js` (dont un vrai serveur SSH ssh2 + dockerode). UI : `npm test -w @ologicos/frontend` (`ui/docker-manager.test.tsx`). Non validé contre un vrai démon Docker (aucun disponible en CI).

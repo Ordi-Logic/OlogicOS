@@ -1,5 +1,6 @@
 import fp from 'fastify-plugin';
 import { canAccessModule, isRestricted } from './access.js';
+import { guardPath } from './route-path.js';
 
 const READ = new Set(['GET', 'HEAD', 'OPTIONS']);
 const MODULE_PATH = /^\/api\/modules\/([a-z][a-z0-9-]*)(?:\/|$|\?)/;
@@ -14,7 +15,7 @@ export const rbacPlugin = fp(async (app, { registry }) => {
   app.addHook('onRequest', async (req, reply) => {
     const user = req.currentUser;
     if (!user) return;
-    const path = req.url.split('?')[0];
+    const path = guardPath(req);
     if (!path.startsWith('/api/modules/')) return;
     // Chemin non reconnu (encodage inhabituel…) : refusé pour un utilisateur restreint plutôt que laissé passer.
     const m = MODULE_PATH.exec(path);

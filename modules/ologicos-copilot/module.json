@@ -21,12 +21,22 @@
       { "key": "maxToolIterations", "type": "number", "label": "module.fields.maxToolIterations", "min": 1, "max": 20, "default": 8 },
       { "key": "requireApprovalForDangerousTools", "type": "boolean", "label": "module.fields.requireApprovalForDangerousTools", "default": true },
       { "key": "systemPromptOverride", "type": "string", "label": "module.fields.systemPromptOverride" },
-      { "key": "ignoreSslErrors", "type": "boolean", "label": "module.fields.ignoreSslErrors", "default": false }
+      { "key": "routingEnabled", "type": "boolean", "label": "module.fields.routingEnabled", "default": true },
+      { "key": "routingMinConfidence", "type": "number", "label": "module.fields.routingMinConfidence", "min": 0, "max": 1, "default": 0.3 },
+      { "key": "intentSameAsMain", "type": "boolean", "label": "module.fields.intentSameAsMain", "default": true },
+      { "key": "intentProviderType", "type": "select", "label": "module.fields.intentProviderType", "options": ["ollama", "openai-compatible", "anthropic"] },
+      { "key": "intentBaseUrl", "type": "string", "label": "module.fields.intentBaseUrl" },
+      { "key": "intentApiKey", "type": "secret", "label": "module.fields.intentApiKey", "encrypted": true },
+      { "key": "intentModelName", "type": "string", "label": "module.fields.intentModelName" },
+      { "key": "intentTemperature", "type": "number", "label": "module.fields.intentTemperature", "min": 0, "max": 0.1, "default": 0 },
+      { "key": "intentTimeoutSec", "type": "number", "label": "module.fields.intentTimeoutSec", "min": 3, "max": 30, "default": 10 },
+      { "key": "ignoreSslErrors", "type": "boolean", "label": "module.fields.ignoreSslErrors", "default": false },
+      { "key": "showPipelineDefault", "type": "boolean", "label": "module.fields.showPipelineDefault", "default": false }
     ]
   },
   "events": [
     "ologicos-copilot.stream-chunk", "ologicos-copilot.stream-done", "ologicos-copilot.tool-executing", "ologicos-copilot.tool-result",
-    "ologicos-copilot.approval-required", "ologicos-copilot.approval-resolved", "ologicos-copilot.error", "ologicos-copilot.tool-audit"
+    "ologicos-copilot.approval-required", "ologicos-copilot.approval-resolved", "ologicos-copilot.error", "ologicos-copilot.tool-audit", "ologicos-copilot.pipeline-step"
   ],
   "mcp": {
     "tools": [

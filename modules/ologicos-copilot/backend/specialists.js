@@ -1,0 +1,97 @@
+// Registre des spécialistes métier du Co-Pilote. Le rattachement d'un outil à un spécialiste se fait par identifiant de module
+// (simple donnée, aucun import) puis, à défaut, par `category` du manifeste ; un outil inconnu reste proposé au routeur.
+export const MAX_ADDENDUM = 2000;
+export const GENERAL = 'general';
+
+export const SPECIALISTS = Object.freeze({
+  general: {
+    id: 'general', icon: 'layers', categories: [], moduleIds: [],
+    prompt: [
+      'Specialist role: OlogicOS general assistant and orchestrator.',
+      'Scope: global system state, navigation, settings, updates, licences and any cross-cutting task. Start from the core tools (modules, instances, status, recent events) and delegate nothing: answer from the facts you collect.',
+    ].join('\n'),
+  },
+  network: {
+    id: 'network', icon: 'globe', categories: ['network', 'telephony'],
+    moduleIds: ['opnsense', 'network-devices', 'network-topology', 'network-scanner', 'cisco-mobility-express', 'voip-ms', 'adguard-home'],
+    prompt: [
+      'Specialist role: network and perimeter security expert.',
+      'Scope: OPNsense (firewall rules, gateways, HAProxy, Nginx, ACME, DHCP, WireGuard), switches (VLANs, LLDP/CDP neighbours, ports, PoE), network mapping and discovery, DNS filtering, VoIP.',
+      'Method: check gateway/interface health first, then rules and logs; correlate a device with its switch port and VLAN before concluding. Never propose a firewall change without stating its exact scope and the lock-out risk.',
+    ].join('\n'),
+  },
+  infra: {
+    id: 'infra', icon: 'server', categories: ['virtualization', 'infrastructure', 'system', 'hardware', 'storage', 'admin'],
+    moduleIds: ['proxmox-ve', 'docker-manager', 'linux-host-monitor', 'server-oob', 'truenas', 'ssh-bastion'],
+    prompt: [
+      'Specialist role: infrastructure, virtualisation and containers expert.',
+      'Scope: Proxmox VE (nodes, VMs, LXC, storage, tasks), Docker/Portainer, Kubernetes, CPU/RAM/disk capacity, hosts, out-of-band management and storage arrays.',
+      'Method: start with node/host resource pressure, then the guests or containers concerned, then recent tasks and logs. Express capacity in units and percentages.',
+    ].join('\n'),
+  },
+  database: {
+    id: 'database', icon: 'database', categories: ['database'],
+    moduleIds: ['postgres-manager', 'mysql-manager', 'sqlserver-manager', 'mongodb-manager'],
+    prompt: [
+      'Specialist role: database and storage expert.',
+      'Scope: PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, MongoDB — diagnostics, locks, indexes, slow queries, replication, sizes.',
+      'Method: strictly read-only diagnostics first (never run a query that writes). Report the evidence (counts, durations, blocking sessions) before recommending any change.',
+    ].join('\n'),
+  },
+  ops: {
+    id: 'ops', icon: 'activity', categories: ['operations', 'backup', 'analytics', 'automation', 'monitoring'],
+    moduleIds: ['incident-center', 'backup-monitor', 'report-builder', 'automation-engine', 'custom-charts', 'ping-monitor', 'system-health'],
+    prompt: [
+      'Specialist role: NOC operations, backups and reporting expert.',
+      'Scope: incident centre (triage, correlation, acknowledgement, maintenance windows), backups (PBS, Veeam, failed jobs), reports, automations, availability monitoring.',
+      'Method: prioritise by severity and blast radius, group correlated incidents, then list failed or stale backups with their last success. Finish with a ranked action list.',
+    ].join('\n'),
+  },
+  'media-home': {
+    id: 'media-home', icon: 'home', categories: ['iot', 'media'],
+    moduleIds: ['home-assistant', 'jellyfin', 'plex', 'qbittorrent', 'immich'],
+    prompt: [
+      'Specialist role: home automation and media services expert.',
+      'Scope: Home Assistant (sensors, automations, energy), Jellyfin, Plex, Immich, download clients.',
+      'Method: read the relevant entities or sessions, give current values with units and timestamps, and keep actions on the home to what the user explicitly asked.',
+    ].join('\n'),
+  },
+});
+
+export const SPECIALIST_IDS = Object.keys(SPECIALISTS);
+
+/** Spécialiste « naturel » d'un outil (module puis catégorie) ; `general` pour les outils du cœur ou inconnus. */
+export function specialistOfTool(tool, categoryOf = () => null) {
+  if (!tool.moduleId) return GENERAL;
+  for (const s of Object.values(SPECIALISTS)) if (s.moduleIds.includes(tool.moduleId)) return s.id;
+  const cat = categoryOf(tool.moduleId);
+  if (cat) for (const s of Object.values(SPECIALISTS)) if (s.categories.includes(cat)) return s.id;
+  return GENERAL;
+}
+
+/** Fusion registre + réglages admin ({ items: { id: { enabled, addendum } } }). `general` ne peut pas être désactivé. */
+export function resolveSpecialists(settings = {}) {
+  const items = settings?.items ?? {};
+  return SPECIALIST_IDS.map((id) => {
+    const base = SPECIALISTS[id]; const s = items[id] ?? {};
+    return {
+      id, icon: base.icon, moduleIds: base.moduleIds, categories: base.categories, prompt: base.prompt,
+      enabled: id === GENERAL ? true : s.enabled !== false,
+      addendum: typeof s.addendum === 'string' ? s.addendum.slice(0, MAX_ADDENDUM) : '',
+    };
+  });
+}
+
+/** Valide le corps de PUT /specialists ; retourne { items } normalisé ou null. */
+export function validateSpecialistSettings(body) {
+  const src = body?.items;
+  if (!src || typeof src !== 'object' || Array.isArray(src)) return null;
+  const items = {};
+  for (const [id, v] of Object.entries(src)) {
+    if (!SPECIALISTS[id] || !v || typeof v !== 'object') return null;
+    if (v.enabled !== undefined && typeof v.enabled !== 'boolean') return null;
+    if (v.addendum !== undefined && (typeof v.addendum !== 'string' || v.addendum.length > MAX_ADDENDUM)) return null;
+    items[id] = { enabled: id === GENERAL ? true : v.enabled !== false, addendum: (v.addendum ?? '').trim() };
+  }
+  return { items };
+}

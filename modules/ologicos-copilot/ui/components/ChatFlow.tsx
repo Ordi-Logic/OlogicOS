@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon, Markdown, inputClass, useIsPocket } from '@ologicos/sdk';
-import type { Approval, Msg, Part } from '../api';
+import type { Approval, Msg, Part, PipelineStep, ToolPart } from '../api';
 import { ApprovalCard } from './ApprovalCard';
 import { ToolCapsule } from './ToolCapsule';
+import { PipelineGraph } from './PipelineGraph';
 
 function Parts({ parts, approvals }: { parts: Part[]; approvals: Approval[] }) {
   return (
     <>
-      {parts.map((p, i) => (p.type === 'text'
+      {parts.map((p, i) => (p.type === 'pipeline' ? null : p.type === 'text'
         ? <Markdown key={i}>{p.text}</Markdown>
         : (
           <div key={p.id}>
@@ -18,6 +19,14 @@ function Parts({ parts, approvals }: { parts: Part[]; approvals: Approval[] }) {
         )))}
     </>
   );
+}
+
+/** Graphe du cheminement : étapes persistées (message) ou en direct, outils déduits des parties de la réponse. */
+function PipelineOf({ parts = [], steps, query, running }: { parts?: Part[]; steps?: PipelineStep[]; query: string; running: boolean }) {
+  const saved = parts.find((p) => p.type === 'pipeline');
+  const list = steps ?? (saved?.type === 'pipeline' ? saved.steps : []);
+  if (!list.length) return null;
+  return <PipelineGraph query={query} steps={list} tools={parts.filter((p): p is ToolPart => p.type === 'tool')} running={running} />;
 }
 
 const CHIPS = ['health', 'incidents', 'power', 'backups'] as const;
@@ -34,8 +43,8 @@ const Bubble = ({ role, children }: { role: 'user' | 'assistant'; children: Reac
 );
 
 /** Flux de discussion : messages persistés + réponse en direct (jetons, capsules d'outils, cartes d'approbation). */
-export function ChatFlow({ messages, live, running, error, sendError, disabled, readOnlyMode, onSend, onStop }: {
-  messages: Msg[]; live: { parts: Part[]; approvals: Approval[] }; running: boolean; error: string | null; sendError: string | null;
+export function ChatFlow({ messages, live, running, error, sendError, disabled, readOnlyMode, showPipeline, onSend, onStop }: {
+  messages: Msg[]; live: { parts: Part[]; approvals: Approval[]; steps: PipelineStep[] }; showPipeline: boolean; running: boolean; error: string | null; sendError: string | null;
   disabled: boolean; readOnlyMode: boolean; onSend: (text: string) => void; onStop: () => void;
 }) {
   const { t, i18n } = useTranslation('mod:ologicos-copilot');
@@ -77,6 +86,7 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
           <Bubble key={i} role={m.role}>
             {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : (
               <>
+                {showPipeline && <PipelineOf parts={m.parts} query={messages.slice(0, i).reverse().find((x) => x.role === 'user')?.content ?? ''} running={false} />}
                 <Parts parts={m.parts?.length ? m.parts : [{ type: 'text', text: m.content }]} approvals={[]} />
                 {m.status === 'cancelled' && <p className="mt-1 text-xs text-hud-warn">{t('chat.cancelled')}</p>}
                 {m.status === 'limit' && <p className="mt-1 text-xs text-hud-warn">{t('chat.limit')}</p>}
@@ -87,6 +97,7 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
         ))}
         {(running || live.parts.length > 0) && running && (
           <Bubble role="assistant">
+            {showPipeline && <PipelineOf parts={live.parts} steps={live.steps} query={[...messages].reverse().find((x) => x.role === 'user')?.content ?? ''} running />}
             <Parts parts={live.parts} approvals={live.approvals} />
             <p className="mt-1 text-xs text-hud-primary hud-pulse" role="status">{live.approvals.length ? t('chat.waitingApproval') : t('chat.thinking')}</p>
           </Bubble>

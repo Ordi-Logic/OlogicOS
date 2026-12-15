@@ -133,6 +133,20 @@ test('la base refuse un document invalide même hors de l’application ($jsonSc
   await assert.rejects(rawDb.collection('users').insertOne({ email: 'admin@real.io', passwordHash: 'h', role: 'admin', tokenVersion: 0, createdAt: new Date() }), (e) => e.code === 11000); // email unique
 });
 
+test('licence : le dépôt écrit dans system_settings malgré le validateur ($jsonSchema exige `rev`), relecture et retrait', opts, async () => {
+  assert.match(DB, /^ologicos_test_[0-9a-f]{10}$/);
+  const { initDb } = await import('./config/db-init.js');
+  const { createLicenseRepo } = await import('./repos/license.js');
+  await initDb(rawDb, { info() {}, warn() {}, error() {} }, { eventsTtlDays: 7 });
+  const repo = createLicenseRepo(rawDb);
+  await assert.rejects(rawDb.collection('system_settings').insertOne({ _id: 'sans-rev', key: 'x' }), (e) => e.code === 121); // le validateur est bien actif
+  await repo.save({ key: 'OLOGIC-V1.a.b', activatedAt: new Date(), activatedBy: null, lastSeenAt: Date.now() });
+  await repo.save({ key: 'OLOGIC-V1.c.d', activatedAt: new Date(), activatedBy: 'u1', lastSeenAt: Date.now() }); // remplacement
+  assert.equal((await repo.get()).key, 'OLOGIC-V1.c.d');
+  await repo.clear();
+  assert.equal(await repo.get(), null);
+});
+
 test('refresh : rotation, usage unique, et une seule réussite en cas de course', opts, async () => {
   const { app } = ctx;
   const { cookie } = await login(app);

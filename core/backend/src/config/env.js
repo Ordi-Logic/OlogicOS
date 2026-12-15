@@ -5,6 +5,17 @@ const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
 const bool = (v, d) => (v === undefined || v === '' ? d : ['1', 'true', 'yes'].includes(String(v).toLowerCase()));
 
 // Lecture paresseuse : les tests peuvent modifier process.env avant d'appeler loadConfig().
+const PROTOCOL_DEFAULTS = { ssh: 4, snmp: 6, http: 8, db: 6 };
+function parseProtocolLimits(raw) {
+  const out = { ...PROTOCOL_DEFAULTS };
+  for (const part of String(raw ?? '').split(',')) {
+    const [k, v] = part.split(':').map((x) => x.trim());
+    const n = Number(v);
+    if (k in PROTOCOL_DEFAULTS && Number.isInteger(n) && n >= 1 && n <= 64) out[k] = n;
+  }
+  return out;
+}
+
 export function loadConfig(env = process.env) {
   return Object.freeze({
     appName: env.APP_NAME ?? 'OlogicOS',
@@ -30,6 +41,8 @@ export function loadConfig(env = process.env) {
     jobTimeoutMs: num(env.JOB_TIMEOUT_MS, 60000),
     maxConcurrentJobs: num(env.MAX_CONCURRENT_JOBS, 12),
     maxJobsPerHost: num(env.MAX_JOBS_PER_HOST, 1),
+    // Plafonds de collectes simultanées par protocole : « ssh:4,snmp:6,http:8,db:6 ».
+    protocolLimits: parseProtocolLimits(env.PROTOCOL_LIMITS),
     metricsBatchMs: num(env.METRICS_BATCH_MS, 500), // regroupement Socket.io des événements info (0 = désactivé)
     jitterMaxMs: num(env.JITTER_MAX_MS, 60000),
     breakerFailures: num(env.BREAKER_FAILURES, 3),

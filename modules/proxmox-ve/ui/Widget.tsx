@@ -8,6 +8,7 @@ function Single({ instanceId }: { instanceId: string }) {
   const inst = data.find((i) => i.id === instanceId);
   const { snapshot: s, status } = useSnapshot(instanceId);
   const tot = s?.totals;
+  const updates = (s?.nodes ?? []).reduce((a, n) => a + (n.updates ?? 0), 0);
   return (
     <div className="flex h-full flex-col gap-2 p-3" data-testid="proxmox-widget">
       <div className="flex items-center justify-between gap-2">
@@ -23,6 +24,7 @@ function Single({ instanceId }: { instanceId: string }) {
         <Meter value={tot?.cpuPct ?? null} label={t('stats.cpu')} />
         <Meter value={tot?.memPct ?? null} label={t('stats.mem')} />
       </div>
+      {updates > 0 && <p className="text-xs text-hud-warn" data-testid="proxmox-widget-updates">{t('widget.updates', { count: updates })}</p>}
       {s?.alerts?.length ? <p role="alert" className="text-xs text-hud-warn" data-testid="proxmox-alert">{t('widget.alerts', { count: s.alerts.length })}</p> : null}
     </div>
   );

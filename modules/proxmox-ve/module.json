@@ -1,6 +1,6 @@
 {
   "id": "proxmox-ve",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "apiVersion": 1,
   "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
   "name": "module.name",
@@ -8,7 +8,8 @@
   "icon": "server",
   "category": "virtualization",
   "connectors": [
-    "rest"
+    "rest",
+    "ssh"
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
@@ -67,6 +68,32 @@
         "min": 50,
         "max": 99,
         "default": 85
+      },
+      {
+        "key": "sshUsername",
+        "type": "string",
+        "label": "module.fields.sshUsername",
+        "default": "root"
+      },
+      {
+        "key": "sshPort",
+        "type": "number",
+        "label": "module.fields.sshPort",
+        "min": 1,
+        "max": 65535,
+        "default": 22
+      },
+      {
+        "key": "sshPassword",
+        "type": "secret",
+        "label": "module.fields.sshPassword",
+        "encrypted": true
+      },
+      {
+        "key": "sshPrivateKey",
+        "type": "secret",
+        "label": "module.fields.sshPrivateKey",
+        "encrypted": true
       }
     ]
   },
@@ -83,7 +110,9 @@
     {"eventKey": "proxmox-ve.node-offline", "label": {"fr": "Nœud Proxmox hors ligne", "en": "Proxmox node offline"}, "description": {"fr": "Un nœud du cluster est passé hors ligne.", "en": "A cluster node went offline."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
     {"eventKey": "proxmox-ve.vm-stopped-unexpectedly", "label": {"fr": "VM/CT arrêté de façon inattendue", "en": "VM/CT stopped unexpectedly"}, "description": {"fr": "Un invité s'est arrêté sans action de l'opérateur.", "en": "A guest stopped without operator action."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
     {"eventKey": "proxmox-ve.storage-high-usage", "label": {"fr": "Stockage presque plein", "en": "Storage almost full"}, "description": {"fr": "L'occupation d'un stockage dépasse le seuil de l'instance (usageWarnPct).", "en": "Storage usage exceeds the instance threshold (usageWarnPct)."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
-    {"eventKey": "proxmox-ve.task-failed", "label": {"fr": "Tâche Proxmox en échec", "en": "Proxmox task failed"}, "description": {"fr": "Une tâche (sauvegarde, migration…) a échoué.", "en": "A task (backup, migration…) failed."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+    {"eventKey": "proxmox-ve.task-failed", "label": {"fr": "Tâche Proxmox en échec", "en": "Proxmox task failed"}, "description": {"fr": "Une tâche (sauvegarde, migration…) a échoué.", "en": "A task (backup, migration…) failed."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "proxmox-ve.updates-available", "label": {"fr": "Mises à jour Proxmox disponibles", "en": "Proxmox updates available"}, "description": {"fr": "Des paquets à mettre à jour sont apparus sur un nœud.", "en": "Upgradable packages appeared on a node."}, "defaultEnabled": false, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "proxmox-ve.update-failed", "label": {"fr": "Mise à jour Proxmox en échec", "en": "Proxmox update failed"}, "description": {"fr": "Une installation de mises à jour lancée depuis OlogicOS a échoué ou a été interrompue.", "en": "An update run started from OlogicOS failed or was interrupted."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
   ],
   "events": [
     "proxmox-ve.metrics",
@@ -95,6 +124,11 @@
     "proxmox-ve.task-failed",
     "proxmox-ve.down",
     "proxmox-ve.recovered",
+    "proxmox-ve.updates-available",
+    "proxmox-ve.updates-cleared",
+    "proxmox-ve.update-finished",
+    "proxmox-ve.update-failed",
+    "proxmox-ve.update-recovered",
     "proxmox-ve.action"
   ],
   "mcp": {
@@ -247,6 +281,73 @@
         }
       },
       {
+        "name": "proxmox_ve_list_updates",
+        "description": "Mises à jour (paquets apt) disponibles sur les nœuds Proxmox VE : nombre, version installée, version candidate, paquets noyau, date de vérification. Filtre optionnel par nœud. `error: FORBIDDEN` = le jeton n'a pas le privilège Sys.Modify.",
+        "handler": "listUpdates",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "node": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
+            }
+          }
+        }
+      },
+      {
+        "name": "proxmox_ve_get_update_status",
+        "description": "État de la dernière installation de mises à jour lancée depuis OlogicOS sur un nœud : idle, running, success, failed ou interrupted, avec code de sortie et fin du journal apt.",
+        "handler": "getUpdateStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": ["node"],
+          "additionalProperties": false,
+          "properties": {
+            "node": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
+            }
+          }
+        }
+      },
+      {
+        "name": "proxmox_ve_refresh_updates",
+        "description": "Rafraîchit la liste des mises à jour d'un nœud Proxmox VE (lance `apt-get update` sur le nœud) puis renvoie les paquets disponibles. N'installe rien.",
+        "handler": "refreshUpdates",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": ["node"],
+          "additionalProperties": false,
+          "properties": {
+            "node": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
+            }
+          }
+        }
+      },
+      {
+        "name": "proxmox_ve_install_updates",
+        "description": "Installe TOUTES les mises à jour disponibles sur un nœud Proxmox VE (`apt-get dist-upgrade` par SSH). Peut redémarrer des services de l'hyperviseur ; ne redémarre pas le nœud. Traiter un seul nœud à la fois. Rend la main dès le lancement : suivre avec proxmox_ve_get_update_status. Exige les identifiants SSH de l'instance.",
+        "handler": "installUpdates",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": ["node"],
+          "additionalProperties": false,
+          "properties": {
+            "node": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
+            }
+          }
+        }
+      },
+      {
         "name": "proxmox_ve_get_topology_facts",
         "description": "Faits de topologie (contrat factsVersion 1) pour le module network-topology. Lecture seule.",
         "handler": "getTopologyFacts",
@@ -269,7 +370,8 @@
   "copilot": {
     "recipes": [
       {"id": "cluster-health", "description": "Proxmox health check: quorum, nodes, storage, guests and recent failed tasks", "triggers": ["état du cluster proxmox", "santé proxmox", "proxmox health", "proxmox cluster", "tâche proxmox en échec", "failed proxmox task", "vm arrêtée"], "tools": ["proxmox_ve_get_cluster_summary", "proxmox_ve_list_guests", "proxmox_ve_list_tasks"], "steps": ["`proxmox_ve_get_cluster_summary`: quorum, nodes (CPU, RAM, uptime) and storage usage.", "`proxmox_ve_list_guests`: VMs/LXC stopped or high on resources (filter by node, state or tag).", "`proxmox_ve_list_tasks` (failures only): backups, migrations, snapshots in error.", "Report a prioritised list of problems; no action without a request."]},
-      {"id": "guest-power", "description": "Start, stop or reboot a VM/LXC safely, with a snapshot offered before risky operations", "triggers": ["démarre la vm", "arrête la vm", "redémarre la vm", "start the vm", "stop the vm", "reboot the vm", "snapshot de la vm", "snapshot the vm"], "tools": ["proxmox_ve_list_guests", "proxmox_ve_create_snapshot", "proxmox_ve_guest_power", "proxmox_ve_list_tasks"], "steps": ["`proxmox_ve_list_guests`: find the guest by name or vmid and its current state; if several match, ask.", "For a risky operation (stop, reboot of a production guest), offer `proxmox_ve_create_snapshot` first.", "Prefer shutdown (clean) over stop (forced); announce the choice, then `proxmox_ve_guest_power` (human approval).", "Check the result in `proxmox_ve_list_tasks` and `proxmox_ve_list_guests`."]}
+      {"id": "guest-power", "description": "Start, stop or reboot a VM/LXC safely, with a snapshot offered before risky operations", "triggers": ["démarre la vm", "arrête la vm", "redémarre la vm", "start the vm", "stop the vm", "reboot the vm", "snapshot de la vm", "snapshot the vm"], "tools": ["proxmox_ve_list_guests", "proxmox_ve_create_snapshot", "proxmox_ve_guest_power", "proxmox_ve_list_tasks"], "steps": ["`proxmox_ve_list_guests`: find the guest by name or vmid and its current state; if several match, ask.", "For a risky operation (stop, reboot of a production guest), offer `proxmox_ve_create_snapshot` first.", "Prefer shutdown (clean) over stop (forced); announce the choice, then `proxmox_ve_guest_power` (human approval).", "Check the result in `proxmox_ve_list_tasks` and `proxmox_ve_list_guests`."]},
+      {"id": "updates", "description": "Review and install Proxmox VE node updates, one node at a time, with human approval", "triggers": ["mises à jour proxmox", "mettre à jour proxmox", "maj proxmox", "proxmox updates", "update proxmox", "upgrade proxmox"], "tools": ["proxmox_ve_list_updates", "proxmox_ve_refresh_updates", "proxmox_ve_install_updates", "proxmox_ve_get_update_status"], "steps": ["`proxmox_ve_list_updates`: packages per node; if the list is old, offer `proxmox_ve_refresh_updates` (human approval).", "Summarise per node, point out kernel packages (a reboot will be needed) and any FORBIDDEN or missing SSH access.", "Only on request, `proxmox_ve_install_updates` on ONE node (human approval).", "`proxmox_ve_get_update_status` until the state is success, failed or interrupted; report the end of the log on failure. Never reboot a node without a separate request."]}
     ]
   }
 }

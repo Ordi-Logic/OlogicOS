@@ -9,7 +9,7 @@ export function stateOf(id) {
   let s = states.get(id);
   if (!s) {
     if (states.size >= MAX_INSTANCES) states.delete(states.keys().next().value);
-    s = { snapshot: null, ring: [], lastAt: 0, failures: 0, prevStatus: null, slow: null, purgeAt: 0, running: null, activeStorage: new Set(), seenTasks: null, recent: new Map() };
+    s = { snapshot: null, ring: [], lastAt: 0, failures: 0, prevStatus: null, slow: null, purgeAt: 0, running: null, activeStorage: new Set(), seenTasks: null, recent: new Map(), updates: null, updatesAt: 0, installs: new Map(), installsLoaded: false, kv: new Map() };
     states.set(id, s);
   }
   return s;
@@ -60,6 +60,27 @@ export async function loadLatest(ctx, id) {
     if (doc?.value) { s.snapshot = doc.value; return s.snapshot; }
   } catch { /* base indisponible : pas d'historique */ }
   return null;
+}
+
+/** Petites valeurs durables de l'instance (liste des mises à jour, clés d'hôte épinglées, installations ouvertes). Mémoire d'abord, Mongo en best-effort. */
+export async function loadValue(ctx, id, key) {
+  const { kv } = stateOf(id);
+  if (kv.has(key)) return kv.get(key);
+  try {
+    const doc = await col(ctx, id, 'state')?.findOne({ key });
+    if (doc?.value !== undefined && doc?.value !== null) { kv.set(key, doc.value); return doc.value; }
+  } catch { /* base indisponible */ }
+  return null;
+}
+
+export async function saveValue(ctx, id, key, value) {
+  stateOf(id).kv.set(key, value);
+  try { await col(ctx, id, 'state')?.updateOne({ key }, { $set: { value, ts: new Date() } }, { upsert: true }); } catch { /* idem */ }
+}
+
+export async function dropValue(ctx, id, key) {
+  stateOf(id).kv.delete(key);
+  try { await col(ctx, id, 'state')?.deleteMany({ key }); } catch { /* idem */ }
 }
 
 export async function loadHistory(ctx, id, limit = 60) {

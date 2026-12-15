@@ -4,6 +4,8 @@ import { createClient } from './client.js';
 import { collect } from './collect.js';
 import { stateOf, loadLatest, audit, noteAction } from './state.js';
 import * as A from './actions.js';
+import * as U from './updates.js';
+import * as G from './upgrade.js';
 import { MCP_POWER_ACTIONS } from './validate.js';
 
 const api = (ctx) => createClient(ctx.instance.config, ctx, { signal: ctx.signal });
@@ -52,6 +54,32 @@ export const createSnapshot = (args, ctx) => guard(async () => {
     return { instanceId: ctx.instance.id, ...r };
   } catch (e) { await audit(ctx, ctx.instance, 'mcp.snapshot.create', target, e.code ?? 'error'); throw e; }
 });
+
+export const listUpdates = (args, ctx) => guard(async () => {
+  const s = await fresh(ctx); // déclenche la première lecture des mises à jour si besoin
+  const all = await U.loadUpdates(ctx, ctx.instance.id);
+  const names = [...new Set([...(s?.nodes ?? []).map((n) => n.name), ...Object.keys(all)])].filter((n) => !args.node || n === args.node);
+  return {
+    instanceId: ctx.instance.id, installConfigured: G.sshConfigured(ctx.instance.config),
+    nodes: names.map((n) => ({ node: n, checkedAt: all[n]?.checkedAt ?? null, error: all[n]?.error ?? null, count: all[n]?.checkedAt ? all[n].packages.length : null, packages: all[n]?.packages ?? [] })),
+  };
+});
+
+export const getUpdateStatus = (args, ctx) => guard(async () => {
+  const r = await G.installStatus(ctx, ctx.instance, args.node);
+  return { instanceId: ctx.instance.id, ...r, log: r.log.slice(-6000) };
+});
+
+const audited = (action, fn) => (args, ctx) => guard(async () => {
+  try {
+    const r = await fn(args, ctx);
+    await audit(ctx, ctx.instance, action, args.node, 'ok');
+    return { instanceId: ctx.instance.id, ...r };
+  } catch (e) { await audit(ctx, ctx.instance, action, args.node, e.code ?? 'error'); throw e; }
+});
+
+export const refreshUpdates = audited('mcp.updates.refresh', (args, ctx) => U.refreshNode(api(ctx), ctx, ctx.instance, args.node, { waitMs: 25_000 }));
+export const installUpdates = audited('mcp.updates.install', (args, ctx) => G.startInstall(ctx, ctx.instance, args.node));
 
 /** Faits de topologie (factsVersion 1) : nœuds (hyperviseurs) et invités. Les MAC/IP sont rattachés ensuite par ARP côté network-topology. */
 export const getTopologyFacts = (_a, ctx) => guard(async () => {

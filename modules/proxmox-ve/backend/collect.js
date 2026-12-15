@@ -1,6 +1,8 @@
 import { createClient } from './client.js';
 import * as C from './collectors.js';
 import { stateOf, pushSample, persistSnapshot, rememberTasks } from './state.js';
+import { collectUpdates } from './updates.js';
+import { watchInstalls } from './upgrade.js';
 
 const SLOW_MS = 60_000; // version PVE et services : inutile à chaque tick
 const FAIL_BEFORE_DOWN = 2;
@@ -135,10 +137,10 @@ export async function collect(instance, ctx, { signal, force = false } = {}) {
 
 async function run(instance, ctx, signal, st, cfg, now) {
   st.lastAt = now;
-  let fast; let nodeStatus = {}; let code;
+  let api; let fast; let nodeStatus = {}; let code;
   let slow = st.slow;
   try {
-    const api = createClient(cfg, ctx, { signal });
+    api = createClient(cfg, ctx, { signal });
     fast = await fetchFast(api);
     if (fast.res.ok) {
       const names = C.normResources(fast.res.v).nodes.filter((n) => n.status === 'online').map((n) => n.name);
@@ -163,6 +165,8 @@ async function run(instance, ctx, signal, st, cfg, now) {
   const snapshot = buildSnapshot({ fast, nodeStatus, slow, now, warnPct, activeStorage: st.activeStorage });
   if (st.snapshot?.nodes) transitions(st.snapshot, snapshot, ctx, instance, st, now);
   failedTasks(snapshot, ctx, instance, st);
+  await watchInstalls(ctx, instance, snapshot);
+  await collectUpdates(api, ctx, instance, snapshot, now);
   if (st.prevStatus === 'down') ctx.events.emit('proxmox-ve.recovered', {}, { instanceId: instance.id, severity: 'info', persist: true });
   st.activeStorage = new Set(snapshot.alerts.filter((a) => a.kind === 'storage-high').map((a) => a.id));
   st.prevStatus = snapshot.status;

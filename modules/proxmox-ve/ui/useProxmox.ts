@@ -7,7 +7,7 @@ export const base = (id: string) => `/api/modules/proxmox-ve/instances/${id}`;
 export type GuestType = 'qemu' | 'lxc';
 export interface Node {
   name: string; status: 'online' | 'offline' | 'unknown'; cpuPct: number | null; cpus: number | null; memB: number | null; maxMemB: number | null; memPct: number | null; uptimeSec: number | null;
-  loadavg: number[]; swap: { pct: number | null } | null; rootfs: { pct: number | null } | null; pveVersion: string | null; services: { name: string; running: boolean }[];
+  loadavg: number[]; swap: { pct: number | null } | null; rootfs: { pct: number | null } | null; pveVersion: string | null; services: { name: string; running: boolean }[]; updates?: number | null;
 }
 export interface Guest {
   id: string; vmid: number; name: string; node: string; type: GuestType; status: 'running' | 'stopped' | 'paused' | 'unknown'; template: boolean; lock: string | null;

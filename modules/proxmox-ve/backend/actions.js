@@ -67,7 +67,7 @@ export function summarize(s) {
   if (!s) return null;
   return {
     ts: s.ts, status: s.status, version: s.version, cluster: s.cluster, totals: s.totals, alerts: s.alerts,
-    nodes: (s.nodes ?? []).map(({ name, status, cpuPct, memPct, uptimeSec, loadavg }) => ({ name, status, cpuPct, memPct, uptimeSec, load1: loadavg?.[0] ?? null })),
+    nodes: (s.nodes ?? []).map(({ name, status, cpuPct, memPct, uptimeSec, loadavg, updates }) => ({ name, status, cpuPct, memPct, uptimeSec, updates: updates ?? null, load1: loadavg?.[0] ?? null })),
     storages: (s.storages ?? []).map(({ id, type, status, pct, content, shared }) => ({ id, type, status, pct, content, shared })),
   };
 }

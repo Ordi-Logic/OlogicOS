@@ -207,7 +207,17 @@
               "inputSchema": { "type": "object" },
               "readOnly": { "type": "boolean" },
               "destructive": { "type": "boolean" },
-              "noInstance": { "type": "boolean", "description": "true = l'outil crée sa propre instance : aucun instanceId requis, ctx.instance = null. Refusé avec readOnly: true (permission instances:manage requise)." }
+              "noInstance": { "type": "boolean", "description": "true = l'outil n'agit pas sur une instance configurée (cible fournie en arguments, outil transverse ou créateur d'instance) : aucun instanceId requis, ctx.instance = null. Exige readOnly: true ou destructive: true." },
+              "approvalSecrets": {
+                "type": "object",
+                "description": "Arguments secrets saisis par l'humain sur la carte d'approbation du Co-Pilote, jamais proposés au LLM. `bind` : arguments définissant la cible ; une valeur mémorisée n'est réutilisée que s'ils sont identiques. Exige destructive: true.",
+                "required": ["fields", "bind"],
+                "additionalProperties": false,
+                "properties": {
+                  "fields": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+                  "bind": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } }
+                }
+              }
             }
           }
         },

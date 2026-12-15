@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton, useAuthRole, useInstances, useIsPocket, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
 import { api, MODULE_ID, type ConvSummary, type ToolCatalog } from './api';
-import { useChat } from './useChat';
+import { sessionToolCount, useChat } from './useChat';
 import { Sidebar } from './components/Sidebar';
 import { ChatFlow } from './components/ChatFlow';
 import { InspectorDrawer } from './components/InspectorDrawer';
@@ -53,7 +53,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
           <Sidebar
             conversations={list} currentId={chat.conv.id} instanceId={instanceId} onInstance={setInstanceId}
             onSelect={(id) => { void chat.open(id); setHistory(false); }} onNew={() => { void chat.open(null); setHistory(false); }} onDelete={(id) => void remove(id)}
-            toolCount={activeCount} busy={chat.live.running} wide={pocket}
+            toolCount={activeCount} sessionCount={sessionToolCount(chat.conv.messages, chat.live.steps, activeCount)} busy={chat.live.running} wide={pocket}
           />
         </div>
       )}

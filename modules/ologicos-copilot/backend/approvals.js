@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { insertApproval, updateApproval } from './store.js';
 
 const DEFAULT_TTL_MS = 10 * 60_000;
+const SECRET_TTL_MS = 15 * 60_000; // réutilisation d'un secret saisi : même conversation, même utilisateur, même cible
 
 /**
  * Pause / reprise des appels d'outils modificateurs : la boucle de l'agent `await` request() ; l'utilisateur
@@ -9,38 +10,58 @@ const DEFAULT_TTL_MS = 10 * 60_000;
  * jamais ceux renvoyés par le client. Expiration automatique ⇒ refus.
  */
 export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPILOT_APPROVAL_TTL_MS) || DEFAULT_TTL_MS } = {}) {
-  const pending = new Map(); // approvalId → { resolve, timer, userId, runId, emit }
+  const pending = new Map(); // approvalId → { resolve, timer, userId, runId, emit, fields, key }
+  const remembered = new Map(); // clé (utilisateur, conversation, outil, cible) → { values, exp } ; mémoire uniquement
+  const recall = (key) => {
+    const now = Date.now();
+    for (const [k, v] of remembered) if (v.exp < now) remembered.delete(k);
+    return key ? remembered.get(key)?.values ?? null : null;
+  };
 
-  function settle(id, decision, by) {
+  function settle(id, decision, by, secrets = null) {
     const p = pending.get(id);
     if (!p) return false;
     pending.delete(id);
     clearTimeout(p.timer);
     p.emit('approval-resolved', { approvalId: id, decision });
     updateApproval(ctx, id, { status: decision, decidedBy: by ?? null, decidedAt: new Date() }).catch(() => {});
-    p.resolve({ decision, by: by ?? null, at: new Date().toISOString() });
+    p.resolve({ decision, by: by ?? null, at: new Date().toISOString(), ...(secrets ? { secrets } : {}) });
     return true;
   }
 
   return {
     /** → Promise<{ decision: 'approved'|'rejected'|'expired'|'cancelled', by, at }> */
-    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceName, emit }) {
+    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceName, secretSpec = null, emit }) {
       const id = randomUUID();
+      const fields = secretSpec?.fields ?? [];
+      const key = fields.length ? JSON.stringify([userId, conversationId, name, secretSpec.bind.map((k) => args?.[k] ?? null)]) : null;
       const expiresAt = new Date(Date.now() + ttlMs);
       insertApproval(ctx, { _id: id, runId, conversationId, userId, callId, toolName: name, moduleId, destructive, instanceId: instanceId ?? null, args: argsMasked, status: 'pending', createdAt: new Date(), expiresAt }).catch(() => {});
       return new Promise((resolve) => {
         const timer = setTimeout(() => settle(id, 'expired', null), ttlMs);
         timer.unref?.();
-        pending.set(id, { resolve, timer, userId, runId, emit });
-        emit('approval-required', { approvalId: id, callId, name, moduleId, destructive, args: argsMasked, instanceId: instanceId ?? null, instanceName: instanceName ?? null, expiresAt: expiresAt.toISOString() });
+        pending.set(id, { resolve, timer, userId, runId, emit, fields, key });
+        emit('approval-required', { approvalId: id, callId, name, moduleId, destructive, args: argsMasked, instanceId: instanceId ?? null, instanceName: instanceName ?? null, expiresAt: expiresAt.toISOString(), ...(fields.length ? { secretFields: fields, secretsCached: !!recall(key) } : {}) });
       });
     },
-    /** Retourne false si l'approbation est inconnue, déjà résolue ou n'appartient pas à l'utilisateur (sauf admin). */
-    decide(id, decision, user) {
+    /**
+     * Retourne false si l'approbation est inconnue, déjà résolue ou n'appartient pas à l'utilisateur (sauf admin),
+     * 'secrets_required' si un secret attendu manque (l'approbation reste en attente).
+     */
+    decide(id, decision, user, input = null) {
       const p = pending.get(id);
       if (!p) return false;
       if (p.userId !== user.id && user.role !== 'admin') return false;
-      return settle(id, decision, user.id);
+      if (decision !== 'approved' || !p.fields.length) return settle(id, decision, user.id);
+      const cached = recall(p.key);
+      const values = {};
+      for (const f of p.fields) {
+        const v = typeof input?.[f] === 'string' && input[f] ? input[f] : cached?.[f];
+        if (!v || v.length > 4096) return 'secrets_required';
+        values[f] = v;
+      }
+      remembered.set(p.key, { values, exp: Date.now() + SECRET_TTL_MS });
+      return settle(id, decision, user.id, values);
     },
     ownerOf: (id) => pending.get(id)?.userId ?? null,
     cancelRun(runId) { for (const [id, p] of [...pending]) if (p.runId === runId) settle(id, 'cancelled', null); },

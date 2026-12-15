@@ -102,3 +102,17 @@ export function useChat(onListChanged: () => void) {
 
   return { conv, live, sendError, open, send, stop, setSendError };
 }
+
+/**
+ * Nombre d'outils chargés dans la session en cours : ceux du dernier tour routé (routage + outils chargés en cours de route).
+ * Sans routage, tout le catalogue autorisé (`available`) est chargé. 0 tant qu'aucun message n'a été traité.
+ */
+export function sessionToolCount(messages: Msg[], liveSteps: PipelineStep[], available: number | null): number | null {
+  const saved = messages.flatMap((m) => (m.role === 'assistant' ? (m.parts ?? []).flatMap((p) => (p.type === 'pipeline' ? [p.steps] : [])) : []));
+  for (const steps of [liveSteps, ...saved.reverse()]) {
+    const intent = steps.find((s) => s.step === 'intent');
+    if (intent?.tools) return new Set([...intent.tools, ...steps.flatMap((s) => (s.step === 'extend' ? s.tools ?? [] : []))]).size;
+    if (!intent && steps.some((s) => s.step === 'synthesis')) return available;
+  }
+  return 0;
+}

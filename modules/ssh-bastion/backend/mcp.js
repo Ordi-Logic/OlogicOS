@@ -1,8 +1,9 @@
-// Outils MCP : ctx.instance = instance Bastion (résolue par le cœur). Erreurs = codes ; aucune valeur de commande dans l'audit.
+// Outils MCP `noInstance` (ctx.instance = null) : cibles fédérées ou fournies en arguments. Erreurs = codes ; aucune valeur de commande dans l'audit.
 import { createHash } from 'node:crypto';
 import { getManager } from './sessionManager.js';
 import { listTargets, resolveTarget, sshTarget } from './targets.js';
 import { auditList } from './store.js';
+import { checkEndpoint, normAdhoc } from './validate.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
 
@@ -21,6 +22,24 @@ export const execCommand = (args, ctx) => guard(async () => {
     const r = await ctx.connectors.ssh.exec(sshTarget(target), args.command, { timeoutMs: (args.timeoutSec ?? 30) * 1000, maxBytes: 256 * 1024 });
     return { targetId: args.targetId, targetName: target.name, exitCode: r.code, stdout: r.stdout, stderr: r.stderr, truncated: r.truncated === true };
   } catch (e) { outcome = e.code ?? 'error'; throw e; } finally {
-    try { ctx.events.emit('ssh-bastion.action', { action: 'exec', targetName: target.name, sourceModule: target.sourceModule, commandSha256: hash, outcome, via: 'mcp' }, { instanceId: ctx.instance.id, severity: 'warning', persist: true }); } catch { /* audit best-effort */ }
+    try { ctx.events.emit('ssh-bastion.action', { action: 'exec', targetName: target.name, sourceModule: target.sourceModule, commandSha256: hash, outcome, via: 'mcp' }, { severity: 'warning', persist: true }); } catch { /* audit best-effort */ }
+  }
+});
+
+export const getHostKey = (args, ctx) => guard(async () => {
+  const { host, port } = checkEndpoint({ host: args.host, port: args.port, username: 'probe' });
+  return { host, port, ...(await ctx.connectors.ssh.hostKey({ host, port })) };
+});
+
+// Identifiants en mémoire seulement ; empreinte de clé d'hôte obligatoire (le mot de passe ne part pas vers une clé inconnue).
+export const execAdhoc = (args, ctx) => guard(async () => {
+  const target = normAdhoc(args);
+  const hash = createHash('sha256').update(args.command).digest('hex').slice(0, 16);
+  let outcome = 'ok';
+  try {
+    const r = await ctx.connectors.ssh.exec(sshTarget(target), args.command, { timeoutMs: (args.timeoutSec ?? 30) * 1000, maxBytes: 256 * 1024 });
+    return { target: target.name, port: target.port, exitCode: r.code, stdout: r.stdout, stderr: r.stderr, truncated: r.truncated === true };
+  } catch (e) { outcome = e.code ?? 'error'; throw e; } finally {
+    try { ctx.events.emit('ssh-bastion.action', { action: 'exec-adhoc', targetName: target.name, sourceModule: 'adhoc', commandSha256: hash, outcome, via: 'mcp' }, { severity: 'warning', persist: true }); } catch { /* audit best-effort */ }
   }
 });

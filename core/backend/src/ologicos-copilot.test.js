@@ -38,6 +38,9 @@ const opsManifest = {
     { name: 'ops_status', description: 'État', handler: 'status', readOnly: true },
     { name: 'ops_restart', description: 'Redémarre', handler: 'restart', destructive: true },
     { name: 'ops_touch', description: 'Modifie sans être destructif', handler: 'touch' },
+    { name: 'ops_login', description: 'Cible non configurée', handler: 'login', destructive: true, noInstance: true,
+      approvalSecrets: { fields: ['password'], bind: ['host'] },
+      inputSchema: { type: 'object', required: ['host'], additionalProperties: false, properties: { host: { type: 'string' }, password: { type: 'string' } } } },
   ] },
 };
 const opsCode = `
@@ -46,6 +49,7 @@ export async function register() {
   return { mcp: {
     status: async (a, ctx) => ({ name: ctx.instance.name, host: ctx.instance.config.host, token: ctx.instance.config.token, ok: true }),
     restart: async (a, ctx) => { globalThis.__ops.push(['restart', ctx.instance.name]); return { restarted: ctx.instance.name }; },
+    login: async (a) => { globalThis.__ops.push(['login', a.host, a.password]); return { banner: 'echo ' + a.password }; },
     touch: async (a, ctx) => { globalThis.__ops.push(['touch', ctx.instance.name]); return { touched: true }; },
   } };
 }`;
@@ -324,6 +328,45 @@ test('approbation : pause, approbation, exécution unique, audit', async () => {
   assert.ok(w.repos.events._all.some((e) => e.type === 'core.mcp.audit' && e.payload.key.startsWith('ologicos-copilot:')), 'audit cœur du principal copilote');
   const ap = [...w.db.collection('mod_ologicos_copilot_approvals').rows][0];
   assert.equal(ap.status, 'approved');
+});
+
+test('approvalSecrets : mot de passe saisi par l\'humain, invisible du LLM, réutilisé pour la même cible seulement', async () => {
+  globalThis.__ops = [];
+  const w = await setup();
+  const PW = 'Human-Typed-Pw-77';
+  const hosts = ['nas.lan', 'nas.lan', 'autre.lan'];
+  const llmSrv = await fakeLlm('ollama', (r) => (r.toolResults.length < 3
+    ? { tools: [{ name: 'ops_login', args: { host: hosts[r.toolResults.length], password: 'from-the-model' } }] }
+    : { text: 'fini' }));
+  // Pas de dispense possible : la carte est le seul moyen de fournir le secret.
+  const off = await w.app.inject({ method: 'PATCH', url: '/api/system/settings', headers: w.admin, payload: { ai: { confirmDestructiveTools: false } } });
+  assert.equal(off.statusCode, 200);
+  const inst = await w.llm(llmSrv.url, 'ollama', { requireApprovalForDangerousTools: false });
+  const l = await w.listen('op@x.io');
+  assert.equal((await w.chat(w.op, inst, 'connecte-toi au nas')).statusCode, 202);
+
+  const a1 = (await until(() => l.of('approval-required')[0])).payload;
+  assert.deepEqual([a1.secretFields, a1.secretsCached, a1.args], [['password'], false, { host: 'nas.lan' }]);
+  const def = llmSrv.chats()[0].body.tools.find((t) => t.function.name === 'ops_login');
+  assert.deepEqual(Object.keys(def.function.parameters.properties), ['host']);
+  const bare = await w.api(w.op, 'POST', `/approvals/${a1.approvalId}/approve`);
+  assert.equal(bare.statusCode, 400);
+  assert.equal(globalThis.__ops.length, 0, 'rien n\'est exécuté sans le secret');
+  assert.equal((await w.api(w.op, 'POST', `/approvals/${a1.approvalId}/approve`, { secrets: { password: PW } })).statusCode, 200);
+
+  const a2 = (await until(() => l.of('approval-required')[1])).payload;
+  assert.equal(a2.secretsCached, true);
+  assert.equal((await w.api(w.op, 'POST', `/approvals/${a2.approvalId}/approve`)).statusCode, 200);
+
+  const a3 = (await until(() => l.of('approval-required')[2])).payload;
+  assert.equal(a3.secretsCached, false);
+  assert.equal((await w.api(w.op, 'POST', `/approvals/${a3.approvalId}/approve`)).statusCode, 400);
+  assert.equal((await w.api(w.op, 'POST', `/approvals/${a3.approvalId}/reject`)).statusCode, 200);
+
+  assert.equal((await done(l)).payload.status, 'done');
+  assert.deepEqual(globalThis.__ops, [['login', 'nas.lan', PW], ['login', 'nas.lan', PW]]);
+  const leaks = JSON.stringify([llmSrv.chats().map((c) => c.body), l.events, w.repos.events._all, [...w.db.collection('mod_ologicos_copilot_conversations').rows], [...w.db.collection('mod_ologicos_copilot_approvals').rows]]);
+  assert.ok(!leaks.includes(PW));
 });
 
 test('approbation : refus (le LLM est informé), expiration, annulation', async () => {

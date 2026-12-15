@@ -6,6 +6,7 @@ import { stateOf, loadLatest, audit, noteAction } from './state.js';
 import * as A from './actions.js';
 import * as U from './updates.js';
 import * as G from './upgrade.js';
+import * as V from './validate.js';
 import { MCP_POWER_ACTIONS } from './validate.js';
 
 const api = (ctx) => createClient(ctx.instance.config, ctx, { signal: ctx.signal });
@@ -54,6 +55,31 @@ export const createSnapshot = (args, ctx) => guard(async () => {
     return { instanceId: ctx.instance.id, ...r };
   } catch (e) { await audit(ctx, ctx.instance, 'mcp.snapshot.create', target, e.code ?? 'error'); throw e; }
 });
+
+export const listSnapshots = (args, ctx) => guard(async () => {
+  const snapshots = await A.listSnapshots(api(ctx), args.node, args.type, args.vmid);
+  return { instanceId: ctx.instance.id, vmid: args.vmid, total: snapshots.length, snapshots: snapshots.slice(0, 100) };
+});
+
+/** Restauration / suppression : le snapshot doit exister sous ce nom exact avant tout appel mutant. */
+const onSnapshot = (action, fn) => (args, ctx) => guard(async () => {
+  const target = `${args.type}/${args.vmid}:${args.name}`;
+  try {
+    V.checkSnapName(args.name);
+    const client = api(ctx);
+    const found = (await A.listSnapshots(client, args.node, args.type, args.vmid)).some((s) => s.name === args.name);
+    if (!found) throw new A.ProxError('NOT_FOUND');
+    const r = await fn(client, args, ctx);
+    await audit(ctx, ctx.instance, action, target, 'ok');
+    return { instanceId: ctx.instance.id, ...r };
+  } catch (e) { await audit(ctx, ctx.instance, action, target, e.code ?? 'error'); throw e; }
+});
+
+export const rollbackSnapshot = onSnapshot('mcp.snapshot.rollback', (client, args, ctx) => {
+  noteAction(ctx.instance.id, args.vmid); // un retour arrière peut arrêter l'invité : pas d'alerte « arrêt inattendu »
+  return A.rollbackSnapshot(client, args.node, args.type, args.vmid, args.name);
+});
+export const deleteSnapshot = onSnapshot('mcp.snapshot.delete', (client, args) => A.deleteSnapshot(client, args.node, args.type, args.vmid, args.name));
 
 export const listUpdates = (args, ctx) => guard(async () => {
   const s = await fresh(ctx); // déclenche la première lecture des mises à jour si besoin

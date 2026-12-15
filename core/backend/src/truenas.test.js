@@ -288,7 +288,7 @@ test('MCP : outils, clés lecture seule, validation, ssh protégé, audit', asyn
   const { port, world } = await fakeTn();
   const { mk, client, app, admin, repos } = await setup();
   const inst = await mk('M', port);
-  const all = ['truenas_create_zfs_snapshot', 'truenas_get_storage_health', 'truenas_get_topology_facts', 'truenas_list_alerts', 'truenas_list_datasets_and_snapshots', 'truenas_manage_service'];
+  const all = ['truenas_create_zfs_snapshot', 'truenas_get_storage_health', 'truenas_get_topology_facts', 'truenas_list_alerts', 'truenas_list_datasets_and_snapshots', 'truenas_manage_scrub', 'truenas_manage_service'];
   assert.deepEqual((await (await client()).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('truenas_')).sort(), all);
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   assert.deepEqual((await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('truenas_')).sort(), ['truenas_get_storage_health', 'truenas_get_topology_facts', 'truenas_list_alerts', 'truenas_list_datasets_and_snapshots']);
@@ -315,4 +315,28 @@ test('MCP : outils, clés lecture seule, validation, ssh protégé, audit', asyn
   await tick();
   assert.ok(repos.events._all.filter((e) => e.type === 'truenas.action').length >= 2);
   assert.equal(JSON.stringify(repos.events._all).includes(KEY), false);
+});
+
+test('MCP : scrub par nom de pool ; pool inconnu ou action invalide → aucun appel mutant ; audit', async () => {
+  const { port, world, calls } = await fakeTn();
+  const { mk, client, repos } = await setup();
+  const inst = await mk('S', port);
+  const c = await client();
+  const call = (args) => c.callTool({ name: 'truenas_manage_scrub', arguments: { instanceId: inst.id, ...args } }).catch((e) => ({ isError: true, e }));
+  const scrubs = () => calls.filter((x) => x.method === 'POST' && /scrub$/.test(x.path));
+
+  const ghost = await call({ pool: 'ghost', action: 'start' });
+  assert.equal(ghost.isError, true); assert.match(ghost.content[0].text, /NOT_FOUND/);
+  assert.equal((await call({ pool: 'tank', action: 'pause-forever' })).isError, true);
+  assert.deepEqual(scrubs(), []);
+
+  const r = await call({ pool: 'tank', action: 'start' });
+  assert.notEqual(r.isError, true, JSON.stringify(r));
+  assert.equal(world.pools[0].scan.state, 'SCANNING');
+  assert.notEqual((await call({ pool: 'tank', action: 'stop' })).isError, true);
+  assert.deepEqual(scrubs().map((x) => [x.path, x.body]), [['pool/id/1/scrub', 'START'], ['pool/id/1/scrub', 'STOP']]);
+  await tick();
+  const audits = JSON.stringify(repos.events._all.filter((e) => e.type === 'truenas.action'));
+  for (const s of ['mcp.pool.scrub', 'tank:start', 'tank:stop', 'NOT_FOUND']) assert.ok(audits.includes(s), s);
+  assert.ok(!audits.includes(KEY));
 });

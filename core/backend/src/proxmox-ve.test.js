@@ -172,10 +172,10 @@ test('manifeste valide, outils MCP ; une clé lecture seule ne voit que les outi
   const m = (await app.inject({ url: '/api/modules', headers: admin })).json().find((x) => x.id === 'proxmox-ve');
   assert.equal(m?.status, 'loaded', m?.error);
   const names = (await (await client()).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('proxmox_ve_')).sort();
-  assert.deepEqual(names, ['proxmox_ve_create_snapshot', 'proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_get_update_status', 'proxmox_ve_guest_power', 'proxmox_ve_install_updates', 'proxmox_ve_list_guests', 'proxmox_ve_list_tasks', 'proxmox_ve_list_updates', 'proxmox_ve_refresh_updates']);
+  assert.deepEqual(names, ['proxmox_ve_create_snapshot', 'proxmox_ve_delete_snapshot', 'proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_get_update_status', 'proxmox_ve_guest_power', 'proxmox_ve_install_updates', 'proxmox_ve_list_guests', 'proxmox_ve_list_snapshots', 'proxmox_ve_list_tasks', 'proxmox_ve_list_updates', 'proxmox_ve_refresh_updates', 'proxmox_ve_rollback_snapshot']);
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const roNames = (await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('proxmox_ve_')).sort();
-  assert.deepEqual(roNames, ['proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_get_update_status', 'proxmox_ve_list_guests', 'proxmox_ve_list_tasks', 'proxmox_ve_list_updates']);
+  assert.deepEqual(roNames, ['proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_get_update_status', 'proxmox_ve_list_guests', 'proxmox_ve_list_snapshots', 'proxmox_ve_list_tasks', 'proxmox_ve_list_updates']);
 });
 
 test('test-connection : succès, jeton erroné, secrets masqués réutilisés ; jamais de secret en réponse', async () => {
@@ -553,4 +553,33 @@ test('MCP : mises à jour (liste, rafraîchissement, installation, statut)', asy
   assert.equal((await run('proxmox_ve_install_updates', { node: 'pve1' })).state, 'running');
   assert.equal((await run('proxmox_ve_get_update_status', { node: 'pve1' })).state, 'success');
   assert.ok(!JSON.stringify(repos.events._all).includes('SSH-very-secret'));
+});
+
+test('MCP : snapshots (liste, restauration, suppression) ; nom inexistant ou invalide → aucun appel mutant ; audit', async () => {
+  const { repos, mk, client } = await setup();
+  const pve = await fakePve();
+  const inst = await mk('pve', pve.port);
+  const c = await client();
+  const guest = { instanceId: inst.id, node: 'pve1', type: 'qemu', vmid: 100 };
+  const call = (tool, args = {}) => c.callTool({ name: `proxmox_ve_${tool}`, arguments: { ...guest, ...args } });
+  const mutations = () => pve.calls.filter((x) => x.method !== 'GET');
+
+  const l = out(await call('list_snapshots'));
+  assert.deepEqual([l.total, l.snapshots.map((s) => s.name)], [1, ['before']]);
+
+  for (const tool of ['rollback_snapshot', 'delete_snapshot']) {
+    const missing = await call(tool, { name: 'ghost' });
+    assert.equal(missing.isError, true); assert.match(missing.content[0].text, /NOT_FOUND/);
+    for (const name of ['current', 'a/../b']) assert.equal((await call(tool, { name })).isError, true, `${tool} ${name}`);
+  }
+  assert.deepEqual(mutations(), []);
+
+  assert.equal(out(await call('rollback_snapshot', { name: 'before' })).upid, UPID);
+  assert.equal(out(await call('delete_snapshot', { name: 'before' })).upid, UPID);
+  assert.deepEqual(mutations().map((x) => `${x.method} ${x.path}`), ['POST nodes/pve1/qemu/100/snapshot/before/rollback', 'DELETE nodes/pve1/qemu/100/snapshot/before']);
+  await new Promise((r) => setTimeout(r, 50));
+  const audits = repos.events._all.filter((e) => e.type === 'proxmox-ve.action');
+  const seen = JSON.stringify(audits);
+  for (const s of ['mcp.snapshot.rollback', 'mcp.snapshot.delete', 'NOT_FOUND']) assert.ok(seen.includes(s), s);
+  assert.ok(!seen.includes(SECRET));
 });

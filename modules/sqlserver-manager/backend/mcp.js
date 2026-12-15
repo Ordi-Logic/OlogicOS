@@ -1,8 +1,9 @@
 // ctx.instance est résolu et autorisé par le cœur (secret déchiffré, jamais renvoyé).
-// Les erreurs exposées sont des codes : aucun secret dans les messages. Tous les outils sont en lecture seule
-// (KILL, maintenance d'index et démarrage de job ne sont volontairement pas exposés à l'IA).
+// Les erreurs exposées sont des codes : aucun secret dans les messages. Seul outil mutant : kill_session (destructive,
+// refusé tant que readOnlyMode n'est pas explicitement false). Maintenance d'index et démarrage de job ne sont pas exposés à l'IA.
 import { collect } from './collect.js';
-import { stateOf, loadLatest } from './state.js';
+import { stateOf, loadLatest, audit } from './state.js';
+import { assertWritable } from './routes.js';
 import * as M from './maintenance.js';
 import * as V from './validate.js';
 
@@ -56,4 +57,14 @@ export const runReadonlySelect = (args, ctx) => guard(async () => {
   // Toujours en lecture seule, quelle que soit la valeur de readOnlyMode de l'instance.
   const r = await M.runQuery(ctx, ctx.instance.config, { database, sql: args.query, readOnly: true, maxRows: V.MAX_MCP_ROWS });
   return { instanceId: ctx.instance.id, database, columns: r.columns, rows: r.rows, rowCount: r.rows.length, truncated: r.truncated, ms: r.ms };
+});
+
+export const killSession = (args, ctx) => guard(async () => {
+  const target = String(args.spid);
+  try {
+    assertWritable(ctx.instance);
+    const r = await M.killSession(ctx, ctx.instance.config, args.spid, args.spid);
+    await audit(ctx, ctx.instance, 'mcp.session.kill', target, 'ok');
+    return { instanceId: ctx.instance.id, ...r };
+  } catch (e) { await audit(ctx, ctx.instance, 'mcp.session.kill', target, e.code ?? 'error'); throw e; }
 });

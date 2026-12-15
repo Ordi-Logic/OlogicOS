@@ -1,8 +1,9 @@
 // ctx.instance est résolu et autorisé par le cœur (secret déchiffré, jamais renvoyé).
-// Les erreurs exposées sont des codes : aucun secret dans les messages. Tous les outils sont en lecture seule.
-import { run } from './client.js';
+// Les erreurs exposées sont des codes : aucun secret dans les messages. Seul outil mutant : kill_operation (destructive, refusé tant que readOnlyMode n'est pas explicitement false).
+import { run, MongoErr } from './client.js';
+import { assertWritable } from './routes.js';
 import { collect } from './collect.js';
-import { stateOf, loadLatest } from './state.js';
+import { stateOf, loadLatest, audit } from './state.js';
 import * as A from './admin.js';
 import * as V from './validate.js';
 import { prepare, execute } from './query.js';
@@ -54,4 +55,22 @@ export const runReadonlyQuery = (args, ctx) => guard(async () => {
   const q = prepare({ database: args.database, collection: args.collection, mode: 'find', filter: args.filter, projection: args.projection, sort: args.sort, limit: args.limit }, { maxLimit: V.MAX_MCP_LIMIT, defaultLimit: V.MAX_MCP_LIMIT });
   const r = await execute(ctx, ctx.instance.config, q, { explain: args.explain === true });
   return { instanceId: ctx.instance.id, database: q.database, collection: q.collection, ...r };
+});
+
+/** L'opération doit être en cours, visible dans currentOp, et viser une base utilisateur (jamais admin/local/config ni un thread interne). */
+export const killOperation = (args, ctx) => guard(async () => {
+  const target = String(args.opid);
+  try {
+    assertWritable(ctx.instance);
+    const opid = V.checkOpid(args.opid);
+    const r = await run(ctx, ctx.instance.config, async (db) => {
+      const op = (await A.currentOps(db)).find((o) => String(o.opid) === String(opid));
+      if (!op) throw new MongoErr('NOT_FOUND');
+      const database = op.ns.split('.')[0];
+      if (!database || V.SYSTEM_DBS.has(database)) throw new MongoErr('FORBIDDEN');
+      return { ...(await A.killOp(db, op.opid)), ns: op.ns, op: op.op, secs: op.secs };
+    });
+    await audit(ctx, ctx.instance, 'mcp.op.kill', target, 'ok');
+    return { instanceId: ctx.instance.id, ...r };
+  } catch (e) { await audit(ctx, ctx.instance, 'mcp.op.kill', target, e.code ?? 'error'); throw e; }
 });

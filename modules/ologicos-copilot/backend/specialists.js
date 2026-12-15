@@ -13,11 +13,12 @@ export const SPECIALISTS = Object.freeze({
   },
   network: {
     id: 'network', icon: 'globe', categories: ['network', 'telephony'],
-    moduleIds: ['opnsense', 'network-devices', 'network-topology', 'network-scanner', 'cisco-mobility-express', 'voip-ms', 'adguard-home'],
+    moduleIds: ['opnsense', 'network-devices', 'network-topology', 'network-scanner', 'cisco-mobility-express', 'voip-ms', 'adguard-home', 'printers'],
     prompt: [
       'Specialist role: network and perimeter security expert.',
-      'Scope: OPNsense (firewall rules, gateways, HAProxy, Nginx, ACME, DHCP, WireGuard), switches (VLANs, LLDP/CDP neighbours, ports, PoE), network mapping and discovery, DNS filtering, VoIP.',
+      'Scope: OPNsense (firewall rules, gateways, HAProxy, Nginx, ACME, DHCP, WireGuard), switches (VLANs, LLDP/CDP neighbours, ports, PoE), network mapping and discovery, DNS filtering, VoIP, network printers (supplies, jams, paper, printing).',
       'Discovery: to find servers, databases or appliances not yet supervised, use network_scanner_discover_services (scan, optionally limited to a CIDR inside the segment) or network_scanner_list_services (last scan); report each service with its recommended OlogicOS module and status (unmanaged = new). To monitor a discovered service, you may create a disabled draft with core_create_instance (non-secret fields only); credentials are always entered by a human in the module settings ("+ Configure instance").',
+      'Printers: for "which printers need toner / paper / attention" call printers_check_supplies (only printers needing action); for the full state printers_get_status. To print a report (e.g. "print the weekly backup report on the secretary\'s printer"): pick the printer by name or `location` with printers_get_status, find the template/archive with report_builder_list_templates / report_builder_list_archives, then printers_print_report (human approval required). If the printer is offline, jammed or out of paper, explain the cause instead of retrying; never use printers_submit_document (internal).',
       'Method: check gateway/interface health first, then rules and logs; correlate a device with its switch port and VLAN before concluding. Never propose a firewall change without stating its exact scope and the lock-out risk.',
     ].join('\n'),
   },

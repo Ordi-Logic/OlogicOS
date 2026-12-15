@@ -1,19 +1,21 @@
 import { useTranslation } from 'react-i18next';
 import { IntegrationPicker, inputClass } from '@ologicos/sdk';
+import PrinterFields, { DEFAULT_PRINT, usePrinterOptions } from './PrinterFields';
 import type { Delivery } from './types';
 
-const EMPTY: Delivery = { format: 'pdf', storage: [], email: null, notify: [] };
+const EMPTY: Delivery = { format: 'pdf', storage: [], email: null, notify: [], print: null };
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 export const parseRecipients = (s: string) => s.split(/[,;\s]+/).filter(Boolean);
 export const recipientsValid = (s: string) => parseRecipients(s).every((x) => EMAIL.test(x));
 
 /** Contenu (sans cadre : le conteneur repliable est fourni par le constructeur) de la livraison automatique du rapport : instances de stockage / courriel / notification du hub d'intégrations (Paramètres système). */
-export default function DeliveryPanel({ value, onChange }: { value: Delivery | null | undefined; onChange: (d: Delivery | null) => void }) {
+export default function DeliveryPanel({ value, onChange, instanceId }: { value: Delivery | null | undefined; onChange: (d: Delivery | null) => void; instanceId?: string }) {
   const { t } = useTranslation('mod:report-builder');
   const d = value ?? EMPTY;
+  const printers = usePrinterOptions(instanceId);
   const set = (p: Partial<Delivery>) => {
     const n = { ...d, ...p };
-    onChange(n.storage.length || n.email || n.notify.length ? n : null);
+    onChange(n.storage.length || n.email || n.notify.length || n.print ? n : null);
   };
   const recipients = d.email?.to.join(', ') ?? '';
   return (
@@ -39,6 +41,11 @@ export default function DeliveryPanel({ value, onChange }: { value: Delivery | n
           )}
         </div>
         <IntegrationPicker category="notification" multiple label={t('delivery.notify')} value={d.notify} onChange={(notify) => set({ notify })} />
+        {(printers.length > 0 || d.print) && (
+          <div className="flex flex-col gap-2" data-testid="rb-delivery-print">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={!!d.print} onChange={(e) => (e.target.checked ? onChange({ ...d, print: { ...DEFAULT_PRINT, printerInstanceId: printers.find((p) => p.ready)?.instanceId ?? printers[0]?.instanceId ?? '' } }) : set({ print: null }))} />{t('delivery.printEnable')}</label>
+            {d.print && <div className="pl-6"><p className="mb-2 text-xs text-hud-muted">{t('delivery.printHint')}</p><PrinterFields value={d.print} printers={printers} onChange={(print) => onChange({ ...d, print })} /></div>}
+          </div>)}
       </div>
   );
 }

@@ -9,8 +9,11 @@ export type SectionConfig = Record<string, any>;
 export interface Section { id: string; type: SectionType; title?: Bi; config: SectionConfig }
 export interface Schedule { enabled: boolean; frequency: 'daily' | 'weekly' | 'monthly'; dayOfWeek: number; dayOfMonth: number; hour: number; periodDays: number }
 export interface Branding { title: Bi; subtitle: Bi; logo: 'default' | 'custom'; orientation: 'portrait' | 'landscape'; format: 'A4' | 'Letter'; toc: boolean; footerPagination: boolean }
-export interface Delivery { format: 'pdf' | 'html'; storage: string[]; email: { instanceId: string; to: string[] } | null; notify: string[] }
-export interface DeliveryResult { kind: 'storage' | 'email' | 'notify' | 'all'; instanceId: string | null; ok: boolean; code?: string; ref?: string }
+export interface PrintDelivery { printerInstanceId: string; copies: number; duplex: boolean; colorMode: 'auto' | 'monochrome' | 'color' }
+export interface Delivery { format: 'pdf' | 'html'; storage: string[]; email: { instanceId: string; to: string[] } | null; notify: string[]; print?: PrintDelivery | null }
+export type PrinterState = 'ready' | 'printing' | 'toner' | 'error' | 'offline' | 'unknown'
+export interface PrinterOption { instanceId: string; name: string; location: string | null; state: PrinterState; ready: boolean; printEnabled: boolean }
+export interface DeliveryResult { kind: 'storage' | 'email' | 'notify' | 'print' | 'all'; instanceId: string | null; ok: boolean; code?: string; ref?: string }
 export interface TemplateInput { name: Bi; description: string; category: (typeof CATEGORIES)[number]; favorite: boolean; branding: Branding; sections: Section[]; schedule: Schedule; delivery?: Delivery | null }
 export interface Template extends TemplateInput { id: string; updatedAt?: string }
 export interface Preset extends TemplateInput { presetId: string }

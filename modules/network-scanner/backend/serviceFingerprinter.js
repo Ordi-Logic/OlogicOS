@@ -20,6 +20,18 @@ const MONGO_ISMASTER = (() => {
   return Buffer.concat([head, body]);
 })();
 
+// IPP Get-Printer-Attributes (RFC 8011) minimal, demandant uniquement `printer-make-and-model` : lecture seule, sans authentification.
+// Enveloppe HTTP/1.1 : une imprimante/serveur IPP répond `Content-Type: application/ipp` (même en erreur).
+function ippProbe(ip, port) {
+  const attr = (tag, name, value) => { const n = Buffer.from(name); const v = Buffer.from(value); const h = Buffer.alloc(3); h[0] = tag; h.writeUInt16BE(n.length, 1); const l = Buffer.alloc(2); l.writeUInt16BE(v.length); return Buffer.concat([h, n, l, v]); };
+  const head = Buffer.from([0x01, 0x01, 0x00, 0x0b, 0, 0, 0, 1, 0x01]);
+  const body = Buffer.concat([head, attr(0x47, 'attributes-charset', 'utf-8'), attr(0x48, 'attributes-natural-language', 'en'),
+    attr(0x45, 'printer-uri', `ipp://${ip}:${port}/ipp/print`), attr(0x44, 'requested-attributes', 'printer-make-and-model'), Buffer.from([0x03])]);
+  return Buffer.concat([Buffer.from(`POST /ipp/print HTTP/1.1\r\nHost: ${ip}:${port}\r\nContent-Type: application/ipp\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n`, 'latin1'), body]);
+}
+/** Modèle lu dans la réponse binaire nettoyée (octets non imprimables → « . ») : valeur textuelle qui suit `printer-make-and-model`. */
+export const ippModelOf = (banner) => { const m = /printer-make-and-model[^A-Za-z0-9]{0,6}([A-Za-z0-9][ -~]{2,59}?)(?:\.\.|$)/.exec(String(banner ?? '')); return m ? sanitize(m[1].replace(/\.+$/, ''), 60) : ''; };
+
 const baseUrl = (scheme, ip, port) => `${scheme}://${ip}:${port}`;
 const hostCfg = (ip, port, extra = {}) => ({ host: ip, port, ...extra });
 
@@ -64,6 +76,11 @@ export const SERVICE_SIGNATURES = [
     prefill: (ip, port, scheme) => ({ name: `TrueNAS (${ip})`, config: { baseUrl: baseUrl(scheme, ip, port), ignoreSslErrors: scheme === 'https' } }) },
   { id: 'adguard', app: 'AdGuard Home', targetModuleId: 'adguard-home', category: 'network-mgmt', kind: 'http', ports: [3000, 80, 443], path: '/', match: { title: /adguard home/ },
     prefill: (ip, port, scheme) => ({ name: `AdGuard Home (${ip})`, config: { baseUrl: baseUrl(scheme, ip, port) } }) },
+  { id: 'printer-ipp', app: 'Imprimante réseau (IPP)', targetModuleId: 'printers', category: 'iot', kind: 'tcp', ports: [631], send: ippProbe, match: { banner: /content-type:\s*application\/ipp/i }, minBytes: 12,
+    prefill: (ip, port, _scheme, _nm, facts) => { const model = ippModelOf(facts?.banner); return { name: `${model || 'Imprimante'} (${ip})`, config: { host: ip, protocol: 'auto', ippPort: port, ippPath: '/ipp/print' } }; } },
+  // JetDirect (RAW 9100) : le port seul est ambigu (node exporter, etc.) et on n'y envoie JAMAIS de données (une imprimante les imprimerait) → confiance basse, écartée si l'IPP a répondu.
+  { id: 'printer-jetdirect', app: 'Imprimante réseau (JetDirect)', targetModuleId: 'printers', category: 'iot', kind: 'port', ports: [9100], confidence: 'low',
+    prefill: (ip) => ({ name: `Imprimante (${ip})`, config: { host: ip, protocol: 'auto' } }) },
 ];
 
 /** Sémaphore minimal : au plus `max` tâches simultanées. */
@@ -123,7 +140,7 @@ async function probeHttp(sig, ip, port, ctx) {
 async function probeTcp(sig, ip, port, ctx, banner) {
   if (!sig.send && banner) return { facts: { banner } };
   try {
-    const r = await ctx.connectors.net.tcpProbe(ip, port, { timeoutMs: PROBE_TIMEOUT_MS, readBanner: true, ...(sig.send ? { send: sig.send } : {}), maxBytes: 512 });
+    const r = await ctx.connectors.net.tcpProbe(ip, port, { timeoutMs: PROBE_TIMEOUT_MS, readBanner: true, ...(sig.send ? { send: typeof sig.send === 'function' ? sig.send(ip, port) : sig.send } : {}), maxBytes: 512 });
     if (r.state !== 'open' || !r.banner || r.banner.length < (sig.minBytes ?? 1)) return null;
     return { facts: { banner: r.banner } };
   } catch { return null; }
@@ -154,7 +171,11 @@ export async function detectServices(ip, open, ctx, { installed, scanned = new S
     for (const sig of sigs.filter((s) => s.ports.includes(port))) {
       if (signal?.aborted) return;
       let hit = null; let json = null; let scheme = 'tcp'; let facts = null;
-      if (sig.kind === 'http') {
+      if (sig.kind === 'port') {
+        facts = { banner: bannerKnown ?? '' };
+        if (/^HTTP\//i.test(facts.banner)) continue; // un service HTTP sur ce port n'est pas une imprimante RAW
+        hit = sig;
+      } else if (sig.kind === 'http') {
         const key = `${sig.path}|${(sig.schemes ?? []).join()}`;
         if (!httpCache.has(key)) httpCache.set(key, await probeHttp(sig, ip, port, ctx));
         const r = httpCache.get(key); if (!r) continue;
@@ -163,11 +184,11 @@ export async function detectServices(ip, open, ctx, { installed, scanned = new S
         const r = await probeTcp(sig, ip, port, ctx, bannerKnown); if (!r) continue;
         facts = r.facts;
       }
-      if (!matches(sig, facts)) continue;
+      if (sig.kind !== 'port' && !matches(sig, facts)) continue;
       hit = sig;
       const version = versionOf(hit, facts, json);
       const nm = hit.nameFrom && json && typeof json[hit.nameFrom] === 'string' ? sanitize(json[hit.nameFrom], 60) : '';
-      const pre = hit.prefill(ip, port, scheme, nm);
+      const pre = hit.prefill(ip, port, scheme, nm, facts);
       const key = `${port}:${hit.targetModuleId}`;
       const prev = found.get(key);
       if (prev && prev.confidence === 'high' && (hit.confidence ?? 'high') !== 'high') continue;
@@ -177,5 +198,6 @@ export async function detectServices(ip, open, ctx, { installed, scanned = new S
       });
     }
   })));
+  if ([...found.values()].some((x) => x.sigId === 'printer-ipp')) for (const [k, x] of found) if (x.sigId === 'printer-jetdirect') found.delete(k);
   return [...found.values()].sort((a, b) => a.port - b.port);
 }

@@ -1,0 +1,523 @@
+{
+  "id": "printers",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [
+    {
+      "name": "history",
+      "timeField": "ts",
+      "ttlDays": 365
+    }
+  ],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "printer",
+  "category": "network",
+  "connectors": [
+    "snmp",
+    "rest",
+    "net"
+  ],
+  "permissions": ["mcp:invoke"],
+  "targetKey": "host",
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "schema": [
+      {
+        "key": "host",
+        "type": "string",
+        "label": "module.fields.host",
+        "required": true
+      },
+      {
+        "key": "protocol",
+        "type": "select",
+        "label": "module.fields.protocol",
+        "options": [
+          "auto",
+          "snmp",
+          "ipp"
+        ],
+        "default": "auto"
+      },
+      {
+        "key": "snmpVersion",
+        "type": "select",
+        "label": "module.fields.snmpVersion",
+        "options": [
+          "2c",
+          "1",
+          "3"
+        ],
+        "default": "2c"
+      },
+      {
+        "key": "snmpCommunity",
+        "type": "secret",
+        "label": "module.fields.snmpCommunity",
+        "encrypted": true,
+        "default": "public"
+      },
+      {
+        "key": "snmpPort",
+        "type": "number",
+        "label": "module.fields.snmpPort",
+        "default": 161,
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "username",
+        "type": "string",
+        "label": "module.fields.username"
+      },
+      {
+        "key": "authProtocol",
+        "type": "select",
+        "label": "module.fields.authProtocol",
+        "options": [
+          "sha",
+          "md5",
+          "sha256"
+        ],
+        "default": "sha"
+      },
+      {
+        "key": "authKey",
+        "type": "secret",
+        "label": "module.fields.authKey",
+        "encrypted": true
+      },
+      {
+        "key": "privProtocol",
+        "type": "select",
+        "label": "module.fields.privProtocol",
+        "options": [
+          "aes",
+          "des"
+        ],
+        "default": "aes"
+      },
+      {
+        "key": "privKey",
+        "type": "secret",
+        "label": "module.fields.privKey",
+        "encrypted": true
+      },
+      {
+        "key": "ippPort",
+        "type": "number",
+        "label": "module.fields.ippPort",
+        "default": 631,
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "ippPath",
+        "type": "string",
+        "label": "module.fields.ippPath",
+        "default": "/ipp/print"
+      },
+      {
+        "key": "ippUseTls",
+        "type": "boolean",
+        "label": "module.fields.ippUseTls",
+        "default": false
+      },
+      {
+        "key": "ignoreSslErrors",
+        "type": "boolean",
+        "label": "module.fields.ignoreSslErrors",
+        "default": true
+      },
+      {
+        "key": "rawPdf",
+        "type": "boolean",
+        "label": "module.fields.rawPdf",
+        "default": false
+      },
+      {
+        "key": "printEnabled",
+        "type": "boolean",
+        "label": "module.fields.printEnabled",
+        "default": true
+      },
+      {
+        "key": "defaultMediaSize",
+        "type": "select",
+        "label": "module.fields.defaultMediaSize",
+        "options": [
+          "na_letter_8.5x11in",
+          "iso_a4_210x297mm"
+        ],
+        "default": "na_letter_8.5x11in"
+      },
+      {
+        "key": "defaultDuplex",
+        "type": "boolean",
+        "label": "module.fields.defaultDuplex",
+        "default": true
+      },
+      {
+        "key": "location",
+        "type": "string",
+        "label": "module.fields.location"
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "default": 120,
+        "min": 30,
+        "max": 3600
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collect",
+      "handler": "collectMetrics",
+      "defaultInterval": "30s",
+      "configurable": true
+    }
+  ],
+  "alertDefinitions": [
+    {
+      "eventKey": "printers.offline",
+      "label": {
+        "fr": "Imprimante hors ligne",
+        "en": "Printer offline"
+      },
+      "description": {
+        "fr": "L'imprimante ne répond ni en SNMP ni en IPP.",
+        "en": "The printer answers neither SNMP nor IPP."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 3
+    },
+    {
+      "eventKey": "printers.toner_low",
+      "label": {
+        "fr": "Niveau d'encre / toner faible",
+        "en": "Low ink / toner level"
+      },
+      "description": {
+        "fr": "Un consommable d'encre ou de toner passe sous le seuil.",
+        "en": "An ink or toner supply dropped below the threshold."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 2,
+      "defaultThreshold": {
+        "value": 15,
+        "unit": "%",
+        "min": 1,
+        "max": 50
+      }
+    },
+    {
+      "eventKey": "printers.toner_empty_down",
+      "label": {
+        "fr": "Cartouche d'encre / toner vide",
+        "en": "Ink / toner cartridge empty"
+      },
+      "description": {
+        "fr": "Une cartouche d'encre ou de toner est vide.",
+        "en": "An ink or toner cartridge is empty."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "printers.paper_jam_down",
+      "label": {
+        "fr": "Bourrage papier détecté",
+        "en": "Paper jam detected"
+      },
+      "description": {
+        "fr": "Un bourrage papier bloque l'imprimante.",
+        "en": "A paper jam is blocking the printer."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "printers.paper_empty_low",
+      "label": {
+        "fr": "Bac à papier vide",
+        "en": "Paper tray empty"
+      },
+      "description": {
+        "fr": "Plus de papier dans les bacs.",
+        "en": "No paper left in the trays."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 2
+    },
+    {
+      "eventKey": "printers.hardware_failed",
+      "label": {
+        "fr": "Erreur matérielle / Capot ouvert / Maintenance",
+        "en": "Hardware error / Cover open / Maintenance"
+      },
+      "description": {
+        "fr": "Capot ouvert, intervention ou maintenance requise.",
+        "en": "Cover open, service or maintenance required."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "printers.print_job_failed",
+      "label": {
+        "fr": "Échec d'impression d'un rapport",
+        "en": "Report print job failed"
+      },
+      "description": {
+        "fr": "Un travail d'impression envoyé par OlogicOS a échoué.",
+        "en": "A print job sent by OlogicOS failed."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    }
+  ],
+  "events": [
+    "printers.metrics",
+    "printers.offline",
+    "printers.online",
+    "printers.toner_low",
+    "printers.toner_recovered",
+    "printers.toner_empty_down",
+    "printers.toner_empty_cleared",
+    "printers.paper_jam_down",
+    "printers.paper_jam_cleared",
+    "printers.paper_empty_low",
+    "printers.paper_empty_cleared",
+    "printers.hardware_failed",
+    "printers.hardware_resolved",
+    "printers.print_job_failed",
+    "printers.job_submitted"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "printers_get_status",
+        "description": "État de TOUTES les imprimantes supervisées (instanceId : n'importe quelle instance du module) : statut, erreurs, message LCD, niveaux de toner/encre en %, bacs, compteur de pages, protocole. Lecture seule.",
+        "handler": "getStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      {
+        "name": "printers_check_supplies",
+        "description": "Liste uniquement les imprimantes nécessitant une intervention : consommable sous le seuil ou vide, bourrage, bac à papier vide, capot ouvert/maintenance, hors ligne. `thresholdPct` remplace le seuil d'alerte des instances. instanceId : n'importe quelle instance du module.",
+        "handler": "checkSupplies",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "thresholdPct": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        }
+      },
+      {
+        "name": "printers_print_report",
+        "description": "Imprime un rapport de Report Studio sur l'imprimante `instanceId` (génère le modèle `reportTemplateId` ou imprime l'archive `archiveId` — un seul des deux). Validation humaine obligatoire. Utiliser report_builder_list_templates / report_builder_list_archives pour retrouver l'identifiant et ologicos_list_instances (champ location/nom) pour choisir l'imprimante.",
+        "handler": "printReport",
+        "readOnly": false,
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reportTemplateId": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "archiveId": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "copies": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "duplex": {
+              "type": "boolean"
+            },
+            "colorMode": {
+              "enum": [
+                "auto",
+                "monochrome",
+                "color"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "printers_submit_document",
+        "description": "USAGE INTERNE (report-builder) : envoie un PDF en base64 (≤ 8 Mo) à l'imprimante `instanceId`. Ne pas appeler depuis le Co-Pilote : utiliser printers_print_report.",
+        "handler": "submitDocument",
+        "readOnly": false,
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "pdfBase64"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "pdfBase64": {
+              "type": "string",
+              "maxLength": 11800000
+            },
+            "jobName": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "copies": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "duplex": {
+              "type": "boolean"
+            },
+            "mediaSize": {
+              "enum": [
+                "na_letter_8.5x11in",
+                "iso_a4_210x297mm"
+              ]
+            },
+            "colorMode": {
+              "enum": [
+                "auto",
+                "monochrome",
+                "color"
+              ]
+            },
+            "source": {
+              "enum": [
+                "report",
+                "schedule",
+                "copilot",
+                "api"
+              ]
+            },
+            "actor": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        }
+      }
+    ]
+  },
+  "copilot": {
+    "aliases": [
+      "imprimante",
+      "imprimantes",
+      "printer",
+      "printers",
+      "toner",
+      "jetdirect",
+      "ipp"
+    ],
+    "recipes": [
+      {
+        "id": "printer-supplies",
+        "description": "Which printers need toner, ink or paper, or an intervention",
+        "triggers": [
+          "toner",
+          "cartouche",
+          "encre",
+          "imprimante a besoin",
+          "quelles imprimantes",
+          "printer supplies",
+          "low toner",
+          "needs toner",
+          "bourrage",
+          "paper jam"
+        ],
+        "tools": [
+          "printers_check_supplies",
+          "printers_get_status"
+        ],
+        "steps": [
+          "`printers_check_supplies` lists only printers needing attention (low/empty supply, jam, no paper, cover open, offline).",
+          "If the user needs full detail for one printer, `printers_get_status`.",
+          "Give per printer: name, location, colour and % left, and the action to take; sort by severity."
+        ]
+      },
+      {
+        "id": "printer-status",
+        "description": "Overall state of the supervised printers (status, LCD message, page counters)",
+        "triggers": [
+          "état des imprimantes",
+          "statut imprimante",
+          "printers status",
+          "printer status",
+          "compteur de pages",
+          "page counter"
+        ],
+        "tools": [
+          "printers_get_status"
+        ],
+        "steps": [
+          "`printers_get_status` returns every printer (status, errors, LCD, supplies %, trays, page count).",
+          "Flag `stale` printers (no recent data) and offline ones first."
+        ]
+      },
+      {
+        "id": "print-report",
+        "description": "Print a Report Studio report on a network printer",
+        "triggers": [
+          "imprime le rapport",
+          "imprimer le rapport",
+          "print the report",
+          "print report",
+          "envoie à l'imprimante",
+          "send to printer"
+        ],
+        "tools": [
+          "ologicos_list_instances",
+          "report_builder_list_templates",
+          "report_builder_list_archives",
+          "printers_get_status",
+          "printers_print_report"
+        ],
+        "steps": [
+          "`ologicos_list_instances` (moduleId printers) then `printers_get_status` to match the printer by name or location (e.g. \"secrétariat\") and check it is online.",
+          "`report_builder_list_templates` / `report_builder_list_archives` to find the template (generated on print) or an existing archive.",
+          "State the report, printer, copies and duplex, then `printers_print_report` (human approval required).",
+          "Report the result; on `PRINTER_BLOCKED` or `OFFLINE` explain the cause (jam, no paper, offline) instead of retrying."
+        ]
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

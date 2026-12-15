@@ -90,3 +90,24 @@ Ils ne sont injectés dans `ctx` que si `permissions` les liste :
 - `metrics:read` → `ctx.metrics.listSources()` (`[{ moduleId, instances:[{id,name}], collections:[{name,timeField,ttlDays}] }]`) et `ctx.metrics.collection(moduleId, name)` (lecture seule : `find`, `aggregate`, `countDocuments`, `distinct` ; collection déclarée dans `collections` d'un module chargé, `maxTimeMS` 5 s, `$out/$merge/$lookup/$unionWith/$function/$accumulator` refusés). Réservé aux modules transversaux (ex. `custom-charts`).
 - Champs de manifeste : `singleton: true` (le cœur sème l'unique instance au démarrage, refuse une 2e création et la suppression) ; `viewerWrite: true` (le module applique lui-même la lecture seule du rôle `viewer` sur ses routes non-GET ; par défaut le cœur répond 403 à toute écriture d'un `viewer` sous `/api/modules/<id>`) ; `publicRoutes: [{ method, path }]` (routes du module **sans JWT**, chemin relatif à `/api/modules/<id>` ; à réserver aux appels authentifiés par un secret dans le chemin ou l'en-tête, avec limitation de débit et `logLevel: 'silent'` si le secret est dans l'URL).
 
+
+
+## Clé `copilot` : être branché par l'assistant (optionnel)
+
+Un module qui se connecte à un service déployable en conteneur (base de données, etc.) peut déclarer comment le Co-Pilote doit le provisionner. Ce sont des **données pures** validées au chargement :
+
+```json
+"copilot": {
+  "aliases": ["mysql", "mariadb"],
+  "provisioning": {
+    "images": [{ "match": ["mariadb"], "image": "mariadb:11", "port": 3306, "dataPath": "/var/lib/mysql",
+                 "env": [{ "key": "MARIADB_ROOT_PASSWORD", "value": "{secret}" }] }],
+    "instanceConfig": { "instanceName": "{name}", "host": "{host}", "port": "{port}", "username": "root", "password": "{secret}" },
+    "healthTool": "mysql_manager_get_server_health"
+  }
+}
+```
+
+- Placeholders : `{host}` (hôte Docker), `{port}` (port publié), `{secret}` (jeton `core_generate_secret`, jamais en clair), `{name}`.
+- Règles vérifiées : `healthTool` est un outil `readOnly` du module ; tout champ secret vaut `{secret}` ; chaque champ requis sans défaut est renseigné.
+- Le secret n'est jamais saisi dans le chat : le serveur substitue le jeton après approbation humaine.

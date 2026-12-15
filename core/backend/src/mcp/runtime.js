@@ -1,5 +1,15 @@
 import Ajv from 'ajv';
 import { canAccessModule } from './auth.js';
+import { randomBytes } from 'node:crypto';
+import { isSecretField } from '../instances/validate.js';
+import { targetKeyOf } from '../events/limiter.js';
+import { portsOf } from '../module-loader/instances-index.js';
+
+// Secrets générés côté serveur : jeton opaque `secretref:<id>` substitué APRÈS approbation, la valeur n'est jamais montrée au LLM.
+const SECRET_REF = /^secretref:([A-Za-z0-9_-]{16,40})$/;
+const SECRET_TTL_MS = 60 * 60_000;
+const SECRET_MAX = 200;
+const SECRET_PER_OWNER = 20;
 
 export const MAX_RESULT_CHARS = 1_000_000;
 
@@ -51,7 +61,30 @@ export const CORE_TOOLS = [
     severityOverride: { type: ['string', 'null'], enum: ['default', 'info', 'warning', 'critical', null] },
     thresholdOverride: { type: ['number', 'null'] },
   }, ['instanceId', 'eventKey'], { readOnly: false, destructive: true }),
+  coreTool('core_generate_secret', 'Génère un mot de passe aléatoire côté serveur et renvoie un JETON opaque `secretref:<id>` (la valeur n\'est jamais révélée). Placez ce jeton tel quel comme valeur d\'un champ secret (variable d\'environnement isSecret d\'un conteneur, champ mot de passe de core_create_instance) : le serveur le remplace par la vraie valeur à l\'exécution. Valable 1 h, réutilisable pour plusieurs appels. Aucun effet persistant (simple jeton en mémoire) : pas de validation humaine.', {
+    length: { type: 'integer', minimum: 16, maximum: 64, default: 24 },
+  }, []),
+  coreTool('core_get_module_provisioning', 'Plan pour brancher un service déployé en conteneur de test sur son module OlogicOS (ex. « mariadb » → module de base MySQL/MariaDB) : module, image conseillée, port du conteneur, variables d\'environnement (le placeholder {secret} se remplace par un jeton core_generate_secret), configuration d\'instance à créer ({host} = hôte Docker, {port} = port publié, {secret}, {name}) et outil de santé. `keyword` = mot-clé libre (mariadb, postgres…). Lecture seule.', {
+    keyword: { type: 'string', minLength: 1, maxLength: 60 },
+  }, ['keyword']),
+  coreTool('core_get_module_schema', 'Schéma de configuration d\'instance d\'un module (clé, type, requis, défaut, options, secret) et indicateur instance unique. Aucun secret ni valeur d\'instance. À appeler avant core_create_instance.', {
+    moduleId: { type: 'string', minLength: 1, maxLength: 64 },
+  }, ['moduleId']),
+  coreTool('core_create_instance', 'Crée une instance d\'un module. Les champs de type secret (mots de passe, jetons) n\'acceptent QUE un jeton `secretref:` obtenu via core_generate_secret (jamais une valeur en clair). Si tous les secrets requis sont fournis par jeton, l\'instance est créée activée ; sinon c\'est un brouillon DÉSACTIVÉ que l\'administrateur complète dans l\'interface du module. Valide la config contre le manifeste et le quota de licence ; `config` n\'utilise QUE les clés de core_get_module_schema (aucune autre propriété n\'est acceptée au premier niveau : seulement moduleId, name, config, tags). Validation humaine requise.', {
+    moduleId: { type: 'string', minLength: 1, maxLength: 64 }, name: { type: 'string', minLength: 1, maxLength: 100 },
+    config: { type: 'object', description: 'Champs non secrets du schéma (voir core_get_module_schema)' },
+    tags: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 40 } },
+  }, ['moduleId', 'name'], { readOnly: false, destructive: true }),
 ];
+
+/** Erreurs Ajv lisibles : nomme la propriété en trop / le chemin fautif (le texte par défaut ne l'indique pas). */
+const ajvErrors = (errors = []) => errors.map((e) => {
+  const where = e.instancePath ? e.instancePath.slice(1).replaceAll('/', '.') : '(arguments)';
+  if (e.keyword === 'additionalProperties') return `${where}: propriété inconnue "${e.params.additionalProperty}" (supprimez-la)`;
+  if (e.keyword === 'required') return `${where}: propriété requise "${e.params.missingProperty}"`;
+  if (e.keyword === 'enum') return `${where}: ${e.message} (${(e.params.allowedValues ?? []).join(', ')})`;
+  return `${where}: ${e.message}`;
+}).join('; ');
 
 const INTEGRATION_RATE = { max: 10, windowMs: 60_000 };
 
@@ -69,6 +102,48 @@ function compileTemplate(tpl) {
  */
 export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
+  const secrets = new Map(); // id → { value, owner, exp }
+  const sweepSecrets = () => { const now = Date.now(); for (const [k, v] of secrets) if (v.exp < now) secrets.delete(k); };
+  const newSecret = (owner, length) => {
+    sweepSecrets();
+    // Plafonds : par propriétaire (un appelant ne peut pas évincer les jetons des autres) puis global.
+    const mine = [...secrets].filter(([, v]) => v.owner === owner);
+    if (mine.length >= SECRET_PER_OWNER) secrets.delete(mine[0][0]);
+    if (secrets.size >= SECRET_MAX) secrets.delete(secrets.keys().next().value);
+    const id = randomBytes(12).toString('base64url');
+    // Alphabet sans caractères ambigus ni shell/SQL-sensibles : valable dans une variable d'environnement comme dans un champ mot de passe.
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const value = [...randomBytes(length)].map((b) => alphabet[b % alphabet.length]).join('');
+    secrets.set(id, { value, owner, exp: Date.now() + SECRET_TTL_MS });
+    return `secretref:${id}`;
+  };
+  /** Remplace récursivement les jetons `secretref:` par leur valeur ; { args, paths (clés d'origine), values } ou { error }. */
+  function resolveRefs(principal, input) {
+    const paths = new Set(); const values = [];
+    let bad = false;
+    const walk = (v, path) => {
+      if (typeof v === 'string') {
+        const m = SECRET_REF.exec(v);
+        if (!m) return v;
+        const e = secrets.get(m[1]);
+        if (!e || e.exp < Date.now() || e.owner !== principal.name) { bad = true; return v; }
+        paths.add(path); values.push(e.value);
+        return e.value;
+      }
+      if (Array.isArray(v)) return v.map((x, i) => walk(x, `${path}[${i}]`));
+      if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, path ? `${path}.${k}` : k)]));
+      return v;
+    };
+    const args = walk(input, '');
+    return bad ? { error: 'secretref invalide ou expiré : appelez à nouveau core_generate_secret' } : { args, paths, values };
+  }
+  /** Retire toute valeur résolue d'un résultat avant de le renvoyer (défense en profondeur). */
+  const scrub = (out, values) => {
+    if (!values.length || !out) return out;
+    const clean = (t) => values.reduce((acc, v) => acc.split(v).join('********'), t);
+    if (out.isError) return { ...out, message: clean(String(out.message)) };
+    try { return { ...out, value: JSON.parse(clean(JSON.stringify(out.value ?? null))) }; } catch { return out; }
+  };
   const ajv = new Ajv({ allErrors: true, strict: false, useDefaults: true });
   const validators = new Map(); // nom d'outil → fonction de validation
   let table = null;
@@ -138,7 +213,55 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     ];
   }
 
-  async function callCore(principal, name, args) {
+  const fieldsHint = (fields) => `Champs de config attendus : ${fields.map((f) => `${f.key}${isSecretField(f) ? ' (secret : jeton secretref)' : ''}${f.required && f.default === undefined ? ' [requis]' : ''}`).join(', ')}. \`name\` (nom de l'instance) est distinct des champs de config.`;
+  function createError(e, hint) {
+    if (e.code === 'LICENSE_INSTANCE_LIMIT_REACHED') return 'quota de licence atteint (LICENSE_INSTANCE_LIMIT_REACHED)';
+    if (e.statusCode === 400) return `configuration invalide : ${(e.details ?? [e.message]).join('; ')}. ${hint ?? ''}`.trim();
+    if (e.statusCode === 404 || e.statusCode === 409) return e.message;
+    return 'création impossible';
+  }
+  /** Normalise et valide une création SANS écrire : { error } ou { body, draft, secretKeys, given, fieldsHint } (partagé par l'appel réel et le test à blanc). */
+  async function prepareCreate(args, meta = {}) {
+    const entry = registry.get(args.moduleId);
+    const fields = entry?.manifest?.instanceConfig?.schema ?? [];
+    const secretFields = fields.filter(isSecretField);
+    const secretKeys = secretFields.map((f) => f.key);
+    const config = { ...(args.config ?? {}) };
+    // Convention fréquente des modules : le champ de config `instanceName` reprend le nom de l'instance s'il est omis.
+    if (fields.some((f) => f.key === 'instanceName') && (config.instanceName === undefined || config.instanceName === '')) config.instanceName = args.name;
+    const given = Object.keys(config).filter((k) => secretKeys.includes(k) && config[k] !== undefined && config[k] !== null && config[k] !== '');
+    const plain = given.filter((k) => !meta.refPaths?.has(`config.${k}`));
+    const hint = fieldsHint(fields);
+    if (plain.length) return { error: `champs secrets refusés (${plain.join(', ')}) : utilisez un jeton core_generate_secret, ou laissez l'administrateur les saisir dans l'interface du module. ${hint}` };
+    const draft = !secretFields.filter((f) => f.required).every((f) => given.includes(f.key));
+    const body = { name: args.name, config, tags: args.tags };
+    try { await service.validateCreate(args.moduleId, body, { draft }); } catch (e) { return { error: createError(e, hint) }; }
+    return { body, draft, secretKeys, given, fieldsHint: hint };
+  }
+
+  /**
+   * Test à blanc AVANT toute approbation humaine : mêmes contrôles que l'appel réel (droits, schéma d'arguments, jetons secretref,
+   * et pour core_create_instance : config, doublon, singleton, quota) sans rien exécuter ni écrire. → { ok } | { ok:false, message }.
+   */
+  async function precheck(principal, name, args = {}) {
+    const core = CORE_TOOLS.find((t) => t.name === name);
+    const tool = core ? null : T().tools.get(name);
+    if (!core && (!tool || !canAccessModule(principal, tool.moduleId))) return { ok: false, message: 'outil inconnu' };
+    if (principal.readOnly && !(core ?? tool).readOnly) return { ok: false, message: 'lecture seule : outil refusé' };
+    const validate = core ? ajv.compile(core.inputSchema) : validators.get(name);
+    if (!validate(args)) return { ok: false, message: `arguments invalides : ${ajvErrors(validate.errors)}` };
+    const rr = resolveRefs(principal, args);
+    if (rr.error) return { ok: false, message: rr.error };
+    if (name === 'core_create_instance') {
+      const entry = registry.get(args.moduleId);
+      if (!entry || entry.status !== 'loaded' || !canAccessModule(principal, args.moduleId)) return { ok: false, message: 'module introuvable' };
+      const prep = await prepareCreate(rr.args, { refPaths: rr.paths });
+      if (prep.error) return { ok: false, message: scrub(err(prep.error), rr.values).message };
+    }
+    return { ok: true };
+  }
+
+  async function callCore(principal, name, args, meta = {}) {
     switch (name) {
       case 'ologicos_list_modules': {
         const counts = {};
@@ -146,6 +269,8 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         return res([...registry.values()].filter((e) => canAccessModule(principal, e.moduleId)).map((e) => ({
           id: e.moduleId, status: e.status, version: e.manifest?.version ?? null, connectors: e.manifest?.connectors ?? [],
           instances: counts[e.moduleId] ?? 0,
+          ...(e.manifest?.copilot?.aliases?.length ? { aliases: e.manifest.copilot.aliases } : {}),
+          ...(e.manifest?.copilot?.provisioning ? { provisionable: true } : {}),
           tools: [...T().tools.values()].filter((t) => t.moduleId === e.moduleId && visible(principal, t)).map((t) => t.def.name),
           ...(e.status !== 'loaded' ? { error: e.error } : {}),
         })));
@@ -153,7 +278,11 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       case 'ologicos_list_instances': {
         if (args.moduleId && !canAccessModule(principal, args.moduleId)) return res([]);
         const list = await service.list({ moduleId: args.moduleId });
-        return res(list.filter((i) => canAccessModule(principal, i.moduleId)).map(({ id, moduleId, name: n, enabled, status, lastSeenAt, tags }) => ({ instanceId: id, moduleId, name: n, enabled, status, lastSeenAt, tags })));
+        return res(list.filter((i) => canAccessModule(principal, i.moduleId)).map(({ id, moduleId, name: n, enabled, status, lastSeenAt, tags, config }) => ({
+          instanceId: id, moduleId, name: n, enabled, status, lastSeenAt, tags,
+          // Cible réseau non secrète (hôte + ports) : sert par ex. à relier une base déployée sur un hôte Docker à son module.
+          target: { host: targetKeyOf(config, registry.get(moduleId)?.manifest?.targetKey), ports: portsOf(config) },
+        })));
       }
       case 'ologicos_get_instance_status': {
         const inst = await publicInstanceFor(principal, args.instanceId);
@@ -233,6 +362,57 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
           return res(files.slice(0, 200).map(({ id, path, name: n, size, modifiedAt }) => ({ id, path, name: n, size, modifiedAt })));
         } catch (e) { return err(`listage impossible (${e.code ?? 'FAILED'})`); }
       }
+      case 'core_get_module_provisioning': {
+        const kw = String(args.keyword).toLowerCase().trim();
+        const hits = [];
+        for (const e of registry.values()) {
+          const prov = e.status === 'loaded' ? e.manifest?.copilot?.provisioning : null;
+          if (!prov || !canAccessModule(principal, e.moduleId)) continue;
+          const names = [e.moduleId, ...(e.manifest.copilot.aliases ?? [])];
+          const image = prov.images.find((i) => i.match.some((m) => kw.includes(m) || m.includes(kw)));
+          if (image || names.some((n) => kw.includes(n) || n.includes(kw))) hits.push({ e, prov, image: image ?? prov.images[0] });
+        }
+        if (!hits.length) return err('aucun module ne déclare de provisionnement pour ce mot-clé');
+        const { e, prov, image } = hits[0];
+        return res({
+          moduleId: e.moduleId, singleton: e.manifest.singleton === true,
+          container: { image: image.image, containerPort: image.port, dataPath: image.dataPath ?? null, env: image.env ?? [] },
+          instanceConfig: prov.instanceConfig, healthTool: prov.healthTool ?? null,
+          otherCandidates: hits.slice(1).map((h) => h.e.moduleId),
+          steps: [
+            'core_generate_secret → jeton',
+            'docker_manager_list_containers : choisir un port hôte libre',
+            'docker_manager_deploy_container (image, ports, env avec {secret} = jeton, isSecret) après annonce du plan',
+            'docker_manager_inspect_container jusqu\'à ce que le conteneur tourne',
+            'core_create_instance (moduleId, instanceConfig avec {host}/{port}/{secret}/{name} remplacés)',
+            'healthTool pour vérifier la connexion',
+          ],
+        });
+      }
+      case 'core_generate_secret':
+        return res({ ref: newSecret(principal.name, args.length ?? 24), note: 'Utilisez ce jeton tel quel comme valeur de champ secret ; la valeur reste inconnue de vous.' });
+      case 'core_get_module_schema':
+      case 'core_create_instance': {
+        const entry = registry.get(args.moduleId);
+        if (!entry || entry.status !== 'loaded' || !canAccessModule(principal, args.moduleId)) return err('module introuvable');
+        const fields = entry.manifest.instanceConfig?.schema ?? [];
+        if (name === 'core_get_module_schema') {
+          return res({
+            moduleId: args.moduleId, singleton: entry.manifest.singleton === true,
+            fields: fields.map((f) => ({ key: f.key, type: isSecretField(f) ? 'secret' : f.type, required: f.required === true, ...(f.default !== undefined && !isSecretField(f) ? { default: f.default } : {}), ...(f.options ? { options: f.options } : {}), ...(f.min !== undefined ? { min: f.min } : {}), ...(f.max !== undefined ? { max: f.max } : {}) })),
+          });
+        }
+        const prep = await prepareCreate(args, meta);
+        if (prep.error) return err(prep.error);
+        try {
+          const inst = await service.create(args.moduleId, prep.body, null, { draft: prep.draft });
+          return res({
+            created: true, instanceId: inst.id, moduleId: inst.moduleId, name: inst.name, enabled: inst.enabled,
+            secretsToProvide: prep.secretKeys.filter((k) => !prep.given.includes(k)),
+            next: inst.enabled ? 'Instance active.' : 'Complétez les secrets puis activez l\'instance dans l\'interface du module.',
+          });
+        } catch (e) { return err(createError(e, prep.fieldsHint)); }
+      }
       case 'core_list_instance_alerts':
       case 'core_configure_instance_alerts': {
         const svc = getAlerts(); if (!svc) return err('alertes indisponibles');
@@ -271,10 +451,12 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         return err('cette clé API est en lecture seule : outil refusé');
       }
       const v = ajv.compile(core.inputSchema);
-      if (!v(args)) return err(`arguments invalides : ${ajv.errorsText(v.errors)}`);
+      if (!v(args)) return err(`arguments invalides : ${ajvErrors(v.errors)}`);
+      const rr = resolveRefs(principal, args);
+      if (rr.error) return err(rr.error);
       const started = Date.now();
       let out;
-      try { out = await callCore(principal, name, args); } catch (e) { log.error({ err: e.message, tool: name }, 'Outil cœur en erreur'); out = err('erreur interne'); }
+      try { out = scrub(await callCore(principal, name, rr.args, { refPaths: rr.paths }), rr.values); } catch (e) { log.error({ err: e.message, tool: name }, 'Outil cœur en erreur'); out = err('erreur interne'); }
       if (!core.readOnly) audit(principal, 'core.mcp.audit', 'info', {}, { tool: name, destructive: core.destructive, outcome: out?.isError ? 'error' : 'ok', durationMs: Date.now() - started, argKeys: Object.keys(args) });
       return out;
     }
@@ -287,8 +469,10 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     }
 
     const validate = validators.get(name);
-    if (!validate(args)) return err(`arguments invalides : ${ajv.errorsText(validate.errors)}`);
-    const { instanceId, ...rest } = args;
+    if (!validate(args)) return err(`arguments invalides : ${ajvErrors(validate.errors)}`);
+    const rr = resolveRefs(principal, args);
+    if (rr.error) return err(rr.error);
+    const { instanceId, ...rest } = rr.args;
     const instance = tool.noInstance ? null : await instanceFor(principal, instanceId, tool.moduleId);
     if (!tool.noInstance) {
       if (!instance) return err(`instance introuvable pour le module ${tool.moduleId} : ${instanceId}`);
@@ -320,13 +504,13 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (!tool.readOnly) {
       audit(principal, 'core.mcp.audit', 'info', { moduleId: tool.moduleId, instanceId: instance?.id ?? null }, { tool: name, destructive: tool.destructive, outcome, durationMs: Date.now() - started, argKeys: Object.keys(rest) });
     }
-    const out = outcome === 'ok' ? res(result) : err(result.message);
+    const out = scrub(outcome === 'ok' ? res(result) : err(result.message), rr.values);
     out.durationMs = Date.now() - started;
     return out;
   }
 
   return {
-    listTools, describeTools, callTool, instanceFor, audit,
+    listTools, describeTools, callTool, precheck, instanceFor, audit,
     resources: () => T().resources,
     visibleResources: (principal) => T().resources.filter((r) => canAccessModule(principal, r.moduleId)),
   };

@@ -13,7 +13,7 @@ export type StepName = 'intent' | 'specialist' | 'synthesis' | 'extend';
 /** Étape du pipeline (routage → spécialiste → outils → synthèse), diffusée en direct puis conservée dans le message. */
 export interface PipelineStep {
   step: StepName; status: 'running' | 'ok' | 'fallback' | 'error' | 'cancelled'; ts: string; model?: string; durationMs?: number;
-  specialistId?: string; tools?: string[]; loaded?: number; total?: number; reasoning?: string; confidence?: number; reason?: string | null; code?: string;
+  specialistId?: string; tools?: string[]; loaded?: number; sessionTools?: number; recipe?: string | null; total?: number; reasoning?: string; confidence?: number; reason?: string | null; code?: string;
   tokens?: { in: number; out: number; estimated: boolean };
 }
 export interface PipelinePart { type: 'pipeline'; steps: PipelineStep[] }

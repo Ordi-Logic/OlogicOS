@@ -4,15 +4,18 @@ import { buildSystemPrompt } from './prompt.js';
 import { redactDeep, boundedJson } from './redact.js';
 import { routeIntent, BASE_TOOLS } from './router.js';
 import { resolveSpecialists, GENERAL } from './specialists.js';
+import { RECIPES } from './recipes.js';
 import { getSpecialistSettings } from './store.js';
 
 // Outil virtuel : permet au modèle principal de charger des outils du catalogue AUTORISÉ que le routeur n'avait pas retenus.
 export const REQUEST_TOOL = 'copilot_request_tools';
-const EXTRA_BUDGET = 8;
+const EXTRA_BUDGET = 16;
+export const MAX_SESSION_TOOLS = 24; // outils conservés d'un message à l'autre dans une conversation (borne les tokens)
+const MAX_SESSION_SPECIALISTS = 3;
 const requestToolDef = {
   name: REQUEST_TOOL, moduleId: null, readOnly: true, destructive: false, virtual: true,
-  description: 'Load additional tools that are not currently loaded, by exact name or by a short keyword search (max 8 per conversation turn). Has no side effect.',
-  inputSchema: { type: 'object', additionalProperties: false, properties: { tools: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 64 } }, search: { type: 'string', maxLength: 80 } } },
+  description: 'Load additional tools that are not currently loaded, by exact name, by a short keyword search, or all the tools of a module (`modules`). Loaded tools stay available for the rest of the conversation. Has no side effect.',
+  inputSchema: { type: 'object', additionalProperties: false, properties: { tools: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 64 } }, modules: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 64 } }, search: { type: 'string', maxLength: 80 } } },
 };
 
 const LIMIT_NOTICE = '\n[SYSTEM NOTICE: the tool-call budget is exhausted. Answer now with what you have, without calling any more tools.]';
@@ -25,6 +28,22 @@ export function historyOf(messages = []) {
     .slice(-MAX_HISTORY).map((m) => ({ role: m.role, content: m.content }));
 }
 
+/** Outils de session d'une conversation : champ persisté, sinon dérivé des appels déjà faits (conversations antérieures). */
+export function sessionOf(conversation) {
+  const derived = (conversation?.messages ?? []).flatMap((m) => (m.parts ?? []).filter((p) => p.type === 'tool' && typeof p.name === 'string').map((p) => p.name));
+  const tools = Array.isArray(conversation?.sessionTools) ? conversation.sessionTools : [...new Set(derived)];
+  const specialistIds = Array.isArray(conversation?.specialistIds) ? conversation.specialistIds : [];
+  return { tools: tools.filter((n) => typeof n === 'string').slice(-MAX_SESSION_TOOLS), specialistIds, recipeId: conversation?.recipeId ?? null };
+}
+
+/** Fusion récence-d'abord : les outils touchés (chargés ou appelés) passent en fin de liste ; l'éviction retire les plus anciens. */
+export function mergeSessionTools(previous, touched, max = MAX_SESSION_TOOLS) {
+  const drop = new Set([...BASE_TOOLS, REQUEST_TOOL]);
+  const seen = new Set(touched);
+  const merged = [...previous.filter((n) => !seen.has(n)), ...touched].filter((n) => !drop.has(n));
+  return [...new Set(merged)].slice(-max);
+}
+
 /**
  * Boucle ReAct / tool-calling en flux.
  * - `emit(type, payload)` : diffusion temps réel (no-op en mode MCP) ;
@@ -35,6 +54,7 @@ export function historyOf(messages = []) {
 export async function runAgent({
   ctx, instance, config, history = [], userText, language = 'fr', actor, mode = 'full', disabledModules = [],
   signal, emit = () => {}, approve = null, parts = [], now = new Date(),
+  session = { tools: [], specialistIds: [], recipeId: null }, // mutable : l'appelant le persiste (même si le tour échoue ou est annulé)
 }) {
   const provider = providerOf(config.providerType);
   const { tools: allowed } = await buildCatalog(ctx, { actor: actor.id, mode, disabledModules });
@@ -51,20 +71,38 @@ export async function runAgent({
 
   // Étape 1 : routage d'intention (repli `general` + outils de base en cas d'échec). Le catalogue `allowed` reste la seule autorité.
   const specialists = resolveSpecialists(await getSpecialistSettings(ctx));
-  let active = allowed; let specialist = null; let routed = false;
+  // Les outils de session sont réintersectés avec `allowed` à CHAQUE tour : droits, politique et mode lecture seule priment toujours.
+  // Modules chargés (+ mots-clés produit déclarés par les manifestes) : utiles au routeur comme au prompt.
+  const modsRes = await ctx.mcp.callTool('ologicos_list_modules', {}, { actor: actor.id, readOnly: true });
+  const modules = (modsRes.isError ? [] : modsRes.value ?? []).filter((m) => m.status === 'loaded' && !disabledModules.includes(m.id));
+  const aliases = Object.fromEntries(modules.filter((m) => m.aliases?.length).map((m) => [m.id, m.aliases]));
+  const sessionTools = (session.tools ?? []).filter((n) => allowed.has(n) && !BASE_TOOLS.includes(n));
+  const previousSpecialistIds = session.specialistIds ?? [];
+  const toolsUsed = [];
+  let active = allowed; let specialist = null; let routed = false; let otherSpecialists = []; let recipe = null;
   if (config.routingEnabled && allowed.size > 0) {
     routed = true;
     step('intent', 'running', { model: config.intent.modelName, total: allowed.size });
-    const route = await routeIntent({ ctx, config, userText, history, tools: allowed, specialists, signal });
-    active = new Map([...BASE_TOOLS, ...route.toolNames].filter((n) => allowed.has(n)).map((n) => [n, allowed.get(n)]));
+    const route = await routeIntent({ ctx, config, userText, history, tools: allowed, specialists, signal, sessionTools, previousSpecialistIds, aliases, previousRecipeId: session.recipeId ?? null });
+    // Session d'abord, outils du tour ensuite (priorité en cas de plafond).
+    recipe = route.recipeId && RECIPES[route.recipeId] ? RECIPES[route.recipeId] : null;
+    session.recipeId = recipe?.id ?? null;
+    // Tous les outils de la recette sont chargés d'office (toujours intersectés avec le catalogue autorisé).
+    const names = [...new Set([...BASE_TOOLS, ...sessionTools, ...(recipe?.tools ?? []), ...route.toolNames])].filter((n) => allowed.has(n));
+    const core = names.filter((n) => BASE_TOOLS.includes(n)); const rest = names.filter((n) => !BASE_TOOLS.includes(n)).slice(-MAX_SESSION_TOOLS);
+    active = new Map([...core, ...rest].map((n) => [n, allowed.get(n)]));
     specialist = specialists.find((x) => x.id === route.specialistId) ?? specialists.find((x) => x.id === GENERAL);
+    otherSpecialists = previousSpecialistIds.filter((id) => id !== specialist.id && id !== GENERAL).map((id) => specialists.find((x) => x.enabled && x.id === id)).filter(Boolean).slice(-(MAX_SESSION_SPECIALISTS - 1));
+    session.specialistIds = [...new Set([...previousSpecialistIds.filter((id) => id !== specialist.id), specialist.id])].slice(-MAX_SESSION_SPECIALISTS);
     step('intent', route.fallback ? 'fallback' : 'ok', {
       model: route.model, durationMs: route.durationMs, specialistId: specialist.id, tools: [...active.keys()], loaded: active.size, total: allowed.size,
-      reasoning: route.reasoning, confidence: route.confidence, reason: route.reason,
+      sessionTools: sessionTools.length, recipe: recipe?.id ?? null, reasoning: route.reasoning, confidence: route.confidence, reason: route.reason,
     });
     step('specialist', 'ok', { specialistId: specialist.id });
     if (allowed.size > active.size) active.set(REQUEST_TOOL, requestToolDef);
   }
+  // Mémorise (chargés + appelés) pour les prochains messages de la conversation.
+  const syncSession = () => { if (!routed) return; session.tools = mergeSessionTools(sessionTools, [...active.keys()].filter((n) => !allowed.get(n)?.virtual && !sessionTools.includes(n)).concat(toolsUsed)); };
   let extraLeft = EXTRA_BUDGET;
   const extend = (args) => {
     const names = [];
@@ -75,31 +113,74 @@ export async function runAgent({
         .map((t) => ({ t, n: words.filter((w) => `${t.name} ${t.description}`.toLowerCase().includes(w)).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
       names.push(...scored.map((x) => x.t.name));
     }
+    for (const m of Array.isArray(args?.modules) ? args.modules : []) {
+      if (typeof m !== 'string') continue;
+      for (const t of allowed.values()) if (t.moduleId === m && !active.has(t.name) && !names.includes(t.name)) names.push(t.name);
+    }
     const added = [...new Set(names)].slice(0, extraLeft);
     for (const n of added) active.set(n, allowed.get(n));
     extraLeft -= added.length;
     if (extraLeft <= 0) active.delete(REQUEST_TOOL);
     if (added.length) step('extend', 'ok', { tools: added });
+    syncSession();
     return added;
   };
 
-  const modsRes = await ctx.mcp.callTool('ologicos_list_modules', {}, { actor: actor.id, readOnly: true });
-  const modules = (modsRes.isError ? [] : modsRes.value ?? []).filter((m) => m.status === 'loaded' && !disabledModules.includes(m.id));
-  const system = buildSystemPrompt({ language, modules, now, mode, override: config.systemPromptOverride, toolCount: active.size - (active.has(REQUEST_TOOL) ? 1 : 0), specialist, routed });
+  syncSession();
+  const unloadedModules = routed ? modules.map((m) => m.id).filter((id) => [...allowed.values()].some((t) => t.moduleId === id) && ![...active.values()].some((t) => t.moduleId === id)) : [];
+  const system = buildSystemPrompt({ language, modules, now, mode, override: config.systemPromptOverride, toolCount: active.size - (active.has(REQUEST_TOOL) ? 1 : 0), specialist, routed, otherSpecialists, unloadedModules, recipe });
 
-  let instanceNames = null; // chargé à la demande (carte d'approbation)
-  const nameOf = async (id) => {
-    if (!id) return null;
-    if (!instanceNames) {
+  let instanceList = null; // chargé à la demande (carte d'approbation, contrôle des instanceId)
+  const loadInstances = async (fresh = false) => {
+    if (!instanceList || fresh) {
       const r = await ctx.mcp.callTool('ologicos_list_instances', {}, { actor: actor.id, readOnly: true });
-      instanceNames = new Map((r.isError ? [] : r.value ?? []).map((i) => [i.instanceId, i.name]));
+      instanceList = r.isError ? [] : r.value ?? [];
     }
-    return instanceNames.get(id) ?? null;
+    return instanceList;
   };
+  const nameOf = async (id) => (id ? (await loadInstances()).find((i) => i.instanceId === id)?.name ?? null : null);
+
+  /**
+   * Contrôle préalable (AVANT toute carte d'approbation) : champs requis du schéma et `instanceId` réellement existant pour le module.
+   * Renvoie un message explicite que le modèle peut corriger au lieu d'une erreur brute après approbation humaine.
+   */
+  async function preflight(def, tc) {
+    const schema = def.inputSchema ?? {};
+    const args = tc.args ?? {};
+    const needsInstance = !!schema.properties?.instanceId;
+    const missing = (schema.required ?? []).filter((k) => k !== 'instanceId' && (args[k] === undefined || args[k] === null || args[k] === ''));
+    if (missing.length) {
+      const props = Object.keys(schema.properties ?? {}).filter((k) => k !== 'instanceId');
+      return { error: 'missing_arguments', message: `Missing required argument(s): ${missing.join(', ')}. Accepted arguments: ${props.join(', ')}. Call the tool again with the required arguments.` };
+    }
+    if (needsInstance && def.moduleId) {
+      const wanted = typeof args.instanceId === 'string' ? args.instanceId : '';
+      const match = (list) => list.find((i) => i.instanceId === wanted && i.moduleId === def.moduleId);
+      let found = match(await loadInstances());
+      if (!found) found = match(await loadInstances(true)); // l'instance a pu être créée pendant ce tour
+      if (!found) {
+        const own = (await loadInstances()).filter((i) => i.moduleId === def.moduleId).map((i) => ({ instanceId: i.instanceId, name: i.name, enabled: i.enabled }));
+        return {
+          error: 'unknown_instance',
+          message: own.length
+            ? `instanceId "${wanted}" does not exist for module ${def.moduleId}. Never invent identifiers. Use one of: ${JSON.stringify(own)}.`
+            : `Module ${def.moduleId} has no configured instance. Tell the user to add one (core_get_module_schema then core_create_instance, or the module settings); do not guess an instanceId.`,
+        };
+      }
+      if (found.enabled === false) return { error: 'instance_disabled', message: `Instance "${found.name}" is disabled: ask the user to complete its secrets and enable it.` };
+    }
+    // Test à blanc du cœur (schéma complet des arguments, jetons secretref, validations de création) : évite toute demande
+    // d'approbation pour un appel qui échouerait de toute façon.
+    if (typeof ctx.mcp.precheck === 'function') {
+      const pre = await ctx.mcp.precheck(tc.name, args, { actor: actor.id, readOnly: mode === 'readonly' });
+      if (pre && pre.ok === false) return { error: 'invalid_call', message: `${pre.message}. Fix the arguments and call the tool again; the user has not been asked anything yet.` };
+    }
+    return null;
+  }
 
   const messages = [...history, { role: 'user', content: userText }];
   const maxIter = config.maxToolIterations;
-  const toolsUsed = []; const usage = { in: 0, out: 0 };
+  const usage = { in: 0, out: 0 };
   let iterations = 0; let status = 'done'; let finalText = '';
 
   async function executeCall(tc) {
@@ -116,12 +197,15 @@ export async function runAgent({
       return text;
     };
 
-    if (!def) return finish('error', { error: 'unknown_or_disabled_tool', message: `Tool "${tc.name}" is not available.` });
+    if (!def) return finish('error', { error: 'unknown_or_disabled_tool', message: `Tool "${tc.name}" is not loaded or not available. If it exists, load it first with ${REQUEST_TOOL}.` });
     if (tc.argsError) return finish('error', { error: 'invalid_arguments', message: 'Tool arguments were not valid JSON.' });
     if (def.virtual) {
       const loaded = extend(tc.args);
       return finish('ok', { loaded, message: loaded.length ? 'These tools are now available.' : 'No additional matching tool is available.' });
     }
+
+    const bad = await preflight(def, tc);
+    if (bad) return finish('error', bad);
 
     // Politique globale (Paramètres système) : par défaut, tout outil destructif exige une confirmation humaine ; l'option
     // d'instance peut, en plus, l'exiger pour tous les outils modificateurs.
@@ -147,6 +231,7 @@ export async function runAgent({
     }
     const durationMs = r.durationMs ?? Date.now() - started;
     toolsUsed.push(tc.name);
+    syncSession();
     if (!def.readOnly) {
       try {
         ctx.events.emit('ologicos-copilot.tool-audit', {
@@ -156,6 +241,8 @@ export async function runAgent({
       } catch { /* l'audit ne doit jamais casser la boucle */ }
     }
     if (!r.found) return finish('error', { error: 'unknown_or_disabled_tool' }, durationMs);
+    if (!r.isError && tc.name === 'core_get_module_provisioning' && typeof r.value?.healthTool === 'string') extend({ tools: [r.value.healthTool] });
+    if (!r.isError && tc.name === 'core_create_instance') session.recipeId = null; // recette terminée
     return r.isError ? finish('error', { error: 'tool_error', message: r.message }, durationMs) : finish('ok', r.value, durationMs);
   }
 

@@ -3,7 +3,7 @@
 import * as A from './actions.js';
 import { audit } from './state.js';
 import { startDeploy } from './deployer.js';
-import { DmError, MCP_ACTIONS, containerRef, clampTail, isSensitiveKey } from './validate.js';
+import { DmError, MCP_ACTIONS, PRUNE_KINDS, containerRef, clampTail, isSensitiveKey } from './validate.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
 const fmtPorts = (c) => c.ports.filter((p) => p.hostPort).map((p) => `${p.hostPort}->${p.containerPort}/${p.proto}`);
@@ -52,6 +52,26 @@ export const controlContainer = (args, ctx) => guard(async () => {
     await audit(ctx, ctx.instance, `container.${args.action}`, args.containerIdOrName.slice(0, 64), 'ok', 'mcp');
     return { instanceId: ctx.instance.id, container: args.containerIdOrName, action: args.action, ok: true, notModified: r.notModified };
   } catch (e) { await audit(ctx, ctx.instance, `container.${args.action}`, args.containerIdOrName.slice(0, 64), e.code ?? 'error', 'mcp'); throw e; }
+});
+
+const pruneKind = (k) => { if (!PRUNE_KINDS.includes(k)) throw new DmError('invalid_input'); return k; };
+
+export const estimatePrune = (args, ctx) => guard(async () => {
+  const kind = pruneKind(args.kind);
+  if (!(await A.snapshotFor(ctx, ctx.instance))) throw new DmError('UNAVAILABLE');
+  return { instanceId: ctx.instance.id, ...(await A.pruneEstimate(ctx, ctx.instance, kind, { all: args.all === true })) };
+});
+
+export const prune = (args, ctx) => guard(async () => {
+  const kind = pruneKind(args.kind);
+  const target = args.all === true ? 'all' : 'dangling';
+  try {
+    if (args.confirm !== true) throw new DmError('confirmation_required');
+    const r = await A.prune(ctx, ctx.instance, kind, { all: args.all === true });
+    ctx.events.emit('docker-manager.prune-done', { kind, deleted: r.deleted, reclaimedBytes: r.reclaimedBytes }, { instanceId: ctx.instance.id, severity: 'info', persist: true });
+    await audit(ctx, ctx.instance, `prune.${kind}`, target, 'ok', 'mcp');
+    return { instanceId: ctx.instance.id, ...r };
+  } catch (e) { await audit(ctx, ctx.instance, `prune.${kind}`, target, e.code ?? 'error', 'mcp'); throw e; }
 });
 
 // Déploiements : exécution synchrone (≤ 5 min). Le résultat ne contient ni variable d'environnement ni secret.

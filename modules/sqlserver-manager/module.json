@@ -9,7 +9,8 @@
   "category": "database",
   "copilot": {
     "recipes": [
-      {"id": "sqlserver-diagnostic", "description": "SQL Server diagnosis: health, blocking chains, failed Agent jobs and index fragmentation", "triggers": ["sql server lent", "sqlserver lent", "sql server slow", "blocage sql server", "sql blocking", "job sql en échec", "failed sql job", "fragmentation des index"], "tools": ["sqlserver_manager_get_instance_health", "sqlserver_manager_check_blocking_sessions", "sqlserver_manager_get_failed_jobs", "sqlserver_manager_get_index_fragmentation", "sqlserver_manager_run_readonly_select"], "steps": ["`sqlserver_manager_get_instance_health`: version, CPU, memory, Page Life Expectancy, database states.", "`sqlserver_manager_check_blocking_sessions`: blocking tree and head blocker with its T-SQL.", "`sqlserver_manager_get_failed_jobs`: SQL Agent jobs that failed with the detailed message.", "`sqlserver_manager_get_index_fragmentation` on the database concerned (default threshold 20 %).", "`sqlserver_manager_run_readonly_select` only for a targeted read; this module cannot kill sessions or rebuild indexes: give the user the commands to run."]}
+      {"id": "sqlserver-diagnostic", "description": "SQL Server diagnosis: health, blocking chains, failed Agent jobs and index fragmentation", "triggers": ["sql server lent", "sqlserver lent", "sql server slow", "blocage sql server", "sql blocking", "job sql en échec", "failed sql job", "fragmentation des index"], "tools": ["sqlserver_manager_get_instance_health", "sqlserver_manager_check_blocking_sessions", "sqlserver_manager_get_failed_jobs", "sqlserver_manager_get_index_fragmentation", "sqlserver_manager_run_readonly_select"], "steps": ["`sqlserver_manager_get_instance_health`: version, CPU, memory, Page Life Expectancy, database states.", "`sqlserver_manager_check_blocking_sessions`: blocking tree and head blocker with its T-SQL.", "`sqlserver_manager_get_failed_jobs`: SQL Agent jobs that failed with the detailed message.", "`sqlserver_manager_get_index_fragmentation` on the database concerned (default threshold 20 %).", "`sqlserver_manager_run_readonly_select` only for a targeted read; this module cannot rebuild indexes: give the user the commands to run."]},
+      {"id": "sqlserver-kill-blocker", "description": "End the head blocker of a SQL Server blocking chain, with approval", "triggers": ["tue la session sql", "kill la session sql server", "kill the sql session", "débloque sql server", "unblock sql server", "kill the head blocker"], "tools": ["sqlserver_manager_check_blocking_sessions", "sqlserver_manager_kill_session"], "steps": ["`sqlserver_manager_check_blocking_sessions`: identify the head blocker (spid, login, app, open transactions, T-SQL).", "Explain that killing it rolls back its transaction, and wait for the user to agree.", "`sqlserver_manager_kill_session` with that spid (human approval). On read_only, tell the user the instance is in read-only mode; do not look for a workaround.", "`sqlserver_manager_check_blocking_sessions` again to confirm the chain is gone."]}
     ],
     "aliases": [
       "sqlserver",
@@ -275,7 +276,8 @@
             }
           }
         }
-      }
+      },
+      {"name": "sqlserver_manager_kill_session", "description": "Termine une session SQL Server (KILL <spid>) : typiquement le bloqueur racine donné par sqlserver_manager_check_blocking_sessions. Sa transaction en cours est annulée. Refusé si l'instance est en lecture seule (readOnlyMode), pour les sessions système et pour celles du compte de supervision. Validation humaine requise.", "handler": "killSession", "destructive": true, "inputSchema": {"type": "object", "required": ["spid"], "additionalProperties": false, "properties": {"spid": {"type": "integer", "minimum": 51, "maximum": 32767}}}}
     ]
   },
   "ui": {

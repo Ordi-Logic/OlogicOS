@@ -14,14 +14,15 @@ const code = (fn) => { try { fn(); return 'no-error'; } catch (e) { return e.cod
 const acode = (p) => p.then(() => 'no-error', (e) => e.code ?? e.message);
 const URI = 'mongodb://admin:SuperSecret@10.0.0.1:27017/?authSource=admin';
 
-test('manifeste : connecteur mongo, URI chiffrée, readOnlyMode vrai par défaut, outils MCP en lecture seule', () => {
+test('manifeste : connecteur mongo, URI chiffrée, readOnlyMode vrai par défaut, un seul outil MCP destructif', () => {
   const m = JSON.parse(readFileSync(new URL('../module.json', import.meta.url), 'utf8'));
   const f = Object.fromEntries(m.instanceConfig.schema.map((x) => [x.key, x]));
   assert.deepEqual(m.connectors, ['mongo']);
   assert.equal(f.connectionUri.type, 'secret'); assert.equal(f.connectionUri.encrypted, true);
   assert.equal(f.readOnlyMode.default, true); assert.equal(f.pollingIntervalSec.min, 10); assert.equal(f.pollingIntervalSec.max, 3600);
-  for (const t of m.mcp.tools) { assert.match(t.name, /^mongodb_manager_/); assert.equal(t.readOnly, true); }
-  assert.equal(m.mcp.tools.length, 4);
+  for (const t of m.mcp.tools) assert.match(t.name, /^mongodb_manager_/);
+  assert.equal(m.mcp.tools.filter((t) => t.readOnly === true).length, 4);
+  assert.deepEqual(m.mcp.tools.filter((t) => t.destructive === true).map((t) => t.name), ['mongodb_manager_kill_operation']);
   assert.ok(m.mcp.tools.find((t) => t.name.endsWith('run_readonly_query')).inputSchema.properties.limit.maximum === 25);
 });
 
@@ -247,4 +248,39 @@ test('MCP : find plafonné à 25, bases système refusées, erreurs sans secret'
   const err = await mcp.runReadonlyQuery({ database: 'app', collection: 'x' }, bad).catch((e) => e);
   assert.equal(err.message, 'AUTH'); assert.ok(!err.message.includes('SuperSecret'));
   forget('i1');
+});
+
+test('MCP kill_operation : lecture seule, opid absent, base système et thread interne refusés sans killOp', async () => {
+  const inprog = [
+    { opid: 42, op: 'query', ns: 'app.users', secs_running: 1200 },
+    { opid: 43, op: 'command', ns: 'admin.$cmd', secs_running: 5 },
+    { opid: 44, op: 'update', ns: 'config.system.sessions', secs_running: 5 },
+    { opid: 45, op: 'command', ns: '', secs_running: 5 },
+  ];
+  const make = (readOnly) => {
+    const commands = []; const events = [];
+    const sub = { command: async (cmd) => { commands.push(cmd); return cmd.currentOp ? { inprog } : { ok: 1 }; } };
+    const db = { ...sub, db: () => sub, admin: () => sub, client: { db: () => sub } };
+    const ctx = {
+      instance: { id: 'k1', name: 'm', config: { connectionUri: 'mongodb://u:SuperSecret@h/x', readOnlyMode: readOnly } },
+      connectors: { mongo: { withDb: async (_target, fn) => fn(db) } },
+      events: { emit: (type, payload) => events.push(payload) }, db: null, logger: {},
+    };
+    return { ctx, events, kills: () => commands.filter((x) => x.killOp), commands };
+  };
+  const fail = (args, ctx) => mcp.killOperation(args, ctx).then(() => 'no-error', (e) => e.message);
+  const ro = make(true);
+  assert.equal(await fail({ opid: 42 }, ro.ctx), 'read_only');
+  assert.deepEqual(ro.commands, []);
+
+  const rw = make(false);
+  assert.equal(await fail({ opid: 999 }, rw.ctx), 'NOT_FOUND');
+  assert.equal(await fail({ opid: 'x; drop' }, rw.ctx), 'invalid_input');
+  for (const opid of [43, 44, 45]) assert.equal(await fail({ opid }, rw.ctx), 'FORBIDDEN', String(opid));
+  assert.deepEqual(rw.kills(), []);
+
+  assert.deepEqual(await mcp.killOperation({ opid: 42 }, rw.ctx), { instanceId: 'k1', opid: 42, ns: 'app.users', op: 'query', secs: 1200 });
+  assert.deepEqual(rw.kills(), [{ killOp: 1, op: 42 }]);
+  assert.equal(rw.events.at(-1).result, 'ok');
+  assert.ok(!JSON.stringify(rw.events).includes('SuperSecret'));
 });

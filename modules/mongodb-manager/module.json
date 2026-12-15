@@ -70,13 +70,15 @@
             "limit": { "type": "integer", "minimum": 1, "maximum": 25 }, "explain": { "type": "boolean" }
           }
         }
-      }
+      },
+      {"name": "mongodb_manager_kill_operation", "description": "Interrompt une opération MongoDB en cours (killOp), identifiée par l'opid renvoyé par mongodb_manager_analyze_slow_queries. Refusé si l'instance est en lecture seule (readOnlyMode), si l'opération n'est plus en cours ou si elle vise admin/local/config. Validation humaine requise.", "handler": "killOperation", "destructive": true, "inputSchema": {"type": "object", "required": ["opid"], "additionalProperties": false, "properties": {"opid": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "string", "maxLength": 80}]}}}}
     ]
   },
   "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} },
   "copilot": {
     "recipes": [
-      {"id": "mongodb-diagnostic", "description": "MongoDB diagnosis: server health, slow operations and a read-only look at the data", "triggers": ["mongodb lent", "mongodb slow", "santé mongodb", "mongodb health", "requêtes lentes mongo", "slow mongo queries"], "tools": ["mongodb_manager_get_server_health", "mongodb_manager_analyze_slow_queries", "mongodb_manager_list_databases_and_collections", "mongodb_manager_run_readonly_query"], "steps": ["`mongodb_manager_get_server_health`: connections, WiredTiger cache, ops/s, replica set state.", "`mongodb_manager_analyze_slow_queries`: long or COLLSCAN operations.", "`mongodb_manager_list_databases_and_collections`: sizes and index counts to spot a missing index.", "To confirm a hypothesis, `mongodb_manager_run_readonly_query` with explain (executionStats) on the suspect collection; never try to modify data.", "Conclude with cause and suggested index/fix for the user to apply."]}
+      {"id": "mongodb-diagnostic", "description": "MongoDB diagnosis: server health, slow operations and a read-only look at the data", "triggers": ["mongodb lent", "mongodb slow", "santé mongodb", "mongodb health", "requêtes lentes mongo", "slow mongo queries"], "tools": ["mongodb_manager_get_server_health", "mongodb_manager_analyze_slow_queries", "mongodb_manager_list_databases_and_collections", "mongodb_manager_run_readonly_query"], "steps": ["`mongodb_manager_get_server_health`: connections, WiredTiger cache, ops/s, replica set state.", "`mongodb_manager_analyze_slow_queries`: long or COLLSCAN operations.", "`mongodb_manager_list_databases_and_collections`: sizes and index counts to spot a missing index.", "To confirm a hypothesis, `mongodb_manager_run_readonly_query` with explain (executionStats) on the suspect collection; never try to modify data.", "Conclude with cause and suggested index/fix for the user to apply."]},
+      {"id": "mongodb-kill-operation", "description": "Stop a runaway MongoDB operation, with approval", "triggers": ["arrête la requête mongo", "tue la requête mongo", "kill the mongo query", "kill the mongodb operation", "killop"], "tools": ["mongodb_manager_analyze_slow_queries", "mongodb_manager_kill_operation"], "steps": ["`mongodb_manager_analyze_slow_queries`: find the operation (opid, namespace, duration, client).", "Show it to the user and wait for them to agree; a killed write may be partially applied.", "`mongodb_manager_kill_operation` with that opid (human approval). On read_only, tell the user the instance is in read-only mode; do not look for a workaround.", "`mongodb_manager_analyze_slow_queries` again to confirm it is gone."]}
     ]
   }
 }

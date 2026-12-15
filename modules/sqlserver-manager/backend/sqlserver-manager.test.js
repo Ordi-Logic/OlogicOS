@@ -16,7 +16,7 @@ const acode = (p) => p.then(() => 'no-error', (e) => e.code ?? e.message);
 const PASSWORD = 'SuperSecret!42';
 const CFG = { host: 'sql1.lab', port: 1433, username: 'ologicos_monitor', password: PASSWORD, encrypt: true, trustServerCertificate: true, readOnlyMode: true, backupAlertThresholdHours: 24, pollingIntervalSec: 10 };
 
-test('manifeste : connecteur mssql, mot de passe chiffré, readOnlyMode vrai par défaut, 5 outils MCP en lecture seule', () => {
+test('manifeste : connecteur mssql, mot de passe chiffré, readOnlyMode vrai par défaut, un seul outil MCP destructif', () => {
   const m = JSON.parse(readFileSync(new URL('../module.json', import.meta.url), 'utf8'));
   const f = Object.fromEntries(m.instanceConfig.schema.map((x) => [x.key, x]));
   assert.deepEqual(m.connectors, ['mssql']);
@@ -25,8 +25,9 @@ test('manifeste : connecteur mssql, mot de passe chiffré, readOnlyMode vrai par
   assert.equal(f.readOnlyMode.default, true); assert.equal(f.backupAlertThresholdHours.default, 24);
   assert.equal(f.pollingIntervalSec.default, 30); assert.equal(f.pollingIntervalSec.min, 10); assert.equal(f.pollingIntervalSec.max, 3600);
   for (const k of ['instanceName', 'host', 'username', 'password']) assert.equal(f[k].required, true);
-  assert.equal(m.mcp.tools.length, 5);
-  for (const t of m.mcp.tools) { assert.match(t.name, /^sqlserver_manager_/); assert.equal(t.readOnly, true); assert.ok(!('instanceId' in (t.inputSchema.properties ?? {}))); }
+  assert.equal(m.mcp.tools.filter((t) => t.readOnly === true).length, 5);
+  assert.deepEqual(m.mcp.tools.filter((t) => t.destructive === true).map((t) => t.name), ['sqlserver_manager_kill_session']);
+  for (const t of m.mcp.tools) { assert.match(t.name, /^sqlserver_manager_/); assert.ok(!('instanceId' in (t.inputSchema.properties ?? {}))); }
   for (const e of m.events) assert.match(e, /^sqlserver-manager\./);
 });
 

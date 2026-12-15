@@ -601,6 +601,7 @@
       "breakerFailures": "Échecs avant pause temporaire",
       "breakerHint": "Aussi le seuil de passage d'une instance en « hors service ».",
       "applied": "Réglages appliqués.",
+      "protocolLimits": "Collectes simultanées max. par protocole",
       "engine": "Moteur Node.js",
       "engineHint": "Event Loop Lag (p99 sur 5 s), mémoire et CPU du processus. Rafraîchi toutes les 5 secondes.",
       "lagP99": "Event Loop Lag (p99)",

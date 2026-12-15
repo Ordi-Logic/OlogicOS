@@ -17,6 +17,7 @@ const SCHEMA = {
     scheduler: { type: 'object', additionalProperties: false, properties: {
       maxConcurrentJobs: int(1, 64), defaultRequestTimeoutMs: int(1000, 120_000), jobTimeoutMs: int(1000, 600_000),
       breakerEnabled: { type: 'boolean' }, breakerFailures: int(1, 20),
+      protocolLimits: { type: 'object', additionalProperties: false, properties: { ssh: int(1, 64), snmp: int(1, 64), http: int(1, 64), db: int(1, 64) } },
     } },
     security: { type: 'object', additionalProperties: false, properties: {
       sessionDurationHours: int(1, 720), auditRetentionDays: int(1, 3650),
@@ -45,7 +46,7 @@ const SCHEMA = {
 export function defaultsFrom(config) {
   return {
     general: { instanceName: config.appName, timezone: 'America/Toronto', defaultLanguage: 'fr', metricsRetentionDays: config.metricsTtlDays, eventsRetentionDays: config.eventsTtlDays },
-    scheduler: { maxConcurrentJobs: config.maxConcurrentJobs, defaultRequestTimeoutMs: config.restDefaultTimeoutMs, jobTimeoutMs: config.jobTimeoutMs, breakerEnabled: true, breakerFailures: config.breakerFailures },
+    scheduler: { maxConcurrentJobs: config.maxConcurrentJobs, defaultRequestTimeoutMs: config.restDefaultTimeoutMs, jobTimeoutMs: config.jobTimeoutMs, breakerEnabled: true, breakerFailures: config.breakerFailures, protocolLimits: { ...config.protocolLimits } },
     security: { sessionDurationHours: config.refreshTtlDays * 24, auditRetentionDays: 90, allowPublicSignup: false, passwordPolicy: { ...DEFAULT_PASSWORD_POLICY } },
     ai: { confirmDestructiveTools: true },
     notifications: { enabled: false, channel: 'discord', minSeverity: 'critical', voipmsInstanceId: '', smsTo: '' },

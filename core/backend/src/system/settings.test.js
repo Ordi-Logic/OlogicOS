@@ -56,7 +56,7 @@ test('rechargement à chaud : le limiteur du scheduler change sans redémarrage'
   const sched = app.modules.scheduler;
   assert.equal(sched.getTuning().maxConcurrentJobs, 12);
   await call('admin', 'PATCH', '/api/system/settings', { scheduler: { maxConcurrentJobs: 3, breakerEnabled: false, breakerFailures: 5 } });
-  assert.deepEqual({ ...sched.getTuning() }, { maxConcurrentJobs: 3, jobTimeoutMs: 60000, failuresBeforeDown: 5, breakerEnabled: false });
+  assert.deepEqual({ ...sched.getTuning() }, { maxConcurrentJobs: 3, jobTimeoutMs: 60000, failuresBeforeDown: 5, breakerEnabled: false, protocolLimits: { ssh: 4, snmp: 6, http: 8, db: 6 } });
   assert.equal((await call('op', 'GET', '/api/system/scheduler-stats')).json().limiter.maxGlobal, 3, 'visible dans les stats');
   await app.close();
 });
@@ -132,5 +132,20 @@ test('simulateur de charge : admin uniquement, bornes, audit, arrêt', async () 
   const stop = await call('admin', 'DELETE', '/api/system/performance/simulate');
   assert.equal(stop.json().result.reason, 'stopped');
   assert.equal((await call('admin', 'GET', '/api/system/performance/simulation')).json().state, 'idle');
+  await app.close();
+});
+
+test('limites par protocole : validées, appliquées à chaud, retour au défaut avec null', async () => {
+  const { app, call } = await setup();
+  const sched = app.modules.scheduler;
+  assert.equal((await call('admin', 'PATCH', '/api/system/settings', { scheduler: { protocolLimits: { ssh: 0 } } })).statusCode, 400);
+  assert.equal((await call('admin', 'PATCH', '/api/system/settings', { scheduler: { protocolLimits: { ftp: 3 } } })).statusCode, 400);
+  const r = await call('admin', 'PATCH', '/api/system/settings', { scheduler: { protocolLimits: { ssh: 2 } } });
+  assert.equal(r.statusCode, 200);
+  assert.equal(sched.getTuning().protocolLimits.ssh, 2);
+  assert.equal(sched.getTuning().protocolLimits.http, 8);
+  assert.equal((await call('op', 'GET', '/api/system/scheduler-stats')).json().limiter.protocols.ssh.max, 2);
+  await call('admin', 'PATCH', '/api/system/settings', { scheduler: { protocolLimits: null } });
+  assert.equal(sched.getTuning().protocolLimits.ssh, 4);
   await app.close();
 });

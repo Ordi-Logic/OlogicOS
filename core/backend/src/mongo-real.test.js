@@ -14,6 +14,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { buildServer } from './server.js';
 import { loadConfig } from './config/env.js';
+import { createWriteBuffer } from './module-loader/write-buffer.js';
+import { createScopedDb } from './module-loader/scoped-db.js';
+import { createLoadSimulator } from './system/load-sim.js';
+import { createLimiter } from './events/limiter.js';
 
 const URI = process.env.TEST_MONGO_URI;
 const opts = { skip: URI ? false : 'TEST_MONGO_URI non défini' };
@@ -355,4 +359,42 @@ test('npm run crypto:rotate : simulation, rotation réelle, puis démarrage avec
   const c2 = await mcpClient(u2);
   try { assert.equal((await c2.callTool({ name: 'store_peek', arguments: { instanceId: ctx.a.id } })).isError, true); } finally { await c2.close(); }
   await a2.close(); servers.pop();
+});
+
+test('tampon d\'écriture : insertMany groupé réel, instanceId imposé, lecture après flush, flush final', opts, async () => {
+  assert.match(DB, /^ologicos_test_[0-9a-f]{10}$/);
+  const db = raw.db(DB);
+  const buffer = createWriteBuffer({ flushMs: 60_000, maxDocs: 50 });
+  const col = createScopedDb(db, 'store', { buffer, buffered: new Set(['bulk']) }).forInstance('inst-1').collection('bulk');
+  const physical = db.collection('mod_store_bulk');
+  for (let i = 0; i < 120; i++) await col.insertOne({ ts: new Date(), i });
+  // Les deux flushs à 50 documents partent sans attendre l'échéance de 60 s (latence réseau variable : attente active, 5 s max).
+  for (let t = 0; t < 50 && await physical.countDocuments({}) < 100; t++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(await physical.countDocuments({}) >= 100, 'deux lots de 50 écrits sans attendre l\'échéance');
+  assert.equal(await col.countDocuments({}), 120, 'lecture : le tampon est vidé d\'abord');
+  const one = await col.findOne({ i: 119 });
+  assert.equal(one.instanceId, 'inst-1');
+  await col.insertOne({ ts: new Date(), i: 999 });
+  const rows = await col.find({ i: 999 }).toArray(); assert.equal(rows.length, 1);
+  await col.insertOne({ ts: new Date(), i: 1000 });
+  await buffer.stop();
+  assert.equal(await physical.countDocuments({ i: 1000 }), 1, 'flush final à l\'arrêt');
+  await createScopedDb(db, 'store').purgeInstance('inst-1');
+  assert.equal(await physical.countDocuments({ instanceId: 'inst-1' }), 0);
+});
+
+test('simulateur de charge : écrit via le tampon dans system_loadsim (TTL 1 h) puis purge tout', opts, async () => {
+  assert.match(DB, /^ologicos_test_[0-9a-f]{10}$/);
+  const db = raw.db(DB);
+  const limiter = createLimiter({ maxGlobal: 12 });
+  const sim = createLoadSimulator({
+    scheduler: { runVirtual: (h, p, fn) => limiter.run(h, fn, { protocol: p }) }, bus: { emit: () => {} }, db, latency: () => 1,
+    limits: { minInstances: 10, maxInstances: 500, minDurationSec: 1, maxDurationSec: 120, minIntervalSec: 1, maxIntervalSec: 120 },
+  });
+  await sim.start({ instances: 30, durationSec: 2, intervalSec: 1 });
+  await new Promise((r) => setTimeout(r, 1200));
+  await sim.stop();
+  const idx = await db.collection('system_loadsim').indexes();
+  assert.equal(idx.find((i) => i.name === 'ts_ttl')?.expireAfterSeconds, 3600);
+  assert.equal(await db.collection('system_loadsim').countDocuments({}), 0, 'données de simulation purgées à la fin');
 });

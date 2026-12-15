@@ -101,7 +101,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
     try { inc.diagnostics = buildDiagnostics({ ev, c, inc, upstream, now: now() }); } catch (err) { log(err, 'incident-center forensics'); inc.diagnostics = null; }
     await store.saveIncident(inc);
     if (inc.diagnostics && !inc.correlated && inc.status === 'open') void triage.request(inc._id); // asynchrone : jamais attendu
-    emit('incident-center.opened', { incidentId: inc._id, severity: inc.severity, sourceModule: moduleId, status: inc.status, correlated: inc.correlated }, inc.severity === 'critical' ? 'critical' : 'warning');
+    emit('incident-center.opened', { incidentId: inc._id, severity: inc.severity, sourceModule: moduleId, status: inc.status, correlated: inc.correlated }, 'info');
   }
 
   function attach(inc, parent) {

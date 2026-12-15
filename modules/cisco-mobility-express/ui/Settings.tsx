@@ -14,11 +14,11 @@ interface Form {
 interface Probe { ok: boolean; error?: string; aireosVersion?: string | null; masterAp?: string | null; apCount?: number | null }
 type Test = { state: 'idle' | 'running' } | ({ state: 'done' } & Probe) | { state: 'fail'; reason: string };
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:cisco-mobility-express');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', host: String(c.host ?? ''), sshPort: String(c.sshPort ?? 22), sshHostKeySha256: String(c.sshHostKeySha256 ?? ''), username: String(c.username ?? 'admin'), password: '',
+    instanceName: instance?.name ?? defaults?.name ?? '', host: String(c.host ?? ''), sshPort: String(c.sshPort ?? 22), sshHostKeySha256: String(c.sshHostKeySha256 ?? ''), username: String(c.username ?? 'admin'), password: '',
     snmpEnabled: c.snmpEnabled === true, snmpVersion: String(c.snmpVersion ?? 'v2c'), snmpPort: String(c.snmpPort ?? 161), snmpCommunity: '', snmpV3User: String(c.snmpV3User ?? ''),
     snmpV3Level: String(c.snmpV3Level ?? 'authPriv'), snmpV3AuthKey: '', snmpV3PrivKey: '', pollingIntervalSec: String(c.pollingIntervalSec ?? 30),
   });

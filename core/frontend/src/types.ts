@@ -95,4 +95,10 @@ export interface SystemEvent {
 /** Props standard des composants UI fournis par les modules. */
 export interface WidgetProps { instanceId?: string; instanceIds?: string[]; mode: 'single' | 'aggregate'; /** Rendu dense (mode liste) : facultatif pour les modules. */ compact?: boolean }
 export interface WorkspaceProps { initialInstanceId?: string }
-export interface SettingsProps { moduleId: string; instance?: Instance | null; onClose: () => void }
+export interface SettingsProps {
+  moduleId: string;
+  instance?: Instance | null;
+  /** Valeurs initiales d'une création (ex. service détecté par le scanner réseau). Absent en édition, jamais de secret. */
+  defaults?: { name?: string; config?: Record<string, unknown> };
+  onClose: () => void;
+}

@@ -15,11 +15,11 @@ interface Probe { version: string | null; role: string | null; uptimeSec: number
 type Test = { state: 'idle' | 'running' } | ({ state: 'ok' } & Probe) | { state: 'fail'; reason: string };
 const HOST_RE = /^[A-Za-z0-9._:%\-[\]]{1,253}$/;
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:postgres-manager');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', host: String(c.host ?? ''), defaultDatabase: String(c.defaultDatabase ?? 'postgres'), username: String(c.username ?? ''), password: '',
+    instanceName: instance?.name ?? defaults?.name ?? '', host: String(c.host ?? ''), defaultDatabase: String(c.defaultDatabase ?? 'postgres'), username: String(c.username ?? ''), password: '',
     sslMode: (SSL as readonly string[]).includes(String(c.sslMode)) ? (c.sslMode as Form['sslMode']) : 'prefer', allowWriteQueries: c.allowWriteQueries === true,
     port: String(c.port ?? 5432), pollingIntervalSec: String(c.pollingIntervalSec ?? 30), connectionsWarnPct: String(c.connectionsWarnPct ?? 80), blockWarnSec: String(c.blockWarnSec ?? 10), cacheWarnPct: String(c.cacheWarnPct ?? 90),
   });

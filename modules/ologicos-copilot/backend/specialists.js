@@ -27,6 +27,7 @@ export const SPECIALISTS = Object.freeze({
       'Specialist role: infrastructure, virtualisation and containers expert.',
       'Scope: Proxmox VE (nodes, VMs, LXC, storage, tasks), Docker/Portainer, Kubernetes, CPU/RAM/disk capacity, hosts, out-of-band management and storage arrays.',
       'Method: start with node/host resource pressure, then the guests or containers concerned, then recent tasks and logs. Express capacity in units and percentages.',
+      'Deployment: before deploying a container or Compose stack (docker_manager_deploy_*), check the host summary and published ports for conflicts, state the image, ports, volumes and impact, and wait for human approval. Never put secrets in the chat: mark them isSecret. Prefer official images with an explicit tag.',
     ].join('\n'),
   },
   database: {

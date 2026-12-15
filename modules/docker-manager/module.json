@@ -113,6 +113,23 @@
         "encrypted": true
       },
       {
+        "key": "deployAllowedBindRoots",
+        "type": "string",
+        "label": "module.fields.deployAllowedBindRoots"
+      },
+      {
+        "key": "allowDockerSocketMount",
+        "type": "boolean",
+        "label": "module.fields.allowDockerSocketMount",
+        "default": false
+      },
+      {
+        "key": "allowHostNetwork",
+        "type": "boolean",
+        "label": "module.fields.allowHostNetwork",
+        "default": false
+      },
+      {
         "key": "pollingIntervalSec",
         "type": "number",
         "label": "module.fields.pollingIntervalSec",
@@ -144,6 +161,7 @@
     "docker-manager.container-crash-loop",
     "docker-manager.container-action",
     "docker-manager.prune-done",
+    "docker-manager.deploy-progress",
     "docker-manager.log-line",
     "docker-manager.logs-subscribe",
     "docker-manager.logs-unsubscribe"
@@ -259,6 +277,46 @@
             "containerIdOrName",
             "action"
           ]
+        }
+      },
+      {
+        "name": "docker_manager_deploy_container",
+        "description": "Déploie un nouveau conteneur unitaire sur l'hôte Docker (pull de l'image, création, démarrage, vérification). Action à effet sur la production : validation humaine requise. Refuse les montages hôte non autorisés et les conflits de ports.",
+        "handler": "deployContainer",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "image"],
+          "properties": {
+            "name": { "type": "string", "maxLength": 128 },
+            "image": { "type": "string", "maxLength": 256 },
+            "pullPolicy": { "type": "string", "enum": ["always", "if-not-present"] },
+            "restartPolicy": { "type": "string", "enum": ["unless-stopped", "always", "on-failure", "no"] },
+            "ports": { "type": "array", "maxItems": 20, "items": { "type": "object", "additionalProperties": false, "required": ["hostPort", "containerPort"], "properties": { "hostPort": { "type": "integer", "minimum": 1, "maximum": 65535 }, "containerPort": { "type": "integer", "minimum": 1, "maximum": 65535 }, "protocol": { "type": "string", "enum": ["tcp", "udp"] }, "hostIp": { "type": "string", "maxLength": 45 } } } },
+            "volumes": { "type": "array", "maxItems": 50, "items": { "type": "object", "additionalProperties": false, "required": ["source", "target"], "properties": { "source": { "type": "string", "maxLength": 1024 }, "target": { "type": "string", "maxLength": 1024 }, "readOnly": { "type": "boolean" } } } },
+            "env": { "type": "array", "maxItems": 200, "items": { "type": "object", "additionalProperties": false, "required": ["key", "value"], "properties": { "key": { "type": "string", "maxLength": 128 }, "value": { "type": "string", "maxLength": 16384 }, "isSecret": { "type": "boolean" } } } },
+            "networkMode": { "type": "string", "maxLength": 128 },
+            "memoryLimitMb": { "type": "number", "minimum": 6 },
+            "cpuLimit": { "type": "number", "exclusiveMinimum": 0 },
+            "autoStart": { "type": "boolean" }
+          }
+        }
+      },
+      {
+        "name": "docker_manager_deploy_compose_stack",
+        "description": "Déploie ou met à jour une stack multi-conteneurs à partir d'un contenu docker-compose.yml (sous-ensemble Compose, sans build ni privileged). Les variables isSecret sont chiffrées en base et réutilisées au redéploiement. Action à effet sur la production : validation humaine requise.",
+        "handler": "deployComposeStack",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stackName"],
+          "properties": {
+            "stackName": { "type": "string", "maxLength": 63 },
+            "composeYaml": { "type": "string", "maxLength": 262144 },
+            "envVars": { "type": "array", "maxItems": 200, "items": { "type": "object", "additionalProperties": false, "required": ["key"], "properties": { "key": { "type": "string", "maxLength": 128 }, "value": { "type": "string", "maxLength": 16384 }, "isSecret": { "type": "boolean" } } } }
+          }
         }
       }
     ]

@@ -123,7 +123,7 @@ function createSshTransport(t, { connectTimeoutMs, log }) {
  * Connecteur Docker : un client dockerode poolé par cible, 3 modes (socket local, SSH, proxy TCP/TLS).
  * target : { connectionType, socketPath | host, port, username, password | privateKey[, passphrase], hostKeySha256,
  *            tls: { enabled, ca, cert, key } }
- * Seule une liste blanche de méthodes est exposée (pas d'exec, de build, de création de conteneur ni d'accès brut).
+ * Seule une liste blanche de méthodes est exposée (pas d'exec, de build ni d'accès brut ; création de conteneur/réseau/volume et pull pour le déploiement).
  * `dockerFactory(options)` est injectable pour les tests.
  */
 export function createDockerConnector({
@@ -219,6 +219,23 @@ export function createDockerConnector({
       pruneImages: ({ all = false } = {}) => use((d) => d.pruneImages({ filters: { dangling: [all ? 'false' : 'true'] } })),
       pruneVolumes: () => use((d) => d.pruneVolumes()),
       pruneNetworks: () => use((d) => d.pruneNetworks()),
+
+      // ── Déploiement (génériques : la validation métier reste dans le module) ──
+      inspectImage: (ref) => use((d) => d.getImage(assertImage(ref)).inspect()),
+      /** Télécharge une image ; onProgress({ id, status, current, total }) par événement de couche. */
+      pullImage: (ref, { onProgress = () => {}, signal } = {}) => use((d) => new Promise((resolve, reject) => {
+        assertImage(ref);
+        d.pull(ref, signal ? { abortSignal: signal } : {}, (err, stream) => {
+          if (err) return reject(err);
+          d.modem.followProgress(stream, (e) => (e ? reject(e) : resolve({ ok: true })), (ev) => {
+            if (ev?.error) return;
+            try { onProgress({ id: ev.id ?? null, status: String(ev.status ?? ''), current: ev.progressDetail?.current ?? null, total: ev.progressDetail?.total ?? null }); } catch { /* rappel défaillant */ }
+          });
+        });
+      })),
+      createContainer: (spec) => use(async (d) => { const c = await d.createContainer(spec); return { id: c.id }; }),
+      createNetwork: (spec) => use(async (d) => { const n = await d.createNetwork(spec); return { id: n.id }; }),
+      createVolume: (spec) => use((d) => d.createVolume(spec)),
 
       /**
        * Dernières lignes de logs (sans suivi). → { lines: [{ stream, text }], truncated }

@@ -3,6 +3,11 @@ import * as V from './validate.js';
 import { startScan, scanAdhoc, planFromConfig } from './scanner.js';
 import { nmapAvailable } from './nmap.js';
 import { viewHost, viewChange, filterHosts, buildMatrix } from './view.js';
+import { loadServices, viewService, STATUSES } from './services.js';
+import { ignoreKey } from './dedup.js';
+
+// Modules autorisés de l'utilisateur (miroir de la règle du cœur : admin / `allowedModules` absent ou '*' = tout).
+const allowedSet = (u) => (!u || u.role === 'admin' || !Array.isArray(u.allowedModules) ? null : new Set(u.allowedModules));
 
 const params = { type: 'object', required: ['id'], properties: { id: { type: 'string', maxLength: 64 } } };
 const hostParams = { type: 'object', required: ['id', 'ip'], properties: { id: { type: 'string', maxLength: 64 }, ip: { type: 'string', maxLength: 15 } } };
@@ -46,6 +51,25 @@ export async function createRoutes(ctx) {
     instanceId: inst.id, changes: (await S.loadChanges(ctx, inst.id, { limit: req.query.limit, type: req.query.type })).map(viewChange),
   })));
 
+  // Services OlogicOS détectés + statut (unmanaged | managed | ignored) ; filtré aux modules autorisés de l'utilisateur.
+  router.get('/instances/:id/services', { schema: { params, querystring: { type: 'object', properties: { status: { enum: STATUSES }, module: { type: 'string', maxLength: 64 } } } } }, withInst(async (inst, req) => {
+    const modules = allowedSet(req.currentUser);
+    const list = await loadServices(ctx, inst.id, { status: req.query.status, module: req.query.module, modules });
+    const names = ctx.instancesIndex ? Object.fromEntries(ctx.instancesIndex.installedModules().map((m) => [m.moduleId, m.name])) : {};
+    return { instanceId: inst.id, services: list.map(viewService), modules: names, canIndex: !!ctx.instancesIndex };
+  }));
+
+  const ignoreBody = { type: 'object', required: ['ip', 'port', 'targetModuleId'], additionalProperties: false, properties: { ip: { type: 'string', maxLength: 15 }, port: { type: 'integer', minimum: 1, maximum: 65535 }, targetModuleId: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,63}$' } } };
+  for (const [method, ignored] of [['post', true], ['delete', false]]) {
+    router[method]('/instances/:id/services/ignore', { schema: { params, body: ignoreBody }, ...act }, withInst(async (inst, req) => {
+      try { V.ip(req.body.ip); } catch (e) { throw toHttp(e.code); }
+      const key = ignoreKey(req.body);
+      await S.setIgnored(ctx, inst.id, key, ignored, userOf(req));
+      await S.audit(ctx, inst, ignored ? 'service.ignore' : 'service.unignore', key, 'ok', userOf(req));
+      return { ok: true };
+    }));
+  }
+
   router.get('/instances/:id/matrix', { schema: { params } }, withInst(async (inst) => ({ instanceId: inst.id, matrix: buildMatrix(await S.loadHosts(ctx, inst.id)) })));
 
   router.get('/instances/:id/scan', { schema: { params } }, withInst(async (inst) => {
@@ -53,9 +77,9 @@ export async function createRoutes(ctx) {
     return { instanceId: inst.id, running: r, scans: (await S.loadScans(ctx, inst.id, 5)).map(({ _id, instanceId, ...s }) => ({ ...s, startedAt: new Date(s.startedAt).toISOString(), endedAt: new Date(s.endedAt).toISOString() })) };
   }));
 
-  router.post('/instances/:id/scan', { schema: { params }, ...act }, withInst(async (inst, req) => {
+  router.post('/instances/:id/scan', { schema: { params, body: { type: ['object', 'null'], additionalProperties: false, properties: { profile: { enum: ['ologicos', 'full'] } } } }, ...act }, withInst(async (inst, req) => {
     if (!inst.enabled) throw Object.assign(new Error('instance_disabled'), { statusCode: 409 });
-    const r = await startScan(inst, ctx, { trigger: 'manual' });
+    const r = await startScan(inst, ctx, { trigger: 'manual', servicesProfile: req.body?.profile === 'ologicos' ? 'ologicos' : 'full' });
     if (!r.ok) throw toHttp(r.error);
     await S.audit(ctx, inst, 'scan.start', `${r.targets} targets`, 'ok', userOf(req));
     return { ok: true, scanId: r.scanId, targets: r.targets };

@@ -1,7 +1,9 @@
 // ctx.instance est résolu et autorisé par le cœur. Erreurs = codes, jamais de texte brut.
 import * as S from './state.js';
 import * as V from './validate.js';
-import { startScan } from './scanner.js';
+import { startScan, scopeInstance } from './scanner.js';
+import { loadServices } from './services.js';
+import { ipToInt, resolveTargets, contains } from './ranges.js';
 import { viewHost, viewChange, filterHosts, findByService } from './view.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
@@ -50,4 +52,34 @@ export const getTopologyFacts = (_a, ctx) => guard(async () => {
     factsVersion: 1, priority: 10, ts: Date.now(),
     devices: hosts.map((h) => ({ key: `host:${h.ip}`, role: 'endpoint', name: h.customLabel || h.hostname || h.ip, macs: h.macAddress ? [h.macAddress] : [], ips: [h.ip], status: 'up', meta: { vendor: h.vendor ?? null } })),
   };
+});
+
+const WAIT_MS = 25_000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sumService = (s) => ({ ip: s.ip, hostname: s.hostname, port: s.port, app: s.app, version: s.version, recommendedModule: s.targetModuleId, status: s.status, managedBy: s.managedBy?.name ?? null, suggestedName: s.suggestedName });
+
+/** Lance un scan « services OlogicOS » (profil rapide) sur le segment (ou un sous-réseau inclus) et attend jusqu'à ~25 s. Ne crée jamais d'instance. */
+export const discoverServices = (args, ctx) => guard(async () => {
+  let inst = ctx.instance; let range = null;
+  if (args.cidr !== undefined) {
+    const sc = scopeInstance(ctx.instance, ctx, args.cidr);
+    if (!sc.ok) throw Object.assign(new Error(sc.error), { code: sc.error });
+    inst = sc.instance; range = resolveTargets({ ipRanges: String(args.cidr) }, { allowPublic: ctx.connectors.net.allowPublic === true, allowLoopback: ctx.connectors.net.allowLoopback === true }).intervals;
+  }
+  const r = await startScan(inst, ctx, { trigger: 'mcp', signal: ctx.signal, servicesProfile: 'ologicos' });
+  if (!r.ok && r.error !== 'scan_in_progress') throw Object.assign(new Error(r.error), { code: r.error });
+  if (r.ok) await S.audit(ctx, ctx.instance, 'mcp.discover', args.cidr ?? 'range', 'ok');
+  const t0 = Date.now();
+  await sleep(200);
+  while (S.getRunning(ctx.instance.id) && Date.now() - t0 < WAIT_MS && !ctx.signal?.aborted) await sleep(500);
+  const partial = !!S.getRunning(ctx.instance.id);
+  let list = await loadServices(ctx, ctx.instance.id);
+  if (range) list = list.filter((x) => contains(range, ipToInt(x.ip)));
+  if (args.onlyUnmanaged === true) list = list.filter((x) => x.status === 'unmanaged');
+  return { instanceId: ctx.instance.id, partial, total: list.length, services: list.slice(0, 200).map(sumService) };
+});
+
+export const listServices = (args, ctx) => guard(async () => {
+  const list = await loadServices(ctx, ctx.instance.id, { status: args.status, module: typeof args.module === 'string' ? args.module.slice(0, 64) : undefined });
+  return { instanceId: ctx.instance.id, total: list.length, services: list.slice(0, 200).map((x) => ({ ...sumService(x), category: x.category })) };
 });

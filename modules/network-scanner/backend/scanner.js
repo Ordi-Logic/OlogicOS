@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { resolveTargets, iterate, contains, ipToInt, countIntervals } from './ranges.js';
+import { resolveTargets, parseRanges, iterate, contains, ipToInt, countIntervals } from './ranges.js';
 import { portsForProfile } from './ports.js';
 import { fingerprintPort } from './fingerprint.js';
 import { lookupVendor } from './oui.js';
 import { nmapScan } from './nmap.js';
 import { describePort } from './signatures.js';
+import { detectServices, createSemaphore, SERVICE_SIGNATURES } from './serviceFingerprinter.js';
 import * as S from './state.js';
 
 const EV = (t) => `network-scanner.${t}`;
@@ -27,7 +28,7 @@ export function planFromConfig(cfg, ctx) {
 }
 
 /** Identité + empreintes d'un hôte déjà jugé vivant. `open` = [{port, latencyMs, banner}] (ports ouverts connus). */
-async function describeHost(ip, open, ctx, { timeoutMs, signal, macHint, vendorHint }) {
+async function describeHost(ip, open, ctx, { timeoutMs, signal, macHint, vendorHint, svc }) {
   const { net } = ctx.connectors;
   const [hostname, mac, ports] = await Promise.all([
     net.reverse(ip, { timeoutMs: 1500 }).catch(() => null),
@@ -35,7 +36,8 @@ async function describeHost(ip, open, ctx, { timeoutMs, signal, macHint, vendorH
     Promise.all(open.map((o) => fingerprintPort(ip, o.port, o, ctx.connectors, { timeoutMs: Math.max(timeoutMs, 1000), signal }).catch(() => ({ port: o.port, protocol: 'tcp', ...describePort(o.port), detectedApp: null, banner: null, webUrl: null })))),
   ]);
   const v = mac ? lookupVendor(mac) : { vendor: null };
-  return { hostname, macAddress: mac ?? null, vendor: vendorHint || v.vendor || null, openPorts: ports.map(compactPort) };
+  const services = svc?.installed?.size ? await detectServices(ip, open, ctx, { installed: svc.installed, scanned: svc.scanned, sem: svc.sem, signal, probeUnscanned: svc.probeUnscanned }).catch(() => []) : [];
+  return { hostname, macAddress: mac ?? null, vendor: vendorHint || v.vendor || null, openPorts: ports.map(compactPort), services: services.map(compactService) };
 }
 
 /** Champ stockés d'un port (jamais de corps de page ; texte déjà borné par sanitize). */
@@ -46,6 +48,15 @@ function compactPort(p) {
     ...(p.server ? { server: p.server } : {}),
   };
 }
+
+/** Champs stockés d'un service détecté (borné ; le préremplissage ne contient jamais de secret). */
+const compactService = (x) => ({ port: x.port, scheme: x.scheme, app: x.app, version: x.version, category: x.category, targetModuleId: x.targetModuleId, confidence: x.confidence, suggestedName: x.suggestedName, prefill: x.prefill });
+
+/** Ports TCP des signatures dont le module est installé (profil de scan « OlogicOS »). */
+export const signaturePorts = (installed) => [...new Set(SERVICE_SIGNATURES.filter((s) => s.targetModuleId && installed.has(s.targetModuleId)).flatMap((s) => s.ports))].sort((a, b) => a - b);
+
+/** Modules OlogicOS chargés (index cœur `ctx.instancesIndex`, permission `instances:read`) ; vide sans la permission. */
+export const installedModuleIds = (ctx) => { try { return new Set((ctx.instancesIndex?.installedModules() ?? []).map((m) => m.moduleId)); } catch { return new Set(); } };
 
 const sentinelsFor = (ports) => {
   const s = SENTINELS.filter((p) => ports.includes(p));
@@ -85,12 +96,16 @@ async function pool(items, limit, fn, signal) {
  * `onlyIp` : IP unique (doit appartenir aux plages) — met à jour cet hôte seulement.
  * Retourne { ok, scanId, status:'ok'|'degraded', hostsUp, openPorts, durationMs, baseline } | { ok:false, error }.
  */
-export async function runScan(instance, ctx, { signal, trigger = 'schedule', onlyIp, scanId = randomUUID() } = {}) {
+export async function runScan(instance, ctx, { signal, trigger = 'schedule', onlyIp, scanId = randomUUID(), servicesProfile = 'full' } = {}) {
   const id = instance.id;
   if (S.getRunning(id)) return { ok: false, error: 'scan_in_progress' };
   const plan = planFromConfig(instance.config ?? {}, ctx);
   if (!plan.ok) return { ok: false, error: 'invalid_config', errors: plan.errors };
   if (onlyIp && (ipToInt(onlyIp) === null || !contains(plan.targets.intervals, ipToInt(onlyIp)))) return { ok: false, error: 'out_of_scope' };
+  // Détection de services : profil « ologicos » = uniquement les ports des signatures de modules installés (rapide) ; « full » = profil de l'instance + signatures.
+  const installed = installedModuleIds(ctx);
+  if (servicesProfile === 'ologicos' && installed.size) plan.ports = signaturePorts(installed);
+  const svc = { installed, sem: createSemaphore(), scanned: new Set(plan.ports), probeUnscanned: servicesProfile !== 'ologicos' };
 
   const startedAt = new Date();
   const run = { scanId, startedAt: startedAt.toISOString(), percent: 0, hostsFound: 0, trigger };
@@ -106,11 +121,11 @@ export async function runScan(instance, ctx, { signal, trigger = 'schedule', onl
     const wasScanned = baselined.has(id) || (await S.loadScans(ctx, id, 1)).some((s) => s.status === 'ok' || s.status === 'degraded');
     const baseline = !wasScanned && !onlyIp;
     const diffOpts = { offlineAfterMisses: plan.offlineAfterMisses, baseline };
-    let done = 0; let hostsUp = 0; let openCount = 0; let lastEmit = 0;
+    let done = 0; let hostsUp = 0; let openCount = 0; let lastEmit = 0; let servicesFound = 0;
     const allChanges = []; const seenIps = new Set();
     const progress = (force = false) => {
       run.percent = ips.length ? Math.min(100, Math.floor((done / ips.length) * 100)) : 100; run.hostsFound = hostsUp;
-      if (force || Date.now() - lastEmit >= 1000) { lastEmit = Date.now(); emit('scan-progress', { scanId, percent: run.percent, hostsFound: hostsUp, total: ips.length }); }
+      if (force || Date.now() - lastEmit >= 1000) { lastEmit = Date.now(); emit('scan-progress', { scanId, percent: run.percent, hostsFound: hostsUp, total: ips.length, scannedHosts: done, totalHosts: ips.length, servicesFound }); }
     };
 
     const handle = async (res) => {
@@ -118,14 +133,18 @@ export async function runScan(instance, ctx, { signal, trigger = 'schedule', onl
       const prev = previous.get(res.ip);
       let seen = null;
       if (res.alive) {
-        const d = await describeHost(res.ip, res.open ?? [], ctx, { timeoutMs: plan.timeoutMs, signal, macHint: res.mac, vendorHint: res.vendor });
+        const d = await describeHost(res.ip, res.open ?? [], ctx, { timeoutMs: plan.timeoutMs, signal, macHint: res.mac, vendorHint: res.vendor, svc });
+        // Profil « ologicos » : sous-ensemble de ports ; les ports connus hors sous-ensemble sont conservés (pas de faux « port fermé »).
+        if (servicesProfile === 'ologicos' && prev?.openPorts) d.openPorts = [...d.openPorts, ...prev.openPorts.filter((p) => !svc.scanned.has(p.port))];
         seen = { alive: true, latencyMs: res.latencyMs, ...d };
         hostsUp++; openCount += d.openPorts.length; seenIps.add(res.ip);
+        const known = new Set((prev?.services ?? []).map((x) => `${x.port}:${x.targetModuleId}`));
+        for (const x of d.services) { servicesFound++; if (!known.has(`${x.port}:${x.targetModuleId}`)) emit('service-found', { ip: res.ip, port: x.port, app: x.app, version: x.version, module: x.targetModuleId }, 'info'); }
       }
       const { doc, changes } = S.diffHost(prev, res.ip, seen, { ...diffOpts, now });
       await S.saveHost(ctx, id, res.ip, ipToInt(res.ip), doc, now);
       for (const c of changes) allChanges.push({ ...c, at: now });
-      if (seen && !prev) previous.set(res.ip, { ip: res.ip, status: 'online', openPorts: seen.openPorts });
+      if (seen && !prev) previous.set(res.ip, { ip: res.ip, status: 'online', openPorts: seen.openPorts, services: seen.services });
       announce(changes, seen, prev);
     };
 
@@ -172,8 +191,8 @@ export async function runScan(instance, ctx, { signal, trigger = 'schedule', onl
     await S.recordScan(ctx, id, { scanId, startedAt, endedAt, durationMs, hostsUp, openPorts: openCount, status, trigger, targets: ips.length });
     if (status === 'ok' && !onlyIp) baselined.add(id);
     await S.purgeOld(ctx);
-    emit('scan-complete', { scanId, hostsUp, openPorts: openCount, durationMs, baseline, status, changes: allChanges.length }, 'info');
-    return { ok: true, scanId, status, hostsUp, openPorts: openCount, durationMs, baseline, changes: allChanges.length };
+    emit('scan-complete', { scanId, hostsUp, openPorts: openCount, servicesFound, durationMs, baseline, status, changes: allChanges.length }, 'info');
+    return { ok: true, scanId, status, hostsUp, openPorts: openCount, servicesFound, durationMs, baseline, changes: allChanges.length };
   } catch (e) {
     return fail(instance, ctx, run, e.code ?? 'error', emit);
   } finally {
@@ -203,15 +222,29 @@ const MAX_SCAN_MS = 30 * 60_000;
  * Lance un scan en arrière-plan (les scans de plage dépassent le délai d'un job/outil MCP) et rend la main.
  * Erreurs synchrones : invalid_config | out_of_scope | scan_in_progress. Une IP unique est attendue (court).
  */
-export async function startScan(instance, ctx, { trigger, onlyIp, signal } = {}) {
+export async function startScan(instance, ctx, { trigger, onlyIp, signal, servicesProfile } = {}) {
   if (S.getRunning(instance.id)) return { ok: false, error: 'scan_in_progress' };
   const plan = planFromConfig(instance.config ?? {}, ctx);
   if (!plan.ok) return { ok: false, error: 'invalid_config', errors: plan.errors };
   if (onlyIp && (ipToInt(onlyIp) === null || !contains(plan.targets.intervals, ipToInt(onlyIp)))) return { ok: false, error: 'out_of_scope' };
   const scanId = randomUUID();
-  if (onlyIp) return runScan(instance, ctx, { trigger, onlyIp, scanId, signal });
+  if (onlyIp) return runScan(instance, ctx, { trigger, onlyIp, scanId, signal, servicesProfile });
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), MAX_SCAN_MS); timer.unref?.();
-  runScan(instance, ctx, { trigger, scanId, signal: ac.signal }).catch(() => {}).finally(() => clearTimeout(timer));
+  runScan(instance, ctx, { trigger, scanId, signal: ac.signal, servicesProfile }).catch(() => {}).finally(() => clearTimeout(timer));
   return { ok: true, started: true, scanId, targets: plan.targets.count };
+}
+
+/**
+ * Restreint une instance à un sous-réseau `cidr` (CIDR ou plage) qui doit être entièrement inclus dans ses plages.
+ * → { ok:true, instance } (copie : la configuration enregistrée n'est jamais modifiée) | { ok:false, error }.
+ */
+export function scopeInstance(instance, ctx, cidr) {
+  const plan = planFromConfig(instance.config ?? {}, ctx);
+  if (!plan.ok) return { ok: false, error: 'invalid_config' };
+  const sub = resolveTargets({ ipRanges: String(cidr ?? '') }, { allowPublic: ctx.connectors.net.allowPublic === true, allowLoopback: ctx.connectors.net.allowLoopback === true });
+  if (sub.errors.length || !sub.intervals.length) return { ok: false, error: 'invalid_input' };
+  const parent = parseRanges(instance.config?.ipRanges, { allowPublic: ctx.connectors.net.allowPublic === true, allowLoopback: ctx.connectors.net.allowLoopback === true }).intervals;
+  if (!sub.intervals.every(([a, b]) => parent.some(([x, y]) => a >= x && b <= y))) return { ok: false, error: 'out_of_scope' };
+  return { ok: true, instance: { ...instance, config: { ...instance.config, ipRanges: String(cidr), excludedIps: instance.config?.excludedIps } } };
 }

@@ -1,12 +1,15 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, StatusDot, useAuthRole, useInstances, type WidgetProps } from '@ologicos/sdk';
-import { isRisky, MODULE, startScans, useInventory, useScanProgress } from './useScanner';
+import { Button, Icon, StatusDot, useAuthRole, useInstances, useOpenWorkspace, type WidgetProps } from '@ologicos/sdk';
+import { isRisky, MODULE, startScans, useInventory, useScanProgress, useServices } from './useScanner';
 
 function Summary({ ids, compact = false }: { ids: string[]; compact?: boolean }) {
   const { t } = useTranslation('mod:network-scanner');
   const { hosts } = useInventory(ids);
   const { running, percent, markStarted } = useScanProgress(ids);
+  const { services } = useServices(ids);
+  const openWorkspace = useOpenWorkspace();
+  const fresh = services.filter((s) => s.status === 'unmanaged').length;
   const canAct = useAuthRole(['admin', 'operator']);
   const online = hosts.filter((h) => h.status === 'online');
   const ports = online.reduce((n, h) => n + h.openPorts.length, 0);
@@ -17,6 +20,11 @@ function Summary({ ids, compact = false }: { ids: string[]; compact?: boolean })
     <div className="flex flex-col gap-2" data-testid="netscan-summary">
       <p className="text-2xl tabular-nums text-hud-primary" data-testid="netscan-online">{online.length}<span className="ml-1 text-sm text-hud-muted">{t('widget.online')}</span></p>
       <p className="text-sm tabular-nums text-hud-muted" data-testid="netscan-ports">{ports} {t('widget.ports')}</p>
+      {fresh > 0 && (
+        <div className="flex items-center justify-between gap-2 rounded border border-hud-accent px-2 py-1 shadow-hud-glow" data-testid="netscan-new-services">
+          <span className="text-sm text-hud-primary"><span className="tabular-nums">{fresh}</span> {t('widget.newServices')}</span>
+          <Button onClick={() => openWorkspace(MODULE, { instanceId: ids.length === 1 ? ids[0] : undefined })}>{t('widget.viewAdd')}</Button>
+        </div>)}
       <div className="flex flex-wrap gap-1" aria-live="polite">
         {untrusted > 0 && <span className="inline-flex items-center gap-1 rounded border border-hud-warn px-1.5 text-xs text-hud-warn" data-testid="netscan-untrusted"><Icon name="alert" size={12} />{t('widget.untrusted', { count: untrusted })}</span>}
         {risky > 0 && <span className="inline-flex items-center gap-1 rounded border border-hud-danger px-1.5 text-xs text-hud-danger" data-testid="netscan-risky"><Icon name="alert" size={12} />{t('widget.risky', { count: risky })}</span>}

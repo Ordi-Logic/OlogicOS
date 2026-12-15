@@ -10,6 +10,9 @@
     "net",
     "rest"
   ],
+  "permissions": [
+    "instances:read"
+  ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "schema": [
@@ -124,6 +127,7 @@
   "events": [
     "network-scanner.scan-progress",
     "network-scanner.scan-complete",
+    "network-scanner.service-found",
     "network-scanner.host-discovered",
     "network-scanner.host-offline",
     "network-scanner.host-recovered",
@@ -217,6 +221,33 @@
               "type": "string",
               "maxLength": 15
             }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "network_scanner_discover_services",
+        "description": "Scanne le segment de l'instance (ou un sous-réseau `cidr` inclus dans ses plages) et retourne les services détectés qui correspondent à un module OlogicOS installé (Proxmox, OPNsense, bases de données, Docker, médias…), avec le module recommandé et leur statut : unmanaged (nouveau), managed (déjà supervisé, avec le nom de l'instance) ou ignored. Utiliser onlyUnmanaged=true pour ne lister que ce qui n'est pas encore ajouté. Non lecture seule : déclenche un scan (audité). Ne crée jamais d'instance.",
+        "handler": "discoverServices",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cidr": { "type": "string", "maxLength": 18 },
+            "onlyUnmanaged": { "type": "boolean", "default": false }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "network_scanner_list_services",
+        "description": "Liste, sans nouveau scan, les services OlogicOS détectés lors du dernier scan du segment, avec statut (unmanaged | managed | ignored) et module recommandé. Lecture seule.",
+        "handler": "listServices",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "status": { "enum": ["unmanaged", "managed", "ignored"] },
+            "module": { "type": "string", "maxLength": 64 }
           },
           "additionalProperties": false
         }

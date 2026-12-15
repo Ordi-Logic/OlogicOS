@@ -74,7 +74,13 @@
     "started": "Scan started",
     "progress": "Scan progress",
     "last": "Last scan: {{time}}",
-    "never": "No scan completed"
+    "never": "No scan completed",
+    "runningDetail": "Scan running: {{percent}}% — {{scanned}}/{{total}} hosts, {{services}} service(s) found",
+    "profile": {
+      "label": "Scan profile",
+      "ologicos": "Quick — OlogicOS ports only",
+      "full": "Full — range port profile"
+    }
   },
   "widget": {
     "online": "online",
@@ -82,7 +88,9 @@
     "untrusted": "{{count}} untrusted",
     "risky": "{{count}} risky",
     "allGood": "No alert",
-    "summary": "{{count}} monitored range(s)"
+    "summary": "{{count}} monitored range(s)",
+    "viewAdd": "View & Add",
+    "newServices": "OlogicOS service(s) detected, unmanaged"
   },
   "filters": {
     "all": "All",
@@ -96,7 +104,8 @@
     "inventory": "Host inventory",
     "matrix": "Ports & services",
     "changes": "Change log",
-    "adhoc": "Ad-hoc scan"
+    "adhoc": "Ad-hoc scan",
+    "services": "By detected services"
   },
   "host": {
     "ip": "IP address",
@@ -267,5 +276,31 @@
     "27017": "MongoDB: NoSQL database",
     "32400": "Plex: media server",
     "51820": "WireGuard: VPN"
+  },
+  "services": {
+    "filterLabel": "Service status",
+    "filter": {
+      "unmanaged": "New",
+      "managed": "Already managed",
+      "ignored": "Ignored",
+      "all": "All"
+    },
+    "none": "No service to show. Run a scan: services matching installed modules will be detected.",
+    "col": {
+      "host": "Host : port",
+      "service": "Service",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "unmanaged": "New (unmanaged)",
+      "managed": "Already configured",
+      "ignored": "Ignored"
+    },
+    "managedAs": "Instance: {{name}}",
+    "lowConfidence": "Low-confidence detection: please verify",
+    "configure": "+ Configure instance",
+    "ignore": "Ignore",
+    "restore": "Stop ignoring"
   }
 }

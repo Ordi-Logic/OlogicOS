@@ -52,7 +52,7 @@ export default function ContainerForm({ instanceId, value, onChange, networks, b
         render={(r, s) => (<>
           <input className={f} aria-label={t('deploy.hostPort')} placeholder={t('deploy.hostPort')} inputMode="numeric" value={r.hostPort} onChange={(e) => s({ hostPort: e.target.value })} />
           <input className={f} aria-label={t('deploy.containerPort')} placeholder={t('deploy.containerPort')} inputMode="numeric" value={r.containerPort} onChange={(e) => s({ containerPort: e.target.value })} />
-          <select className={inputClass} aria-label={t('deploy.protocol')} value={r.protocol} onChange={(e) => s({ protocol: e.target.value as 'tcp' | 'udp' })}><option>tcp</option><option>udp</option></select></>)} />
+          <select className={`${inputClass.replace('w-full', 'w-20')} shrink-0`} aria-label={t('deploy.protocol')} value={r.protocol} onChange={(e) => s({ protocol: e.target.value as 'tcp' | 'udp' })}><option>tcp</option><option>udp</option></select></>)} />
       <ListEditor testId="dm-dc-volumes" label={t('deploy.volumes')} rows={value.volumes} onChange={(volumes) => set({ volumes })} blank={{ source: '', target: '', readOnly: false }}
         render={(r, s) => (<>
           <input className={f} aria-label={t('deploy.volSource')} placeholder={t('deploy.volSource')} value={r.source} onChange={(e) => s({ source: e.target.value })} />

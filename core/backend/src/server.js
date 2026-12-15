@@ -59,6 +59,7 @@ import { resolvePublicKey } from './licensing/publicKey.js';
 import { licenseRoutes } from './routes/license.js';
 import { createSetupService } from './setup/service.js';
 import { launch } from './bootstrap/launcher.js';
+import { markSetupCompleted } from './setup/state.js';
 import rateLimit from '@fastify/rate-limit';
 
 /** CSP stricte (aucun script inline, aucune ressource externe). `upgrade-insecure-requests` et HSTS ne sont activés que
@@ -275,6 +276,9 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (setup && settings && repos.setup && repos.users) {
       const setupService = createSetupService({ users: repos.users, setupRepo: repos.setup, settings, instances: service, integrations: integrations?.service ?? null, registry, log: app.log });
       if (await setupService.markLegacyInstallComplete()) app.log.info('Installation existante détectée : assistant de premier démarrage marqué comme terminé');
+      if (await setupService.isInitialized()) {
+        try { markSetupCompleted(setup.dataDir); } catch (e) { app.log.error({ code: e.code }, 'Marqueur de fin d\'installation non écrit'); }
+      }
       await app.register(setupRoutes, { ...setup, config, service: setupService, registry, modulesDir: config.modulesDir, mongoConnected: () => true });
     }
 

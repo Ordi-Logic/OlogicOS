@@ -81,14 +81,16 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       if (entry.status !== 'loaded') continue;
       for (const t of entry.manifest.mcp?.tools ?? []) {
         const base = t.inputSchema ?? { type: 'object', properties: {} };
-        const inputSchema = {
+        // `noInstance` (outil non lecture seule uniquement) : l'outil crée sa propre instance, aucun instanceId requis.
+        const readOnly = t.readOnly === true;
+        const noInstance = t.noInstance === true && !readOnly;
+        const inputSchema = noInstance ? { ...base, type: 'object' } : {
           ...base, type: 'object',
           properties: { ...(base.properties ?? {}), instanceId: { type: 'string', description: 'Identifiant de l\'instance cible (voir ologicos_list_instances)' } },
           required: ['instanceId', ...(base.required ?? []).filter((r) => r !== 'instanceId')],
         };
-        const readOnly = t.readOnly === true;
         tools.set(t.name, {
-          moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true,
+          moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true, noInstance,
           def: { name: t.name, description: t.description, inputSchema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && t.destructive === true, openWorldHint: true } },
         });
         validators.set(t.name, ajv.compile(inputSchema));
@@ -287,9 +289,11 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const validate = validators.get(name);
     if (!validate(args)) return err(`arguments invalides : ${ajv.errorsText(validate.errors)}`);
     const { instanceId, ...rest } = args;
-    const instance = await instanceFor(principal, instanceId, tool.moduleId);
-    if (!instance) return err(`instance introuvable pour le module ${tool.moduleId} : ${instanceId}`);
-    if (!instance.enabled) return err('instance désactivée');
+    const instance = tool.noInstance ? null : await instanceFor(principal, instanceId, tool.moduleId);
+    if (!tool.noInstance) {
+      if (!instance) return err(`instance introuvable pour le module ${tool.moduleId} : ${instanceId}`);
+      if (!instance.enabled) return err('instance désactivée');
+    }
     if (tool.entry.status !== 'loaded') return err('module indisponible');
 
     const started = Date.now();
@@ -306,7 +310,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       ]);
     } catch (e) {
       outcome = 'error';
-      log.error({ err: e.message, tool: name, instance: instance.id }, 'Outil MCP en erreur');
+      log.error({ err: e.message, tool: name, instance: instance?.id ?? null }, 'Outil MCP en erreur');
       result = e;
     } finally {
       clearTimeout(timer);
@@ -314,7 +318,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     }
     // Audit de tout outil non strictement en lecture seule.
     if (!tool.readOnly) {
-      audit(principal, 'core.mcp.audit', 'info', { moduleId: tool.moduleId, instanceId: instance.id }, { tool: name, destructive: tool.destructive, outcome, durationMs: Date.now() - started, argKeys: Object.keys(rest) });
+      audit(principal, 'core.mcp.audit', 'info', { moduleId: tool.moduleId, instanceId: instance?.id ?? null }, { tool: name, destructive: tool.destructive, outcome, durationMs: Date.now() - started, argKeys: Object.keys(rest) });
     }
     const out = outcome === 'ok' ? res(result) : err(result.message);
     out.durationMs = Date.now() - started;

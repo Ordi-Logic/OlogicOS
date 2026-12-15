@@ -15,11 +15,11 @@ type Test = { state: 'idle' | 'running' } | ({ state: 'ok' } & Probe) | { state:
 const HOST_RE = /^[A-Za-z0-9._:%\-[\]]{1,253}$/;
 const INST_RE = /^[A-Za-z0-9_$#-]{1,64}$/;
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:sqlserver-manager');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', host: String(c.host ?? ''), sqlInstance: String(c.sqlInstance ?? ''), username: String(c.username ?? ''), password: '',
+    instanceName: instance?.name ?? defaults?.name ?? '', host: String(c.host ?? ''), sqlInstance: String(c.sqlInstance ?? ''), username: String(c.username ?? ''), password: '',
     encrypt: c.encrypt !== false, trustServerCertificate: c.trustServerCertificate !== false, readOnlyMode: c.readOnlyMode !== false,
     port: String(c.port ?? 1433), backupAlertThresholdHours: String(c.backupAlertThresholdHours ?? 24), pollingIntervalSec: String(c.pollingIntervalSec ?? 30),
     pleWarnSec: String(c.pleWarnSec ?? 300), blockWarnSec: String(c.blockWarnSec ?? 10),

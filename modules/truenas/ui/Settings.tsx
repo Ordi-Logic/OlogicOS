@@ -10,11 +10,11 @@ interface TestOk { ok: true; flavor: 'scale' | 'core'; version: string | null; h
 type Test = { state: 'idle' | 'running' } | ({ state: 'ok' } & Omit<TestOk, 'ok'>) | { state: 'fail'; reason: string };
 const validUrl = (v: string) => { try { const u = new URL(v.trim()); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password && !u.search && !u.hash; } catch { return false; } };
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t, i18n } = useTranslation('mod:truenas');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', baseUrl: String(c.baseUrl ?? ''), apiKey: '',
+    instanceName: instance?.name ?? defaults?.name ?? '', baseUrl: String(c.baseUrl ?? ''), apiKey: '',
     ignoreSslErrors: c.ignoreSslErrors !== false, pollingIntervalSec: String(c.pollingIntervalSec ?? 30),
   });
   const [test, setTest] = useState<Test>({ state: 'idle' });

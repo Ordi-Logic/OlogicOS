@@ -8,11 +8,11 @@ interface Form { instanceName: string; baseUrl: string; plexToken: string; ignor
 type Test = { state: 'idle' | 'running' } | { state: 'ok'; name: string; version: string; platform: string; pass: boolean | null } | { state: 'fail'; reason: string };
 const validUrl = (v: string) => { try { const u = new URL(v.trim()); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password && !u.search && !u.hash; } catch { return false; } };
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:plex');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', baseUrl: String(c.baseUrl ?? ''), plexToken: '', ignoreSslErrors: c.ignoreSslErrors !== false,
+    instanceName: instance?.name ?? defaults?.name ?? '', baseUrl: String(c.baseUrl ?? ''), plexToken: '', ignoreSslErrors: c.ignoreSslErrors !== false,
     pollingIntervalSec: String(c.pollingIntervalSec ?? 15), transcodeAlertThreshold: String(c.transcodeAlertThreshold ?? 3),
   });
   const [test, setTest] = useState<Test>({ state: 'idle' });

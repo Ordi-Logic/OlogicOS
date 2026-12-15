@@ -14,11 +14,11 @@ interface Probe { engine: string; version: string | null; hostname: string | nul
 type Test = { state: 'idle' | 'running' } | ({ state: 'ok' } & Probe) | { state: 'fail'; reason: string };
 const HOST_RE = /^[A-Za-z0-9._:%\-[\]]{1,253}$/;
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:mysql-manager');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', host: String(c.host ?? ''), defaultDatabase: String(c.defaultDatabase ?? ''), username: String(c.username ?? ''), password: '',
+    instanceName: instance?.name ?? defaults?.name ?? '', host: String(c.host ?? ''), defaultDatabase: String(c.defaultDatabase ?? ''), username: String(c.username ?? ''), password: '',
     sslEnabled: c.sslEnabled === true, ignoreSslErrors: c.ignoreSslErrors !== false, allowWriteQueries: c.allowWriteQueries === true,
     port: String(c.port ?? 3306), pollingIntervalSec: String(c.pollingIntervalSec ?? 30), connectionsWarnPct: String(c.connectionsWarnPct ?? 80), blockWarnSec: String(c.blockWarnSec ?? 10), cacheWarnPct: String(c.cacheWarnPct ?? 90),
   });

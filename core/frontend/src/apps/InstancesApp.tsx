@@ -115,7 +115,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                 <h3 className="truncate text-base font-semibold">{modName(mod)} <span className="text-xs font-normal text-hud-muted">v{mod.version ?? '?'}</span></h3>
                 {mod.manifest?.description && <p className="truncate text-xs text-hud-muted">{tm(mod.id, mod.manifest.description)}</p>}
               </div>
-              {canWrite && mod.status === 'loaded' && <Button variant="primary" onClick={() => setDialog({ kind: 'form', instance: null })}><Icon name="plus" size={15} />{t('instances.add')}</Button>}
+              {canWrite && mod.status === 'loaded' && <Button variant="primary" onClick={() => { setDefaults(undefined); setDialog({ kind: 'form', instance: null }); }}><Icon name="plus" size={15} />{t('instances.add')}</Button>}
             </header>
 
             {mod.status !== 'loaded' && <p role="alert" className="mb-3 rounded-md border border-hud-danger/60 bg-hud-danger/10 p-2 text-xs text-hud-danger">{t('instances.moduleError', { error: mod.error ?? '' })}</p>}
@@ -181,7 +181,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
           <div hidden={alertDefs.length > 0 && formTab === 'alerts'}>
             {customSettings && Settings ? (
               <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
-                <Settings moduleId={mod.id} instance={dialog.instance} onClose={() => { void refresh(); closeDialog(); }} />
+                <Settings moduleId={mod.id} instance={dialog.instance} defaults={dialog.instance ? undefined : defaults} onClose={() => { void refresh(); closeDialog(); }} />
               </Suspense>
             ) : (
               <SchemaForm

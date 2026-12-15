@@ -1,5 +1,6 @@
 // Formulaire d'instance personnalisé (autoGenerateFromSchema = false) : test de connexion inclus.
-// L'URI n'est jamais pré-remplie : un champ vide à l'édition conserve la valeur stockée.
+// L'URI stockée n'est jamais renvoyée : un champ vide à l'édition la conserve. À la création, une URI sans identifiants
+// peut être proposée (scanner réseau) ; elle est alors affichée en clair pour pouvoir y ajouter utilisateur et options.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
@@ -14,17 +15,18 @@ const URI_RE = /^mongodb(\+srv)?:\/\/\S+$/;
 const RANGES = { pollingIntervalSec: [10, 3600], replLagWarnSec: [1, 3600], connUsagePct: [50, 99], slowOpSec: [1, 600] } as const;
 type NumKey = keyof typeof RANGES;
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:mongodb-manager');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', connectionUri: '', tlsEnabled: c.tlsEnabled === true, allowInvalidCertificates: c.allowInvalidCertificates === true,
+    instanceName: instance?.name ?? defaults?.name ?? '', connectionUri: instance ? '' : String(defaults?.config?.connectionUri ?? ''), tlsEnabled: c.tlsEnabled === true, allowInvalidCertificates: c.allowInvalidCertificates === true,
     readOnlyMode: c.readOnlyMode !== false, pollingIntervalSec: String(c.pollingIntervalSec ?? 30), replLagWarnSec: String(c.replLagWarnSec ?? 10),
     connUsagePct: String(c.connUsagePct ?? 85), slowOpSec: String(c.slowOpSec ?? 2),
   });
   const [test, setTest] = useState<Test>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showUri, setShowUri] = useState(() => !instance && !!defaults?.config?.connectionUri);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const bad = (k: NumKey) => { const n = Number(f[k]); return !Number.isFinite(n) || n < RANGES[k][0] || n > RANGES[k][1]; };
@@ -78,10 +80,11 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
         {errors.instanceName && <span className="text-xs text-hud-danger">{t('settings.required')}</span>}
       </label>
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.connectionUri')}</span>
-        <input className={`${inputClass} font-mono`} type="password" autoComplete="off" spellCheck={false} value={f.connectionUri} placeholder={instance ? t('settings.secretUnchanged') : 'mongodb://user:pass@host:27017/?authSource=admin'}
+        <input className={`${inputClass} font-mono`} type={showUri ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={f.connectionUri} placeholder={instance ? t('settings.secretUnchanged') : 'mongodb://user:pass@host:27017/?authSource=admin'}
           onChange={(e) => { set('connectionUri', e.target.value); setTest({ state: 'idle' }); }} aria-invalid={errors.connectionUri} />
         {errors.connectionUri && <span className="text-xs text-hud-danger">{f.connectionUri ? t('settings.uriInvalid') : t('settings.required')}</span>}
       </label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showUri} onChange={(e) => setShowUri(e.target.checked)} />{t('settings.showUri')}</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.tlsEnabled} onChange={(e) => set('tlsEnabled', e.target.checked)} />{t('module.fields.tlsEnabled')}</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.allowInvalidCertificates} onChange={(e) => set('allowInvalidCertificates', e.target.checked)} />{t('module.fields.allowInvalidCertificates')}</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.readOnlyMode} onChange={(e) => set('readOnlyMode', e.target.checked)} />{t('module.fields.readOnlyMode')}</label>

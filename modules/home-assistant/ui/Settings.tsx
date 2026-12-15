@@ -11,11 +11,11 @@ const validUrl = (v: string) => { try { const u = new URL(v.trim()); return ['ht
 const validDomains = (v: string) => /^[a-z][a-z0-9_]{0,40}(\s*,\s*[a-z][a-z0-9_]{0,40}){0,40}$/.test(v.trim());
 const validPattern = (v: string) => { const parts = v.split(',').map((s) => s.trim()).filter(Boolean); return parts.length <= 20 && parts.every((p) => p.length <= 100); };
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:home-assistant');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', baseUrl: String(c.baseUrl ?? ''), accessToken: '', ignoreSslErrors: c.ignoreSslErrors !== false,
+    instanceName: instance?.name ?? defaults?.name ?? '', baseUrl: String(c.baseUrl ?? ''), accessToken: '', ignoreSslErrors: c.ignoreSslErrors !== false,
     allowedDomains: String(c.allowedDomains ?? DEFAULT_DOMAINS), entityFilterPattern: String(c.entityFilterPattern ?? ''), maxEntities: String(c.maxEntities ?? 2000),
   });
   const [test, setTest] = useState<Test>({ state: 'idle' });

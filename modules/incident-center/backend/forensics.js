@@ -96,9 +96,9 @@ export function parseTriage(report) {
  * Pré-diagnostic IA. `serial` = file de mutation du moteur (écritures courtes uniquement : l'appel IA, long, est hors file).
  * Co-Pilote absent ⇒ `available()` faux et aucun triage ; toute erreur ⇒ `aiTriage.status = 'failed'`, jamais d'exception.
  */
-export function createTriage(ctx, { store, serial, topo, now = () => Date.now(), log = () => {} }) {
+export function createTriage(ctx, { store, serial, topo, now = () => Date.now(), log = () => {}, isEnabled = () => true }) {
   let chain = Promise.resolve(); // un seul triage à la fois
-  const copilotAvailable = () => { try { return !!ctx.mcp?.listTools?.({ readOnly: true }).some((t) => t.name === TRIAGE_TOOL); } catch { return false; } };
+  const copilotAvailable = () => { try { return isEnabled() && !!ctx.mcp?.listTools?.({ readOnly: true }).some((t) => t.name === TRIAGE_TOOL); } catch { return false; } };
 
   const patch = (id, aiTriage) => serial(async () => {
     const inc = await store.getIncident(id);
@@ -108,7 +108,7 @@ export function createTriage(ctx, { store, serial, topo, now = () => Date.now(),
 
   async function run(id) {
     const inc = await store.getIncident(id);
-    if (!inc?.active || !inc.diagnostics || inc.status === 'suppressed' || inc.correlated || inc.diagnostics.aiTriage?.status === 'pending') return;
+    if (!isEnabled() || !inc?.active || !inc.diagnostics || inc.status === 'suppressed' || inc.correlated || inc.diagnostics.aiTriage?.status === 'pending') return;
     const instanceId = await withTimeout(topo.findInstance('ologicos-copilot'), PROBE_TIMEOUT_MS, null);
     if (!instanceId) return;
     await patch(id, { status: 'pending', at: new Date(now()) });

@@ -468,6 +468,24 @@ test('triage IA : absent ⇒ rien ; présent ⇒ pending puis done ; échec ⇒ 
   assert.equal((await s.store.listActive()).find((i) => i.sourceEntityId === 'c').diagnostics.aiTriage.status, 'failed');
 });
 
+test('triage IA : désactivé par la config ⇒ aucun appel, relance 409 ; réactivé ⇒ de nouveau actif', async () => {
+  const s = setup({ instances: [{ moduleId: 'ologicos-copilot', instanceId: 'cp', name: 'Copilot', enabled: true }] });
+  const base = s.ctx.mcp.callTool; let asked = 0;
+  s.ctx.mcp.listTools = () => [{ name: 'ologicos_copilot_ask_diagnostic', readOnly: true }];
+  s.ctx.mcp.callTool = async (n, a, o) => { if (n === 'ologicos_copilot_ask_diagnostic') { asked++; return { found: true, isError: false, value: { report: '{"probableCause":"x","suggestedChecks":[]}' } }; } return base(n, a, o); };
+  s.engine.setConfig({ aiTriageEnabled: false });
+  await s.fire(ev('ping-monitor.down', { host: 'a' }, { severity: 'critical' }));
+  await s.engine.triageIdle();
+  const inc = (await s.store.listActive())[0];
+  assert.equal(asked, 0); assert.equal(inc.diagnostics.aiTriage, null);
+  assert.equal((await s.engine.detail(inc._id)).copilotAvailable, false);
+  await assert.rejects(s.engine.retriage(inc._id), { message: 'ai_triage_disabled' });
+  s.engine.setConfig({}); // clé absente ⇒ activé (rétrocompatible)
+  await s.fire(ev('ping-monitor.down', { host: 'b' }, { severity: 'critical' }));
+  await s.engine.triageIdle();
+  assert.equal(asked, 1);
+});
+
 test('émetteurs : bloc standard (proxmox-ve, postgres-manager) — rétablissement par entité, métriques avec seuil, aucun SQL', async () => {
   const s = setup();
   const stor = (id, pct) => ({ storage: id, pct, entity: { type: 'service', id, name: id }, metrics: [{ label: 'usage', value: pct, unit: '%', threshold: 85 }] });

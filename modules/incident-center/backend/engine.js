@@ -16,7 +16,7 @@ const maxSeverity = (a, b) => ((SEVERITY_RANK[a] ?? 0) >= (SEVERITY_RANK[b] ?? 0
 const bound = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
 
 export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
-  const cfg = { correlationWindowSec: 60, staleResolveMin: 60, retentionDays: 90, graceSec: 15 };
+  const cfg = { correlationWindowSec: 60, staleResolveMin: 60, retentionDays: 90, graceSec: 15, aiTriageEnabled: true };
   const topo = createTopologyClient(ctx);
   let queue = Promise.resolve();
   let triage = null;
@@ -26,7 +26,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
   const emit = (type, payload, severity = 'info', persist = true) => { try { ctx.events.emit(type, payload, { severity, persist }); } catch (e) { log(e, 'incident-center emit'); } };
   const actorOf = (a) => bound(a ?? 'system', 120) || 'system';
   const at = () => new Date(now());
-  triage = createTriage(ctx, { store, serial, topo, now, log });
+  triage = createTriage(ctx, { store, serial, topo, now, log, isEnabled: () => cfg.aiTriageEnabled !== false });
   const gate = createGatekeeper(ctx, store, { now, log });
 
   /** Les événements de rétablissement déclarés au catalogue : `module|stem`. Sert à repérer les alertes sans rétablissement. */
@@ -173,6 +173,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
     now: () => now(),
     setConfig(c = {}) {
       for (const k of ['correlationWindowSec', 'staleResolveMin', 'retentionDays']) if (Number.isFinite(c[k])) cfg[k] = c[k];
+      cfg.aiTriageEnabled = c.aiTriageEnabled !== false; // absent ⇒ activé (rétrocompatible)
     },
     async start() {
       await store.ensureIndexes();
@@ -218,6 +219,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       if (!inc) throw httpError(404, 'incident_not_found');
       if (!inc.active) throw httpError(409, 'incident_not_active');
       if (!inc.diagnostics) throw httpError(409, 'no_diagnostics');
+      if (!cfg.aiTriageEnabled) throw httpError(409, 'ai_triage_disabled');
       if (!triage.available()) throw httpError(409, 'copilot_unavailable');
       void triage.request(id, { force: true });
       return { ok: true };

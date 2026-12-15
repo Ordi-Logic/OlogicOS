@@ -5,6 +5,7 @@
     "fields": {
       "correlationWindowSec": "Parent/child correlation window (s)",
       "staleResolveMin": "Expiry of alerts without recovery (min)",
+      "aiTriageEnabled": "AI triage of incidents (Co-Pilot)",
       "retentionDays": "Resolved incident retention (days)"
     }
   },
@@ -59,7 +60,7 @@
     "promptIntro": "Investigate Incident Center incident {{id}} (read-only). Technical context:", "promptOutro": "Give the most probable cause, the checks to run and the risk of propagation."
   },
   "errors": {
-    "no_diagnostics": "No diagnostics for this incident.", "copilot_unavailable": "The Co-Pilot is not available.",
+    "no_diagnostics": "No diagnostics for this incident.", "copilot_unavailable": "The Co-Pilot is not available.", "ai_triage_disabled": "AI analysis is disabled for this Incident Center.",
     "generic": "Something went wrong.", "incident_not_found": "Incident not found.", "incident_not_active": "The incident is no longer active.", "invalid_request": "Invalid request.",
     "invalid_maintenance": "Invalid maintenance window.", "invalid_policy": "Invalid policy.", "maintenance_not_found": "Maintenance not found.", "policy_not_found": "Policy not found."
   }

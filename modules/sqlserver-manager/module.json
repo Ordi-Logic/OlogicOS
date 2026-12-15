@@ -8,6 +8,9 @@
   "icon": "database",
   "category": "database",
   "copilot": {
+    "recipes": [
+      {"id": "sqlserver-diagnostic", "description": "SQL Server diagnosis: health, blocking chains, failed Agent jobs and index fragmentation", "triggers": ["sql server lent", "sqlserver lent", "sql server slow", "blocage sql server", "sql blocking", "job sql en échec", "failed sql job", "fragmentation des index"], "tools": ["sqlserver_manager_get_instance_health", "sqlserver_manager_check_blocking_sessions", "sqlserver_manager_get_failed_jobs", "sqlserver_manager_get_index_fragmentation", "sqlserver_manager_run_readonly_select"], "steps": ["`sqlserver_manager_get_instance_health`: version, CPU, memory, Page Life Expectancy, database states.", "`sqlserver_manager_check_blocking_sessions`: blocking tree and head blocker with its T-SQL.", "`sqlserver_manager_get_failed_jobs`: SQL Agent jobs that failed with the detailed message.", "`sqlserver_manager_get_index_fragmentation` on the database concerned (default threshold 20 %).", "`sqlserver_manager_run_readonly_select` only for a targeted read; this module cannot kill sessions or rebuild indexes: give the user the commands to run."]}
+    ],
     "aliases": [
       "sqlserver",
       "sql server",

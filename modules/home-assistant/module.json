@@ -215,5 +215,10 @@
     },
     "workspace": {},
     "settings": {}
+  },
+  "copilot": {
+    "recipes": [
+      {"id": "home-overview", "description": "Home status overview and entity history (consumption, temperature), then act on one entity on request", "triggers": ["état de la maison", "home assistant", "consommation électrique", "temperature de la", "allume la lumière", "éteins la prise", "turn off the light", "turn on the light", "energy usage"], "tools": ["home_assistant_get_summary", "home_assistant_search_entities", "home_assistant_get_entity_history", "home_assistant_call_service"], "steps": ["`home_assistant_get_summary`: connection state and pinned entities.", "To find an entity, `home_assistant_search_entities` by name or room (filter by domain); never guess an entity_id.", "For trends, `home_assistant_get_entity_history` (min, max, average over the last hours).", "To act, confirm the exact entity and service with the user, then `home_assistant_call_service` on that single entity (human approval) and re-read its state."]}
+    ]
   }
 }

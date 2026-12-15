@@ -143,6 +143,20 @@
             },
             "healthTool": { "type": "string", "description": "Outil MCP en lecture seule du module servant à vérifier la connexion" }
           }
+        },
+        "recipes": {
+          "type": "array", "maxItems": 6,
+          "description": "Recettes (playbooks) du module : flux multi-étapes que le Co-Pilote sait dérouler (données pures, texte en anglais). `tools` : outils chargés d'office (au moins un du module ; les outils du cœur ou d'autres modules sont permis, toujours intersectés avec le catalogue autorisé) ; `triggers` : expressions précises (minuscules) servant de détection de repli sans modèle de routage ; `steps` : étapes ordonnées, les actions destructives passant toujours par l'approbation humaine.",
+          "items": {
+            "type": "object", "required": ["id", "description", "triggers", "tools", "steps"], "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,39}$", "description": "Identifiant local ; exposé sous la forme <moduleId>.<id>" },
+              "description": { "type": "string", "minLength": 10, "maxLength": 240 },
+              "triggers": { "type": "array", "minItems": 2, "maxItems": 20, "uniqueItems": true, "items": { "type": "string", "minLength": 5, "maxLength": 60, "pattern": "^[^A-Z]+$" } },
+              "tools": { "type": "array", "minItems": 1, "maxItems": 12, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } },
+              "steps": { "type": "array", "minItems": 2, "maxItems": 12, "items": { "type": "string", "minLength": 10, "maxLength": 500 } }
+            }
+          }
         }
       }
     },

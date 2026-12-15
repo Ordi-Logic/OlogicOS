@@ -52,5 +52,10 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "network-path", "description": "Explain how two devices connect, their neighbours and what depends on them", "triggers": ["chemin réseau", "topologie réseau", "network path", "network topology", "dépendances de", "what depends on", "impact si"], "tools": ["network_topology_get_summary", "network_topology_trace_path", "network_topology_get_node_neighbors", "network_topology_get_dependencies"], "steps": ["`network_topology_get_summary`: nodes, active/degraded/down links.", "`network_topology_trace_path` between the two devices (without destination: path to the gateway).", "`network_topology_get_node_neighbors` and `network_topology_get_dependencies` to explain the blast radius if a node fails.", "Answer with the path hop by hop and flag any degraded or down link."]}
+    ]
+  }
 }

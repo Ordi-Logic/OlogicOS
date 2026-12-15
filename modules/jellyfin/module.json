@@ -73,5 +73,10 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "playback-issues", "description": "Check Jellyfin playback: active streams, library counts and media availability, stopping a session on request", "triggers": ["qui regarde jellyfin", "flux jellyfin", "jellyfin sessions", "jellyfin streams", "film disponible sur jellyfin", "is on jellyfin"], "tools": ["jellyfin_get_active_sessions", "jellyfin_get_library_counts", "jellyfin_search_media", "jellyfin_scan_libraries", "jellyfin_stop_session"], "steps": ["`jellyfin_get_active_sessions`: user, media, progress and state of each stream.", "For availability questions, `jellyfin_search_media`; if it is missing, mention that `jellyfin_scan_libraries` can refresh the libraries.", "`jellyfin_get_library_counts` for an inventory.", "`jellyfin_stop_session` only on explicit request, with a message for the user (human approval)."]}
+    ]
+  }
 }

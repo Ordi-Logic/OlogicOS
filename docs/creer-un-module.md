@@ -111,3 +111,24 @@ Un module qui se connecte à un service déployable en conteneur (base de donné
 - Placeholders : `{host}` (hôte Docker), `{port}` (port publié), `{secret}` (jeton `core_generate_secret`, jamais en clair), `{name}`.
 - Règles vérifiées : `healthTool` est un outil `readOnly` du module ; tout champ secret vaut `{secret}` ; chaque champ requis sans défaut est renseigné.
 - Le secret n'est jamais saisi dans le chat : le serveur substitue le jeton après approbation humaine.
+
+### `copilot.recipes` : recettes (playbooks) du module — **obligatoires**
+
+Chaque module (hors `_template`) déclare au moins une recette : un flux multi-étapes que le Co-Pilote sait dérouler (diagnostic, changement encadré…). Données pures, texte en **anglais** (lu par le modèle), validées par le schéma et `semanticErrors` :
+
+```json
+"copilot": {
+  "recipes": [{
+    "id": "target-check",
+    "description": "Check a monitored target: status, latency history, immediate probe",
+    "triggers": ["is the host up", "la cible répond"],
+    "tools": ["ping_monitor_get_status", "ping_monitor_get_history", "ping_monitor_check_now"],
+    "steps": ["`ping_monitor_get_status`: …", "…", "…"]
+  }]
+}
+```
+
+- Exposée sous l'id `<moduleId>.<id>` par l'outil cœur `core_list_recipes` (lecture seule) ; le routeur du Co-Pilote la propose, charge d'office ses `tools` (toujours intersectés avec le catalogue autorisé : RBAC, politique, lecture seule) et injecte les `steps` dans le prompt. Une recette de module ne persiste pas d'un tour à l'autre.
+- `triggers` : expressions **précises** (minuscules, ≥ 5 caractères, FR + EN) servant de repli sans modèle de routage ; le plus long déclencheur trouvé l'emporte, et un test refuse tout déclencheur partagé entre deux recettes.
+- `tools` : au moins un outil du module ; outils du cœur ou d'autres modules permis pour les chaînes inter-modules.
+- `steps` : 2 à 12 étapes ordonnées ; toute action `destructive` est précédée d'une annonce du plan et passe par l'approbation humaine ; ne jamais demander ni afficher un secret.

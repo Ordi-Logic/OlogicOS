@@ -85,5 +85,10 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "backup-compliance", "description": "Backup health check: compliance summary, failing/stale assets and recent failures, with optional integrity verification", "triggers": ["état des sauvegardes", "sauvegarde en échec", "backup status", "backup failed", "conformité des sauvegardes", "backup compliance", "sauvegardes manquantes"], "tools": ["backup_monitor_get_compliance_summary", "backup_monitor_list_recent_failures", "backup_monitor_check_asset_status", "backup_monitor_trigger_verification"], "steps": ["Pick the backup-monitor instance with `ologicos_list_instances`.", "`backup_monitor_get_compliance_summary`: counters, failed assets and assets beyond their RPO.", "`backup_monitor_list_recent_failures`: technical error of each failed task.", "For each problem machine named by the user or listed as failed/stale, `backup_monitor_check_asset_status`: last restore point and age.", "Report a prioritised list (failed first, then stale) with the likely cause. Only propose `backup_monitor_trigger_verification` (heavy on the datastore, human approval) if the user wants an integrity check."]}
+    ]
+  }
 }

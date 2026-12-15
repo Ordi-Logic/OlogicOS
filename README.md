@@ -36,10 +36,11 @@ If OlogicOS saves you time, you can help keep the project alive with a coffee. T
 ## Table of contents
 
 1. [Architecture & features](#architecture--features)
-2. [Available modules](#available-modules)
-3. [Installation & configuration](#installation--configuration)
-4. [Development & creating modules](#development--creating-modules)
-5. [Roadmap & contributing](#roadmap--contributing)
+2. [Editions & licensing](#editions--licensing)
+3. [Available modules](#available-modules)
+4. [Installation & configuration](#installation--configuration)
+5. [Development & creating modules](#development--creating-modules)
+6. [Roadmap & contributing](#roadmap--contributing)
 
 ---
 
@@ -71,6 +72,34 @@ If OlogicOS saves you time, you can help keep the project alive with a coffee. T
 - **Scheduler** — per-instance jobs with random jitter, global and per-host concurrency limits, circuit breaker and exponential backoff; an unreachable target is a *result* (`ok` / `degraded` / `down`), not a crash.
 - **Shared connectors** — `rest`, `ssh`, `telnet`, `snmp` (plus trap receiver), `mongo`, `mssql`, `pg`, `mysql`, `ipmi`, `net`, `docker`, `websocket`.
 - **Single-origin production** — the backend serves the built frontend, `/api`, `/mcp` and `/socket.io`.
+
+---
+
+## Editions & licensing
+
+OlogicOS ships in three editions. The edition is set by an Ed25519-signed license key (`OLOGIC-V1.…`) verified **100 % offline** — no activation server, no telemetry. Without a key, the product runs as **Community**.
+
+| | **Community** | **OlogicOS Pro** | **OlogicOS Enterprise** |
+|---|:---:|:---:|:---:|
+| License key | none | signed key | signed key |
+| Active instances¹ | up to **5** | per key (**25** by default) | **unlimited** |
+| Desktop (HUD), modules, MCP server, alerts, scheduler | ✅ | ✅ | ✅ |
+| AI Copilot (`ai-copilot`) | — | ✅² | ✅ |
+| Report builder (`report-builder`) | — | ✅² | ✅ |
+| Incident escalation policies (`incident-escalation`) | — | ✅² | ✅ |
+| Automatic updates (`auto-updater`) | — | ✅² | ✅ |
+| Remote storage integrations — S3, Google Drive, SFTP (`integrations-pro`) | — | ✅² | ✅ |
+| Validity | — | fixed term or perpetual | fixed term or perpetual |
+| Grace period after expiry | — | 14 days, rights unchanged | 14 days, rights unchanged |
+| Support & updates window | community (GitHub) | until the date stated in the key | until the date stated in the key |
+
+¹ Enabled instances, excluding system-seeded `singleton` modules. At the limit, adding or re-enabling an instance is refused (`402 LICENSE_INSTANCE_LIMIT_REACHED`); existing instances are **never** disabled or removed.
+² Features are listed in each key: an issued Pro key may include any subset. Reserved features only gate *creating / changing / launching new* items (`402 LICENSE_FEATURE_REQUIRED`); reading, deleting, monitoring, alerts and already-configured escalations keep working.
+
+**After expiry**, a 14-day *grace period* keeps all rights and shows an amber banner in *System settings → License & Edition*. Afterwards Community limits apply to new additions only: supervision, alerts and backups are never interrupted.
+
+- **Activate**: *System settings → License & Edition* (admin) — paste the key; it applies immediately, no restart.
+- **Issue keys** (publisher): `node scripts/generate-license.js --client "Acme" --tier pro --instances 25 --months 12` — see [docs/licences.md](docs/licences.md).
 
 ---
 
@@ -285,7 +314,7 @@ Based on the project's `TODO.md` and current direction (no commitment on dates):
 
 ## License
 
-ISC — see [LICENSE](LICENSE) — © Ordi-Logic.
+The source code is released under the ISC license — see [LICENSE](LICENSE) — © Ordi-Logic. The Pro / Enterprise editions are commercial usage rights (signed keys, support and update window) described in [Editions & licensing](#editions--licensing); the OlogicOS name and logo remain the property of Ordi-Logic.
 
 <div align="center">
 

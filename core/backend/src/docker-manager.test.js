@@ -54,6 +54,11 @@ function fakeConnector(o = {}) {
       remove: rec('remove'), removeImage: rec('removeImage'),
       pruneImages: async (a) => { w.calls.push(['pruneImages', a]); return { ImagesDeleted: [{}, {}], SpaceReclaimed: 57 }; }, pruneVolumes: async () => ({ VolumesDeleted: ['orphan'], SpaceReclaimed: 1000 }), pruneNetworks: async () => ({ NetworksDeleted: ['x'] }),
       logs: async () => ({ lines: w.logsLines, truncated: false }),
+      inspectImage: async (ref) => { w.calls.push(['inspectImage', ref]); return {}; },
+      pullImage: async (ref, o) => { w.calls.push(['pullImage', ref]); o?.onProgress?.({ id: 'l1', status: 'Downloading', current: 50, total: 100 }); return { ok: true }; },
+      createContainer: async (spec) => { w.calls.push(['createContainer', spec]); return { id: `new${w.calls.length}`.padEnd(12, '0') }; },
+      createNetwork: async (spec) => { w.calls.push(['createNetwork', spec]); return { id: 'net' }; },
+      createVolume: async (spec) => { w.calls.push(['createVolume', spec]); return {}; },
       followLogs: async (id, opts) => { const h = { opts, closed: false, close() { h.closed = true; } }; w.follow.push(h); return h; },
     };
   };
@@ -152,7 +157,7 @@ test('loader réel : manifeste chargé, outils MCP, secrets masqués et déchiff
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('docker_manager_'));
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['docker_manager_control_container', 'docker_manager_get_container_logs', 'docker_manager_get_host_summary', 'docker_manager_inspect_container', 'docker_manager_list_containers']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['docker_manager_control_container', 'docker_manager_deploy_compose_stack', 'docker_manager_deploy_container', 'docker_manager_get_container_logs', 'docker_manager_get_host_summary', 'docker_manager_inspect_container', 'docker_manager_list_containers']);
   assert.equal(tools.find((t) => t.name === 'docker_manager_control_container').annotations?.destructiveHint, true);
   const body = JSON.stringify((await app.inject({ url: '/api/instances', headers: admin })).json());
   for (const s of ['SECRET-KEY-MATERIAL', 'SECRET-PW-1', 'SECRET-PP-2']) assert.ok(!body.includes(s), `${s} fuité`);
@@ -305,4 +310,84 @@ test('logs en direct : privé par utilisateur, rôles, plafond, fermeture à la 
   await unsub({ socketId: 's1' }, { instanceId: 'i1', containerId: 'db' }); assert.equal(reg.count(), 2);
   disc[0]({ socketId: 's1' });
   assert.equal(reg.count(), 0); assert.ok(dock.w.follow.every((h) => h.closed));
+});
+
+// ── Déploiement ────────────────────────────────────────────────────────────────────────
+import { parseCompose } from '../../../modules/docker-manager/backend/compose.js';
+
+const YAML_OK = 'services:\n  db:\n    image: postgres:16\n    environment:\n      POSTGRES_PASSWORD: ${PW}\n    volumes:\n      - data:/var/lib/postgresql/data\n  app:\n    image: nginx:alpine\n    depends_on: [db]\n    ports:\n      - "8088:80"\nvolumes:\n  data:\n';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('compose : interpolation, ordre depends_on, refus des fonctions dangereuses', () => {
+  const p = parseCompose(YAML_OK, { stackName: 'demo', vars: { PW: 's3cret' } });
+  assert.deepEqual(p.services.map((s) => s.name), ['db', 'app']);
+  assert.equal(p.services[0].env.POSTGRES_PASSWORD, 's3cret');
+  assert.deepEqual(p.volumes.map((v) => v.name), ['demo_data']);
+  const svc = (extra) => `services:\n  a:\n    image: x\n${extra}`;
+  for (const [yaml, code] of [
+    ['services:\n  a:\n    build: .\n', 'unsupported_feature'], [svc('    privileged: true\n'), 'unsupported_feature'],
+    [svc('    volumes:\n      - /etc:/e\n'), 'bind_mount_forbidden'], [svc('    volumes:\n      - ../x:/e\n'), 'invalid_volume'],
+    [svc('    network_mode: host\n'), 'host_network_forbidden'], [svc('    cap_add: [SYS_ADMIN]\n'), 'capability_forbidden'],
+    ['version: "3"\n', 'missing_services'], ['services: [\n', 'yaml_syntax'], [svc('    environment:\n      K: ${REQ:?}\n'), 'missing_variable']]) {
+    assert.throws(() => parseCompose(yaml, { stackName: 'demo' }), (e) => e.code === code, code);
+  }
+});
+
+test('déploiement conteneur : RBAC, validation, séquence pull → create → start, audit sans secret', async () => {
+  process.env.DEPLOY_VERIFY_MS = '0';
+  const { call, id, op, viewer, dock } = await setup();
+  const body = { name: 'redis1', image: 'redis:7', ports: [{ hostPort: 6379, containerPort: 6379 }], env: [{ key: 'REDIS_PASSWORD', value: 'TOPSECRET', isSecret: true }], networkMode: 'appnet' };
+  assert.equal((await call('POST', `/${id}/containers/deploy`, viewer, body)).statusCode, 403);
+  assert.equal((await call('POST', `/${id}/containers/deploy`, op, { ...body, image: 'bad image!' })).statusCode, 400);
+  assert.equal((await call('POST', `/${id}/containers/deploy`, op, { ...body, volumes: [{ source: '/etc', target: '/x' }] })).statusCode, 400);
+  assert.equal((await call('POST', `/${id}/containers/deploy`, op, body)).statusCode, 202);
+  await wait(150);
+  const names = dock.w.calls.map((c) => c[0]);
+  assert.ok(names.indexOf('pullImage') < names.indexOf('createContainer') && names.indexOf('createContainer') < names.indexOf('start'), names.join());
+  const spec = dock.w.calls.find((c) => c[0] === 'createContainer')[1];
+  assert.equal(spec.Labels['ologicos.managed'], 'true'); assert.deepEqual(spec.Env, ['REDIS_PASSWORD=TOPSECRET']);
+  assert.ok(dock.w.calls.some((c) => c[0] === 'createNetwork'));
+});
+
+test('stack : validation des ports, déploiement, secrets masqués en lecture', async () => {
+  process.env.DEPLOY_VERIFY_MS = '0';
+  const { call, id, op, viewer, dock } = await setup();
+  const payload = { stackName: 'demo', composeYaml: YAML_OK, envVars: [{ key: 'PW', value: 'DB-PASSWORD-1', isSecret: true }] };
+  assert.equal((await call('POST', `/${id}/stacks/validate`, viewer, payload)).statusCode, 403);
+  const v = (await call('POST', `/${id}/stacks/validate`, op, payload)).json();
+  assert.equal(v.ok, true); assert.deepEqual(v.ports.map((p) => p.hostPort), [8088]);
+  const busy = (await call('POST', `/${id}/stacks/validate`, op, { ...payload, composeYaml: YAML_OK.replace('8088', '8080') })).json();
+  assert.ok(busy.warnings.some((w) => w.code === 'port_in_use'));
+  const bad = (await call('POST', `/${id}/stacks/validate`, op, { ...payload, composeYaml: 'nope: 1' })).json();
+  assert.equal(bad.ok, false); assert.equal(bad.errors[0].code, 'missing_services');
+  assert.equal((await call('POST', `/${id}/stacks/deploy`, op, payload)).statusCode, 202);
+  await wait(200);
+  const created = dock.w.calls.filter((c) => c[0] === 'createContainer').map((c) => c[1]);
+  assert.deepEqual(created.map((s) => s.Labels['com.docker.compose.service']), ['db', 'app']);
+  assert.ok(created[0].Env.includes('POSTGRES_PASSWORD=DB-PASSWORD-1'));
+});
+
+test('stacks-store : secrets chiffrés en base, masqués en lecture, déchiffrés pour le redéploiement', async () => {
+  const { saveStack, loadStack } = await import('../../../modules/docker-manager/backend/stacks-store.js');
+  const docs = new Map();
+  const col = { updateOne: async (f, u) => { docs.set(f.stackName, { ...u.$set }); }, findOne: async (f) => docs.get(f.stackName) ?? null };
+  const crypto = createCrypto({ masterKey: 'e'.repeat(64) });
+  const ctx = { db: { forInstance: () => ({ collection: () => col }) }, crypto: { encrypt: (v, a) => crypto.encrypt(v, `docker-manager:${a}`), decrypt: (p, a) => crypto.decrypt(p, `docker-manager:${a}`) } };
+  const inst = { id: 'i1' };
+  await saveStack(ctx, inst, { stackName: 'demo', composeYaml: 'services: {}', env: [{ key: 'PW', value: 'DB-PASSWORD-1', isSecret: true }, { key: 'PORT', value: '80', isSecret: false }] });
+  assert.ok(!JSON.stringify(docs.get('demo')).includes('DB-PASSWORD-1'));
+  const masked = await loadStack(ctx, inst, 'demo');
+  assert.deepEqual(masked.env.map((e) => e.value), ['********', '80']);
+  assert.equal((await loadStack(ctx, inst, 'demo', { decrypt: true })).env[0].value, 'DB-PASSWORD-1');
+});
+
+test('modèles : catalogue lisible et chaque modèle est un Compose valide', async () => {
+  const { call, admin } = await setup();
+  const { templates } = (await call('GET', '/templates', admin)).json();
+  assert.ok(templates.length >= 8);
+  const policy = { roots: ['/var/lib/docker/volumes'], allowSocket: true, allowHostNetwork: false };
+  for (const t of templates) {
+    const vars = Object.fromEntries(t.variables.map((x) => [x.key, x.default || 'x']));
+    assert.doesNotThrow(() => parseCompose(t.composeYaml, { stackName: t.id, vars, policy }), t.id);
+  }
 });

@@ -19,6 +19,21 @@ const defaultConfig = (type: SectionType): Section['config'] => ({
   'executive-summary': { markdown: '', ai: false }, 'text-notes': { markdown: '' }, 'kpi-grid': { items: [] }, 'module-table': { sourceId: '', columns: [], limit: 100 },
   'chart-block': { range: '7d', series: [] }, 'alerts-digest': { modules: [], minSeverity: 'warning' },
 }[type]);
+type PanelId = 'info' | 'sections' | 'schedule' | 'delivery';
+/** Section repliable (une seule ouverte à la fois) ; le contenu reste monté (état et tests préservés) mais masqué. */
+function Collapsible({ id, title, summary, open, onToggle, children }: { id: PanelId; title: string; summary?: string; open: boolean; onToggle: (id: PanelId) => void; children: React.ReactNode }) {
+  return (
+    <section className={`shrink-0 rounded-md border bg-hud-surface ${open ? 'border-hud-accent' : 'border-hud-border'}`} data-testid={`rb-panel-${id}`}>
+      <button type="button" aria-expanded={open} aria-controls={`rb-panel-body-${id}`} onClick={() => onToggle(id)}
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs uppercase tracking-wider text-hud-primary">
+        <span aria-hidden className="w-3">{open ? '▾' : '▸'}</span>
+        <span className="flex-1 truncate">{title}</span>
+        {summary && <span className="truncate text-hud-muted normal-case tracking-normal">{summary}</span>}
+      </button>
+      <div id={`rb-panel-body-${id}`} hidden={!open} className="border-t border-hud-border p-3">{children}</div>
+    </section>
+  );
+}
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => <label className="flex flex-col gap-1 text-xs text-hud-muted">{label}{children}</label>;
 
 function SectionEditor({ s, onChange, sources, metric, lang }: { s: Section; onChange: (c: Section) => void; sources: SourceInfo[]; metric: MetricSource[]; lang: Lang }) {
@@ -101,6 +116,8 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
   const sources = useLoad(instanceId, api.sources).data ?? [];
   const metric = useLoad(instanceId, api.metricSources).data ?? [];
   const [tpl, setTpl] = useState<TemplateInput>(initial);
+  const [panel, setPanel] = useState<PanelId | null>('info');
+  const togglePanel = (id: PanelId) => setPanel((p) => (p === id ? null : id));
   const [open, setOpen] = useState<string | null>(initial.sections[0]?.id ?? null);
   const [preview, setPreview] = useState<{ doc: Doc | null; loading: boolean; error: boolean }>({ doc: null, loading: false, error: false });
   const [previewDays, setPreviewDays] = useState(7);
@@ -134,8 +151,8 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
 
   return (
     <div className="grid h-full min-h-0 gap-3 lg:grid-cols-[minmax(22rem,30rem)_1fr]">
-      <div className="flex min-h-0 flex-col gap-3 overflow-auto">
-        <HudPanel title={editing ? t('builder.editTitle') : t('builder.newTitle')}>
+      <div className="flex min-h-0 flex-col gap-2 overflow-auto">
+        <Collapsible id="info" title={editing ? t('builder.editTitle') : t('builder.newTitle')} summary={bi(tpl.name, lang)} open={panel === 'info'} onToggle={togglePanel}>
           <div className="flex flex-col gap-2 text-sm">
             <div className="grid grid-cols-2 gap-2">
               <Field label={t('builder.nameFr')}><input className={inputClass} value={tpl.name.fr} maxLength={120} onChange={(e) => patch({ name: { ...tpl.name, fr: e.target.value } })} /></Field>
@@ -158,9 +175,9 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
               <label className="flex items-center gap-1"><input type="checkbox" checked={tpl.favorite} onChange={(e) => patch({ favorite: e.target.checked })} />{t('builder.favorite')}</label>
             </div>
           </div>
-        </HudPanel>
+        </Collapsible>
 
-        <HudPanel title={t('builder.sections')}>
+        <Collapsible id="sections" title={t('builder.sections')} summary={String(tpl.sections.length)} open={panel === 'sections'} onToggle={togglePanel}>
           <ol className="flex flex-col gap-2" data-testid="rb-sections">
             {tpl.sections.map((s, i) => (
               <li key={s.id} draggable onDragStart={() => { drag.current = i; }} onDragOver={(e) => e.preventDefault()}
@@ -187,9 +204,9 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
           <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={t('builder.addBlock')}>
             {SECTION_TYPES.map((x) => <Button key={x} onClick={() => addSection(x)} disabled={tpl.sections.length >= 30}>+ {t(`blocks.${x}`)}</Button>)}
           </div>
-        </HudPanel>
+        </Collapsible>
 
-        <HudPanel title={t('builder.schedule')}>
+        <Collapsible id="schedule" title={t('builder.schedule')} summary={sch.enabled ? t(`builder.frequency.${sch.frequency}`) : undefined} open={panel === 'schedule'} onToggle={togglePanel}>
           <div className="flex flex-col gap-2 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" checked={sch.enabled} onChange={(e) => patch({ schedule: { ...sch, enabled: e.target.checked } })} />{t('builder.scheduleEnable')}</label>
             {sch.enabled && <div className="grid grid-cols-2 gap-2">
@@ -201,9 +218,11 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
             </div>}
             {sch.enabled && <p className="text-xs text-hud-muted">{t('builder.notifyHint')}</p>}
           </div>
-        </HudPanel>
+        </Collapsible>
 
-        <DeliveryPanel value={tpl.delivery} onChange={(delivery) => patch({ delivery })} />
+        <Collapsible id="delivery" title={t('delivery.title')} open={panel === 'delivery'} onToggle={togglePanel}>
+          <DeliveryPanel value={tpl.delivery} onChange={(delivery) => patch({ delivery })} />
+        </Collapsible>
 
         <div className="flex items-center gap-2">
           <Button variant="primary" onClick={save} disabled={!valid || saving || !recipientsValid(tpl.delivery?.email?.to.join(' ') ?? '')}>{saving ? t('builder.saving') : t('builder.save')}</Button>

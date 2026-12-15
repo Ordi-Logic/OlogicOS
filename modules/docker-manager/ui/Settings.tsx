@@ -15,11 +15,11 @@ interface Form {
 interface Probe { ok: boolean; error?: string; engine?: { version: string | null; os: string | null; arch: string | null; cpus: number | null; memTotal: number | null }; containers?: { total: number; running: number } }
 type Test = { state: 'idle' | 'running' } | ({ state: 'done' } & Probe) | { state: 'fail'; reason: string };
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:docker-manager');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', connectionType: (['ssh', 'local-socket', 'tcp-proxy'].includes(String(c.connectionType)) ? c.connectionType : 'ssh') as Conn,
+    instanceName: instance?.name ?? defaults?.name ?? '', connectionType: (['ssh', 'local-socket', 'tcp-proxy'].includes(String(c.connectionType)) ? c.connectionType : 'ssh') as Conn,
     socketPath: String(c.socketPath ?? '/var/run/docker.sock'), host: String(c.host ?? ''), port: String(c.port ?? 22), username: String(c.username ?? ''),
     authType: c.authType === 'password' ? 'password' : 'privateKey', password: '', privateKey: '', passphrase: '', sshHostKeySha256: String(c.sshHostKeySha256 ?? ''),
     tlsEnabled: c.tlsEnabled === true, tlsCa: String(c.tlsCa ?? ''), tlsCert: String(c.tlsCert ?? ''), tlsKey: '', pollingIntervalSec: String(c.pollingIntervalSec ?? 15),

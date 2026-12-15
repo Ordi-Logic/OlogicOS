@@ -139,6 +139,13 @@ describe('Workspace', () => {
 });
 
 describe('Settings', () => {
+  it('création depuis le scanner : nom et URI pré-remplis, URI visible pour y ajouter les identifiants', async () => {
+    const { default: Settings } = await import('./Settings');
+    const { container } = render(<Settings moduleId="mongodb-manager" instance={null} defaults={{ name: 'MongoDB (192.168.40.146)', config: { connectionUri: 'mongodb://192.168.40.146:27017' } }} onClose={() => undefined} />);
+    expect(screen.getByDisplayValue('MongoDB (192.168.40.146)')).toBeTruthy();
+    expect((screen.getByDisplayValue('mongodb://192.168.40.146:27017') as HTMLInputElement).type).toBe('text');
+    expect(container.querySelector('input[type="password"]')).toBeNull();
+  });
   it('URI jamais pré-remplie, test de connexion, enregistrement sans URI vide', async () => {
     apiFetch.mockImplementation(async (url: string) => (url.endsWith('/test-connection') ? { ok: true, version: '7.0.5', storageEngine: 'wiredTiger', role: 'PRIMARY', ms: 3 } : { ok: true }));
     const { default: Settings } = await import('./Settings');

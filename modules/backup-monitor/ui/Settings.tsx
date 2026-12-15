@@ -11,11 +11,11 @@ type Test = { state: 'idle' | 'running' } | { state: 'ok'; detail: string } | { 
 const TOKEN_ID = /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9._-]{1,64}![A-Za-z0-9._-]{1,64}$/;
 const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:backup-monitor');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', providerType: (c.providerType as Provider) ?? 'pbs', baseUrl: String(c.baseUrl ?? ''), apiTokenId: String(c.apiTokenId ?? ''), apiTokenSecret: '',
+    instanceName: instance?.name ?? defaults?.name ?? '', providerType: (c.providerType as Provider) ?? 'pbs', baseUrl: String(c.baseUrl ?? ''), apiTokenId: String(c.apiTokenId ?? ''), apiTokenSecret: '',
     ignoreSslErrors: c.ignoreSslErrors !== false, maxBackupAgeHours: String(c.maxBackupAgeHours ?? 26), pollingIntervalSec: String(c.pollingIntervalSec ?? 120),
   });
   const [test, setTest] = useState<Test>({ state: 'idle' });

@@ -68,7 +68,7 @@
   },
   "widget": { "opsPerSec": "ops/s", "summary": "{{count}} instance(s), {{down}} down.", "replicaSet": "RS {{name}}: {{up}}/{{total}} members UP", "alerts": "{{count}} alert(s)" },
   "settings": {
-    "required": "Required field.", "range": "Between {{min}} and {{max}}.", "secretUnchanged": "Leave empty to keep the stored URI", "uriInvalid": "The URI must start with mongodb:// or mongodb+srv://.",
+    "required": "Required field.", "range": "Between {{min}} and {{max}}.", "showUri": "Show URI", "secretUnchanged": "Leave empty to keep the stored URI", "uriInvalid": "The URI must start with mongodb:// or mongodb+srv://.",
     "test": "Test connection", "testing": "Testing…", "testOk": "Connected — MongoDB {{version}}, engine {{engine}}, role {{role}} ({{ms}} ms)", "testFail": "Connection failed: {{reason}}",
     "saveError": "Unable to save.", "writeWarning": "Read-write mode allows creating/dropping indexes and killing operations. Use a least-privilege account."
   },

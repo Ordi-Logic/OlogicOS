@@ -8,11 +8,11 @@ interface Form { instanceName: string; host: string; port: string; apiTokenId: s
 type Test = { state: 'idle' | 'running' } | { state: 'ok'; version: string | null; nodes: number; guests: number } | { state: 'fail'; reason: string };
 const TOKEN_ID = /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9._-]{1,64}![A-Za-z0-9._-]{1,64}$/;
 
-export default function Settings({ moduleId, instance, onClose }: SettingsProps) {
+export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
   const { t } = useTranslation('mod:proxmox-ve');
-  const c = instance?.config ?? {};
+  const c = instance?.config ?? defaults?.config ?? {};
   const [f, setF] = useState<Form>({
-    instanceName: instance?.name ?? '', host: String(c.host ?? ''), port: String(c.port ?? 8006), apiTokenId: String(c.apiTokenId ?? ''), apiTokenSecret: '',
+    instanceName: instance?.name ?? defaults?.name ?? '', host: String(c.host ?? ''), port: String(c.port ?? 8006), apiTokenId: String(c.apiTokenId ?? ''), apiTokenSecret: '',
     ignoreSslErrors: c.ignoreSslErrors !== false, pollingIntervalSec: String(c.pollingIntervalSec ?? 15), usageWarnPct: String(c.usageWarnPct ?? 85),
     sshUsername: String(c.sshUsername ?? 'root'), sshPort: String(c.sshPort ?? 22), sshPassword: '', sshPrivateKey: '', sshRemove: false,
   });

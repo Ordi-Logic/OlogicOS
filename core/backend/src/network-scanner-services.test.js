@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createInstancesIndex, portsOf, targetsOfUri } from './module-loader/instances-index.js';
 import { detectServices, createSemaphore, matches, SERVICE_SIGNATURES } from '../../../modules/network-scanner/backend/serviceFingerprinter.js';
 import { deduplicateWithConfiguredInstances, ignoreKey } from '../../../modules/network-scanner/backend/dedup.js';
 
@@ -86,4 +88,36 @@ test('imprimantes : IPP (631) → module printers + modèle ; JetDirect 9100 seu
   assert.deepEqual(web, []);
   // module printers absent : signatures ignorées
   assert.deepEqual(await detectServices('10.0.0.9', [{ port: 631 }], ctx, { installed: new Set(['jellyfin']), scanned: new Set([631]) }), []);
+});
+
+test('index : URI secrète (targetUriKey) → hôtes/ports seulement, l\'instance Mongo existante est « managed »', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../../../modules/mongodb-manager/module.json', import.meta.url)));
+  const uris = { a: 'mongodb://admin:p%40ss@192.168.40.146:27017/?authSource=admin', b: 'mongodb://u:x@10.0.0.1:27017,10.0.0.2:27018/db?replicaSet=rs0' };
+  const idx = createInstancesIndex({
+    registry: new Map([['mongodb-manager', { status: 'loaded', manifest }]]),
+    listInstances: async () => Object.keys(uris).map((id) => ({ id, name: id, config: { connectionUri: '********' } })),
+    getInstanceAny: async (id) => ({ config: { connectionUri: uris[id] } }),
+  });
+  const list = await idx.list();
+  assert.deepEqual(list.map((i) => [i.instanceId, i.host, i.ports]), [['a', '192.168.40.146', [27017]], ['b', '10.0.0.1', [27017]], ['b', '10.0.0.2', [27018]]]);
+  assert.doesNotMatch(JSON.stringify(list), /admin|p%40ss|authSource|mongodb:\/\//);
+  const svc = (ip, port) => ({ ip, port, targetModuleId: 'mongodb-manager' });
+  assert.deepEqual(deduplicateWithConfiguredInstances([svc('192.168.40.146', 27017), svc('10.0.0.2', 27018), svc('10.0.0.9', 27017)], list).map((s) => s.status), ['managed', 'managed', 'unmanaged']);
+});
+
+test('index : secret illisible → cible inconnue, pas d\'exception ; URI invalide → aucune cible', async () => {
+  const idx = createInstancesIndex({
+    registry: new Map([['m', { status: 'loaded', manifest: { targetUriKey: 'uri' } }]]),
+    listInstances: async () => [{ id: 'a', name: 'a', config: {} }],
+    getInstanceAny: async () => { throw new Error('decrypt'); },
+  });
+  assert.deepEqual((await idx.list()).map((i) => [i.host, i.ports]), [[null, []]]);
+  assert.deepEqual(targetsOfUri('pas une uri'), []);
+});
+
+test('dédup : imprimante (ippPort) et contrôleur Cisco (web ≠ ports de gestion)', () => {
+  assert.deepEqual(portsOf({ snmpPort: 161, ippPort: 631 }), [161, 631]);
+  const index = [{ moduleId: 'cisco-mobility-express', instanceId: 'c', name: 'WLC', host: '10.0.0.3', ports: [22, 161] }];
+  const [r] = deduplicateWithConfiguredInstances([{ ip: '10.0.0.3', port: 443, sigId: 'cisco-wlc', targetModuleId: 'cisco-mobility-express' }], index);
+  assert.equal(r.status, 'managed');
 });

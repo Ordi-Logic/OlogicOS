@@ -3,6 +3,9 @@
 
 export const ignoreKey = (s) => `${s.ip}:${s.port}:${s.targetModuleId}`;
 
+// Signatures dont le port détecté n'est pas un port de gestion de l'instance (web d'un contrôleur géré en SSH/SNMP, RAW 9100 d'une imprimante) : l'hôte suffit.
+const HOST_ONLY = new Set(['cisco-wlc', 'printer-jetdirect']);
+
 const norm = (h) => String(h ?? '').trim().toLowerCase();
 const shortName = (h) => norm(h).split('.')[0];
 
@@ -23,7 +26,7 @@ function sameHost(instHost, service, hostname) {
  */
 export function deduplicateWithConfiguredInstances(services, index = [], ignored = new Set(), hostnames = new Map()) {
   return services.map((s) => {
-    const inst = index.find((i) => i.moduleId === s.targetModuleId && sameHost(i.host, s, hostnames.get(s.ip)) && (!i.ports?.length || i.ports.includes(s.port)));
+    const inst = index.find((i) => i.moduleId === s.targetModuleId && sameHost(i.host, s, hostnames.get(s.ip)) && (HOST_ONLY.has(s.sigId) || !i.ports?.length || i.ports.includes(s.port)));
     if (inst) return { ...s, status: 'managed', managedBy: { instanceId: inst.instanceId, name: inst.name } };
     if (ignored.has(ignoreKey(s))) return { ...s, status: 'ignored', managedBy: null };
     return { ...s, status: 'unmanaged', managedBy: null };

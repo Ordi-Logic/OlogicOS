@@ -4,6 +4,7 @@ import fp from 'fastify-plugin';
 import fastifyJwt from '@fastify/jwt';
 import fastifyCookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
+import { guardPath } from './route-path.js';
 import { verifyPassword, dummyVerify, hashPassword } from './password.js';
 import { checkPassword, DEFAULT_PASSWORD_POLICY } from './policy.js';
 import { widgetSchema } from '../desktops/schema.js';
@@ -115,7 +116,7 @@ async function auth(app, { config, repos, crypto }) {
     if (req.user.scope || !user || user.isActive === false || user.tokenVersion !== req.user.tv) return reply.code(401).send({ error: 'unauthorized' });
     req.currentUser = user;
     // 2FA imposé aux administrateurs : tant qu'il n'est pas activé, seules les routes /api/auth/* restent accessibles.
-    if (needsSetup(user) && !req.url.startsWith('/api/auth/')) return reply.code(403).send({ error: '2fa_setup_required' });
+    if (needsSetup(user) && !guardPath(req).startsWith('/api/auth/')) return reply.code(403).send({ error: '2fa_setup_required' });
   });
 
   // Routes publiques déclarées par les manifestes (`publicRoutes`), clé « METHOD /pattern/de/route ».
@@ -123,7 +124,7 @@ async function auth(app, { config, repos, crypto }) {
   app.decorate('modulePublicRoutes', modulePublicRoutes);
 
   app.addHook('onRequest', async (req, reply) => {
-    const path = req.url.split('?')[0];
+    const path = guardPath(req);
     // L'assistant de premier démarrage (/api/system/setup/*) est public ; chaque route se verrouille elle-même (403) une fois l'installation terminée.
     if (!path.startsWith('/api/') || PUBLIC_ROUTES.has(path) || path.startsWith('/api/system/setup/')) return;
     if (modulePublicRoutes.has(`${req.method} ${req.routeOptions?.url}`)) return;

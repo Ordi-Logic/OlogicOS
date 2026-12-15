@@ -6,6 +6,7 @@ import { initDb } from './config/db-init.js';
 import { createCrypto } from './crypto/index.js';
 import { createUsersRepo } from './repos/users.js';
 import { createRefreshTokensRepo } from './repos/refresh-tokens.js';
+import { createTrustedDevicesRepo, createTwoFactorChallengesRepo } from './repos/trusted-devices.js';
 import { authPlugin } from './auth/index.js';
 import { rbacPlugin } from './auth/rbac.js';
 import { seedAdmin } from './auth/seed.js';
@@ -99,6 +100,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     repos = {
       users: createUsersRepo(db),
       refreshTokens: createRefreshTokensRepo(db),
+      trustedDevices: createTrustedDevicesRepo(db),
+      twoFactorChallenges: createTwoFactorChallengesRepo(db),
       instances: createInstancesRepo(db),
       moduleDefinitions: createModuleDefinitionsRepo(db),
       jobs: createJobsRepo(db),
@@ -123,9 +126,9 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     app.decorate('systemSettings', settings);
   }
   if (repos?.audit) app.decorate('audit', createAuditor({ repo: repos.audit, log: app.log }));
-  if (repos) { await app.register(authPlugin, { config, repos }); await app.register(rbacPlugin, { registry }); }
+  if (repos) { await app.register(authPlugin, { config, repos, crypto }); await app.register(rbacPlugin, { registry }); }
   // Administration des comptes (admin uniquement, appliqué côté serveur).
-  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, registry });
+  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, registry });
   // Bureaux virtuels de l'utilisateur (cœur) : l'auth est enregistrée avant, son hook global protège la route.
   if (repos?.desktops && repos.users) await app.register(desktopsRoutes, { desktopsRepo: repos.desktops, usersRepo: repos.users });
 

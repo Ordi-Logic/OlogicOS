@@ -45,6 +45,7 @@ export interface User {
   id: string; email: string; role: Role; locale: Locale; theme: ThemeId;
   displayName?: string; allowedModules?: '*' | string[]; isActive?: boolean;
   customTheme: CustomTheme | null; desktopLayout: WidgetEntry[];
+  twoFactorEnabled?: boolean; mustSetup2fa?: boolean;
 }
 
 export type FieldType = 'string' | 'number' | 'boolean' | 'select' | 'secret' | 'url' | 'duration';

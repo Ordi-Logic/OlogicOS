@@ -15,7 +15,22 @@
     "loading": "Initializing system…",
     "invalid": "Invalid credentials.",
     "tooMany": "Too many attempts. Try again in a minute.",
-    "generic": "Cannot sign in. Check that the server is reachable."
+    "generic": "Cannot sign in. Check that the server is reachable.",
+    "twoFactor": {
+      "title": "Two-step verification",
+      "hint": "Enter the 6-digit code from your authenticator app.",
+      "backupHint": "Enter one of your backup codes (single use).",
+      "codeLabel": "6-digit code",
+      "digit": "Digit {{n}}",
+      "backupLabel": "Backup code",
+      "verify": "Verify",
+      "invalidCode": "Invalid or expired code.",
+      "useBackup": "Use a backup code",
+      "useApp": "Use my authenticator app",
+      "trust": "This device is secure (don’t ask again for {{days}} days)",
+      "back": "Back to sign-in",
+      "expired": "Verification expired or too many attempts: please sign in again."
+    }
   },
   "common": {
     "cancel": "Cancel",
@@ -499,7 +514,47 @@
       "confirmPassword": "Confirm new password",
       "mismatch": "Passwords do not match.",
       "changePassword": "Change password",
-      "passwordChanged": "Password changed."
+      "passwordChanged": "Password changed.",
+      "twoFactor": {
+        "title": "Two-factor authentication (2FA)",
+        "hint": "Protect your account with a time-based code (TOTP) from an authenticator app.",
+        "statusOn": "2FA enabled",
+        "statusOff": "2FA disabled",
+        "enable": "Enable 2FA",
+        "disable": "Disable",
+        "required": "Your administrator requires 2FA: enable it to access the rest of the application.",
+        "wizardTitle": "Enable 2FA",
+        "scan": "Scan this QR code with your app (Google Authenticator, Aegis, 1Password…), then enter the first code.",
+        "qrAlt": "2FA enrolment QR code",
+        "manualKey": "Manual key",
+        "copy": "Copy",
+        "copied": "Copied",
+        "firstCode": "6-digit code",
+        "badCode": "Invalid code.",
+        "activate": "Verify and enable",
+        "enabledOk": "2FA is now enabled.",
+        "codesWarning": "Store these 8 backup codes somewhere safe: they will never be shown again. Each can be used only once.",
+        "backupCodes": "Backup codes",
+        "copyCodes": "Copy codes",
+        "downloadCodes": "Download (.txt)",
+        "done": "I have saved my codes",
+        "disableTitle": "Disable 2FA",
+        "disableHint": "Confirm with your password and a TOTP (or backup) code. All trusted devices will be revoked.",
+        "codeOrBackup": "TOTP or backup code",
+        "disableFailed": "Wrong password or code.",
+        "devicesTitle": "Trusted devices",
+        "devicesHint": "These browsers skip the 2FA code until they expire.",
+        "noDevices": "No trusted devices.",
+        "thisDevice": "this device",
+        "revoke": "Revoke this device",
+        "revokeAll": "Revoke all devices",
+        "col": {
+          "device": "Device",
+          "ip": "IP",
+          "lastUsed": "Last used",
+          "expires": "Expires"
+        }
+      }
     },
     "users": {
       "intro": "Platform accounts. Changing a role, access or password immediately signs the affected user out.",
@@ -535,7 +590,10 @@
         "modules": "Modules",
         "status": "Status",
         "lastLogin": "Last sign-in"
-      }
+      },
+      "reset2fa": "Reset 2FA",
+      "reset2faTitle": "Reset 2FA",
+      "reset2faConfirm": "Disable 2FA for “{{name}}”, revoke their trusted devices and end their sessions? This action is audited."
     },
     "general": {
       "identity": "Platform identity",
@@ -563,7 +621,12 @@
       "requireMixedCase": "Upper and lower case",
       "requireDigit": "At least one digit",
       "requireSymbol": "At least one symbol",
-      "publicSignup": "Public sign-up (disabled, not available)"
+      "publicSignup": "Public sign-up (disabled, not available)",
+      "trustedDays": "Trusted devices",
+      "trustedHint": "How long a “secure” device skips the 2FA code.",
+      "trustedOff": "Disabled",
+      "trustedN": "{{count}} days",
+      "require2fa": "Require 2FA for administrator accounts"
     },
     "notify": {
       "title": "Global system alerts",

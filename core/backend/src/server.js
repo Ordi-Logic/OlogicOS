@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import helmet from '@fastify/helmet';
-import { config as defaultConfig, checkConfig } from './config/env.js';
+import { config as defaultConfig } from './config/env.js';
 import { connectDb, getDb, pingDb, closeDb } from './config/db.js';
 import { initDb } from './config/db-init.js';
 import { createCrypto } from './crypto/index.js';
@@ -50,18 +50,15 @@ import { migrateLegacyNotifications } from './integrations/migrate.js';
 import { createUpdater } from './updater/index.js';
 import { updaterRoutes } from './routes/updater.js';
 import { pocketRoutes } from './routes/pocket.js';
+import { setupRoutes } from './routes/setup.js';
+import { createSetupRepo } from './repos/setup.js';
+import { createSetupService } from './setup/service.js';
+import { launch } from './bootstrap/launcher.js';
+import rateLimit from '@fastify/rate-limit';
 
-/**
- * @param {object} opts
- * @param {boolean} [opts.withDb=true]  se connecter à Mongo
- * @param {object}  [opts.repos]        repos injectés (tests) : { users, refreshTokens }
- * @param {object}  [opts.config]       configuration (défaut : variables d'environnement)
- */
-export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides, integrationFactories } = {}) {
-  const app = Fastify({ logger: { level: config.logLevel } });
-  const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
-  // CSP stricte (aucun script inline, aucune ressource externe). `upgrade-insecure-requests` et HSTS ne sont activés que
-  // derrière HTTPS (COOKIE_SECURE=true) : sur un réseau local en HTTP simple, ils casseraient le chargement des ressources.
+/** CSP stricte (aucun script inline, aucune ressource externe). `upgrade-insecure-requests` et HSTS ne sont activés que
+ * derrière HTTPS (COOKIE_SECURE=true) : sur un réseau local en HTTP simple, ils casseraient le chargement des ressources. */
+async function registerSecurityHeaders(app, config) {
   const https = config.cookieSecure;
   await app.register(helmet, {
     hsts: https,
@@ -71,6 +68,19 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       'upgrade-insecure-requests': https ? [] : null,
     } },
   });
+}
+
+/**
+ * @param {object} opts
+ * @param {boolean} [opts.withDb=true]  se connecter à Mongo
+ * @param {object}  [opts.repos]        repos injectés (tests) : { users, refreshTokens }
+ * @param {object}  [opts.config]       configuration (défaut : variables d'environnement)
+ * @param {object}  [opts.setup]        assistant de premier démarrage : { dataDir, masterKey, setupToken, reload, mongoEnvLocked } (routes /api/system/setup/* seulement si fourni)
+ */
+export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides, integrationFactories, setup } = {}) {
+  const app = Fastify({ logger: { level: config.logLevel } });
+  const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
+  await registerSecurityHeaders(app, config);
 
   // Le chiffrement est obligatoire dès que la base est utilisée : échec rapide si la clé est invalide.
   if (withDb) {
@@ -94,6 +104,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       audit: createAuditRepo(db),
       settings: createSettingsRepo(db),
       integrations: createIntegrationsRepo(db),
+      setup: createSetupRepo(db),
     };
     await repos.users.backfill();
     await seedAdmin(repos.users, config, app.log);
@@ -231,6 +242,13 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.addHook('onClose', async () => notifier.stop());
     }
 
+    // Assistant de premier démarrage : service d'initialisation + routes publiques (verrouillées une fois terminé).
+    if (setup && settings && repos.setup && repos.users) {
+      const setupService = createSetupService({ users: repos.users, setupRepo: repos.setup, settings, instances: service, integrations: integrations?.service ?? null, registry, log: app.log });
+      if (await setupService.markLegacyInstallComplete()) app.log.info('Installation existante détectée : assistant de premier démarrage marqué comme terminé');
+      await app.register(setupRoutes, { ...setup, config, service: setupService, registry, modulesDir: config.modulesDir, mongoConnected: () => true });
+    }
+
     // Temps réel : seulement si l'auth est active (le handshake exige un JWT).
     if (repos.users) gateway = attachGateway({ app, bus, registry, repos, config, clientMessages });
 
@@ -272,18 +290,23 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   return app;
 }
 
+/**
+ * Serveur minimal « installation » : santé + application web + routes de l'assistant utilisables sans MongoDB
+ * (statut, test/enregistrement de l'URI). Aucune route métier, aucune authentification.
+ */
+export async function buildSetupServer({ config = defaultConfig, setup } = {}) {
+  const app = Fastify({ logger: { level: config.logLevel } });
+  await registerSecurityHeaders(app, config);
+  await app.register(rateLimit, { global: false });
+  app.get('/api/health', async () => ({ status: 'setup', db: 'down' })); // 200 : un conteneur en attente de configuration n'est pas « malade »
+  await app.register(setupRoutes, { ...setup, config, service: null, registry: null, modulesDir: config.modulesDir, mongoConnected: () => false });
+  await registerFrontend(app, config.frontendDir);
+  return app;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const { errors, warnings } = checkConfig(defaultConfig);
-  for (const w of warnings) console.warn(`Attention : ${w}`);
-  if (errors.length) {
-    console.error('\nDémarrage impossible : configuration invalide (fichier .env à la racine du dépôt) :');
-    for (const e of errors) console.error(`  ✖ ${e}`);
-    console.error('\nExemple : remplacez les valeurs « change-me » par des secrets générés (openssl rand -hex 32).\n');
-    process.exit(1);
-  }
   try {
-    const app = await buildServer();
-    await app.listen({ host: defaultConfig.host, port: defaultConfig.port });
+    await launch({ buildServer, buildSetupServer, log: console });
   } catch (e) {
     console.error(`\nDémarrage impossible : ${e.message}\n`);
     process.exit(1);

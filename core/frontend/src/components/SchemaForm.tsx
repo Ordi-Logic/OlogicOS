@@ -54,32 +54,34 @@ interface Props {
   moduleId: string;
   manifest: Manifest;
   instance?: Instance | null;
+  /** Valeurs initiales d'une création (ex. assistant de premier démarrage : IP détectée). */
+  defaults?: { name?: string; config?: Record<string, unknown> };
   submitting?: boolean;
   serverError?: ApiError | null;
   onSubmit: (draft: InstanceDraft) => void;
   onCancel: () => void;
 }
 
-function initialValues(fields: FieldDef[], instance?: Instance | null): Record<string, Raw> {
+function initialValues(fields: FieldDef[], instance?: Instance | null, defaults?: Record<string, unknown>): Record<string, Raw> {
   const v: Record<string, Raw> = {};
   for (const f of fields) {
     if (isSecret(f)) { v[f.key] = ''; continue; } // un secret n'est jamais renvoyé par l'API (********)
-    const cur = instance?.config?.[f.key] ?? (instance ? undefined : f.default);
+    const cur = instance?.config?.[f.key] ?? (instance ? undefined : defaults?.[f.key] ?? f.default);
     v[f.key] = f.type === 'boolean' ? cur === true : cur === undefined || cur === null ? '' : String(cur);
   }
   return v;
 }
 
 /** Formulaire d'instance généré depuis `instanceConfig.schema` du manifeste (+ nom, activation, étiquettes). */
-export function SchemaForm({ moduleId, manifest, instance, submitting, serverError, onSubmit, onCancel }: Props) {
+export function SchemaForm({ moduleId, manifest, instance, defaults, submitting, serverError, onSubmit, onCancel }: Props) {
   const { t } = useTranslation();
   const uid = useId();
   const fields = manifest.instanceConfig.schema;
   const isCreate = !instance;
-  const [name, setName] = useState(instance?.name ?? '');
+  const [name, setName] = useState(instance?.name ?? defaults?.name ?? '');
   const [enabled, setEnabled] = useState(instance?.enabled ?? true);
   const [tags, setTags] = useState((instance?.tags ?? []).join(', '));
-  const [values, setValues] = useState(() => initialValues(fields, instance));
+  const [values, setValues] = useState(() => initialValues(fields, instance, defaults?.config));
   const [errors, setErrors] = useState<Record<string, FieldError>>({});
 
   const hasSecret = (f: FieldDef) => !!instance && instance.config?.[f.key] !== undefined && isSecret(f);

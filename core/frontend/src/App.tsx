@@ -5,6 +5,8 @@ import { bootstrap, useAuth } from './auth/session';
 import { LoginScreen } from './auth/LoginScreen';
 import { Desktop } from './shell/Desktop';
 import { PocketShell } from './shell/pocket/PocketShell';
+import { FirstRunWizard } from './setup/FirstRunWizard';
+import { useSetupStatus } from './setup/api';
 import { OfflineBanner } from './pwa/OfflineBanner';
 import { useViewportMode } from './hooks/useViewportMode';
 import { applyUserPreferences } from './shell/preferences';
@@ -72,8 +74,12 @@ export default function App() {
   useEffect(() => { void bootstrap(); }, []);
   useSessionEffects();
   const { mode } = useViewportMode();
+  // L'état d'installation n'est demandé que tant que personne n'est connecté ; une erreur = installation existante (écran de connexion).
+  const setup = useSetupStatus(status === 'anon');
 
   if (status === 'loading') return <div className="hud-desktop grid h-full place-items-center text-sm text-hud-muted" role="status">{t('auth.loading')}</div>;
+  if (status === 'anon' && setup.isPending) return <div className="hud-desktop grid h-full place-items-center text-sm text-hud-muted" role="status">{t('auth.loading')}</div>;
+  if (status === 'anon' && setup.data && !setup.data.isInitialized) return <FirstRunWizard status={setup.data} />;
   return (
     <>
       {status === 'authed' ? (mode === 'pocket' ? <PocketShell /> : <Desktop />) : <LoginScreen />}

@@ -12,7 +12,7 @@ const SCHEMA = {
   properties: {
     general: { type: 'object', additionalProperties: false, properties: {
       instanceName: { type: 'string', minLength: 1, maxLength: 80 }, timezone: { type: 'string', maxLength: 64 },
-      defaultLanguage: { enum: ['fr', 'en'] }, metricsRetentionDays: int(1, 365), eventsRetentionDays: int(1, 365),
+      defaultLanguage: { enum: ['fr', 'en'] }, deploymentProfile: { enum: ['homelab', 'smb', 'msp'] }, metricsRetentionDays: int(1, 365), eventsRetentionDays: int(1, 365),
     } },
     scheduler: { type: 'object', additionalProperties: false, properties: {
       maxConcurrentJobs: int(1, 64), defaultRequestTimeoutMs: int(1000, 120_000), jobTimeoutMs: int(1000, 600_000),
@@ -45,7 +45,7 @@ const SCHEMA = {
 /** Valeurs par défaut = variables d'environnement (repli quand rien n'est surchargé en base). */
 export function defaultsFrom(config) {
   return {
-    general: { instanceName: config.appName, timezone: 'America/Toronto', defaultLanguage: 'fr', metricsRetentionDays: config.metricsTtlDays, eventsRetentionDays: config.eventsTtlDays },
+    general: { instanceName: config.appName, timezone: 'America/Toronto', defaultLanguage: 'fr', deploymentProfile: 'homelab', metricsRetentionDays: config.metricsTtlDays, eventsRetentionDays: config.eventsTtlDays },
     scheduler: { maxConcurrentJobs: config.maxConcurrentJobs, defaultRequestTimeoutMs: config.restDefaultTimeoutMs, jobTimeoutMs: config.jobTimeoutMs, breakerEnabled: true, breakerFailures: config.breakerFailures, protocolLimits: { ...config.protocolLimits } },
     security: { sessionDurationHours: config.refreshTtlDays * 24, auditRetentionDays: 90, allowPublicSignup: false, passwordPolicy: { ...DEFAULT_PASSWORD_POLICY } },
     ai: { confirmDestructiveTools: true },

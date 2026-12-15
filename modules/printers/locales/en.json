@@ -1,0 +1,183 @@
+{
+  "module": {
+    "name": "Network printers",
+    "description": "Network printer monitoring and printing (SNMP Printer-MIB, IPP/IPPS, JetDirect): supplies, trays, counters, alerts and PDF report printing",
+    "fields": {
+      "host": "Printer IP / FQDN",
+      "protocol": "Monitoring protocol (auto = SNMP then IPP)",
+      "snmpVersion": "SNMP version",
+      "snmpCommunity": "SNMP community (v1/v2c)",
+      "snmpPort": "SNMP port",
+      "username": "SNMPv3 user",
+      "authProtocol": "SNMPv3 authentication protocol",
+      "authKey": "SNMPv3 authentication key",
+      "privProtocol": "SNMPv3 privacy protocol",
+      "privKey": "SNMPv3 privacy key",
+      "ippPort": "IPP port",
+      "ippPath": "IPP path",
+      "ippUseTls": "IPPS (TLS)",
+      "ignoreSslErrors": "Accept self-signed certificates (IPPS)",
+      "rawPdf": "Direct PDF on port 9100 (JetDirect fallback, if the printer supports it)",
+      "printEnabled": "Allow report printing on this printer",
+      "defaultMediaSize": "Default paper size",
+      "defaultDuplex": "Duplex by default",
+      "location": "Location (e.g. Ground-floor office)",
+      "pollingIntervalSec": "Polling interval (s)"
+    }
+  },
+  "title": "Printers",
+  "empty": "No printer configured. Add an instance from “Modules & instances”.",
+  "loading": "Loading…",
+  "loadError": "Unable to load data.",
+  "refresh": "Refresh",
+  "lastCollect": "Last collection: {{time}}",
+  "tabs": {
+    "supplies": "Supplies",
+    "hardware": "Hardware & trays",
+    "queue": "Queue & history"
+  },
+  "state": {
+    "ready": "Ready",
+    "printing": "Printing",
+    "toner": "Toner alert",
+    "error": "Jam / Error",
+    "offline": "Offline"
+  },
+  "ink": {
+    "black": "Black",
+    "cyan": "Cyan",
+    "magenta": "Magenta",
+    "yellow": "Yellow",
+    "other": "Other"
+  },
+  "kind": {
+    "toner": "Toner",
+    "ink": "Ink",
+    "drum": "Drum",
+    "waste": "Waste container",
+    "fuser": "Fuser unit",
+    "transfer": "Transfer unit",
+    "cleaner": "Cleaner",
+    "other": "Other"
+  },
+  "group": {
+    "ink": "Toner / Ink",
+    "drum": "Drum & transfer",
+    "waste": "Waste container",
+    "fuser": "Fuser & cleaning",
+    "other": "Other supplies"
+  },
+  "supply": {
+    "ok": "OK",
+    "full": "{{pct}}% full",
+    "none": "The printer publishes no supplies."
+  },
+  "widget": {
+    "noSupplies": "Levels unavailable",
+    "unreachable": "Printer unreachable"
+  },
+  "hw": {
+    "model": "Model",
+    "serial": "Serial number",
+    "protocol": "Active protocol",
+    "pages": "Pages printed (total)",
+    "location": "Location",
+    "lastSeen": "Last reading",
+    "lcd": "Printer display",
+    "noLcd": "No display message.",
+    "errors": "Active error codes",
+    "noErrors": "No active error",
+    "identity": "Identification",
+    "webAdmin": "Open the admin interface (http://{{host}})",
+    "trays": "Paper trays",
+    "trayEmpty": "Empty",
+    "noTrays": "Trays not published by the printer."
+  },
+  "error": {
+    "lowPaper": "Low paper",
+    "noPaper": "Out of paper",
+    "lowToner": "Low toner",
+    "noToner": "Toner empty",
+    "doorOpen": "Cover open",
+    "jammed": "Paper jam",
+    "offline": "Printer offline",
+    "serviceRequested": "Service requested",
+    "inputTrayMissing": "Input tray missing",
+    "outputTrayMissing": "Output tray missing",
+    "markerSupplyMissing": "Supply missing",
+    "outputNearFull": "Output tray almost full",
+    "outputFull": "Output tray full",
+    "inputTrayEmpty": "Input tray empty",
+    "overduePreventMaint": "Preventive maintenance overdue"
+  },
+  "testPage": {
+    "button": "Print a PDF test page",
+    "sent": "Test page sent.",
+    "failed": "Test page failed to print."
+  },
+  "queue": {
+    "trend": "Level trend and printed volume",
+    "days": "{{count}} days",
+    "noHistory": "Not enough history yet (one point per day).",
+    "levelOf": "{{ink}} level (%)",
+    "pagesPerDay": "Pages printed per day",
+    "jobs": "OlogicOS print jobs",
+    "noJobs": "No print job sent from OlogicOS yet.",
+    "date": "Date",
+    "name": "Document",
+    "source": "Origin",
+    "copies": "Copies",
+    "pages": "Pages",
+    "status": "Status"
+  },
+  "source": {
+    "report": "Report",
+    "schedule": "Scheduled report",
+    "copilot": "Co-Pilot",
+    "test": "Test page",
+    "api": "API"
+  },
+  "jobStatus": {
+    "submitted": "Submitted",
+    "completed": "Completed",
+    "failed": "Failed"
+  },
+  "printError": {
+    "invalid_input": "Invalid document or options",
+    "invalid_config": "Invalid configuration",
+    "PRINT_DISABLED": "Printing is disabled on this printer",
+    "PRINTER_BLOCKED": "Printer blocked (jam or out of paper)",
+    "OFFLINE": "Printer offline",
+    "UNREACHABLE": "Unreachable",
+    "TIMEOUT": "Timed out",
+    "AUTH": "Authentication refused",
+    "TLS": "TLS error",
+    "TLS_REQUIRED": "TLS required (enable IPPS)",
+    "PROTOCOL": "Invalid IPP response",
+    "UNSUPPORTED_FORMAT": "PDF format not supported",
+    "REJECTED": "Job rejected by the printer",
+    "BUSY": "Printer busy",
+    "JOB_ABORTED": "Job aborted by the printer",
+    "FAILED": "Failed",
+    "REPORT_BUILDER_UNAVAILABLE": "Report Studio unavailable",
+    "REPORT_PRINT_FAILED": "Report printing failed",
+    "INVALID_TARGET": "Invalid target"
+  },
+  "events": {
+    "metrics": "Metrics",
+    "offline": "Printer offline",
+    "online": "Printer back online",
+    "toner_low": "Low toner / ink",
+    "toner_recovered": "Toner / ink level restored",
+    "toner_empty_down": "Toner / ink empty",
+    "toner_empty_cleared": "Cartridge replaced",
+    "paper_jam_down": "Paper jam",
+    "paper_jam_cleared": "Paper jam cleared",
+    "paper_empty_low": "Paper tray empty",
+    "paper_empty_cleared": "Paper reloaded",
+    "hardware_failed": "Hardware error / maintenance",
+    "hardware_resolved": "Hardware error resolved",
+    "print_job_failed": "Print job failed",
+    "job_submitted": "Print job submitted"
+  }
+}

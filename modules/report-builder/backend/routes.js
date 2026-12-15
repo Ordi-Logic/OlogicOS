@@ -1,6 +1,8 @@
 import { PRESETS, findPreset } from './presets.js';
 import { publicCatalog } from './sources.js';
 import { validateTemplate, validateDelivery } from './validate.js';
+import { printArchive } from './delivery.js';
+import { listPrinters } from './printers.js';
 import { generateReport } from './engine.js';
 import { buildDocument } from './doc.js';
 import { exportArchive } from './exporter.js';
@@ -138,6 +140,24 @@ export async function createRoutes(ctx) {
     const { i, a } = await loadArchive(req);
     const logo = a.templateSnapshot.branding.logo === 'custom' ? await store.getLogo(ctx, i.id) : null;
     return buildDocument(a, { lang: langOf(req.query.lang) ?? a.lang, logo });
+  });
+  // ── Impression sur une imprimante du module `printers` (destination de livraison) ─────────────────
+  const canUsePrinters = (user) => canReadFor(user)('printers');
+  router.get('/instances/:id/printers', { schema: { params: iidParams } }, async (req) => {
+    await inst(req);
+    if (!canUsePrinters(req.currentUser)) return [];
+    try { return await listPrinters(ctx); } catch { return []; }
+  });
+  router.post('/instances/:id/archives/:aid/print', {
+    schema: { params: sub('aid'), body: { type: 'object', required: ['printerInstanceId'], additionalProperties: false, properties: { printerInstanceId: str(), copies: { type: 'integer', minimum: 1, maximum: 10 }, duplex: { type: 'boolean' }, colorMode: { enum: ['auto', 'monochrome', 'color'] }, lang: { enum: ['fr', 'en'] } } } }, ...writer,
+  }, async (req, reply) => {
+    const { i, a } = await loadArchive(req);
+    if (!canUsePrinters(req.currentUser)) throw fail('forbidden', 403);
+    const { printerInstanceId, copies, duplex, colorMode, lang } = req.body;
+    const r = await printArchive(ctx, i, a, { printerInstanceId, copies, duplex, colorMode }, { lang: langOf(lang) ?? a.lang, source: 'report', actor: nameOf(req.currentUser) });
+    await store.appendDelivery(ctx, i.id, a.id, r).catch(() => {});
+    if (!r.ok) reply.code(r.code === 'invalid_input' ? 400 : r.code === 'PRINTERS_UNAVAILABLE' ? 503 : 409);
+    return r;
   });
   router.delete('/instances/:id/archives/:aid', { schema: { params: sub('aid') }, ...adminOnly }, async (req) => {
     const i = await inst(req);

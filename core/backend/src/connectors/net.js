@@ -33,6 +33,7 @@ export function classifyIp(n) {
 }
 
 const PING_MAX_BYTES = 8 * 1024;
+const TCP_SEND_MAX_BYTES = 16 * 1024 * 1024;
 const clean = (s, max) => String(s).replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '.').slice(0, max);
 
 /**
@@ -98,6 +99,35 @@ export function createNetConnector({
           // ECONNREFUSED = l'hôte répond (RST) : fermé mais vivant.
           done({ state: e.code === 'ECONNREFUSED' ? 'closed' : 'filtered', latencyMs: Date.now() - t0, ...(e.code === 'ECONNREFUSED' ? { alive: true } : {}) });
         });
+      });
+    } finally { release(); }
+  }
+
+  /**
+   * Envoi TCP d'un flux binaire (≤ 16 Mio) sans lecture de réponse : impression JetDirect/RAW (port 9100), etc.
+   * Mêmes garde-fous que tcpProbe (IPv4 littérale, plages interdites/publiques, concurrence globale).
+   * → { ok: true, bytes, ms } ; lève INVALID_TARGET | TIMEOUT | CONNECT (codes génériques, jamais d'hôte ni de contenu).
+   */
+  async function tcpSend(ip, port, data, { timeoutMs = 30_000, signal } = {}) {
+    assertTarget(ip); assertPortNum(port);
+    const buf = Buffer.isBuffer(data) ? data : Buffer.from(data ?? '');
+    if (!buf.length || buf.length > TCP_SEND_MAX_BYTES) throw new ConnectorError('INVALID_TARGET', 'taille de données invalide');
+    const t = Math.min(Math.max(Number(timeoutMs) || 30_000, 500), 120_000);
+    await acquire();
+    try {
+      return await new Promise((resolve, reject) => {
+        const t0 = Date.now();
+        const sock = net.connect({ host: ip, port });
+        let settled = false;
+        const done = (err, r) => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', onAbort); sock.destroy(); err ? reject(err) : resolve(r); };
+        const onAbort = () => done(new ConnectorError('TIMEOUT', 'envoi annulé'));
+        const timer = setTimeout(() => done(new ConnectorError('TIMEOUT', 'envoi TCP : délai dépassé')), t);
+        signal?.addEventListener('abort', onAbort, { once: true });
+        if (signal?.aborted) return onAbort();
+        sock.once('connect', () => { sock.end(buf, () => { /* flush local ; la fermeture distante clôt l'envoi */ }); });
+        sock.once('close', () => done(null, { ok: true, bytes: buf.length, ms: Date.now() - t0 }));
+        sock.on('data', () => {}); // vide le tampon de lecture (statuts PJL éventuels) sans les exposer
+        sock.once('error', () => done(new ConnectorError('CONNECT', 'envoi TCP impossible')));
       });
     } finally { release(); }
   }
@@ -195,5 +225,5 @@ export function createNetConnector({
     });
   }
 
-  return { allowPublic, allowLoopback, tcpProbe, tlsCert, scanPorts, reverse, resolve, arp, ping, classify: (ip) => { const n = ipToInt(ip); return n === null ? null : classifyIp(n); }, assertTarget };
+  return { allowPublic, allowLoopback, tcpProbe, tcpSend, tlsCert, scanPorts, reverse, resolve, arp, ping, classify: (ip) => { const n = ipToInt(ip); return n === null ? null : classifyIp(n); }, assertTarget };
 }

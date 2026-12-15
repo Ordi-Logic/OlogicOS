@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiDownload, apiFetch, useInstances, useModuleEvents } from '@ologicos/sdk';
-import type { ArchiveSummary, Delivery, DeliveryResult, Doc, Lang, MetricSource, Overview, Preset, SourceInfo, Template, TemplateInput } from './types';
+import type { ArchiveSummary, Delivery, DeliveryResult, PrintDelivery, PrinterOption, Doc, Lang, MetricSource, Overview, Preset, SourceInfo, Template, TemplateInput } from './types';
 
 export const MODULE_ID = 'report-builder';
 const base = (iid: string) => `/api/modules/${MODULE_ID}/instances/${encodeURIComponent(iid)}`;
@@ -19,6 +19,8 @@ export const api = {
   archives: (i: string, q: { templateId?: string; from?: string; to?: string } = {}) => apiFetch<ArchiveSummary[]>(`${base(i)}/archives?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
   document: (i: string, id: string, lang: Lang) => apiFetch<Doc>(`${base(i)}/archives/${id}/document?lang=${lang}`),
   deleteArchive: (i: string, id: string) => apiFetch(`${base(i)}/archives/${id}`, { method: 'DELETE' }),
+  printers: (i: string) => apiFetch<PrinterOption[]>(`${base(i)}/printers`),
+  printArchive: (i: string, id: string, body: PrintDelivery & { lang: Lang }) => apiFetch<DeliveryResult>(`${base(i)}/archives/${id}/print`, { method: 'POST', json: body }),
   logo: (i: string) => apiFetch<{ dataUri: string | null }>(`${base(i)}/logo`),
   setLogo: (i: string, dataUri: string) => apiFetch(`${base(i)}/logo`, { method: 'PUT', json: { dataUri } }),
   clearLogo: (i: string) => apiFetch(`${base(i)}/logo`, { method: 'DELETE' }),

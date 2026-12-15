@@ -95,7 +95,12 @@
     "confirmDelete": "Permanently delete this archive?",
     "error": "Operation failed (archive not found or export refused).",
     "pick": "Select a report from the list.",
-    "deliveries": "Deliveries: {{ok}}/{{total}}"
+    "deliveries": "Deliveries: {{ok}}/{{total}}",
+    "printNetwork": "Print on a network printer",
+    "printSend": "Send to printer",
+    "printing": "Sending…",
+    "printOk": "Report sent to the printer.",
+    "printFail": "Printing failed."
   },
   "builder": {
     "editTitle": "Edit template",
@@ -221,6 +226,44 @@
     "emailInstance": "Email instance",
     "recipients": "Recipients",
     "recipientsHint": "Empty = the instance's default recipients.",
-    "notify": "Notifications"
+    "notify": "Notifications",
+    "printEnable": "Automatic printing on a network printer",
+    "printHint": "The report PDF is sent to the chosen printer (Printers module); a print failure never blocks the other deliveries."
+  },
+  "print": {
+    "printer": "Printer",
+    "noPrinters": "No printer available",
+    "copies": "Copies (1–10)",
+    "duplex": "Double-sided",
+    "yes": "Yes",
+    "no": "No",
+    "color": "Colour mode",
+    "colorAuto": "Auto",
+    "colorMono": "Monochrome",
+    "colorColor": "Colour",
+    "state": {
+      "ready": "Ready",
+      "printing": "Printing",
+      "toner": "Ready (low toner)",
+      "error": "Error",
+      "offline": "Offline",
+      "unknown": "Unknown state"
+    },
+    "error": {
+      "invalid_input": "Invalid print parameters",
+      "PRINTERS_UNAVAILABLE": "Printers module unavailable",
+      "PRINT_FAILED": "Printing failed",
+      "RENDER_FAILED": "PDF rendering failed",
+      "PRINT_DISABLED": "Printing is disabled on this printer",
+      "PRINTER_BLOCKED": "Printer blocked (jam or out of paper)",
+      "OFFLINE": "Printer offline",
+      "UNREACHABLE": "Printer unreachable",
+      "TIMEOUT": "Timed out",
+      "AUTH": "Authentication refused",
+      "UNSUPPORTED_FORMAT": "PDF format not supported by the printer",
+      "REJECTED": "Job rejected by the printer",
+      "BUSY": "Printer busy",
+      "forbidden": "Printer access not allowed"
+    }
   }
 }

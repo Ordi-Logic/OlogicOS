@@ -103,6 +103,7 @@ export function diffHost(prev, ip, seen, { now = new Date(), offlineAfterMisses 
     doc: {
       status: 'online', missedScans: 0, lastSeenAt: now, lastScanAt: now, latencyMs: seen.latencyMs ?? null, openPorts,
       hostname: seen.hostname ?? prev?.hostname ?? null, macAddress: seen.macAddress ?? prev?.macAddress ?? null, vendor: seen.vendor ?? prev?.vendor ?? null,
+      services: seen.services ?? prev?.services ?? [],
     },
     isNew: !prev,
     changes,
@@ -115,4 +116,15 @@ export async function saveHost(ctx, id, ip, ipNum, doc, now) {
   try {
     await col(ctx, id, 'hosts')?.updateOne({ ip }, { $set: { ...doc, ip, ipNum }, $setOnInsert: { firstSeenAt: now, isTrusted: false, customLabel: '', notes: '' } }, { upsert: true });
   } catch { /* best-effort */ }
+}
+
+// ── Services ignorés (faux positifs, équipements invités) : clé `ip:port:targetModuleId`, par instance ──
+export async function loadIgnored(ctx, id) {
+  try { return new Set(((await col(ctx, id, 'ignored_services')?.find({}).toArray()) ?? []).map((d) => d.key)); } catch { return new Set(); }
+}
+export async function setIgnored(ctx, id, key, ignored, userId) {
+  const c = col(ctx, id, 'ignored_services');
+  if (!c) return;
+  if (ignored) await c.updateOne({ key }, { $set: { key, ts: new Date(), user: userId ?? null } }, { upsert: true });
+  else await c.deleteMany({ key });
 }

@@ -3,8 +3,8 @@ import { buildCatalog, toLlmTools } from './tools.js';
 import { buildSystemPrompt } from './prompt.js';
 import { redactDeep, boundedJson } from './redact.js';
 import { routeIntent, BASE_TOOLS } from './router.js';
-import { resolveSpecialists, GENERAL } from './specialists.js';
-import { RECIPES } from './recipes.js';
+import { resolveSpecialists, specialistOfTool, GENERAL } from './specialists.js';
+import { buildRecipes } from './recipes.js';
 import { getSpecialistSettings } from './store.js';
 
 // Outil virtuel : permet au modèle principal de charger des outils du catalogue AUTORISÉ que le routeur n'avait pas retenus.
@@ -75,6 +75,9 @@ export async function runAgent({
   // Modules chargés (+ mots-clés produit déclarés par les manifestes) : utiles au routeur comme au prompt.
   const modsRes = await ctx.mcp.callTool('ologicos_list_modules', {}, { actor: actor.id, readOnly: true });
   const modules = (modsRes.isError ? [] : modsRes.value ?? []).filter((m) => m.status === 'loaded' && !disabledModules.includes(m.id));
+  // Recettes déclarées par les manifestes (`copilot.recipes`) + recettes intégrées ; échec de lecture = recettes intégrées seules.
+  const recRes = await ctx.mcp.callTool('core_list_recipes', {}, { actor: actor.id, readOnly: true }).catch(() => ({ isError: true }));
+  const recipes = buildRecipes(recRes.isError ? [] : recRes.value ?? [], (r) => specialistOfTool({ moduleId: r.moduleId }, () => r.category));
   const aliases = Object.fromEntries(modules.filter((m) => m.aliases?.length).map((m) => [m.id, m.aliases]));
   const sessionTools = (session.tools ?? []).filter((n) => allowed.has(n) && !BASE_TOOLS.includes(n));
   const previousSpecialistIds = session.specialistIds ?? [];
@@ -83,10 +86,11 @@ export async function runAgent({
   if (config.routingEnabled && allowed.size > 0) {
     routed = true;
     step('intent', 'running', { model: config.intent.modelName, total: allowed.size });
-    const route = await routeIntent({ ctx, config, userText, history, tools: allowed, specialists, signal, sessionTools, previousSpecialistIds, aliases, previousRecipeId: session.recipeId ?? null });
+    const route = await routeIntent({ ctx, config, userText, history, tools: allowed, specialists, signal, sessionTools, previousSpecialistIds, aliases, recipes, previousRecipeId: session.recipeId ?? null });
     // Session d'abord, outils du tour ensuite (priorité en cas de plafond).
-    recipe = route.recipeId && RECIPES[route.recipeId] ? RECIPES[route.recipeId] : null;
-    session.recipeId = recipe?.id ?? null;
+    recipe = route.recipeId && recipes[route.recipeId] ? recipes[route.recipeId] : null;
+    // Seules les recettes « persistantes » (multi-tours, ex. provisionnement) restent actives au tour suivant ; les autres se redéterminent.
+    session.recipeId = recipe?.persistent ? recipe.id : null;
     // Tous les outils de la recette sont chargés d'office (toujours intersectés avec le catalogue autorisé).
     const names = [...new Set([...BASE_TOOLS, ...sessionTools, ...(recipe?.tools ?? []), ...route.toolNames])].filter((n) => allowed.has(n));
     const core = names.filter((n) => BASE_TOOLS.includes(n)); const rest = names.filter((n) => !BASE_TOOLS.includes(n)).slice(-MAX_SESSION_TOOLS);

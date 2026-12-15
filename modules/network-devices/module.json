@@ -450,5 +450,11 @@
     "workspace": {},
     "settings": {}
   },
-  "permissions": []
+  "permissions": [],
+  "copilot": {
+    "recipes": [
+      {"id": "locate-device", "description": "Find where a device is plugged in (switch, port, VLAN) and trace its physical path", "triggers": ["où est branché", "localiser l'appareil", "trouve le port", "locate device", "which port is", "find the switch port", "trace le chemin physique"], "tools": ["network_devices_locate_device", "network_devices_trace_physical_path", "network_devices_get_interface_details", "network_devices_get_neighbors"], "steps": ["`network_devices_locate_device` with the IP, MAC or hostname across all supervised switches.", "`network_devices_trace_physical_path` for the end-to-end path (access port, uplinks).", "`network_devices_get_interface_details` on the access port: state, speed, VLAN, PoE, MAC addresses.", "Report switch, port, VLAN and path. Use `network_devices_get_neighbors` (LLDP/CDP) if an uplink needs explaining."]},
+      {"id": "port-change", "description": "Change a switch port safely (enable/disable, VLAN, PoE cycle) then save the configuration", "triggers": ["désactiver le port", "change le vlan du port", "poe cycle", "disable the port", "change the port vlan", "redémarrer le poe", "réservation dhcp", "dhcp reservation"], "tools": ["network_devices_get_device_status", "network_devices_get_interface_details", "network_devices_configure_interface", "network_devices_save_config", "network_devices_get_dhcp_leases", "network_devices_create_dhcp_reservation"], "steps": ["Identify the device and port; `network_devices_get_interface_details` to show the current state, VLAN and connected MAC.", "Announce the exact change and its impact (a device goes offline, VLAN change).", "`network_devices_configure_interface` (enable|disable, vlan or poe-cycle) — human approval — then re-read the interface.", "For a DHCP reservation: `network_devices_get_dhcp_leases` to find the lease, then `network_devices_create_dhcp_reservation` (human approval).", "Only on request, persist with `network_devices_save_config`."]}
+    ]
+  }
 }

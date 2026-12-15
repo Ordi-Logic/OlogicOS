@@ -329,5 +329,11 @@
     },
     "workspace": {},
     "settings": {}
+  },
+  "copilot": {
+    "recipes": [
+      {"id": "container-troubleshoot", "description": "Diagnose a failing or unhealthy container: state, logs, configuration, then restart if the user agrees", "triggers": ["conteneur en échec", "conteneur qui plante", "container crash", "container unhealthy", "container not starting", "pourquoi le conteneur", "redémarre le conteneur", "restart the container"], "tools": ["docker_manager_get_host_summary", "docker_manager_list_containers", "docker_manager_get_container_logs", "docker_manager_inspect_container", "docker_manager_control_container"], "steps": ["Pick the Docker host (`ologicos_list_instances`, ask if several) and call `docker_manager_get_host_summary` for unhealthy/stopped counts.", "`docker_manager_list_containers` to find the container (name or stack) and its status, restarts and published ports.", "`docker_manager_get_container_logs`: read the last lines, find the first error.", "`docker_manager_inspect_container`: healthcheck, restart policy, mounts, networks (variable values are masked).", "State the probable cause. Only then offer `docker_manager_control_container` restart (human approval) and verify the status afterwards."]},
+      {"id": "deploy-service", "description": "Deploy a new service on a Docker host (single container or Compose stack) with a free port and a named volume", "triggers": ["déployer un conteneur", "déploie un conteneur", "deploy a container", "déployer une stack", "docker compose", "deploy a stack"], "tools": ["docker_manager_list_containers", "docker_manager_deploy_container", "docker_manager_deploy_compose_stack", "docker_manager_inspect_container", "core_generate_secret"], "steps": ["Pick the Docker host and `docker_manager_list_containers`: choose a FREE host port and a unique name.", "Secrets (database passwords…): `core_generate_secret` once and pass the `secretref:` token as the value of an isSecret variable; never invent or show a password.", "Announce the plan (image, name, host port → container port, volume, env) then call `docker_manager_deploy_container` (or `docker_manager_deploy_compose_stack` for several containers) — human approval.", "`docker_manager_inspect_container` until running, then summarise."]}
+    ]
   }
 }

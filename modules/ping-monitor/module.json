@@ -49,5 +49,10 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "target-check", "description": "Check a monitored target: status, availability, latency history, and an immediate probe", "triggers": ["la cible répond", "est-ce que le serveur répond", "is the host up", "is it reachable", "latence de la cible", "ping la cible", "disponibilité de"], "tools": ["ping_monitor_get_status", "ping_monitor_get_history", "ping_monitor_check_now"], "steps": ["`ping_monitor_get_status`: last result, availability and average/p95 latency.", "`ping_monitor_get_history`: recent samples to see whether it is a blip or a trend.", "If the data is old or the user wants certainty, `ping_monitor_check_now` (records the result and may raise an alert).", "Conclude: up, degraded or down, since when."]}
+    ]
+  }
 }

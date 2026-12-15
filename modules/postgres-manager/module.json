@@ -14,6 +14,9 @@
   "icon": "database",
   "category": "database",
   "copilot": {
+    "recipes": [
+      {"id": "postgres-diagnostic", "description": "PostgreSQL diagnosis: health, slow queries, blocking locks and schema; terminate a blocker on request", "triggers": ["postgres lent", "postgresql lent", "postgres slow", "santé postgres", "verrou postgres", "postgres lock", "postgres health"], "tools": ["postgres_manager_get_server_health", "postgres_manager_get_active_queries_and_locks", "postgres_manager_inspect_schema", "postgres_manager_run_readonly_query", "postgres_manager_terminate_session"], "steps": ["`postgres_manager_get_server_health`: role, connection usage, cache hit ratio, uptime.", "`postgres_manager_get_active_queries_and_locks`: slow queries, idle-in-transaction sessions and the blocking tree.", "If needed, `postgres_manager_inspect_schema` and a read-only EXPLAIN via `postgres_manager_run_readonly_query`.", "Only with the user's agreement, `postgres_manager_terminate_session` on the ROOT blocker (human approval), then re-check the locks."]}
+    ],
     "aliases": [
       "postgres",
       "postgresql",

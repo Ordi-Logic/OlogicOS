@@ -1,6 +1,6 @@
 import { providerOf, LlmError } from './providers/index.js';
 import { specialistOfTool, GENERAL } from './specialists.js';
-import { RECIPES, RECIPE_IDS, detectRecipe } from './recipes.js';
+import { RECIPES, detectRecipe } from './recipes.js';
 
 // Étape 1 du pipeline : un modèle léger choisit un spécialiste et au plus MAX_ROUTED_TOOLS outils parmi un catalogue compact.
 // La sortie du routeur n'est jamais une autorité : elle est intersectée avec le catalogue déjà filtré (RBAC, politique, mode).
@@ -18,7 +18,7 @@ const short = (s) => {
 };
 
 /** Index compact : spécialistes actifs + « nom — description courte » des outils autorisés, groupés par spécialiste. */
-export function buildRoutingCatalog(tools, specialists, { aliases = {} } = {}) {
+export function buildRoutingCatalog(tools, specialists, { aliases = {}, recipes: RC = RECIPES } = {}) {
   const active = specialists.filter((s) => s.enabled);
   const groups = new Map(active.map((s) => [s.id, []]));
   for (const t of tools.values()) {
@@ -28,7 +28,7 @@ export function buildRoutingCatalog(tools, specialists, { aliases = {} } = {}) {
   }
   const specs = active.map((s) => `- ${s.id}`).join('\n');
   const index = active.map((s) => `## ${s.id}\n${(groups.get(s.id) ?? []).join('\n') || '(none)'}`).join('\n');
-  const recipes = RECIPE_IDS.map((id) => `- ${id} — ${RECIPES[id].description}`).join('\n');
+  const recipes = Object.keys(RC).map((id) => `- ${id} — ${RC[id].description}`).join('\n');
   const kw = Object.entries(aliases).filter(([, a]) => a?.length).map(([id, a]) => `- ${id}: ${a.join(', ')}`).join('\n');
   return { text: `Specialists:\n${specs}\n\nRecipes (multi-step workflows):\n${recipes}${kw ? `\n\nProduct keywords → module:\n${kw}` : ''}\n\nTools:\n${index}`, total: tools.size };
 }
@@ -61,7 +61,7 @@ export function parseRoutingJson(text) {
 }
 
 /** Intersection stricte avec la liste blanche ; retourne { specialistId, toolNames, reasoning, confidence } ou { error }. */
-export function validateRouting(raw, { tools, specialists, minConfidence = 0, hasSession = false, userText = '' }) {
+export function validateRouting(raw, { tools, specialists, minConfidence = 0, hasSession = false, userText = '', recipes = RECIPES }) {
   if (!raw) return { error: 'INTENT_INVALID_JSON' };
   const spec = specialists.find((s) => s.enabled && s.id === raw.specialist);
   if (!spec) return { error: 'INTENT_UNKNOWN_SPECIALIST' };
@@ -70,7 +70,7 @@ export function validateRouting(raw, { tools, specialists, minConfidence = 0, ha
   if (confidence < minConfidence) return { error: 'INTENT_LOW_CONFIDENCE' };
   const asked = Array.isArray(raw.tools) ? raw.tools.filter((x) => typeof x === 'string') : [];
   const toolNames = [...new Set(asked)].filter((n) => tools.has(n) && !BASE_TOOLS.includes(n)).slice(0, MAX_ROUTED_TOOLS);
-  const recipeId = RECIPES[raw.recipe] ? raw.recipe : detectRecipe(userText);
+  const recipeId = typeof raw.recipe === 'string' && recipes[raw.recipe] ? raw.recipe : detectRecipe(userText, recipes);
   if (!toolNames.length && spec.id !== GENERAL && !hasSession && !recipeId) return { error: 'INTENT_NO_TOOLS' };
   return { specialistId: spec.id, toolNames, recipeId, confidence, reasoning: typeof raw.reasoning === 'string' ? raw.reasoning.slice(0, 300) : '' };
 }
@@ -89,17 +89,17 @@ export function contextText(history) {
  * Étape 1. Ne lève jamais (hors annulation par l'appelant) : tout échec devient un repli `general` + outils de base,
  * avec un code générique (jamais le texte du fournisseur).
  */
-export async function routeIntent({ ctx, config, userText, history = [], tools, specialists, signal, sessionTools = [], previousSpecialistIds = [], aliases = {}, previousRecipeId = null }) {
+export async function routeIntent({ ctx, config, userText, history = [], tools, specialists, signal, sessionTools = [], previousSpecialistIds = [], aliases = {}, previousRecipeId = null, recipes = RECIPES }) {
   const intent = config.intent;
-  const catalog = buildRoutingCatalog(tools, specialists, { aliases });
+  const catalog = buildRoutingCatalog(tools, specialists, { aliases, recipes });
   const started = Date.now();
   const base = { model: intent.modelName, total: catalog.total };
   // Repli : on garde le spécialiste de la session (les outils de session sont rajoutés par l'appelant), `general` sinon.
   const sticky = [...previousSpecialistIds].reverse().find((id) => specialists.some((s) => s.enabled && s.id === id)) ?? GENERAL;
   const loaded = sessionTools.filter((n) => tools.has(n) && !BASE_TOOLS.includes(n));
   // Repli : la recette en cours (session) ou détectée par mots-clés reste active, même sans modèle de routage.
-  const keywordRecipe = detectRecipe(userText);
-  const fallback = (reason) => ({ ...base, specialistId: keywordRecipe ? RECIPES[keywordRecipe].specialist : sticky, recipeId: keywordRecipe ?? previousRecipeId, toolNames: [], reasoning: '', confidence: 0, fallback: true, reason, durationMs: Date.now() - started });
+  const keywordRecipe = detectRecipe(userText, recipes);
+  const fallback = (reason) => ({ ...base, specialistId: keywordRecipe ? recipes[keywordRecipe].specialist : sticky, recipeId: keywordRecipe ?? previousRecipeId, toolNames: [], reasoning: '', confidence: 0, fallback: true, reason, durationMs: Date.now() - started });
 
   const timeout = AbortSignal.timeout(intent.timeoutMs);
   const sig = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -108,7 +108,7 @@ export async function routeIntent({ ctx, config, userText, history = [], tools, 
       ctx, config: intent, system: SYSTEM(catalog.text, MAX_ROUTED_TOOLS, loaded), tools: [], maxTokens: 400, signal: sig,
       messages: [{ role: 'user', content: [contextText(history), `User request: ${userText}`].filter(Boolean).join('\n') }],
     });
-    const v = validateRouting(parseRoutingJson(r.text), { tools, specialists, minConfidence: config.routingMinConfidence, hasSession: loaded.length > 0, userText });
+    const v = validateRouting(parseRoutingJson(r.text), { tools, specialists, minConfidence: config.routingMinConfidence, hasSession: loaded.length > 0, userText, recipes });
     if (v.error) return fallback(v.error);
     return { ...base, ...v, recipeId: v.recipeId ?? previousRecipeId, fallback: false, reason: null, durationMs: Date.now() - started, usage: r.usage };
   } catch (e) {

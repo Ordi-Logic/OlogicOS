@@ -5,6 +5,7 @@ export const RECIPES = Object.freeze({
   'provision-test-service': {
     id: 'provision-test-service',
     specialist: 'infra',
+    persistent: true, // reste active d'un tour à l'autre jusqu'à core_create_instance
     description: 'Deploy a throw-away service container (database, etc.) then register it as an instance of the matching OlogicOS module',
     // Détection de repli côté serveur (indépendante du modèle de routage) ; minuscules, sous-chaînes.
     triggers: [
@@ -31,8 +32,32 @@ export const RECIPES = Object.freeze({
 
 export const RECIPE_IDS = Object.keys(RECIPES);
 
-/** Recette dont un déclencheur figure dans le texte (repli sans modèle) ; null sinon. */
-export function detectRecipe(text) {
+/**
+ * Recettes déclarées par les manifestes (`copilot.recipes`, lues via `core_list_recipes`) fusionnées aux recettes intégrées.
+ * Le spécialiste est dérivé du module propriétaire (id puis catégorie) ; une recette intégrée garde son id en cas de collision.
+ */
+export function buildRecipes(declared = [], specialistOf = () => 'general') {
+  const out = { ...RECIPES };
+  for (const r of Array.isArray(declared) ? declared : []) {
+    if (!r || typeof r.id !== 'string' || out[r.id] || !Array.isArray(r.steps) || !Array.isArray(r.tools)) continue;
+    out[r.id] = {
+      id: r.id, moduleId: r.moduleId ?? null, specialist: specialistOf(r),
+      description: String(r.description ?? '').slice(0, 240),
+      triggers: (r.triggers ?? []).filter((t) => typeof t === 'string').map((t) => t.toLowerCase()),
+      tools: r.tools.filter((t) => typeof t === 'string'),
+      steps: [`Recipe "${r.id}" (follow the steps in order; any action that modifies something needs human approval; stop and report if a step fails).`,
+        ...r.steps.filter((x) => typeof x === 'string').map((x, i) => `${i + 1}. ${x}`)].join('\n'),
+    };
+  }
+  return out;
+}
+
+/** Recette dont un déclencheur figure dans le texte (repli sans modèle) : le déclencheur le plus long l'emporte ; null sinon. */
+export function detectRecipe(text, recipes = RECIPES) {
   const t = String(text ?? '').toLowerCase();
-  return RECIPE_IDS.find((id) => RECIPES[id].triggers.some((k) => t.includes(k))) ?? null;
+  let best = null; let len = 0;
+  for (const [id, r] of Object.entries(recipes)) {
+    for (const k of r.triggers) if (k.length > len && t.includes(k)) { best = id; len = k.length; }
+  }
+  return best;
 }

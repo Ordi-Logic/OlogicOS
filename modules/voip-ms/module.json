@@ -94,5 +94,11 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": true, "defaultMultiInstanceMode": "auto", "minStackedHeight": 3 }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "voip-status", "description": "VoIP.ms check: balance, SIP registration, recent calls and SMS", "triggers": ["solde voip", "compte voip", "voip balance", "sip registration", "appels récents", "recent calls", "sms reçus", "received sms"], "tools": ["voip_ms_get_account_status", "voip_ms_get_recent_calls", "voip_ms_get_recent_sms"], "steps": ["`voip_ms_get_account_status`: balance, spend today and registration state of each sub-account.", "`voip_ms_get_recent_calls`: date, caller, destination, duration, disposition (spot failed or missed calls).", "`voip_ms_get_recent_sms` if messaging is involved.", "Flag an unregistered sub-account or a low balance."]},
+      {"id": "send-sms", "description": "Send an SMS from a VoIP.ms number after explicit confirmation of recipient and text", "triggers": ["envoie un sms", "envoyer un sms", "send an sms", "send a text message", "texto à"], "tools": ["voip_ms_get_account_status", "voip_ms_send_sms"], "steps": ["Ask for the destination number (North American) and the exact text; never make up either.", "Show recipient, text and sending DID (default DID of the instance if not given).", "`voip_ms_send_sms` (human approval; billable).", "Report the result."]}
+    ]
+  }
 }

@@ -97,5 +97,11 @@
       }
     ]
   },
-  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} }
+  "ui": { "widget": { "supportsAggregate": true }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "dns-diagnostic", "description": "Diagnose a DNS problem (a domain blocked or not resolving) on AdGuard Home and fix it with an allow rule if the user agrees", "triggers": ["domaine bloqué", "site bloqué par adguard", "dns ne résout pas", "domain blocked", "blocked by adguard", "adguard blocking"], "tools": ["adguard_home_get_stats", "adguard_home_search_query_log", "adguard_home_toggle_custom_rule", "adguard_home_manage_dns_rewrite"], "steps": ["`ologicos_list_instances` {moduleId:\"adguard-home\"} to pick the instance (ask if several).", "`adguard_home_get_stats`: check the protection is active and note the 24 h block rate.", "`adguard_home_search_query_log` on the domain (and the client IP if given): note whether it was blocked, by which filter or rule, and by which client.", "If the block is wrong, propose the fix (allow rule via `adguard_home_toggle_custom_rule` mode=allow, or a local rewrite via `adguard_home_manage_dns_rewrite` action=add) and apply it only after the user agrees (human approval).", "Re-run `adguard_home_search_query_log` to confirm, then summarise cause and change made."]},
+      {"id": "pause-protection", "description": "Temporarily pause DNS protection for troubleshooting, then confirm it is re-enabled", "triggers": ["désactiver adguard", "pause adguard", "pause la protection dns", "pause dns protection", "disable adguard", "turn off adguard"], "tools": ["adguard_home_get_stats", "adguard_home_set_protection"], "steps": ["Pick the AdGuard Home instance and check the current state with `adguard_home_get_stats`.", "Ask for a duration if none was given (default suggestion: 300 s) and never disable protection without a duration.", "`adguard_home_set_protection` with durationSec (human approval).", "Confirm with `adguard_home_get_stats` and remind the user when protection resumes automatically."]}
+    ]
+  }
 }

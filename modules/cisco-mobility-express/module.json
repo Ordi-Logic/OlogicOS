@@ -277,5 +277,11 @@
     },
     "workspace": {},
     "settings": {}
+  },
+  "copilot": {
+    "recipes": [
+      {"id": "wifi-client-troubleshoot", "description": "Troubleshoot a Wi-Fi client or access point: locate the client, check RSSI/SNR, AP and controller health", "triggers": ["client wifi", "wifi lent", "problème wifi", "wifi client", "wifi slow", "wifi problem", "où est connecté cet appareil"], "tools": ["cisco_mobility_express_find_client", "cisco_mobility_express_list_clients", "cisco_mobility_express_get_controller_status", "cisco_mobility_express_ap_action"], "steps": ["`cisco_mobility_express_find_client` with the hostname, IP or MAC: AP, SSID, band, RSSI/SNR.", "Judge the signal (RSSI above about -67 dBm and SNR above 25 dB is good) and look at the other clients of the same AP with `cisco_mobility_express_list_clients`.", "`cisco_mobility_express_get_controller_status`: AP state, CPU/RAM load and master AP.", "Conclude: weak signal, overloaded AP, wrong band or AP down. To locate an AP physically, `cisco_mobility_express_ap_action` flash_led (human approval); never reboot an AP without explicit agreement."]},
+      {"id": "wlan-toggle", "description": "Enable or disable a Wi-Fi network (SSID) safely, stating the impact first", "triggers": ["désactiver le ssid", "activer le ssid", "désactiver le wifi invité", "disable ssid", "enable ssid", "guest wifi"], "tools": ["cisco_mobility_express_get_controller_status", "cisco_mobility_express_list_clients", "cisco_mobility_express_toggle_wlan"], "steps": ["`cisco_mobility_express_get_controller_status`: find the WLAN id and current state.", "If disabling, count the clients on that SSID with `cisco_mobility_express_list_clients` and announce that they will be disconnected.", "`cisco_mobility_express_toggle_wlan` after the user confirms (human approval).", "Re-check the WLAN state and report."]}
+    ]
   }
 }

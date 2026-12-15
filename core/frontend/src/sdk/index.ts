@@ -7,6 +7,8 @@ export { useModuleEvents, useUserEvents, sendModuleMessage } from './socket';
 export type { UserEvent } from './socket';
 export { useOpenWorkspace, useWorkspaceHandoff } from './workspace';
 export type { WorkspaceHandoff } from './workspace';
+export { useOpenInstanceCreator } from './instanceCreator';
+export type { InstancePrefill } from './instanceCreator';
 export { Markdown } from '../components/Markdown';
 export { useInstances, useModules } from './data';
 export { InstancePicker } from '../components/InstancePicker';

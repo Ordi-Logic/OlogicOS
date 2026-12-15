@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, ApiError, useAuth } from '../auth/session';
 import { useInstances, useModules } from '../sdk/data';
+import { useInstanceCreator, takePendingCreator, type InstancePrefill } from '../sdk/instanceCreator';
 import { getModuleUi } from '../registry';
 import { tm } from '../i18n';
 import { SchemaForm, type InstanceDraft } from '../components/SchemaForm';
@@ -55,7 +56,17 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     onSuccess: () => void refresh(),
   });
 
-  const closeDialog = () => { setFormTab('config'); setDialog(null); save.reset(); remove.reset(); };
+  // Demande de création pré-remplie (SDK `useOpenInstanceCreator`) : consommée une seule fois, admin uniquement.
+  const pendingCreator = useInstanceCreator((s) => s.pending);
+  const [defaults, setDefaults] = useState<InstancePrefill | undefined>(undefined);
+  useEffect(() => {
+    if (!pendingCreator || (initialModuleId && initialModuleId !== pendingCreator.moduleId)) return;
+    const p = takePendingCreator(pendingCreator.moduleId);
+    if (!p || !canWrite) return;
+    setSelected(p.moduleId); setDefaults(p.prefill); setFormTab('config'); setDialog({ kind: 'form', instance: null });
+  }, [pendingCreator, initialModuleId, canWrite]);
+
+  const closeDialog = () => { setFormTab('config'); setDialog(null); setDefaults(undefined); save.reset(); remove.reset(); };
   const customSettings = mod?.manifest?.instanceConfig.autoGenerateFromSchema === false && ui?.Settings;
   const Settings = ui?.Settings;
   const alertDefs = mod?.manifest?.alertDefinitions ?? [];
@@ -174,7 +185,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
               </Suspense>
             ) : (
               <SchemaForm
-                moduleId={mod.id} manifest={mod.manifest} instance={dialog.instance} submitting={save.isPending}
+                moduleId={mod.id} manifest={mod.manifest} instance={dialog.instance} defaults={dialog.instance ? undefined : defaults} submitting={save.isPending}
                 serverError={save.error instanceof ApiError ? save.error : save.error ? new ApiError(0, t('common.error')) : null}
                 onSubmit={(draft) => save.mutate({ draft, instance: dialog.instance })} onCancel={closeDialog}
               />

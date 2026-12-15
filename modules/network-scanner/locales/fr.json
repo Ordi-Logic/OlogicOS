@@ -74,7 +74,13 @@
     "started": "Scan lancé",
     "progress": "Progression du scan",
     "last": "Dernier scan : {{time}}",
-    "never": "Aucun scan terminé"
+    "never": "Aucun scan terminé",
+    "runningDetail": "Scan en cours : {{percent}} % — {{scanned}}/{{total}} hôtes, {{services}} service(s) détecté(s)",
+    "profile": {
+      "label": "Profil de scan",
+      "ologicos": "Rapide — ports OlogicOS uniquement",
+      "full": "Complet — profil de ports de la plage"
+    }
   },
   "widget": {
     "online": "en ligne",
@@ -82,7 +88,9 @@
     "untrusted": "{{count}} non approuvé(s)",
     "risky": "{{count}} à risque",
     "allGood": "Aucune alerte",
-    "summary": "{{count}} plage(s) surveillée(s)"
+    "summary": "{{count}} plage(s) surveillée(s)",
+    "viewAdd": "Voir & Ajouter",
+    "newServices": "service(s) OlogicOS détecté(s), non supervisé(s)"
   },
   "filters": {
     "all": "Tous",
@@ -96,7 +104,8 @@
     "inventory": "Inventaire des hôtes",
     "matrix": "Ports & services",
     "changes": "Journal des changements",
-    "adhoc": "Scan ad hoc"
+    "adhoc": "Scan ad hoc",
+    "services": "Par services détectés"
   },
   "host": {
     "ip": "Adresse IP",
@@ -267,5 +276,31 @@
     "27017": "MongoDB : base NoSQL",
     "32400": "Plex : serveur multimédia",
     "51820": "WireGuard : VPN"
+  },
+  "services": {
+    "filterLabel": "Statut des services",
+    "filter": {
+      "unmanaged": "Nouveaux",
+      "managed": "Déjà supervisés",
+      "ignored": "Ignorés",
+      "all": "Tous"
+    },
+    "none": "Aucun service à afficher. Lancez un scan : les services correspondant aux modules installés seront détectés.",
+    "col": {
+      "host": "Hôte : port",
+      "service": "Service",
+      "status": "Statut",
+      "actions": "Actions"
+    },
+    "status": {
+      "unmanaged": "Nouveau (non supervisé)",
+      "managed": "Déjà configuré",
+      "ignored": "Ignoré"
+    },
+    "managedAs": "Instance : {{name}}",
+    "lowConfidence": "Détection peu fiable : à vérifier",
+    "configure": "+ Configurer l'instance",
+    "ignore": "Ignorer",
+    "restore": "Ne plus ignorer"
   }
 }

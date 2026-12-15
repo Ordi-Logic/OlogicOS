@@ -26,3 +26,10 @@ Le **premier scan** d'une instance est la *baseline* : les hôtes et ports déj�
 
 ## Limites connues
 Pas de scan UDP, mDNS ni NetBIOS. Les empreintes d'applications (`backend/signatures.js` → `APP_RULES`) et la table OUI (`backend/oui.js`) sont volontairement courtes et à enrichir. Parseur nmap, ARP en conteneur et scan d'une /16 complète non validés sur un vrai réseau.
+
+## Détection de services OlogicOS
+Chaque scan identifie, par sondes légères (HTTP/TLS, bannières, handshakes PostgreSQL/MySQL/TDS/MongoDB — 25 sondes simultanées, 1,5 s chacune), les services qui correspondent à un **module installé** (`backend/serviceFingerprinter.js` → `SERVICE_SIGNATURES`, extensible : ajouter une entrée suffit). Chaque service est croisé avec les instances existantes (`ctx.instancesIndex`, permission `instances:read`) : `unmanaged` (nouveau), `managed` (déjà supervisé) ou `ignored` (masqué, collection `ignored_services`).
+* UI : onglet « Par services détectés » ; **+ Configurer l'instance** ouvre la modale du module cible pré-remplie (hôte, port, URL, nom suggéré ; secrets saisis par l'admin). Profil de scan : *Rapide* (ports OlogicOS uniquement) ou *Complet*.
+* API : `GET /instances/:id/services`, `POST|DELETE /instances/:id/services/ignore`, `POST /instances/:id/scan` `{ profile }`.
+* MCP : `network_scanner_discover_services` (scan + résultats, `cidr` inclus dans les plages de l'instance), `network_scanner_list_services` (lecture seule).
+* Limites : pas de SNMP/UDP ; SQL Server et SSH réseau en confiance « faible » ; pas de signature Immich/pfSense (aucun module).

@@ -26,6 +26,7 @@ paths:
 - **État & Navigation OlogicOS :**
   - `useInstances`, `useModules`
   - `useAuthRole(roles)` (conditionnement d'affichage uniquement ; le serveur reste seul juge des permissions)
+  - `useOpenInstanceCreator()(moduleId, { name?, config? })` : ouvre la fenêtre de configuration du module sur la modale « Ajouter une instance » pré-remplie (admin uniquement ; les secrets ne sont jamais pré-remplis ; l'enregistrement reste validé par le serveur : manifeste, quota de licence).
   - `useOpenWorkspace()` / `useWorkspaceHandoff(moduleId, handler)` (permet à un Widget d'ouvrir le Workspace de son module avec `{ instanceId, prompt }`, consommé une seule fois).
 - **Composants UI & Utilitaires :**
   - `IntegrationPicker` (`category`, `multiple`, `value` ids, `onChange`) et `useIntegrationOptions(category)` : instances du hub d'intégrations (id/nom/driver, sans config) ; `InstancePicker`, `HudPanel`, `StatusDot`, `Sparkline`, `Meter`, `Button`, `IconButton`, `inputClass`, `Icon`

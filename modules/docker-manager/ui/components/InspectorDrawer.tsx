@@ -29,7 +29,7 @@ export default function InspectorDrawer({ instanceId, containerId, onClose }: { 
 
   const sec = 'mb-1 mt-3 text-xs uppercase tracking-wide text-hud-muted';
   return (
-    <aside role="complementary" aria-label={t('inspect.title')} data-testid="dm-drawer" className="hud-glass absolute inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-hud-border shadow-hud-window">
+    <aside role="complementary" aria-label={t('inspect.title')} data-testid="dm-drawer" className="absolute inset-y-0 right-0 z-40 flex w-full max-w-md flex-col bg-hud-bg border-l border-hud-border shadow-hud-window">
       <header className="flex items-center justify-between gap-2 border-b border-hud-border px-4 py-2">
         <h3 className="truncate text-hud-primary">{t('inspect.title')}{data ? ` · ${data.name}` : ''}</h3>
         <IconButton icon="x" label={t('inspect.close')} onClick={onClose} data-testid="dm-drawer-close" />

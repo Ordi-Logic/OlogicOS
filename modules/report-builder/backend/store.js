@@ -38,6 +38,7 @@ export const getArchive = async (ctx, iid, id) => { const d = await col(ctx, iid
 export async function insertArchive(ctx, iid, doc) { const full = { id: newId(), ...doc }; await col(ctx, iid, 'archives').insertOne(full); return strip(full); }
 /** Seule modification d'une archive : le résultat de livraison (métadonnée d'envoi), jamais son contenu. */
 export const recordDeliveries = (ctx, iid, id, deliveries) => col(ctx, iid, 'archives').updateOne({ id }, { $set: { deliveries } });
+export const appendDelivery = (ctx, iid, id, delivery) => col(ctx, iid, 'archives').updateOne({ id }, { $push: { deliveries: delivery } });
 export const deleteArchive = async (ctx, iid, id) => (await col(ctx, iid, 'archives').deleteOne({ id })).deletedCount > 0;
 export const pruneArchives = async (ctx, iid, before) => (await col(ctx, iid, 'archives').deleteMany({ generatedAt: { $lt: before } })).deletedCount;
 export const lastScheduled = async (ctx, iid, templateId) => (await col(ctx, iid, 'archives').find({ templateId, trigger: 'schedule' }, { projection: { generatedAt: 1, slot: 1 } }).sort({ generatedAt: -1 }).limit(1).toArray())[0] ?? null;

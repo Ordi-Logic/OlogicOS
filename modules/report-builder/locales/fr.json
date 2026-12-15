@@ -95,7 +95,12 @@
     "confirmDelete": "Supprimer définitivement cette archive ?",
     "error": "Opération impossible (archive introuvable ou export refusé).",
     "pick": "Sélectionnez un rapport dans la liste.",
-    "deliveries": "Livraisons : {{ok}}/{{total}}"
+    "deliveries": "Livraisons : {{ok}}/{{total}}",
+    "printNetwork": "Imprimer sur une imprimante réseau",
+    "printSend": "Envoyer à l'imprimante",
+    "printing": "Envoi…",
+    "printOk": "Rapport envoyé à l'imprimante.",
+    "printFail": "Échec de l'impression."
   },
   "builder": {
     "editTitle": "Modifier le modèle",
@@ -221,6 +226,44 @@
     "emailInstance": "Instance courriel",
     "recipients": "Destinataires",
     "recipientsHint": "Vide = destinataires par défaut de l'instance.",
-    "notify": "Notifications"
+    "notify": "Notifications",
+    "printEnable": "Impression automatique sur imprimante réseau",
+    "printHint": "Le PDF du rapport est envoyé à l'imprimante choisie (module Imprimantes) ; un échec d'impression n'empêche pas les autres livraisons."
+  },
+  "print": {
+    "printer": "Imprimante",
+    "noPrinters": "Aucune imprimante disponible",
+    "copies": "Nombre de copies (1–10)",
+    "duplex": "Recto-verso",
+    "yes": "Oui",
+    "no": "Non",
+    "color": "Mode couleur",
+    "colorAuto": "Auto",
+    "colorMono": "Monochrome",
+    "colorColor": "Couleur",
+    "state": {
+      "ready": "Prête",
+      "printing": "Impression",
+      "toner": "Prête (toner bas)",
+      "error": "Erreur",
+      "offline": "Hors ligne",
+      "unknown": "État inconnu"
+    },
+    "error": {
+      "invalid_input": "Paramètres d'impression invalides",
+      "PRINTERS_UNAVAILABLE": "Module Imprimantes indisponible",
+      "PRINT_FAILED": "Échec de l'impression",
+      "RENDER_FAILED": "Échec du rendu PDF",
+      "PRINT_DISABLED": "Impression désactivée sur cette imprimante",
+      "PRINTER_BLOCKED": "Imprimante bloquée (bourrage ou plus de papier)",
+      "OFFLINE": "Imprimante hors ligne",
+      "UNREACHABLE": "Imprimante injoignable",
+      "TIMEOUT": "Délai dépassé",
+      "AUTH": "Authentification refusée",
+      "UNSUPPORTED_FORMAT": "Format PDF non supporté par l'imprimante",
+      "REJECTED": "Travail refusé par l'imprimante",
+      "BUSY": "Imprimante occupée",
+      "forbidden": "Accès aux imprimantes non autorisé"
+    }
   }
 }

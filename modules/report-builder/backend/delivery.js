@@ -15,16 +15,49 @@ async function toBuffer(body) {
 
 const codeOf = (e) => String(e?.code ?? 'FAILED').slice(0, 40);
 
+const tplNameOf = (archive, lang) => archive.templateSnapshot?.name?.[lang] ?? archive.templateSnapshot?.name?.en ?? 'Report';
+const periodOf = (archive) => `${new Date(archive.periodStart).toISOString().slice(0, 10)} → ${new Date(archive.periodEnd).toISOString().slice(0, 10)}`;
+const PRINT_SOURCE = { schedule: 'schedule', mcp: 'copilot' };
+
+/**
+ * Impression d'une archive (toujours en PDF) sur une imprimante du module `printers`, via l'outil MCP interne `printers_submit_document`
+ * (aucun import inter-modules ; portée limitée au module `printers`). Ne lève jamais → { kind:'print', instanceId, ok, code? }.
+ */
+export async function printArchive(ctx, instance, archive, print, { lang = 'fr', source, actor, pdf } = {}) {
+  const base = { kind: 'print', instanceId: print?.printerInstanceId ?? null };
+  if (!print?.printerInstanceId) return { ...base, ok: false, code: 'invalid_input' };
+  if (!ctx.mcp) return { ...base, ok: false, code: 'PRINTERS_UNAVAILABLE' };
+  try {
+    let buffer = pdf;
+    if (!buffer) {
+      const logo = archive.templateSnapshot?.branding?.logo === 'custom' ? await store.getLogo(ctx, String(instance.id ?? instance._id)) : null;
+      buffer = await toBuffer(exportArchive(archive, 'pdf', { lang, logo }).body);
+    }
+    const r = await ctx.mcp.callTool('printers_submit_document', {
+      instanceId: print.printerInstanceId, pdfBase64: buffer.toString('base64'),
+      jobName: `${tplNameOf(archive, lang)} — ${periodOf(archive)}`.slice(0, 100),
+      copies: print.copies ?? 1, duplex: print.duplex ?? true, colorMode: print.colorMode ?? 'auto',
+      source: source ?? PRINT_SOURCE[archive.trigger] ?? 'report', ...(actor ? { actor: String(actor).slice(0, 64) } : {}),
+    }, { actor: 'delivery', modules: ['printers'], readOnly: false });
+    if (!r?.found) return { ...base, ok: false, code: 'PRINTERS_UNAVAILABLE' };
+    if (r.isError) return { ...base, ok: false, code: 'PRINT_FAILED' };
+    return r.value?.ok ? { ...base, ok: true, ref: r.value.ippJobId ?? r.value.jobId ?? undefined } : { ...base, ok: false, code: String(r.value?.code ?? 'PRINT_FAILED').slice(0, 40) };
+  } catch (e) {
+    ctx.logger.warn({ code: codeOf(e) }, 'Impression du rapport échouée');
+    return { ...base, ok: false, code: 'RENDER_FAILED' };
+  }
+}
+
 /** → [{ kind, instanceId, ok, code?, ref? }] */
 export async function deliverArchive(ctx, instance, archive, delivery, { lang = 'fr' } = {}) {
   const out = [];
   const integ = ctx.integrations;
-  if (!integ || !delivery) return out;
+  if (!delivery) return out;
   const iid = String(instance.id ?? instance._id);
-  const tplName = archive.templateSnapshot?.name?.[lang] ?? archive.templateSnapshot?.name?.en ?? 'Report';
-  const period = `${new Date(archive.periodStart).toISOString().slice(0, 10)} → ${new Date(archive.periodEnd).toISOString().slice(0, 10)}`;
+  const tplName = tplNameOf(archive, lang);
+  const period = periodOf(archive);
   let file = null;
-  if (delivery.storage?.length || delivery.email) {
+  if (integ && (delivery.storage?.length || delivery.email)) {
     try {
       const logo = archive.templateSnapshot?.branding?.logo === 'custom' ? await store.getLogo(ctx, iid) : null;
       const x = exportArchive(archive, delivery.format ?? 'pdf', { lang, logo });
@@ -54,7 +87,9 @@ export async function deliverArchive(ctx, instance, archive, delivery, { lang = 
       out.push({ kind: 'email', instanceId: delivery.email.instanceId || null, ok: r.ok, ...(r.ok ? {} : { code: r.code }) });
     }
   }
-  for (const id of delivery.notify ?? []) {
+  // Impression : canal indépendant (son échec n'affecte ni le stockage, ni le courriel, ni la notification) ; PDF réutilisé si déjà rendu.
+  if (delivery.print) out.push(await printArchive(ctx, instance, archive, delivery.print, { lang, pdf: file && file.mime === 'application/pdf' ? file.buffer : undefined }));
+  for (const id of integ ? delivery.notify ?? [] : []) {
     const r = await integ.notify({
       instanceId: id, severity: archive.status === 'ok' ? 'info' : 'warning', title: `${tplName}`, message: lang === 'en' ? 'Report generated.' : 'Rapport généré.',
       fields: [{ name: lang === 'en' ? 'Period' : 'Période', value: period, inline: true }, { name: lang === 'en' ? 'Status' : 'Statut', value: archive.status, inline: true }],
@@ -66,7 +101,7 @@ export async function deliverArchive(ctx, instance, archive, delivery, { lang = 
 
 /** Livre puis consigne le résultat ; ne lève jamais. Retourne la liste des livraisons. */
 export async function deliverAndRecord(ctx, instance, archive, delivery, opts) {
-  if (!delivery || !ctx.integrations) return [];
+  if (!delivery) return [];
   const iid = String(instance.id ?? instance._id);
   let deliveries;
   try {

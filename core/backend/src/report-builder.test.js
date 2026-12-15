@@ -29,7 +29,7 @@ function memCol() {
     find: (f = {}) => cur(rows.filter((r) => match(r, f)).map((r) => ({ ...r }))),
     findOne: async (f) => { const r = rows.find((x) => match(x, f)); return r ? { ...r } : null; },
     insertOne: async (d) => { rows.push({ ...d }); },
-    updateOne: async (f, u, o) => { const r = rows.find((x) => match(x, f)); if (r) { Object.assign(r, u.$set); return { matchedCount: 1 }; } if (o?.upsert) rows.push({ ...f, ...u.$set }); return { matchedCount: 0 }; },
+    updateOne: async (f, u, o) => { const r = rows.find((x) => match(x, f)); if (r) { Object.assign(r, u.$set ?? {}); for (const [k, v] of Object.entries(u.$push ?? {})) (r[k] ??= []).push(v); return { matchedCount: 1 }; } if (o?.upsert) rows.push({ ...f, ...u.$set }); return { matchedCount: 0 }; },
     deleteOne: async (f) => { const i = rows.findIndex((x) => match(x, f)); if (i >= 0) rows.splice(i, 1); return { deletedCount: i >= 0 ? 1 : 0 }; },
     deleteMany: async (f) => { let n = 0; for (let i = rows.length - 1; i >= 0; i--) if (match(rows[i], f)) { rows.splice(i, 1); n++; } return { deletedCount: n }; },
   };
@@ -289,4 +289,71 @@ test('livraison : stockage + courriel + notification via ctx.integrations, best-
   assert.equal(b.deliveries, undefined); assert.equal(sent.storage.length, 0);
   assert.throws(() => validateTemplate({ ...mini(), delivery: { storage: ['../x'] } }), { code: 'invalid_input' });
   assert.throws(() => validateTemplate({ ...mini(), delivery: { email: { to: ['pas-un-mail'] } } }), { code: 'invalid_input' });
+});
+
+// ── Impression de rapports sur une imprimante du module `printers` (livraison `delivery.print`) ─────────────
+test('delivery.print : validation (copies 1–10, couleur, id) et normalisation', () => {
+  const v = validateTemplate({ ...mini(), delivery: { print: { printerInstanceId: 'prn-1' } } }).delivery;
+  assert.deepEqual(v.print, { printerInstanceId: 'prn-1', copies: 1, duplex: true, colorMode: 'auto' });
+  assert.equal(v.storage.length, 0);
+  for (const bad of [{ printerInstanceId: '../x' }, { printerInstanceId: 'prn-1', copies: 11 }, { printerInstanceId: 'prn-1', copies: 0 }, { printerInstanceId: 'prn-1', duplex: 'oui' }, { printerInstanceId: 'prn-1', colorMode: 'rgb' }, { printerInstanceId: 'prn-1', extra: 1 }, {}]) {
+    assert.throws(() => validateTemplate({ ...mini(), delivery: { print: bad } }), { code: 'invalid_input' }, JSON.stringify(bad));
+  }
+});
+
+test('livraison avec impression : PDF envoyé à printers_submit_document, sans bloquer (ni être bloquée par) les autres canaux', async () => {
+  const submitted = [];
+  const tools = { ...okTools, printers_submit_document: async (a) => { submitted.push(a); return a.instanceId === 'prn-blocked' ? { ok: false, code: 'PRINTER_BLOCKED' } : { ok: true, ippJobId: 9 }; } };
+  const ctx = fakeCtx({ tools, instances: { 'proxmox-ve': PVE } });
+  ctx.integrations = { storage: { upload: async () => { throw Object.assign(new Error('x'), { code: 'CONNECT' }); } }, email: { send: async () => ({ ok: true }) }, notify: async () => ({ ok: true }) };
+  const store = await import('../../../modules/report-builder/backend/store.js');
+  const saved = await store.saveTemplate(ctx, 'inst1', validateTemplate({ ...mini(), delivery: { format: 'html', storage: ['down'], print: { printerInstanceId: 'prn-1', copies: 2, duplex: false, colorMode: 'monochrome' } } }));
+  const a = await generateReport(ctx, INST, { templateId: saved.id, period: { periodDays: 7 }, delivery: saved.delivery });
+  const by = Object.fromEntries(a.deliveries.map((d) => [d.kind, d]));
+  assert.equal(by.storage.ok, false); assert.equal(by.print.ok, true); assert.equal(by.print.instanceId, 'prn-1');
+  const call = ctx.calls.find((c) => c.name === 'printers_submit_document');
+  assert.deepEqual(call.o.modules, ['printers']); assert.equal(call.o.readOnly, false);
+  assert.deepEqual([call.args.instanceId, call.args.copies, call.args.duplex, call.args.colorMode, call.args.source], ['prn-1', 2, false, 'monochrome', 'report']);
+  assert.ok(Buffer.from(call.args.pdfBase64, 'base64').subarray(0, 5).toString() === '%PDF-', 'toujours en PDF, même si le modèle livre en html');
+  assert.ok(call.args.jobName.length <= 100);
+  // imprimante bloquée : échec consigné, rapport conservé, événement d'échec
+  const s2 = await store.saveTemplate(ctx, 'inst1', validateTemplate({ ...mini(), delivery: { print: { printerInstanceId: 'prn-blocked' } } }));
+  const b = await generateReport(ctx, INST, { templateId: s2.id, period: { periodDays: 7 }, delivery: s2.delivery });
+  assert.deepEqual([b.deliveries[0].ok, b.deliveries[0].code], [false, 'PRINTER_BLOCKED']);
+  assert.ok(ctx.cols.get('archives').rows.some((r) => r.id === b.id));
+  assert.ok(ctx.emitted.some((e) => e.type === 'report-builder.delivery_failed'));
+  // module printers absent
+  const bare = fakeCtx({ tools: okTools, instances: { 'proxmox-ve': PVE } });
+  const s3 = await store.saveTemplate(bare, 'inst1', validateTemplate({ ...mini(), delivery: { print: { printerInstanceId: 'prn-1' } } }));
+  const c = await generateReport(bare, INST, { templateId: s3.id, period: { periodDays: 7 }, delivery: s3.delivery });
+  assert.equal(c.deliveries[0].code, 'PRINTERS_UNAVAILABLE');
+});
+
+test('imprimantes disponibles : actives, printEnabled, statut live (Prête / Hors ligne)', async () => {
+  const { listPrinters } = await import('../../../modules/report-builder/backend/printers.js');
+  const tools = { printers_get_status: async () => ({ printers: [{ instanceId: 'a1', status: 'ok', state: 'ready', location: 'Secrétariat', printEnabled: true }, { instanceId: 'b2', status: 'down', state: 'offline', printEnabled: true }, { instanceId: 'c3', status: 'ok', state: 'ready', printEnabled: false }] }) };
+  const ctx = fakeCtx({ tools, instances: { printers: [{ instanceId: 'a1', name: 'Imp secrétariat', enabled: true }, { instanceId: 'b2', name: 'Imp compta', enabled: true }, { instanceId: 'c3', name: 'Imp privée', enabled: true }, { instanceId: 'd4', name: 'Off', enabled: false }] } });
+  const l = await listPrinters(ctx);
+  assert.deepEqual(l.map((p) => [p.instanceId, p.state, p.ready]), [['a1', 'ready', true], ['b2', 'offline', false]]);
+  assert.equal(l[0].location, 'Secrétariat');
+  assert.deepEqual(await listPrinters({}), []);
+});
+
+test('report_builder_print_archive : archive existante, un seul des deux identifiants exigé, journal sur l\'archive', async () => {
+  const mcp = await import('../../../modules/report-builder/backend/mcp.js');
+  const tools = { ...okTools, printers_submit_document: async () => ({ ok: true }) };
+  const ctx = fakeCtx({ tools, instances: { 'proxmox-ve': PVE } });
+  ctx.instance = INST;
+  const store = await import('../../../modules/report-builder/backend/store.js');
+  const saved = await store.saveTemplate(ctx, 'inst1', validateTemplate(mini()));
+  const g = await generateReport(ctx, INST, { templateId: saved.id, period: { periodDays: 7 } });
+  const r = await mcp.printArchiveTool({ archiveId: g.id, printerInstanceId: 'prn-1', copies: 3 }, ctx);
+  assert.deepEqual([r.ok, r.archiveId], [true, g.id]);
+  assert.equal(ctx.calls.find((c) => c.name === 'printers_submit_document').args.copies, 3);
+  assert.equal((await store.getArchive(ctx, 'inst1', g.id)).deliveries.at(-1).kind, 'print');
+  await assert.rejects(mcp.printArchiveTool({ printerInstanceId: 'prn-1' }, ctx), { code: 'invalid_input' });
+  await assert.rejects(mcp.printArchiveTool({ archiveId: 'x', templateId: 'y', printerInstanceId: 'prn-1' }, ctx), { code: 'invalid_input' });
+  await assert.rejects(mcp.printArchiveTool({ archiveId: 'nope', printerInstanceId: 'prn-1' }, ctx), { code: 'not_found' });
+  const viaTpl = await mcp.printArchiveTool({ templateId: saved.id, printerInstanceId: 'prn-1' }, ctx);
+  assert.equal(viaTpl.ok, true); assert.notEqual(viaTpl.archiveId, g.id);
 });

@@ -221,11 +221,11 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
         </Collapsible>
 
         <Collapsible id="delivery" title={t('delivery.title')} open={panel === 'delivery'} onToggle={togglePanel}>
-          <DeliveryPanel value={tpl.delivery} onChange={(delivery) => patch({ delivery })} />
+          <DeliveryPanel instanceId={instanceId} value={tpl.delivery} onChange={(delivery) => patch({ delivery })} />
         </Collapsible>
 
         <div className="flex items-center gap-2">
-          <Button variant="primary" onClick={save} disabled={!valid || saving || !recipientsValid(tpl.delivery?.email?.to.join(' ') ?? '')}>{saving ? t('builder.saving') : t('builder.save')}</Button>
+          <Button variant="primary" onClick={save} disabled={!valid || saving || !recipientsValid(tpl.delivery?.email?.to.join(' ') ?? '') || (!!tpl.delivery?.print && !tpl.delivery.print.printerInstanceId)}>{saving ? t('builder.saving') : t('builder.save')}</Button>
           <Button onClick={onCancel}>{t('cancel')}</Button>
           {!valid && <span className="text-xs text-hud-warn">{t('builder.nameRequired')}</span>}
           {error && <span className="text-xs text-hud-danger" role="alert">{error}</span>}

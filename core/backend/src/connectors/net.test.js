@@ -100,3 +100,20 @@ test('ping : exécution sans shell, ENOENT géré', async () => {
   assert.equal(seen[0], 'ping');
   assert.deepEqual(seen[1].slice(-1), ['10.0.0.1']);
 });
+
+test('tcpSend : envoie le flux binaire complet, refuse cibles interdites et tailles invalides', async () => {
+  const got = [];
+  const srv = net.createServer((s) => { const parts = []; s.on('data', (b) => parts.push(b)); s.on('end', () => { got.push(Buffer.concat(parts)); s.end(); }); s.on('error', () => {}); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const c = createNetConnector({ allowLoopback: true });
+  const data = Buffer.alloc(200_000, 7);
+  const r = await c.tcpSend('127.0.0.1', srv.address().port, data, { timeoutMs: 5000 });
+  assert.equal(r.ok, true); assert.equal(r.bytes, data.length);
+  assert.equal(got[0].length, data.length);
+  srv.close();
+  const strict = createNetConnector();
+  await assert.rejects(strict.tcpSend('127.0.0.1', 9100, Buffer.from('x')), (e) => e.code === 'INVALID_TARGET');
+  await assert.rejects(strict.tcpSend('8.8.8.8', 9100, Buffer.from('x')), (e) => e.code === 'INVALID_TARGET');
+  await assert.rejects(c.tcpSend('127.0.0.1', 9100, Buffer.alloc(0)), (e) => e.code === 'INVALID_TARGET');
+  await assert.rejects(c.tcpSend('127.0.0.1', 9100, Buffer.alloc(16 * 1024 * 1024 + 1)), (e) => e.code === 'INVALID_TARGET');
+});

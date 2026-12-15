@@ -3,6 +3,7 @@ import * as store from './store.js';
 import { nextSlot } from './schedule.js';
 import { SECTION_TYPES, CATEGORIES, SEVERITIES } from './validate.js';
 import { SOURCES } from './sources.js';
+import { printArchive } from './delivery.js';
 import { toTemplate, checkDeliveryIds, summarize, EXPORT_FORMATS } from './ai-template.js';
 
 const iid = (ctx) => String(ctx.instance.id ?? ctx.instance._id);
@@ -61,4 +62,20 @@ export async function createTemplate(args, ctx) {
     } catch (e) { out.generation = { ok: false, code: String(e?.code ?? 'FAILED').slice(0, 40) }; }
   }
   return out;
+}
+
+/** Imprime une archive (ou génère d'abord le modèle) sur une imprimante du module `printers`. Appelé par le Co-Pilote (validation humaine côté outil printers_print_report). */
+export async function printArchiveTool({ archiveId, templateId, printerInstanceId, copies = 1, duplex = true, colorMode = 'auto', periodDays = 7, source = 'copilot' }, ctx) {
+  if (!!archiveId === !!templateId) throw Object.assign(new Error('invalid_input'), { code: 'invalid_input' });
+  let archive;
+  if (archiveId) {
+    archive = await store.getArchive(ctx, iid(ctx), archiveId);
+    if (!archive) throw Object.assign(new Error('not_found'), { code: 'not_found' });
+  } else {
+    const g = await generateReport(ctx, ctx.instance, { templateId, period: { periodDays }, includeAi: false, actor: MCP_ACTOR, trigger: 'mcp' });
+    archive = await store.getArchive(ctx, iid(ctx), g.id);
+  }
+  const r = await printArchive(ctx, ctx.instance, archive, { printerInstanceId, copies, duplex, colorMode }, { lang: archive.lang ?? 'fr', source: source === 'report' ? 'report' : 'copilot', actor: 'copilot' });
+  await store.appendDelivery(ctx, iid(ctx), archive.id, r).catch(() => {});
+  return { archiveId: archive.id, printerInstanceId, ok: r.ok, ...(r.ok ? {} : { code: r.code }) };
 }

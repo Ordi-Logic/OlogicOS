@@ -103,7 +103,7 @@ const ids = (v, path) => {
 /** Livraison d'un rapport via le hub d'intégrations (ids d'instances ; leur existence est vérifiée à l'envoi, jamais ici). */
 export function validateDelivery(d) {
   if (d === undefined || d === null) return null;
-  only(d, ['format', 'storage', 'email', 'notify'], 'delivery');
+  only(d, ['format', 'storage', 'email', 'notify', 'print'], 'delivery');
   const e = d.email ?? null;
   if (e) {
     only(e, ['instanceId', 'to'], 'delivery.email');
@@ -111,13 +111,21 @@ export function validateDelivery(d) {
     const to = e.to ?? [];
     if (!Array.isArray(to) || to.length > 20 || to.some((x) => typeof x !== 'string' || !EMAIL_RE.test(x) || x.length > 254)) throw err('delivery.email.to');
   }
+  const pr = d.print ?? null;
+  if (pr) {
+    only(pr, ['printerInstanceId', 'copies', 'duplex', 'colorMode'], 'delivery.print');
+    if (typeof pr.printerInstanceId !== 'string' || !/^[a-z0-9][a-z0-9-]{1,59}$/.test(pr.printerInstanceId)) throw err('delivery.print.printerInstanceId');
+    if (pr.copies !== undefined && (!Number.isInteger(pr.copies) || pr.copies < 1 || pr.copies > 10)) throw err('delivery.print.copies');
+    if (pr.duplex !== undefined && typeof pr.duplex !== 'boolean') throw err('delivery.print.duplex');
+  }
   const out = {
     format: oneOf(d.format, ['pdf', 'html'], 'delivery.format', 'pdf'),
     storage: ids(d.storage, 'delivery.storage'),
     email: e ? { instanceId: e.instanceId || '', to: e.to ?? [] } : null,
     notify: ids(d.notify, 'delivery.notify'),
+    print: pr ? { printerInstanceId: pr.printerInstanceId, copies: pr.copies ?? 1, duplex: pr.duplex ?? true, colorMode: oneOf(pr.colorMode, ['auto', 'monochrome', 'color'], 'delivery.print.colorMode', 'auto') } : null,
   };
-  return out.storage.length || out.email || out.notify.length ? out : null;
+  return out.storage.length || out.email || out.notify.length || out.print ? out : null;
 }
 
 export function validateTemplate(input) {

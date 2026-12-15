@@ -34,7 +34,7 @@ export function toTemplate(input) {
   let delivery;
   if (input.delivery) {
     if (format === 'markdown') throw fail('format_not_deliverable', 'delivery');
-    delivery = { format, storage: input.delivery.storage, email: input.delivery.email, notify: input.delivery.notify };
+    delivery = { format, storage: input.delivery.storage, email: input.delivery.email, notify: input.delivery.notify, print: input.delivery.print };
   }
   const sections = (input.sections ?? []).map((s, i) => ({ id: s.id ?? `s${i + 1}`, type: s.type, ...(s.title !== undefined ? { title: s.title } : {}), ...(s.config !== undefined ? { config: s.config } : {}) }));
   const value = validateTemplate({
@@ -57,5 +57,5 @@ export function checkDeliveryIds(delivery, options) {
 export const summarize = (t) => ({
   name: t.name.fr, category: t.category, sections: t.sections.map((s) => `${s.type}${s.title ? `: ${s.title.fr}` : ''}`),
   schedule: t.schedule.enabled ? `${t.schedule.frequency} à ${String(t.schedule.hour).padStart(2, '0')}:00, période ${t.schedule.periodDays} j` : 'aucune',
-  delivery: t.delivery ? { format: t.delivery.format, storage: t.delivery.storage.length, email: !!t.delivery.email, notify: t.delivery.notify.length } : null,
+  delivery: t.delivery ? { format: t.delivery.format, storage: t.delivery.storage.length, email: !!t.delivery.email, notify: t.delivery.notify.length, print: !!t.delivery.print } : null,
 });

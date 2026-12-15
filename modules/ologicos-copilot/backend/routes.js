@@ -76,7 +76,7 @@ export async function createRoutes(ctx, { approvals, runs }) {
   const convParams = { type: 'object', required: ['id'], properties: { id: str(64) } };
   router.get('/conversations/:id', { schema: { params: convParams } }, async (req) => {
     const c = await owned(req);
-    return { id: c._id, title: c.title, instanceId: c.instanceId, status: c.status, language: c.language, updatedAt: c.updatedAt, messages: c.messages, running: runs.isRunning(c._id) };
+    return { id: c._id, title: c.title, instanceId: c.instanceId, status: c.status, language: c.language, updatedAt: c.updatedAt, messages: c.messages, sessionTools: c.sessionTools ?? [], specialistIds: c.specialistIds ?? [], running: runs.isRunning(c._id) };
   });
   router.delete('/conversations/:id', { schema: { params: convParams } }, async (req) => {
     const c = await owned(req);

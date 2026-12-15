@@ -36,7 +36,7 @@ function checkValue(f, v) {
  * Secrets : "" / undefined / "********" = inchangé ; null = effacer.
  * Retourne { config, secrets, clearSecrets, errors } (secrets en clair, à chiffrer par l'appelant).
  */
-export function validateConfig(manifest, input = {}, { partial = false, existingSecrets = [] } = {}) {
+export function validateConfig(manifest, input = {}, { partial = false, existingSecrets = [], allowMissingSecrets = false } = {}) {
   const fields = manifest.instanceConfig.schema;
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const errors = [];
@@ -61,7 +61,7 @@ export function validateConfig(manifest, input = {}, { partial = false, existing
         const err = checkValue(f, v);
         if (err) errors.push(`${f.key}: ${err}`);
         else secrets[f.key] = String(v);
-      } else if (!partial && f.required && !existingSecrets.includes(f.key)) {
+      } else if (!partial && f.required && !allowMissingSecrets && !existingSecrets.includes(f.key)) {
         errors.push(`${f.key}: requis`);
       }
       continue;

@@ -1,7 +1,7 @@
 // Prompt système : contexte temps réel (date, langue, modules) + règles de sécurité, puis directives de l'administrateur.
 const LANG = { fr: 'français', en: 'English' };
 
-export function buildSystemPrompt({ language, modules, now = new Date(), mode, override, toolCount, specialist = null, routed = false }) {
+export function buildSystemPrompt({ language, modules, now = new Date(), mode, override, toolCount, specialist = null, routed = false, otherSpecialists = [], unloadedModules = [], recipe = null }) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const mods = modules.length
     ? modules.map((m) => `- ${m.id} (${m.instances} instance(s), ${m.tools?.length ?? 0} tool(s))`).join('\n')
@@ -14,7 +14,9 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
     `Active modules (${routed ? `${toolCount} tools loaded for this request` : `${toolCount} tools available`}):`,
     mods,
     ...(specialist ? ['', specialist.prompt] : []),
-    ...(routed ? ['', 'Only the tools relevant to this request are loaded. If you need a tool that is not loaded, call `copilot_request_tools` (by name or with a short search) instead of guessing.'] : []),
+    ...(recipe ? ['', recipe.steps] : []),
+    ...(otherSpecialists.length ? ['', 'Earlier in this conversation you also acted as the following specialist(s); their guidance still applies:', ...otherSpecialists.map((o) => o.prompt)] : []),
+    ...(routed ? ['', 'Only the tools relevant to this request are loaded. If you need a tool that is not loaded, call `copilot_request_tools` (by name or with a short search) instead of guessing. Tools loaded earlier in this conversation stay loaded.', ...(unloadedModules.length ? [`Modules with no tool loaded yet: ${unloadedModules.join(', ')} (load a whole module with copilot_request_tools {"modules":["<id>"]}).`] : [])] : []),
     '',
     'Method:',
     '- Every module tool acts on ONE configured instance and needs its `instanceId`: call `ologicos_list_instances` first to discover the identifiers. Never invent an instanceId, tool or value.',

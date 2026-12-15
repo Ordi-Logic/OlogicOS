@@ -88,6 +88,8 @@ function NodeDetails({ node, query }: { node: GNode; query: string }) {
           <Row k={t('pipeline.duration')}>{fmtMs(s.durationMs) || '—'}</Row>
           <Row k={t('pipeline.specialist')}>{t(`specialists.${s.specialistId}.name`, { defaultValue: s.specialistId ?? '—' })}</Row>
           <Row k={t('pipeline.toolsLoaded')}>{t('pipeline.loadedOf', { loaded: s.loaded ?? 0, total: s.total ?? 0 })}</Row>
+          {!!s.recipe && <Row k={t('pipeline.recipe')}>{t(`pipeline.recipes.${s.recipe}`, { defaultValue: s.recipe })}</Row>}
+          {!!s.sessionTools && <Row k={t('pipeline.sessionTools')}>{t('pipeline.sessionToolsCount', { count: s.sessionTools })}</Row>}
           {s.tools && <Row k={t('pipeline.tools')}><span className="font-mono">{s.tools.join(', ')}</span></Row>}
           {s.status === 'fallback'
             ? <Row k={t('pipeline.fallback')}><span className="text-hud-warn">{t(`errors.${s.reason}`, { defaultValue: t('pipeline.fallbackGeneric') })}</span></Row>

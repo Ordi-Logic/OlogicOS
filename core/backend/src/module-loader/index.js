@@ -57,6 +57,21 @@ export function semanticErrors(manifest, dirName) {
     const t = d.defaultThreshold;
     if (t && ((t.min !== undefined && t.value < t.min) || (t.max !== undefined && t.value > t.max))) errs.push(`alerte "${d.eventKey}" : seuil par défaut hors bornes`);
   }
+  const prov = manifest.copilot?.provisioning;
+  if (prov) {
+    const fields = new Map(manifest.instanceConfig.schema.map((f) => [f.key, f]));
+    const tool = (manifest.mcp?.tools ?? []).find((t) => t.name === prov.healthTool);
+    if (prov.healthTool && (!tool || tool.readOnly !== true)) errs.push(`copilot.provisioning.healthTool "${prov.healthTool}" doit être un outil MCP readOnly du module`);
+    for (const [k, v] of Object.entries(prov.instanceConfig)) {
+      const f = fields.get(k);
+      if (!f) errs.push(`copilot.provisioning.instanceConfig : champ "${k}" absent du schéma`);
+      else if ((f.type === 'secret' || f.encrypted === true) && v !== '{secret}') errs.push(`copilot.provisioning.instanceConfig : le secret "${k}" doit valoir "{secret}"`);
+      else if (typeof v === 'string' && /\{(?!host\}|port\}|secret\}|name\})[^}]*\}/.test(v)) errs.push(`copilot.provisioning.instanceConfig : placeholder inconnu dans "${k}"`);
+    }
+    for (const f of manifest.instanceConfig.schema) {
+      if (f.required && f.default === undefined && !(f.key in prov.instanceConfig)) errs.push(`copilot.provisioning.instanceConfig : champ requis "${f.key}" non renseigné`);
+    }
+  }
   for (const f of manifest.instanceConfig.schema) {
     if (f.type === 'select' && !f.options?.length) errs.push(`champ ${f.key}: select sans options`);
   }
@@ -157,6 +172,8 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
               listTools: (o = {}) => toolRuntime.describeTools(principalOf(o)),
               /** callTool(name, args, { actor, modules, readOnly, signal }) → { found, isError, value|message, durationMs }. */
               callTool: (name, args, o = {}) => toolRuntime.callTool(principalOf(o), name, args ?? {}, { signal: o.signal }),
+              /** Test à blanc avant approbation : { ok } | { ok:false, message } (droits, schéma, jetons, validations de création). */
+              precheck: (name, args, o = {}) => toolRuntime.precheck(principalOf(o), name, args ?? {}),
             };
           }
           if (perms.has('integrations:use') && integrations) {

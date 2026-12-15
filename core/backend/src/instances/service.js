@@ -69,20 +69,29 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     return out;
   }
 
-  async function create(moduleId, body = {}, user) {
+  /** `draft` : secrets requis non fournis tolérés, l'instance est forcée désactivée (l'humain complète les secrets dans l'UI). */
+  /** Toutes les validations de création SANS rien écrire (ni consommer de quota) : sert aussi de test à blanc avant approbation. */
+  async function validateCreate(moduleId, body = {}, { draft = false } = {}) {
     const manifest = manifestOf(moduleId);
     const name = checkName(body.name);
     if (manifest.singleton && (await instances.list({ moduleId })).length) throw httpError(409, `Le module ${moduleId} est à instance unique`);
-    const { config, secrets, errors } = validateConfig(manifest, body.config ?? {});
+    const { config, secrets, errors } = validateConfig(manifest, body.config ?? {}, { allowMissingSecrets: draft });
     if (errors.length) throw httpError(400, 'Configuration invalide', errors);
     if (await instances.findByName(moduleId, name)) throw httpError(409, `Une instance « ${name} » existe déjà pour ${moduleId}`);
+    checkTags(body.tags);
+    if (license && !manifest.singleton) await assertQuota();
+    return { manifest, name, config, secrets };
+  }
+
+  async function create(moduleId, body = {}, user, { draft = false } = {}) {
+    const { manifest, name, config, secrets } = await validateCreate(moduleId, body, { draft });
 
     return withQuota(manifest, async () => {
     const _id = instances.newId();
     const now = new Date();
     const doc = {
       _id, moduleId, name,
-      enabled: body.enabled !== false,
+      enabled: draft ? false : body.enabled !== false,
       config,
       secrets: encryptSecrets(moduleId, String(_id), secrets),
       status: 'unknown', lastSeenAt: null,
@@ -160,7 +169,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   }
 
   return {
-    create, update, remove, getDecrypted, toPublic,
+    create, validateCreate, update, remove, getDecrypted, toPublic,
     get: async (id) => toPublic(await getRaw(id)),
     list: async (filter = {}) => (await instances.list(filter)).map(toPublic),
   };

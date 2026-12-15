@@ -109,6 +109,43 @@
         }
       }
     },
+    "copilot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Indications pour l'assistant Co-Pilote (données pures, aucun code). `aliases` : mots-clés (FR/EN) désignant le module. `provisioning` : comment brancher ce module sur un service déployé en conteneur de test (image, port, secret généré côté serveur, config d'instance à créer, outil de santé).",
+      "properties": {
+        "aliases": { "type": "array", "maxItems": 20, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9 ._+-]{1,39}$" } },
+        "provisioning": {
+          "type": "object",
+          "required": ["images", "instanceConfig"],
+          "additionalProperties": false,
+          "properties": {
+            "images": {
+              "type": "array", "minItems": 1, "maxItems": 10,
+              "items": {
+                "type": "object", "required": ["match", "image", "port"], "additionalProperties": false,
+                "properties": {
+                  "match": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9 ._+-]{1,39}$" }, "description": "Mots-clés (en minuscules) qui sélectionnent cette image" },
+                  "image": { "type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*(:[A-Za-z0-9._-]+)?$" },
+                  "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Port du service dans le conteneur" },
+                  "dataPath": { "type": "string", "maxLength": 200, "pattern": "^/[A-Za-z0-9._/-]*$", "description": "Chemin de données du conteneur (volume nommé conseillé)" },
+                  "env": {
+                    "type": "array", "maxItems": 20,
+                    "items": { "type": "object", "required": ["key", "value"], "additionalProperties": false, "properties": { "key": { "type": "string", "maxLength": 128 }, "value": { "type": "string", "maxLength": 200, "description": "`{secret}` = jeton core_generate_secret (variable marquée isSecret)" } } }
+                  }
+                }
+              }
+            },
+            "instanceConfig": {
+              "type": "object",
+              "additionalProperties": { "type": ["string", "number", "boolean"] },
+              "description": "Configuration d'instance à créer ; placeholders : {host} (hôte Docker), {port} (port publié), {secret} (jeton généré), {name} (nom de l'instance)"
+            },
+            "healthTool": { "type": "string", "description": "Outil MCP en lecture seule du module servant à vérifier la connexion" }
+          }
+        }
+      }
+    },
     "alertDefinitions": {
       "type": "array",
       "description": "Catalogue des alertes que le module peut émettre. Le cœur génère l'onglet « Règles d'alertes » de chaque instance ; incident-center applique la politique (alertPolicies) avant de créer un incident. `eventKey` = type d'événement du bus (préfixé par l'id du module, présent dans `events`).",

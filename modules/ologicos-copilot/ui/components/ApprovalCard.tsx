@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, useIsPocket } from '@ologicos/sdk';
+import { Button, Icon, inputClass, useIsPocket } from '@ologicos/sdk';
 import { api, pretty, type Approval } from '../api';
 
 /** Carte d'approbation critique : l'action est suspendue côté serveur tant que l'administrateur n'a pas tranché. */
@@ -9,6 +9,9 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
   const pocket = useIsPocket();
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const fields = approval.secretFields ?? [];
+  const missing = !approval.secretsCached && fields.some((f) => !secrets[f]);
   const [left, setLeft] = useState(() => Math.max(0, Math.round((Date.parse(approval.expiresAt) - Date.now()) / 1000)));
   useEffect(() => {
     const id = setInterval(() => setLeft(Math.max(0, Math.round((Date.parse(approval.expiresAt) - Date.now()) / 1000))), 1000);
@@ -17,7 +20,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
 
   const decide = async (verb: 'approve' | 'reject') => {
     setBusy(verb); setErr(null);
-    try { await api.decide(approval.approvalId, verb); } catch { setErr(t('approval.failed')); setBusy(null); }
+    try { await api.decide(approval.approvalId, verb, verb === 'approve' && fields.length ? secrets : undefined); } catch { setErr(t('approval.failed')); setBusy(null); }
   };
   const tone = approval.destructive ? 'border-hud-danger text-hud-danger' : 'border-hud-warn text-hud-warn';
   return (
@@ -30,10 +33,18 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
         <dt className="text-hud-muted">{t('approval.module')}</dt><dd>{approval.moduleId ?? '—'}</dd>
       </dl>
       <pre className="mt-2 max-h-32 overflow-auto rounded border border-hud-border bg-hud-bg/60 p-2 text-xs text-hud-text">{pretty(approval.args)}</pre>
+      {fields.map((f) => (
+        <label key={f} className="mt-2 flex flex-col gap-1 text-xs text-hud-text">
+          <span className="text-hud-muted">{t(`approval.secret.${f}`, { defaultValue: f })}</span>
+          <input type="password" autoComplete="off" className={inputClass} value={secrets[f] ?? ''} disabled={busy !== null}
+            placeholder={approval.secretsCached ? t('approval.secretCached') : ''} onChange={(e) => setSecrets((s) => ({ ...s, [f]: e.target.value }))} />
+        </label>
+      ))}
+      {fields.length > 0 && <p className="mt-1 text-xs text-hud-muted">{t('approval.secretHint')}</p>}
       {err && <p role="alert" className="mt-1 text-xs text-hud-danger">{err}</p>}
       <div className={`mt-3 flex gap-2 ${pocket ? '[&>button]:min-h-12 [&>button]:flex-1' : 'justify-end'}`}>
         <Button disabled={busy !== null} onClick={() => void decide('reject')}>{t('approval.reject')}</Button>
-        <Button variant="danger" disabled={busy !== null} onClick={() => void decide('approve')}>{t('approval.approve')}</Button>
+        <Button variant="danger" disabled={busy !== null || missing} onClick={() => void decide('approve')}>{t('approval.approve')}</Button>
       </div>
     </div>
   );

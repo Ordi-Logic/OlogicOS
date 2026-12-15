@@ -1,4 +1,5 @@
 import net from 'node:net';
+import dns from 'node:dns/promises';
 import { execFile } from 'node:child_process';
 import { pushSample, stateOf, statsOf } from './state.js';
 
@@ -53,6 +54,28 @@ export async function runCheck(config, ctx) {
   } catch (e) {
     return { ok: false, error: e.code ?? 'error' }; // code du connecteur (TIMEOUT, CONNECT, TLS…), jamais le message brut
   }
+}
+
+/** IPv4 jamais sondable à la demande : boucle locale, link-local (métadonnées cloud), 0/8, multicast/réservé. */
+export function isForbiddenIp(ip) {
+  const [a, b] = String(ip).split('.').map(Number);
+  return a === 0 || a === 127 || a >= 224 || (a === 169 && b === 254);
+}
+
+/** Vérification ponctuelle d'une cible fournie par l'appelant : aucune instance, aucun échantillon, aucun événement. */
+export async function probeTarget(args, ctx, { lookup = dns.lookup } = {}) {
+  const { kind = 'icmp', host } = args;
+  if (typeof host !== 'string' || !HOST.test(host)) return { ok: false, error: 'invalid_target' };
+  let address;
+  try {
+    const addrs = await lookup(host, { family: 4, all: true });
+    if (addrs.some((a) => isForbiddenIp(a.address))) return { ok: false, error: 'forbidden_target' };
+    address = addrs[0]?.address;
+  } catch { /* traité ci-dessous */ }
+  if (!address) return { ok: false, error: 'dns_failed' };
+  // ICMP/TCP visent l'adresse déjà contrôlée ; HTTP(S) garde le nom (Host/SNI), sans suivi de redirection.
+  const r = await runCheck({ ...args, kind, host: kind === 'icmp' || kind === 'tcp' ? address : host }, ctx);
+  return { kind, host, address, ...r };
 }
 
 /** Vérifie, enregistre l'échantillon, calcule l'état et émet les événements. */

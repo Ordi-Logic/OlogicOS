@@ -88,7 +88,9 @@ export async function createRoutes(ctx, { approvals, runs }) {
   // ── Approbations (Human-in-the-Loop) ───────────────────────────────────────────────────────────
   for (const [verb, decision] of [['approve', 'approved'], ['reject', 'rejected']]) {
     router.post(`/approvals/:approvalId/${verb}`, { schema: { params: { type: 'object', required: ['approvalId'], properties: { approvalId: str(64) } } }, ...act }, async (req) => {
-      if (!approvals.decide(req.params.approvalId, decision, userOf(req))) throw httpError(404, 'not_found'); // inconnue, expirée ou d'un autre utilisateur
+      const r = approvals.decide(req.params.approvalId, decision, userOf(req), req.body?.secrets ?? null);
+      if (r === 'secrets_required') throw httpError(400, 'secrets_required');
+      if (!r) throw httpError(404, 'not_found'); // inconnue, expirée ou d'un autre utilisateur
       return { ok: true, decision };
     });
   }

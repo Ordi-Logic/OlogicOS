@@ -96,3 +96,34 @@ export function portLink(host: string | undefined, p: Port): string | null {
   if (!host || !p.hostPort || p.proto !== 'tcp' || !/^[A-Za-z0-9.-]{1,253}$/.test(host)) return null;
   return `${[443, 8443].includes(p.hostPort) ? 'https' : 'http'}://${host}:${p.hostPort}`;
 }
+
+// ── Déploiement ──────────────────────────────────────────────────────────────────────────
+export interface TemplateVar { key: string; label: { fr: string; en: string }; default: string; isSecret: boolean; required: boolean }
+export interface DeployTemplate { id: string; icon: string; name: { fr: string; en: string }; description: { fr: string; en: string }; composeYaml: string; variables: TemplateVar[]; requiresDockerSocket?: boolean }
+export interface DeployProgress {
+  deployId: string; instanceId: string; kind: 'container' | 'stack'; target: string; phase: string; service?: string; pct?: number; network?: string; volume?: string;
+  layers?: { id: string; status: string; pct: number }[]; line?: string; ok?: boolean; code?: string; unchanged?: boolean; state?: string;
+}
+export interface ValidateResult { ok: boolean; errors: { code: string; detail: unknown }[]; warnings: { code: string; detail: unknown }[]; services: { name: string; image: string }[]; ports: { service: string; hostPort: number; containerPort: number; protocol: string }[] }
+export interface EnvRow { key: string; value: string; isSecret: boolean }
+
+/** Texte `.env` → variables (commentaires et lignes vides ignorés). Les clés sensibles sont marquées secrètes ; le serveur le re-vérifie. */
+export function parseEnvText(text: string, secrets: Set<string> = new Set()): EnvRow[] {
+  const out: EnvRow[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l || l.startsWith('#')) continue;
+    const i = l.indexOf('=');
+    if (i <= 0) continue;
+    const key = l.slice(0, i).trim().replace(/^export\s+/, '');
+    let value = l.slice(i + 1).trim();
+    if (/^(['"]).*\1$/.test(value)) value = value.slice(1, -1);
+    out.push({ key, value, isSecret: secrets.has(key) || /(PASSWORD|PASSWD|SECRET|TOKEN|KEY|CREDENTIAL)/i.test(key) });
+  }
+  return out;
+}
+
+export function randomSecret(len = 24): string {
+  const a = new Uint8Array(len); crypto.getRandomValues(a);
+  return Array.from(a, (b) => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join('');
+}

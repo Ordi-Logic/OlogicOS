@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, InstancePicker, StatusDot, useAuthRole, useInstances, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
 import InspectorDrawer from './components/InspectorDrawer';
 import PruneDialog from './components/PruneDialog';
+import DeployDrawer from './components/DeployDrawer';
 import Containers from './tabs/Containers';
 import Logs from './tabs/Logs';
 import Resources from './tabs/Resources';
@@ -22,6 +23,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
   const [logTarget, setLogTarget] = useState<string | null>(null);
   const [inspected, setInspected] = useState<Ctr | null>(null);
   const [pruning, setPruning] = useState(false);
+  const [deploying, setDeploying] = useState(false);
   useEffect(() => { setLogTarget(null); setInspected(null); }, [instanceId]);
 
   const e = snapshot?.engine;
@@ -35,7 +37,8 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
           <span className={badge} data-testid="dm-badge-version">{t('header.version', { version: e.version ?? '—' })}</span>
           <span className={badge} data-testid="dm-badge-os">{e.os ?? '—'}{e.arch ? ` · ${e.arch}` : ''}</span>
           <span className={badge} data-testid="dm-badge-res">{t('header.resources', { cpus: e.cpus ?? '—', mem: fmtBytes(e.memTotal) })}</span></>}
-        <span className="ml-auto">
+        <span className="ml-auto flex gap-2">
+          <Button data-testid="dm-deploy" disabled={!canAct || !snapshot || snapshot.status === 'down'} onClick={() => setDeploying(true)}>{t('deploy.button')}</Button>
           <Button data-testid="dm-prune" disabled={!canAct || !snapshot || snapshot.status === 'down'} onClick={() => setPruning(true)}>{t('header.prune')}{unused ? ` (${unused})` : ''}</Button>
         </span>
       </div>
@@ -57,6 +60,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
           </div>
         </>)}
       {inspected && <InspectorDrawer instanceId={instanceId} containerId={inspected.id} onClose={() => setInspected(null)} />}
+      {deploying && snapshot && <DeployDrawer instanceId={instanceId} networks={snapshot.networks} onClose={() => setDeploying(false)} onDeployed={(p) => { setTab('containers'); void reload(); if (p.kind === 'stack' || p.kind === 'container') setLogTarget(null); }} />}
       {pruning && <PruneDialog instanceId={instanceId} onClose={() => setPruning(false)} onDone={() => void reload()} />}
     </div>
   );

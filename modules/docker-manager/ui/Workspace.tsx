@@ -30,7 +30,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
   const openLogs = (c: Ctr) => { setLogTarget(c.name); setTab('logs'); };
   const unused = snapshot?.images.filter((i) => i.dangling).length ?? 0;
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2" data-testid="dm-header">
         <StatusDot status={status} />
         {e && <>
@@ -74,7 +74,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   useWorkspaceHandoff(MODULE, (h) => { if (h.instanceId) setId(h.instanceId); });
   const current = id && data.some((i) => i.id === id) ? id : data[0]?.id;
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-4" data-testid="dm-workspace">
+    <div className="relative flex h-full min-h-0 flex-col gap-3 p-4" data-testid="dm-workspace">
       <div className="flex items-center gap-3">
         <h2 className="text-hud-primary">{t('title')}</h2>
         <InstancePicker moduleId={MODULE} value={current} onChange={(v) => setId(v)} className="max-w-xs" />

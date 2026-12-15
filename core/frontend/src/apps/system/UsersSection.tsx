@@ -9,12 +9,12 @@ import { Icon } from '../../components/Icon';
 import type { Role } from '../../types';
 import { Field, Notice, errText } from './shared';
 
-interface AdminUser { id: string; email: string; username: string | null; displayName: string; role: Role; locale: 'fr' | 'en'; isActive: boolean; allowedModules: '*' | string[]; lastLoginAt: string | null }
+interface AdminUser { id: string; email: string; username: string | null; displayName: string; role: Role; locale: 'fr' | 'en'; isActive: boolean; allowedModules: '*' | string[]; lastLoginAt: string | null; twoFactorEnabled?: boolean }
 const QK = ['system-users'];
 const ROLES: Role[] = ['admin', 'operator', 'viewer'];
 const BADGE: Record<Role, string> = { admin: 'border-hud-danger/60 text-hud-danger', operator: 'border-hud-warn/60 text-hud-warn', viewer: 'border-hud-ok/60 text-hud-ok' };
 
-type Mode = { kind: 'create' } | { kind: 'edit'; user: AdminUser } | { kind: 'reset'; user: AdminUser } | { kind: 'delete'; user: AdminUser };
+type Mode = { kind: 'reset2fa'; user: AdminUser } | { kind: 'create' } | { kind: 'edit'; user: AdminUser } | { kind: 'reset'; user: AdminUser } | { kind: 'delete'; user: AdminUser };
 
 function UserForm({ initial, onClose }: { initial?: AdminUser; onClose: () => void }) {
   const { t } = useTranslation();
@@ -94,6 +94,10 @@ export default function UsersSection() {
     mutationFn: (id: string) => apiFetch(`/api/system/users/${id}`, { method: 'DELETE' }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: QK }); setMode(null); },
   });
+  const reset2fa = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/system/users/${id}/reset-2fa`, { method: 'POST' }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: QK }); setMode(null); },
+  });
   const when = (v: string | null) => (v ? new Date(v).toLocaleString(i18n.language) : t('common.never'));
 
   return (
@@ -119,6 +123,7 @@ export default function UsersSection() {
                     <td className="whitespace-nowrap pl-2 text-right">
                       <IconButton icon="edit" label={`${t('common.edit')} ${u.displayName}`} onClick={() => setMode({ kind: 'edit', user: u })} />
                       <IconButton icon="key" label={`${t('system.users.reset')} ${u.displayName}`} onClick={() => setMode({ kind: 'reset', user: u })} />
+                      {u.twoFactorEnabled && <IconButton icon="shield" label={`${t('system.users.reset2fa')} ${u.displayName}`} onClick={() => setMode({ kind: 'reset2fa', user: u })} />}
                       {u.id !== me && <IconButton icon="trash" label={`${t('common.delete')} ${u.displayName}`} onClick={() => setMode({ kind: 'delete', user: u })} className="hover:!text-hud-danger" />}
                     </td>
                   </tr>
@@ -130,6 +135,13 @@ export default function UsersSection() {
       {mode?.kind === 'create' && <UserForm onClose={() => setMode(null)} />}
       {mode?.kind === 'edit' && <UserForm initial={mode.user} onClose={() => setMode(null)} />}
       {mode?.kind === 'reset' && <ResetDialog user={mode.user} onClose={() => setMode(null)} />}
+      {mode?.kind === 'reset2fa' && (
+        <Modal title={t('system.users.reset2faTitle')} onClose={() => setMode(null)}>
+          <p className="text-sm">{t('system.users.reset2faConfirm', { name: mode.user.displayName })}</p>
+          {reset2fa.isError && <div className="mt-2"><Notice kind="error">{errText(t, reset2fa.error)}</Notice></div>}
+          <div className="mt-4 flex justify-end gap-2"><Button onClick={() => setMode(null)}>{t('common.cancel')}</Button><Button variant="danger" disabled={reset2fa.isPending} onClick={() => reset2fa.mutate(mode.user.id)}>{t('system.users.reset2fa')}</Button></div>
+        </Modal>
+      )}
       {mode?.kind === 'delete' && (
         <Modal title={t('system.users.deleteTitle')} onClose={() => setMode(null)}>
           <p className="text-sm">{t('system.users.deleteConfirm', { name: mode.user.displayName })}</p>

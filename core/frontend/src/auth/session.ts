@@ -82,16 +82,36 @@ export async function bootstrap(): Promise<void> {
   await refreshSession();
 }
 
-export async function login(email: string, password: string): Promise<void> {
+/** Résultat de l'étape 1 : session ouverte, ou second facteur requis (jeton de défi à durée courte). */
+export type LoginResult = { requires2FA: false } | { requires2FA: true; challengeToken: string; trustedDeviceDays: number };
+
+export async function login(email: string, password: string): Promise<LoginResult> {
   const res = await fetch('/api/auth/login', {
     method: 'POST', credentials: 'same-origin',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }),
   });
   const body = await parse(res);
   if (!res.ok) throw toError(res, body);
+  const b = body as { requires2FA?: boolean; challengeToken?: string; trustedDeviceDays?: number; accessToken?: string; user?: User };
+  if (b.requires2FA && b.challengeToken) return { requires2FA: true, challengeToken: b.challengeToken, trustedDeviceDays: b.trustedDeviceDays ?? 0 };
+  setSession(b.accessToken!, b.user!);
+  return { requires2FA: false };
+}
+
+/** Étape 2 du login : code TOTP (6 chiffres) ou code de secours ; `trustDevice` mémorise ce poste (cookie httpOnly). */
+export async function login2fa(challengeToken: string, code: string, trustDevice: boolean): Promise<void> {
+  const res = await fetch('/api/auth/login/2fa', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ challengeToken, code, trustDevice }),
+  });
+  const body = await parse(res);
+  if (!res.ok) throw toError(res, body);
   const { accessToken: token, user } = body as { accessToken: string; user: User };
   setSession(token, user);
 }
+
+/** Adopte une session ré-émise par le serveur (activation du 2FA : les anciens jetons sont révoqués). */
+export function replaceSession(token: string, user: User): void { setSession(token, user); }
 
 export async function logout(): Promise<void> {
   try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* hors ligne : on se déconnecte localement */ }

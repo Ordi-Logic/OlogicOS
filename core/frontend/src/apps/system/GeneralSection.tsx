@@ -88,6 +88,12 @@ export default function GeneralSection() {
             ))}
           </div>
         </div>
+        <Field label={t('system.security.trustedDays')} hint={t('system.security.trustedHint')}>
+          <select className={inputClass} value={sd.trustedDeviceDays} onChange={(e) => sec.set('trustedDeviceDays', Number(e.target.value) as 0 | 7 | 14 | 30 | 90)}>
+            {[0, 7, 14, 30, 90].map((d) => <option key={d} value={d}>{d === 0 ? t('system.security.trustedOff') : t('system.security.trustedN', { count: d })}</option>)}
+          </select>
+        </Field>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sd.require2faForAdmins} onChange={(e) => sec.set('require2faForAdmins', e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.security.require2fa')}</label>
         <label className="flex items-center gap-2 text-sm opacity-70"><input type="checkbox" checked={false} disabled />{t('system.security.publicSignup')}</label>
       </Section>
 

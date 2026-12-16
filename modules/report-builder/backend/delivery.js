@@ -4,6 +4,7 @@ import { exportArchive } from './exporter.js';
 import * as store from './store.js';
 
 const DELIVERY_TIMEOUT_MS = 90_000;
+const PRINT_TIMEOUT_MS = 45_000; // inférieur au délai global : une imprimante muette ne masque pas les autres canaux
 const slug = (s) => String(s ?? 'report').normalize('NFD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').toLowerCase().slice(0, 50) || 'report';
 
 async function toBuffer(body) {
@@ -49,7 +50,7 @@ export async function printArchive(ctx, instance, archive, print, { lang = 'fr',
 }
 
 /** → [{ kind, instanceId, ok, code?, ref? }] */
-export async function deliverArchive(ctx, instance, archive, delivery, { lang = 'fr' } = {}) {
+export async function deliverArchive(ctx, instance, archive, delivery, { lang = 'fr', printTimeoutMs = PRINT_TIMEOUT_MS } = {}) {
   const out = [];
   const integ = ctx.integrations;
   if (!delivery) return out;
@@ -88,7 +89,13 @@ export async function deliverArchive(ctx, instance, archive, delivery, { lang = 
     }
   }
   // Impression : canal indépendant (son échec n'affecte ni le stockage, ni le courriel, ni la notification) ; PDF réutilisé si déjà rendu.
-  if (delivery.print) out.push(await printArchive(ctx, instance, archive, delivery.print, { lang, pdf: file && file.mime === 'application/pdf' ? file.buffer : undefined }));
+  // Lancée en parallèle des notifications, avec son propre délai.
+  let timer;
+  const printing = delivery.print ? Promise.race([
+    printArchive(ctx, instance, archive, delivery.print, { lang, pdf: file && file.mime === 'application/pdf' ? file.buffer : undefined }),
+    new Promise((res) => { timer = setTimeout(() => res({ kind: 'print', instanceId: delivery.print.printerInstanceId ?? null, ok: false, code: 'TIMEOUT' }), printTimeoutMs); }),
+  ]) : null;
+  const printAt = out.length;
   for (const id of integ ? delivery.notify ?? [] : []) {
     const r = await integ.notify({
       instanceId: id, severity: archive.status === 'ok' ? 'info' : 'warning', title: `${tplName}`, message: lang === 'en' ? 'Report generated.' : 'Rapport généré.',
@@ -96,6 +103,7 @@ export async function deliverArchive(ctx, instance, archive, delivery, { lang = 
     });
     out.push({ kind: 'notify', instanceId: id, ok: r.ok, ...(r.ok ? {} : { code: r.code }) });
   }
+  if (printing) { out.splice(printAt, 0, await printing); clearTimeout(timer); }
   return out;
 }
 

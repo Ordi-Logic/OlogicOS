@@ -1,4 +1,5 @@
 // Module ologicos-copilot : loader réel + faux LLM HTTP (Ollama NDJSON, OpenAI SSE, Anthropic SSE) + faux module d'outils.
+import { overridePublicKeyForTests } from './licensing/publicKey.js';
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -14,7 +15,7 @@ import { KEY_PREFIX, b64urlEncode, signingInput } from './licensing/format.js';
 
 // Licence de test : `ai-copilot` est une fonctionnalité réservée (clé publique de test via l'environnement).
 const lic = generateKeyPairSync('ed25519');
-process.env.OLOGICOS_LICENSE_PUBLIC_KEY = lic.publicKey.export({ type: 'spki', format: 'pem' });
+overridePublicKeyForTests(lic.publicKey.export({ type: 'spki', format: 'pem' }));
 const copilotLicense = () => {
   const b = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'T', tier: 'pro', maxInstances: 25, features: ['ai-copilot'], issuedAt: new Date().toISOString(), expiresAt: null, supportUntil: null }));
   return `${KEY_PREFIX}.${b}.${b64urlEncode(sign(null, signingInput(b), lic.privateKey))}`;

@@ -25,7 +25,8 @@ test('manifeste : connecteur mssql, mot de passe chiffré, readOnlyMode vrai par
   assert.equal(f.readOnlyMode.default, true); assert.equal(f.backupAlertThresholdHours.default, 24);
   assert.equal(f.pollingIntervalSec.default, 30); assert.equal(f.pollingIntervalSec.min, 10); assert.equal(f.pollingIntervalSec.max, 3600);
   for (const k of ['instanceName', 'host', 'username', 'password']) assert.equal(f[k].required, true);
-  assert.equal(m.mcp.tools.filter((t) => t.readOnly === true).length, 5);
+  assert.equal(m.mcp.tools.filter((t) => t.readOnly === true && !t.internal).length, 5);
+  assert.deepEqual(m.mcp.tools.filter((t) => t.internal).map((t) => [t.name, t.readOnly]), [['sqlserver_manager_report_extract', true], ['sqlserver_manager_report_introspect', true]]);
   assert.deepEqual(m.mcp.tools.filter((t) => t.destructive === true).map((t) => t.name), ['sqlserver_manager_kill_session']);
   for (const t of m.mcp.tools) { assert.match(t.name, /^sqlserver_manager_/); assert.ok(!('instanceId' in (t.inputSchema.properties ?? {}))); }
   for (const e of m.events) assert.match(e, /^sqlserver-manager\./);

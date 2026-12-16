@@ -1,9 +1,10 @@
 import { PRESETS, findPreset } from './presets.js';
 import { publicCatalog } from './sources.js';
-import { validateTemplate, validateDelivery } from './validate.js';
+import { validateTemplate, validateDelivery, validateDatabaseConfig, DB_MODULES } from './validate.js';
+import { databaseModulesOf } from './access.js';
 import { printArchive } from './delivery.js';
 import { listPrinters } from './printers.js';
-import { generateReport } from './engine.js';
+import { generateReport, callRO, resolveDatabaseSection, detectColumns, DB_BLOCK_TIMEOUT_MS } from './engine.js';
 import { buildDocument } from './doc.js';
 import { exportArchive } from './exporter.js';
 import * as store from './store.js';
@@ -37,6 +38,19 @@ export async function createRoutes(ctx) {
   };
   const licensedWriter = { preHandler: [router.requireRole('admin', 'operator'), needs('report-builder')] };
   const inst = async (req) => getInstance(req.params.id); // 404 si l'instance n'appartient pas au module
+  /** Un modèle qui interroge des bases n'est lisible / modifiable que par qui peut lire TOUS les modules de bases qu'il référence. */
+  const canUseTemplate = (user, t) => databaseModulesOf(t).every(canReadFor(user));
+  const loadTemplate = async (req, iid) => {
+    const t = await store.getTemplate(ctx, iid, req.params.tid);
+    if (!t || !canUseTemplate(req.currentUser, t)) throw fail('not_found', 404);
+    return t;
+  };
+  // Vérifié à l'enregistrement : le planificateur exécute ensuite le modèle avec tous les droits.
+  const validated = (req) => {
+    const t = validateTemplate(req.body);
+    if (!canUseTemplate(req.currentUser, t)) throw fail('forbidden', 403);
+    return t;
+  };
   store.ensureIndexes(ctx).catch(() => {});
 
   router.get('/instances/:id/settings', { schema: { params: iidParams } }, async (req) => {
@@ -66,34 +80,33 @@ export async function createRoutes(ctx) {
   // Données du widget : derniers rapports, favoris et prochains rapports planifiés.
   router.get('/instances/:id/overview', { schema: { params: iidParams } }, async (req) => {
     const i = await inst(req);
-    const templates = await store.listTemplates(ctx, i.id);
+    const templates = (await store.listTemplates(ctx, i.id)).filter((t) => canUseTemplate(req.currentUser, t));
     const recent = (await store.listArchives(ctx, i.id, { limit: 20 })).filter((a) => canSeeArchive(req.currentUser, a)).slice(0, 3);
     const upcoming = templates.filter((t) => t.schedule?.enabled).map((t) => ({ templateId: t.id, name: t.name, at: nextSlot(t.schedule)?.toISOString() ?? null })).filter((x) => x.at).sort((a, b) => a.at.localeCompare(b.at)).slice(0, 3);
     return { recent, favorites: templates.filter((t) => t.favorite).slice(0, 4).map((t) => ({ id: t.id, name: t.name })), upcoming };
   });
   router.get('/instances/:id/presets', { schema: { params: iidParams } }, async (req) => { await inst(req); return PRESETS; });
 
-  router.get('/instances/:id/templates', { schema: { params: iidParams } }, async (req) => store.listTemplates(ctx, (await inst(req)).id));
-  router.get('/instances/:id/templates/:tid', { schema: { params: sub('tid') } }, async (req) => {
-    const t = await store.getTemplate(ctx, (await inst(req)).id, req.params.tid);
-    if (!t) throw fail('not_found', 404);
-    return t;
-  });
+  router.get('/instances/:id/templates', { schema: { params: iidParams } }, async (req) => (await store.listTemplates(ctx, (await inst(req)).id)).filter((t) => canUseTemplate(req.currentUser, t)));
+  router.get('/instances/:id/templates/:tid', { schema: { params: sub('tid') } }, async (req) => loadTemplate(req, (await inst(req)).id));
   router.post('/instances/:id/templates', { schema: { params: iidParams }, ...licensedWriter }, async (req, reply) => {
     const i = await inst(req);
-    const t = await store.saveTemplate(ctx, i.id, validateTemplate(req.body), { user: nameOf(req.currentUser) });
+    const t = await store.saveTemplate(ctx, i.id, validated(req), { user: nameOf(req.currentUser) });
     ctx.events.emit('report-builder.updated', { ts: Date.now() }, { instanceId: String(i.id) });
     return reply.code(201).send(t);
   });
   router.put('/instances/:id/templates/:tid', { schema: { params: sub('tid') }, ...licensedWriter }, async (req) => {
     const i = await inst(req);
-    const t = await store.saveTemplate(ctx, i.id, validateTemplate(req.body), { id: req.params.tid });
+    const value = validated(req);
+    await loadTemplate(req, i.id);
+    const t = await store.saveTemplate(ctx, i.id, value, { id: req.params.tid });
     if (!t) throw fail('not_found', 404);
     ctx.events.emit('report-builder.updated', { ts: Date.now() }, { instanceId: String(i.id) });
     return t;
   });
   router.delete('/instances/:id/templates/:tid', { schema: { params: sub('tid') }, ...writer }, async (req) => {
     const i = await inst(req);
+    await loadTemplate(req, i.id);
     if (!(await store.deleteTemplate(ctx, i.id, req.params.tid))) throw fail('not_found', 404);
     ctx.events.emit('report-builder.updated', { ts: Date.now() }, { instanceId: String(i.id) });
     return { ok: true };
@@ -111,15 +124,69 @@ export async function createRoutes(ctx) {
   const periodOf = (b) => (b.from || b.to ? { from: b.from, to: b.to } : { periodDays: b.periodDays ?? 7 });
   router.post('/instances/:id/templates/:tid/generate', { schema: { params: sub('tid'), body: genBody }, ...licensedWriter }, async (req) => {
     const i = await inst(req);
+    await loadTemplate(req, i.id);
     const a = await generateReport(ctx, i, { templateId: req.params.tid, period: periodOf(req.body ?? {}), includeAi: req.body?.includeAi === true, actor: actorOf(req.currentUser), trigger: 'manual', lang: langOf(req.body?.lang) ?? 'fr', delivery: validateDelivery(req.body?.delivery) });
     return { id: a.id, status: a.status, failedSections: a.failedSections, generatedAt: a.generatedAt, deliveries: a.deliveries ?? [] };
   });
   // Aperçu éphémère du Constructeur : jamais archivé.
   router.post('/instances/:id/preview', { schema: { params: iidParams, body: { type: 'object', required: ['template'], properties: { ...genBody.properties, template: { type: 'object' } } } }, ...licensedWriter }, async (req) => {
     const i = await inst(req);
-    const a = await generateReport(ctx, i, { template: req.body.template, period: periodOf(req.body), includeAi: false, actor: actorOf(req.currentUser), trigger: 'manual', persist: false, lang: langOf(req.body.lang) ?? 'fr' });
+    const a = await generateReport(ctx, i, { template: req.body.template, period: periodOf(req.body), includeAi: false, actor: actorOf(req.currentUser), trigger: 'manual', persist: false, skipDatabase: true, lang: langOf(req.body.lang) ?? 'fr' });
     const logo = a.templateSnapshot.branding.logo === 'custom' ? await store.getLogo(ctx, i.id) : null;
     return buildDocument({ ...a, id: 'preview' }, { lang: langOf(req.body.lang) ?? 'fr', logo });
+  });
+
+  // ── Sources de bases de données (éditeur visuel). admin|operator : la structure d'une base est déjà une information sensible. ──
+  const dbActor = (req) => `${req.currentUser?.role ?? 'user'}:${nameOf(req.currentUser)}`.slice(0, 80);
+  const dbFailure = (reply, e) => {
+    const code = e.reason ?? e.code ?? 'error';
+    return reply.code(code === 'FORBIDDEN' ? 403 : code === 'TIMEOUT' ? 504 : 422).send({ error: code, message: code });
+  };
+  router.get('/instances/:id/db-sources', { schema: { params: iidParams }, ...writer }, async (req) => {
+    await inst(req);
+    const can = canReadFor(req.currentUser);
+    const lists = await Promise.all(Object.entries(DB_MODULES).filter(([m]) => can(m)).map(async ([moduleId, def]) => {
+      try {
+        const v = await callRO(ctx, 'ologicos_list_instances', { moduleId }, { modules: ['*'], actor: dbActor(req) });
+        return (Array.isArray(v) ? v : v?.instances ?? []).filter((x) => x.enabled !== false)
+          .map((x) => ({ moduleId, engine: def.engine, modes: def.modes, instanceId: String(x.instanceId ?? x.id), name: x.name, status: typeof x.status === 'string' ? x.status : x.status?.state ?? 'unknown' }));
+      } catch { return []; }
+    }));
+    return lists.flat();
+  });
+  router.get('/instances/:id/db-sources/:moduleId/:instanceId/schema', {
+    schema: {
+      params: { type: 'object', required: ['id', 'moduleId', 'instanceId'], properties: { id: str(), moduleId: { enum: Object.keys(DB_MODULES) }, instanceId: str() } },
+      querystring: { type: 'object', additionalProperties: false, properties: { database: str(255), schema: str(255), name: str(255) } },
+    }, ...writer,
+  }, async (req, reply) => {
+    await inst(req);
+    const { moduleId, instanceId } = req.params;
+    if (!canReadFor(req.currentUser)(moduleId)) throw fail('forbidden', 403);
+    try {
+      return await callRO(ctx, `${DB_MODULES[moduleId].tool}_report_introspect`, { ...req.query, instanceId }, { modules: [moduleId], actor: dbActor(req), internal: true, timeoutMs: DB_BLOCK_TIMEOUT_MS });
+    } catch (e) { return dbFailure(reply, e); }
+  });
+  router.post('/instances/:id/db-sources/preview', {
+    schema: { params: iidParams, body: { type: 'object', required: ['config'], additionalProperties: false, properties: { config: { type: 'object' }, detect: { type: 'boolean' }, periodDays: { type: 'integer', minimum: 1, maximum: 90 }, lang: { enum: ['fr', 'en'] } } } },
+    ...licensedWriter,
+  }, async (req, reply) => {
+    await inst(req);
+    // `detect` : seuls la source et la requête comptent, la mise en forme n'est pas encore définie.
+    const detect = req.body.detect === true;
+    const config = validateDatabaseConfig(detect ? { source: req.body.config.source, query: req.body.config.query, columns: [{ field: '_' }] } : req.body.config, 'config');
+    if (!canReadFor(req.currentUser)(config.source.moduleId)) throw fail('forbidden', 403);
+    const lang = langOf(req.body.lang) ?? 'fr';
+    const periodEnd = new Date();
+    const periodStart = new Date(periodEnd.getTime() - (req.body.periodDays ?? 30) * 86_400_000);
+    if (detect) {
+      try { return { fields: await detectColumns(ctx, config, { canRead: canReadFor(req.currentUser), actor: dbActor(req), periodStart, periodEnd }) }; } catch (e) { return dbFailure(reply, e); }
+    }
+    let data;
+    try {
+      data = await resolveDatabaseSection(ctx, config, { canRead: canReadFor(req.currentUser), actor: dbActor(req), periodStart, periodEnd, maxRows: 25 });
+    } catch (e) { return dbFailure(reply, e); }
+    return buildDocument({ id: 'preview', generatedAt: periodEnd, periodStart, periodEnd, templateSnapshot: { name: { fr: '', en: '' }, branding: { toc: false }, sections: [{ id: 'preview', type: 'database_query_report', config }] }, resolvedData: { preview: { status: 'ok', data } } }, { lang });
   });
 
   router.get('/instances/:id/archives', { schema: { params: iidParams, querystring: { type: 'object', properties: { templateId: str(), from: str(40), to: str(40), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
@@ -164,10 +231,10 @@ export async function createRoutes(ctx) {
     if (!(await store.deleteArchive(ctx, i.id, req.params.aid))) throw fail('not_found', 404);
     return { ok: true };
   });
-  router.get('/instances/:id/archives/:aid/export/:format', { schema: { params: { type: 'object', required: ['id', 'aid', 'format'], properties: { id: str(), aid: str(), format: { enum: ['pdf', 'html', 'md'] } } }, querystring: { type: 'object', properties: { lang: { enum: ['fr', 'en'] } } } } }, async (req, reply) => {
+  router.get('/instances/:id/archives/:aid/export/:format', { schema: { params: { type: 'object', required: ['id', 'aid', 'format'], properties: { id: str(), aid: str(), format: { enum: ['pdf', 'html', 'md', 'csv'] } } }, querystring: { type: 'object', properties: { lang: { enum: ['fr', 'en'] }, section: str() } } } }, async (req, reply) => {
     const { i, a } = await loadArchive(req);
     const logo = a.templateSnapshot.branding.logo === 'custom' ? await store.getLogo(ctx, i.id) : null;
-    const out = exportArchive(a, req.params.format, { lang: langOf(req.query.lang), logo });
+    const out = exportArchive(a, req.params.format, { lang: langOf(req.query.lang), logo, sectionId: req.query.section });
     reply.header('Content-Type', out.mime).header('Content-Disposition', `attachment; filename="${out.name}"`).header('Cache-Control', 'private, no-store');
     return reply.send(out.body);
   });

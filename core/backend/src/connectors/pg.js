@@ -221,8 +221,8 @@ export function createPgConnector({
    * « BEGIN READ ONLY; … ; ROLLBACK » laisserait `COMMIT; …` sortir de la transaction) ; la requête part en protocole étendu
    * (une seule instruction). Le SELECT préalable fixe le snapshot : `SET transaction_read_only = off` n'est alors plus possible.
    */
-  function readOnlyQuery(e, text, { timeoutMs = 15_000, maxRows = 500 } = {}) {
-    checkText(text);
+  function readOnlyQuery(e, text, { timeoutMs = 15_000, maxRows = 500, values = [] } = {}) {
+    checkText(text); checkValues(values);
     return withClient(e, timeoutMs, async (client) => {
       let started = false;
       try {
@@ -232,7 +232,7 @@ export function createPgConnector({
           text: "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', '3000', true), set_config('idle_in_transaction_session_timeout', '20000', true)",
           values: [String(Math.max(1, Math.trunc(timeoutMs)))],
         });
-        return await readRows(client, text, [], maxRows);
+        return await readRows(client, text, values, maxRows);
       } finally {
         if (started) {
           try { await client.query('ROLLBACK'); await client.query('DISCARD ALL'); } catch (err) { throw Object.assign(new ConnectorError('CONNECT', 'session PostgreSQL à recycler', { cause: err }), { destroy: true }); }

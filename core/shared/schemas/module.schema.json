@@ -207,6 +207,7 @@
               "inputSchema": { "type": "object" },
               "readOnly": { "type": "boolean" },
               "destructive": { "type": "boolean" },
+              "internal": { "type": "boolean", "description": "true = service inter-modules : invisible et non appelable depuis /mcp, le Co-Pilote et Pocket ; seul `ctx.mcp.callTool(…, { internal: true })` y accède." },
               "noInstance": { "type": "boolean", "description": "true = l'outil n'agit pas sur une instance configurée (cible fournie en arguments, outil transverse ou créateur d'instance) : aucun instanceId requis, ctx.instance = null. Exige readOnly: true ou destructive: true." },
               "approvalSecrets": {
                 "type": "object",

@@ -64,7 +64,11 @@ export const printReport = (args, ctx) => guard(async () => {
   const r = await ctx.mcp.callTool('report_builder_print_archive', {
     instanceId: rbId, printerInstanceId: ctx.instance.id, ...(args.archiveId ? { archiveId: args.archiveId } : { templateId: args.reportTemplateId }),
     ...(args.copies !== undefined ? { copies: args.copies } : {}), ...(args.duplex !== undefined ? { duplex: args.duplex } : {}), ...(args.colorMode ? { colorMode: args.colorMode } : {}), source: 'copilot',
-  }, { actor: 'print-report', modules: ['report-builder'], readOnly: false });
+  }, {
+    // Portée de l'appelant relayée : report-builder ne lira que les modules que CET appelant peut lire.
+    actor: 'print-report', readOnly: false,
+    modules: !ctx.principal || ctx.principal.modules.includes('*') ? ['*'] : [...new Set(['report-builder', ...ctx.principal.modules])],
+  });
   if (!r?.found || r.isError) throw new PrinterError('REPORT_PRINT_FAILED');
   return r.value;
 });

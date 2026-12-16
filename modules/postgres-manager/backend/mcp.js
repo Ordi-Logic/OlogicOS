@@ -79,3 +79,6 @@ export const terminateSession = (args, ctx) => guard(async () => {
     return { instanceId: ctx.instance.id, pid, terminated: r.ok };
   } catch (e) { await audit(ctx, ctx.instance, 'session.terminate', String(pid), e.code ?? 'error', 'mcp'); throw e; }
 });
+
+// Services internes de report-builder (déclarés `internal` : jamais exposés à /mcp ni au Co-Pilote).
+export { reportExtract, reportIntrospect } from './report.js';

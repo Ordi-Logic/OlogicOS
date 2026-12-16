@@ -30,8 +30,14 @@ thead{display:table-header-group}tr{break-inside:avoid}
 code{font-family:Menlo,Consolas,monospace;font-size:9pt}
 footer.doc{margin-top:20px;border-top:1px solid var(--rule);padding-top:6px;color:var(--muted);font-size:9pt}
 section.blk{break-inside:auto}
+table.data{table-layout:fixed;margin-bottom:6px}table.data td,table.data th{overflow-wrap:anywhere}table.data.brk{break-before:page}
+table.data .al-right{text-align:right}table.data .al-center{text-align:center}
+table.data tr.grp td{font-weight:bold;color:var(--accent);background:var(--head)}
+table.data tr.grp.l1 td{padding-left:18px;background:${rgb(PAPER.group1)}}table.data tr.grp.l2 td{padding-left:30px;background:${rgb(PAPER.group2)}}
+table.data tr.sub td,table.data tr.tot td{font-weight:bold}table.data tr.tot td{background:var(--head);border-top:2px solid var(--accent)}
+.note.alert{color:${rgb(PAPER.warn)}}
 @page{margin:14mm}
-@media print{.page{max-width:none;padding:0}h2{break-after:avoid}.kpi,.chart,table,.unavail{break-inside:avoid}}
+@media print{.page{max-width:none;padding:0}h2{break-after:avoid}.kpi,.chart,table,.unavail{break-inside:avoid}table.data{break-inside:auto}}
 `;
 
 export function chartSvg(b, { width = 640 } = {}) {
@@ -47,6 +53,21 @@ export function chartSvg(b, { width = 640 } = {}) {
   return parts.join('');
 }
 
+function dataTableHtml(b, t) {
+  const total = b.columns.reduce((a, c) => a + c.width, 0);
+  const al = (c) => (c?.align && c.align !== 'left' ? ` class="al-${c.align}"` : '');
+  const open = (brk) => `<table class="data${brk ? ' brk' : ''}"><colgroup>${b.columns.map((c) => `<col style="width:${((c.width / total) * 100).toFixed(2)}%">`).join('')}</colgroup><thead><tr>${b.columns.map((c) => `<th${al(c)}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>`;
+  const notes = b.notes.map((n) => `<p class="note alert">${esc(n)}</p>`).join('');
+  if (b.empty) return `${notes}<p class="note">${esc(t.noData)}</p>`;
+  let out = notes + open(false);
+  for (const r of b.rows) {
+    if (r.t === 'group') out += `${r.pageBreak ? `</tbody></table>${open(true)}` : ''}<tr class="grp l${r.level}"><td colspan="${b.columns.length}">${esc(r.text)}</td></tr>`;
+    else if (r.t === 'row') out += `<tr>${r.cells.map((c, i) => `<td class="al-${b.columns[i].align}${c.tone ? ` ${c.tone}` : ''}">${esc(c.text)}</td>`).join('')}</tr>`;
+    else out += `<tr class="${r.t === 'total' ? 'tot' : 'sub'}"><td colspan="${r.span}">${esc(r.label)}</td>${r.cells.map((c, i) => `<td${al(b.columns[r.span + i])}>${esc(c)}</td>`).join('')}</tr>`;
+  }
+  return `${out}</tbody></table>`;
+}
+
 function blockHtml(b, t) {
   const head = `<h2 id="s-${esc(b.id)}">${b.n}. ${esc(b.title)}</h2>`;
   let body = '';
@@ -56,6 +77,7 @@ function blockHtml(b, t) {
   else if (b.kind === 'table') body = b.rows.length
     ? `<table><thead><tr>${b.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td${c.tone ? ` class="${c.tone}"` : ''}>${esc(c.text)}</td>`).join('')}</tr>`).join('')}</tbody></table>${b.note ? `<p class="note">${esc(b.note)}</p>` : ''}`
     : `<p class="note">${esc(t.noData)}</p>`;
+  else if (b.kind === 'data-table') body = dataTableHtml(b, t);
   else if (b.kind === 'chart') body = `<div class="chart">${chartSvg(b)}<div class="legend">${b.legend.map((l, i) => `<span style="color:${rgb(PAPER.series[i % 6])}">■</span> ${esc(l.label)}${l.unit ? ` (${esc(l.unit)})` : ''} — ${t.min} ${esc(l.min)} · ${t.avg} ${esc(l.avg)} · ${t.max} ${esc(l.max)} · ${t.last} ${esc(l.last)}${l.error ? ' ⚠' : ''}`).join('<br>')}</div>${b.partial ? `<p class="note">${esc(b.partial)}</p>` : ''}</div>`;
   else if (b.kind === 'alerts') body = !b.total ? `<p class="note">${esc(t.none)}</p>`
     : `<table><thead><tr><th>Module</th><th>${esc(t.severity.warning)}</th><th>${esc(t.severity.error)}</th><th>${esc(t.severity.critical)}</th></tr></thead><tbody>${b.groups.map((g) => `<tr><td>${esc(g.moduleId)}</td><td>${g.counts.warning}</td><td>${g.counts.error}</td><td>${g.counts.critical}</td></tr>`).join('')}</tbody></table>${b.groups.map((g) => `<h4>${esc(g.moduleId)}</h4><table><tbody>${g.events.map((e) => `<tr><td>${esc(e.ts)}</td><td>${esc(e.type)}</td><td class="${e.tone}">${esc(e.severity)}</td></tr>`).join('')}</tbody></table>`).join('')}`;

@@ -18,6 +18,14 @@ export function exportMarkdown(archive, opts) {
     else if (b.kind === 'text') { const body = mdText(b.md); if (body) out.push(body); if (b.ai) out.push('', `> **${b.ai.label}**`, '', mdText(b.ai.md)); }
     else if (b.kind === 'kpi') out.push(tableMd(b.items.map((i) => i.label), [b.items.map((i) => i.value)]));
     else if (b.kind === 'table') { out.push(b.rows.length ? tableMd(b.columns.map((c) => c.label), b.rows.map((r) => r.map((c) => c.text))) : t.noData); if (b.note) out.push('', `*${b.note}*`); }
+    else if (b.kind === 'data-table') {
+      for (const n of b.notes) out.push(`> ${safe(n)}`, '');
+      out.push(b.empty ? t.noData : tableMd(b.columns.map((c) => c.label), b.rows.map((r) => {
+        if (r.t === 'row') return r.cells.map((c) => c.text);
+        if (r.t === 'group') return [`${'— '.repeat(r.level)}▸ ${r.text}`, ...Array(b.columns.length - 1).fill('')];
+        return [r.label, ...Array(r.span - 1).fill(''), ...r.cells];
+      })));
+    }
     else if (b.kind === 'chart') { out.push(tableMd([t.series, t.min, t.avg, t.max, t.last], b.legend.map((l) => [`${l.label}${l.unit ? ` (${l.unit})` : ''}${l.error ? ' ⚠' : ''}`, l.min, l.avg, l.max, l.last]))); if (b.partial) out.push('', `*${b.partial}*`); }
     else if (b.kind === 'alerts') {
       if (!b.total) out.push(t.none);

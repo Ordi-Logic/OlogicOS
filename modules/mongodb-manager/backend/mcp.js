@@ -74,3 +74,6 @@ export const killOperation = (args, ctx) => guard(async () => {
     return { instanceId: ctx.instance.id, ...r };
   } catch (e) { await audit(ctx, ctx.instance, 'mcp.op.kill', target, e.code ?? 'error'); throw e; }
 });
+
+// Services internes de report-builder (déclarés `internal` : jamais exposés à /mcp ni au Co-Pilote).
+export { reportExtract, reportIntrospect } from './report.js';

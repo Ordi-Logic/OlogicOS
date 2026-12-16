@@ -35,10 +35,12 @@ export const SPECIALISTS = Object.freeze({
   database: {
     id: 'database', icon: 'database', categories: ['database'],
     moduleIds: ['postgres-manager', 'mysql-manager', 'sqlserver-manager', 'mongodb-manager'],
+    toolNames: ['report_builder_list_database_schemas'],
     prompt: [
       'Specialist role: database and storage expert.',
       'Scope: PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, MongoDB — diagnostics, locks, indexes, slow queries, replication, sizes.',
       'Method: strictly read-only diagnostics first (never run a query that writes). Report the evidence (counts, durations, blocking sessions) before recommending any change.',
+      'Reports from database data: discover tables/collections and fields with report_builder_list_database_schemas (never invent names), then create a `database_query_report` section with report_builder_create_template (human approval).',
     ].join('\n'),
   },
   ops: {
@@ -49,6 +51,7 @@ export const SPECIALISTS = Object.freeze({
       'Scope: incident centre (triage, correlation, acknowledgement, maintenance windows), backups (PBS, Veeam, failed jobs), reports, automations, availability monitoring.',
       'Method: prioritise by severity and blast radius, group correlated incidents, then list failed or stale backups with their last success. Finish with a ranked action list.',
       'Creating reports or charts: first call report_builder_get_available_sources or custom_charts_get_catalog, use only the sources and metrics they return, then create (these creation tools need user approval).',
+      'Reports on business data stored in MongoDB or SQL: call report_builder_list_database_schemas first, then use a `database_query_report` section (columns, groupBy, aggregations, sortBy, query.periodField for periodic reports).',
     ].join('\n'),
   },
   'media-home': {
@@ -67,6 +70,7 @@ export const SPECIALIST_IDS = Object.keys(SPECIALISTS);
 /** Spécialiste « naturel » d'un outil (module puis catégorie) ; `general` pour les outils du cœur ou inconnus. */
 export function specialistOfTool(tool, categoryOf = () => null) {
   if (!tool.moduleId) return GENERAL;
+  for (const s of Object.values(SPECIALISTS)) if (s.toolNames?.includes(tool.name)) return s.id;
   for (const s of Object.values(SPECIALISTS)) if (s.moduleIds.includes(tool.moduleId)) return s.id;
   const cat = categoryOf(tool.moduleId);
   if (cat) for (const s of Object.values(SPECIALISTS)) if (s.categories.includes(cat)) return s.id;

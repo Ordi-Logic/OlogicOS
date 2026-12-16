@@ -3,7 +3,7 @@ import { isValidPath } from './chart-query.js';
 import { SOURCES, findSource } from './sources.js';
 
 export const CATEGORIES = ['infrastructure', 'security-network', 'backup-compliance', 'energy-ops', 'executive'];
-export const SECTION_TYPES = ['executive-summary', 'kpi-grid', 'module-table', 'chart-block', 'alerts-digest', 'text-notes'];
+export const SECTION_TYPES = ['executive-summary', 'kpi-grid', 'module-table', 'chart-block', 'alerts-digest', 'text-notes', 'database_query_report'];
 export const RANGES = ['24h', '7d', '30d'];
 export const SEVERITIES = ['info', 'warning', 'error', 'critical'];
 export const AGGS = ['avg', 'max', 'min', 'last'];
@@ -26,6 +26,115 @@ const i18n = (v, max, where) => {
   only(v, ['fr', 'en'], where);
   return { fr: str(v.fr ?? v.en, max, `${where}.fr`, { min: 1 }), en: str(v.en ?? v.fr, max, `${where}.en`, { min: 1 }) };
 };
+
+// ── Section « données de base de données » ──────────────────────────────────────────────────────────
+/** Modules de bases de données interrogeables : préfixe de leurs outils MCP internes et modes de requête acceptés. */
+export const DB_MODULES = {
+  'postgres-manager': { tool: 'postgres_manager', engine: 'PostgreSQL', modes: ['table', 'sql'] },
+  'mysql-manager': { tool: 'mysql_manager', engine: 'MySQL / MariaDB', modes: ['table', 'sql'] },
+  'sqlserver-manager': { tool: 'sqlserver_manager', engine: 'SQL Server', modes: ['table', 'sql'] },
+  'mongodb-manager': { tool: 'mongodb_manager', engine: 'MongoDB', modes: ['find', 'aggregate'] },
+};
+export const FILTER_OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'isNull', 'notNull'];
+export const COLUMN_FORMATS = ['text', 'number', 'currency', 'date', 'datetime', 'boolean', 'badge'];
+export const OPERATIONS = ['count', 'sum', 'avg', 'min', 'max'];
+export const DIRECTIONS = ['asc', 'desc'];
+const NUMERIC_FORMATS = new Set(['number', 'currency']);
+
+const field = (v, where) => str(v, 255, where, { min: 1 });
+const list = (v, min, max, where) => { const a = v ?? []; if (!Array.isArray(a) || a.length < min || a.length > max) throw err(where); return a; };
+/** Filtre / pipeline MongoDB : accepté en objet ou en texte, conservé en TEXTE (les clés `$…` ne sont jamais des clés de document stocké). */
+function jsonText(v, kind, where) {
+  let parsed = v;
+  if (typeof v === 'string') { try { parsed = JSON.parse(v); } catch { throw err(where); } }
+  if (kind === 'array' ? !Array.isArray(parsed) : !isObj(parsed)) throw err(where);
+  const text = JSON.stringify(parsed);
+  if (text.length > 64 * 1024) throw err(where);
+  return text;
+}
+
+function validateDbQuery(q, modes, w) {
+  if (!isObj(q)) throw err(w);
+  const mode = oneOf(q.mode, modes, `${w}.mode`);
+  const period = q.periodField === undefined || q.periodField === '' ? {} : { periodField: field(q.periodField, `${w}.periodField`) };
+  switch (mode) {
+    case 'sql':
+      only(q, ['mode', 'sql'], w);
+      if (!/^\s*(\(|--|\/\*|select\b|with\b)/i.test(str(q.sql, 20_000, `${w}.sql`, { min: 1 }))) throw err(`${w}.sql`);
+      return { mode, sql: q.sql };
+    case 'table': {
+      only(q, ['mode', 'schema', 'name', 'whereFilters', 'periodField'], w);
+      const schema = q.schema === undefined || q.schema === '' ? {} : { schema: field(q.schema, `${w}.schema`) };
+      const whereFilters = list(q.whereFilters, 0, 20, `${w}.whereFilters`).map((f, k) => {
+        const fw = `${w}.whereFilters[${k}]`;
+        only(f, ['field', 'op', 'value'], fw);
+        const op = oneOf(f.op, FILTER_OPS, `${fw}.op`);
+        if (op === 'isNull' || op === 'notNull') return { field: field(f.field, `${fw}.field`), op };
+        const ok = (typeof f.value === 'string' && f.value.length <= 1000) || (typeof f.value === 'number' && Number.isFinite(f.value)) || typeof f.value === 'boolean';
+        if (!ok) throw err(`${fw}.value`);
+        return { field: field(f.field, `${fw}.field`), op, value: f.value };
+      });
+      return { mode, ...schema, name: field(q.name, `${w}.name`), whereFilters, ...period };
+    }
+    case 'find':
+      only(q, ['mode', 'collection', 'filterJson', 'periodField'], w);
+      return { mode, collection: field(q.collection, `${w}.collection`), filterJson: jsonText(q.filterJson ?? {}, 'object', `${w}.filterJson`), ...period };
+    default: {
+      only(q, ['mode', 'collection', 'aggregationPipeline'], w);
+      const text = jsonText(q.aggregationPipeline, 'array', `${w}.aggregationPipeline`);
+      if (/"\$(out|merge|where|function|accumulator)"\s*:/.test(text)) throw err(`${w}.aggregationPipeline`);
+      return { mode: 'aggregate', collection: field(q.collection, `${w}.collection`), aggregationPipeline: text };
+    }
+  }
+}
+
+export function validateDatabaseConfig(c, cw) {
+  only(c, ['source', 'query', 'columns', 'groupBy', 'aggregations', 'sortBy', 'summaryOnly', 'maxRows'], cw);
+  only(c.source, ['moduleId', 'instanceId', 'database'], `${cw}.source`);
+  const moduleId = oneOf(c.source.moduleId, Object.keys(DB_MODULES), `${cw}.source.moduleId`);
+  const source = { moduleId, instanceId: id(c.source.instanceId, `${cw}.source.instanceId`), database: field(c.source.database, `${cw}.source.database`) };
+  const query = validateDbQuery(c.query, DB_MODULES[moduleId].modes, `${cw}.query`);
+  if (moduleId !== 'mysql-manager' && query.mode === 'table' && !query.schema) throw err(`${cw}.query.schema`);
+  const columns = list(c.columns, 1, 40, `${cw}.columns`).map((x, k) => {
+    const w = `${cw}.columns[${k}]`;
+    only(x, ['field', 'label', 'format', 'currency', 'align', 'width'], w);
+    const format = oneOf(x.format, COLUMN_FORMATS, `${w}.format`, 'text');
+    const currency = x.currency ?? 'CAD';
+    if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) throw err(`${w}.currency`);
+    const width = x.width ?? 1;
+    if (typeof width !== 'number' || !(width >= 0.5 && width <= 10)) throw err(`${w}.width`);
+    const f = field(x.field, `${w}.field`);
+    return { field: f, label: str(x.label || f, 120, `${w}.label`), format, ...(format === 'currency' ? { currency } : {}), align: oneOf(x.align, ['left', 'center', 'right'], `${w}.align`, NUMERIC_FORMATS.has(format) ? 'right' : 'left'), width };
+  });
+  if (new Set(columns.map((x) => x.field)).size !== columns.length) throw err(`${cw}.columns`);
+  const aggregations = list(c.aggregations, 0, 10, `${cw}.aggregations`).map((a, k) => {
+    const w = `${cw}.aggregations[${k}]`;
+    only(a, ['field', 'operation', 'label'], w);
+    const operation = oneOf(a.operation, OPERATIONS, `${w}.operation`);
+    const f = field(a.field ?? (operation === 'count' ? '*' : undefined), `${w}.field`);
+    if (f === '*' && operation !== 'count') throw err(`${w}.field`);
+    return { field: f, operation, label: str(a.label ?? '', 120, `${w}.label`) };
+  });
+  const groupBy = list(c.groupBy, 0, 3, `${cw}.groupBy`).map((g, k) => {
+    const w = `${cw}.groupBy[${k}]`;
+    only(g, ['field', 'label', 'sortDirection', 'sortByAggregation', 'pageBreakBetweenGroups'], w);
+    const out = { field: field(g.field, `${w}.field`), label: str(g.label ?? '', 120, `${w}.label`), sortDirection: oneOf(g.sortDirection, DIRECTIONS, `${w}.sortDirection`, 'asc'), pageBreakBetweenGroups: bool(g.pageBreakBetweenGroups) };
+    if (g.sortByAggregation !== undefined && g.sortByAggregation !== null) {
+      only(g.sortByAggregation, ['index', 'direction'], `${w}.sortByAggregation`);
+      out.sortByAggregation = { index: int(g.sortByAggregation.index, 0, aggregations.length - 1, `${w}.sortByAggregation.index`), direction: oneOf(g.sortByAggregation.direction, DIRECTIONS, `${w}.sortByAggregation.direction`, 'desc') };
+    }
+    return out;
+  });
+  if (new Set(groupBy.map((g) => g.field)).size !== groupBy.length) throw err(`${cw}.groupBy`);
+  const sortBy = list(c.sortBy, 0, 5, `${cw}.sortBy`).map((s, k) => {
+    const w = `${cw}.sortBy[${k}]`;
+    only(s, ['field', 'direction', 'nullsLast'], w);
+    return { field: field(s.field, `${w}.field`), direction: oneOf(s.direction, DIRECTIONS, `${w}.direction`, 'asc'), nullsLast: bool(s.nullsLast, true) };
+  });
+  const summaryOnly = bool(c.summaryOnly);
+  if (summaryOnly && !groupBy.length) throw err(`${cw}.summaryOnly`);
+  return { source, query, columns, groupBy, aggregations, sortBy, summaryOnly, maxRows: int(c.maxRows, 1, 10_000, `${cw}.maxRows`, 5000) };
+}
 
 function validateSection(s, i) {
   const w = `sections[${i}]`;
@@ -90,6 +199,9 @@ function validateSection(s, i) {
       out.config = { modules: mods, minSeverity: oneOf(c.minSeverity, SEVERITIES.slice(1), `${cw}.minSeverity`, 'warning') };
       break;
     }
+    case 'database_query_report':
+      out.config = validateDatabaseConfig(c, cw);
+      break;
   }
   return out;
 }

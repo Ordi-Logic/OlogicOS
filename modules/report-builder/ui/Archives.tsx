@@ -23,6 +23,8 @@ export default function Archives({ instanceId, templates, selectedId, onSelect }
   const [doc, setDoc] = useState<Doc | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(false);
+  const [csvSection, setCsvSection] = useState('');
+  const dataBlocks = doc?.blocks.filter((b) => b.kind === 'data-table') ?? [];
 
   useEffect(() => { setPrintOpen(false); setPrintMsg(null); }, [selectedId]);
   useEffect(() => {
@@ -36,10 +38,11 @@ export default function Archives({ instanceId, templates, selectedId, onSelect }
     return () => { live = false; };
   }, [instanceId, selectedId, lang]);
 
-  const dl = async (f: 'pdf' | 'html' | 'md') => {
+  const dl = async (f: 'pdf' | 'html' | 'md' | 'csv') => {
     if (!selectedId) return;
     setBusy(f); setError(false);
-    try { await downloadExport(instanceId, selectedId, f, lang); } catch { setError(true); } finally { setBusy(null); }
+    const section = f === 'csv' ? (dataBlocks.find((b) => b.id === csvSection) ?? dataBlocks[0])?.id : undefined;
+    try { await downloadExport(instanceId, selectedId, f, lang, section); } catch { setError(true); } finally { setBusy(null); }
   };
   const sendToPrinter = async () => {
     if (!selectedId || !printOpts.printerInstanceId) return;
@@ -100,6 +103,11 @@ export default function Archives({ instanceId, templates, selectedId, onSelect }
             <Button onClick={() => dl('pdf')} disabled={!doc || busy !== null}>{busy === 'pdf' ? t('archives.exporting') : t('archives.pdf')}</Button>
             <Button onClick={() => dl('html')} disabled={!doc || busy !== null}>{t('archives.html')}</Button>
             <Button onClick={() => dl('md')} disabled={!doc || busy !== null}>{t('archives.md')}</Button>
+            {dataBlocks.length > 1 && (
+              <select className={`${inputClass} w-auto`} value={csvSection} onChange={(e) => setCsvSection(e.target.value)} aria-label={t('archives.csvSection')}>
+                {dataBlocks.map((b) => <option key={b.id} value={b.id}>{b.n}. {b.title}</option>)}
+              </select>)}
+            {dataBlocks.length > 0 && <Button onClick={() => dl('csv')} disabled={busy !== null}>{t('archives.csv')}</Button>}
             {canDelete && <Button onClick={remove}>{t('archives.delete')}</Button>}
           </div>
         )}>

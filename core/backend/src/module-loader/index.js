@@ -104,6 +104,7 @@ export function principalFor(moduleId, o = {}) {
     // Une liste explicite s'applique telle quelle : vide = aucun module, jamais « tous ».
     modules: Array.isArray(o.modules) ? o.modules : ['*'], readOnly: o.readOnly === true,
     ...(o.role ? { role: String(o.role) } : {}),
+    ...(o.internal === true ? { internal: true } : {}),
   };
 }
 
@@ -193,7 +194,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
               /** Outils MCP visibles : [{ name, moduleId|null, description, inputSchema, readOnly, destructive }]. */
               listTools: (o = {}) => toolRuntime.describeTools(principalOf(o)),
               /** `role` / `modules` : droits de l'utilisateur pour qui le module agit (outils cœur d'administration réservés au rôle admin). */
-              /** callTool(name, args, { actor, modules, role, readOnly, signal }) → { found, isError, value|message, durationMs }. */
+              /** callTool(name, args, { actor, modules, role, readOnly, internal, signal }) → { found, isError, value|message, durationMs }. `internal: true` ouvre les outils déclarés `internal`. */
               callTool: (name, args, o = {}) => toolRuntime.callTool(principalOf(o), name, args ?? {}, { signal: o.signal }),
               /** Test à blanc avant approbation : { ok } | { ok:false, message } (droits, schéma, jetons, validations de création). */
               precheck: (name, args, o = {}) => toolRuntime.precheck(principalOf(o), name, args ?? {}),

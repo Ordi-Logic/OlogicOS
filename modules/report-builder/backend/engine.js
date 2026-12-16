@@ -2,12 +2,15 @@
 import { findSource, evalKpi, extractRows } from './sources.js';
 import { runChart } from './chart-query.js';
 import { buildDigest, aiQuestion } from './digest.js';
-import { validatePeriod, validateTemplate } from './validate.js';
+import { validatePeriod, validateTemplate, DB_MODULES } from './validate.js';
+import { transformDataset, requiredFields, shrinkTree } from './dataReportEngine.js';
 import { getTemplate, insertArchive, settingsOf } from './store.js';
 import { deliverAndRecord } from './delivery.js';
 
 export const BLOCK_TIMEOUT_MS = 15_000;
 export const AI_TIMEOUT_MS = 120_000;
+// Requête 15 s côté module + connexion, résolution du catalogue ; sous le délai MCP du cœur (30 s).
+export const DB_BLOCK_TIMEOUT_MS = 25_000;
 const MAX_ARCHIVE_BYTES = 8 * 1024 * 1024;
 const RANK = { info: 0, warning: 1, error: 2, critical: 3 };
 const running = new Set();
@@ -19,11 +22,15 @@ const withTimeout = (p, ms, signal) => new Promise((resolve, reject) => {
 });
 
 /** Appel d'outil MCP en lecture seule ; retourne la valeur ou lève un code générique (jamais de message brut). */
-async function callRO(ctx, toolName, args, { modules, actor, timeoutMs = BLOCK_TIMEOUT_MS }) {
+export async function callRO(ctx, toolName, args, { modules, actor, timeoutMs = BLOCK_TIMEOUT_MS, internal = false }) {
   if (!ctx.mcp) throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
-  const r = await withTimeout(ctx.mcp.callTool(toolName, args, { actor, modules, readOnly: true }), timeoutMs);
+  const r = await withTimeout(ctx.mcp.callTool(toolName, args, { actor, modules, readOnly: true, ...(internal ? { internal: true } : {}) }), timeoutMs);
   if (!r?.found) throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
-  if (r.isError) throw Object.assign(new Error('FAILED'), { code: 'FAILED' });
+  if (r.isError) {
+    // Les services internes ne lèvent que des codes génériques (TIMEOUT, AUTH…) : seul ce format est conservé.
+    const reason = internal && /^[A-Za-z_]{1,40}$/.test(r.message ?? '') ? r.message : null;
+    throw Object.assign(new Error('FAILED'), { code: reason === 'TIMEOUT' ? 'TIMEOUT' : 'FAILED', ...(reason ? { reason } : {}) });
+  }
   let v = r.value;
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch { /* texte brut */ } }
   return v;
@@ -42,8 +49,34 @@ export function modulesOf(template) {
     if (s.type === 'module-table') { const src = findSource(c.sourceId); if (src) m.add(src.moduleId); }
     if (s.type === 'chart-block') for (const x of c.series) m.add(x.moduleId);
     if (s.type === 'alerts-digest') for (const x of c.modules) m.add(x);
+    if (s.type === 'database_query_report') m.add(c.source.moduleId);
   }
   return [...m];
+}
+
+async function extractRowsFor(ctx, c, { canRead, actor, periodStart, periodEnd, maxRows = c.maxRows, fields }) {
+  const mod = DB_MODULES[c.source.moduleId];
+  if (!canRead(c.source.moduleId)) throw Object.assign(new Error('FORBIDDEN'), { code: 'FORBIDDEN', reason: 'FORBIDDEN' });
+  const r = await callRO(ctx, `${mod.tool}_report_extract`, {
+    instanceId: c.source.instanceId, database: c.source.database, query: c.query, maxRows,
+    ...(fields ? { fields } : {}),
+    ...(c.query.periodField ? { period: { from: periodStart.toISOString(), to: periodEnd.toISOString() } } : {}),
+  }, { modules: [c.source.moduleId], actor, internal: true, timeoutMs: DB_BLOCK_TIMEOUT_MS });
+  if (!Array.isArray(r?.rows)) throw Object.assign(new Error('FAILED'), { code: 'FAILED' });
+  return r;
+}
+
+/** Extrait puis transforme les données d'une section de base de données. Lève un code générique en cas d'échec. */
+export async function resolveDatabaseSection(ctx, c, opts) {
+  const projected = c.query.mode === 'table' || c.query.mode === 'find';
+  const r = await extractRowsFor(ctx, c, { ...opts, ...(projected ? { fields: requiredFields(c) } : {}) });
+  return transformDataset(r.rows, c, { truncated: r.truncated === true });
+}
+
+/** Noms des colonnes produites par la requête d'une section (modes SQL / pipeline, sans schéma connu d'avance). */
+export async function detectColumns(ctx, c, opts) {
+  const r = await extractRowsFor(ctx, c, { ...opts, maxRows: 25 });
+  return (r.columns ?? []).map(String);
 }
 
 /** Mini-cache par génération : une source = au plus un tour d'appels, partagé par KPI et tableaux. */
@@ -115,6 +148,10 @@ async function resolveSection(ctx, s, env) {
       }
       return { status: 'ok', data: { total: events.length, groups: [...groups.values()].sort((a, b) => a.moduleId.localeCompare(b.moduleId)) } };
     }
+    case 'database_query_report':
+      // L'aperçu automatique du Constructeur n'interroge jamais les bases : il a son propre bouton (25 lignes).
+      if (env.skipDatabase) return { status: 'ok', data: { skipped: true } };
+      return { status: 'ok', data: await resolveDatabaseSection(ctx, c, env) };
   }
   return { status: 'unavailable' };
 }
@@ -134,7 +171,10 @@ export async function resolveSections(ctx, template, env) {
 
 function shrink(resolved) {
   let truncated = false;
-  for (const r of Object.values(resolved)) if (r?.data?.rows?.length > 50) { r.data.rows = r.data.rows.slice(0, 50); r.data.truncated = true; truncated = true; }
+  for (const r of Object.values(resolved)) {
+    if (r?.data?.tree) { if (shrinkTree(r.data, 50)) truncated = true; continue; }
+    if (r?.data?.rows?.length > 50) { r.data.rows = r.data.rows.slice(0, 50); r.data.truncated = true; truncated = true; }
+  }
   return truncated;
 }
 
@@ -179,7 +219,7 @@ export async function generateReport(ctx, instance, opts) {
     // Principal borné aux modules référencés (∩ droits de l'utilisateur) ; toujours lecture seule.
     const modules = used.filter(canRead);
     const mcpActor = `${actor.role ?? 'system'}:${String(actor.id ?? 'system')}`.slice(0, 80);
-    const env = { canRead, modules, actor: mcpActor, periodStart, periodEnd, fetch: null };
+    const env = { canRead, modules, actor: mcpActor, periodStart, periodEnd, fetch: null, skipDatabase: !persist && opts.skipDatabase === true };
     env.fetch = makeSourceFetcher(ctx, { modules: modules.length ? modules : ['report-builder'], actor: mcpActor, periodDays, canRead });
     const settings = settingsOf(instance);
     const resolved = await resolveSections(ctx, template, env);

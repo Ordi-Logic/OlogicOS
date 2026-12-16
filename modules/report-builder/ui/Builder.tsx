@@ -188,10 +188,11 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
         <Collapsible id="sections" title={t('builder.sections')} summary={String(tpl.sections.length)} open={panel === 'sections'} onToggle={togglePanel}>
           <ol className="flex flex-col gap-2" data-testid="rb-sections">
             {tpl.sections.map((s, i) => (
-              <li key={s.id} draggable onDragStart={() => { drag.current = i; }} onDragOver={(e) => e.preventDefault()}
+              <li key={s.id} onDragOver={(e) => e.preventDefault()}
                 onDrop={() => { const from = drag.current; drag.current = null; if (from !== null && from !== i) setTpl((x) => { const a = [...x.sections]; const [m] = a.splice(from, 1); a.splice(i, 0, m); return { ...x, sections: a }; }); }}
                 className="rounded-md border border-hud-border bg-hud-surface">
-                <div className="flex items-center gap-1 p-2">
+                {/* Seule la ligne de titre est une poignée : une carte entière `draggable` empêche de sélectionner le texte de ses champs. */}
+                <div className="flex cursor-grab items-center gap-1 p-2 active:cursor-grabbing" draggable onDragStart={() => { drag.current = i; }}>
                   <button type="button" className="min-w-0 flex-1 truncate text-left text-sm text-hud-primary" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>{i + 1}. {t(`blocks.${s.type}`)}{s.title ? ` — ${bi(s.title, lang)}` : ''}</button>
                   <Button onClick={() => move(i, -1)} disabled={i === 0} aria-label={t('builder.moveUp')}>↑</Button>
                   <Button onClick={() => move(i, 1)} disabled={i === tpl.sections.length - 1} aria-label={t('builder.moveDown')}>↓</Button>

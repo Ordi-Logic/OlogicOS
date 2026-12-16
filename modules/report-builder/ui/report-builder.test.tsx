@@ -300,6 +300,41 @@ describe('Section base de données', () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ groupBy: [{ field: 'region', label: 'Région' }] }));
   });
 
+  it('glisser-déposer : seule la ligne de titre est une poignée, les champs restent sélectionnables à la souris', async () => {
+    mockDb();
+    const { default: Builder } = await import('./Builder');
+    render(<Builder instanceId="r1" editing={null} lang="fr" onSaved={() => undefined} onCancel={() => undefined} initial={tpl({ sections: [{ id: 'b', type: 'database_query_report', config: full }, { id: 'a', type: 'text-notes', config: { markdown: 'x' } }] })} />);
+    fireEvent.click(within(screen.getByTestId('rb-panel-sections')).getByText(fr.builder.sections));
+    await screen.findByTestId('rb-db-engine');
+    const sections = screen.getByTestId('rb-sections');
+    const fields = sections.querySelectorAll('input:not([type="checkbox"]), select, textarea');
+    expect(fields.length).toBeGreaterThan(5);
+    for (const f of fields) expect(f.closest('[draggable="true"]'), f.outerHTML).toBeNull();
+
+    // Colonnes : poignée de la 1re, déposée sur la carte de la 2e.
+    const cards = () => [...screen.getByTestId('rb-db-columns').querySelectorAll(':scope > li')].slice(0, 2);
+    fireEvent.dragStart(cards()[0]!.querySelector('[draggable="true"]')!);
+    fireEvent.drop(cards()[1]!);
+    expect((cards()[0]!.querySelector('input:not([type])') as HTMLInputElement).value).toBe('Total');
+
+    // Sections : poignée de la 2e, déposée sur une colonne de la 1re (le dépôt doit remonter jusqu'à la section).
+    const items = () => [...sections.querySelectorAll(':scope > li')];
+    fireEvent.dragStart(items()[1]!.querySelector('[draggable="true"]')!);
+    fireEvent.drop(cards()[0]!);
+    expect(items()[0]!.textContent).toContain(fr.blocks['text-notes']);
+  });
+
+  it('colonne sélectionnée : un clic sur l’en-tête ne la retire pas, seule la case le fait', async () => {
+    mockDb();
+    const onChange = await mount(full);
+    const header = screen.getByTestId('rb-db-columns').querySelector('[draggable="true"]') as HTMLElement;
+    fireEvent.click(within(header).getByText('region'));
+    fireEvent.click(header);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(within(header).getByRole('checkbox', { name: 'region' }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ columns: [full.columns[1]] }));
+  });
+
   it('supprimer un calcul recale les tris de groupes qui le référencent', async () => {
     mockDb();
     const onChange = await mount({ ...full, aggregations: [full.aggregations[0], { field: '*', operation: 'count', label: 'N' }],

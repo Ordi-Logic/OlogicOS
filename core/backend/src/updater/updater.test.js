@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -68,7 +69,8 @@ function fakeGithub({ releases, tarball, status = 200, headers = {} }) {
   const srv = http.createServer((req, res) => {
     calls.push({ url: req.url, auth: req.headers.authorization, ua: req.headers['user-agent'], accept: req.headers.accept });
     if (req.url.startsWith('/repos/o/r/releases')) { res.writeHead(status, { 'content-type': 'application/json', ...headers }); return res.end(JSON.stringify(status === 200 ? releases(srv.base) : {})); }
-    if (req.url.startsWith('/tarball/')) { res.writeHead(200); return res.end(tarball); }
+    if (req.url.startsWith('/tarball/') || req.url === '/assets/release.tar.gz') { res.writeHead(200); return res.end(tarball); }
+    if (req.url === '/assets/SHA256SUMS') { res.writeHead(200); return res.end(`${createHash('sha256').update(tarball).digest('hex')}  release.tar.gz\n`); }
     res.writeHead(404); res.end();
   });
   return new Promise((r) => srv.listen(0, '127.0.0.1', () => { srv.base = `http://127.0.0.1:${srv.address().port}`; srv.calls = calls; r(srv); }));
@@ -99,7 +101,7 @@ function makeTree(version, { breakBuild = false } = {}) {
   return readFileSync(tgz);
 }
 
-async function harness(t, { breakBuild = false, healthy = true, current = '0.2.0' } = {}) {
+async function harness(t, { breakBuild = false, healthy = true, current = '0.2.0', published = ['release.tar.gz', 'SHA256SUMS'] } = {}) {
   const base = mkdtempSync(path.join(tmpdir(), 'upd-env-'));
   const rootDir = path.join(base, 'app');
   mkdirSync(path.join(rootDir, 'core/backend/src'), { recursive: true }); mkdirSync(path.join(rootDir, 'modules/local-mod'), { recursive: true });
@@ -107,7 +109,7 @@ async function harness(t, { breakBuild = false, healthy = true, current = '0.2.0
   writeFileSync(path.join(rootDir, 'core/backend/src/server.js'), `// ${current}`);
   writeFileSync(path.join(rootDir, '.env'), 'SECRET=1\n');
   writeFileSync(path.join(rootDir, 'modules/local-mod/module.json'), '{}');
-  const gh = await fakeGithub({ tarball: makeTree('0.2.1', { breakBuild }), releases: (b) => [{ tag_name: 'v0.2.1', name: 'v0.2.1', published_at: '2026-01-01T00:00:00Z', body: '## Fixes\n- a', html_url: 'https://github.com/o/r/releases/v0.2.1', tarball_url: `${b}/tarball/v0.2.1`, assets: [] }, { tag_name: 'v1.0.0', prerelease: true }] });
+  const gh = await fakeGithub({ tarball: makeTree('0.2.1', { breakBuild }), releases: (b) => [{ tag_name: 'v0.2.1', name: 'v0.2.1', published_at: '2026-01-01T00:00:00Z', body: '## Fixes\n- a', html_url: 'https://github.com/o/r/releases/v0.2.1', tarball_url: `${b}/tarball/v0.2.1`, assets: published.map((name) => ({ name, url: `${b}/assets/${name}`, browser_download_url: `${b}/assets/${name}` })) }, { tag_name: 'v1.0.0', prerelease: true }] });
   const health = http.createServer((_q, res) => { res.writeHead(healthy ? 200 : 503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ status: healthy ? 'ok' : 'degraded' })); });
   await new Promise((r) => health.listen(0, '127.0.0.1', r));
   const crypto = createCrypto({ masterKey: 'e'.repeat(64) });
@@ -164,6 +166,19 @@ test('build en échec : staging supprimé, instance intacte, historique « faile
   assert.equal(h.updater.status().running, null);
   void historyId;
 });
+
+for (const [label, published] of [['aucun asset (tarball GitHub)', []], ['archive sans SHA256SUMS', ['release.tar.gz']], ['SHA256SUMS sans archive', ['SHA256SUMS']]]) {
+  test(`checksum obligatoire : ${label} → mise à jour refusée, instance intacte`, async (t) => {
+    const h = await harness(t, { published });
+    await h.updater.init(); await h.updater.check();
+    await h.updater.apply({ targetTag: 'v0.2.1' });
+    const row = await waitFor(async () => { const r = (await h.updater.history())[0]; return r?.status === 'failed' || h.exited() ? r : null; });
+    assert.equal(h.exited(), 0);
+    assert.equal(h.version(), '0.2.0');
+    assert.match(JSON.stringify(row), /CHECKSUM_MISSING/);
+    assert.ok(!existsSync(`${h.rootDir}.staging`));
+  });
+}
 
 test('healthcheck KO : rollback automatique vers la version précédente', async (t) => {
   const h = await harness(t, { healthy: false });

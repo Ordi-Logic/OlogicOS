@@ -184,18 +184,16 @@ export function createUpdater({
     try {
       const token = settings.getGithubToken?.();
       const archiveAsset = rel.assets.find((a) => /\.tar\.gz$/i.test(a.name));
-      const url = archiveAsset ? (token ? archiveAsset.apiUrl : archiveAsset.url) : rel.tarballUrl;
-      if (!url) throw new UpdaterError('NO_ARCHIVE');
-      const dest = path.join(tmp, 'release.tar.gz');
-      const got = await standalone.downloadFile({ url, dest, token, fetchImpl, allowAnyHost });
       const sumAsset = rel.assets.find((a) => /(\.sha256(sum)?|sha256sums?(\.txt)?)$/i.test(a.name));
-      if (sumAsset && archiveAsset) {
-        const sumPath = path.join(tmp, 'sums');
-        await standalone.downloadFile({ url: token ? sumAsset.apiUrl : sumAsset.url, dest: sumPath, token, fetchImpl, allowAnyHost });
-        const expected = standalone.expectedChecksum(await readFile(sumPath, 'utf8'), archiveAsset.name);
-        if (!expected || expected !== got.sha256) throw new UpdaterError('CHECKSUM_MISMATCH');
-        await log1(`SHA-256 vérifié (${got.sha256.slice(0, 12)}…)`);
-      } else await log1(`Aucun checksum publié pour l'archive — SHA-256 calculé : ${got.sha256.slice(0, 12)}…`);
+      // Jamais d'installation non vérifiée : la release doit publier une archive .tar.gz ET sa somme SHA-256.
+      if (!archiveAsset || !sumAsset) throw new UpdaterError('CHECKSUM_MISSING');
+      const dest = path.join(tmp, 'release.tar.gz');
+      const got = await standalone.downloadFile({ url: token ? archiveAsset.apiUrl : archiveAsset.url, dest, token, fetchImpl, allowAnyHost });
+      const sumPath = path.join(tmp, 'sums');
+      await standalone.downloadFile({ url: token ? sumAsset.apiUrl : sumAsset.url, dest: sumPath, token, fetchImpl, allowAnyHost });
+      const expected = standalone.expectedChecksum(await readFile(sumPath, 'utf8'), archiveAsset.name);
+      if (!expected || expected !== got.sha256) throw new UpdaterError('CHECKSUM_MISMATCH');
+      await log1(`SHA-256 vérifié (${got.sha256.slice(0, 12)}…)`);
       await standalone.extractArchive({ archive: dest, dest: staging });
     } finally { await rm(tmp, { recursive: true, force: true }).catch(() => {}); }
   }

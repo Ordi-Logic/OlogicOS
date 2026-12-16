@@ -1005,6 +1005,7 @@
         "MANUAL_REQUIRED": "No Docker webhook configured: manual update required.",
         "BUILD_FAILED": "The build failed: the running instance is untouched.",
         "NOT_WRITABLE": "The application's parent folder is not writable.",
+        "CHECKSUM_MISSING": "The release does not publish a .tar.gz archive with its SHA-256 checksum.",
         "CHECKSUM_MISMATCH": "Invalid SHA-256 checksum.",
         "generic": "Something went wrong. Please retry."
       }

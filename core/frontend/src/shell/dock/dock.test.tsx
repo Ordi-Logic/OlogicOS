@@ -38,6 +38,22 @@ describe('Dock', () => {
     expect(screen.getByTestId('dock-ws-demo-count')).toHaveTextContent('2');
   });
 
+  it('le lanceur regroupe les applications par famille', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+    const mod = (id: string, category: string) => ({ id, status: 'loaded', manifest: { id, version: '1.0.0', name: id, category } });
+    client.setQueryData(['modules'], [mod('pve', 'virtualization'), mod('nas', 'storage'), mod('pg', 'database'), mod('x', 'inconnue')]);
+    render(<QueryClientProvider client={client}><Dock /></QueryClientProvider>);
+    fireEvent.click(screen.getByTestId('dock-launcher'));
+    const infra = screen.getByTestId('launcher-group-infrastructure');
+    expect(infra).toContainElement(screen.getByTestId('launcher-card-pve'));
+    expect(infra).toContainElement(screen.getByTestId('launcher-card-nas'));
+    expect(screen.getByTestId('launcher-group-database')).toContainElement(screen.getByTestId('launcher-card-pg'));
+    expect(screen.getByTestId('launcher-group-other')).toContainElement(screen.getByTestId('launcher-card-x'));
+    expect(screen.queryByTestId('launcher-group-network')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /^(Bases de données|Databases)$/ }));
+    expect(screen.queryByTestId('launcher-card-pve')).toBeNull();
+  });
+
   it('le lanceur s’ouvre et se ferme avec Échap', () => {
     wrap();
     fireEvent.click(screen.getByTestId('dock-launcher'));

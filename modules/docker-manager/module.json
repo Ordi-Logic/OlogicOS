@@ -15,6 +15,10 @@
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "ssh", "label": {"fr": "Accès SSH", "en": "SSH access"}, "accepts": [{"type": "username_password", "map": {"username": "username", "password": "password"}, "set": {"authType": "password"}}, {"type": "ssh_key", "map": {"username": "username", "privateKey": "privateKey", "passphrase": "passphrase"}, "set": {"authType": "privateKey"}}]},
+      {"id": "tls", "label": {"fr": "Certificat client TLS", "en": "TLS client certificate"}, "accepts": [{"type": "certificate", "map": {"certificatePem": "tlsCert", "privateKeyPem": "tlsKey"}}]}
+    ],
     "schema": [
       {
         "key": "instanceName",

@@ -13,6 +13,10 @@
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "api", "label": {"fr": "Secret du jeton API", "en": "API token secret"}, "accepts": [{"type": "api_token", "map": {"token": "apiTokenSecret"}}]},
+      {"id": "ssh", "label": {"fr": "Accès SSH", "en": "SSH access"}, "accepts": [{"type": "username_password", "map": {"username": "sshUsername", "password": "sshPassword"}}, {"type": "ssh_key", "map": {"username": "sshUsername", "privateKey": "sshPrivateKey"}}]}
+    ],
     "schema": [
       {
         "key": "instanceName",

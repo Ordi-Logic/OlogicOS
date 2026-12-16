@@ -1,0 +1,47 @@
+// Journal d'audit du coffre (`system_vault_audit`). Aucune valeur de secret : les champs sont construits par liste blanche.
+export const AUDIT_ACTIONS = ['REVEAL', 'CREATE', 'UPDATE', 'DELETE', 'GENERATE', 'ATTACH', 'TEST'];
+
+const clip = (v, n) => (v === null || v === undefined ? null : String(v).slice(0, n));
+const escape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function auditRow(req, action, { credential = null, credentialId = null, outcome = 'success', reason = null } = {}) {
+  const u = req?.currentUser;
+  return {
+    timestamp: new Date(), action, outcome, reason: clip(reason, 80),
+    userId: u ? String(u._id) : null, username: clip(u?.email, 254),
+    credentialId: clip(credential?.id ?? credentialId, 64), credentialLabel: clip(credential?.label, 120),
+    ipAddress: clip(req?.ip, 64),
+  };
+}
+
+export function createVaultAuditRepo(db) {
+  const col = db.collection('system_vault_audit');
+  return {
+    insert: async (row) => { await col.insertOne({ ...row }); },
+    list({ action, credentialId, username, from, to, before, limit = 100 } = {}) {
+      const q = {};
+      if (action) q.action = action;
+      if (credentialId) q.credentialId = credentialId;
+      if (username) q.username = { $regex: escape(username), $options: 'i' };
+      const ts = {};
+      if (from) ts.$gte = new Date(from);
+      if (to) ts.$lte = new Date(to);
+      if (before) ts.$lt = new Date(before);
+      if (Object.keys(ts).length) q.timestamp = ts;
+      return col.find(q, { projection: { _id: 0 } }).sort({ timestamp: -1 }).limit(limit).toArray();
+    },
+  };
+}
+
+export function createMemoryVaultAuditRepo() {
+  const rows = [];
+  return {
+    insert: async (row) => { rows.push({ ...row }); },
+    list: async ({ action, credentialId, username, from, to, before, limit = 100 } = {}) => rows
+      .filter((r) => (!action || r.action === action) && (!credentialId || r.credentialId === credentialId)
+        && (!username || String(r.username ?? '').toLowerCase().includes(String(username).toLowerCase()))
+        && (!from || r.timestamp >= new Date(from)) && (!to || r.timestamp <= new Date(to)) && (!before || r.timestamp < new Date(before)))
+      .slice().reverse().slice(0, limit),
+    _all: rows,
+  };
+}

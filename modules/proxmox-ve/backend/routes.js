@@ -111,6 +111,8 @@ export async function createRoutes(ctx) {
     const blank = (v) => !v || v === MASK;
     if ((blank(cfg.apiTokenId) || blank(cfg.apiTokenSecret)) && cfg.instanceId) { // champs masqués/vides : on réutilise ceux de l'instance stockée
       const stored = await getInstance(cfg.instanceId);
+      // Les secrets stockés ne sont réutilisés que si la cible (hôte, port) n'a pas changé.
+      if (cfg.host !== stored.config.host || Number(cfg.port ?? 8006) !== Number(stored.config.port ?? 8006)) return { ok: false, error: 'invalid_input' };
       if (blank(cfg.apiTokenId)) cfg.apiTokenId = stored.config.apiTokenId;
       if (blank(cfg.apiTokenSecret)) cfg.apiTokenSecret = stored.config.apiTokenSecret;
     }

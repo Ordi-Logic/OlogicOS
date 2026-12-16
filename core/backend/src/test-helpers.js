@@ -8,6 +8,8 @@ import { createMemoryDesktopsRepo } from './repos/desktops.js';
 import { createMemoryIntegrationsRepo } from './integrations/repo.js';
 import { createMemorySetupRepo } from './repos/setup.js';
 import { createMemoryLicenseRepo } from './repos/license.js';
+import { createMemoryVaultRepo } from './vault/repo.js';
+import { createMemoryVaultAuditRepo } from './vault/audit.js';
 
 export function memoryRepos() {
   const users = []; const insts = []; const jobs = []; const events = []; const keys = []; const audits = [];
@@ -42,7 +44,7 @@ export function memoryRepos() {
       update: async (id, { set, unset }) => {
         const i = insts.find((x) => x._id === id);
         for (const [k, v] of Object.entries(set)) { const [a, b] = k.split('.'); b ? (i[a][b] = v) : (i[a] = v); }
-        for (const k of Object.keys(unset)) { const [a, b] = k.split('.'); delete i[a][b]; }
+        for (const k of Object.keys(unset)) { const [a, b] = k.split('.'); if (b) delete i[a][b]; else delete i[a]; }
         return structuredClone(i);
       },
       replaceSecret: async (id, field, expected, next) => { const i = insts.find((x) => x._id === id); if (!i || i.secrets?.[field]?.ct !== expected.ct) return false; i.secrets[field] = next; return true; },
@@ -74,6 +76,8 @@ export function memoryRepos() {
     desktops: createMemoryDesktopsRepo(),
     setup: createMemorySetupRepo(),
     license: createMemoryLicenseRepo(),
+    vault: createMemoryVaultRepo(),
+    vaultAudit: createMemoryVaultAuditRepo(),
     integrations: createMemoryIntegrationsRepo(),
     apiKeys: {
       insert: async (d) => { const k = { _id: `k${++n}`, ...d }; keys.push(k); return { ...k }; },

@@ -9,15 +9,40 @@ import { tm } from '../i18n';
 import { SchemaForm, type InstanceDraft } from '../components/SchemaForm';
 import { Button, IconButton, Modal, StatusDot } from '../components/ui';
 import { AlertPoliciesPanel } from '../components/AlertPoliciesPanel';
+import { CredentialSourcePicker } from '../components/credentials/CredentialSourcePicker';
+import { CredentialSlotsContext, useVaultBindings } from '../components/credentials/useVaultBindings';
 import { Icon } from '../components/Icon';
 import type { Instance, ModuleInfo } from '../types';
 
-type Dialog = { kind: 'form'; instance: Instance | null } | { kind: 'delete'; instance: Instance } | null;
+type Dialog = { kind: 'form'; instance: Instance | null } | { kind: 'delete' | 'credentials'; instance: Instance } | null;
+
+/** Opérateur (Blind-Use) : ne change que la liaison au coffre d'une instance existante. */
+function BindCredentialsForm({ instance, onDone, onCancel }: { instance: Instance; onDone: () => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const vault = useVaultBindings(instance);
+  const save = useMutation({
+    mutationFn: () => apiFetch(`/api/instances/${instance.id}/vault-bindings`, { method: 'PUT', json: vault.payload() }),
+    onSuccess: onDone,
+  });
+  const changes = vault.payload().vaultBindings;
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs text-hud-muted">{t('vault.picker.operatorHint')}</p>
+      <CredentialSourcePicker vault={vault} bindOnly />
+      {save.error && <p role="alert" className="text-xs text-hud-danger">{(save.error as Error).message}</p>}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button variant="primary" disabled={save.isPending || !changes || Object.values(changes).some((v) => !v)} onClick={() => save.mutate()}>{t('common.save')}</Button>
+      </div>
+    </div>
+  );
+}
 
 export default function InstancesApp({ initialModuleId }: { initialModuleId?: string } = {}) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const canWrite = useAuth((s) => s.user?.role === 'admin');
+  const canBind = useAuth((s) => s.user?.role === 'operator');
   const { data: modules = [], isLoading } = useModules();
   const { data: instances = [] } = useInstances();
   const [selected, setSelected] = useState<string | undefined>(initialModuleId);
@@ -70,6 +95,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const customSettings = mod?.manifest?.instanceConfig.autoGenerateFromSchema === false && ui?.Settings;
   const Settings = ui?.Settings;
   const alertDefs = mod?.manifest?.alertDefinitions ?? [];
+  const slots = mod?.manifest?.instanceConfig.credentialSlots ?? [];
 
   if (isLoading) return <p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>;
   if (!modules.length) return <p className="p-6 text-sm text-hud-muted">{t('instances.noModules')}</p>;
@@ -151,6 +177,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                               <IconButton icon="trash" label={`${t('common.delete')} ${i.name}`} onClick={() => setDialog({ kind: 'delete', instance: i })} className="hover:!text-hud-danger" />
                             </div>
                           )}
+                          {canBind && slots.length > 0 && <IconButton icon="lock" label={`${t('vault.picker.operatorAction')} ${i.name}`} onClick={() => setDialog({ kind: 'credentials', instance: i })} />}
                         </td>
                       </tr>
                     ))}
@@ -179,6 +206,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
           )}
           {/* Toujours monté (masqué) : basculer d'onglet ne perd pas la saisie en cours. */}
           <div hidden={alertDefs.length > 0 && formTab === 'alerts'}>
+            <CredentialSlotsContext.Provider value={canWrite ? slots : []}>
             {customSettings && Settings ? (
               <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
                 <Settings moduleId={mod.id} instance={dialog.instance} defaults={dialog.instance ? undefined : defaults} onClose={() => { void refresh(); closeDialog(); }} />
@@ -190,7 +218,16 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                 onSubmit={(draft) => save.mutate({ draft, instance: dialog.instance })} onCancel={closeDialog}
               />
             )}
+            </CredentialSlotsContext.Provider>
           </div>
+        </Modal>
+      )}
+
+      {dialog?.kind === 'credentials' && (
+        <Modal wide onClose={closeDialog} title={t('vault.picker.operatorTitle', { name: dialog.instance.name })}>
+          <CredentialSlotsContext.Provider value={slots}>
+            <BindCredentialsForm instance={dialog.instance} onCancel={closeDialog} onDone={() => { void refresh(); closeDialog(); }} />
+          </CredentialSlotsContext.Provider>
         </Modal>
       )}
 

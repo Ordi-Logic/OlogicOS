@@ -85,7 +85,7 @@ test('routes HTTP : JWT exigé, test-connection réservé aux admins, écritures
   assert.equal((await app.inject({ url: `${base}/instances/${id}/latest`, headers: viewer })).statusCode, 200);
   assert.equal((await app.inject({ url: `${base}/instances/${id}/sessions`, headers: viewer })).statusCode, 403, 'données de sessions : opérateurs et admins');
   assert.equal((await app.inject({ method: 'POST', url: `${base}/test-connection`, headers: viewer, payload: { host: 'h', username: 'u', password: 'p' } })).statusCode, 403);
-  const t = (await app.inject({ method: 'POST', url: `${base}/test-connection`, headers: admin, payload: { instanceId: id, host: 'h', username: 'u', password: '********' } })).json();
+  const t = (await app.inject({ method: 'POST', url: `${base}/test-connection`, headers: admin, payload: { instanceId: id, host: CFG.host, username: CFG.username, password: '********' } })).json();
   assert.equal(t.ok, true); assert.equal(seen.targets.at(-1).password, PW, 'mot de passe masqué → valeur stockée');
   assert.ok(!JSON.stringify(t).includes(PW));
   const n = seen.queries.length;

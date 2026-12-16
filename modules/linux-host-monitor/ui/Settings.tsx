@@ -2,7 +2,7 @@
 // niveau sudo) et épinglage de la clé d'hôte. Secrets jamais pré-remplis : un champ vide à l'édition conserve la valeur stockée.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 import { errText } from './useHost';
 
 const HOST = /^[A-Za-z0-9.:-]{1,253}$/;
@@ -24,25 +24,26 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const [test, setTest] = useState<Test>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
   const poll = Number(f.pollingIntervalSec); const hours = Number(f.updatesCheckIntervalHours); const port = Number(f.sshPort);
   const hasSecret = f.authType === 'password' ? !!f.password || (!!instance && c.authType === 'password') : !!f.privateKey || (!!instance && c.authType !== 'password');
   const errors = {
-    instanceName: !f.instanceName.trim(), host: !HOST.test(f.host.trim()), sshPort: !Number.isInteger(port) || port < 1 || port > 65535, username: !f.username.trim(),
-    pollingIntervalSec: !Number.isFinite(poll) || poll < 10 || poll > 3600, updatesCheckIntervalHours: !Number.isFinite(hours) || hours < 1 || hours > 24, secret: !hasSecret,
+    instanceName: !f.instanceName.trim(), host: !HOST.test(f.host.trim()), sshPort: !Number.isInteger(port) || port < 1 || port > 65535, username: !vault.covers('username') && !f.username.trim(),
+    pollingIntervalSec: !Number.isFinite(poll) || poll < 10 || poll > 3600, updatesCheckIntervalHours: !Number.isFinite(hours) || hours < 1 || hours > 24, secret: !vault.covers('privateKey') && !hasSecret,
   };
   const invalid = Object.values(errors).some(Boolean);
 
   const secrets = () => ({ ...(f.authType === 'password' && f.password ? { password: f.password } : {}), ...(f.authType === 'privateKey' && f.privateKey ? { privateKey: f.privateKey } : {}), ...(f.sudoPassword ? { sudoPassword: f.sudoPassword } : {}) });
   const runTest = async () => {
     setTest({ state: 'running' });
-    const body = { instanceId: instance?.id, host: f.host.trim(), sshPort: port, username: f.username.trim(), authType: f.authType, ...(f.sshHostKeySha256.trim() ? { sshHostKeySha256: f.sshHostKeySha256.trim() } : {}), ...secrets() };
+    const body = { instanceId: instance?.id, ...vault.testPayload(), host: f.host.trim(), sshPort: port, username: f.username.trim(), authType: f.authType, ...(f.sshHostKeySha256.trim() ? { sshHostKeySha256: f.sshHostKeySha256.trim() } : {}), ...secrets() };
     try { setTest({ state: 'done', ...(await apiFetch<Probe>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: body })) }); }
     catch (e) { setTest({ state: 'fail', reason: e instanceof ApiError ? e.message : 'error' }); }
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const config = {
@@ -50,8 +51,8 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
         updatesCheckIntervalHours: hours, pollingIntervalSec: poll, ...(f.sshHostKeySha256.trim() ? { sshHostKeySha256: f.sshHostKeySha256.trim() } : {}), ...secrets(),
       };
       const body = { name: f.instanceName.trim(), config };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -72,10 +73,12 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="lhm-settings">
-      {field('instanceName')}{field('host')}{field('sshPort', 'number')}{field('username')}
-      <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.authType')}</span>
-        <select className={inputClass} data-testid="lhm-auth" value={f.authType} onChange={(e) => set('authType', e.target.value as Form['authType'])}><option value="privateKey">{t('settings.authKey')}</option><option value="password">{t('settings.authPassword')}</option></select></label>
-      {f.authType === 'password' ? secret('password') : secret('privateKey')}
+      {field('instanceName')}<CredentialSourcePicker vault={vault} />{field('host')}{field('sshPort', 'number')}{!vault.covers('username') && field('username')}
+      {!vault.covers('privateKey') && <>
+        <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.authType')}</span>
+          <select className={inputClass} data-testid="lhm-auth" value={f.authType} onChange={(e) => set('authType', e.target.value as Form['authType'])}><option value="privateKey">{t('settings.authKey')}</option><option value="password">{t('settings.authPassword')}</option></select></label>
+        {f.authType === 'password' ? secret('password') : secret('privateKey')}
+      </>}
       {secret('sudoPassword')}
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.sshHostKeySha256')}</span><input className={inputClass} data-testid="lhm-pin" value={f.sshHostKeySha256} onChange={(e) => set('sshHostKeySha256', e.target.value)} /></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.autoRefreshUpdates} onChange={(e) => set('autoRefreshUpdates', e.target.checked)} />{t('module.fields.autoRefreshUpdates')}</label>
@@ -95,7 +98,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
         </div>
       </div>
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
-      <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('cancel')}</Button><Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button></div>
+      <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('cancel')}</Button><Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button></div>
     </form>
   );
 }

@@ -1,5 +1,7 @@
 import { MASK } from '../crypto/index.js';
 import { validateConfig, isSecretField } from './validate.js';
+import { fieldsOfSlot, slotFor } from '../vault/slots.js';
+import { vaultError } from '../vault/errors.js';
 
 const httpError = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
 // Champs qui désignent la cible à laquelle les secrets sont envoyés : hôte, port ou URL.
@@ -14,7 +16,18 @@ const aadFor = (moduleId, instanceId, key) => `${moduleId}:${instanceId}:${key}`
  * Logique métier des ModuleInstances : validation contre le manifeste,
  * chiffrement des secrets au repos, masquage dans toute réponse publique.
  */
-export function createInstancesService({ instances, crypto, registry, hooks = {}, license = null }) {
+export function createInstancesService({ instances, crypto, registry, hooks = {}, license = null, vault = null }) {
+  const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  /** `vaultBindings` reçu d'un client : objet { slotId: credentialId | null }. */
+  function bindingsInput(value) {
+    if (value === undefined) return {};
+    if (!isPlainObject(value) || Object.values(value).some((v) => v !== null && typeof v !== 'string')) throw httpError(400, 'vaultBindings: objet { slot: id } attendu');
+    if (Object.keys(value).length && !vault) throw vaultError(503, 'VAULT_UNAVAILABLE');
+    return value;
+  }
+  const activeBindings = (b) => Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null));
+  /** Une entrée ne doit pas disparaître entre sa vérification et l'écriture de la liaison. */
+  const withVaultLock = (bindings, fn) => (vault && Object.keys(bindings ?? {}).length ? vault.withLock(fn) : fn());
   // Quota de licence : sérialise « vérifier + insérer » pour qu'une rafale de créations ne dépasse pas le plafond.
   let quotaChain = Promise.resolve();
   const withQuota = (manifest, fn) => {
@@ -52,6 +65,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       status: inst.status,
       lastSeenAt: inst.lastSeenAt,
       tags: inst.tags,
+      vaultBindings: inst.vaultBindings ?? {},
       alertPolicies: inst.alertPolicies ?? {},
       createdAt: inst.createdAt,
       updatedAt: inst.updatedAt,
@@ -81,16 +95,24 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     const manifest = manifestOf(moduleId);
     const name = checkName(body.name);
     if (manifest.singleton && (await instances.list({ moduleId })).length) throw httpError(409, `Le module ${moduleId} est à instance unique`);
-    const { config, secrets, errors } = validateConfig(manifest, body.config ?? {}, { allowMissingSecrets: draft });
+    const vaultBindings = activeBindings(bindingsInput(body.vaultBindings));
+    const bound = Object.keys(vaultBindings).length ? await vault.resolveBindings(manifest, vaultBindings) : null;
+    const covered = bound ? new Set(Object.keys(vaultBindings).flatMap((s) => fieldsOfSlot(slotFor(manifest, s)))) : null;
+    const { config, secrets, errors } = validateConfig(manifest, body.config ?? {}, { allowMissingSecrets: draft, covered });
     if (errors.length) throw httpError(400, 'Configuration invalide', errors);
+    if (bound) Object.assign(config, bound.publicValues);
     if (await instances.findByName(moduleId, name)) throw httpError(409, `Une instance « ${name} » existe déjà pour ${moduleId}`);
     checkTags(body.tags);
     if (license && !manifest.singleton) await assertQuota();
-    return { manifest, name, config, secrets };
+    return { manifest, name, config, secrets, vaultBindings };
   }
 
-  async function create(moduleId, body = {}, user, { draft = false } = {}) {
-    const { manifest, name, config, secrets } = await validateCreate(moduleId, body, { draft });
+  function create(moduleId, body = {}, user, opts = {}) {
+    return withVaultLock(body.vaultBindings, () => createLocked(moduleId, body, user, opts));
+  }
+
+  async function createLocked(moduleId, body, user, { draft = false } = {}) {
+    const { manifest, name, config, secrets, vaultBindings } = await validateCreate(moduleId, body, { draft });
 
     return withQuota(manifest, async () => {
     const _id = instances.newId();
@@ -100,6 +122,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       enabled: draft ? false : body.enabled !== false,
       config,
       secrets: encryptSecrets(moduleId, String(_id), secrets),
+      ...(Object.keys(vaultBindings).length ? { vaultBindings } : {}),
       status: 'unknown', lastSeenAt: null,
       tags: checkTags(body.tags),
       createdBy: user ? String(user._id) : null,
@@ -117,11 +140,18 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     return inst;
   }
 
-  async function update(id, patch = {}) {
+  function update(id, patch = {}) {
+    return withVaultLock(patch.vaultBindings, () => updateLocked(id, patch));
+  }
+
+  async function updateLocked(id, patch) {
     const inst = await getRaw(id);
     const manifest = manifestOf(inst.moduleId);
     const set = { updatedAt: new Date() };
     const unset = {};
+    const changes = bindingsInput(patch.vaultBindings);
+    const rebinding = Object.keys(changes).length > 0;
+    const bindings = activeBindings({ ...(inst.vaultBindings ?? {}), ...changes });
 
     if (patch.name !== undefined) {
       const name = checkName(patch.name);
@@ -137,17 +167,40 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     }
     if (patch.tags !== undefined) set.tags = checkTags(patch.tags);
 
-    if (patch.config !== undefined) {
-      const { config, secrets, clearSecrets, errors } = validateConfig(manifest, patch.config, {
-        partial: true, existingSecrets: Object.keys(inst.secrets ?? {}),
+    if (patch.config !== undefined || rebinding) {
+      for (const s of Object.keys(changes)) if (!slotFor(manifest, s)) throw vaultError(400, 'VAULT_INCOMPATIBLE', { slot: s.slice(0, 40), reason: 'slot' });
+      const boundFields = new Set(Object.keys(bindings).flatMap((s) => { const slot = slotFor(manifest, s); return slot ? fieldsOfSlot(slot) : []; }));
+      const { config, secrets, clearSecrets, errors } = validateConfig(manifest, patch.config ?? {}, {
+        partial: true, existingSecrets: Object.keys(inst.secrets ?? {}), covered: boundFields.size ? boundFields : null,
       });
+      // Retour à un identifiant local : les secrets requis du slot détaché doivent être fournis maintenant.
+      for (const [s, v] of Object.entries(changes)) {
+        if (v !== null || !inst.vaultBindings?.[s]) continue;
+        const keys = fieldsOfSlot(slotFor(manifest, s));
+        for (const f of manifest.instanceConfig.schema) {
+          if (keys.includes(f.key) && f.required && isSecretField(f) && !Object.hasOwn(secrets, f.key)) errors.push(`${f.key}: requis`);
+        }
+      }
       if (errors.length) throw httpError(400, 'Configuration invalide', errors);
+      if (rebinding) {
+        const added = activeBindings(changes);
+        const bound = await vault.resolveBindings(manifest, added);
+        Object.assign(config, bound.publicValues);
+        for (const s of Object.keys(added)) {
+          // Les secrets locaux du slot sont remplacés par la référence au coffre.
+          for (const k of fieldsOfSlot(slotFor(manifest, s))) if (inst.secrets?.[k]) unset[`secrets.${k}`] = '';
+        }
+        if (Object.keys(bindings).length) set.vaultBindings = bindings;
+        else unset.vaultBindings = '';
+      }
       // Un secret stocké ne part jamais vers une nouvelle cible : il faut le ressaisir ou l'effacer.
       const moved = manifest.instanceConfig.schema.some((f) => isTargetField(f) && Object.hasOwn(config, f.key)
         && targetValue(config[f.key]) !== targetValue(inst.config?.[f.key] ?? f.default));
       if (moved) {
-        const kept = Object.keys(inst.secrets ?? {}).filter((k) => !Object.hasOwn(secrets, k) && !clearSecrets.includes(k));
+        const kept = Object.keys(inst.secrets ?? {}).filter((k) => !Object.hasOwn(secrets, k) && !clearSecrets.includes(k) && !unset[`secrets.${k}`]);
         if (kept.length) throw httpError(400, 'Configuration invalide', kept.map((k) => `${k}: à ressaisir, l'hôte, l'URL ou le port a changé`));
+        const unconfirmed = Object.keys(bindings).filter((s) => !Object.hasOwn(changes, s));
+        if (unconfirmed.length) throw httpError(400, 'Configuration invalide', unconfirmed.map((s) => `${s}: identifiant du coffre à reconfirmer, l'hôte, l'URL ou le port a changé`));
       }
       for (const [k, v] of Object.entries(config)) set[`config.${k}`] = v;
       for (const [k, v] of Object.entries(encryptSecrets(inst.moduleId, String(inst._id), secrets))) set[`secrets.${k}`] = v;
@@ -158,6 +211,26 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     await hooks.changed?.(String(inst._id));
     if (disabling) await hooks.disabled?.(inst.moduleId, String(inst._id));
     return toPublic(updated);
+  }
+
+  /**
+   * Change UNIQUEMENT les liaisons au coffre d'une instance existante, pour `user` (admin ou operator).
+   * Un non-admin ne peut ni détacher, ni attacher une entrée hors de ses cibles autorisées.
+   */
+  function setVaultBindings(id, changes, user) {
+    if (!vault) return Promise.reject(vaultError(503, 'VAULT_UNAVAILABLE'));
+    return vault.withLock(async () => {
+      const inst = await getRaw(id);
+      const manifest = manifestOf(inst.moduleId);
+      const input = bindingsInput(changes);
+      const added = activeBindings(input);
+      if (user?.role !== 'admin' && Object.keys(added).length !== Object.keys(input).length) throw vaultError(403, 'VAULT_FORBIDDEN');
+      if (Object.keys(added).length) {
+        const bound = await vault.resolveBindings(manifest, added, { user });
+        vault.assertTargets(user, manifest, { ...inst.config, ...bound.values }, bound.entries);
+      }
+      return updateLocked(id, { vaultBindings: input });
+    });
   }
 
   async function remove(id) {
@@ -180,11 +253,16 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     for (const f of manifest.instanceConfig.schema.filter(isSecretField)) {
       if (inst.secrets?.[f.key]) secrets[f.key] = crypto.decrypt(inst.secrets[f.key], aadFor(inst.moduleId, String(inst._id), f.key));
     }
-    return { ...inst, id: String(inst._id), config: { ...inst.config, ...secrets }, secrets: undefined };
+    let config = { ...inst.config, ...secrets };
+    if (inst.vaultBindings && Object.keys(inst.vaultBindings).length) {
+      if (!vault) throw vaultError(503, 'VAULT_UNAVAILABLE');
+      config = await vault.resolveInstanceConfig(manifest, inst, config);
+    }
+    return { ...inst, id: String(inst._id), config, secrets: undefined };
   }
 
   return {
-    create, validateCreate, update, remove, getDecrypted, toPublic,
+    create, validateCreate, update, setVaultBindings, remove, getDecrypted, toPublic,
     get: async (id) => toPublic(await getRaw(id)),
     list: async (filter = {}) => (await instances.list(filter)).map(toPublic),
   };

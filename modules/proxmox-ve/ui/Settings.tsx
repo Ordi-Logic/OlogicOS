@@ -2,7 +2,7 @@
 // Secrets jamais pré-remplis : un champ vide à l'édition conserve la valeur stockée.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 
 interface Form { instanceName: string; host: string; port: string; apiTokenId: string; apiTokenSecret: string; ignoreSslErrors: boolean; pollingIntervalSec: string; usageWarnPct: string; sshUsername: string; sshPort: string; sshPassword: string; sshPrivateKey: string; sshRemove: boolean }
 type Test = { state: 'idle' | 'running' } | { state: 'ok'; version: string | null; nodes: number; guests: number } | { state: 'fail'; reason: string };
@@ -19,6 +19,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [test, setTest] = useState<Test>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const port = Number(f.port); const sshPort = Number(f.sshPort);
@@ -28,7 +29,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     port: !Number.isInteger(port) || port < 1 || port > 65535,
     pollingIntervalSec: !Number.isFinite(poll) || poll < 5 || poll > 3600,
     usageWarnPct: !Number.isFinite(warn) || warn < 50 || warn > 99,
-    apiTokenSecret: !instance && !f.apiTokenSecret,
+    apiTokenSecret: !vault.covers('apiTokenSecret') && !instance && !f.apiTokenSecret,
     sshPort: !Number.isInteger(sshPort) || sshPort < 1 || sshPort > 65535,
   };
   const invalid = Object.values(errors).some(Boolean);
@@ -45,7 +46,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     try {
       const r = await apiFetch<{ ok: boolean; version?: string | null; nodes?: number; guests?: number; error?: string }>(`/api/modules/${moduleId}/test-connection`, {
         method: 'POST',
-        json: { instanceId: instance?.id, host: f.host.trim(), port, apiTokenId: f.apiTokenId.trim(), ignoreSslErrors: f.ignoreSslErrors, ...(f.apiTokenSecret ? { apiTokenSecret: f.apiTokenSecret } : {}) },
+        json: { instanceId: instance?.id, ...vault.testPayload(), host: f.host.trim(), port, apiTokenId: f.apiTokenId.trim(), ignoreSslErrors: f.ignoreSslErrors, ...(f.apiTokenSecret ? { apiTokenSecret: f.apiTokenSecret } : {}) },
       });
       setTest(r.ok ? { state: 'ok', version: r.version ?? null, nodes: r.nodes ?? 0, guests: r.guests ?? 0 } : { state: 'fail', reason: t(`errors.${r.error}`, { defaultValue: r.error ?? t('errors.error') }) });
     } catch (e) { setTest({ state: 'fail', reason: e instanceof ApiError ? e.message : t('errors.error') }); }
@@ -53,12 +54,12 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const body = { name: f.instanceName.trim(), config: config() };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -72,20 +73,23 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="proxmox-settings">
-      {field('instanceName')}{field('host')}{field('port', 'number')}{field('apiTokenId')}
+      {field('instanceName')}<CredentialSourcePicker vault={vault} />{field('host')}{field('port', 'number')}{field('apiTokenId')}
+      {!vault.covers('apiTokenSecret') && (
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.apiTokenSecret')}</span>
         <input className={inputClass} type="password" autoComplete="off" value={f.apiTokenSecret} placeholder={instance ? t('settings.secretUnchanged') : ''} onChange={(e) => set('apiTokenSecret', e.target.value)} aria-invalid={errors.apiTokenSecret} />
         {errors.apiTokenSecret && <span className="text-xs text-hud-danger">{t('settings.required')}</span>}
       </label>
+      )}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ignoreSslErrors} onChange={(e) => set('ignoreSslErrors', e.target.checked)} />{t('module.fields.ignoreSslErrors')}</label>
       {field('pollingIntervalSec', 'number')}{field('usageWarnPct', 'number')}
       <fieldset className="flex flex-col gap-3 rounded-md border border-hud-border p-3">
         <legend className="hud-label px-1">{t('settings.ssh.title')}</legend>
         <p className="text-xs text-hud-muted">{t('settings.ssh.hint')}</p>
-        <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.sshUsername')}</span>
+        {!vault.covers('sshUsername') && <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.sshUsername')}</span>
           <input className={inputClass} value={f.sshUsername} onChange={(e) => set('sshUsername', e.target.value)} />
-        </label>
+        </label>}
         {field('sshPort', 'number')}
+        {!vault.covers('sshPassword') && <>
         <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.sshPassword')}</span>
           <input className={inputClass} type="password" autoComplete="new-password" value={f.sshPassword} disabled={f.sshRemove} placeholder={hasSsh ? t('settings.secretUnchanged') : ''} onChange={(e) => set('sshPassword', e.target.value)} />
         </label>
@@ -93,6 +97,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
           <textarea className={`${inputClass} font-mono`} rows={4} autoComplete="off" spellCheck={false} value={f.sshPrivateKey} disabled={f.sshRemove} placeholder={hasSsh ? t('settings.secretUnchanged') : ''} onChange={(e) => set('sshPrivateKey', e.target.value)} />
         </label>
         {instance && hasSsh && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.sshRemove} onChange={(e) => set('sshRemove', e.target.checked)} />{t('settings.ssh.remove')}</label>}
+        </>}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" disabled={!f.host.trim() || errors.port || errors.apiTokenId || test.state === 'running' || (!instance && errors.apiTokenSecret)} onClick={() => void runTest()}>
@@ -106,7 +111,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={onClose}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button>
+        <Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button>
       </div>
     </form>
   );

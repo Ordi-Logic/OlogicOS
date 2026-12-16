@@ -115,6 +115,8 @@ export async function createRoutes(ctx) {
     const cfg = { ...req.body };
     if (cfg.instanceId) { // champs masqués/vides : on réutilise ceux de l'instance stockée
       const stored = await getInstance(cfg.instanceId);
+      // Les identifiants stockés ne sont réutilisés que si la cible (hôte, port) n'a pas changé.
+      if (cfg.host !== stored.config.host || Number(cfg.sshPort ?? 22) !== Number(stored.config.sshPort ?? 22)) return { ok: false, error: 'invalid_input' };
       for (const k of ['username', 'password']) if (!cfg[k] || cfg[k] === MASK) cfg[k] = stored.config[k];
     }
     try { return await A.probe(cfg, ctx); } catch (e) { return { ok: false, error: e.code ?? 'error' }; }

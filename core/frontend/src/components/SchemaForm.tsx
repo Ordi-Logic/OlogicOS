@@ -2,6 +2,8 @@ import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tm } from '../i18n';
 import { Button, inputClass } from './ui';
+import { CredentialSourcePicker } from './credentials/CredentialSourcePicker';
+import { useVaultBindings } from './credentials/useVaultBindings';
 import type { ApiError } from '../auth/session';
 import type { FieldDef, Instance, Manifest } from '../types';
 
@@ -48,7 +50,7 @@ export function buildConfig(fields: FieldDef[], values: Record<string, Raw>): Re
   return out;
 }
 
-export interface InstanceDraft { name: string; enabled: boolean; tags: string[]; config: Record<string, unknown> }
+export interface InstanceDraft { name: string; enabled: boolean; tags: string[]; config: Record<string, unknown>; vaultBindings?: Record<string, string | null> }
 
 interface Props {
   moduleId: string;
@@ -84,6 +86,7 @@ export function SchemaForm({ moduleId, manifest, instance, defaults, submitting,
   const [values, setValues] = useState(() => initialValues(fields, instance, defaults?.config));
   const [errors, setErrors] = useState<Record<string, FieldError>>({});
 
+  const vault = useVaultBindings(instance);
   const hasSecret = (f: FieldDef) => !!instance && instance.config?.[f.key] !== undefined && isSecret(f);
 
   function submit(e: FormEvent) {
@@ -91,15 +94,17 @@ export function SchemaForm({ moduleId, manifest, instance, defaults, submitting,
     const errs: Record<string, FieldError> = {};
     if (!name.trim()) errs.__name = { key: 'form.required' };
     for (const f of fields) {
+      if (vault.covers(f.key)) continue;
       const err = validateField(f, values[f.key], { isCreate, hasSecret: hasSecret(f) });
       if (err) errs[f.key] = err;
     }
     setErrors(errs);
-    if (Object.keys(errs).length) return;
+    if (Object.keys(errs).length || vault.incomplete) return;
     onSubmit({
+      ...vault.payload(),
       name: name.trim(), enabled,
       tags: tags.split(',').map((s) => s.trim()).filter(Boolean),
-      config: buildConfig(fields, values),
+      config: buildConfig(fields.filter((f) => !vault.covers(f.key)), values),
     });
   }
 
@@ -120,7 +125,10 @@ export function SchemaForm({ moduleId, manifest, instance, defaults, submitting,
     <form onSubmit={submit} noValidate className="flex flex-col gap-3">
       {row('name', t('form.name'), <input {...aria('name', !!errors.__name)} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoComplete="off" />, errText('__name'))}
 
+      <CredentialSourcePicker vault={vault} />
+
       {fields.map((f) => {
+        if (vault.covers(f.key)) return null;
         const label = tm(moduleId, f.label, f.key) + (f.required ? ' *' : '');
         const err = errText(f.key);
         const a = aria(f.key, !!err);
@@ -169,7 +177,7 @@ export function SchemaForm({ moduleId, manifest, instance, defaults, submitting,
 
       <div className="mt-1 flex justify-end gap-2">
         <Button onClick={onCancel}>{t('common.cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={submitting}>{t('common.save')}</Button>
+        <Button type="submit" variant="primary" disabled={submitting || vault.incomplete}>{t('common.save')}</Button>
       </div>
     </form>
   );

@@ -59,6 +59,12 @@ import { resolvePublicKey } from './licensing/publicKey.js';
 import { licenseRoutes } from './routes/license.js';
 import { createSetupService } from './setup/service.js';
 import { launch } from './bootstrap/launcher.js';
+import { createVaultService } from './vault/vaultService.js';
+import { createVaultRepo } from './vault/repo.js';
+import { createVaultAuditRepo, auditRow } from './vault/audit.js';
+import { createExpiryWatcher } from './vault/expiryWatcher.js';
+import { installTestConnectionHook } from './vault/testConnectionHook.js';
+import { vaultRoutes } from './routes/vault.js';
 import { markSetupCompleted } from './setup/state.js';
 import rateLimit from '@fastify/rate-limit';
 
@@ -122,6 +128,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       integrations: createIntegrationsRepo(db),
       setup: createSetupRepo(db),
       license: createLicenseRepo(db),
+      vault: createVaultRepo(db),
+      vaultAudit: createVaultAuditRepo(db),
     };
     await repos.users.backfill();
     await seedAdmin(repos.users, config, app.log);
@@ -157,8 +165,23 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       daily.unref();
       app.addHook('onClose', async () => clearInterval(daily));
     }
-    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license });
+    // Coffre-fort d'identifiants : résout les liaisons `vaultBindings` des instances au moment du déchiffrement.
+    const vaultHooks = {};
+    const vault = repos.vault ? createVaultService({ repo: repos.vault, crypto, instances: repos.instances, registry, hooks: vaultHooks, log: app.log }) : null;
+    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault });
     let scheduler = null;
+    // Rotation en cascade : état en mémoire libéré, puis les jobs des instances actives repartent avec le nouveau secret.
+    vaultHooks.rotated = async (linked) => {
+      for (const inst of linked) {
+        const id = String(inst._id);
+        await notifyModule('onInstanceDisabled', inst.moduleId, id);
+        if (!scheduler || inst.enabled === false) continue;
+        await scheduler.syncInstance(id);
+        for (const job of registry.get(inst.moduleId)?.manifest?.jobs ?? []) {
+          scheduler.runNow(inst.moduleId, job.id, id).catch(() => {});
+        }
+      }
+    };
     // Politiques d'alertes par instance (cœur) : lues par incident-center (ctx.alerts) et par les collecteurs (seuils).
     const alerts = createAlertPolicies({
       instances: repos.instances, registry,
@@ -216,7 +239,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     let integrations = null;
     let updater = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
@@ -236,6 +259,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.decorate('updater', updater);
       app.addHook('onClose', async () => updater.stop());
     }
+    // Avant les routes des modules : résout les liaisons au coffre dans leurs `test-connection`.
+    if (vault && repos.vaultAudit) installTestConnectionHook(app, { vault, registry, audit: repos.vaultAudit });
     await loadModules({
       app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
@@ -250,6 +275,14 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         await service.create(e.moduleId, { name: e.manifest.id, config: {} }).catch((err) => app.log.error({ module: e.moduleId, err: err.message }, 'Instance unique non créée'));
       }
     }
+    let expiryWatcher = null;
+    if (vault && repos.vaultAudit) {
+      expiryWatcher = createExpiryWatcher({ repo: repos.vault, bus, log: app.log });
+      vaultHooks.changed = (_before, after) => after && expiryWatcher.check(after.id);
+      vaultHooks.removed = (entry) => expiryWatcher.removed(entry);
+      app.addHook('onClose', async () => expiryWatcher.stop());
+      await app.register(vaultRoutes, { vault, audit: repos.vaultAudit });
+    }
     if (license) {
       await app.register(licenseRoutes, { license });
       // Transitions d'état (grâce, expiration) → événements persistés pour notifications / incidents.
@@ -259,7 +292,14 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         if (st.state === 'expired') bus.emit({ type: 'system.license.expired', severity: 'warning', persist: true, payload: { tier: st.licensedTier } });
       });
     }
-    await app.register(coreModuleRoutes, { registry, service });
+    const vaultAudit = repos.vaultAudit;
+    await app.register(coreModuleRoutes, {
+      registry, service,
+      onVaultAttach: vault && vaultAudit ? async (req, credentialId, outcome, reason) => {
+        const credential = credentialId ? await repos.vault.findById(credentialId) : null;
+        await vaultAudit.insert(auditRow(req, 'ATTACH', { credential, credentialId, outcome, reason })).catch((e) => app.log.error({ err: e.message }, 'Audit du coffre non enregistré'));
+      } : null,
+    });
     await app.register(alertPolicyRoutes, { alerts, instances: repos.instances });
     await app.register(mcpRoutes, { registry, service, repos, bus, config, runtime: toolRuntime });
     await app.register(pocketRoutes, { registry, service, runtime: toolRuntime });
@@ -307,13 +347,14 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
 
     await updater?.init();
     await scheduler?.start();
+    expiryWatcher?.start(); // après les modules : incident-center est abonné au bus
     app.addHook('onClose', async () => {
       scheduler?.stop();
       traps?.stop();
       await connectors.close();
       await gateway?.close().catch(() => {});
     });
-    app.decorate('modules', { registry, service, bus, scheduler, connectors, io: gateway?.io });
+    app.decorate('modules', { registry, service, bus, scheduler, connectors, toolRuntime, io: gateway?.io });
     app.decorate('crypto', crypto);
   }
 

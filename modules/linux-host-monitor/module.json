@@ -13,6 +13,9 @@
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "ssh", "label": {"fr": "Accès SSH", "en": "SSH access"}, "accepts": [{"type": "username_password", "map": {"username": "username", "password": "password"}, "set": {"authType": "password"}}, {"type": "ssh_key", "map": {"username": "username", "privateKey": "privateKey"}, "set": {"authType": "privateKey"}}]}
+    ],
     "schema": [
       {
         "key": "instanceName",

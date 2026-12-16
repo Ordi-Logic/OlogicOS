@@ -319,7 +319,8 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
         }, { prefix: `/api/modules/${manifest.id}` });
         if (registerError) throw new Error(`register() a échoué : ${registerError.message}`);
 
-        const handlers = { jobs: returned?.jobs ?? {}, mcp: returned?.mcp ?? {} };
+        // onInstanceDisabled / onInstanceRemoved (facultatifs) : libération des ressources en mémoire d'une instance.
+        const handlers = { jobs: returned?.jobs ?? {}, mcp: returned?.mcp ?? {}, onInstanceDisabled: returned?.onInstanceDisabled ?? null, onInstanceRemoved: returned?.onInstanceRemoved ?? null };
         for (const j of manifest.jobs ?? []) if (typeof handlers.jobs[j.handler] !== 'function') throw new Error(`handler de job introuvable : ${j.handler}`);
         for (const t of manifest.mcp?.tools ?? []) if (typeof handlers.mcp[t.handler] !== 'function') throw new Error(`handler MCP introuvable : ${t.handler}`);
         for (const r of manifest.mcp?.resources ?? []) if (typeof handlers.mcp[r.handler] !== 'function') throw new Error(`handler de ressource MCP introuvable : ${r.handler}`);

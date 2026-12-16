@@ -236,7 +236,8 @@ test('session : serveur injoignable → reconnexions avec backoff, un seul conne
   await h.close();
   const { s, events } = makeSession({ port });
   s.start();
-  await wait(250);
+  await until(() => events.some((e) => e.type === 'home-assistant.connection_lost'));
+  await wait(250); // plusieurs reconnexions : toujours un seul événement
   assert.equal(s.live, false);
   assert.equal(events.filter((e) => e.type === 'home-assistant.connection_lost').length, 1);
   assert.equal(s.status().state === 'reconnecting' || s.status().state === 'connecting', true);

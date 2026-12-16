@@ -397,7 +397,7 @@ test('test-connection : version, édition ; mot de passe masqué → valeur stoc
   const r = await call('POST /test-connection', { body: { host: 'h', port: 1433, username: 'u', password: 'pw1' } });
   assert.deepEqual({ ok: r.ok, v: r.version, e: r.edition, pv: r.productVersion }, { ok: true, v: 'Microsoft SQL Server 2022 (RTM)', e: 'Express Edition (64-bit)', pv: '16.0.1000.6' });
   assert.equal(c.target.password, 'pw1');
-  await call('POST /test-connection', { body: { instanceId: 'i1', host: 'h', username: 'u', password: '********' } });
+  await call('POST /test-connection', { body: { instanceId: 'i1', host: CFG.host, username: CFG.username, password: '********' } });
   assert.equal(c.target.password, PASSWORD, 'repli sur le secret stocké');
   c.connectors.mssql.withPool = async () => { throw Object.assign(new Error(`Login failed password=${PASSWORD}`), { code: 'AUTH' }); };
   const f = await call('POST /test-connection', { body: { host: 'h', username: 'u', password: 'x' } });

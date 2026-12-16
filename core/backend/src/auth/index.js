@@ -210,6 +210,15 @@ async function auth(app, { config, repos, crypto }) {
     return 'backup';
   }
 
+  /** Code TOTP d'une action sensible (ex. révélation du coffre) : même anti-rejeu et même plafond d'échecs par compte que la connexion. */
+  app.decorate('verifyTotpCode', async (user, code) => {
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return 'invalid';
+    if (!(await challenges.reserveFailure(user._id, ACCOUNT_2FA_LIMITS))) return 'locked';
+    if ((await checkSecondFactor(user, code)) !== 'totp') return 'invalid';
+    await challenges.clearFailures(user._id);
+    return 'ok';
+  });
+
   app.post('/api/auth/login/2fa', {
     config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', required: ['challengeToken', 'code'], additionalProperties: false, properties: {

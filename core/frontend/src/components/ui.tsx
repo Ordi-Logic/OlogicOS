@@ -56,6 +56,9 @@ export function IconButton({ icon, label, className = '', ...rest }: { icon: str
   );
 }
 
+/** Modales ouvertes, dans l'ordre d'ouverture : Échap ne ferme que la dernière. */
+const modalStack: object[] = [];
+
 /** Modale accessible : Échap et clic sur le fond ferment ; le focus initial va au premier champ. */
 export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const { t } = useTranslation();
@@ -66,9 +69,11 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>('input,select,textarea,button:not([data-close])')?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); } };
+    const self = {};
+    modalStack.push(self);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && modalStack[modalStack.length - 1] === self) { e.stopImmediatePropagation(); closeRef.current(); } };
     document.addEventListener('keydown', onKey, true);
-    return () => { document.removeEventListener('keydown', onKey, true); prev?.focus?.(); };
+    return () => { modalStack.splice(modalStack.indexOf(self), 1); document.removeEventListener('keydown', onKey, true); prev?.focus?.(); };
   }, []);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const startDrag = (e: ReactPointerEvent<HTMLElement>) => {

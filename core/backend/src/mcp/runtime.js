@@ -4,6 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { isSecretField } from '../instances/validate.js';
 import { targetKeyOf } from '../events/limiter.js';
 import { portsOf } from '../module-loader/instances-index.js';
+import { auditRow } from '../vault/audit.js';
+import { slotsOf } from '../vault/slots.js';
 
 // Secrets générés côté serveur : jeton opaque `secretref:<id>` substitué APRÈS approbation, la valeur n'est jamais montrée au LLM.
 const SECRET_REF = /^secretref:([A-Za-z0-9_-]{16,40})$/;
@@ -41,6 +43,7 @@ export const CORE_TOOLS = [
   coreTool('core_storage_list_files', 'Liste les fichiers archivés (rapports, exports) d\'une instance de stockage (200 max) : chemin, taille, date. `instanceId` omis = stockage par défaut.', {
     instanceId: { type: 'string', maxLength: 64 }, prefix: { type: 'string', maxLength: 300 },
   }),
+  coreTool('vault_list_references', 'Références publiques des identifiants du coffre-fort OlogicOS : id, label, type, dossier, aperçu du nom d\'utilisateur, nombre d\'instances liées, date d\'expiration. Aucun mot de passe, jeton ni clé privée. Sert à retrouver l\'id à passer dans `vaultBindings` de core_create_instance.', {}),
   coreTool('core_get_license', 'Édition OlogicOS active (community/pro/enterprise), titulaire, état (active/grace_period/expired), jours restants, utilisation des instances et fonctionnalités débloquées. Lecture seule : ne révèle jamais la clé.', {}),
   coreTool('core_check_system_updates', 'Vérifie (ou retourne l\'état mis en cache) les mises à jour d\'OlogicOS sur GitHub Releases : version actuelle, dernière release éligible, type (patch/minor/major) et résumé des nouveautés.', {
     refresh: { type: 'boolean', default: false, description: 'true = interroge GitHub maintenant' },
@@ -73,17 +76,21 @@ export const CORE_TOOLS = [
   coreTool('core_get_module_schema', 'Schéma de configuration d\'instance d\'un module (clé, type, requis, défaut, options, secret) et indicateur instance unique. Aucun secret ni valeur d\'instance. À appeler avant core_create_instance.', {
     moduleId: { type: 'string', minLength: 1, maxLength: 64 },
   }, ['moduleId']),
-  coreTool('core_create_instance', 'Crée une instance d\'un module. Les champs de type secret (mots de passe, jetons) n\'acceptent QUE un jeton `secretref:` obtenu via core_generate_secret (jamais une valeur en clair). Si tous les secrets requis sont fournis par jeton, l\'instance est créée activée ; sinon c\'est un brouillon DÉSACTIVÉ que l\'administrateur complète dans l\'interface du module. Valide la config contre le manifeste et le quota de licence ; `config` n\'utilise QUE les clés de core_get_module_schema (aucune autre propriété n\'est acceptée au premier niveau : seulement moduleId, name, config, tags). Validation humaine requise.', {
+  coreTool('core_create_instance', 'Crée une instance d\'un module. Les champs de type secret (mots de passe, jetons) n\'acceptent QUE un jeton `secretref:` obtenu via core_generate_secret (jamais une valeur en clair). Si tous les secrets requis sont fournis par jeton, l\'instance est créée activée ; sinon c\'est un brouillon DÉSACTIVÉ que l\'administrateur complète dans l\'interface du module. Valide la config contre le manifeste et le quota de licence ; `config` n\'utilise QUE les clés de core_get_module_schema (aucune autre propriété n\'est acceptée au premier niveau : seulement moduleId, name, config, tags, vaultBindings). `vaultBindings` attache des identifiants du coffre-fort par leur id (voir vault_list_references et `credentialSlots` de core_get_module_schema) ; si la cible ne fait pas partie des cibles autorisées de l\'identifiant, l\'instance est créée en brouillon désactivé. Validation humaine requise.', {
     moduleId: { type: 'string', minLength: 1, maxLength: 64 }, name: { type: 'string', minLength: 1, maxLength: 100 },
     config: { type: 'object', description: 'Champs non secrets du schéma (voir core_get_module_schema)' },
     tags: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 40 } },
+    vaultBindings: { type: 'object', maxProperties: 10, additionalProperties: { type: 'string', minLength: 1, maxLength: 64 }, description: 'Emplacement (`credentialSlots[].id`) → id d\'un identifiant du coffre-fort' },
   }, ['moduleId', 'name'], { readOnly: false, destructive: true }),
 ];
 
 // Outils cœur dont l'équivalent REST exige `admin` : refusés à un principal agissant pour un utilisateur non admin.
 // Un principal sans `role` (clé API, service interne) reste borné par sa portée `modules` / `readOnly`.
 const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance']);
-const roleAllows = (principal, t) => !ADMIN_ONLY_TOOLS.has(t.name) || !principal.role || principal.role === 'admin';
+// Outils réservés aux administrateurs et aux opérateurs (comme `/api/vault`).
+const STAFF_ONLY_TOOLS = new Set(['vault_list_references']);
+const roleAllows = (principal, t) => !principal.role || principal.role === 'admin'
+  || (!ADMIN_ONLY_TOOLS.has(t.name) && (!STAFF_ONLY_TOOLS.has(t.name) || principal.role === 'operator'));
 
 /** Erreurs Ajv lisibles : nomme la propriété en trop / le chemin fautif (le texte par défaut ne l'indique pas). */
 const ajvErrors = (errors = []) => errors.map((e) => {
@@ -108,7 +115,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const secrets = new Map(); // id → { value, owner, exp }
   const sweepSecrets = () => { const now = Date.now(); for (const [k, v] of secrets) if (v.exp < now) secrets.delete(k); };
@@ -236,13 +243,14 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
 
   const fieldsHint = (fields) => `Champs de config attendus : ${fields.map((f) => `${f.key}${isSecretField(f) ? ' (secret : jeton secretref)' : ''}${f.required && f.default === undefined ? ' [requis]' : ''}`).join(', ')}. \`name\` (nom de l'instance) est distinct des champs de config.`;
   function createError(e, hint) {
+    if (e.vault) return `coffre-fort : liaison refusée (${e.code}${e.vault.slot ? `, emplacement ${e.vault.slot}` : ''})`;
     if (e.code === 'LICENSE_INSTANCE_LIMIT_REACHED') return 'quota de licence atteint (LICENSE_INSTANCE_LIMIT_REACHED)';
     if (e.statusCode === 400) return `configuration invalide : ${(e.details ?? [e.message]).join('; ')}. ${hint ?? ''}`.trim();
     if (e.statusCode === 404 || e.statusCode === 409) return e.message;
     return 'création impossible';
   }
   /** Normalise et valide une création SANS écrire : { error } ou { body, draft, secretKeys, given, fieldsHint } (partagé par l'appel réel et le test à blanc). */
-  async function prepareCreate(args, meta = {}) {
+  async function prepareCreate(principal, args, meta = {}) {
     const entry = registry.get(args.moduleId);
     const fields = entry?.manifest?.instanceConfig?.schema ?? [];
     const secretFields = fields.filter(isSecretField);
@@ -254,10 +262,28 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const plain = given.filter((k) => !meta.refPaths?.has(`config.${k}`));
     const hint = fieldsHint(fields);
     if (plain.length) return { error: `champs secrets refusés (${plain.join(', ')}) : utilisez un jeton core_generate_secret, ou laissez l'administrateur les saisir dans l'interface du module. ${hint}` };
-    const draft = !secretFields.filter((f) => f.required).every((f) => given.includes(f.key));
-    const body = { name: args.name, config, tags: args.tags };
-    try { await service.validateCreate(args.moduleId, body, { draft }); } catch (e) { return { error: createError(e, hint) }; }
-    return { body, draft, secretKeys, given, fieldsHint: hint };
+    const bindings = args.vaultBindings && Object.keys(args.vaultBindings).length ? args.vaultBindings : null;
+    const vault = bindings ? getVault() : null;
+    if (bindings && !vault) return { error: 'coffre-fort indisponible' };
+    if (bindings && !principal.role && !principal.modules.includes('*')) return { error: 'accès au coffre-fort refusé pour cette clé' };
+    let bound = null; let targetAllowed = true;
+    if (bindings) {
+      try { bound = await vault.resolveBindings(entry.manifest, bindings); } catch (e) { if (!e?.vault) throw e; return { error: createError(e) }; }
+      given.push(...secretKeys.filter((k) => Object.hasOwn(bound.values, k) && !given.includes(k)));
+    }
+    let draft = !secretFields.filter((f) => f.required).every((f) => given.includes(f.key));
+    const body = { name: args.name, config, tags: args.tags, ...(bindings ? { vaultBindings: bindings } : {}) };
+    let validated;
+    try { validated = await service.validateCreate(args.moduleId, body, { draft }); } catch (e) { return { error: createError(e, hint) }; }
+    if (bound) {
+      // Un identifiant ne part vers une cible choisie par l'IA que si un administrateur a autorisé cette cible ;
+      // sinon l'instance reste désactivée jusqu'à ce qu'un humain la vérifie (tient sans approbation et face à une injection).
+      try { vault.assertTargets({ role: 'mcp' }, entry.manifest, { ...validated.config, ...bound.values }, bound.entries); } catch (e) {
+        if (e.code !== 'VAULT_TARGET_NOT_ALLOWED') throw e;
+        targetAllowed = false; draft = true;
+      }
+    }
+    return { body, draft, secretKeys, given, targetAllowed, credentials: bound?.entries ?? [], fieldsHint: hint };
   }
 
   /**
@@ -278,7 +304,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (name === 'core_create_instance') {
       const entry = registry.get(args.moduleId);
       if (!entry || entry.status !== 'loaded' || !canAccessModule(principal, args.moduleId)) return { ok: false, message: 'module introuvable' };
-      const prep = await prepareCreate(rr.args, { refPaths: rr.paths });
+      const prep = await prepareCreate(principal, rr.args, { refPaths: rr.paths });
       if (prep.error) return { ok: false, message: scrub(err(prep.error), rr.values).message };
     }
     return { ok: true };
@@ -329,6 +355,13 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         if (!getPerformance) return err('télémétrie indisponible');
         if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
         return res(await getPerformance());
+      }
+      case 'vault_list_references': {
+        const vault = getVault(); if (!vault) return err('coffre-fort indisponible');
+        if (!principal.role && !principal.modules.includes('*')) return err('accès au coffre-fort refusé pour cette clé');
+        // Un opérateur ne voit que ce que `/api/vault` lui montrerait. Projection par liste blanche.
+        const rows = await vault.list({ role: principal.role ?? 'admin', _id: null });
+        return res(rows.map(({ id, label, type, folder, usernamePreview, usageCount, expiresAt }) => ({ id, label, type, folder, usernamePreview, usageCount, expiresAt })));
       }
       case 'core_get_license': {
         const lic = getLicense(); if (!lic) return err('licence indisponible');
@@ -432,17 +465,22 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         if (name === 'core_get_module_schema') {
           return res({
             moduleId: args.moduleId, singleton: entry.manifest.singleton === true,
+            ...(slotsOf(entry.manifest).length ? { credentialSlots: slotsOf(entry.manifest).map((s) => ({ id: s.id, label: s.label, types: [...new Set(s.accepts.map((a) => a.type))] })) } : {}),
             fields: fields.map((f) => ({ key: f.key, type: isSecretField(f) ? 'secret' : f.type, required: f.required === true, ...(f.default !== undefined && !isSecretField(f) ? { default: f.default } : {}), ...(f.options ? { options: f.options } : {}), ...(f.min !== undefined ? { min: f.min } : {}), ...(f.max !== undefined ? { max: f.max } : {}) })),
           });
         }
-        const prep = await prepareCreate(args, meta);
+        const prep = await prepareCreate(principal, args, meta);
         if (prep.error) return err(prep.error);
         try {
           const inst = await service.create(args.moduleId, prep.body, null, { draft: prep.draft });
+          for (const credential of prep.credentials) {
+            const row = auditRow({ currentUser: { _id: `mcp:${principal.name}`, email: `mcp:${principal.name}` } }, 'ATTACH', { credential });
+            await getVaultAudit()?.insert(row).catch((e) => log.error({ err: e.message }, 'Audit du coffre non enregistré'));
+          }
           return res({
             created: true, instanceId: inst.id, moduleId: inst.moduleId, name: inst.name, enabled: inst.enabled,
             secretsToProvide: prep.secretKeys.filter((k) => !prep.given.includes(k)),
-            next: inst.enabled ? 'Instance active.' : 'Complétez les secrets puis activez l\'instance dans l\'interface du module.',
+            next: inst.enabled ? 'Instance active.' : !prep.targetAllowed ? 'Cible hors des cibles autorisées de l\'identifiant du coffre : un administrateur doit vérifier l\'hôte puis activer l\'instance.' : 'Complétez les secrets puis activez l\'instance dans l\'interface du module.',
           });
         } catch (e) { return err(createError(e, prep.fieldsHint)); }
       }

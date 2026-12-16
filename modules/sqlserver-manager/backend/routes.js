@@ -106,9 +106,15 @@ export async function createRoutes(ctx) {
   }, async (req) => {
     const cfg = { ...req.body };
     if ((!cfg.password || cfg.password === MASK) && cfg.instanceId) {
+      // Le mot de passe stocké n'est réutilisé que si la cible (hôte, port, instance SQL, compte) n'a pas changé.
       const stored = await getInstance(cfg.instanceId);
-      cfg.password = stored.config.password;
-      cfg.username ||= stored.config.username;
+      const s = stored.config ?? {};
+      const same = (cfg.host === undefined || cfg.host === s.host) && (cfg.port === undefined || Number(cfg.port) === Number(s.port ?? 1433))
+        && (cfg.sqlInstance === undefined || cfg.sqlInstance === (s.sqlInstance ?? '')) && (!cfg.username || cfg.username === s.username);
+      if (!same) return { ok: false, error: 'invalid_input' };
+      cfg.host ??= s.host; cfg.port ??= s.port; cfg.sqlInstance ??= s.sqlInstance;
+      cfg.password = s.password;
+      cfg.username ||= s.username;
     }
     try {
       const t0 = Date.now();

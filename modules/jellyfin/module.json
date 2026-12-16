@@ -10,6 +10,9 @@
   "connectors": ["rest"],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "api", "label": {"fr": "Clé API", "en": "API key"}, "accepts": [{"type": "api_token", "map": {"token": "apiKey"}}]}
+    ],
     "schema": [
       { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
       { "key": "baseUrl", "type": "url", "label": "module.fields.baseUrl", "required": true },

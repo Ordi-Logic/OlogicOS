@@ -1,2 +1,10 @@
-- Système de planification d'évènement (exemple produit un rapport)
-- Module de bloc note
+- Module Linux host - Ajout de la détection des services géré par d'autre module ex: Docker
+- Module Linux host - Ajout de la possibilité de connecter SSH directement dans Bastion SSH à partir de Linux host
+- Module Linux host - MCP pour permettre d'appliquer toutes les mise à jour et pas seulement ceux de sécurité
+- Module de Surveillance Windows
+- Module de bloc note (avec synthase json, xml, text, yaml, javascript, html). Ouverture de fichier à partir des dépôt configuré.
+- Option de masqué certain module : Par exemple en entreprise qBittorent et Plex, .. ne devrait pas s'afficher
+- Amélioration du module de graphique pour utilisé les données des base de données
+- Amélioration des modules de base de données pour permettre d'avantage de chose. 
+- Amélioration des Widget multi instance - Sélection des instance à afficher et affichage des instance sur plusieurs colonne si l'espace le permet
+- Dans le bouton module du dock il faudrait pouvoir épinglé nos favoris

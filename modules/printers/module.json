@@ -22,6 +22,9 @@
   "targetKey": "host",
   "instanceConfig": {
     "autoGenerateFromSchema": true,
+    "credentialSlots": [
+      {"id": "snmp", "label": {"fr": "SNMPv3", "en": "SNMPv3"}, "accepts": [{"type": "snmp_v3", "map": {"username": "username", "authProtocol": "authProtocol", "authKey": "authKey", "privProtocol": "privProtocol", "privKey": "privKey"}, "values": {"authProtocol": {"SHA": "sha", "SHA256": "sha256", "MD5": "md5"}, "privProtocol": {"AES": "aes", "AES128": "aes", "DES": "des"}}, "set": {"snmpVersion": "3"}}]}
+    ],
     "schema": [
       {
         "key": "host",

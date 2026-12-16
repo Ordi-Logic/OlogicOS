@@ -53,6 +53,9 @@ function toError(res: Response, body: unknown): ApiError {
     const feature = i18n.t(`system.license.features.${String(x.feature ?? '')}`, { defaultValue: String(x.feature ?? '') });
     return new ApiError(res.status, i18n.t(`system.license.errors.${code}`, { edition, feature, current: String(x.current ?? ''), limit: String(x.limit ?? '') }), details, x, code);
   }
+  if (code && /^(VAULT_|CREDENTIAL_)/.test(code)) {
+    return new ApiError(res.status, i18n.t(`vault.errors.${code}`, { defaultValue: code, ...(b as Record<string, unknown>) }), details, b as Record<string, unknown>, code);
+  }
   return new ApiError(res.status, b.message ?? b.error ?? res.statusText, details, b as Record<string, unknown>, code);
 }
 

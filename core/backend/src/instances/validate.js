@@ -34,9 +34,10 @@ function checkValue(f, v) {
  * - create (partial=false) : champs requis imposés, défauts appliqués.
  * - update (partial=true)  : seules les clés fournies sont traitées.
  * Secrets : "" / undefined / "********" = inchangé ; null = effacer.
+ * `covered` : champs fournis par une liaison au coffre-fort ; ni exigés, ni lus depuis `input`.
  * Retourne { config, secrets, clearSecrets, errors } (secrets en clair, à chiffrer par l'appelant).
  */
-export function validateConfig(manifest, input = {}, { partial = false, existingSecrets = [], allowMissingSecrets = false } = {}) {
+export function validateConfig(manifest, input = {}, { partial = false, existingSecrets = [], allowMissingSecrets = false, covered = null } = {}) {
   const fields = manifest.instanceConfig.schema;
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const errors = [];
@@ -50,6 +51,7 @@ export function validateConfig(manifest, input = {}, { partial = false, existing
   for (const key of Object.keys(input)) if (!byKey.has(key)) errors.push(`${key}: champ inconnu`);
 
   for (const f of fields) {
+    if (covered?.has(f.key)) continue;
     const provided = Object.hasOwn(input, f.key);
     const v = input[f.key];
 

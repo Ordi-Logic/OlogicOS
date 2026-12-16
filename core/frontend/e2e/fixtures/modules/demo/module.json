@@ -9,6 +9,7 @@
   "connectors": [],
   "instanceConfig": {
     "autoGenerateFromSchema": true,
+    "credentialSlots": [{ "id": "api", "label": { "fr": "Accès API", "en": "API access" }, "accepts": [{ "type": "api_token", "map": { "token": "token" } }] }],
     "schema": [
       { "key": "endpoint", "type": "url", "label": "module.fields.endpoint", "required": true },
       { "key": "token", "type": "secret", "label": "module.fields.token", "encrypted": true }

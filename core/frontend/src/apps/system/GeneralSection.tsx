@@ -94,6 +94,7 @@ export default function GeneralSection() {
           </select>
         </Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sd.require2faForAdmins} onChange={(e) => sec.set('require2faForAdmins', e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.security.require2fa')}</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!sd.requireTotpForVaultReveal} onChange={(e) => sec.set('requireTotpForVaultReveal', e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.security.requireTotpForVault')}</label>
         <label className="flex items-center gap-2 text-sm opacity-70"><input type="checkbox" checked={false} disabled />{t('system.security.publicSignup')}</label>
       </Section>
 

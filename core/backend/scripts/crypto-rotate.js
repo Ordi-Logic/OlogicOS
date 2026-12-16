@@ -21,6 +21,8 @@ import { createSettingsRepo } from '../src/repos/settings.js';
 import { rotateSettingsSecrets } from '../src/system/rotate.js';
 import { createUsersRepo } from '../src/repos/users.js';
 import { rotateTwoFactorSecrets } from '../src/auth/rotate.js';
+import { createVaultRepo } from '../src/vault/repo.js';
+import { rotateVaultKeys } from '../src/vault/rotate.js';
 
 const dryRun = process.argv.includes('--dry-run');
 // Clés : variables d'environnement, sinon `${DATA_DIR}/secrets/keys.json` (génération automatique). Jamais de nouvelle clé ici.
@@ -48,7 +50,10 @@ try {
   const rt = await rotateTwoFactorSecrets({ users: createUsersRepo(db), crypto, dryRun });
   console.log(`secrets 2FA : ${rt.secrets} · rechiffrés : ${rt.rotated} · déjà à jour : ${rt.upToDate} · échecs : ${rt.failed.length}`);
   for (const f of rt.failed) console.error(`  ÉCHEC 2FA utilisateur ${f.id} champ ${f.field} : ${f.reason}`);
-  r.failed.push(...ri.failed, ...rs.failed, ...rt.failed); r.conflicts += ri.conflicts + rs.conflicts;
+  const rv = await rotateVaultKeys({ repo: createVaultRepo(db), crypto, dryRun });
+  console.log(`coffre-fort : ${rv.credentials} entrée(s) · clés d'enveloppe rechiffrées : ${rv.rotated} · déjà à jour : ${rv.upToDate} · conflits : ${rv.conflicts} · échecs : ${rv.failed.length}`);
+  for (const f of rv.failed) console.error(`  ÉCHEC coffre-fort entrée ${f.id} : ${f.reason}`);
+  r.failed.push(...ri.failed, ...rs.failed, ...rt.failed, ...rv.failed); r.conflicts += ri.conflicts + rs.conflicts + rv.conflicts;
   if (r.failed.length || r.conflicts) { code = 1; console.error('Relancez la commande après correction ; ne retirez pas l\'ancienne clé tant que le rapport n\'est pas propre.'); }
   else if (!dryRun && existsSync(runtimeFile(dataDir)) && runtime.mongoUri) {
     writeRuntimeConfig({ dataDir, masterKey: config.masterKey, masterKeyId: config.masterKeyId, oldKeys: config.oldKeys, mongoUri: runtime.mongoUri, mongoDb: runtime.mongoDb });

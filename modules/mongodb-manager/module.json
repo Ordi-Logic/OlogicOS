@@ -11,6 +11,9 @@
   "connectors": ["mongo"],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "uri", "label": {"fr": "URI de connexion", "en": "Connection URI"}, "accepts": [{"type": "secure_note", "map": {"content": "connectionUri"}}]}
+    ],
     "schema": [
       { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
       { "key": "connectionUri", "type": "secret", "label": "module.fields.connectionUri", "required": true, "encrypted": true },

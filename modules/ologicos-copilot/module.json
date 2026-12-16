@@ -11,6 +11,10 @@
   "permissions": ["mcp:invoke", "realtime:user", "system:policy", "license:read"],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "api", "label": {"fr": "Clé API du modèle", "en": "Model API key"}, "accepts": [{"type": "api_token", "map": {"token": "apiKey"}}]},
+      {"id": "intent", "label": {"fr": "Clé API du routeur d'intention", "en": "Intent router API key"}, "accepts": [{"type": "api_token", "map": {"token": "intentApiKey"}}]}
+    ],
     "schema": [
       { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
       { "key": "providerType", "type": "select", "label": "module.fields.providerType", "required": true, "default": "ollama", "options": ["ollama", "openai-compatible", "anthropic"] },

@@ -188,6 +188,22 @@
         }
       },
       {
+        "name": "linux_host_monitor_apply_all_updates",
+        "description": "Installe TOUTES les mises à jour de paquets en attente sur l'hôte, sécurité et standard (y compris sur les gestionnaires qui ne distinguent pas la sécurité, ex. pacman). Ne redémarre pas l'hôte. Opération destructive : confirm=true obligatoire. Retourne le résumé d'exécution.",
+        "handler": "applyAllUpdates",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": ["confirm"],
+          "properties": {
+            "confirm": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "linux_host_monitor_manage_service",
         "description": "Service systemd : status (état), logs (journalctl récents) ou restart (redémarrage, audité).",
         "handler": "manageService",
@@ -246,6 +262,7 @@
     "recipes": [
       {"id": "host-health-check", "description": "Linux host health check: resources, failed services, pending updates and reboot required", "triggers": ["état du serveur linux", "santé de l'hôte linux", "linux host health", "server health check", "service systemd en échec", "failed systemd", "redémarrage requis"], "tools": ["linux_host_monitor_get_host_status", "linux_host_monitor_check_available_updates", "linux_host_monitor_manage_service"], "steps": ["`linux_host_monitor_get_host_status`: CPU, RAM, disks, uptime, failed systemd services, reboot required.", "`linux_host_monitor_check_available_updates`: pending security vs standard updates.", "For a failed service, `linux_host_monitor_manage_service` action=status then action=logs to read the cause.", "Summarise by priority. Restart a service (action=restart) only after the user agrees (human approval)."]},
       {"id": "security-patching", "description": "Apply pending security updates on a Linux host with a before/after check", "triggers": ["mises à jour de sécurité", "appliquer les correctifs", "apply security updates", "patch the server", "security patches", "patch management"], "tools": ["linux_host_monitor_get_host_status", "linux_host_monitor_check_available_updates", "linux_host_monitor_apply_security_updates", "proxmox_ve_create_snapshot"], "steps": ["`linux_host_monitor_get_host_status` then `linux_host_monitor_check_available_updates`: list the pending SECURITY updates.", "If the host is a Proxmox guest and a Proxmox instance exists, suggest a snapshot first (`proxmox_ve_create_snapshot`, human approval).", "Announce what will be installed, then `linux_host_monitor_apply_security_updates` with confirm=true (human approval).", "Re-run the status check: updates left and reboot required; tell the user if a reboot is needed."]},
+      {"id": "full-patching", "description": "Apply ALL pending package updates (security and standard) on a Linux host with a before/after check", "triggers": ["applique toutes les mises à jour", "mets à jour le serveur linux", "mettre à jour tous les paquets", "apply all updates", "upgrade all packages", "full system upgrade"], "tools": ["linux_host_monitor_get_host_status", "linux_host_monitor_check_available_updates", "linux_host_monitor_apply_all_updates", "proxmox_ve_create_snapshot"], "steps": ["`linux_host_monitor_get_host_status` then `linux_host_monitor_check_available_updates`: list ALL pending updates (security and standard, kernel included).", "If the host is a Proxmox guest and a Proxmox instance exists, suggest a snapshot first (`proxmox_ve_create_snapshot`, human approval).", "Announce what will be installed, then `linux_host_monitor_apply_all_updates` with confirm=true (human approval). If the user only asked for security fixes, use `linux_host_monitor_apply_security_updates` instead.", "Re-run the status check: updates left (some may be held back) and reboot required; tell the user if a reboot is needed, never reboot without asking."]},
       {"id": "host-reboot", "description": "Reboot a Linux host safely and check that it comes back", "triggers": ["redémarre le serveur linux", "reboot le serveur", "redémarre l'hôte", "reboot the host", "reboot the server"], "tools": ["linux_host_monitor_get_host_status", "linux_host_monitor_reboot_host"], "steps": ["`linux_host_monitor_get_host_status`: exact hostname, uptime, whether a reboot is required and any failed services; if several hosts match, ask.", "State which host will go down and wait for the user to agree. Warn if it may host OlogicOS or other services.", "`linux_host_monitor_reboot_host` with confirmHostname (human approval).", "After a minute or two, `linux_host_monitor_get_host_status`: confirm a low uptime and no new failed services."]}
     ]
   }

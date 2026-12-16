@@ -23,6 +23,8 @@ const apiFetch = vi.fn();
 let SNAP: Snapshot = snap();
 let UPDATES: Updates | null = UPD();
 let CAN_ACT = true;
+let MODULES: { id: string; status: string }[] = [];
+const openWorkspace = vi.fn();
 let handler: ((e: { type: string; payload: Record<string, unknown> }) => void) | null = null;
 vi.mock('@ologicos/sdk', async (orig) => ({
   ...(await orig<typeof import('@ologicos/sdk')>()),
@@ -30,6 +32,8 @@ vi.mock('@ologicos/sdk', async (orig) => ({
   useModuleEvents: (_m: string, _i: string, h: typeof handler) => { handler = h; },
   useAuthRole: () => CAN_ACT,
   InstancePicker: () => null,
+  useModules: () => ({ data: MODULES }),
+  useOpenWorkspace: () => openWorkspace,
   useInstances: () => ({ data: [{ id: 'a', name: 'web01', enabled: true, status: 'ok', config: {} }] }),
 }));
 
@@ -41,7 +45,7 @@ beforeAll(async () => {
   await i18n.changeLanguage('fr');
 });
 beforeEach(() => {
-  SNAP = snap(); UPDATES = UPD(); CAN_ACT = true; handler = null; apiFetch.mockReset();
+  SNAP = snap(); UPDATES = UPD(); CAN_ACT = true; handler = null; MODULES = [{ id: 'ssh-bastion', status: 'loaded' }]; openWorkspace.mockReset(); apiFetch.mockReset();
   apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => {
     if (url.endsWith('/latest')) return { snapshot: SNAP, updates: UPDATES ? { ...UPDATES, packages: undefined } : null };
     if (url.includes('/history')) return { samples: [{ ts: 't1', cpu: 10, mem: 50, swap: 25, disk: 94, load1: 0.5 }, { ts: 't2', cpu: 20, mem: 51, swap: 25, disk: 94, load1: 0.6 }] };
@@ -135,6 +139,23 @@ describe('Workspace', () => {
     fireEvent.change(screen.getByTestId('lhm-reboot-input'), { target: { value: 'web01' } });
     fireEvent.click(screen.getByTestId('lhm-confirm'));
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/linux-host-monitor/instances/a/reboot', { method: 'POST', json: { confirm: 'web01', confirmReboot: true } }));
+  });
+  it('lien rapide : ouvre le Bastion SSH sur la cible de cet hôte', async () => {
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace initialInstanceId="a" />);
+    fireEvent.click(await screen.findByTestId('lhm-ssh'));
+    expect(openWorkspace).toHaveBeenCalledWith('ssh-bastion', { prompt: 'target:linux-host-monitor:a' });
+  });
+  it.each([
+    ['sans le module ssh-bastion', () => { MODULES = []; }],
+    ['module ssh-bastion en erreur', () => { MODULES = [{ id: 'ssh-bastion', status: 'error' }]; }],
+    ['rôle viewer', () => { CAN_ACT = false; }],
+  ])('lien rapide masqué : %s', async (_n, arrange) => {
+    arrange();
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace initialInstanceId="a" />);
+    await waitFor(() => screen.getByTestId('lhm-check'));
+    expect(screen.queryByTestId('lhm-ssh')).not.toBeInTheDocument();
   });
   it('lecture seule : actions désactivées', async () => {
     CAN_ACT = false;

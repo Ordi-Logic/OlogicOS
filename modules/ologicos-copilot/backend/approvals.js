@@ -47,14 +47,14 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
 
   return {
     /** → Promise<{ decision: 'approved'|'rejected'|'expired'|'cancelled', by, at }> */
-    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceName, secretSpec = null, emit }) {
+    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceName, secretSpec = null, emit, ttlMs: requestTtlMs = ttlMs }) {
       const id = randomUUID();
       const fields = secretSpec?.fields ?? [];
       const key = fields.length ? JSON.stringify([userId, conversationId, name, secretSpec.bind.map((k) => args?.[k] ?? null)]) : null;
-      const expiresAt = new Date(Date.now() + ttlMs);
+      const expiresAt = new Date(Date.now() + requestTtlMs);
       insertApproval(ctx, { _id: id, runId, conversationId, userId, callId, toolName: name, moduleId, destructive, instanceId: instanceId ?? null, args: argsMasked, status: 'pending', createdAt: new Date(), expiresAt }).catch(() => {});
       return new Promise((resolve) => {
-        const timer = setTimeout(() => settle(id, 'expired', null), ttlMs);
+        const timer = setTimeout(() => settle(id, 'expired', null), requestTtlMs);
         timer.unref?.();
         const event = { approvalId: id, callId, name, moduleId, destructive, args: argsMasked, instanceId: instanceId ?? null, instanceName: instanceName ?? null, expiresAt: expiresAt.toISOString(), grantable: !fields.length, ...(fields.length ? { secretFields: fields } : {}) };
         pending.set(id, { resolve, timer, userId, conversationId, name, instanceId: instanceId ?? null, runId, emit, fields, key, event });

@@ -26,6 +26,7 @@ export function Sidebar({ conversations, currentId, instanceId, onInstance, onSe
         {conversations.map((c) => (
           <li key={c.id} className={`group flex items-center gap-1 rounded px-1.5 py-1 text-xs ${c.id === currentId ? 'bg-hud-accent/20 text-hud-primary' : 'text-hud-text hover:bg-hud-accent/10'}`}>
             <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => onSelect(c.id)} title={c.title}>{c.title}</button>
+            {c.attention && <span role="img" className="h-2 w-2 shrink-0 rounded-full bg-hud-warn hud-pulse" aria-label={t('sidebar.attention')} title={t('sidebar.attention')} data-testid="conv-attention" />}
             <IconButton icon="trash" label={t('sidebar.delete')} className="opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => onDelete(c.id)} />
           </li>
         ))}

@@ -62,6 +62,33 @@ volumes:
 `,
   },
   {
+    id: 'mongodb', icon: 'database', name: { fr: 'MongoDB', en: 'MongoDB' },
+    description: { fr: 'Base documentaire avec authentification et volumes persistants. MongoDB 5+ exige un CPU avec AVX (sinon, version 4.4).', en: 'Document database with authentication and persistent volumes. MongoDB 5+ requires a CPU with AVX (otherwise use version 4.4).' },
+    variables: [v('PORT', 'Port', 'Port', '27017'), v('MONGO_VERSION', 'Version', 'Version', '7'), v('MONGO_INITDB_ROOT_USERNAME', 'Utilisateur root', 'Root user', 'root'), v('MONGO_INITDB_ROOT_PASSWORD', 'Mot de passe root', 'Root password', '', { isSecret: true, required: true })],
+    composeYaml: `services:
+  mongodb:
+    image: mongo:\${MONGO_VERSION:-7}
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: \${MONGO_INITDB_ROOT_USERNAME:-root}
+      MONGO_INITDB_ROOT_PASSWORD: \${MONGO_INITDB_ROOT_PASSWORD}
+    ports:
+      - "\${PORT:-27017}:27017"
+    volumes:
+      - data:/data/db
+      - config:/data/configdb
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })' || mongo --quiet --eval 'db.adminCommand({ ping: 1 })'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+volumes:
+  data:
+  config:
+`,
+  },
+  {
     id: 'adminer', icon: 'table', name: { fr: 'Adminer', en: 'Adminer' },
     description: { fr: 'Interface web légère d\'administration de bases de données.', en: 'Lightweight web UI for database administration.' },
     variables: [v('PORT', 'Port web', 'Web port', '8081')],

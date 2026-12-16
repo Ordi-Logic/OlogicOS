@@ -23,7 +23,7 @@ function CodeEditor({ value, onChange, testId, label, rows = 14 }: { value: stri
   );
 }
 
-export default function ComposeForm({ instanceId, value, onChange, busy, error, onDeploy }: { instanceId: string; value: ComposeState; onChange: (s: ComposeState) => void; busy: boolean; error: string | null; onDeploy: () => void }) {
+export default function ComposeForm({ instanceId, value, onChange, busy, error, editing = false, onDeploy }: { editing?: boolean; instanceId: string; value: ComposeState; onChange: (s: ComposeState) => void; busy: boolean; error: string | null; onDeploy: () => void }) {
   const { t } = useTranslation('mod:docker-manager');
   const set = (p: Partial<ComposeState>) => onChange({ ...value, ...p });
   const v = useAction(); const [res, setRes] = useState<ValidateResult | null>(null);
@@ -37,7 +37,7 @@ export default function ComposeForm({ instanceId, value, onChange, busy, error, 
   return (
     <form className="flex flex-col gap-3 text-sm" onSubmit={(e) => { e.preventDefault(); onDeploy(); }} data-testid="dm-deploy-compose">
       <div className="flex items-end gap-2">
-        <label className="flex flex-1 flex-col gap-1">{t('deploy.stackName')}<input className={inputClass} data-testid="dm-cs-name" value={value.stackName} onChange={(e) => set({ stackName: e.target.value })} /></label>
+        <label className="flex flex-1 flex-col gap-1">{t('deploy.stackName')}<input className={inputClass} data-testid="dm-cs-name" readOnly={editing} value={value.stackName} onChange={(e) => set({ stackName: e.target.value })} /></label>
         <input ref={file} type="file" accept=".yml,.yaml,text/yaml" hidden data-testid="dm-cs-file" onChange={(e) => importFile(e.target.files?.[0])} />
         <Button type="button" onClick={() => file.current?.click()}>{t('deploy.importYml')}</Button>
       </div>
@@ -56,7 +56,7 @@ export default function ComposeForm({ instanceId, value, onChange, busy, error, 
           {res.ports.length > 0 && <p className="text-hud-muted">{t('deploy.portsUsed')}: {res.ports.map((p) => `${p.hostPort}/${p.protocol}`).join(', ')}</p>}
         </div>)}
       {error && <p role="alert" className="text-hud-danger" data-testid="dm-cs-error">{errText(t, error)}</p>}
-      <Button type="submit" data-testid="dm-cs-submit" disabled={busy || !value.stackName.trim() || !value.yaml.trim()}>{t('deploy.submit')}</Button>
+      <Button type="submit" data-testid="dm-cs-submit" disabled={busy || !value.stackName.trim() || !value.yaml.trim()}>{editing ? t('edit.submit') : t('deploy.submit')}</Button>
     </form>
   );
 }

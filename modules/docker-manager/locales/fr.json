@@ -96,7 +96,8 @@
     "unpause": "Reprendre",
     "logs": "Logs",
     "inspect": "Inspecter",
-    "remove": "Supprimer"
+    "remove": "Supprimer",
+    "edit": "Modifier"
   },
   "stack": {
     "startAll": "Tout démarrer",
@@ -231,7 +232,15 @@
     "missing_variable": "Variable obligatoire manquante.",
     "invalid_network": "Réseau invalide.",
     "network_missing": "Réseau externe introuvable.",
-    "deploy_in_progress": "Un déploiement est déjà en cours sur cet hôte."
+    "deploy_in_progress": "Un déploiement est déjà en cours sur cet hôte.",
+    "edit_requires_admin": "Ce conteneur a un accès étendu à l'hôte : seul un administrateur peut le modifier.",
+    "edit_self": "OlogicOS ne peut pas modifier le conteneur dans lequel il s'exécute.",
+    "edit_unsupported": "Ce conteneur est en suppression automatique (--rm) et ne peut pas être modifié.",
+    "edit_in_stack": "Ce conteneur appartient à une stack OlogicOS : modifiez la stack.",
+    "edit_has_dependents": "D'autres conteneurs partagent le réseau de celui-ci : modification impossible.",
+    "update_rolled_back": "La modification a échoué. Le conteneur d'origine a été rétabli.",
+    "rollback_failed": "La modification a échoué et le conteneur d'origine n'a pas pu être rétabli automatiquement. Vérifiez l'hôte.",
+    "not_running": "Le conteneur a été créé mais ne reste pas démarré. Consultez ses logs."
   },
   "events": {
     "metrics": "Métriques collectées",
@@ -313,10 +322,21 @@
       "running": "En cours d'exécution",
       "created": "Créé",
       "done": "Terminé",
-      "error": "Erreur"
+      "error": "Erreur",
+      "rollback": "Retour à l'ancien conteneur"
     }
   },
   "warnings": {
     "port_in_use": "Port déjà publié sur l'hôte."
+  },
+  "edit": {
+    "title": "Modifier « {{name}} »",
+    "close": "Fermer",
+    "submit": "Appliquer les modifications",
+    "containerHint": "Le conteneur sera recréé (courte interruption). Les volumes sont conservés ; si le nouveau conteneur ne démarre pas, l'ancien est rétabli.",
+    "secretHint": "Laissez ******** pour conserver la valeur actuelle.",
+    "stackHint": "Ce conteneur fait partie de la stack « {{name}} » : modifiez son Compose. Seuls les services changés sont recréés, sans retour arrière automatique.",
+    "composeWarn": "Ce conteneur a été créé par Docker Compose hors d'OlogicOS (projet « {{name}} »). Reportez la modification dans son docker-compose.yml, sinon le prochain « docker compose up » l'annulera.",
+    "elevatedWarn": "Ce conteneur a un accès étendu à l'hôte (privilèges, montage ou réseau). Il sera recréé avec ce même accès."
   }
 }

@@ -22,5 +22,11 @@ Détails : `docs/docker-deploiement.md`. Moteur natif via le connecteur `docker`
 - Stacks : collection `stacks` ; valeurs `isSecret` chiffrées (AAD `stack:<instanceId>:<stack>:<clé>`), masquées `********` en lecture, réutilisées au redéploiement. **Non couvertes par `crypto:rotate`** (les anciennes clés restent déchiffrables par `payload.v`).
 - Outils MCP `docker_manager_deploy_container` / `docker_manager_deploy_compose_stack` : `destructive`, synchrones (≤ 5 min), sans secret dans le résultat ni l'audit.
 
+## Modification d'un conteneur
+- `GET containers/:id/config` (formulaire, env masqué) et `POST containers/:id/update` (202 + même progression que le déploiement), admin/operator. Logique dans `backend/recreate.js`.
+- Recréation : pull → stop → rename de l'ancien → create → start → vérification → suppression de l'ancien. **Tout échec après le stop rétablit l'ancien** ; les volumes ne sont jamais supprimés (volumes anonymes remontés par leur nom). `********` = valeur actuelle de la même variable.
+- Conteneur d'une stack enregistrée : `savedStack` renvoyé, l'UI édite la stack (`stacks/deploy`) ; `update` refusé (409 `edit_in_stack`).
+- Accès étendu (privileged, montage hors politique, namespaces hôte, caps sensibles…) : **admin seulement** (403 `edit_requires_admin`). Les nouveaux montages et un changement de réseau restent soumis à la politique de déploiement, admin compris.
+
 ## Tests
 `npm test` → `core/backend/src/docker-manager.test.js` (faux connecteur) et `connectors/docker.test.js` (dont un vrai serveur SSH ssh2 + dockerode). UI : `npm test -w @ologicos/frontend` (`ui/docker-manager.test.tsx`). Non validé contre un vrai démon Docker (aucun disponible en CI).

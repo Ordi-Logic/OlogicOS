@@ -13,6 +13,9 @@
   "targetKey": "baseUrl",
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "api", "label": {"fr": "Jeton d'accès", "en": "Access token"}, "accepts": [{"type": "api_token", "map": {"token": "accessToken"}}]}
+    ],
     "schema": [
       {
         "key": "instanceName",

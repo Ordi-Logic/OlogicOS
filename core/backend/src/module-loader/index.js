@@ -8,12 +8,13 @@ import { createWriteBuffer } from './write-buffer.js';
 import { ensureCollectionIndexes } from './indexes.js';
 import { runWithOrigin } from '../events/causality.js';
 import { createMetrics } from './metrics.js';
+import { slotErrors } from '../vault/slots.js';
 
 export const SUPPORTED_API_VERSION = 1;
 /** Types d'événements émis par le cœur (catalogue `ctx.catalog`). */
-export const CORE_EVENT_TYPES = ['core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export', 'core.integration.failed', 'core.integration.recovered', 'core.instance.removed'];
+export const CORE_EVENT_TYPES = ['core.vault.credential_expiring', 'core.vault.credential_expired', 'core.vault.credential_restored', 'core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export', 'core.integration.failed', 'core.integration.recovered', 'core.instance.removed'];
 const OS_TYPES = new Set(['linux', 'cisco-ios', 'cisco-aireos', 'freebsd']);
-const RESERVED_IDS = new Set(['ologicos', 'core', 'system', 'api', 'mcp']);
+const RESERVED_IDS = new Set(['ologicos', 'core', 'system', 'api', 'mcp', 'vault']);
 const SCHEMA_URL = new URL('../../../shared/schemas/module.schema.json', import.meta.url);
 
 const exists = (p) => access(p).then(() => true, () => false);
@@ -87,6 +88,7 @@ export function semanticErrors(manifest, dirName) {
     // Outils d'autres modules ou du cœur autorisés (chaînes inter-modules) : le catalogue autorisé les intersecte à l'exécution.
     if (!r.tools.some((t) => ownTools.has(t))) errs.push(`copilot.recipes "${r.id}" : doit utiliser au moins un outil du module`);
   }
+  errs.push(...slotErrors(manifest));
   for (const f of manifest.instanceConfig.schema) {
     if (f.type === 'select' && !f.options?.length) errs.push(`champ ${f.key}: select sans options`);
   }

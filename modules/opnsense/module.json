@@ -17,6 +17,9 @@
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "api", "label": {"fr": "Clé et secret API", "en": "API key and secret"}, "accepts": [{"type": "api_token", "map": {"token": "apiKey", "tokenSecret": "apiSecret"}}]}
+    ],
     "schema": [
       {
         "key": "instanceName",

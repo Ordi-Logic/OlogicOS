@@ -59,6 +59,9 @@ import { resolvePublicKey } from './licensing/publicKey.js';
 import { licenseRoutes } from './routes/license.js';
 import { createSetupService } from './setup/service.js';
 import { launch } from './bootstrap/launcher.js';
+import { createVaultService } from './vault/vaultService.js';
+import { createVaultRepo } from './vault/repo.js';
+import { createVaultAuditRepo, auditRow } from './vault/audit.js';
 import { markSetupCompleted } from './setup/state.js';
 import rateLimit from '@fastify/rate-limit';
 
@@ -122,6 +125,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       integrations: createIntegrationsRepo(db),
       setup: createSetupRepo(db),
       license: createLicenseRepo(db),
+      vault: createVaultRepo(db),
+      vaultAudit: createVaultAuditRepo(db),
     };
     await repos.users.backfill();
     await seedAdmin(repos.users, config, app.log);
@@ -157,8 +162,23 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       daily.unref();
       app.addHook('onClose', async () => clearInterval(daily));
     }
-    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license });
+    // Coffre-fort d'identifiants : résout les liaisons `vaultBindings` des instances au moment du déchiffrement.
+    const vaultHooks = {};
+    const vault = repos.vault ? createVaultService({ repo: repos.vault, crypto, instances: repos.instances, registry, hooks: vaultHooks, log: app.log }) : null;
+    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault });
     let scheduler = null;
+    // Rotation en cascade : état en mémoire libéré, puis les jobs des instances actives repartent avec le nouveau secret.
+    vaultHooks.rotated = async (linked) => {
+      for (const inst of linked) {
+        const id = String(inst._id);
+        await notifyModule('onInstanceDisabled', inst.moduleId, id);
+        if (!scheduler || inst.enabled === false) continue;
+        await scheduler.syncInstance(id);
+        for (const job of registry.get(inst.moduleId)?.manifest?.jobs ?? []) {
+          scheduler.runNow(inst.moduleId, job.id, id).catch(() => {});
+        }
+      }
+    };
     // Politiques d'alertes par instance (cœur) : lues par incident-center (ctx.alerts) et par les collecteurs (seuils).
     const alerts = createAlertPolicies({
       instances: repos.instances, registry,
@@ -259,7 +279,14 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         if (st.state === 'expired') bus.emit({ type: 'system.license.expired', severity: 'warning', persist: true, payload: { tier: st.licensedTier } });
       });
     }
-    await app.register(coreModuleRoutes, { registry, service });
+    const vaultAudit = repos.vaultAudit;
+    await app.register(coreModuleRoutes, {
+      registry, service,
+      onVaultAttach: vault && vaultAudit ? async (req, credentialId, outcome, reason) => {
+        const credential = credentialId ? await repos.vault.findById(credentialId) : null;
+        await vaultAudit.insert(auditRow(req, 'ATTACH', { credential, credentialId, outcome, reason })).catch((e) => app.log.error({ err: e.message }, 'Audit du coffre non enregistré'));
+      } : null,
+    });
     await app.register(alertPolicyRoutes, { alerts, instances: repos.instances });
     await app.register(mcpRoutes, { registry, service, repos, bus, config, runtime: toolRuntime });
     await app.register(pocketRoutes, { registry, service, runtime: toolRuntime });

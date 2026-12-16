@@ -17,6 +17,9 @@
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "api", "label": {"fr": "Compte API", "en": "API account"}, "accepts": [{"type": "username_password", "map": {"username": "apiUsername", "password": "apiPassword"}}]}
+    ],
     "schema": [
       { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
       { "key": "apiUsername", "type": "string", "label": "module.fields.apiUsername", "required": true },

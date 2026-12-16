@@ -1,5 +1,6 @@
 // Fonctionnalités de licence appliquées par les modules réels et le hub d'intégrations : 402 en Community, accès avec la fonctionnalité,
 // et jamais d'effet sur la lecture ni sur la supervision existante.
+import { overridePublicKeyForTests } from './publicKey.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
@@ -11,7 +12,7 @@ import { memoryRepos } from '../test-helpers.js';
 import { KEY_PREFIX, b64urlEncode, signingInput } from './format.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-process.env.OLOGICOS_LICENSE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' });
+overridePublicKeyForTests(publicKey.export({ type: 'spki', format: 'pem' }));
 const mint = (features) => {
   const now = Date.now();
   const b = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'T', tier: 'pro', maxInstances: 25, features,

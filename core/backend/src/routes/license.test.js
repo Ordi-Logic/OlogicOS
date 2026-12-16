@@ -1,3 +1,4 @@
+import { overridePublicKeyForTests } from '../licensing/publicKey.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { memoryRepos } from '../test-helpers.js';
 import { KEY_PREFIX, b64urlEncode, signingInput } from '../licensing/format.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-process.env.OLOGICOS_LICENSE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' });
+overridePublicKeyForTests(publicKey.export({ type: 'spki', format: 'pem' }));
 const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', LOGIN_RATE_LIMIT: '1000', MODULES_DIR: mkdtempSync(path.join(tmpdir(), 'mods-')), SCHEDULER_ENABLED: 'false' });
 
 const mint = (over = {}) => {

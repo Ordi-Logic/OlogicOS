@@ -1,4 +1,5 @@
 // Centre d'incidents sur le vrai chargeur : manifeste valide, instance unique, événements du bus → incidents, RBAC, MCP.
+import { overridePublicKeyForTests } from './licensing/publicKey.js';
 import { test, afterEach, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, cp, rm } from 'node:fs/promises';
@@ -17,7 +18,7 @@ import { KEY_PREFIX, b64urlEncode, signingInput } from './licensing/format.js';
 
 // Licence de test (clé publique de test via l'environnement) : `incident-escalation` est une fonctionnalité réservée.
 const lic = generateKeyPairSync('ed25519');
-process.env.OLOGICOS_LICENSE_PUBLIC_KEY = lic.publicKey.export({ type: 'spki', format: 'pem' });
+overridePublicKeyForTests(lic.publicKey.export({ type: 'spki', format: 'pem' }));
 const licenseKey = (features) => {
   const b = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'T', tier: 'pro', maxInstances: 25, features, issuedAt: new Date().toISOString(), expiresAt: null, supportUntil: null }));
   return `${KEY_PREFIX}.${b}.${b64urlEncode(sign(null, signingInput(b), lic.privateKey))}`;

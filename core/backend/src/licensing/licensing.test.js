@@ -48,11 +48,18 @@ test('rejets : signature altérée, payload altéré, mauvaise clé, mauvais pr�
   assert.deepEqual(verifyLicenseKey(mint({ features: ['ai-copilot', 'nope'] }), publicKey).features, ['ai-copilot']);
 });
 
-test('clé publique : surcharge par variable d\'environnement (PEM et DER base64), absente = null', () => {
-  assert.equal(resolvePublicKey({}).asymmetricKeyType, 'ed25519'); // clé officielle embarquée
-  assert.ok(resolvePublicKey({ OLOGICOS_LICENSE_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }) }));
-  assert.ok(resolvePublicKey({ OLOGICOS_LICENSE_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).toString('base64') }));
-  assert.equal(resolvePublicKey({ OLOGICOS_LICENSE_PUBLIC_KEY: 'garbage' }), null);
+test('clé publique : PEM et DER base64 acceptés, valeur invalide = null', () => {
+  assert.ok(resolvePublicKey(publicKey.export({ type: 'spki', format: 'pem' })));
+  assert.ok(resolvePublicKey(publicKey.export({ type: 'spki', format: 'der' }).toString('base64')));
+  assert.equal(resolvePublicKey('garbage'), null);
+});
+
+test('clé publique : la variable OLOGICOS_LICENSE_PUBLIC_KEY ne remplace jamais la clé officielle', (t) => {
+  const official = resolvePublicKey().export({ type: 'spki', format: 'pem' });
+  process.env.OLOGICOS_LICENSE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' });
+  t.after(() => { delete process.env.OLOGICOS_LICENSE_PUBLIC_KEY; });
+  assert.equal(resolvePublicKey().export({ type: 'spki', format: 'pem' }), official);
+  assert.notEqual(official, process.env.OLOGICOS_LICENSE_PUBLIC_KEY);
 });
 
 test('Community par défaut : 5 instances, aucune fonctionnalité', async () => {

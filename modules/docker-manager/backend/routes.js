@@ -5,18 +5,20 @@ import { startDeploy, validateStack, policyOf } from './deployer.js';
 import { normContainerSpec, normEnvVars, normStackName } from './deploy-validate.js';
 import { listStacks } from './stacks-store.js';
 import { TEMPLATES } from './templates.js';
+import { editableConfig, planUpdate } from './recreate.js';
 
 const str = (max = 255) => ({ type: 'string', maxLength: max });
 const P = { instanceId: str(64) };
 const params = (extra = {}) => ({ type: 'object', required: ['instanceId', ...Object.keys(extra)], properties: { ...P, ...extra } });
 
 const BAD = ['invalid_input', 'invalid_target', 'invalid_auth', 'invalid_container', 'invalid_stack', 'invalid_image', 'confirmation_required', 'INVALID_TARGET',
-  'invalid_name', 'invalid_port', 'invalid_volume', 'invalid_env', 'invalid_limit', 'invalid_compose', 'yaml_syntax', 'missing_services', 'unsupported_feature', 'port_conflict', 'bind_mount_forbidden', 'host_network_forbidden', 'capability_forbidden', 'missing_variable', 'invalid_network'];
-const CONFLICT = ['CONFLICT', 'deploy_in_progress'];
+  'invalid_name', 'invalid_port', 'invalid_volume', 'invalid_env', 'invalid_limit', 'invalid_compose', 'yaml_syntax', 'missing_services', 'unsupported_feature', 'port_conflict', 'bind_mount_forbidden', 'host_network_forbidden', 'capability_forbidden', 'missing_variable', 'invalid_network', 'edit_self', 'edit_unsupported'];
+const CONFLICT = ['CONFLICT', 'deploy_in_progress', 'edit_in_stack', 'edit_has_dependents'];
+const DENIED = ['FORBIDDEN', 'edit_requires_admin'];
 /** Traduit une erreur en réponse HTTP : un code, jamais le message brut ni un secret. */
 export function toHttp(e) {
   if (!e?.code) throw e;
-  const statusCode = BAD.includes(e.code) ? 400 : e.code === 'NOT_FOUND' ? 404 : e.code === 'FORBIDDEN' ? 403 : CONFLICT.includes(e.code) ? 409 : 502;
+  const statusCode = BAD.includes(e.code) ? 400 : e.code === 'NOT_FOUND' ? 404 : DENIED.includes(e.code) ? 403 : CONFLICT.includes(e.code) ? 409 : 502;
   return Object.assign(new Error(e.code), { statusCode });
 }
 
@@ -103,13 +105,27 @@ export async function createRoutes(ctx) {
   };
   const wrapSync = (fn) => { try { return fn(); } catch (e) { throw toHttp(e); } };
   const normContainerCheck = (b, i) => normContainerSpec(b, policyOf(i.config)); // validation synchrone : 400 immédiat avant le 202
-  router.post('/:instanceId/containers/deploy', { ...act, schema: { params: params(), body: obj({
+  const deployBody = obj({
     name: str(128), image: str(256), pullPolicy: { enum: ['always', 'if-not-present'] }, restartPolicy: { enum: ['unless-stopped', 'always', 'on-failure', 'no'] },
     ports: arr(20, obj({ hostPort: { type: 'integer' }, containerPort: { type: 'integer' }, protocol: { enum: ['tcp', 'udp'] }, hostIp: str(45) }, ['hostPort', 'containerPort'])),
     volumes: arr(50, obj({ source: str(1024), target: str(1024), readOnly: { type: 'boolean' } }, ['source', 'target'])),
     env: arr(200, obj({ key: str(128), value: str(16384), isSecret: { type: 'boolean' } }, ['key', 'value'])),
     networkMode: str(128), labels: { type: 'object', additionalProperties: str(1024) }, memoryLimitMb: { type: 'number' }, cpuLimit: { type: 'number' }, autoStart: { type: 'boolean' },
-  }, ['name', 'image']) } }, deployRoute('container'));
+  }, ['name', 'image']);
+  router.post('/:instanceId/containers/deploy', { ...act, schema: { params: params(), body: deployBody } }, deployRoute('container'));
+
+  // ── Modification d'un conteneur existant (recréation avec retour arrière) ────────────────────
+  router.get('/:instanceId/containers/:containerId/config', { ...act, schema: { params: params({ containerId: str(128) }) } },
+    async (req) => wrap(async () => editableConfig(ctx, await inst(req), req.params.containerId, { role: roleOf(req) })));
+  router.post('/:instanceId/containers/:containerId/update', { ...act, schema: { params: params({ containerId: str(128) }), body: deployBody } }, async (req, reply) => {
+    const i = await inst(req);
+    const input = { id: req.params.containerId, role: roleOf(req), spec: req.body };
+    await wrap(() => planUpdate(ctx, i, input.id, input.spec, { role: input.role })); // refus immédiat (400/403/409) avant le 202
+    const d = startDeploy(ctx, i, 'update', input, { userId: userOf(req) });
+    if (d.busy) throw toHttp(new DmError('deploy_in_progress'));
+    d.done.catch(() => {});
+    return reply.code(202).send({ deployId: d.deployId });
+  });
 
   const stackBody = obj({ stackName: str(63), composeYaml: str(262144), envVars: arr(200, obj({ key: str(128), value: str(16384), isSecret: { type: 'boolean' } }, ['key'])) }, ['stackName']);
   router.post('/:instanceId/stacks/validate', { ...act, schema: { params: params(), body: stackBody } }, async (req) => wrap(async () => {

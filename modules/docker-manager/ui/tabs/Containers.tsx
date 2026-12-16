@@ -23,8 +23,8 @@ function PortBadges({ c, host }: { c: Ctr; host?: string }) {
   );
 }
 
-function Row({ c, host, canAct, busy, onAct, onLogs, onInspect, onRemove }: {
-  c: Ctr; host?: string; canAct: boolean; busy: boolean; onAct: (c: Ctr, a: string) => void; onLogs: (c: Ctr) => void; onInspect: (c: Ctr) => void; onRemove: (c: Ctr) => void;
+function Row({ c, host, canAct, busy, onAct, onLogs, onInspect, onEdit, onRemove }: {
+  c: Ctr; host?: string; canAct: boolean; busy: boolean; onEdit: (c: Ctr) => void; onAct: (c: Ctr, a: string) => void; onLogs: (c: Ctr) => void; onInspect: (c: Ctr) => void; onRemove: (c: Ctr) => void;
 }) {
   const { t } = useTranslation('mod:docker-manager');
   const running = c.state === 'running' || c.state === 'restarting';
@@ -44,6 +44,7 @@ function Row({ c, host, canAct, busy, onAct, onLogs, onInspect, onRemove }: {
           <Button className={b} disabled={!canAct || busy || !running} onClick={() => onAct(c, c.state === 'paused' ? 'unpause' : 'pause')}>{c.state === 'paused' ? t('actions.unpause') : t('actions.pause')}</Button>
           <Button className={b} data-testid="dm-logs" disabled={!canAct} onClick={() => onLogs(c)}>{t('actions.logs')}</Button>
           <Button className={b} disabled={!canAct} onClick={() => onInspect(c)}>{t('actions.inspect')}</Button>
+          <Button className={b} data-testid="dm-edit" disabled={!canAct || busy} onClick={() => onEdit(c)}>{t('actions.edit')}</Button>
           <Button className={b} variant="danger" data-testid="dm-remove" disabled={!canAct || busy} onClick={() => onRemove(c)}>{t('actions.remove')}</Button>
         </span>
       </div>
@@ -59,8 +60,8 @@ function Row({ c, host, canAct, busy, onAct, onLogs, onInspect, onRemove }: {
   );
 }
 
-export default function Containers({ instanceId, snapshot, host, canAct, onLogs, onInspect, onChanged }: {
-  instanceId: string; snapshot: Snapshot; host?: string; canAct: boolean; onLogs: (c: Ctr) => void; onInspect: (c: Ctr) => void; onChanged: () => void;
+export default function Containers({ instanceId, snapshot, host, canAct, onLogs, onInspect, onEdit, onChanged }: {
+  instanceId: string; snapshot: Snapshot; host?: string; canAct: boolean; onEdit: (c: Ctr) => void; onLogs: (c: Ctr) => void; onInspect: (c: Ctr) => void; onChanged: () => void;
 }) {
   const { t } = useTranslation('mod:docker-manager');
   const [view, setView] = useState<View>('stacks');
@@ -87,7 +88,7 @@ export default function Containers({ instanceId, snapshot, host, canAct, onLogs,
     if (pending?.kind !== 'remove') return;
     void act.run(() => post(`${ctrBase(instanceId, pending.ctr.id)}/remove`, { confirm: confirmName, force, removeVolumes: rmVolumes })).then((r) => { if (r) { setPending(null); onChanged(); } });
   };
-  const row = (c: Ctr) => <Row key={c.id} c={c} host={host} canAct={canAct} busy={act.busy} onAct={run} onLogs={onLogs} onInspect={onInspect} onRemove={(x) => { setPending({ kind: 'remove', ctr: x }); setConfirmName(''); setForce(false); setRmVolumes(false); act.clear(); }} />;
+  const row = (c: Ctr) => <Row key={c.id} c={c} host={host} canAct={canAct} busy={act.busy} onAct={run} onLogs={onLogs} onInspect={onInspect} onEdit={onEdit} onRemove={(x) => { setPending({ kind: 'remove', ctr: x }); setConfirmName(''); setForce(false); setRmVolumes(false); act.clear(); }} />;
 
   return (
     <div className="flex flex-col gap-3" data-testid="dm-containers">

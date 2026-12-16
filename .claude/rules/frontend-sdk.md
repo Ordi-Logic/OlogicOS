@@ -30,6 +30,7 @@ paths:
   - `useOpenWorkspace()` / `useWorkspaceHandoff(moduleId, handler)` (permet à un Widget d'ouvrir le Workspace de son module avec `{ instanceId, prompt }`, consommé une seule fois).
 - **Composants UI & Utilitaires :**
   - `IntegrationPicker` (`category`, `multiple`, `value` ids, `onChange`) et `useIntegrationOptions(category)` : instances du hub d'intégrations (id/nom/driver, sans config) ; `InstancePicker`, `HudPanel`, `StatusDot`, `Sparkline`, `Meter`, `Button`, `IconButton`, `inputClass`, `Icon`
+  - `useVaultBindings(instance)` et `CredentialSourcePicker` (`vault`) : choix « identifiant local / coffre-fort » dans un `Settings.tsx` dont le module déclare `instanceConfig.credentialSlots` (masquer les champs où `vault.covers(champ)`, étaler `vault.payload()` à l'enregistrement et `vault.testPayload()` au test de connexion). Inerte hors de la modale d'instance du cœur. Détails : `docs/coffre-fort.md`.
   - `tm(moduleId, key, fallback)` (résolution des clés i18n du manifeste)
   - `Markdown` (GFM sécurisé : HTML brut ignoré, liens `http(s)` / `mailto` uniquement).
 

@@ -83,8 +83,16 @@ async function registerSecurityHeaders(app, config) {
  * @param {object}  [opts.config]       configuration (défaut : variables d'environnement)
  * @param {object}  [opts.setup]        assistant de premier démarrage : { dataDir, masterKey, setupToken, reload, mongoEnvLocked } (routes /api/system/setup/* seulement si fourni)
  */
+/** Exception inattendue (sans code HTTP voulu) : journalisée, jamais renvoyée au client. Le reste suit le traitement Fastify. */
+function genericServerErrors(err, req, reply) {
+  if (err.statusCode && err.statusCode !== 500) return reply.send(err);
+  req.log.error({ err }, 'Erreur interne');
+  return reply.code(500).send({ statusCode: 500, error: 'Internal Server Error', message: 'INTERNAL_ERROR' });
+}
+
 export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides, integrationFactories, setup } = {}) {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: config.trustProxy ?? false });
+  app.setErrorHandler(genericServerErrors);
   const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
   await registerSecurityHeaders(app, config);
 
@@ -334,6 +342,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
  */
 export async function buildSetupServer({ config = defaultConfig, setup } = {}) {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: config.trustProxy ?? false });
+  app.setErrorHandler(genericServerErrors);
   await registerSecurityHeaders(app, config);
   await app.register(rateLimit, { global: false });
   app.get('/api/health', async () => ({ status: 'setup', db: 'down' })); // 200 : un conteneur en attente de configuration n'est pas « malade »

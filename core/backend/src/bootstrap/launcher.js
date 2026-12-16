@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { MongoClient } from 'mongodb';
 import { loadConfig, checkConfig } from '../config/env.js';
@@ -5,6 +6,7 @@ import { ensureDataDir, resolveDataDir } from './paths.js';
 import { ensureSecrets, keysFile } from './autoSecrets.js';
 import { readRuntimeConfig, resolveMongo, runtimeFile, redactMongoUri } from './runtimeConfig.js';
 import { ensureSetupToken } from '../setup/token.js';
+import { isSetupCompleted, markSetupPending } from '../setup/state.js';
 import { testMongo } from '../routes/setup.js';
 
 const HEX64 = /^[0-9a-fA-F]{64}$/;
@@ -34,6 +36,7 @@ export async function resolveRuntime({ env = process.env, log = console } = {}) 
     dataExists = existsSync(runtimeFile(dataDir)) || (await databaseHasData(probe.mongoUri, probe.mongoDb));
   }
   const secrets = ensureSecrets({ env, dataDir, dataExists });
+  if (secrets.generated.includes('masterKey')) markSetupPending(dataDir);
   if (secrets.generated.length) log.info?.(`Clés générées automatiquement (${dataDir}${'/secrets/keys.json'}) — sauvegardez ce fichier : sans lui, les secrets chiffrés sont irrécupérables.`);
   const base = loadConfig({ ...env, JWT_SECRET: secrets.jwtSecret, MASTER_ENCRYPTION_KEY: secrets.masterKey });
   const runtime = readRuntimeConfig({ dataDir, masterKey: secrets.masterKey, masterKeyId: base.masterKeyId, oldKeys: base.oldKeys });
@@ -60,7 +63,9 @@ export async function launch({ env = process.env, log = console, buildServer, bu
     for (const w of warnings) log.warn?.(`Attention : ${w}`);
     if (errors.length) { const e = new Error(errors.join(' ; ')); e.code = 'CONFIG_INVALID'; throw e; }
     const setup = {
-      dataDir, masterKey, setupToken: ensureSetupToken({ env, dataDir }), reload,
+      dataDir, masterKey, reload,
+      // Installation terminée : aucun jeton n'est recréé sur disque (les routes de l'assistant sont verrouillées).
+      setupToken: isSetupCompleted(dataDir) ? randomBytes(32).toString('hex') : ensureSetupToken({ env, dataDir }),
       mongoEnvLocked: () => Boolean(env.MONGO_URI || env.MONGODB_URI),
     };
 

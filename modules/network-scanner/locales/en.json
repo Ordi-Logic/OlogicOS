@@ -3,7 +3,6 @@
   "empty": "No range configured. Add an instance (a segment to scan).",
   "loading": "Loading…",
   "loadError": "Unable to load scanner data.",
-  "refresh": "Refresh",
   "module": {
     "name": "Network discovery & port scanner",
     "description": "Host inventory, port scan, service identification and drift detection per network segment.",

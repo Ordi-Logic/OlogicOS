@@ -13,3 +13,5 @@ docker
 docs
 *.log
 data
+secrets
+backups

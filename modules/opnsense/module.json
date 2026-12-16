@@ -5,8 +5,7 @@
   "collections": [
     {
       "name": "samples",
-      "timeField": "ts",
-      "ttlDays": 7
+      "timeField": "ts"
     }
   ],
   "name": "module.name",
@@ -143,6 +142,7 @@
       },
       {
         "name": "opnsense_toggle_firewall_rule",
+        "destructive": true,
         "description": "Active ou désactive une règle de pare-feu par son UUID, puis applique la configuration (modifie le filtrage en production).",
         "handler": "toggleFirewallRule",
         "inputSchema": {

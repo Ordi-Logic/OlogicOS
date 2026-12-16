@@ -4,6 +4,7 @@ import fp from 'fastify-plugin';
 import fastifyJwt from '@fastify/jwt';
 import fastifyCookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
+import { guardPath } from './route-path.js';
 import { verifyPassword, dummyVerify, hashPassword } from './password.js';
 import { checkPassword, DEFAULT_PASSWORD_POLICY } from './policy.js';
 import { widgetSchema } from '../desktops/schema.js';
@@ -14,6 +15,8 @@ const REFRESH_COOKIE = 'ologicos_refresh';
 const TRUST_COOKIE = 'ologicos_trusted_device';
 const CHALLENGE_TTL_S = 300;
 const MAX_2FA_ATTEMPTS = 5;
+// Plafonds d'échecs par compte : les défis étant renouvelables avec le mot de passe, le plafond par défi ne suffit pas.
+const ACCOUNT_2FA_LIMITS = [{ max: 10, windowMs: 15 * 60_000 }, { max: 50, windowMs: 24 * 3600_000 }];
 const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/login/2fa', '/api/auth/refresh', '/api/auth/logout']);
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
@@ -115,7 +118,7 @@ async function auth(app, { config, repos, crypto }) {
     if (req.user.scope || !user || user.isActive === false || user.tokenVersion !== req.user.tv) return reply.code(401).send({ error: 'unauthorized' });
     req.currentUser = user;
     // 2FA imposé aux administrateurs : tant qu'il n'est pas activé, seules les routes /api/auth/* restent accessibles.
-    if (needsSetup(user) && !req.url.startsWith('/api/auth/')) return reply.code(403).send({ error: '2fa_setup_required' });
+    if (needsSetup(user) && !guardPath(req).startsWith('/api/auth/')) return reply.code(403).send({ error: '2fa_setup_required' });
   });
 
   // Routes publiques déclarées par les manifestes (`publicRoutes`), clé « METHOD /pattern/de/route ».
@@ -123,7 +126,7 @@ async function auth(app, { config, repos, crypto }) {
   app.decorate('modulePublicRoutes', modulePublicRoutes);
 
   app.addHook('onRequest', async (req, reply) => {
-    const path = req.url.split('?')[0];
+    const path = guardPath(req);
     // L'assistant de premier démarrage (/api/system/setup/*) est public ; chaque route se verrouille elle-même (403) une fois l'installation terminée.
     if (!path.startsWith('/api/') || PUBLIC_ROUTES.has(path) || path.startsWith('/api/system/setup/')) return;
     if (modulePublicRoutes.has(`${req.method} ${req.routeOptions?.url}`)) return;
@@ -226,12 +229,17 @@ async function auth(app, { config, repos, crypto }) {
       audit(req, 'auth.2fa.login.failure', { actor: user, outcome: 'failure', meta: { reason: 'too_many_attempts' } });
       return reply.code(429).send({ error: 'too_many_attempts' });
     }
+    if (!(await challenges.reserveFailure(user._id, ACCOUNT_2FA_LIMITS))) {
+      audit(req, 'auth.2fa.login.failure', { actor: user, outcome: 'failure', meta: { reason: 'account_locked' } });
+      return reply.code(429).send({ error: 'too_many_attempts' });
+    }
     const kind = await checkSecondFactor(user, code);
     if (!kind) {
       audit(req, 'auth.2fa.login.failure', { actor: user, outcome: 'failure', meta: { reason: 'bad_code', attempt: attempts } });
       return reply.code(401).send({ error: 'invalid_code', attemptsLeft: Math.max(0, MAX_2FA_ATTEMPTS - attempts) });
     }
     await challenges.delete(claims.jti);
+    await challenges.clearFailures(user._id);
     if (kind === 'backup') audit(req, 'auth.2fa.backup_used', { actor: user });
     if (trustDevice === true && trustedDays() > 0) {
       const token = randomBytes(32).toString('hex');

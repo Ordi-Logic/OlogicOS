@@ -38,13 +38,13 @@ async function addModule(name, man, code = backend) {
 
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'ologicos-mods-'));
-  const full = { jobs: [{ id: 'collect', handler: 'collect' }], events: ['good.up'], mcp: { tools: [{ name: 'good_status', description: 'd', handler: 'status' }] } };
+  const full = { jobs: [{ id: 'collect', handler: 'collect' }], events: ['good.up'], mcp: { tools: [{ name: 'good_status', description: 'd', readOnly: true, handler: 'status' }] } };
   await addModule('good', manifest('good', full));
   await addModule('_template', manifest('_template')); // ignoré (préfixe _)
   await addModule('broken-json', '{ pas du json', null);
   await addModule('bad-schema', { id: 'bad-schema', version: 'x' }, null);
   await addModule('wrong-id', manifest('autre-id'), null);
-  await addModule('bad-tool', manifest('bad-tool', { mcp: { tools: [{ name: 'oops_status', description: 'd', handler: 'status' }] } }), backend);
+  await addModule('bad-tool', manifest('bad-tool', { mcp: { tools: [{ name: 'oops_status', description: 'd', readOnly: true, handler: 'status' }] } }), backend);
   await addModule('no-handler', manifest('no-handler', { jobs: [{ id: 'x', handler: 'absent' }] }), backend);
   await addModule('crashing', manifest('crashing'), 'export async function register(ctx) { ctx.router.get("/x", async () => ({ leaked: true })); throw new Error("boom"); }');
 });
@@ -222,4 +222,39 @@ test('validateConfig : durée et select', () => {
   const m = { instanceConfig: { schema: [{ key: 'i', type: 'duration' }, { key: 's', type: 'select', options: ['a', 'b'] }] } };
   assert.equal(validateConfig(m, { i: '30s', s: 'a' }).errors.length, 0);
   assert.equal(validateConfig(m, { i: 'vite', s: 'c' }).errors.length, 2);
+});
+
+test('cycle de vie : le module est prévenu de la désactivation et de la suppression de SES instances', async () => {
+  globalThis.__lifecycle = [];
+  await addModule('cycle', manifest('cycle'), `
+export async function register() {
+  const log = (e) => (id) => globalThis.__lifecycle.push([e, id]);
+  return { onInstanceDisabled: log('disabled'), onInstanceRemoved: log('removed') };
+}`);
+  try {
+    const { app, admin } = await setup();
+    const make = async (moduleId) => (await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId, name: 'A', config: { endpoint: 'https://a.example', apiToken: 't' } } })).json().id;
+    const id = await make('cycle'); const other = await make('good');
+    const patch = (i, payload) => app.inject({ method: 'PATCH', url: `/api/instances/${i}`, headers: admin, payload });
+    assert.equal((await patch(id, { name: 'B' })).statusCode, 200);
+    assert.deepEqual(globalThis.__lifecycle, []);
+    assert.equal((await patch(id, { enabled: false })).statusCode, 200);
+    assert.equal((await patch(other, { enabled: false })).statusCode, 200);
+    assert.deepEqual(globalThis.__lifecycle, [['disabled', id]]);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/instances/${id}`, headers: admin })).statusCode, 200);
+    assert.deepEqual(globalThis.__lifecycle, [['disabled', id], ['removed', id]]);
+  } finally { await rm(path.join(dir, 'cycle'), { recursive: true, force: true }); }
+});
+
+test('cycle de vie : home-assistant ferme sa session, les modules à état purgent le leur', async () => {
+  const root = new URL('../../../../modules/', import.meta.url);
+  const ctx = { router: new Proxy({}, { get: () => () => () => {} }), events: { on() {} }, realtime: { onClientMessage() {}, onSocketDisconnect() {} }, logger: { warn() {}, info() {}, child() { return this; } } };
+  const ha = await (await import(new URL('home-assistant/backend/index.js', root))).register(ctx);
+  const state = await import(new URL('home-assistant/backend/state.js', root));
+  assert.equal(ha.onInstanceDisabled, state.forgetSession);
+  assert.equal(ha.onInstanceRemoved, state.forgetInstance);
+  for (const id of ['adguard-home', 'backup-monitor', 'cisco-mobility-express', 'docker-manager', 'jellyfin', 'linux-host-monitor', 'mongodb-manager', 'mysql-manager', 'network-devices', 'network-scanner', 'opnsense', 'ping-monitor', 'plex', 'postgres-manager', 'printers', 'proxmox-ve', 'qbittorrent', 'server-oob', 'sqlserver-manager', 'truenas', 'voip-ms']) {
+    const reg = await (await import(new URL(`${id}/backend/index.js`, root))).register(ctx);
+    assert.equal(reg.onInstanceRemoved, (await import(new URL(`${id}/backend/state.js`, root))).forget, id);
+  }
 });

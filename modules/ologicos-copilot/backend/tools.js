@@ -9,9 +9,15 @@ const SELF_PREFIX = 'ologicos_copilot_';
  * Filtres : politique admin (modules/outils interdits), modules désactivés pour la session, mode lecture seule.
  * Retourne { tools: Map<nom, def>, all: [...] } ; `all` porte aussi l'état « autorisé » pour l'inspecteur.
  */
+/** Options de principal `ctx.mcp` pour un utilisateur : son rôle et, s'il est restreint, ses modules autorisés. */
+export const scopeOf = (actor) => ({
+  actor: actor.id, role: actor.role,
+  ...(actor.role !== 'admin' && Array.isArray(actor.allowedModules) ? { modules: actor.allowedModules } : {}),
+});
+
 export async function buildCatalog(ctx, { actor, mode = 'full', disabledModules = [] }) {
   const policy = await getPolicy(ctx);
-  const raw = ctx.mcp.listTools({ actor });
+  const raw = ctx.mcp.listTools(scopeOf(actor));
   const tools = new Map(); const all = [];
   for (const t of raw) {
     if (t.name.startsWith(SELF_PREFIX) || !TOOL_NAME.test(t.name)) continue;

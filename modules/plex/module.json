@@ -2,7 +2,7 @@
   "id": "plex",
   "version": "1.0.0",
   "apiVersion": 1,
-  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "collections": [{ "name": "samples", "timeField": "ts" }],
   "name": "module.name",
   "description": "module.description",
   "icon": "film",
@@ -57,6 +57,7 @@
       },
       {
         "name": "plex_scan_library",
+        "destructive": false,
         "description": "Déclenche l'analyse d'une bibliothèque Plex (sectionId numérique) ou de toutes (« all »). N'interrompt aucune lecture mais charge le serveur.",
         "handler": "scanLibrary",
         "inputSchema": {

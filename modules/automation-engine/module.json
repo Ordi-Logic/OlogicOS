@@ -31,6 +31,7 @@
       },
       {
         "name": "automation_engine_toggle_rule",
+        "destructive": true,
         "description": "Active ou désactive une règle d'automatisation. L'activation est refusée si la règle est incomplète.",
         "handler": "toggleRule",
         "inputSchema": { "type": "object", "required": ["ruleId", "enabled"], "properties": { "ruleId": { "type": "string", "maxLength": 64 }, "enabled": { "type": "boolean" } }, "additionalProperties": false }

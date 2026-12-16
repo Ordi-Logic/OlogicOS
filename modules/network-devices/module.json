@@ -5,8 +5,7 @@
   "collections": [
     {
       "name": "samples",
-      "timeField": "ts",
-      "ttlDays": 7
+      "timeField": "ts"
     }
   ],
   "name": "module.name",
@@ -275,6 +274,7 @@
       },
       {
         "name": "network_devices_save_config",
+        "destructive": true,
         "description": "Sauvegarde la configuration courante en mémoire non volatile, avec la syntaxe du modèle (write memory ou copy running-config startup-config).",
         "handler": "saveConfig",
         "inputSchema": {

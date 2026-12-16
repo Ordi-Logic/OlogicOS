@@ -2,7 +2,7 @@
   "id": "cisco-mobility-express",
   "version": "1.0.0",
   "apiVersion": 1,
-  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "collections": [{ "name": "samples", "timeField": "ts" }],
   "name": "module.name",
   "description": "module.description",
   "icon": "wifi",
@@ -207,6 +207,7 @@
       },
       {
         "name": "cisco_mobility_express_toggle_wlan",
+        "destructive": true,
         "description": "Active ou désactive un WLAN (SSID) par son identifiant. Désactiver un SSID déconnecte ses clients. La configuration n'est pas sauvegardée automatiquement.",
         "handler": "toggleWlan",
         "inputSchema": {

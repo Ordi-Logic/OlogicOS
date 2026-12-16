@@ -45,7 +45,6 @@ export async function persistSnapshot(ctx, id, snapshot, sample) {
     }
     if (Date.now() - s.purgeAt > 3_600_000) { // purge horaire
       s.purgeAt = Date.now();
-      await col(ctx, id, 'samples')?.deleteMany({ ts: { $lt: new Date(Date.now() - 7 * DAY) } });
       await col(ctx, id, 'pool_usage')?.deleteMany({ ts: { $lt: new Date(Date.now() - 90 * DAY) } });
       await col(ctx, id, 'actions')?.deleteMany({ ts: { $lt: new Date(Date.now() - 30 * DAY) } });
     }

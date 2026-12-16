@@ -2,7 +2,7 @@
   "id": "server-oob",
   "version": "1.0.0",
   "apiVersion": 1,
-  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "collections": [{ "name": "samples", "timeField": "ts" }],
   "name": "module.name",
   "description": "module.description",
   "icon": "server",
@@ -168,6 +168,7 @@
       },
       {
         "name": "server_oob_set_fan_speed",
+        "destructive": true,
         "description": "Règle les ventilateurs : `auto: true` rend la main à la régulation thermique du BMC ; sinon `percent` (15–100) passe en mode manuel. Refusé si le contrôle manuel n'est pas activé sur l'instance, si le mode fail-safe est verrouillé ou si la température dépasse déjà le seuil de sécurité. Le fail-safe thermique repasse automatiquement en auto.",
         "handler": "setFanSpeed",
         "inputSchema": {

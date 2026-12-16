@@ -21,7 +21,6 @@
   "none": "—",
   "cancel": "Cancel",
   "save": "Save",
-  "close": "Close",
   "live": { "on": "● Live", "off": "○ Offline" },
   "tabs": { "nowplaying": "Now playing", "libraries": "Libraries & recently added", "stats": "History & bandwidth", "maintenance": "Maintenance & tools" },
   "header": {

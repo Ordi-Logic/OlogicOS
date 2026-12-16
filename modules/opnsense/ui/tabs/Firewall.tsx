@@ -79,12 +79,12 @@ export default function Firewall({ instanceId, canAct, pending, onChanged }: { i
       <HudPanel title={t('tabs.aliases')} actions={canAct && <Button onClick={() => setAliasForm({ ...emptyAlias })}>{t('alias.add')}</Button>}>
         {aliases.error && <p role="alert" className="text-sm text-hud-danger">{errText(t, aliases.error)}</p>}
         {aliases.data && (aliases.data.length === 0 ? <p className="text-sm text-hud-muted">{t('none')}</p> : (
-          <table className="w-full text-left text-sm"><thead><tr className="hud-label"><th className="py-1 font-normal">{t('alias.name')}</th><th className="font-normal">{t('alias.type')}</th><th className="font-normal">{t('alias.content')}</th><th className="font-normal">{t('alias.description')}</th><th /></tr></thead>
+          <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="hud-label"><th className="py-1 font-normal">{t('alias.name')}</th><th className="font-normal">{t('alias.type')}</th><th className="font-normal">{t('alias.content')}</th><th className="font-normal">{t('alias.description')}</th><th /></tr></thead>
             <tbody>{aliases.data.map((a) => (
               <tr key={a.uuid} className={`border-t border-hud-border/50 ${a.enabled ? '' : 'text-hud-muted'}`}>
                 <td className="py-1">{a.name}</td><td>{t(`alias.types.${a.type}`, { defaultValue: a.type })}</td><td className="max-w-64 truncate text-xs">{a.content.join(', ')}</td><td>{a.description}</td>
                 <td className="text-right">{canAct && <Button className="!px-2 !py-0.5 text-xs" onClick={() => setAliasForm({ uuid: a.uuid, enabled: a.enabled, name: a.name, type: a.type, description: a.description, content: a.content.join('\n') })}>{t('edit')}</Button>}</td>
-              </tr>))}</tbody></table>))}
+              </tr>))}</tbody></table></div>))}
         {aliasForm && (
           <form className="mt-4 grid gap-3 rounded-md border border-hud-border p-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); saveAlias(); }} aria-label={aliasForm.uuid ? t('alias.edit') : t('alias.add')}>
             {fld(t('alias.name'), <input className={inputClass} value={aliasForm.name} onChange={(e) => setAliasForm({ ...aliasForm, name: e.target.value })} />)}

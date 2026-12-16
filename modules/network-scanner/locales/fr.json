@@ -3,7 +3,6 @@
   "empty": "Aucune plage configurée. Ajoutez une instance (segment à scanner).",
   "loading": "Chargement…",
   "loadError": "Impossible de charger les données du scanner.",
-  "refresh": "Actualiser",
   "module": {
     "name": "Découverte réseau & scanner de ports",
     "description": "Inventaire des hôtes, scan de ports, identification de services et détection de dérive par segment réseau.",

@@ -10,6 +10,8 @@ test('build servi par le backend : CSP stricte respectée, temps réel, routes S
     document.addEventListener('securitypolicyviolation', (e) => { (window as unknown as { __csp: string[] }).__csp ??= []; (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`); });
   });
 
+  // Le serveur e2e ne monte pas l'assistant de premier démarrage : sans cela, son sondage de statut répondrait 404.
+  await page.route('**/api/system/setup/status', (r) => r.fulfill({ json: { isInitialized: true } }));
   const res = await page.goto('/');
   const csp = res!.headers()['content-security-policy'] ?? '';
   expect(csp).toContain("script-src 'self'");

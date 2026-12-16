@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { buildCatalog, scopeOf } from './tools.js';
 import { normalizeConfig } from './validate.js';
+import { redactDeep } from './redact.js';
 import * as S from './store.js';
 
 /**
@@ -12,6 +13,7 @@ export const MAX_PENDING = 5; // par conversation
 export const MAX_CHAIN = 10; // réveils enchaînés sans message humain
 const DEFAULT_TICK_MS = 15_000;
 const BUSY_RETRY_MS = 30_000;
+export const MAX_ACTIONS = 8;
 const OPS = new Set(['succeeds', 'exists', 'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains']);
 const FORBIDDEN = new Set(['__proto__', 'prototype', 'constructor']);
 
@@ -49,7 +51,37 @@ export function conditionMet(cond, result) {
 const publicOf = (d) => ({
   id: d._id, kind: d.kind, instruction: d.instruction, dueAt: new Date(d.kind === 'wait' ? d.deadline : d.dueAt).toISOString(),
   ...(d.kind === 'wait' ? { tool: d.tool } : {}),
+  ...(d.actions?.length ? { actions: d.actions.map((a) => ({ ...a, args: redactDeep(a.args) })), preapproval: d.preapproval?.decision ?? null } : {}),
 });
+
+/** JSON à clés triées : deux appels sont « le même » quel que soit l'ordre des arguments produit par le modèle. */
+const canonical = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+
+/** Sujet d'un réveil : une conversation n'en porte jamais deux pour le même sujet (même outil et arguments, ou même consigne). */
+const subjectOf = (d) => (d.kind === 'wait' ? `wait ${d.tool} ${canonical(d.args)}` : `timer ${d.instruction}`);
+const actionsKey = (actions = []) => canonical(actions.map(({ tool, args }) => ({ tool, args })));
+const ACTIVE = new Set(['pending', 'running']);
+
+/**
+ * Décision de l'utilisateur sur les actions déclarées d'un réveil → résolveur pour la boucle de l'agent.
+ * « approve » : chaque action déclarée passe UNE fois, à arguments identiques, et seulement si le réveil a lieu comme prévu
+ * (ni délai dépassé, ni outil surveillé indisponible). « ask » : carte exigée pour ces outils, même avec une autorisation de session.
+ */
+export function preapprovalFor(d, reason) {
+  const actions = d.actions ?? [];
+  const decision = d.preapproval?.decision;
+  if (!actions.length || !decision) return () => null;
+  if (decision === 'ask') return (name) => (actions.some((a) => a.tool === name) ? 'ask' : null);
+  if (reason !== 'timer' && reason !== 'met') return () => null;
+  const left = actions.map((a) => `${a.tool} ${canonical(a.args)}`);
+  return (name, args) => {
+    const i = left.indexOf(`${name} ${canonical(args)}`);
+    if (i < 0) return null;
+    left.splice(i, 1);
+    return { decision: 'preapproved', by: d.userId, at: new Date(d.preapproval.at).toISOString() };
+  };
+}
 
 const REASONS = {
   timer: 'the delay you asked for has elapsed',
@@ -62,6 +94,8 @@ const wakeText = (d, reason) => [
   `Reason: ${REASONS[reason]}.`,
   ...(d.kind === 'wait' ? [`Watched tool: ${d.tool} ${JSON.stringify(d.args)}, condition: ${JSON.stringify(d.condition)}.`] : []),
   `What you planned to do: ${d.instruction}`,
+  ...(d.kind === 'wait' ? ['This wait is over and has been removed. If what you were waiting for is still not finished, call copilot_wait_for ONE time and end your turn.'] : []),
+  ...(d.actions?.length ? [`Actions you declared when scheduling. If they are still appropriate, call them with exactly these arguments (the user's advance decision applies to these exact calls): ${JSON.stringify(d.actions.map(({ tool, args }) => ({ tool, args })))}`] : []),
   'Check the current state with tools now, then report to the user.',
 ].join('\n');
 
@@ -72,24 +106,57 @@ export function createFollowups(ctx, { runs, tickMs = Number(process.env.OLOGICO
   };
   const set = (d, patch) => col().updateOne({ _id: d._id }, { $set: patch });
 
-  /** → { id, dueAt } ou { error, message } (destiné au modèle). */
-  async function create({ kind, userId, conversationId, instanceId, language, disabledModules, chain, instruction, delaySec, wait = null }) {
+  const activeFor = async (conversationId) => (await col().find({ conversationId }).toArray()).filter((d) => ACTIVE.has(d.status));
+
+  const receipt = (doc) => ({
+    id: doc._id,
+    ...(doc.kind === 'wait'
+      ? { checkEverySec: doc.intervalSec, giveUpAt: new Date(doc.deadline).toISOString(), message: 'The wait is active and you will be woken up. End your turn now: do not call copilot_wait_for again and do not poll the tool yourself.' }
+      : { dueAt: new Date(doc.dueAt).toISOString() }),
+    ...(doc.actions?.length ? { approval: 'The user is shown these actions and can approve them in advance or choose to be asked when they run. Tell them so in one sentence; do not wait for the answer.' } : {}),
+  });
+
+  /** → { id, dueAt } ou { error, message } (destiné au modèle). Redemander un réveil de même sujet met à jour l'existant. */
+  async function create({ kind, userId, conversationId, instanceId, language, disabledModules, chain, instruction, delaySec, wait = null, actions = [] }) {
     if (chain >= MAX_CHAIN) return { error: 'chain_limit', message: `${MAX_CHAIN} automatic wake-ups already happened in a row. Report to the user and wait for their reply before scheduling another one.` };
-    const open = (await col().find({ conversationId, status: 'pending' }).toArray()).length;
-    if (open >= MAX_PENDING) return { error: 'too_many', message: `This conversation already has ${MAX_PENDING} pending checks. Cancel one first.` };
     const user = await ctx.users.resolve(userId);
     if (!user || user.isActive === false) return { error: 'not_permitted', message: 'Checks cannot be scheduled for this account.' };
     const t = now();
-    const doc = {
-      _id: randomUUID(), kind, status: 'pending', userId, conversationId, instanceId, language, disabledModules,
-      tokenVersion: user.tokenVersion, chain: chain + 1, instruction, createdAt: new Date(t),
+    const fields = {
+      instanceId, language, disabledModules, tokenVersion: user.tokenVersion, instruction, actions,
       ...(kind === 'wait'
-        ? { ...wait, dueAt: new Date(t + wait.intervalSec * 1000), deadline: new Date(t + delaySec * 1000) }
+        ? { ...wait, deadline: new Date(t + delaySec * 1000) }
         : { dueAt: new Date(t + delaySec * 1000) }),
+    };
+    const active = await activeFor(conversationId);
+    const subject = subjectOf({ kind, instruction, ...wait });
+    const same = active.find((d) => d.userId === userId && subjectOf(d) === subject);
+    if (same) {
+      // L'accord donné à l'avance ne vaut que pour les actions que l'utilisateur a vues.
+      const patch = { ...fields, preapproval: actionsKey(same.actions) === actionsKey(actions) ? same.preapproval ?? null : null };
+      await set(same, patch);
+      changed(same);
+      return receipt({ ...same, ...patch });
+    }
+    if (active.length >= MAX_PENDING) return { error: 'too_many', message: `This conversation already has ${MAX_PENDING} pending checks. Cancel one first.` };
+    const doc = {
+      _id: randomUUID(), kind, status: 'pending', userId, conversationId, chain: chain + 1, createdAt: new Date(t),
+      ...fields, preapproval: null,
+      ...(kind === 'wait' ? { dueAt: new Date(t + wait.intervalSec * 1000) } : {}),
     };
     await col().insertOne(doc);
     changed(doc);
-    return { id: doc._id, ...(kind === 'wait' ? { checkEverySec: wait.intervalSec, giveUpAt: doc.deadline.toISOString() } : { dueAt: doc.dueAt.toISOString() }) };
+    return receipt(doc);
+  }
+
+  /** Décision du propriétaire sur les actions déclarées, modifiable tant que le réveil n'est pas parti. */
+  async function decide(id, userId, decision) {
+    const d = await col().findOne({ _id: id, userId });
+    if (!d || !d.actions?.length || !['pending', 'running'].includes(d.status)) return false;
+    const r = await col().updateOne({ _id: id, status: d.status }, { $set: { preapproval: { decision, at: new Date(now()) } } });
+    if (!r.matchedCount) return false;
+    changed(d);
+    return true;
   }
 
   async function cancel(id, match) {
@@ -133,15 +200,30 @@ export function createFollowups(ctx, { runs, tickMs = Number(process.env.OLOGICO
       }
     }
     if (runs.isRunning(d.conversationId)) return later(BUSY_RETRY_MS);
-    // Annulé pendant la vérification : rien ne part.
-    if ((await col().findOne({ _id: d._id }))?.status !== 'running') return;
-    if (runs.isRunning(d.conversationId)) return later(BUSY_RETRY_MS);
+    // Relu juste avant de partir : annulation, ou pré-approbation donnée entre-temps.
+    const current = await col().findOne({ _id: d._id });
+    if (current?.status !== 'running') return;
+    // Terminé AVANT de réveiller l'IA : la puce a disparu quand l'exécution démarre, et une nouvelle attente peut être posée.
+    await finish('done');
+    if (runs.isRunning(d.conversationId)) { await set(d, { status: 'pending' }); return changed(d); }
     runs.start({
       conversation, instance, config: normalizeConfig(instance.config), user,
       mode: ['admin', 'operator'].includes(user.role) ? 'full' : 'readonly',
-      language: d.language, text: wakeText(d, reason), disabledModules: d.disabledModules, origin: 'followup', chain: d.chain,
+      language: d.language, text: wakeText(d, reason), disabledModules: d.disabledModules, origin: 'followup', chain: d.chain, preapproval: preapprovalFor(current, reason),
     });
-    await finish('done');
+  }
+
+  /** Filet de sécurité (dont les doublons créés par une version antérieure) : on garde le plus récent de chaque sujet. */
+  async function withoutDuplicates(pending) {
+    const kept = new Map();
+    const newestFirst = [...pending].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    for (const d of newestFirst) {
+      const key = JSON.stringify([d.userId, d.conversationId, subjectOf(d)]);
+      if (!kept.has(key)) { kept.set(key, d); continue; }
+      await col().updateOne({ _id: d._id, status: 'pending' }, { $set: { status: 'cancelled' } });
+      changed(d);
+    }
+    return [...kept.values()];
   }
 
   let ticking = false;
@@ -149,7 +231,7 @@ export function createFollowups(ctx, { runs, tickMs = Number(process.env.OLOGICO
     if (ticking) return;
     ticking = true;
     try {
-      const due = (await col().find({ status: 'pending' }).toArray()).filter((d) => new Date(d.dueAt).getTime() <= now());
+      const due = (await withoutDuplicates(await col().find({ status: 'pending' }).toArray())).filter((d) => new Date(d.dueAt).getTime() <= now());
       for (const d of due) {
         const claim = await col().updateOne({ _id: d._id, status: 'pending' }, { $set: { status: 'running' } });
         if (!claim.matchedCount) continue;
@@ -165,9 +247,9 @@ export function createFollowups(ctx, { runs, tickMs = Number(process.env.OLOGICO
   }
 
   return {
-    create, cancel, tick,
+    create, cancel, decide, tick,
     async listFor(conversationId) {
-      return (await col().find({ conversationId, status: 'pending' }).toArray()).map(publicOf);
+      return (await activeFor(conversationId)).map(publicOf);
     },
     async cancelConversation(conversationId) {
       await col().updateMany({ conversationId, status: 'pending' }, { $set: { status: 'cancelled' } });

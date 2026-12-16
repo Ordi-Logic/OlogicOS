@@ -1222,11 +1222,11 @@ async function followupUnit({ toolResult = () => ({ found: true, value: { status
       callTool: async (name, args, o) => { calls.push([name, o.readOnly]); return toolResult(); },
     },
   };
-  let busy = false;
-  const runs = { isRunning: () => busy, start: (o) => started.push(o) };
+  let busy = false; let onStart = () => {};
+  const runs = { isRunning: () => busy, start: (o) => { onStart(o); started.push(o); } };
   const f = createFollowups(ctx, { runs, now: () => t, tickMs: 3600_000 });
   const base = { userId: 'u1', conversationId: 'c1', instanceId: 'i1', language: 'fr', disabledModules: [], chain: 0, instruction: 'x' };
-  return { f, db, started, calls, base, advance: (s) => { t += s * 1000; }, setBusy: (b) => { busy = b; } };
+  return { f, db, started, calls, base, onStart: (fn) => { onStart = fn; }, advance: (s) => { t += s * 1000; }, setBusy: (b) => { busy = b; } };
 }
 
 test('réveil : double balayage = une seule exécution ; reporté si la conversation tourne ; reprise après redémarrage', async () => {
@@ -1255,7 +1255,7 @@ test('réveil : double balayage = une seule exécution ; reporté si la conversa
 
 test('réveil : garde-fous anti-boucle (5 en attente, 10 enchaînés)', async () => {
   const u = await followupUnit();
-  for (let i = 0; i < 5; i += 1) assert.ok((await u.f.create({ ...u.base, kind: 'timer', delaySec: 60 })).id);
+  for (let i = 0; i < 5; i += 1) assert.ok((await u.f.create({ ...u.base, kind: 'timer', delaySec: 60, instruction: `tâche ${i}` })).id);
   assert.equal((await u.f.create({ ...u.base, kind: 'timer', delaySec: 60 })).error, 'too_many');
   assert.equal((await u.f.create({ ...u.base, conversationId: 'c2', chain: 10, kind: 'timer', delaySec: 60 })).error, 'chain_limit');
 });
@@ -1288,4 +1288,181 @@ test('attente de condition : un outil modificateur ou indisponible est refusé',
   assert.equal(created.length, 0);
   assert.deepEqual(await tool.handler({ ...args, tool: 'ops_status', intervalSec: 1 }, { allowed }), { id: '1' });
   assert.equal(created[0].wait.intervalSec, 15);
+});
+
+// ── Pré-approbation des actions d'un réveil ─────────────────────────────────────────────────────────────
+async function preapprovalWorld({ decision, wakeArgs, grant = false } = {}) {
+  const w = await setup();
+  globalThis.__ops = [];
+  const other = (await w.app.inject({ method: 'POST', url: '/api/instances', headers: w.admin, payload: { moduleId: 'ops', name: 'Lab', config: { host: 'h2', token: SECRET } } })).json();
+  const calls = wakeArgs ? wakeArgs(w, other) : [{ instanceId: w.prod.id }];
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    const n = r.body.messages.slice(lastUserIdx(r.body) + 1).filter((m) => m.role === 'tool').length;
+    if (isWake(r)) return n < calls.length ? { tools: [{ name: 'ops_restart', args: calls[n] }] } : { text: 'réveil terminé' };
+    if (r.lastUser === 'autorise') return n === 0 ? { tools: [{ name: 'ops_restart', args: { instanceId: w.prod.id } }] } : { text: 'ok' };
+    return n === 0
+      ? { tools: [{ name: 'copilot_schedule_check', args: { delaySec: 300, instruction: 'Redémarrer Prod', actions: [{ tool: 'ops_restart', args: { instanceId: w.prod.id }, reason: 'maintenance' }] } }] }
+      : { text: 'Programmé.' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  let conversationId; let turns = 0; let cards = 0;
+  if (grant) {
+    conversationId = (await w.chat(w.op, inst, 'autorise')).json().conversationId;
+    const req = (await until(() => l.of('approval-required')[0])).payload;
+    cards = 1;
+    assert.equal((await w.api(w.op, 'POST', `/approvals/${req.approvalId}/approve`, { grant: 'all' })).statusCode, 200);
+    turns += 1;
+    await until(() => l.of('stream-done').length === turns);
+    globalThis.__ops = [];
+  }
+  conversationId = (await w.chat(w.op, inst, 'Redémarre Prod ce soir', conversationId ? { conversationId } : {})).json().conversationId;
+  turns += 1;
+  await until(() => l.of('stream-done').length === turns);
+  const id = followupRows(w)[0]._id;
+  const decide = (h, d) => w.api(h, 'POST', `/followups/${id}/preapproval`, { decision: d });
+  if (decision) assert.equal((await decide(w.op, decision)).statusCode, 200);
+  return { w, l, other, id, decide, conversationId, cards, turns, detail: async () => (await w.api(w.op, 'GET', `/conversations/${conversationId}`)).json() };
+}
+
+test('pré-approbation : les actions sont présentées, la décision est réservée au propriétaire', () => withFastTick(async () => {
+  const x = await preapprovalWorld();
+  const [f] = (await x.detail()).followups;
+  assert.equal(f.preapproval, null);
+  assert.deepEqual(f.actions, [{ tool: 'ops_restart', args: { instanceId: x.w.prod.id }, reason: 'maintenance', instanceName: 'Prod', destructive: true }]);
+  assert.equal((await x.w.api(x.w.op, 'GET', '/conversations')).json().conversations[0].attention, true);
+  assert.equal((await x.decide(x.w.op2, 'approve')).statusCode, 404);
+  assert.equal((await x.decide(x.w.admin, 'approve')).statusCode, 404);
+  assert.equal((await x.decide(x.w.viewer, 'approve')).statusCode, 403);
+  assert.equal((await x.decide(x.w.op, 'toujours')).statusCode, 400);
+  assert.equal((await x.decide(x.w.op, 'approve')).statusCode, 200);
+  assert.equal((await x.detail()).followups[0].preapproval, 'approve');
+  assert.equal((await x.w.api(x.w.op, 'GET', '/conversations')).json().conversations[0].attention, false);
+  assert.deepEqual(globalThis.__ops, [], 'approuver ne déclenche rien avant l\'échéance');
+}));
+
+test('pré-approbation : l\'action déclarée s\'exécute au réveil sans carte, et l\'audit le dit', () => withFastTick(async () => {
+  const x = await preapprovalWorld({ decision: 'approve' });
+  makeDue(x.w);
+  await until(() => x.l.of('stream-done').length === 2);
+  assert.deepEqual(globalThis.__ops, [['restart', 'Prod']]);
+  assert.equal(x.l.of('approval-required').length, 0);
+  assert.equal(x.l.of('tool-result').at(-1).payload.approval.decision, 'preapproved');
+  assert.equal(x.w.repos.events._all.filter((e) => e.type === 'ologicos-copilot.tool-audit').at(-1).payload.preapproved, true);
+}));
+
+for (const [label, args, ran] of [
+  ['une autre cible', (w, other) => [{ instanceId: other.id }], 0],
+  ['le même appel une seconde fois', (w) => [{ instanceId: w.prod.id }, { instanceId: w.prod.id }], 1],
+]) {
+  test(`pré-approbation : ${label} exige une carte`, () => withFastTick(async () => {
+    const x = await preapprovalWorld({ decision: 'approve', wakeArgs: args });
+    makeDue(x.w);
+    const req = (await until(() => x.l.of('approval-required')[0])).payload;
+    assert.equal(globalThis.__ops.length, ran);
+    assert.equal((await x.w.api(x.w.op, 'POST', `/approvals/${req.approvalId}/reject`)).statusCode, 200);
+    await until(() => x.l.of('stream-done').length === 2);
+    assert.equal(globalThis.__ops.length, ran);
+  }));
+}
+
+test('pré-approbation : « me demander au moment » prime sur une autorisation de session, la carte attend 24 h', () => withFastTick(async () => {
+  const x = await preapprovalWorld({ decision: 'ask', grant: true });
+  makeDue(x.w);
+  const req = (await until(() => x.l.of('approval-required')[x.cards])).payload;
+  assert.deepEqual(globalThis.__ops, []);
+  assert.ok(Date.parse(req.expiresAt) - Date.now() > 23 * 3600_000);
+  assert.equal((await x.w.api(x.w.op, 'GET', '/conversations')).json().conversations[0].attention, true);
+  assert.equal((await x.w.api(x.w.op, 'POST', `/approvals/${req.approvalId}/approve`)).statusCode, 200);
+  await until(() => x.l.of('stream-done').length === x.turns + 1);
+  assert.deepEqual(globalThis.__ops, [['restart', 'Prod']]);
+}));
+
+test('pré-approbation : résolveur (ordre des clés, délai dépassé, outil indisponible, sans décision)', async () => {
+  const { preapprovalFor } = await import('../../../modules/ologicos-copilot/backend/followups.js');
+  const d = { userId: 'u', actions: [{ tool: 't', args: { a: 1, b: { c: 2, d: 3 } } }], preapproval: { decision: 'approve', at: new Date() } };
+  assert.equal(preapprovalFor(d, 'met')('t', { b: { d: 3, c: 2 }, a: 1 }).decision, 'preapproved');
+  assert.equal(preapprovalFor(d, 'timer')('t', { a: 1, b: { c: 2, d: 3 }, force: true }), null);
+  assert.equal(preapprovalFor(d, 'timeout')('t', d.actions[0].args), null);
+  assert.equal(preapprovalFor(d, 'unavailable')('t', d.actions[0].args), null);
+  assert.equal(preapprovalFor({ ...d, preapproval: null }, 'timer')('t', d.actions[0].args), null);
+});
+
+test('pré-approbation : déclarations refusées (lecture seule, inconnu, secrets)', async () => {
+  const { buildLocalTools } = await import('../../../modules/ologicos-copilot/backend/local-tools.js');
+  const created = [];
+  const tool = buildLocalTools({ users: {}, mcp: {} }, { actor: { id: 'u', role: 'admin' }, conversation: { _id: 'c' }, instance: { id: 'i' }, emit: () => {}, followups: { create: async (o) => { created.push(o); return { id: '1' }; } } }).get('copilot_schedule_check');
+  const allowed = new Map([['r', { readOnly: true }], ['w', { readOnly: false }], ['s', { readOnly: false, approvalSecrets: {} }]]);
+  const run = (a) => tool.handler({ delaySec: 60, instruction: 'x', actions: [a] }, { allowed });
+  assert.equal((await run({ tool: 'r', args: {} })).error, 'invalid_tool');
+  assert.equal((await run({ tool: 'nope', args: {} })).error, 'invalid_tool');
+  assert.equal((await run({ tool: 's', args: {} })).error, 'invalid_tool');
+  assert.equal((await run({ tool: 'w', args: { password: 'x' } })).error, 'invalid_arguments');
+  assert.equal((await run({ tool: 'w', args: { key: 'secretref:abc' } })).error, 'invalid_arguments');
+  assert.equal(created.length, 0);
+  assert.deepEqual(await run({ tool: 'w', args: { n: 1 } }), { id: '1' });
+});
+
+// ── Une seule attente par sujet ─────────────────────────────────────────────────────────────────────────
+const sameWait = { tool: 'ops_status', args: { node: 'pve', instanceId: 'x' }, condition: { path: 'status', op: 'eq', value: 'up' }, intervalSec: 30 };
+
+test('attente en double : la redemander met à jour l\'attente existante au lieu d\'en créer une autre', async () => {
+  const u = await followupUnit();
+  const ids = [];
+  for (let i = 0; i < 5; i += 1) ids.push((await u.f.create({ ...u.base, kind: 'wait', delaySec: 600, instruction: `essai ${i}`, wait: { ...sameWait, args: i % 2 ? { instanceId: 'x', node: 'pve' } : sameWait.args } })).id);
+  assert.equal(new Set(ids).size, 1);
+  const list = await u.f.listFor('c1');
+  assert.equal(list.length, 1); assert.equal(list[0].instruction, 'essai 4');
+  // une autre cible reste une attente distincte, comme la même cible dans une autre conversation
+  assert.notEqual((await u.f.create({ ...u.base, kind: 'wait', delaySec: 600, wait: { ...sameWait, args: { node: 'pve2' } } })).id, ids[0]);
+  assert.notEqual((await u.f.create({ ...u.base, conversationId: 'c2', kind: 'wait', delaySec: 600, wait: sameWait })).id, ids[0]);
+});
+
+test('minuteur en double : même consigne = un seul réveil', async () => {
+  const u = await followupUnit();
+  const a = await u.f.create({ ...u.base, kind: 'timer', delaySec: 300 });
+  assert.equal((await u.f.create({ ...u.base, kind: 'timer', delaySec: 300 })).id, a.id);
+  assert.notEqual((await u.f.create({ ...u.base, kind: 'timer', delaySec: 300, instruction: 'autre chose' })).id, a.id);
+});
+
+test('attente en double : une pré-approbation survit à une redemande identique, pas à des actions différentes', async () => {
+  const u = await followupUnit();
+  const actions = [{ tool: 'ops_restart', args: { id: 1 } }];
+  const { id } = await u.f.create({ ...u.base, kind: 'wait', delaySec: 600, wait: sameWait, actions });
+  assert.equal(await u.f.decide(id, 'u1', 'approve'), true);
+  await u.f.create({ ...u.base, kind: 'wait', delaySec: 600, wait: sameWait, actions });
+  assert.equal((await u.f.listFor('c1'))[0].preapproval, 'approve');
+  await u.f.create({ ...u.base, kind: 'wait', delaySec: 600, wait: sameWait, actions: [{ tool: 'ops_restart', args: { id: 2 } }] });
+  assert.equal((await u.f.listFor('c1'))[0].preapproval, null);
+});
+
+test('attentes en double déjà en base : un seul réveil, plus aucune puce ensuite', async () => {
+  let status = 'down';
+  const u = await followupUnit({ toolResult: () => ({ found: true, value: { status } }) });
+  const t = Date.now();
+  for (let i = 0; i < 5; i += 1) {
+    await u.db.collection('followups').insertOne({ _id: `old${i}`, kind: 'wait', status: 'pending', userId: 'u1', conversationId: 'c1', instanceId: 'i1', language: 'fr', disabledModules: [], tokenVersion: 0, chain: 1, instruction: 'x', createdAt: new Date(t + i), ...sameWait, dueAt: new Date(t + 30_000), deadline: new Date(t + 600_000) });
+  }
+  u.advance(31); await u.f.tick();
+  assert.equal(u.calls.length, 1, 'l\'outil n\'est interrogé qu\'une fois');
+  assert.equal((await u.f.listFor('c1')).length, 1);
+  status = 'up';
+  u.advance(31); await u.f.tick();
+  u.advance(31); await u.f.tick();
+  assert.equal(u.started.length, 1);
+  assert.deepEqual(await u.f.listFor('c1'), []);
+});
+
+test('attente : la puce reste affichée pendant une vérification et a disparu quand le réveil démarre', async () => {
+  let during = null; let u = null;
+  let status = 'down';
+  u = await followupUnit({ toolResult: async () => { during = await u.f.listFor('c1'); return { found: true, value: { status } }; } });
+  let atStart = null;
+  u.onStart(() => { atStart = u.db.collection('followups').rows[0].status; });
+  await u.f.create({ ...u.base, kind: 'wait', delaySec: 600, wait: sameWait });
+  u.advance(31); await u.f.tick();
+  assert.equal(during.length, 1);
+  status = 'up';
+  u.advance(31); await u.f.tick();
+  assert.equal(atStart, 'done');
 });

@@ -48,16 +48,21 @@ export function useChat(onListChanged: () => void) {
   const [meta, setMeta] = useState<ConvMeta>(NO_META);
   const [sendError, setSendError] = useState<string | null>(null);
   const sending = useRef(false);
+  // Plusieurs lectures peuvent se croiser : seule la plus récente écrit l'état de session (sinon une puce terminée réapparaît).
+  const metaSeq = useRef(0);
 
   const load = useCallback(async (id: string) => {
+    const seq = ++metaSeq.current;
     const d: ConvDetail = await api.conversation(id);
     if (convId.current !== id) return; // l'utilisateur a changé de conversation entre-temps
     setConv({ id: d.id, messages: d.messages });
-    setMeta(metaOf(d));
+    if (seq === metaSeq.current) setMeta(metaOf(d));
   }, []);
   const refreshMeta = useCallback(() => {
     const id = convId.current;
-    if (id) void api.conversation(id).then((d) => { if (convId.current === id) setMeta(metaOf(d)); }).catch(() => {});
+    if (!id) return;
+    const seq = ++metaSeq.current;
+    void api.conversation(id).then((d) => { if (convId.current === id && seq === metaSeq.current) setMeta(metaOf(d)); }).catch(() => {});
   }, []);
 
   useUserEvents(MODULE_ID, (e) => {
@@ -78,13 +83,13 @@ export function useChat(onListChanged: () => void) {
           onListChanged();
         }
         break;
-      case 'question-required': if (mine) dispatch({ t: 'question', q: p as unknown as Question }); break;
+      case 'question-required': onListChanged(); if (mine) dispatch({ t: 'question', q: p as unknown as Question }); break;
       case 'question-resolved': if (mine) dispatch({ t: 'answered', questionId: String(p.questionId) }); break;
       case 'tasks-updated': if (mine) setMeta((m) => ({ ...m, tasks: (p.tasks as ConvMeta['tasks']) ?? [] })); break;
-      case 'followups-changed': if (mine) refreshMeta(); break;
+      case 'followups-changed': if (mine) refreshMeta(); onListChanged(); break;
       case 'pipeline-step': if (mine) dispatch({ t: 'step', step: p as unknown as PipelineStep }); break;
-      case 'approval-required': if (mine) dispatch({ t: 'approval', a: p as unknown as Approval }); break;
-      case 'approval-resolved': if (mine) { dispatch({ t: 'resolved', approvalId: String(p.approvalId) }); if (p.decision === 'approved') refreshMeta(); } break;
+      case 'approval-required': onListChanged(); if (mine) dispatch({ t: 'approval', a: p as unknown as Approval }); break;
+      case 'approval-resolved': if (mine) { dispatch({ t: 'resolved', approvalId: String(p.approvalId) }); if (p.decision === 'approved') refreshMeta(); } onListChanged(); break;
       case 'error': if (mine) dispatch({ t: 'error', code: String(p.code ?? 'error') }); break;
       case 'stream-done':
         if (mine && convId.current) {
@@ -101,13 +106,14 @@ export function useChat(onListChanged: () => void) {
 
   const open = useCallback(async (id: string | null) => {
     dispatch({ t: 'reset' }); setSendError(null); setMeta(NO_META);
+    const seq = ++metaSeq.current;
     if (!id) { convId.current = null; setConv({ id: null, messages: [] }); return; }
     convId.current = id;
     setConv({ id, messages: [] });
     const d = await api.conversation(id);
     if (convId.current !== id) return;
     setConv({ id: d.id, messages: d.messages });
-    setMeta(metaOf(d));
+    if (seq === metaSeq.current) setMeta(metaOf(d));
     if (d.running) {
       dispatch({ t: 'start', runId: d.runId ?? '' });
       for (const a of d.pending?.approvals ?? []) dispatch({ t: 'approval', a });

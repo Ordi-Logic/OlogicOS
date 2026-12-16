@@ -315,3 +315,23 @@ describe('réveils, tâches, réhydratation, mémoire', () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/memories/m1', { method: 'DELETE' }));
   });
 });
+
+describe('pré-approbation d\'un réveil', () => {
+  const f = { id: 'f7', kind: 'timer' as const, instruction: 'x', dueAt: new Date().toISOString(), actions: [{ tool: 'docker_restart', args: { container: 'jellyfin' }, reason: 'maintenance', instanceName: 'Docker-A', destructive: true }] };
+  const show = async (preapproval: 'approve' | 'ask' | null) => {
+    const { SessionBar } = await import('./components/SessionBar');
+    render(<SessionBar conversationId="c1" onChanged={() => {}} meta={{ tasks: [], grants: [], followups: [{ ...f, preapproval }] }} />);
+  };
+  it.each([['Pré-approuver', 'approve'], ['Me demander au moment', 'ask']])('%s → %s', async (label, decision) => {
+    await show(null);
+    expect(screen.getByTestId('preapproval').textContent).toMatch(/docker_restart · Docker-A — maintenance/);
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/followups/f7/preapproval', { method: 'POST', json: { decision } });
+  });
+  it('une décision prise reste modifiable', async () => {
+    await show('approve');
+    expect(screen.getByTestId('preapproval').textContent).toMatch(/Approuvées d’avance/);
+    expect(screen.queryByRole('button', { name: 'Pré-approuver' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Me demander au moment' })).toBeTruthy();
+  });
+});

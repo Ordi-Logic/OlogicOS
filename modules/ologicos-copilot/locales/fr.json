@@ -73,7 +73,8 @@
     "history": "Historique",
     "empty": "Aucune conversation",
     "delete": "Supprimer la conversation",
-    "toggle": "Historique des conversations"
+    "toggle": "Historique des conversations",
+    "attention": "Une réponse de votre part est attendue"
   },
   "chat": {
     "label": "Discussion",
@@ -100,7 +101,8 @@
     "params": "Paramètres",
     "result": "Résultat brut",
     "approval": "Validation humaine : {{decision}}",
-    "granted": "autorisé pour la session"
+    "granted": "autorisé pour la session",
+    "preapproved": "pré-approuvé"
   },
   "approval": {
     "title": "Approbation requise",
@@ -122,14 +124,16 @@
       "rejected": "refusée",
       "expired": "expirée",
       "cancelled": "annulée",
-      "granted": "autorisée pour la session"
+      "granted": "autorisée pour la session",
+      "preapproved": "approuvée d’avance"
     },
     "grant": {
       "title": "Exécuter, et ne plus me demander pour cet outil dans cette conversation (8 h) :",
       "instance": "Autoriser (cette instance)",
       "all": "Autoriser (toutes les instances)",
       "tool": "Autoriser pour la session"
-    }
+    },
+    "expiresInHours": "expire dans {{hours}} h"
   },
   "inspector": {
     "title": "Inspecteur MCP",
@@ -335,5 +339,12 @@
     "remove": "Supprimer la note",
     "close": "Fermer",
     "failed": "Opération impossible."
+  },
+  "preapproval": {
+    "pending": "Cette tâche prévoit des actions. Les approuver maintenant, ou décider au moment de l’exécution ?",
+    "approve": "Approuvées d’avance : elles s’exécuteront sans vous attendre.",
+    "ask": "Une approbation vous sera demandée au moment de l’exécution.",
+    "approveButton": "Pré-approuver",
+    "askButton": "Me demander au moment"
   }
 }

@@ -55,6 +55,7 @@ export async function runAgent({
   ctx, instance, config, history = [], userText, language = 'fr', actor, mode = 'full', disabledModules = [],
   signal, emit = () => {}, approve = null, parts = [], now = new Date(),
   isGranted = () => false, // autorisations de session : (outil, instanceId) → bool
+  preapproval = () => null, // réveil : (outil, args) → { decision:'preapproved', by, at } (consommée) | 'ask' | null
   localTools = null, memories = [], // outils locaux `copilot_*` (conversation interactive uniquement) et notes de l'utilisateur
   session = { tools: [], specialistIds: [], recipeId: null }, // mutable : l'appelant le persiste (même si le tour échoue ou est annulé)
 }) {
@@ -240,7 +241,11 @@ export async function runAgent({
     const confirmDestructive = ctx.policy?.get().confirmDestructiveTools !== false;
     const needsApproval = !def.readOnly && (!!secretSpec || (def.destructive && confirmDestructive) || config.requireApprovalForDangerousTools);
     const instanceId = tc.args?.instanceId ?? null;
-    if (needsApproval && !secretSpec && approve && mode !== 'readonly' && isGranted(tc.name, instanceId)) {
+    // Décision prise à l'avance pour un réveil : « me demander au moment » prime sur une autorisation de session.
+    const early = needsApproval && !secretSpec && approve && mode !== 'readonly' ? preapproval(tc.name, tc.args ?? {}) : null;
+    if (early?.decision === 'preapproved') {
+      part.approval = early;
+    } else if (needsApproval && !secretSpec && approve && mode !== 'readonly' && early !== 'ask' && isGranted(tc.name, instanceId)) {
       part.approval = { decision: 'granted', by: actor.id, at: new Date().toISOString() };
     } else if (needsApproval) {
       if (!approve || mode === 'readonly') return finish('rejected', { error: 'not_permitted', message: 'This action is not permitted in the current mode.' });
@@ -267,7 +272,7 @@ export async function runAgent({
       try {
         ctx.events.emit('ologicos-copilot.tool-audit', {
           tool: tc.name, moduleId: def.moduleId, userId: actor.id, outcome: r.isError ? 'error' : 'ok', durationMs,
-          approvedBy: part.approval?.by ?? null, argKeys: Object.keys(tc.args ?? {}), ...(part.approval?.decision === 'granted' ? { grant: true } : {}),
+          approvedBy: part.approval?.by ?? null, argKeys: Object.keys(tc.args ?? {}), ...(part.approval?.decision === 'granted' ? { grant: true } : {}), ...(part.approval?.decision === 'preapproved' ? { preapproved: true } : {}),
         }, { instanceId: tc.args?.instanceId ?? null, severity: 'warning', persist: true });
       } catch { /* l'audit ne doit jamais casser la boucle */ }
     }

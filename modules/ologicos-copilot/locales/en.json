@@ -73,7 +73,8 @@
     "history": "History",
     "empty": "No conversations",
     "delete": "Delete conversation",
-    "toggle": "Conversation history"
+    "toggle": "Conversation history",
+    "attention": "Waiting for your input"
   },
   "chat": {
     "label": "Conversation",
@@ -100,7 +101,8 @@
     "params": "Parameters",
     "result": "Raw result",
     "approval": "Human approval: {{decision}}",
-    "granted": "allowed for this session"
+    "granted": "allowed for this session",
+    "preapproved": "pre-approved"
   },
   "approval": {
     "title": "Approval required",
@@ -122,14 +124,16 @@
       "rejected": "rejected",
       "expired": "expired",
       "cancelled": "cancelled",
-      "granted": "allowed for the session"
+      "granted": "allowed for the session",
+      "preapproved": "approved in advance"
     },
     "grant": {
       "title": "Run it, and stop asking me for this tool in this conversation (8 h):",
       "instance": "Allow (this instance)",
       "all": "Allow (all instances)",
       "tool": "Allow for this session"
-    }
+    },
+    "expiresInHours": "expires in {{hours}} h"
   },
   "inspector": {
     "title": "MCP Inspector",
@@ -335,5 +339,12 @@
     "remove": "Delete the note",
     "close": "Close",
     "failed": "Operation failed."
+  },
+  "preapproval": {
+    "pending": "This task plans to take actions. Approve them now, or decide when it runs?",
+    "approve": "Approved in advance: they will run without waiting for you.",
+    "ask": "You will be asked for approval when it runs.",
+    "approveButton": "Pre-approve",
+    "askButton": "Ask me when it runs"
   }
 }

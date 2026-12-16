@@ -25,7 +25,8 @@ export type Answer = string | number | boolean | string[];
 export interface QuestionField { id: string; label: string; type: 'text' | 'number' | 'boolean' | 'choice' | 'multichoice'; required: boolean; options?: string[] }
 export interface Question { questionId: string; callId: string; title: string; fields: QuestionField[]; expiresAt: string }
 export interface Task { label: string; status: 'pending' | 'in_progress' | 'done' | 'failed' }
-export interface Followup { id: string; kind: 'timer' | 'wait'; instruction: string; dueAt: string; tool?: string }
+export interface PlannedAction { tool: string; args: Record<string, unknown>; reason: string; instanceName: string | null; destructive: boolean }
+export interface Followup { id: string; kind: 'timer' | 'wait'; instruction: string; dueAt: string; tool?: string; actions?: PlannedAction[]; preapproval?: 'approve' | 'ask' | null }
 export interface Grant { tool: string; instances: '*' | string[]; expiresAt: string }
 export interface Memory { id: string; text: string }
 /** État de session d'une conversation, affiché au-dessus de la saisie. */
@@ -36,7 +37,7 @@ export interface Approval {
   args: Record<string, unknown>; instanceId: string | null; instanceName: string | null; expiresAt: string;
   secretFields?: string[]; secretsCached?: boolean; grantable?: boolean;
 }
-export interface ConvSummary { id: string; title: string; instanceId: string; status: string; updatedAt: string }
+export interface ConvSummary { id: string; title: string; instanceId: string; status: string; updatedAt: string; attention?: boolean }
 export interface ConvDetail extends Partial<ConvMeta> {
   id: string; title: string; instanceId: string; status: string; messages: Msg[]; running: boolean; runId?: string | null;
   pending?: { approvals: Approval[]; questions: Question[] };
@@ -61,6 +62,7 @@ export const api = {
   answer: (questionId: string, body: { answers: Record<string, Answer> } | { skip: true }) => apiFetch(`${BASE}/questions/${questionId}/answer`, { method: 'POST', json: body }),
   revokeGrants: (conversationId: string) => apiFetch(`${BASE}/conversations/${conversationId}/grants`, { method: 'DELETE' }),
   cancelFollowup: (id: string) => apiFetch(`${BASE}/followups/${id}`, { method: 'DELETE' }),
+  preapprove: (id: string, decision: 'approve' | 'ask') => apiFetch(`${BASE}/followups/${id}/preapproval`, { method: 'POST', json: { decision } }),
   memories: () => apiFetch<{ items: Memory[] }>(`${BASE}/memories`),
   removeMemory: (id: string) => apiFetch(`${BASE}/memories/${id}`, { method: 'DELETE' }),
   prompts: () => apiFetch<{ items: QuickPrompt[] | null }>(`${BASE}/prompts`),

@@ -1,5 +1,7 @@
 import { normalizeForm } from './questions.js';
-import { normalizeCondition } from './followups.js';
+import { normalizeCondition, MAX_ACTIONS } from './followups.js';
+import { redactDeep } from './redact.js';
+import { scopeOf } from './tools.js';
 import * as S from './store.js';
 
 /**
@@ -49,20 +51,54 @@ export function buildLocalTools(ctx, { actor, conversation, instance, runId, lan
 
   if (ctx.users && followups) {
     const instruction = { type: 'string', maxLength: 2000, description: 'What you must verify or do when you wake up. Self-contained.' };
+    const actions = {
+      type: 'array', maxItems: MAX_ACTIONS,
+      description: 'REQUIRED if you plan to run any tool that modifies something when you wake up: list each call with its exact arguments, so the user can approve it in advance. Omit for a check that only reads.',
+      items: obj({ tool: { type: 'string', maxLength: 64 }, args: { type: 'object' }, reason: { type: 'string', maxLength: 300 } }, ['tool', 'args']),
+    };
+    /** Actions déclarées → { list } prêtes à être présentées à l'utilisateur, ou { problem } pour le modèle. */
+    const plannedActions = async (raw, allowed) => {
+      if (raw === undefined || raw === null) return { list: [] };
+      if (!Array.isArray(raw) || raw.length > MAX_ACTIONS) return { problem: fail('invalid_arguments', `\`actions\` must be an array of at most ${MAX_ACTIONS} calls.`) };
+      const list = [];
+      let instances = null;
+      for (const a of raw) {
+        const def = allowed.get(a?.tool);
+        if (!def || def.virtual || def.readOnly) return { problem: fail('invalid_tool', `"${a?.tool}" is not an available modifying tool. Only list calls that change something; load the tool first if needed.`) };
+        if (def.approvalSecrets) return { problem: fail('invalid_tool', `"${a.tool}" needs a secret typed by the user when it runs and cannot be approved in advance. Leave it out of \`actions\`.`) };
+        const args = a.args;
+        if (!args || typeof args !== 'object' || Array.isArray(args) || JSON.stringify(args).length > 4000) return { problem: fail('invalid_arguments', `\`args\` of "${a.tool}" must be a small JSON object.`) };
+        // L'utilisateur doit voir exactement ce qu'il approuve : aucun argument masqué.
+        if (JSON.stringify(args).includes('secretref:') || JSON.stringify(redactDeep(args)) !== JSON.stringify(args)) return { problem: fail('invalid_arguments', `"${a.tool}" has secret arguments and cannot be approved in advance. Leave it out of \`actions\`.`) };
+        const pre = await ctx.mcp.precheck?.(a.tool, args, scopeOf(actor));
+        if (pre && pre.ok === false) return { problem: fail('invalid_call', `${a.tool}: ${pre.message}. Fix the arguments.`) };
+        let instanceName = null;
+        if (typeof args.instanceId === 'string') {
+          instances ??= (await ctx.mcp.callTool('ologicos_list_instances', {}, { ...scopeOf(actor), readOnly: true })).value ?? [];
+          const found = instances.find((i) => i.instanceId === args.instanceId && i.moduleId === def.moduleId);
+          if (!found) return { problem: fail('unknown_instance', `${a.tool}: instanceId "${args.instanceId}" does not exist for module ${def.moduleId}.`) };
+          instanceName = found.name;
+        }
+        list.push({ tool: a.tool, args, reason: text(a.reason, 300), instanceName, destructive: !!def.destructive });
+      }
+      return { list };
+    };
     add('copilot_schedule_check', 'Schedule yourself to be woken up in this conversation after a delay (60 seconds to 7 days), even if the user has closed the window. Use it whenever you offer to check something later.',
-      obj({ delaySec: { type: 'integer', minimum: 60, maximum: MAX_DELAY_SEC }, instruction }, ['delaySec', 'instruction']),
-      async (args) => {
+      obj({ delaySec: { type: 'integer', minimum: 60, maximum: MAX_DELAY_SEC }, instruction, actions }, ['delaySec', 'instruction']),
+      async (args, { allowed } = {}) => {
         const what = text(args.instruction, 2000);
         const delaySec = Number(args.delaySec);
         if (!what || !Number.isInteger(delaySec) || delaySec < 60 || delaySec > MAX_DELAY_SEC) return fail('invalid_arguments', `\`delaySec\` must be an integer between 60 and ${MAX_DELAY_SEC}, and \`instruction\` is required.`);
-        return followups.create({ ...base, kind: 'timer', delaySec, instruction: what });
+        const planned = await plannedActions(args.actions, allowed);
+        if (planned.problem) return planned.problem;
+        return followups.create({ ...base, kind: 'timer', delaySec, instruction: what, actions: planned.list });
       });
 
     add('copilot_wait_for', 'Wait in the background until a READ-ONLY tool returns a given state, then be woken up in this conversation (also woken up if the timeout is reached). The tool is replayed every `intervalSec` without using the model. `condition.path` is a dot path into the tool result (e.g. "status", "vms.0.state"); ops: succeeds, exists, eq, neq, gt, gte, lt, lte, contains. Call the tool once yourself first to learn the shape of its result.',
       obj({
         tool: { type: 'string', maxLength: 64 }, args: { type: 'object' },
         condition: obj({ path: { type: 'string' }, op: { enum: ['succeeds', 'exists', 'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains'] }, value: {} }, ['op']),
-        intervalSec: { type: 'integer', minimum: 15, maximum: 3600 }, timeoutSec: { type: 'integer', minimum: 60, maximum: MAX_WAIT_SEC }, instruction,
+        intervalSec: { type: 'integer', minimum: 15, maximum: 3600 }, timeoutSec: { type: 'integer', minimum: 60, maximum: MAX_WAIT_SEC }, instruction, actions,
       }, ['tool', 'condition', 'instruction']),
       async (args, { allowed }) => {
         const def = allowed.get(args.tool);
@@ -76,7 +112,9 @@ export function buildLocalTools(ctx, { actor, conversation, instance, runId, lan
         if (!what) return fail('invalid_arguments', '`instruction` is required.');
         const intervalSec = Math.min(3600, Math.max(15, Math.round(Number(args.intervalSec) || 30)));
         const delaySec = Math.min(MAX_WAIT_SEC, Math.max(60, Math.round(Number(args.timeoutSec) || 3600)));
-        return followups.create({ ...base, kind: 'wait', delaySec, instruction: what, wait: { tool: args.tool, args: toolArgs, condition, intervalSec } });
+        const planned = await plannedActions(args.actions, allowed);
+        if (planned.problem) return planned.problem;
+        return followups.create({ ...base, kind: 'wait', delaySec, instruction: what, actions: planned.list, wait: { tool: args.tool, args: toolArgs, condition, intervalSec } });
       });
 
     add('copilot_cancel_check', 'Cancel a pending scheduled check or background wait of this conversation, by the id returned when it was created.',

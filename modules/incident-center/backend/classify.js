@@ -15,6 +15,15 @@ const ENTITY_KEYS = ['entity', 'id', 'name', 'host', 'node', 'container', 'mount
 /** Indices pour la résolution topologique (nom / IP de l'équipement concerné). */
 const HINT_KEYS = ['host', 'ip', 'address', 'name', 'node', 'hostname', 'target'];
 
+/**
+ * Types d'alerte dont l'état n'est pas un mot-clé générique. « stopped » ne peut pas rejoindre ALERT
+ * (`jellyfin.session.stopped` est une activité normale) ; `stem` doit égaler celui de l'événement de rétablissement.
+ */
+const ALERT_TYPES = {
+  'windows.service.stopped': { stem: 'service', state: 'stopped', severity: 'critical' },
+  'windows.updates.available': { stem: 'updates', state: 'available', severity: 'warning' },
+};
+
 export const SEVERITY_RANK = { info: 0, warning: 1, critical: 2 };
 
 const clean = (v, max = 128) => String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
@@ -57,6 +66,10 @@ export function classify(ev) {
   if (IGNORED_MODULES.has(mod) || IGNORED_TYPES.has(type) || IGNORED_NAMES.test(name) || name === 'action' || name.endsWith('.action')) return { kind: 'ignore' };
   if (mod === 'core' && !CORE_ALLOWED.test(type)) return { kind: 'ignore' };
   const entityId = entityOf(ev.payload);
+  if (Object.hasOwn(ALERT_TYPES, type)) {
+    const { stem, state, severity } = ALERT_TYPES[type];
+    return { kind: 'alert', ruleKey: stem, severity, entityId, state };
+  }
   const parsed = parseName(mod === 'core' ? name.replace(/^(job|integration)\./, '$1-') : name);
   const bus = String(ev.severity ?? 'info');
   if (parsed?.kind === 'recovery') return { kind: 'recovery', ruleKey: parsed.stem, entityId, severity: 'info' };

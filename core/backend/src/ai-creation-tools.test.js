@@ -108,6 +108,20 @@ test('runtime : outil noInstance sans instanceId, handler appelé avec instance 
   assert.equal(r.isError, false); assert.equal(seen.instance, null); assert.deepEqual(seen.args, { a: '1' });
 });
 
+test('runtime : outil noInstance, instanceId transmis seulement si l\'outil le déclare', async () => {
+  const seen = {};
+  const tool = (name, properties) => ({ name, description: 'd', handler: name, readOnly: true, noInstance: true, inputSchema: { type: 'object', properties, additionalProperties: false } });
+  const handler = (name) => async (args, c) => { seen[name] = { args, instance: c.instance }; return { ok: true }; };
+  const registry = new Map([['x', { moduleId: 'x', status: 'loaded', manifest: { mcp: { tools: [tool('x_plain', {}), tool('x_own', { instanceId: { type: 'string' } })] } }, ctx: {}, handlers: { mcp: { x_plain: handler('x_plain'), x_own: handler('x_own') } } }]]);
+  const rt = createToolRuntime({ registry, service: { getDecrypted: async () => { throw new Error('ne doit pas être appelé'); } }, repos: {}, bus: { emit() {} }, config: { mcpToolTimeoutMs: 2000 }, log: { error() {} } });
+  const p = { type: 'internal', name: 't', modules: ['*'] };
+  for (const name of ['x_plain', 'x_own']) assert.equal((await rt.callTool(p, name, { instanceId: 'i1' })).isError, false, name);
+  assert.deepEqual(seen.x_plain, { args: {}, instance: null });
+  assert.deepEqual(seen.x_own, { args: { instanceId: 'i1' }, instance: null });
+  assert.equal((await rt.callTool(p, 'x_own', {})).isError, false);
+  assert.deepEqual(seen.x_own.args, {});
+});
+
 test('ping_monitor_probe : cible en arguments, adresses locales/link-local refusées même via DNS', async () => {
   const { probeTarget } = await import('../../../modules/ping-monitor/backend/check.js');
   const lookup = (address) => ({ lookup: async () => [{ address, family: 4 }] });

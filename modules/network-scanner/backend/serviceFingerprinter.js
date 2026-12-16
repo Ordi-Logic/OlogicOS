@@ -50,6 +50,11 @@ export const SERVICE_SIGNATURES = [
   { id: 'pfsense', app: 'pfSense', targetModuleId: null, category: 'network-mgmt', kind: 'http', ports: [443, 8443, 80], path: '/', match: { title: /pfsense/ }, prefill: () => ({ name: '', config: {} }) },
   { id: 'cisco-wlc', app: 'Cisco Mobility Express', targetModuleId: 'cisco-mobility-express', category: 'network-mgmt', kind: 'http', ports: [443, 8443], path: '/', match: { title: /cisco (mobility|wireless|aironet|express)|wireless lan controller/ },
     prefill: (ip) => ({ name: `Cisco Mobility Express (${ip})`, config: { host: ip } }) },
+  // WinRM : HTTP.sys répond sur /wsman (souvent 405 en GET). D'autres services HTTP.sys existent, mais pas sur ce port par défaut.
+  { id: 'windows-winrm', app: 'Windows (WinRM HTTPS)', targetModuleId: 'windows', category: 'virtualization', kind: 'http', ports: [5986], schemes: ['https'], path: '/wsman', match: { server: /microsoft-httpapi/ },
+    prefill: (ip, port) => ({ name: `Windows (${ip})`, config: { host: ip, transport: 'winrm', winrmPort: port, winrmUseSsl: true } }) },
+  { id: 'windows-openssh', app: 'Windows (OpenSSH)', targetModuleId: 'windows', category: 'virtualization', kind: 'tcp', ports: [22], send: null, match: { banner: /^ssh-2\.0-openssh_for_windows/i }, version: { banner: /^ssh-2\.0-openssh_for_windows_([\w.\-+]+)/i },
+    prefill: (ip, port) => ({ name: `Windows (${ip})`, config: { host: ip, transport: 'ssh', sshPort: port } }) },
   { id: 'ssh-netdev', app: 'Network device (SSH)', targetModuleId: 'network-devices', category: 'network-mgmt', kind: 'tcp', ports: [22], send: null, match: { banner: /^ssh-2\.0-(cisco|dropbear|mikrotik|rosssh|ubiquiti|routeros|hp|comware|huawei|juniper)/i }, version: { banner: /^ssh-2\.0-([\w.\-+]+)/i }, confidence: 'low',
     prefill: (ip, port) => ({ name: `Switch/Router (${ip})`, config: { host: ip, sshPort: port } }) },
   { id: 'docker-api', app: 'Docker Engine', targetModuleId: 'docker-manager', category: 'virtualization', kind: 'http', ports: [2375], schemes: ['http'], path: '/version', match: { body: /"apiversion"|"platform":\s*\{\s*"name":\s*"docker/ }, version: { json: 'Version' },

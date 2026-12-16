@@ -1,0 +1,7 @@
+{
+  "name": "@ologicos/module-windows",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "author": "Ordi-Logic"
+}

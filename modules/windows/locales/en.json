@@ -1,0 +1,269 @@
+{
+  "title": "Windows",
+  "loading": "Loading…",
+  "loadError": "Could not load host data.",
+  "empty": "No Windows host selected.",
+  "refresh": "Refresh",
+  "cancel": "Cancel",
+  "save": "Save",
+  "module": {
+    "name": "Windows",
+    "description": "Agentless monitoring of Windows servers and workstations (WinRM HTTPS + JEA or OpenSSH).",
+    "fields": {
+      "instanceName": "Instance name",
+      "host": "Host (IP or FQDN)",
+      "transport": "Transport",
+      "winrmPort": "WinRM port",
+      "winrmUseSsl": "WinRM over HTTPS",
+      "winrmAllowInsecureCert": "Accept a self-signed certificate",
+      "winrmCertSha256": "Certificate SHA-256 fingerprint (optional)",
+      "winrmAuthType": "WinRM authentication",
+      "winrmConfigurationName": "PowerShell endpoint (JEA)",
+      "sshPort": "SSH port",
+      "sshHostKeySha256": "SSH host key fingerprint (optional)",
+      "username": "Username",
+      "authType": "Authentication method",
+      "password": "Password",
+      "privateKey": "Private key",
+      "monitoredServices": "Critical services to watch",
+      "alertOnAllAutoServices": "Alert on any stopped automatic-start service",
+      "pollingIntervalSec": "Polling interval (s)",
+      "updatesCheckIntervalHours": "Check for updates every (h, 0 = disabled)"
+    }
+  },
+  "transport": {
+    "winrm": "WinRM HTTPS",
+    "ssh": "SSH"
+  },
+  "unit": {
+    "uptimeD": "{{d}}d {{h}}h",
+    "uptimeH": "{{h}}h {{m}}min",
+    "uptimeM": "{{m}}min"
+  },
+  "meters": {
+    "cpu": "CPU",
+    "ram": "RAM",
+    "systemDrive": "Drive {{drive}}",
+    "free": "{{gb}} GB free",
+    "driveFree": "{{free}} GB free / {{size}} GB",
+    "memory": "{{used}} / {{total}} GB"
+  },
+  "widget": {
+    "uptime": "up {{uptime}}",
+    "stopped_one": "{{count}} service stopped",
+    "stopped_other": "{{count}} services stopped",
+    "reboot": "Reboot required",
+    "updates_one": "{{count}} KB pending",
+    "updates_other": "{{count}} KBs pending"
+  },
+  "header": {
+    "build": "Build {{build}} · {{arch}}",
+    "uptime": "Up {{uptime}}",
+    "refreshing": "Collecting…",
+    "rebootRequired": "Windows reboot required",
+    "unreachable": "Last collection failed: {{reason}}"
+  },
+  "tabs": {
+    "services": "Windows services",
+    "events": "Event Viewer",
+    "performance": "Performance & processes",
+    "updates": "Windows updates"
+  },
+  "services": {
+    "filter": "Filter services",
+    "search": "Search…",
+    "f": {
+      "all": "All",
+      "stopped": "Stopped",
+      "monitored": "Watched"
+    },
+    "name": "Service",
+    "state": "State",
+    "startMode": "Startup",
+    "account": "Account",
+    "empty": "No services.",
+    "s": {
+      "Running": "Running",
+      "Stopped": "Stopped",
+      "Paused": "Paused",
+      "Start Pending": "Starting…",
+      "Stop Pending": "Stopping…"
+    },
+    "m": {
+      "Auto": "Automatic",
+      "Manual": "Manual",
+      "Disabled": "Disabled",
+      "Boot": "Boot",
+      "System": "System"
+    },
+    "a": {
+      "start": "Start",
+      "restart": "Restart",
+      "stop": "Stop"
+    },
+    "confirmTitle": "{{action}} “{{name}}”",
+    "confirmWarn": "The action runs on the Windows host and is logged."
+  },
+  "events_tab": {
+    "empty": "No critical or error events in the last 24 hours.",
+    "critical": "Critical",
+    "error": "Error",
+    "id": "ID {{id}}"
+  },
+  "performance": {
+    "cpu": "CPU history (%)",
+    "memory": "RAM history (%)",
+    "processes": "Top 5 processes",
+    "name": "Process",
+    "pct": "{{value}}%",
+    "mb": "{{value}} MB"
+  },
+  "settings": {
+    "required": "Required field.",
+    "range": "Value between {{min}} and {{max}}.",
+    "secretUnchanged": "Leave empty to keep the current value",
+    "saveError": "Could not save.",
+    "transportWinrm": "WinRM (recommended)",
+    "transportSsh": "OpenSSH for Windows",
+    "authNegotiate": "Negotiate (NTLM)",
+    "authNtlm": "NTLM",
+    "authKerberos": "Kerberos (coming later)",
+    "authPassword": "Password",
+    "authKey": "Private key (Ed25519, RSA…)",
+    "noSslWarning": "Without HTTPS, commands and their results travel in cleartext, and the host must allow unencrypted traffic. Avoid this.",
+    "certHint": "A pinned fingerprint replaces CA validation: the connection is refused if the certificate changes.",
+    "configurationHint": "Restricted JEA endpoint. Leave empty for the standard Microsoft.PowerShell endpoint.",
+    "servicesHint": "Short service names, comma separated.",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testOk": "Connected: {{host}} · {{os}} (build {{build}})",
+    "testFail": "Failed: {{reason}}",
+    "pin": "Pin fingerprint {{fp}}",
+    "testDetail": "Technical details"
+  },
+  "prepare": {
+    "title": "Prepare the Windows host (hardened WinRM HTTPS + JEA setup)",
+    "intro": "Generates an idempotent PowerShell script that creates the local account {{account}}, enables WinRM over HTTPS (5986) and registers the JEA endpoint “{{name}}”. Run it as administrator on the host.",
+    "reqVersion": "PowerShell 5.1 is required (WMF 5.1 on Windows Server 2012 R2).",
+    "reqFirewall": "The script does not touch the firewall: TCP port 5986 must already be allowed.",
+    "reqHttp": "The HTTP listener on 5985 is removed: tools that use it will stop connecting.",
+    "reqDc": "The script creates a local account: it is not suitable for a domain controller.",
+    "password": "Password for {{account}}",
+    "passwordRule": "Between 14 and 127 characters, no line breaks.",
+    "generate": "Generate a password",
+    "copy": "Copy the hardened PowerShell script",
+    "use": "Use for this instance",
+    "copied": "Script copied. It contains the password: do not keep it in a shared file.",
+    "copyFailed": "Copying is not available in this browser."
+  },
+  "errors": {
+    "error": "Unexpected error",
+    "invalid_input": "Invalid value",
+    "invalid_target": "Invalid host or username",
+    "invalid_auth": "Credentials missing or incompatible with this transport",
+    "invalid_service": "Invalid service name",
+    "invalid_action": "Invalid action",
+    "INVALID_TARGET": "Invalid target",
+    "AUTH": "Authentication refused",
+    "AUTH_UNSUPPORTED": "Kerberos is not supported yet: use Negotiate or NTLM.",
+    "TLS": "TLS certificate refused",
+    "HOST_KEY": "The host fingerprint does not match the pinned one",
+    "TIMEOUT": "Timed out",
+    "CONNECT": "Connection failed",
+    "CLOSED": "Connection closed",
+    "PROTOCOL": "Unexpected response from the host",
+    "TOO_LARGE": "Response too large",
+    "NOT_FOUND": "Service or endpoint not found",
+    "COLLECT_DENIED": "Command refused by the host: check the JEA configuration or the account's rights",
+    "PROTECTED_SERVICE": "This service is protected and cannot be stopped from OlogicOS",
+    "SERVICE_ACTION_FAILED": "Windows refused the action on this service (dependencies, state or rights)",
+    "UNAVAILABLE": "No data available",
+    "forbidden": "Action not allowed",
+    "UPDATE_IN_PROGRESS": "A search, installation or reboot is already running on this server",
+    "UPDATES_UNAVAILABLE": "Function missing on the host: run the WinRM HTTPS + JEA setup script again",
+    "UPDATE_SCAN_FAILED": "Windows Update could not run the search",
+    "UPDATE_INSTALL_FAILED": "Windows reported an error while downloading or installing",
+    "UPDATE_OUTCOME_UNKNOWN": "Unknown outcome (timeout or dropped connection): the installation may have continued on the server",
+    "REBOOT_FAILED": "Windows refused the reboot"
+  },
+  "events": {
+    "metrics": "Windows metrics",
+    "action": "Action on a Windows host",
+    "host": {
+      "offline": "Windows host unreachable",
+      "online": "Windows host reachable again"
+    },
+    "cpu": {
+      "high": "High CPU usage",
+      "recovered": "CPU usage back to normal"
+    },
+    "memory": {
+      "high": "High memory usage",
+      "recovered": "Memory usage back to normal"
+    },
+    "disk": {
+      "low": "Low disk space",
+      "recovered": "Disk space recovered"
+    },
+    "service": {
+      "stopped": "Windows service stopped",
+      "recovered": "Windows service recovered"
+    },
+    "eventlog": {
+      "critical": "Critical event in the Windows log"
+    },
+    "reboot": {
+      "pending": "Windows reboot pending",
+      "cleared": "No reboot pending anymore"
+    },
+    "updates": {
+      "available": "Critical or important Windows updates pending",
+      "cleared": "No critical or important Windows update pending anymore"
+    }
+  },
+  "updates": {
+    "lastCheck": "Last search: {{date}}",
+    "never": "No search yet",
+    "scan": "Check for updates",
+    "scanning": "Searching…",
+    "install": "Install updates",
+    "installing": "Downloading and installing — do not close",
+    "rebooting": "Requesting the reboot…",
+    "empty": "No pending updates.",
+    "stale": "An installation ran after this search: search again.",
+    "errorBanner": "Last operation failed: {{reason}}",
+    "confirmTitle": "Install updates on “{{name}}”",
+    "confirmWarn": "All pending updates will be downloaded and installed, drivers included. This can take several minutes and is logged.",
+    "autoReboot": "Reboot the server automatically if required",
+    "title": "Title",
+    "kb": "KB number",
+    "severity": "Severity",
+    "size": "Size (MB)",
+    "reboot": "Reboot required",
+    "yes": "Yes",
+    "no": "No",
+    "kbLink": "Open KB{{kb}} in the Microsoft Update Catalog",
+    "sev": {
+      "Critical": "Critical",
+      "Important": "Important",
+      "Moderate": "Moderate",
+      "Low": "Low",
+      "Unspecified": "Unspecified"
+    },
+    "result": {
+      "2": "Installation succeeded.",
+      "3": "Installation finished with errors.",
+      "4": "Installation failed.",
+      "5": "Installation was aborted.",
+      "other": "Installation finished (code {{code}}).",
+      "none": "No update to install.",
+      "reboot": "A reboot is required."
+    }
+  },
+  "reboot": {
+    "action": "Reboot",
+    "confirmTitle": "Reboot “{{name}}”",
+    "confirmWarn": "The computer will reboot in 15 seconds. Open sessions and applications will be closed without saving.",
+    "requested": "Reboot requested: the computer restarts in {{seconds}} seconds."
+  }
+}

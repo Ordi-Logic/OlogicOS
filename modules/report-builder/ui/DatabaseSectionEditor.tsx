@@ -222,14 +222,15 @@ export default function DatabaseSectionEditor({ instanceId, config: c, lang, onC
         <Step n={2} title={t('db.stepColumns')}>
           <ol className="flex flex-col gap-1" data-testid="rb-db-columns">
             {c.columns.map((col, i) => (
-              <li key={col.field} draggable onDragStart={(e) => { e.stopPropagation(); drag.current = i; }} onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.stopPropagation(); if (drag.current !== null) moveColumn(drag.current, i); drag.current = null; }}
+              <li key={col.field} onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { if (drag.current === null) return; e.stopPropagation(); moveColumn(drag.current, i); drag.current = null; }}
                 className="flex flex-col gap-1 rounded-md border border-hud-accent p-1.5">
-                <div className="flex items-center gap-1">
-                  <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-hud-primary">
-                    <input type="checkbox" checked onChange={() => set({ columns: c.columns.filter((_, j) => j !== i) })} />
+                <div className="flex cursor-grab items-center gap-1 active:cursor-grabbing" draggable onDragStart={(e) => { e.stopPropagation(); drag.current = i; }} onDragEnd={() => { drag.current = null; }}>
+                  {/* Pas de <label> englobant : un clic sur l'en-tête (la poignée) retirerait la colonne. */}
+                  <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-hud-primary">
+                    <input type="checkbox" checked aria-label={col.field} onChange={() => set({ columns: c.columns.filter((_, j) => j !== i) })} />
                     <span className="truncate">{col.field}</span>
-                  </label>
+                  </div>
                   <Button onClick={() => moveColumn(i, i - 1)} disabled={i === 0} aria-label={`${t('builder.moveUp')} : ${col.field}`}>↑</Button>
                   <Button onClick={() => moveColumn(i, i + 1)} disabled={i === c.columns.length - 1} aria-label={`${t('builder.moveDown')} : ${col.field}`}>↓</Button>
                 </div>

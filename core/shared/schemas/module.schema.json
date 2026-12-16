@@ -18,7 +18,7 @@
     "category": { "type": "string" },
     "connectors": {
       "type": "array",
-      "items": { "enum": ["ssh", "telnet", "snmp", "rest", "mongo", "ipmi", "mssql", "pg", "mysql", "net", "docker", "websocket"] },
+      "items": { "enum": ["ssh", "telnet", "snmp", "rest", "mongo", "ipmi", "mssql", "pg", "mysql", "net", "docker", "websocket", "winrm"] },
       "uniqueItems": true
     },
     "permissions": { "type": "array", "items": { "type": "string" } },

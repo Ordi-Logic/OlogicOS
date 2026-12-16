@@ -245,7 +245,7 @@ test('configuration invalide, scan concurrent et hors portée', async () => {
   assert.equal(b.ok, false);
   assert.deepEqual(b.errors.map((e) => e.code).sort(), ['bad_format', 'bad_port', 'public_range', 'range_too_wide'].sort());
   const good = (await app.inject({ method: 'POST', url: '/api/modules/network-scanner/test-connection', headers: admin, payload: { config: { ipRanges: '127.0.0.1', excludedIps: '', portProfile: 'quick-homelab' } } })).json();
-  assert.deepEqual([good.ok, good.targets, good.ports], [true, 1, 50]);
+  assert.deepEqual([good.ok, good.targets, good.ports], [true, 1, 51]);
   assert.equal((await app.inject({ method: 'POST', url: '/api/modules/network-scanner/test-connection', payload: {} })).statusCode, 401);
 
   const inst = await mk('LAN3', [sshP]);

@@ -114,6 +114,7 @@ OlogicOS existe en trois éditions. L'édition est définie par une clé de lice
 | **Proxmox VE** | `proxmox-ve` | Supervision et administration de serveurs/clusters Proxmox VE via l'API REST. |
 | **Docker Manager** | `docker-manager` | Moteurs Docker locaux ou distants (SSH, socket local, proxy TCP) : conteneurs, stacks Compose, logs, images, volumes, réseaux. |
 | **Linux Host Monitor** | `linux-host-monitor` | Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus, redémarrage. |
+| **Windows** | `windows` | Supervision sans agent de Windows Server 2012 R2–2025 et de Windows 10/11 (WinRM HTTPS + JEA, ou OpenSSH) : CPU, RAM, volumes, services, journal d'événements, redémarrage en attente. |
 | **SSH Bastion** | `ssh-bastion` | Terminal SSH unifié : cibles issues des autres modules, hôtes autonomes, sessions ad hoc, audit et snippets. |
 | **TrueNAS** | `truenas` | TrueNAS Scale / Core : pools ZFS, datasets, disques, snapshots, services et alertes. |
 | **Backups & Integrity** | `backup-monitor` | Suivi des sauvegardes (PBS, Proxmox VE, TrueNAS, ingestion par webhook) : santé, fraîcheur RPO, déduplication, vérification d'intégrité. |

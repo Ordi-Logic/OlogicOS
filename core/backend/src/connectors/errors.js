@@ -1,4 +1,4 @@
-/** Erreur uniforme des connecteurs. `code` : TIMEOUT | CONNECT | AUTH | TLS | PROTOCOL | TOO_LARGE | INVALID_TARGET | CLOSED | SNMP_ERROR | HOST_KEY | IPMI_ERROR | MSSQL_ERROR | PG_ERROR | NOT_FOUND | CONFLICT | NOT_MODIFIED (Docker) */
+/** Erreur uniforme des connecteurs. `code` : TIMEOUT | CONNECT | AUTH | TLS | PROTOCOL | TOO_LARGE | INVALID_TARGET | CLOSED | SNMP_ERROR | HOST_KEY | IPMI_ERROR | AUTH_UNSUPPORTED (WinRM) | MSSQL_ERROR | PG_ERROR | NOT_FOUND | CONFLICT | NOT_MODIFIED (Docker) */
 export class ConnectorError extends Error {
   constructor(code, message, { cause } = {}) {
     super(message, cause ? { cause } : undefined);

@@ -144,7 +144,7 @@ export function buildApply(manager, scope, names) {
   const list = names.map(q).join(' ');
   if (manager === 'apt') {
     const opts = '-o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef';
-    return scope === 'all' ? `apt-get upgrade -y ${opts}` : `apt-get install -y --only-upgrade ${opts} -- ${list}`;
+    return scope === 'all' ? `apt-get upgrade -y --with-new-pkgs ${opts}` : `apt-get install -y --only-upgrade ${opts} -- ${list}`;
   }
   if (manager === 'dnf' || manager === 'yum') {
     if (scope === 'all') return `${manager} upgrade -y`;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, InstancePicker, StatusDot, useAuthRole, useInstances, type WorkspaceProps } from '@ologicos/sdk';
+import { Button, InstancePicker, StatusDot, useAuthRole, useInstances, useModules, useOpenWorkspace, type WorkspaceProps } from '@ologicos/sdk';
 import ConfirmDialog from './components/ConfirmDialog';
 import Overview from './tabs/Overview';
 import UpdatesTab from './tabs/Updates';
@@ -17,6 +17,10 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
   const inst = data.find((i) => i.id === instanceId);
   const { snapshot, updates, samples, error, status, reload } = useHost(instanceId);
   const canAct = useAuthRole(['admin', 'operator']);
+  const openWorkspace = useOpenWorkspace();
+  const { data: modules = [] } = useModules();
+  // Le Bastion n'expose que les instances activées (fédération SSH) et n'est ouvert qu'aux rôles admin/operator.
+  const canSsh = canAct && !!inst?.enabled && modules.some((m) => m.id === 'ssh-bastion' && m.status === 'loaded');
   const check = useAction();
   const reboot = useAction();
   const [rebooting, setRebooting] = useState(false);
@@ -35,6 +39,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
           <span className="text-xs text-hud-muted" data-testid="lhm-kernel">{t('header.kernel', { kernel: snapshot.kernel ?? '—', arch: snapshot.arch ?? '—' })}</span>
           <span className="text-xs text-hud-muted" data-testid="lhm-uptime">{t('header.uptime', { uptime: fmtUptime(snapshot.uptimeSec, t) })}</span></>}
         <span className="ml-auto flex items-center gap-2">
+          {canSsh && <Button data-testid="lhm-ssh" onClick={() => openWorkspace('ssh-bastion', { prompt: `target:linux-host-monitor:${instanceId}` })}>{t('header.ssh')}</Button>}
           <Button data-testid="lhm-check" disabled={!canAct || check.busy} onClick={checkNow}>{check.busy ? t('updates.checking') : t('updates.check')}</Button>
           <Button data-testid="lhm-reboot" disabled={!canAct || !snapshot} onClick={() => setRebooting(true)}>{t('header.reboot')}</Button>
         </span>

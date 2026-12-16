@@ -53,6 +53,7 @@
   "header": {
     "kernel": "Kernel {{kernel}} ({{arch}})",
     "uptime": "Uptime {{uptime}}",
+    "ssh": "SSH terminal",
     "reboot": "Reboot host",
     "rebootRequired": "A reboot is required (kernel or libraries updated).",
     "unreachable": "Host unreachable: {{reason}}"

@@ -7,6 +7,7 @@ import { parseCompose } from './compose.js';
 import { normContainerSpec, normEnvVars, normStackName, policyOf } from './deploy-validate.js';
 import { loadStack, saveStack } from './stacks-store.js';
 import { audit } from './state.js';
+import { updateContainer } from './recreate.js';
 
 export const PROGRESS_EVENT = 'docker-manager.deploy-progress';
 const LBL = { project: 'com.docker.compose.project', service: 'com.docker.compose.service', managed: 'ologicos.managed', hash: 'ologicos.config-hash' };
@@ -38,7 +39,7 @@ export function makeReporter(ctx, { deployId, instanceId, userId, kind, target }
   };
 }
 
-async function pullIfNeeded(docker, image, policy, rep, service) {
+export async function pullIfNeeded(docker, image, policy, rep, service) {
   if (policy === 'if-not-present') { try { await docker.inspectImage(image); rep.step('pulling', { service, skipped: true, pct: 100 }); return; } catch (e) { if (e.code !== 'NOT_FOUND') throw e; } }
   rep.resetLayers(); rep.step('pulling', { service, pct: 0 });
   await docker.pullImage(image, { onProgress: (ev) => rep.layer(ev, service) });
@@ -75,13 +76,13 @@ function hostConfigOf({ ports, volumes, restart, memoryBytes, cpus, networkMode,
 function parseRestart(r) { const [name, max] = String(r).split(':'); return { Name: name === 'no' ? '' : name, MaximumRetryCount: max ? Number(max) : 0 }; }
 const exposedOf = (ports) => Object.fromEntries(ports.map((p) => [`${p.containerPort}/${p.protocol}`, {}]));
 
-async function ensureNetwork(docker, existing, name, labels) {
+export async function ensureNetwork(docker, existing, name, labels) {
   if (existing.some((n) => n.name === name)) return;
   await docker.createNetwork({ Name: name, Driver: 'bridge', Labels: labels });
   existing.push({ name });
 }
 
-async function verifyRunning(docker, id, rep, service) {
+export async function verifyRunning(docker, id, rep, service) {
   await sleep(Number(process.env.DEPLOY_VERIFY_MS ?? 3000));
   const i = await docker.inspect(id);
   const st = i.State ?? {};
@@ -202,7 +203,7 @@ export async function deployStack(ctx, inst, input, rep, { userId } = {}) {
 /** Orchestration commune : verrou par instance, audit, étape finale. `done` ne rejette jamais (résultat { ok:false, code }). */
 export function startDeploy(ctx, inst, kind, input, { userId, source = 'ui' } = {}) {
   const deployId = newDeployId();
-  const target = String(kind === 'stack' ? input?.stackName : input?.name ?? '').slice(0, 64);
+  const target = String(kind === 'stack' ? input?.stackName : kind === 'update' ? input?.spec?.name : input?.name ?? '').slice(0, 64);
   const rep = makeReporter(ctx, { deployId, instanceId: inst.id, userId: source === 'ui' ? userId : null, kind, target });
   if (active.has(inst.id)) return { deployId, done: Promise.resolve({ ok: false, code: 'deploy_in_progress', steps: [] }), rep, busy: true };
   active.add(inst.id);
@@ -211,12 +212,13 @@ export function startDeploy(ctx, inst, kind, input, { userId, source = 'ui' } = 
     const t = setTimeout(() => timer.abort(), 15 * 60_000); t.unref?.();
     try {
       const r = await Promise.race([
-        kind === 'stack' ? deployStack(ctx, inst, input, rep, { userId }) : deployContainer(ctx, inst, input, rep),
+        kind === 'stack' ? deployStack(ctx, inst, input, rep, { userId }) : kind === 'update' ? updateContainer(ctx, inst, input, rep) : deployContainer(ctx, inst, input, rep),
         new Promise((_, rej) => timer.signal.addEventListener('abort', () => rej(new DmError('TIMEOUT')))),
       ]);
-      rep.step(r.ok ? 'done' : 'error', { ok: r.ok });
+      const failure = r.ok ? {} : { code: 'not_running' }; // la console ne clôt sur `error` que si un code est présent
+      rep.step(r.ok ? 'done' : 'error', { ok: r.ok, ...failure });
       await audit(ctx, inst, `deploy.${kind}`, target, r.ok ? 'ok' : 'unhealthy', source === 'mcp' ? 'mcp' : userId);
-      return { ...r, steps: rep.steps };
+      return { ...r, ...failure, steps: rep.steps };
     } catch (e) {
       const code = e.code ?? 'error';
       rep.step('error', { code, detail: e.detail ?? null });

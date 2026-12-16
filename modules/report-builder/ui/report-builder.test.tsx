@@ -196,6 +196,21 @@ describe('Workspace', () => {
     expect(screen.queryByTestId('rb-delivery-print')).toBeNull();
   });
 
+  it('Bibliothèque : un modèle existant, ouvert puis enregistré sans changement, ne renvoie aucun champ géré par le serveur', async () => {
+    const stored = { ...tpl(), createdAt: '2026-12-16T03:46:00.000Z', updatedAt: '2026-12-16T03:46:00.000Z', createdBy: 'admin' };
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, init?: { method?: string }) => (url.endsWith('/templates') && !init?.method ? [stored] : base(url, init)));
+    const Workspace = (await import('./Workspace')).default;
+    render(<Workspace />);
+    fireEvent.click(within(await screen.findByTestId('rb-template-card')).getByText(fr.library.edit));
+    fireEvent.click(await screen.findByText(fr.builder.save));
+    const put = () => apiFetch.mock.calls.find(([, init]) => (init as { method?: string } | undefined)?.method === 'PUT');
+    await waitFor(() => expect(put()).toBeTruthy());
+    expect(put()![0]).toContain('/templates/t1');
+    // Liste blanche de `validateTemplate` côté serveur (moins `id`, porté par l'URL) : toute autre clé vaut un 400.
+    expect(Object.keys((put()![1] as { json: object }).json).sort()).toEqual(['branding', 'category', 'description', 'favorite', 'name', 'schedule', 'sections']);
+  });
+
   it('Constructeur : ajout, réordonnancement et suppression de blocs, aperçu en direct', async () => {
     const Builder = (await import('./Builder')).default;
     const { emptyTemplate } = await import('./Builder');

@@ -28,7 +28,8 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   if (!inst) return <p className="p-4 text-hud-muted" data-testid="rb-no-instance">{t('noInstance')}</p>;
   const tabs: { id: Tab; label: string }[] = [{ id: 'library', label: t('tabs.library') }, { id: 'builder', label: t('tabs.builder') }, { id: 'archives', label: t('tabs.archives') }];
   const edit = (tpl: Template | null, seed?: TemplateInput) => {
-    const { id, updatedAt, ...rest } = tpl ?? ({} as Template); void id; void updatedAt;
+    // Champs gérés par le serveur : les renvoyer ferait refuser l'aperçu et l'enregistrement (validation stricte, 400).
+    const { id, updatedAt, createdAt, createdBy, ...rest } = (tpl ?? {}) as Template & { createdAt?: string; createdBy?: string | null }; void id; void updatedAt; void createdAt; void createdBy;
     setDraft({ editing: tpl, seed: tpl ? (rest as TemplateInput) : seed ?? emptyTemplate() }); setTab('builder');
   };
 

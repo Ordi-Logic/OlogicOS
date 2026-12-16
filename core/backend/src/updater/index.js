@@ -6,7 +6,7 @@ import { classify, isEligible, pickLatest, inWindow, isValidTag, clean } from '.
 import { createHistory } from './history.js';
 import { createState } from './state.js';
 import { createBackup } from './backup.js';
-import { writePending, readJson, clearState, pendingFile, resultFile, spawnWatchdog } from './watchdog.js';
+import { writePending, readJson, clearState, pendingFile, resultFile, spawnWatchdog, watchdogStrategy } from './watchdog.js';
 import * as standalone from './strategies/standalone.js';
 import { dockerAvailable, triggerWebhook } from './strategies/docker.js';
 
@@ -141,6 +141,8 @@ export function createUpdater({
       return;
     }
     await standalone.preflight({ rootDir, mode });
+    // Vérifié avant toute bascule : pas de mise à jour si le rollback automatique ne pourrait pas s'exécuter.
+    const strategy = await watchdogStrategy({ restartMode: config.updaterRestart });
     const { staging, previous, stateDir } = dirs;
     await rm(staging, { recursive: true, force: true });
     try {
@@ -171,7 +173,7 @@ export function createUpdater({
       restart: { mode: config.updaterRestart || 'exit', target: config.updaterRestartTarget || '' },
       startDelayMs: config.updaterStartDelayMs ?? 5000, timeoutMs: (config.updaterHealthTimeoutS ?? 30) * 1000, pid: null, switchedAt: new Date().toISOString(),
     });
-    try { await spawnWatchdog({ stateDir }); } catch (e) { await log1('Chien de garde non démarré : restauration manuelle requise en cas d\'échec'); log.error?.({ code: e.code }, 'Chien de garde non démarré'); }
+    try { await spawnWatchdog({ stateDir, strategy }); } catch (e) { await log1('Chien de garde non démarré : restauration manuelle requise en cas d\'échec'); log.error?.({ code: e.code }, 'Chien de garde non démarré'); }
     await progress(historyId, 'restarting', 'Redémarrage du service (surveillance /api/health pendant 30 s)');
     bus?.emit({ type: 'system.update.restarting', severity: 'info', persist: true, payload: { from: current, to: rel.version } });
     exit();

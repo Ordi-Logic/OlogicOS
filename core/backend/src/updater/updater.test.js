@@ -18,6 +18,7 @@ import { loadConfig } from '../config/env.js';
 import { memoryRepos } from '../test-helpers.js';
 import { CORE_TOOLS } from '../mcp/runtime.js';
 
+delete process.env.INVOCATION_ID; // le pipeline est testé avec un chien de garde détaché ; systemd est couvert par watchdog.test.js
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const waitFor = async (fn, ms = 20_000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await sleep(100); } throw new Error('timeout'); };
 

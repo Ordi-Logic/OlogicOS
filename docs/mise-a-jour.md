@@ -23,7 +23,7 @@ Variables d'environnement : `DEPLOYMENT_MODE` (`docker`, `standalone`, `git` —
 
 1. **Vérification** du tag (regex stricte, release éligible), pré-contrôles (dossier parent inscriptible, `tar`/`git`).
 2. **Sauvegarde** (si activée).
-3. **Téléchargement** de l'archive (hôtes GitHub uniquement, taille bornée, SHA-256 vérifié si un asset `*.sha256`/`SHA256SUMS` est publié) ou `git fetch --tags` + `checkout` du tag (mode git).
+3. **Téléchargement** de l'archive (hôtes GitHub uniquement, taille bornée ; la release **doit** publier un asset `*.tar.gz` et son `*.sha256`/`SHA256SUMS`, sinon la mise à jour est refusée avec `CHECKSUM_MISSING`) ou `git fetch --tags` + `checkout` du tag (mode git).
 4. **Build en staging** (`<racine>.staging` : `npm ci`, `npm run build`, `npm prune --omit=dev`). Un échec supprime le staging : **l'instance en cours reste intacte**.
 5. **Bascule atomique** par `rename` : `<racine>` → `<racine>.previous`, staging → `<racine>`. `.env`, `backups/` et les modules ajoutés localement sont reportés.
 6. **Redémarrage** : le processus se termine (code 0) et le superviseur le relance. Un **chien de garde détaché** (`core/backend/scripts/updater-watchdog.mjs`, état dans `<racine>.updater/`) sonde `/api/health` pendant 30 s ; sans réponse saine il arrête le nouveau processus, restaure `<racine>.previous` (le code échoué est gardé dans `<racine>.failed`) et redémarre → statut `rolled_back`.

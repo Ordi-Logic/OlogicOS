@@ -203,3 +203,56 @@ test('expiration : une seule émission par état, redémarrage compris ; rétabl
   const c = events.map((e) => classify(e));
   assert.deepEqual(c.map((x) => [x.kind, x.ruleKey, x.entityId]), [['alert', 'vault-credential', 'c1'], ['alert', 'vault-credential', 'c1'], ['recovery', 'vault-credential', 'c1']]);
 });
+
+// ── MCP ──────────────────────────────────────────────────────────────────────────────────────────────────
+const key = { type: 'key', name: 'claude', modules: ['*'], readOnly: false };
+const call = (principal, name, args = {}) => app.modules.toolRuntime.callTool(principal, name, args);
+
+test('MCP vault_list_references : champs publics exacts, aucun secret', async () => {
+  const r = await call(key, 'vault_list_references');
+  assert.equal(r.isError, false);
+  assert.ok(r.value.length >= 2);
+  for (const row of r.value) assert.deepEqual(Object.keys(row).sort(), ['expiresAt', 'folder', 'id', 'label', 'type', 'usageCount', 'usernamePreview']);
+  assert.ok(!JSON.stringify(r).includes(SECRET));
+});
+
+test('MCP vault_list_references : operator borné, viewer et clé restreinte refusés', async () => {
+  const op = await call({ ...key, role: 'operator' }, 'vault_list_references');
+  assert.ok(op.value.some((c) => c.id === blind.id));
+  assert.ok(!op.value.some((c) => c.id === cred.id));
+  assert.equal((await call({ ...key, role: 'viewer' }, 'vault_list_references')).isError, true);
+  assert.equal((await call({ ...key, modules: ['postgres-manager'] }, 'vault_list_references')).isError, true);
+});
+
+test('MCP : aucun outil cœur ne révèle, ne génère ni n\'écrit dans le coffre', () => {
+  const names = app.modules.toolRuntime.describeTools(key).filter((t) => t.moduleId === null && /vault/.test(t.name));
+  assert.deepEqual(names.map((t) => [t.name, t.readOnly]), [['vault_list_references', true]]);
+});
+
+test('MCP core_create_instance : liaison activée seulement vers une cible autorisée', async () => {
+  const create = (name, host) => call(key, 'core_create_instance', { moduleId: 'postgres-manager', name, config: { host }, vaultBindings: { auth: blind.id } });
+  const ok = await create('PG-mcp-ok', '10.1.9.9');
+  assert.equal(ok.isError, false, ok.message);
+  assert.equal(ok.value.enabled, true);
+  const out = await create('PG-mcp-out', '203.0.113.7');
+  assert.equal(out.isError, false, out.message);
+  assert.equal(out.value.enabled, false);
+  assert.match(out.value.next, /hors des cibles autorisées/);
+  assert.ok(!JSON.stringify([ok, out]).includes(SECRET));
+  const rows = await repos.vaultAudit.list({ action: 'ATTACH', username: 'mcp:claude' });
+  assert.equal(rows.length, 2);
+});
+
+test('MCP core_create_instance : id inconnu et clé restreinte refusés', async () => {
+  const args = { moduleId: 'postgres-manager', name: 'PG-mcp-bad', config: { host: '10.1.9.9' } };
+  const bad = await call(key, 'core_create_instance', { ...args, vaultBindings: { auth: 'nexiste-pas' } });
+  assert.equal(bad.isError, true);
+  assert.match(bad.message, /CREDENTIAL_NOT_FOUND/);
+  const scoped = await call({ ...key, modules: ['postgres-manager'] }, 'core_create_instance', { ...args, vaultBindings: { auth: blind.id } });
+  assert.equal(scoped.isError, true);
+});
+
+test('MCP core_get_module_schema : expose les emplacements d\'identifiants', async () => {
+  const r = await call(key, 'core_get_module_schema', { moduleId: 'postgres-manager' });
+  assert.deepEqual(r.value.credentialSlots.map((s) => [s.id, s.types]), [['auth', ['username_password']]]);
+});

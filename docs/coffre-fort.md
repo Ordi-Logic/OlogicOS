@@ -1,0 +1,125 @@
+# Coffre-fort d'identifiants
+
+Une entrée chiffrée, N instances qui s'y réfèrent : le mot de passe d'un compte partagé se change à un seul endroit.
+Application **Coffre-fort** du bureau (administrateurs et opérateurs).
+
+## Types d'entrées
+
+| Type | Contenu |
+|---|---|
+| `username_password` | utilisateur, mot de passe |
+| `ssh_key` | utilisateur, clé privée, clé publique, phrase secrète (facultative) |
+| `api_token` | jeton, secret de jeton (facultatif), nom d'en-tête (facultatif) |
+| `snmp_v3` | utilisateur, protocole et clé d'authentification, protocole et clé de chiffrement |
+| `certificate` | certificat PEM, clé privée PEM, phrase secrète (facultative) |
+| `secure_note` | texte libre (ex. URI MongoDB complète) |
+
+## Chiffrement
+
+Chaque entrée de `system_vault_credentials` a sa propre clé de données (DEK, 32 octets aléatoires). Le contenu secret est
+chiffré en AES-256-GCM avec la DEK, et la DEK avec la clé maître. Les données authentifiées (AAD) contiennent l'id et le
+type de l'entrée : un chiffré recopié dans une autre entrée ne s'ouvre pas.
+
+`npm run crypto:rotate` ré-enveloppe les DEK ; le contenu n'est pas rechiffré.
+
+## Droits
+
+| | admin | opérateur autorisé à révéler | opérateur, Blind-Use | viewer |
+|---|---|---|---|---|
+| Voir les métadonnées | oui | oui | oui | non |
+| Révéler / copier | oui | oui | non | non |
+| Attacher à une instance | oui | si la cible est autorisée | si la cible est autorisée | non |
+| Modifier / tourner / supprimer | oui | ses propres entrées | non | non |
+| Changer les droits d'accès | oui | non | non | non |
+
+Une entrée qu'un opérateur ne peut pas voir répond `404`.
+
+**Cibles autorisées.** Attacher un identifiant à une instance revient à l'envoyer à l'hôte de cette instance. Un opérateur ne
+peut donc attacher une entrée qui n'est pas la sienne que si tous les hôtes de l'instance figurent dans
+`accessControl.allowedTargets` (noms d'hôte, adresses IP ou plages CIDR, sans résolution DNS). Liste vide : aucun opérateur.
+
+## Lier une instance
+
+- **Administrateur** : dans le formulaire de l'instance, « Depuis le Coffre-Fort OlogicOS ».
+- **Opérateur** : bouton cadenas sur la ligne de l'instance ; il ne change que la liaison, et ne peut pas détacher.
+- Les secrets locaux de l'emplacement sont effacés à la liaison. Revenir à un identifiant local demande de les ressaisir.
+- Si l'hôte, l'URL ou le port de l'instance change, la liaison doit être reconfirmée dans la même sauvegarde.
+- Une entrée référencée par une instance, **même désactivée**, ne peut pas être supprimée (`409 CREDENTIAL_IN_USE`).
+
+## Rotation d'un secret
+
+Modifier le secret d'une entrée l'applique à toutes les instances liées : l'état en mémoire des modules est libéré et les
+jobs des instances actives sont relancés. Le nouveau secret est refusé s'il est incompatible avec une des instances liées.
+Les sessions SSH interactives déjà ouvertes ne sont pas coupées.
+
+## Révélation et audit
+
+`POST /api/vault/credentials/:id/reveal` est la seule route qui renvoie un secret. La ligne d'audit est écrite avant la
+réponse : si le journal est indisponible, rien n'est révélé. Le réglage *Paramètres système → Sécurité → Exiger un code 2FA
+pour révéler un secret du coffre-fort* (`security.requireTotpForVaultReveal`) ajoute un code TOTP.
+
+Le journal (`system_vault_audit`, onglet « Journal d'audit », administrateurs) trace `REVEAL`, `CREATE`, `UPDATE`, `DELETE`,
+`GENERATE`, `ATTACH`, `TEST`, avec utilisateur, entrée, date, adresse IP et résultat. Jamais de valeur.
+
+## Expiration
+
+Une vérification quotidienne émet `core.vault.credential_expiring` (dans les `rotationReminderDays` jours, 14 par défaut),
+`core.vault.credential_expired`, puis `core.vault.credential_restored` après renouvellement. Les deux premiers ouvrent un
+incident dans le centre d'incidents. Les événements portent l'id, le libellé et la date, rien d'autre.
+
+## API
+
+| Route | |
+|---|---|
+| `GET /api/vault/credentials` | entrées visibles, sans secret, avec `usageCount` |
+| `GET /api/vault/credentials/:id/usage` | instances liées |
+| `POST /api/vault/credentials` | création |
+| `PUT /api/vault/credentials/:id` | métadonnées ; `secretPayload` complet = rotation |
+| `DELETE /api/vault/credentials/:id` | suppression si inutilisée |
+| `POST /api/vault/credentials/:id/reveal` | `{ totpCode? }` |
+| `POST /api/vault/generate` | `{ kind: 'password', length, charsets }` ou `{ kind: 'ssh_key', algorithm: 'ed25519' \| 'rsa' }` |
+| `GET /api/vault/audit` | admin |
+| `PUT /api/instances/:id/vault-bindings` | `{ vaultBindings: { <slot>: <id> } }`, admin et opérateur |
+
+`POST` et `PATCH /api/instances` acceptent aussi `vaultBindings` (`null` = détacher).
+
+## MCP
+
+- `vault_list_references` (lecture seule) : `id, label, type, folder, usernamePreview, usageCount, expiresAt`.
+- `core_create_instance` accepte `vaultBindings` (des ids uniquement). Si la cible n'est pas dans les `allowedTargets` de
+  l'entrée, l'instance est créée en brouillon désactivé.
+- Aucun outil ne révèle, ne génère ni ne modifie une entrée.
+
+## Rendre un module compatible
+
+1. Déclarer les emplacements dans `module.json` :
+
+```json
+"instanceConfig": {
+  "credentialSlots": [{
+    "id": "ssh",
+    "label": { "fr": "Accès SSH", "en": "SSH access" },
+    "accepts": [
+      { "type": "username_password", "map": { "username": "username", "password": "password" }, "set": { "authType": "password" } },
+      { "type": "ssh_key", "map": { "username": "username", "privateKey": "privateKey" }, "set": { "authType": "privateKey" } }
+    ]
+  }],
+  "schema": []
+}
+```
+
+`map` associe une clé de l'entrée à un champ du schéma (une clé sensible doit viser un champ secret), `set` force des champs
+non secrets, `requires` restreint les valeurs acceptées et `values` les traduit. Un champ n'appartient qu'à un seul emplacement.
+
+2. Rien à faire côté backend : `ctx.getInstance()` renvoie la configuration résolue.
+3. Avec `SchemaForm` (formulaire généré), rien à faire côté UI. Avec un `Settings.tsx` sur mesure :
+
+```tsx
+import { CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
+
+const vault = useVaultBindings(instance);
+// rendu         : <CredentialSourcePicker vault={vault} />, et masquer les champs où vault.covers('<champ>')
+// validation    : ne pas exiger un champ couvert ; bloquer l'envoi si vault.incomplete
+// enregistrement: { ...body, ...vault.payload() }
+// test          : { ...body, ...vault.testPayload() }   (résolu par le cœur, admin uniquement)
+```

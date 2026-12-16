@@ -40,11 +40,11 @@ function Aggregate({ ids }: { ids?: string[] }) {
   const { t } = useTranslation('mod:ping-monitor');
   const { data = [] } = useInstances('ping-monitor');
   const list = data.filter((i) => i.enabled && (!ids || ids.includes(i.id)));
-  const down = data.filter((i) => i.status === 'down').length;
+  const down = list.filter((i) => i.status === 'down').length;
   return (
     <div className="flex h-full flex-col p-3">
       <p className="mb-1 text-xs text-hud-muted">{t('widget.summary', { count: list.length, down })}</p>
-      {list.length === 0 ? <p className="text-sm text-hud-muted">{t('empty')}</p> : <ul className="min-h-0 flex-1 overflow-auto">{list.map((i) => <Row key={i.id} id={i.id} name={i.name} />)}</ul>}
+      {list.length === 0 ? <p className="text-sm text-hud-muted">{t('empty')}</p> : <ul className="hud-instance-list min-h-0 flex-1 overflow-auto">{list.map((i) => <Row key={i.id} id={i.id} name={i.name} />)}</ul>}
     </div>
   );
 }

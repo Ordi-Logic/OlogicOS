@@ -1,8 +1,17 @@
 - Module Linux host - Ajout de la détection des services géré par d'autre module ex: Docker
 - Module de Surveillance Windows
 - Module de bloc note (avec synthase json, xml, text, yaml, javascript, html). Ouverture de fichier à partir des dépôt configuré.
-- Option de masqué certain module : Par exemple en entreprise qBittorent et Plex, .. ne devrait pas s'afficher
 - Amélioration du module de graphique pour utilisé les données des base de données
 - Amélioration des modules de base de données pour permettre d'avantage de chose. 
-- Amélioration des Widget multi instance - Sélection des instance à afficher et affichage des instance sur plusieurs colonne si l'espace le permet
-- Dans le bouton module du dock il faudrait pouvoir épinglé nos favoris
+- Correctif dans le module de création graphique la sauvegarde n'indique pas avoir réussi et le message de non sauvegarde reste en place.
+- Ajout d'outils MCP non lié a un module, par exemple lui permettre de te revenir dans quelques minutes avec un test., outils http, tcp, udp, ..., sauvegarde de Rapport, petit formulaire pour saisi d'information par l'utilisateur.
+- Voir a créé un système de licence online avec renouvellement automatique
+- Dans les paramètres systèmes dans la configuration des utilisateurs les bouton d'Action devrait être horizontale et non vertical.
+- Configuration de prompt personnalisé pour l'IA qui s'affiche dans le widget et dans la fenêtre de Co-pilot
+- Ajouter des tools dans l'engin d'automatisation pour permettre à l'IA de planifier des tâches.
+- Amélioré l'engin d'automatisation pour facilité la préparation de tâche. Par exemple formulaire pour CRON, meilleur accompagnement pour l'étape d'Action. Par exemple si je demande la production d'un rapport je devrait pouvoir le sélectionné.
+- Autorisé un tools jugé destructif pour l'ensemble de la session en cours.
+- mauvais tools utilisé pour les mise à jour (a utilisé sécurité au lieu de all)
+- le timeout du tools de mise à jour est trop cours l'IA indique erreur du au 30 secondes.
+- Amélioration du module de rapport. Actuellement je ne semble pas capable de faire un rapport des mises à jour disponible dans mes environnements. Possiblement qu'une meilleur exposition des données permettrait de produire de meilleurs rapport. Par exemple si chaque module expose un schema de données l'outils de rapport pourrais nous données de meilleur information à la construction.
+- Remplacement du Bastion SSH par un module de remote (RDP, Telnet, SSH, VNC)

@@ -193,3 +193,44 @@ test('rotation de clé : le secret TOTP est rechiffré avec la clé courante et 
   assert.equal(next.decrypt(user.twoFactor.secretEncrypted, `user:${user._id}:totp`), secret);
   assert.equal((await rotateTwoFactorSecrets({ users: repos.users, crypto: next })).rotated, 0);
 });
+
+// Le plafond par défi ne suffit pas : les défis sont renouvelables avec le mot de passe. Les échecs sont comptés par compte.
+let ipSeq = 0;
+async function guess(app, code) {
+  const remoteAddress = `198.51.100.${++ipSeq}`; // IP différente à chaque essai : le plafond par IP ne joue pas
+  const l = await app.inject({ method: 'POST', url: '/api/auth/login', remoteAddress, payload: { email: 'u@example.com', password: PWD } });
+  return app.inject({ method: 'POST', url: '/api/auth/login/2fa', remoteAddress, payload: { challengeToken: l.json().challengeToken, code: code() } });
+}
+
+test('anti-brute-force par compte : 10 échecs en 15 min verrouillent, même avec des défis neufs', async (t) => {
+  const { app } = await setup();
+  const { secret } = await enable(app);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  for (let i = 0; i < 10; i++) assert.equal((await guess(app, () => 'xxxxxx')).statusCode, 401);
+  const locked = await guess(app, () => codeNow(secret, 1));
+  assert.equal(locked.statusCode, 429);
+  assert.equal(locked.json().error, 'too_many_attempts');
+  t.mock.timers.tick(16 * 60_000);
+  assert.equal((await guess(app, () => codeNow(secret))).statusCode, 200);
+});
+
+test('anti-brute-force par compte : une connexion réussie remet le compteur à zéro', async () => {
+  const { app } = await setup();
+  const { secret } = await enable(app);
+  for (let i = 0; i < 9; i++) assert.equal((await guess(app, () => 'xxxxxx')).statusCode, 401);
+  assert.equal((await guess(app, () => codeNow(secret, 1))).statusCode, 200);
+  for (let i = 0; i < 9; i++) assert.equal((await guess(app, () => 'xxxxxx')).statusCode, 401);
+});
+
+test('anti-brute-force par compte : 50 échecs en 24 h verrouillent au-delà des fenêtres de 15 min', async (t) => {
+  const { app } = await setup();
+  const { secret } = await enable(app);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  for (let w = 0; w < 5; w++) {
+    for (let i = 0; i < 10; i++) assert.equal((await guess(app, () => 'xxxxxx')).statusCode, 401);
+    t.mock.timers.tick(16 * 60_000);
+  }
+  assert.equal((await guess(app, () => codeNow(secret))).statusCode, 429);
+  t.mock.timers.tick(24 * 3600_000);
+  assert.equal((await guess(app, () => codeNow(secret))).statusCode, 200);
+});

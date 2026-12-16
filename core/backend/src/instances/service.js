@@ -153,8 +153,10 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       for (const [k, v] of Object.entries(encryptSecrets(inst.moduleId, String(inst._id), secrets))) set[`secrets.${k}`] = v;
       for (const k of clearSecrets) unset[`secrets.${k}`] = '';
     }
+    const disabling = patch.enabled === false && inst.enabled !== false; // lu avant l'écriture
     const updated = await instances.update(inst._id, { set, unset });
     await hooks.changed?.(String(inst._id));
+    if (disabling) await hooks.disabled?.(inst.moduleId, String(inst._id));
     return toPublic(updated);
   }
 

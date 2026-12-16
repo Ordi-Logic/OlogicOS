@@ -179,8 +179,13 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       hooks.changed = (id) => scheduler.syncInstance(id);
       if (settings) { const sc = settings.get().scheduler; scheduler.applyTuning({ ...sc, failuresBeforeDown: sc.breakerFailures }); }
     }
+    const notifyModule = async (hook, moduleId, instanceId) => {
+      try { await registry.get(moduleId)?.handlers?.[hook]?.(instanceId); } catch (e) { app.log.warn({ module: moduleId, hook, err: e.message }, 'Hook de cycle de vie en erreur'); }
+    };
+    hooks.disabled = (moduleId, instanceId) => notifyModule('onInstanceDisabled', moduleId, instanceId);
     hooks.removed = async (moduleId, instanceId) => {
       await scheduler?.removeInstance(instanceId);
+      await notifyModule('onInstanceRemoved', moduleId, instanceId);
       bus.emit({ type: 'core.instance.removed', severity: 'info', payload: { moduleId, instanceId } }); // nettoie les états dérivés (ex. observations d'alertes)
       if (injectedDb) await createScopedDb(injectedDb, moduleId).purgeInstance(instanceId);
     };

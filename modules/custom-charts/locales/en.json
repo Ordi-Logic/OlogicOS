@@ -141,6 +141,7 @@
   "workspace": {
     "board": "Board",
     "noBoards": "No board",
+    "newBoard": "+ New board…",
     "noBoardsHint": "Create a Chart Studio instance to get started.",
     "edit": "Edit",
     "duplicate": "Duplicate board",

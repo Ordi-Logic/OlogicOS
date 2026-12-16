@@ -200,7 +200,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
 
   return (
     <article
-      className="group hud-glass hud-corners flex h-full flex-col overflow-hidden rounded-lg border border-hud-border shadow-hud-glow"
+      className="group hud-glass backdrop-blur-md hud-corners flex h-full flex-col overflow-hidden rounded-lg border border-hud-border shadow-hud-glow"
       data-testid={`widget-${entry.id}`} data-display={aggregate ? 'aggregate' : effective} aria-label={label}
       {...(effective === 'carousel' ? carousel.hoverProps : {})}
     >

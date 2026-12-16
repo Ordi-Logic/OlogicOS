@@ -7,7 +7,7 @@ import { useInstances, useModules } from '../../../sdk/data';
 import { getModuleUi } from '../../../registry';
 import { tm } from '../../../i18n';
 import { lazy } from 'react';
-import { POCKET_GROUPS, groupOf, loaded, worstStatus, type PocketGroup } from '../model';
+import { POCKET_GROUPS, groupOf, visible, worstStatus, type PocketGroup } from '../model';
 
 const InstancesApp = lazy(() => import('../../../apps/InstancesApp'));
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -56,7 +56,7 @@ export function ModulesTab() {
   const groups = useMemo(() => {
     const q = norm(query);
     const map = new Map<PocketGroup, { id: string; name: string; icon: string; status: ReturnType<typeof worstStatus> }[]>();
-    for (const m of loaded(modules)) {
+    for (const m of visible(modules)) {
       const man = m.manifest!;
       const name = tm(m.id, man.name, m.id);
       if (q && !norm(name).includes(q)) continue;

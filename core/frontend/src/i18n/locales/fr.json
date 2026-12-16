@@ -215,7 +215,10 @@
       "domotics": "Domotique",
       "example": "Exemple",
       "other": "Autre"
-    }
+    },
+    "favorites": "Favoris",
+    "favorite": "Ajouter {{name}} aux favoris",
+    "unfavorite": "Retirer {{name}} des favoris"
   },
   "about": {
     "coffee": "Offrez-moi un café",
@@ -318,7 +321,8 @@
     "pagination": "Instances",
     "openWorkspace": "Ouvrir l'espace de travail",
     "alertWarning": "avertissement",
-    "alertError": "erreur"
+    "alertError": "erreur",
+    "newInstance": "+ Nouvelle instance…"
   },
   "events": {
     "filter": "Sévérité",
@@ -484,7 +488,8 @@
       "audit": "Journal d'audit",
       "integrations": "Connecteurs & Intégrations",
       "updates": "Mises à jour & Versions",
-      "license": "Licence & Édition"
+      "license": "Licence & Édition",
+      "modules": "Modules affichés"
     },
     "errors": {
       "generic": "Une erreur est survenue. Réessayez.",
@@ -1078,6 +1083,12 @@
         "LICENSE_FEATURE_REQUIRED": "La fonctionnalité « {{feature}} » n'est pas incluse dans votre édition ({{edition}}). Activez une licence adaptée (Paramètres système → Licence & Édition).",
         "generic": "Une erreur est survenue. Réessayez."
       }
+    },
+    "modules": {
+      "title": "Modules affichés",
+      "hint": "Un module décoché disparaît de l'interface pour tous les utilisateurs (menu Applications, Modules & instances, bureau, mobile). Ses instances, sa supervision, ses alertes et ses outils MCP continuent de fonctionner.",
+      "search": "Rechercher un module…",
+      "show": "Afficher {{name}}"
     }
   },
   "integrationPicker": {

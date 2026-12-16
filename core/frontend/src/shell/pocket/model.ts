@@ -59,6 +59,8 @@ export const actionKey = (moduleId: string, id: string) => `${moduleId}:${id}`;
 
 /** Modules chargés qui contribuent à Pocket (le cœur ne connaît aucun module : tout vient du manifeste). */
 export const loaded = (modules: ModuleInfo[]) => modules.filter((m) => m.status === 'loaded' && m.manifest);
+/** Modules à proposer dans l'interface : chargés et non masqués par l'administrateur. */
+export const visible = (modules: ModuleInfo[]) => loaded(modules).filter((m) => !m.hidden);
 export const incidentSources = (modules: ModuleInfo[]) => loaded(modules).filter((m) => m.manifest!.ui?.pocket?.incidents);
 export const chatModule = (modules: ModuleInfo[]) => loaded(modules).find((m) => m.manifest!.ui?.pocket?.chat);
 export function pocketActions(modules: ModuleInfo[]): PocketAction[] {

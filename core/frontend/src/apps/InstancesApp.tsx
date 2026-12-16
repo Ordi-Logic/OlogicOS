@@ -43,7 +43,9 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const qc = useQueryClient();
   const canWrite = useAuth((s) => s.user?.role === 'admin');
   const canBind = useAuth((s) => s.user?.role === 'operator');
-  const { data: modules = [], isLoading } = useModules();
+  const { data: allModules = [], isLoading } = useModules();
+  // Modules masqués par l'admin : absents de la liste, sauf celui pour lequel la fenêtre a été ouverte.
+  const modules = useMemo(() => allModules.filter((m) => !m.hidden || m.id === initialModuleId), [allModules, initialModuleId]);
   const { data: instances = [] } = useInstances();
   const [selected, setSelected] = useState<string | undefined>(initialModuleId);
   const [dialog, setDialog] = useState<Dialog>(null);

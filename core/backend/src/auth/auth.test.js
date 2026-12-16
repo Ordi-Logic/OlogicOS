@@ -154,3 +154,14 @@ test('PATCH /api/auth/me : préférences validées et renvoyées', async () => {
   assert.deepEqual(mixed.json().desktopLayout, [w], 'champ inconnu retiré du widget');
   assert.equal((await app.inject({ method: 'PATCH', url: '/api/auth/me', payload: { locale: 'fr' } })).statusCode, 401);
 });
+
+test('PATCH /api/auth/me : favoris du lanceur validés, liste vide par défaut', async () => {
+  const { app } = await setup();
+  const h = { authorization: `Bearer ${(await login(app)).json().accessToken}` };
+  const patch = (launcherFavorites) => app.inject({ method: 'PATCH', url: '/api/auth/me', headers: h, payload: { launcherFavorites } });
+  assert.deepEqual((await app.inject({ url: '/api/auth/me', headers: h })).json().launcherFavorites, []);
+  const ok = await patch(['module:plex', 'core:events']);
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(ok.json().launcherFavorites, ['module:plex', 'core:events']);
+  for (const bad of [['plex'], ['module:../x'], Array.from({ length: 101 }, (_, i) => `module:m${i}`)]) assert.equal((await patch(bad)).statusCode, 400);
+});

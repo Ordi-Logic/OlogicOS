@@ -8,6 +8,8 @@ import { createMemoryDesktopsRepo } from './repos/desktops.js';
 import { createMemoryIntegrationsRepo } from './integrations/repo.js';
 import { createMemorySetupRepo } from './repos/setup.js';
 import { createMemoryLicenseRepo } from './repos/license.js';
+import { createMemoryVaultRepo } from './vault/repo.js';
+import { createMemoryVaultAuditRepo } from './vault/audit.js';
 
 export function memoryRepos() {
   const users = []; const insts = []; const jobs = []; const events = []; const keys = []; const audits = [];
@@ -74,6 +76,8 @@ export function memoryRepos() {
     desktops: createMemoryDesktopsRepo(),
     setup: createMemorySetupRepo(),
     license: createMemoryLicenseRepo(),
+    vault: createMemoryVaultRepo(),
+    vaultAudit: createMemoryVaultAuditRepo(),
     integrations: createMemoryIntegrationsRepo(),
     apiKeys: {
       insert: async (d) => { const k = { _id: `k${++n}`, ...d }; keys.push(k); return { ...k }; },

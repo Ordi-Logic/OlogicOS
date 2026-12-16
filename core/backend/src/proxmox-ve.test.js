@@ -528,7 +528,7 @@ test('installation : clé d\'hôte différente de celle épinglée → HOST_KEY,
   const inst = await mk('pve', pve.port, ssh(first));
   assert.equal((await call(inst, 'POST', `${N}/install`)).statusCode, 200);
   const other = await fakeNode(); // même identifiants, autre clé d'hôte
-  const p = await app.inject({ method: 'PATCH', url: `/api/instances/${inst.id}`, headers: admin, payload: { config: { sshPort: other.port } } });
+  const p = await app.inject({ method: 'PATCH', url: `/api/instances/${inst.id}`, headers: admin, payload: { config: { sshPort: other.port, sshPassword: 'SSH-very-secret', apiTokenSecret: SECRET } } });
   assert.equal(p.statusCode, 200, p.body);
   const r = await call(inst, 'POST', `${N}/install`);
   assert.equal(r.statusCode, 502);

@@ -48,6 +48,19 @@
       "text": "Are there any alerts or anomalies on storage (pools, disks, snapshots) and network (switches, Wi-Fi, DNS)?"
     }
   },
+  "myPrompts": {
+    "edit": "Customize my prompts",
+    "title": "My prompts",
+    "help": "Shortcuts shown in the widget and in the Co-Pilot window. They are yours only.",
+    "label": "Prompt {{n}} name",
+    "labelPlaceholder": "Name shown on the button",
+    "text": "Prompt {{n}} text",
+    "textPlaceholder": "Message sent to the AI",
+    "add": "Add a prompt",
+    "remove": "Delete prompt {{n}}",
+    "reset": "Restore defaults",
+    "failed": "Could not save."
+  },
   "sidebar": {
     "label": "History and profile",
     "new": "New session",

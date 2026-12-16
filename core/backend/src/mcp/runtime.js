@@ -184,6 +184,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         };
         tools.set(t.name, {
           moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true, noInstance, singleton,
+          timeoutMs: (t.timeoutSec ?? 0) * 1000,
           approvalSecrets: t.approvalSecrets ?? null, internal: t.internal === true,
           def: { name: t.name, description: t.description, inputSchema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && t.destructive === true, openWorldHint: true } },
         });
@@ -563,12 +564,13 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const ac = new AbortController();
     const onAbort = () => ac.abort();
     signal?.addEventListener('abort', onAbort, { once: true });
+    const timeoutMs = Math.max(config.mcpToolTimeoutMs, tool.timeoutMs);
     let timer; let outcome = 'ok'; let result;
     try {
       if (signal?.aborted) throw new Error('appel annulé');
       result = await Promise.race([
         tool.entry.handlers.mcp[tool.handler](rest, { ...tool.entry.ctx, instance, signal: ac.signal, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null } }),
-        new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`délai dépassé (${config.mcpToolTimeoutMs} ms)`)); }, config.mcpToolTimeoutMs); }),
+        new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`délai dépassé (${timeoutMs} ms)`)); }, timeoutMs); }),
         new Promise((_, rej) => { signal?.addEventListener('abort', () => rej(new Error('appel annulé')), { once: true }); }),
       ]);
     } catch (e) {

@@ -31,6 +31,8 @@ export const getHostStatus = (_a, ctx) => guard(async () => {
 
 export const checkAvailableUpdates = (args, ctx) => guard(async () => {
   const inst = ctx.instance;
+  const running = stateOf(inst.id).applyRun;
+  if (running) return { instanceId: inst.id, status: 'running', runId: running.runId, scope: running.scope, note: 'Updates are still being installed on the host. Check again later.' };
   let u = await loadUpdates(ctx, inst.id);
   if (!u) u = await U.checkUpdates(ctx, inst, cfgOf(ctx), { refresh: false }); // lecture du cache local du gestionnaire : ne modifie rien
   const all = u.packages ?? [];
@@ -44,6 +46,9 @@ export const checkAvailableUpdates = (args, ctx) => guard(async () => {
   };
 });
 
+// Au-delà, l'installation continue sur l'hôte et l'outil répond « running » (marge sous le `timeoutSec` du manifeste).
+const WAIT_MS = 600_000;
+
 const applyWith = (scope) => (args, ctx) => guard(async () => {
   if (args.confirm !== true) throw Object.assign(new Error('x'), { code: 'CONFIRM_REQUIRED' });
   const inst = ctx.instance;
@@ -51,11 +56,15 @@ const applyWith = (scope) => (args, ctx) => guard(async () => {
   const st = stateOf(inst.id);
   if (!st.updates) await U.checkUpdates(ctx, inst, cfg, { refresh: cfg.autoRefreshUpdates });
   const started = U.startApply(ctx, inst, cfg, { scope, user: 'mcp' });
-  const wait = new Promise((resolve) => { ctx.signal?.addEventListener?.('abort', () => resolve(null), { once: true }); });
-  const r = await Promise.race([started.done, wait]);
+  let timer;
+  const wait = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), ctx.mcpWaitMs ?? WAIT_MS);
+    ctx.signal?.addEventListener?.('abort', () => resolve(null), { once: true });
+  });
+  const r = await Promise.race([started.done, wait]).finally(() => clearTimeout(timer));
   const result = r ? (r.ok ? 'ok' : (r.error ?? `exit:${r.code}`)) : 'running';
   await audit(ctx, inst, 'updates-apply', `${scope}:${started.packages}`, result, 'mcp');
-  return r ? { instanceId: inst.id, ...r } : { instanceId: inst.id, runId: started.runId, status: 'running', packages: started.packages };
+  return r ? { instanceId: inst.id, ...r } : { instanceId: inst.id, runId: started.runId, status: 'running', packages: started.packages, note: 'Installation continues on the host. Follow it with linux_host_monitor_check_available_updates.' };
 });
 
 export const applySecurityUpdates = applyWith('security');

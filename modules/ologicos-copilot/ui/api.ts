@@ -19,6 +19,7 @@ export interface PipelineStep {
 export interface PipelinePart { type: 'pipeline'; steps: PipelineStep[] }
 export type Part = TextPart | ToolPart | PipelinePart;
 export interface Specialist { id: string; icon: string; enabled: boolean; moduleIds: string[]; addendum?: string }
+export interface QuickPrompt { label: string; text: string }
 export interface Msg { role: 'user' | 'assistant'; content: string; parts?: Part[]; status?: string; errorCode?: string }
 export interface Approval {
   approvalId: string; callId: string; name: string; moduleId: string | null; destructive: boolean;
@@ -44,6 +45,8 @@ export const api = {
     apiFetch<{ conversationId: string; runId: string; mode: 'full' | 'readonly' }>(`${BASE}/instances/${instanceId}/chat`, { method: 'POST', json: body }),
   cancel: (runId: string) => apiFetch(`${BASE}/runs/${runId}/cancel`, { method: 'POST' }),
   decide: (approvalId: string, verb: 'approve' | 'reject', secrets?: Record<string, string>) => apiFetch(`${BASE}/approvals/${approvalId}/${verb}`, { method: 'POST', ...(secrets ? { json: { secrets } } : {}) }),
+  prompts: () => apiFetch<{ items: QuickPrompt[] | null }>(`${BASE}/prompts`),
+  setPrompts: (items: QuickPrompt[] | null) => apiFetch(`${BASE}/prompts`, { method: 'PUT', json: { items } }),
   tools: () => apiFetch<ToolCatalog>(`${BASE}/tools`),
   specialists: () => apiFetch<{ specialists: Specialist[] }>(`${BASE}/specialists`),
   setSpecialists: (items: Record<string, { enabled?: boolean; addendum?: string }>) => apiFetch(`${BASE}/specialists`, { method: 'PUT', json: { items } }),

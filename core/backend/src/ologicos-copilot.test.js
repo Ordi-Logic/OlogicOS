@@ -851,3 +851,16 @@ test('recettes de modules : fusion avec la recette intégrée, spécialiste dér
   assert.equal(detectRecipe('bac à sable pour tester', rec), 'provision-test-service');
   assert.equal(detectRecipe('bonjour', rec), null);
 });
+
+test('prompts rapides : propres à chaque utilisateur, validés, réinitialisables', async () => {
+  const w = await setup();
+  const items = [{ label: 'Disques', text: 'État des disques ?' }];
+  assert.equal((await w.api(w.op, 'GET', '/prompts')).json().items, null);
+  assert.equal((await w.api(w.op, 'PUT', '/prompts', { items })).statusCode, 200);
+  assert.deepEqual((await w.api(w.op, 'GET', '/prompts')).json().items, items);
+  assert.equal((await w.api(w.admin, 'GET', '/prompts')).json().items, null);
+  assert.equal((await w.api(w.op, 'PUT', '/prompts', { items: [{ label: '   ', text: 'x' }] })).statusCode, 400);
+  assert.equal((await w.api(w.op, 'PUT', '/prompts', { items: [{ label: 'a', text: 'x'.repeat(2001) }] })).statusCode, 400);
+  assert.equal((await w.api(w.op, 'PUT', '/prompts', { items: null })).statusCode, 200);
+  assert.equal((await w.api(w.op, 'GET', '/prompts')).json().items, null);
+});

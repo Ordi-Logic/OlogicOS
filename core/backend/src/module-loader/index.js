@@ -110,7 +110,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -213,6 +213,15 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           if (perms.has('instances:read') && listInstances) {
             /** Index lecture seule des cibles (hôte + ports) des instances de tous les modules chargés : sans config ni secret. */
             ctx.instancesIndex = createInstancesIndex({ registry, listInstances, getInstanceAny });
+          }
+          if (perms.has('users:resolve') && users) {
+            /** Droits courants d'un compte (lecture seule), pour un module qui agit plus tard au nom d'un utilisateur. Ni hash ni secret 2FA. */
+            ctx.users = {
+              async resolve(id) {
+                const u = await users.findById(String(id));
+                return u ? { id: String(u._id), role: u.role, allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null } : null;
+              },
+            };
           }
           if (perms.has('license:read') && license) {
             /** Édition & quotas (lecture seule) : getStatus(), hasFeature(key), canAddInstance(). Aucune clé, aucune écriture. */

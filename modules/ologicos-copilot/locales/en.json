@@ -88,7 +88,8 @@
     "waitingApproval": "Waiting for your approval…",
     "thinking": "OlogicOS is thinking…",
     "dictate": "Dictate",
-    "dictateStop": "Stop dictation"
+    "dictateStop": "Stop dictation",
+    "waitingAnswer": "Waiting for your answer…"
   },
   "tool": {
     "running": "Running...",
@@ -98,7 +99,8 @@
     "core": "core",
     "params": "Parameters",
     "result": "Raw result",
-    "approval": "Human approval: {{decision}}"
+    "approval": "Human approval: {{decision}}",
+    "granted": "allowed for this session"
   },
   "approval": {
     "title": "Approval required",
@@ -110,14 +112,23 @@
     "approve": "Run the action",
     "reject": "Cancel",
     "failed": "Decision impossible (expired or not allowed).",
-    "secret": { "password": "Password" },
+    "secret": {
+      "password": "Password"
+    },
     "secretCached": "Leave empty to reuse the password already entered",
     "secretHint": "Passed directly to the tool: never sent to the AI model or stored. Kept in memory for 15 min for this conversation and this target.",
     "decision": {
       "approved": "approved",
       "rejected": "rejected",
       "expired": "expired",
-      "cancelled": "cancelled"
+      "cancelled": "cancelled",
+      "granted": "allowed for the session"
+    },
+    "grant": {
+      "title": "Run it, and stop asking me for this tool in this conversation (8 h):",
+      "instance": "Allow (this instance)",
+      "all": "Allow (all instances)",
+      "tool": "Allow for this session"
     }
   },
   "inspector": {
@@ -249,7 +260,9 @@
     "sessionTools": "Session tools",
     "sessionToolsCount": "{{count}} tool(s) kept from earlier messages",
     "recipe": "Recipe",
-    "recipes": { "provision-test-service": "Provision a test service then register it in its module" },
+    "recipes": {
+      "provision-test-service": "Provision a test service then register it in its module"
+    },
     "tools": "Selected tools",
     "reasoning": "Reasoning",
     "confidence": "Confidence",
@@ -283,5 +296,44 @@
       "name": "Home & Media specialist",
       "domain": "Home Assistant, Jellyfin, Plex, Immich"
     }
+  },
+  "question": {
+    "submit": "Answer",
+    "skip": "Skip",
+    "yes": "Yes",
+    "no": "No",
+    "failed": "Could not answer (question expired or invalid)."
+  },
+  "tasks": {
+    "title": "Steps: {{done}} / {{total}}",
+    "status": {
+      "pending": "to do",
+      "in_progress": "in progress",
+      "done": "done",
+      "failed": "failed"
+    }
+  },
+  "followups": {
+    "timer": "Check scheduled: {{when}}",
+    "wait": "Waiting for a condition ({{tool}}), until {{when}}",
+    "cancel": "Cancel the check",
+    "wake": "Automatic Co-Pilot wake-up"
+  },
+  "grants": {
+    "active_one": "{{count}} tool allowed for this session:",
+    "active_other": "{{count}} tools allowed for this session:",
+    "revoke": "Revoke",
+    "allInstances": "all instances",
+    "instances_one": "{{count}} instance",
+    "instances_other": "{{count}} instances"
+  },
+  "memory": {
+    "toggle": "Homelab memory",
+    "title": "Homelab memory",
+    "help": "Notes the Co-Pilot kept at your request. They are yours only and are recalled in your next conversations.",
+    "empty": "No notes. Try saying “Remember that the NAS reboots on Sundays”.",
+    "remove": "Delete the note",
+    "close": "Close",
+    "failed": "Operation failed."
   }
 }

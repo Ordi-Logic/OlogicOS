@@ -214,3 +214,104 @@ describe('sessionToolCount', () => {
     expect(sessionToolCount([], [{ step: 'synthesis', status: 'running', ts }], 40)).toBe(40);
   });
 });
+
+describe('autorisations de session', () => {
+  const base = { approvalId: 'ap2', callId: 'c', name: 'docker_restart', moduleId: 'docker-manager', destructive: true, args: {}, instanceId: 'i1', instanceName: 'Docker-A', expiresAt: new Date(Date.now() + 60_000).toISOString(), grantable: true };
+  it.each([['Autoriser (cette instance)', 'instance'], ['Autoriser (toutes les instances)', 'all']])('%s → grant %s', async (label, grant) => {
+    const { ApprovalCard } = await import('./components/ApprovalCard');
+    render(<ApprovalCard approval={base} />);
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/approvals/ap2/approve', { method: 'POST', json: { grant } }));
+  });
+  it('un seul bouton sans instance, aucun si non éligible', async () => {
+    const { ApprovalCard } = await import('./components/ApprovalCard');
+    const { unmount } = render(<ApprovalCard approval={{ ...base, instanceId: null, instanceName: null }} />);
+    expect(screen.getByRole('button', { name: 'Autoriser pour la session' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Autoriser (cette instance)' })).toBeNull();
+    unmount();
+    render(<ApprovalCard approval={{ ...base, grantable: false }} />);
+    expect(screen.queryByRole('button', { name: /^Autoriser/ })).toBeNull();
+  });
+  it('la capsule signale une exécution autorisée par la session', async () => {
+    const { ToolCapsule } = await import('./components/ToolCapsule');
+    render(<ToolCapsule part={{ type: 'tool', id: 'c', name: 'docker_restart', moduleId: 'docker-manager', args: {}, status: 'ok', durationMs: 5, approval: { decision: 'granted', by: 'u', at: '' } }} />);
+    expect(screen.getByTestId('tool-granted').textContent).toBe('autorisé pour la session');
+  });
+  it('le bandeau liste les outils et révoque', async () => {
+    const { SessionBar } = await import('./components/SessionBar');
+    const onChanged = vi.fn();
+    render(<SessionBar conversationId="c1" onChanged={onChanged} meta={{ tasks: [], followups: [], grants: [{ tool: 'docker_restart', instances: '*', expiresAt: '' }] }} />);
+    expect(screen.getByTestId('grants-banner').textContent).toMatch(/1 outil autorisé pour cette session/);
+    fireEvent.click(screen.getByRole('button', { name: 'Révoquer' }));
+    expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/conversations/c1/grants', { method: 'DELETE' });
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+});
+
+describe('QuestionCard', () => {
+  const question = { questionId: 'q1', callId: 'c', title: 'Déploiement', expiresAt: '', fields: [
+    { id: 'env', label: 'Environnement', type: 'choice' as const, required: true, options: ['prod', 'lab'] },
+    { id: 'ram', label: 'RAM (Go)', type: 'number' as const, required: true },
+    { id: 'svc', label: 'Services', type: 'multichoice' as const, required: false, options: ['web', 'db'] },
+    { id: 'backup', label: 'Sauvegarder avant', type: 'boolean' as const, required: true },
+    { id: 'note', label: 'Remarque', type: 'text' as const, required: false },
+  ] };
+  it('bloque tant que les champs requis sont vides puis envoie des réponses typées', async () => {
+    const { QuestionCard } = await import('./components/QuestionCard');
+    render(<QuestionCard question={question} />);
+    const submit = screen.getByRole('button', { name: 'Répondre' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('lab'));
+    fireEvent.change(screen.getByLabelText('RAM (Go)'), { target: { value: '8' } });
+    fireEvent.click(screen.getByLabelText('db'));
+    fireEvent.click(submit);
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/questions/q1/answer', { method: 'POST', json: { answers: { env: 'lab', ram: 8, svc: ['db'], backup: false } } }));
+  });
+  it('« Passer » envoie skip', async () => {
+    const { QuestionCard } = await import('./components/QuestionCard');
+    render(<QuestionCard question={question} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Passer' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/questions/q1/answer', { method: 'POST', json: { skip: true } }));
+  });
+});
+
+describe('réveils, tâches, réhydratation, mémoire', () => {
+  const noop = () => {};
+  const props = { showPipeline: false, error: null, sendError: null, disabled: false, readOnlyMode: false, onSend: noop, onStop: noop };
+  it('affiche la checklist et la puce de réveil, annulable', async () => {
+    const { SessionBar } = await import('./components/SessionBar');
+    render(<SessionBar conversationId="c1" onChanged={noop} meta={{ grants: [], tasks: [{ label: 'Sauvegarder', status: 'done' }, { label: 'Redémarrer', status: 'pending' }], followups: [{ id: 'f1', kind: 'timer', instruction: 'x', dueAt: new Date().toISOString() }] }} />);
+    expect(screen.getByTestId('task-list').textContent).toMatch(/Étapes : 1 \/ 2/);
+    expect(screen.getByTestId('followup-chip').textContent).toMatch(/Vérification prévue/);
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler la vérification' }));
+    expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/followups/f1', { method: 'DELETE' });
+  });
+  it('un message de réveil est distingué d\'un message de l\'utilisateur', async () => {
+    const { ChatFlow } = await import('./components/ChatFlow');
+    render(<ChatFlow {...props} running={false} live={{ parts: [], approvals: [], steps: [] }} messages={[{ role: 'user', content: 'Vérifier Prod', origin: 'followup' }]} />);
+    expect(screen.getByTestId('wake-message').textContent).toMatch(/Réveil automatique du Co-Pilote/);
+  });
+  it('après rechargement, les cartes en attente s\'affichent sans leur appel d\'outil', async () => {
+    const { ChatFlow } = await import('./components/ChatFlow');
+    render(<ChatFlow {...props} running messages={[]} live={{ parts: [], steps: [],
+      approvals: [{ approvalId: 'a9', callId: 'perdu', name: 'ops_restart', moduleId: 'ops', destructive: true, args: {}, instanceId: 'i', instanceName: 'Prod', expiresAt: new Date(Date.now() + 60_000).toISOString() }],
+      questions: [{ questionId: 'q9', callId: 'perdu2', title: 'On continue ?', expiresAt: '', fields: [{ id: 'ok', label: 'OK', type: 'boolean', required: true }] }] }} />);
+    expect(screen.getByTestId('approval-card')).toBeTruthy();
+    expect(screen.getByTestId('question-card')).toBeTruthy();
+  });
+  it('le réducteur ajoute puis retire une question', () => {
+    const q = { questionId: 'q', callId: 'c', title: 't', fields: [], expiresAt: '' };
+    let s = reduceLive({ steps: [], parts: [], approvals: [], running: true, runId: 'r', error: null, status: null }, { t: 'question', q });
+    expect(s.questions).toHaveLength(1);
+    s = reduceLive(s, { t: 'answered', questionId: 'q' });
+    expect(s.questions).toHaveLength(0);
+  });
+  it('le panneau mémoire liste et supprime les notes', async () => {
+    const { MemoryPanel } = await import('./components/MemoryPanel');
+    apiFetch.mockResolvedValue({ items: [{ id: 'm1', text: 'Le NAS redémarre le dimanche' }] });
+    render(<MemoryPanel onClose={noop} />);
+    expect(await screen.findByText('Le NAS redémarre le dimanche')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Supprimer la note' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/memories/m1', { method: 'DELETE' }));
+  });
+});

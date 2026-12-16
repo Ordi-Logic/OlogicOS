@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { runAgent, historyOf, sessionOf } from './agent.js';
-import { saveConversation, capMessages } from './store.js';
+import { saveConversation, capMessages, listMemories } from './store.js';
+import { buildLocalTools } from './local-tools.js';
 
 /**
  * Exécutions en arrière-plan (une par conversation). Chaque événement temps réel part vers l'utilisateur
  * demandeur uniquement (ctx.realtime.emitToUser), jamais vers le bus.
  */
-export function createRuns(ctx, approvals) {
+export function createRuns(ctx, approvals, questions, getFollowups = () => null) {
   const byConversation = new Map(); // conversationId → { runId, userId, ac }
   const byRun = new Map();
 
   const isRunning = (conversationId) => byConversation.has(conversationId);
 
   /** Lance l'exécution ; retourne { runId } tout de suite. */
-  function start({ conversation, instance, config, user, mode, language, text, disabledModules }) {
+  function start({ conversation, instance, config, user, mode, language, text, disabledModules, origin = null, chain = 0 }) {
     const runId = randomUUID();
     const ac = new AbortController();
     const run = { runId, conversationId: conversation._id, userId: user.id, ac };
@@ -24,18 +25,22 @@ export function createRuns(ctx, approvals) {
       try { ctx.realtime.emitToUser(user.id, `ologicos-copilot.${type}`, { conversationId: conversation._id, runId, ...payload }); } catch { /* socket indisponible */ }
     };
     const approve = (req) => approvals.request({ ...req, runId, conversationId: conversation._id, userId: user.id, emit });
+    const isGranted = (name, instanceId) => approvals.isGranted(user.id, conversation._id, name, instanceId);
+    emit('run-started', { origin });
 
     (async () => {
       const parts = [];
       let status = 'done'; let errorCode = null; let usage = null; let result = null;
-      const userMsg = { role: 'user', content: text, ts: new Date() };
+      const userMsg = { role: 'user', content: text, ts: new Date(), ...(origin ? { origin } : {}) };
       const base = conversation.messages ?? [];
       const session = sessionOf(conversation);
       try {
         await saveConversation(ctx, conversation._id, { status: 'running', instanceId: instance.id, messages: capMessages([...base, userMsg]) });
+        const localTools = buildLocalTools(ctx, { actor: user, conversation, instance, runId, language, disabledModules, origin, chain, emit, questions, followups: getFollowups() });
+        const memories = await listMemories(ctx, user.id);
         result = await runAgent({
           ctx, instance, config, history: historyOf(base), userText: text, language, actor: user, mode, disabledModules,
-          signal: ac.signal, emit, approve, parts, session,
+          signal: ac.signal, emit, approve, isGranted, localTools, memories, parts, session,
         });
         status = result.status; usage = result.usage;
       } catch (e) {
@@ -44,6 +49,7 @@ export function createRuns(ctx, approvals) {
         if (status === 'error') { ctx.logger.warn({ code: errorCode }, 'Exécution du co-pilote en échec'); emit('error', { code: errorCode }); }
       } finally {
         approvals.cancelRun(runId);
+        questions.cancelRun(runId);
         byConversation.delete(conversation._id); byRun.delete(runId);
         const content = parts.filter((p) => p.type === 'text').map((p) => p.text).join('\n\n');
         const assistant = { role: 'assistant', content, parts, status, ts: new Date(), ...(errorCode ? { errorCode } : {}), ...(usage ? { usage } : {}) };
@@ -63,6 +69,7 @@ export function createRuns(ctx, approvals) {
       if (!r || (r.userId !== user.id && user.role !== 'admin')) return false;
       r.ac.abort();
       approvals.cancelRun(runId);
+      questions.cancelRun(runId);
       return true;
     },
     runningFor: (conversationId) => byConversation.get(conversationId)?.runId ?? null,

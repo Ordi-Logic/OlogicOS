@@ -20,14 +20,27 @@ export interface PipelinePart { type: 'pipeline'; steps: PipelineStep[] }
 export type Part = TextPart | ToolPart | PipelinePart;
 export interface Specialist { id: string; icon: string; enabled: boolean; moduleIds: string[]; addendum?: string }
 export interface QuickPrompt { label: string; text: string }
-export interface Msg { role: 'user' | 'assistant'; content: string; parts?: Part[]; status?: string; errorCode?: string }
+export interface Msg { role: 'user' | 'assistant'; content: string; parts?: Part[]; status?: string; errorCode?: string; origin?: 'followup' }
+export type Answer = string | number | boolean | string[];
+export interface QuestionField { id: string; label: string; type: 'text' | 'number' | 'boolean' | 'choice' | 'multichoice'; required: boolean; options?: string[] }
+export interface Question { questionId: string; callId: string; title: string; fields: QuestionField[]; expiresAt: string }
+export interface Task { label: string; status: 'pending' | 'in_progress' | 'done' | 'failed' }
+export interface Followup { id: string; kind: 'timer' | 'wait'; instruction: string; dueAt: string; tool?: string }
+export interface Grant { tool: string; instances: '*' | string[]; expiresAt: string }
+export interface Memory { id: string; text: string }
+/** État de session d'une conversation, affiché au-dessus de la saisie. */
+export interface ConvMeta { tasks: Task[]; followups: Followup[]; grants: Grant[] }
+export type GrantScope = 'instance' | 'all';
 export interface Approval {
   approvalId: string; callId: string; name: string; moduleId: string | null; destructive: boolean;
   args: Record<string, unknown>; instanceId: string | null; instanceName: string | null; expiresAt: string;
-  secretFields?: string[]; secretsCached?: boolean;
+  secretFields?: string[]; secretsCached?: boolean; grantable?: boolean;
 }
 export interface ConvSummary { id: string; title: string; instanceId: string; status: string; updatedAt: string }
-export interface ConvDetail { id: string; title: string; instanceId: string; status: string; messages: Msg[]; running: boolean }
+export interface ConvDetail extends Partial<ConvMeta> {
+  id: string; title: string; instanceId: string; status: string; messages: Msg[]; running: boolean; runId?: string | null;
+  pending?: { approvals: Approval[]; questions: Question[] };
+}
 export interface ToolDef {
   name: string; moduleId: string | null; description: string; inputSchema: Record<string, unknown>;
   readOnly: boolean; destructive: boolean; allowed: boolean; deniedBy: string | null;
@@ -44,7 +57,12 @@ export const api = {
   chat: (instanceId: string, body: { message: string; conversationId?: string; language: 'fr' | 'en'; disabledModules?: string[] }) =>
     apiFetch<{ conversationId: string; runId: string; mode: 'full' | 'readonly' }>(`${BASE}/instances/${instanceId}/chat`, { method: 'POST', json: body }),
   cancel: (runId: string) => apiFetch(`${BASE}/runs/${runId}/cancel`, { method: 'POST' }),
-  decide: (approvalId: string, verb: 'approve' | 'reject', secrets?: Record<string, string>) => apiFetch(`${BASE}/approvals/${approvalId}/${verb}`, { method: 'POST', ...(secrets ? { json: { secrets } } : {}) }),
+  decide: (approvalId: string, verb: 'approve' | 'reject', secrets?: Record<string, string>, grant?: GrantScope) => apiFetch(`${BASE}/approvals/${approvalId}/${verb}`, { method: 'POST', ...(secrets ? { json: { secrets } } : grant ? { json: { grant } } : {}) }),
+  answer: (questionId: string, body: { answers: Record<string, Answer> } | { skip: true }) => apiFetch(`${BASE}/questions/${questionId}/answer`, { method: 'POST', json: body }),
+  revokeGrants: (conversationId: string) => apiFetch(`${BASE}/conversations/${conversationId}/grants`, { method: 'DELETE' }),
+  cancelFollowup: (id: string) => apiFetch(`${BASE}/followups/${id}`, { method: 'DELETE' }),
+  memories: () => apiFetch<{ items: Memory[] }>(`${BASE}/memories`),
+  removeMemory: (id: string) => apiFetch(`${BASE}/memories/${id}`, { method: 'DELETE' }),
   prompts: () => apiFetch<{ items: QuickPrompt[] | null }>(`${BASE}/prompts`),
   setPrompts: (items: QuickPrompt[] | null) => apiFetch(`${BASE}/prompts`, { method: 'PUT', json: { items } }),
   tools: () => apiFetch<ToolCatalog>(`${BASE}/tools`),

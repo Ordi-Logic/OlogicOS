@@ -22,7 +22,8 @@ export function ToolCapsule({ part }: { part: ToolPart }) {
         <Icon name={icon} size={14} />
         <span className="font-mono text-hud-primary">{part.name}</span>
         <span className="truncate text-hud-muted">{part.moduleId ?? t('tool.core')}</span>
-        <span className={`ml-auto shrink-0 ${STATUS_STYLE[part.status]} ${part.status === 'running' ? 'hud-pulse' : ''}`}>{label}</span>
+        {part.approval?.decision === 'granted' && <span className="ml-auto shrink-0 rounded-full border border-hud-warn px-1.5 text-hud-warn" data-testid="tool-granted">{t('tool.granted')}</span>}
+        <span className={`${part.approval?.decision === 'granted' ? '' : 'ml-auto'} shrink-0 ${STATUS_STYLE[part.status]} ${part.status === 'running' ? 'hud-pulse' : ''}`}>{label}</span>
         <Icon name={open ? 'minus' : 'plus'} size={12} />
       </button>
       {open && (

@@ -167,8 +167,9 @@ export function createMysqlConnector({ idleMs = 30_000, defaultTimeoutMs = 8000,
    * SÉPARÉMENT (jamais concaténées) : SET SESSION TRANSACTION READ ONLY → START TRANSACTION READ ONLY → requête → ROLLBACK → retour en READ WRITE.
    * `sql_select_limit` borne côté serveur le nombre de lignes lues. Si le nettoyage échoue, la connexion est détruite.
    */
-  async function userQuery(e, text, { readOnly = true, timeoutMs = 15_000, maxRows = 500, database } = {}) {
+  async function userQuery(e, text, { readOnly = true, timeoutMs = 15_000, maxRows = 500, database, values } = {}) {
     checkText(text);
+    if (values !== undefined) checkValues(values);
     return withConn(e, timeoutMs, async (conn, ctl) => {
       let started = false; let dirty = false;
       try {
@@ -182,7 +183,7 @@ export function createMysqlConnector({ idleMs = 30_000, defaultTimeoutMs = 8000,
           await conn.query('START TRANSACTION READ ONLY');
           started = true;
         }
-        return shape(await conn.query(text), maxRows);
+        return shape(await (values?.length ? conn.query(text, values) : conn.query(text)), maxRows);
       } catch (err) { if (!(err instanceof ConnectorError) && ['PROTOCOL_CONNECTION_LOST'].includes(err?.code)) ctl.destroy(); throw err; } finally {
         try {
           if (started) await conn.query('ROLLBACK');

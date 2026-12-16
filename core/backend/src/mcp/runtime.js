@@ -177,7 +177,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         };
         tools.set(t.name, {
           moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true, noInstance, singleton,
-          approvalSecrets: t.approvalSecrets ?? null,
+          approvalSecrets: t.approvalSecrets ?? null, internal: t.internal === true,
           def: { name: t.name, description: t.description, inputSchema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && t.destructive === true, openWorldHint: true } },
         });
         validators.set(t.name, ajv.compile(inputSchema));
@@ -194,7 +194,9 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     return rest;
   };
 
-  const visible = (principal, t) => canAccessModule(principal, t.moduleId) && (!principal.readOnly || t.readOnly);
+  // Outil `internal` : service inter-modules, réservé aux principaux qui le demandent explicitement (jamais /mcp ni le Co-Pilote).
+  const reachable = (principal, t) => canAccessModule(principal, t.moduleId) && (!t.internal || (principal.type === 'internal' && principal.internal === true));
+  const visible = (principal, t) => reachable(principal, t) && (!principal.readOnly || t.readOnly);
   const audit = (principal, type, severity, e, payload) => bus.emit({ type, severity, persist: true, moduleId: e.moduleId ?? null, instanceId: e.instanceId ?? null, payload: { key: principal.name, ...payload } });
   const res = (value) => ({ found: true, isError: false, value });
   const err = (message) => ({ found: true, isError: true, message: String(message).slice(0, 500) });
@@ -265,7 +267,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   async function precheck(principal, name, args = {}) {
     const core = CORE_TOOLS.find((t) => t.name === name);
     const tool = core ? null : T().tools.get(name);
-    if (!core && (!tool || !canAccessModule(principal, tool.moduleId))) return { ok: false, message: 'outil inconnu' };
+    if (!core && (!tool || !reachable(principal, tool))) return { ok: false, message: 'outil inconnu' };
     if (core && !roleAllows(principal, core)) return { ok: false, message: 'outil réservé aux administrateurs' };
     if (principal.readOnly && !(core ?? tool).readOnly) return { ok: false, message: 'lecture seule : outil refusé' };
     const validate = core ? ajv.compile(core.inputSchema) : validators.get(name);
@@ -497,7 +499,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     }
 
     const tool = T().tools.get(name);
-    if (!tool || !canAccessModule(principal, tool.moduleId)) return { found: false };
+    if (!tool || !reachable(principal, tool)) return { found: false };
     if (principal.readOnly && !tool.readOnly) {
       audit(principal, 'core.mcp.denied', 'warning', { moduleId: tool.moduleId }, { tool: name, reason: 'key_read_only' });
       return err('cette clé API est en lecture seule : outil refusé');

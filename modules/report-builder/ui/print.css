@@ -37,6 +37,18 @@
 .rb-s4 { color: var(--rb-s4); stroke: var(--rb-s4); } .rb-s5 { color: var(--rb-s5); stroke: var(--rb-s5); } .rb-s6 { color: var(--rb-s6); stroke: var(--rb-s6); }
 .rb-paper .rb-grid { stroke: var(--rb-rule); stroke-width: 0.6; } .rb-paper .rb-axis { fill: var(--rb-muted); font-size: 8px; }
 
+/* Tableaux de la section « base de données » : ils s'étalent sur plusieurs pages, avec en-tête répété. */
+.rb-paper table.rb-data { table-layout: fixed; break-inside: auto; margin-bottom: 6px; }
+.rb-paper table.rb-data.rb-brk { break-before: page; }
+.rb-paper table.rb-data th, .rb-paper table.rb-data td { overflow-wrap: anywhere; }
+.rb-paper table.rb-data .rb-al-center { text-align: center; }
+.rb-paper table.rb-data .rb-al-right { text-align: right; }
+.rb-paper table.rb-data tr.rb-grp td { font-weight: bold; color: var(--rb-accent); background: var(--rb-head); }
+.rb-paper table.rb-data tr.rb-grp.rb-l1 td { padding-left: 18px; background: rgb(243 246 250); }
+.rb-paper table.rb-data tr.rb-grp.rb-l2 td { padding-left: 30px; background: rgb(249 250 253); }
+.rb-paper table.rb-data tr.rb-sub-row td, .rb-paper table.rb-data tr.rb-tot td { font-weight: bold; }
+.rb-paper table.rb-data tr.rb-tot td { background: var(--rb-head); border-top: 2px solid var(--rb-accent); }
+
 /* Copie d'impression : masquée à l'écran, seule visible à l'impression (l'interface WebOS est masquée). */
 #rb-print-root { display: none; }
 @media print {

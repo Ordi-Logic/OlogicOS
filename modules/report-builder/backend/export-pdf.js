@@ -65,6 +65,50 @@ export function exportPdf(archive, opts) {
     doc.moveDown(0.4);
   };
 
+  const dataTable = (b) => {
+    const total = b.columns.reduce((a, c) => a + c.width, 0);
+    const widths = b.columns.map((c) => (c.width / total) * CW);
+    const xs = widths.map((_, i) => M.l + widths.slice(0, i).reduce((a, w) => a + w, 0));
+    const pad = 3; const size = b.columns.length > 8 ? 7.5 : 8.5;
+    // Une cellule = { text, x, w, align } : les libellés de groupe et de sous-total couvrent plusieurs colonnes.
+    const draw = (cells, { bold = false, fill = null, color = ink, tones = [] }) => {
+      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size);
+      const h = Math.min(Math.max(...cells.map((c) => doc.heightOfString(clean(c.text) || ' ', { width: c.w - pad * 2 - (c.indent ?? 0) }))) + pad * 2, H - M.t - M.b - 60);
+      const y = doc.y;
+      if (fill) doc.rect(M.l, y, CW, h).fillColor(fill).fill();
+      cells.forEach((c, i) => {
+        doc.rect(c.x, y, c.w, h).lineWidth(0.4).strokeColor(PAPER.rule).stroke();
+        doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor(tones[i] ? PAPER[tones[i]] : color).text(clean(c.text), c.x + pad + (c.indent ?? 0), y + pad, { width: c.w - pad * 2 - (c.indent ?? 0), height: h - pad, align: c.align ?? 'left', ellipsis: true });
+      });
+      doc.y = y + h;
+    };
+    const header = () => draw(b.columns.map((c, i) => ({ text: c.label, x: xs[i], w: widths[i], align: c.align })), { bold: true, fill: PAPER.head });
+    const fit = (h) => { if (doc.y + h > H - M.b) { doc.addPage(); header(); return true; } return false; };
+    for (const n of b.notes) { room(20); text(n, { size: 8.5, italic: true, color: PAPER.warn }); doc.moveDown(0.2); }
+    if (b.empty) { text(t.noData, { italic: true, color: muted }); return; }
+    room(60); header();
+    for (const r of b.rows) {
+      if (pages >= MAX_PAGES - 5) { text(t.pdfTruncated, { size: 8.5, italic: true, color: PAPER.warn }); break; }
+      if (r.t === 'group') {
+        // `fit(44)` : un en-tête de groupe ne reste jamais seul en bas de page.
+        if (r.pageBreak) { doc.addPage(); header(); } else fit(44);
+        draw([{ text: r.text, x: M.l, w: CW, indent: r.level * 12 }], { bold: true, color: PAPER.accent, fill: [PAPER.head, PAPER.group1, PAPER.group2][r.level] });
+      } else if (r.t === 'row') {
+        const cells = r.cells.map((c, i) => ({ text: c.text, x: xs[i], w: widths[i], align: b.columns[i].align }));
+        doc.font('Helvetica').fontSize(size);
+        fit(Math.max(...cells.map((c) => doc.heightOfString(clean(c.text) || ' ', { width: c.w - pad * 2 }))) + pad * 2);
+        draw(cells, { tones: r.cells.map((c) => c.tone) });
+      } else {
+        const lw = widths.slice(0, r.span).reduce((a, w) => a + w, 0);
+        const cells = [{ text: r.label, x: M.l, w: lw, indent: r.level * 12 }, ...r.cells.map((c, i) => ({ text: c, x: xs[r.span + i], w: widths[r.span + i], align: b.columns[r.span + i].align }))];
+        doc.font('Helvetica-Bold').fontSize(size);
+        fit(Math.max(...cells.map((c) => doc.heightOfString(clean(c.text) || ' ', { width: c.w - pad * 2 - (c.indent ?? 0) }))) + pad * 2);
+        draw(cells, { bold: true, fill: r.t === 'total' ? PAPER.head : null });
+      }
+    }
+    doc.moveDown(0.4);
+  };
+
   for (const b of blocks) {
     heading(b);
     if (b.kind === 'unavailable') { room(30); const y = doc.y; doc.rect(M.l, y, CW, 24).dash(3, { space: 2 }).lineWidth(0.7).strokeColor(muted).stroke().undash(); text(b.message, { italic: true, color: muted, size: 9.5, x: M.l + 8, y: y + 7, width: CW - 16 }); doc.y = y + 30; }
@@ -77,6 +121,7 @@ export function exportPdf(archive, opts) {
         doc.y = y + 52;
       }
     } else if (b.kind === 'table') { if (b.rows.length) table(b.columns.map((c) => c.label), b.rows); else text(t.noData, { italic: true, color: muted }); if (b.note) text(b.note, { size: 8.5, color: muted, italic: true }); }
+    else if (b.kind === 'data-table') dataTable(b);
     else if (b.kind === 'chart') {
       const g = b.geo; const scale = CW / g.width; const hh = g.height * scale;
       room(hh + 18 + b.legend.length * 12); const oy = doc.y; const X = (x) => M.l + x * scale; const Y = (y) => oy + y * scale;

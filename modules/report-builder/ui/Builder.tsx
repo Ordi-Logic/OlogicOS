@@ -4,7 +4,8 @@ import { Button, HudPanel, IntegrationPicker, inputClass } from '@ologicos/sdk';
 import { api, useLoad } from './api';
 import { Paper } from './Paper';
 import DeliveryPanel, { recipientsValid } from './DeliveryPanel';
-import { CATEGORIES, SECTION_TYPES, type Doc, type Lang, type MetricSource, type Section, type SectionType, type SourceInfo, type Template, type TemplateInput } from './types';
+import DatabaseSectionEditor, { emptyDatabaseConfig, isDatabaseConfigComplete } from './DatabaseSectionEditor';
+import { CATEGORIES, SECTION_TYPES, type DbSectionConfig, type Doc, type Lang, type MetricSource, type Section, type SectionType, type SourceInfo, type Template, type TemplateInput } from './types';
 
 const bi = (n: { fr: string; en: string }, lang: Lang) => n[lang] ?? n.en;
 const uid = () => `s${Math.random().toString(36).slice(2, 9)}`;
@@ -18,7 +19,9 @@ export const emptyTemplate = (): TemplateInput => ({
 const defaultConfig = (type: SectionType): Section['config'] => ({
   'executive-summary': { markdown: '', ai: false }, 'text-notes': { markdown: '' }, 'kpi-grid': { items: [] }, 'module-table': { sourceId: '', columns: [], limit: 100 },
   'chart-block': { range: '7d', series: [] }, 'alerts-digest': { modules: [], minSeverity: 'warning' },
+  database_query_report: emptyDatabaseConfig(),
 }[type]);
+const incomplete = (s: Section) => s.type === 'database_query_report' && !isDatabaseConfigComplete(s.config);
 type PanelId = 'info' | 'sections' | 'schedule' | 'delivery';
 /** Section repliable (une seule ouverte à la fois) ; le contenu reste monté (état et tests préservés) mais masqué. */
 function Collapsible({ id, title, summary, open, onToggle, children }: { id: PanelId; title: string; summary?: string; open: boolean; onToggle: (id: PanelId) => void; children: React.ReactNode }) {
@@ -36,10 +39,12 @@ function Collapsible({ id, title, summary, open, onToggle, children }: { id: Pan
 }
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => <label className="flex flex-col gap-1 text-xs text-hud-muted">{label}{children}</label>;
 
-function SectionEditor({ s, onChange, sources, metric, lang }: { s: Section; onChange: (c: Section) => void; sources: SourceInfo[]; metric: MetricSource[]; lang: Lang }) {
+function SectionEditor({ instanceId, s, onChange, sources, metric, lang }: { instanceId: string; s: Section; onChange: (c: Section) => void; sources: SourceInfo[]; metric: MetricSource[]; lang: Lang }) {
   const { t } = useTranslation('mod:report-builder');
   const c = s.config; const set = (patch: Section['config']) => onChange({ ...s, config: { ...c, ...patch } });
   switch (s.type) {
+    case 'database_query_report':
+      return <DatabaseSectionEditor instanceId={instanceId} config={c as DbSectionConfig} lang={lang} onChange={(config) => onChange({ ...s, config })} />;
     case 'executive-summary': case 'text-notes':
       return <div className="flex flex-col gap-2">
         <textarea className={`${inputClass} min-h-24`} value={c.markdown ?? ''} maxLength={s.type === 'text-notes' ? 8000 : 4000} onChange={(e) => set({ markdown: e.target.value })} aria-label={t('builder.markdown')} placeholder={t('builder.markdownHint')} />
@@ -128,13 +133,16 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
   const move = (i: number, d: number) => setTpl((x) => { const s = [...x.sections]; const j = i + d; if (j < 0 || j >= s.length) return x; [s[i], s[j]] = [s[j], s[i]]; return { ...x, sections: s }; });
   const addSection = (type: SectionType) => { const id = uid(); setTpl((x) => ({ ...x, sections: [...x.sections, { id, type, config: defaultConfig(type) }] })); setOpen(id); };
   const valid = useMemo(() => tpl.name.fr.trim() && tpl.name.en.trim() && tpl.sections.length > 0, [tpl]);
+  const unfinished = tpl.sections.some(incomplete);
 
   // Aperçu en direct (non archivé), temporisé. Un modèle encore invalide n'est pas envoyé.
   useEffect(() => {
-    if (!valid) return;
+    // Une section de base de données en cours de configuration n'empêche pas d'apercevoir le reste.
+    const sections = tpl.sections.filter((s) => !incomplete(s));
+    if (!valid || !sections.length) return;
     const h = window.setTimeout(() => {
       setPreview((p) => ({ ...p, loading: true }));
-      const body: TemplateInput = { ...tpl, branding: { ...tpl.branding, title: { fr: tpl.branding.title.fr || tpl.name.fr, en: tpl.branding.title.en || tpl.name.en } } };
+      const body: TemplateInput = { ...tpl, sections, branding: { ...tpl.branding, title: { fr: tpl.branding.title.fr || tpl.name.fr, en: tpl.branding.title.en || tpl.name.en } } };
       api.preview(instanceId, body, previewDays, lang).then((doc) => setPreview({ doc, loading: false, error: false })).catch(() => setPreview((p) => ({ ...p, loading: false, error: true })));
     }, 900);
     return () => window.clearTimeout(h);
@@ -195,7 +203,7 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
                       <Field label={t('builder.sectionTitleFr')}><input className={inputClass} value={s.title?.fr ?? ''} maxLength={120} onChange={(e) => setTpl((x) => ({ ...x, sections: x.sections.map((q) => (q.id === s.id ? { ...q, title: { fr: e.target.value, en: q.title?.en ?? e.target.value } } : q)) }))} /></Field>
                       <Field label={t('builder.sectionTitleEn')}><input className={inputClass} value={s.title?.en ?? ''} maxLength={120} onChange={(e) => setTpl((x) => ({ ...x, sections: x.sections.map((q) => (q.id === s.id ? { ...q, title: { fr: q.title?.fr ?? e.target.value, en: e.target.value } } : q)) }))} /></Field>
                     </div>
-                    <SectionEditor s={s} sources={sources} metric={metric} lang={lang} onChange={(n) => setTpl((x) => ({ ...x, sections: x.sections.map((q) => (q.id === s.id ? n : q)) }))} />
+                    <SectionEditor instanceId={instanceId} s={s} sources={sources} metric={metric} lang={lang} onChange={(n) => setTpl((x) => ({ ...x, sections: x.sections.map((q) => (q.id === s.id ? n : q)) }))} />
                   </div>
                 )}
               </li>
@@ -225,9 +233,10 @@ export default function Builder({ instanceId, initial, editing, lang, onSaved, o
         </Collapsible>
 
         <div className="flex items-center gap-2">
-          <Button variant="primary" onClick={save} disabled={!valid || saving || !recipientsValid(tpl.delivery?.email?.to.join(' ') ?? '') || (!!tpl.delivery?.print && !tpl.delivery.print.printerInstanceId)}>{saving ? t('builder.saving') : t('builder.save')}</Button>
+          <Button variant="primary" onClick={save} disabled={!valid || unfinished || saving || !recipientsValid(tpl.delivery?.email?.to.join(' ') ?? '') || (!!tpl.delivery?.print && !tpl.delivery.print.printerInstanceId)}>{saving ? t('builder.saving') : t('builder.save')}</Button>
           <Button onClick={onCancel}>{t('cancel')}</Button>
           {!valid && <span className="text-xs text-hud-warn">{t('builder.nameRequired')}</span>}
+          {valid && unfinished && <span className="text-xs text-hud-warn">{t('db.unfinished')}</span>}
           {error && <span className="text-xs text-hud-danger" role="alert">{error}</span>}
         </div>
       </div>

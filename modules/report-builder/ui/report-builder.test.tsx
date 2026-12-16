@@ -234,3 +234,114 @@ describe('Widget', () => {
   });
 });
 void t;
+
+describe('Section base de données', () => {
+  const full = {
+    source: { moduleId: 'postgres-manager' as const, instanceId: 'pg1', database: 'ventes' },
+    query: { mode: 'table' as const, schema: 'public', name: 'factures', whereFilters: [] },
+    columns: [{ field: 'region', label: 'Région', format: 'text' as const }, { field: 'total', label: 'Total', format: 'currency' as const }],
+    groupBy: [], aggregations: [{ field: 'total', operation: 'sum' as const, label: 'CA' }], sortBy: [], summaryOnly: false, maxRows: 5000,
+  };
+  const dataDoc: Doc = { ...doc, blocks: [{ id: 'd1', n: 1, title: 'ventes', kind: 'data-table', empty: false, notes: [],
+    columns: [{ label: 'Région', align: 'left', width: 1 }, { label: 'Total', align: 'right', width: 1 }],
+    rows: [{ t: 'group', level: 0, text: 'Région : Nord', pageBreak: false }, { t: 'row', cells: [{ text: 'Nord', tone: null }, { text: '10', tone: null }] }, { t: 'subtotal', level: 0, label: 'Sous-total Nord', span: 1, cells: ['10'] },
+      { t: 'group', level: 0, text: 'Région : Sud', pageBreak: true }, { t: 'row', cells: [{ text: 'Sud', tone: null }, { text: '5', tone: null }] }, { t: 'total', level: 0, label: 'Total général', span: 1, cells: ['15'] }] }] };
+  const mockDb = (preview: () => unknown = () => dataDoc) => {
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, init?: { method?: string; json?: { detect?: boolean } }) => {
+      if (url.endsWith('/db-sources')) return [{ moduleId: 'postgres-manager', engine: 'PostgreSQL', modes: ['table', 'sql'], instanceId: 'pg1', name: 'Prod', status: 'ok' }];
+      if (url.includes('/schema?')) return url.includes('name=factures') ? { fields: [{ name: 'region', type: 'text' }, { name: 'total', type: 'numeric' }, { name: 'vendeur', type: 'text' }] }
+        : url.includes('database=ventes') ? { objects: [{ schema: 'public', name: 'factures', kind: 'table' }] } : { databases: ['ventes'] };
+      if (url.endsWith('/db-sources/preview')) return init?.json?.detect ? { fields: ['client', 'montant'] } : preview();
+      return base(url, init);
+    });
+  };
+  const mount = async (config: unknown) => {
+    const { default: Editor } = await import('./DatabaseSectionEditor');
+    const onChange = vi.fn();
+    render(<Editor instanceId="r1" config={config as never} lang="fr" onChange={onChange} />);
+    return onChange;
+  };
+
+  it('complétude : source, requête, colonnes et synthèse seule', async () => {
+    const { isDatabaseConfigComplete: ok, emptyDatabaseConfig } = await import('./DatabaseSectionEditor');
+    expect(ok(emptyDatabaseConfig())).toBe(false);
+    expect(ok(full)).toBe(true);
+    expect(ok({ ...full, columns: [] })).toBe(false);
+    expect(ok({ ...full, summaryOnly: true })).toBe(false);
+    expect(ok({ ...full, query: { mode: 'sql', sql: 'DELETE FROM x' } })).toBe(false);
+    expect(ok({ ...full, query: { mode: 'aggregate', collection: 'c', aggregationPipeline: '{' } })).toBe(false);
+  });
+
+  it('étapes : badge moteur, colonnes détectées depuis le schéma, ajout et réordonnancement', async () => {
+    mockDb();
+    const onChange = await mount(full);
+    expect((await screen.findByTestId('rb-db-engine')).textContent).toBe('PostgreSQL');
+    fireEvent.click(await screen.findByLabelText(/vendeur/));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ columns: [...full.columns, { field: 'vendeur', label: 'vendeur', format: 'text' }] }));
+    fireEvent.click(screen.getByLabelText(`${fr.builder.moveDown} : region`));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ columns: [full.columns[1], full.columns[0]] }));
+    fireEvent.click(screen.getByText(fr.db.addGroup));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ groupBy: [{ field: 'region', label: 'Région' }] }));
+  });
+
+  it('supprimer un calcul recale les tris de groupes qui le référencent', async () => {
+    mockDb();
+    const onChange = await mount({ ...full, aggregations: [full.aggregations[0], { field: '*', operation: 'count', label: 'N' }],
+      groupBy: [{ field: 'region', label: 'R', sortByAggregation: { index: 1, direction: 'desc' } }, { field: 'vendeur', label: 'V', sortByAggregation: { index: 0, direction: 'desc' } }] });
+    const row = screen.getAllByLabelText(fr.db.aggOperation)[0]!.parentElement!;
+    fireEvent.click(within(row).getByLabelText(fr.builder.remove));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ groupBy: [{ field: 'region', label: 'R', sortByAggregation: { index: 0, direction: 'desc' } }, { field: 'vendeur', label: 'V' }] }));
+  });
+
+  it('aperçu : uniquement au clic, rendu groupé avec saut de page', async () => {
+    mockDb();
+    await mount(full);
+    await screen.findByTestId('rb-db-engine');
+    expect(apiFetch).not.toHaveBeenCalledWith(expect.stringContaining('/db-sources/preview'), expect.anything());
+    fireEvent.click(screen.getByText(fr.db.preview));
+    const out = await screen.findByTestId('rb-db-preview');
+    expect(out.querySelectorAll('table')).toHaveLength(2);
+    expect(out.querySelector('table.rb-brk')).toBeTruthy();
+    expect(within(out).getByText('Total général')).toBeTruthy();
+  });
+
+  it('mode SQL : « Détecter les colonnes » propose les colonnes du résultat', async () => {
+    mockDb();
+    await mount({ ...full, query: { mode: 'sql', sql: 'SELECT client, montant FROM f' }, columns: [], aggregations: [] });
+    fireEvent.click(await screen.findByText(fr.db.detect));
+    expect(await screen.findByLabelText('montant')).toBeTruthy();
+  });
+
+  it('échec de la base : message traduit à partir du code', async () => {
+    mockDb(() => { throw Object.assign(new Error('x'), { body: { error: 'AUTH' } }); });
+    await mount(full);
+    fireEvent.click(screen.getByText(fr.db.preview));
+    expect((await screen.findByRole('alert')).textContent).toBe(fr.db.errors.AUTH);
+  });
+
+  it('constructeur : une section incomplète est exclue de l’aperçu automatique et bloque l’enregistrement', async () => {
+    mockDb();
+    const { default: Builder } = await import('./Builder');
+    render(<Builder instanceId="r1" editing={null} lang="fr" onSaved={() => undefined} onCancel={() => undefined} initial={tpl({ sections: [{ id: 'a', type: 'text-notes', config: { markdown: 'x' } }, { id: 'b', type: 'database_query_report', config: {} }] })} />);
+    expect(await screen.findByText(fr.db.unfinished)).toBeTruthy();
+    expect((screen.getByText(fr.builder.save).closest('button') as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringMatching(/\/preview$/), expect.objectContaining({ method: 'POST' })), { timeout: 3000 });
+    const call = apiFetch.mock.calls.find(([u]) => /\/preview$/.test(String(u)))!;
+    expect(JSON.stringify(call[1])).not.toContain('database_query_report');
+  });
+
+  it('Archives : export CSV proposé quand le rapport contient un tableau de données', async () => {
+    mockDb();
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, init?: object) => (url.includes('/document') ? dataDoc : base(url, init)));
+    apiDownload.mockResolvedValue({ blob: new Blob(['x']), filename: 'r.csv' });
+    URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn();
+    const Workspace = (await import('./Workspace')).default;
+    render(<Workspace />);
+    fireEvent.click(await screen.findByRole('tab', { name: fr.tabs.archives }));
+    fireEvent.click(await screen.findByText(/planifié/));
+    fireEvent.click(await screen.findByText(fr.archives.csv));
+    await waitFor(() => expect(apiDownload).toHaveBeenCalledWith(expect.stringContaining('/export/csv?lang=fr&section=d1')));
+  });
+});

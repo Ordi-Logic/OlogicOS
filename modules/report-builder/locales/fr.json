@@ -32,7 +32,8 @@
     "module-table": "Tableau de module",
     "chart-block": "Graphique",
     "alerts-digest": "Journal d'alertes",
-    "text-notes": "Texte libre"
+    "text-notes": "Texte libre",
+    "database_query_report": "Extraction & Analyse Base de Données"
   },
   "library": {
     "templates": "Modèles de rapports",
@@ -100,7 +101,9 @@
     "printSend": "Envoyer à l'imprimante",
     "printing": "Envoi…",
     "printOk": "Rapport envoyé à l'imprimante.",
-    "printFail": "Échec de l'impression."
+    "printFail": "Échec de l'impression.",
+    "csv": "Exporter CSV (Excel)",
+    "csvSection": "Section à exporter en CSV"
   },
   "builder": {
     "editTitle": "Modifier le modèle",
@@ -264,6 +267,126 @@
       "REJECTED": "Travail refusé par l'imprimante",
       "BUSY": "Imprimante occupée",
       "forbidden": "Accès aux imprimantes non autorisé"
+    }
+  },
+  "db": {
+    "unfinished": "Une section de base de données est incomplète (source, requête ou colonnes).",
+    "stepSource": "Source de données",
+    "stepColumns": "Colonnes et mise en forme",
+    "stepGroups": "Regroupements, sous-totaux et tris",
+    "instance": "Instance de base de données",
+    "pickInstance": "Choisir une instance…",
+    "instanceMissing": "Instance indisponible",
+    "noInstances": "Aucune instance de base de données active et accessible.",
+    "database": "Base de données",
+    "pickDatabase": "Choisir une base…",
+    "mode": "Mode de requête",
+    "modes": {
+      "table": "Constructeur visuel (table ou vue)",
+      "sql": "Requête SQL avancée",
+      "find": "Collection et filtre JSON",
+      "aggregate": "Pipeline d’agrégation avancé"
+    },
+    "table": "Table ou vue",
+    "pickTable": "Choisir une table ou une vue…",
+    "collection": "Collection",
+    "pickCollection": "Choisir une collection…",
+    "view": "vue",
+    "sql": "Requête (SELECT ou WITH uniquement)",
+    "pipeline": "Pipeline d’agrégation (JSON, sans $out ni $merge)",
+    "filterJson": "Filtre (JSON, facultatif)",
+    "addFilter": "+ Ajouter un filtre",
+    "filterField": "Champ du filtre",
+    "filterOp": "Opérateur du filtre",
+    "filterValue": "Valeur du filtre",
+    "ops": {
+      "eq": "égal à",
+      "ne": "différent de",
+      "gt": "supérieur à",
+      "gte": "supérieur ou égal à",
+      "lt": "inférieur à",
+      "lte": "inférieur ou égal à",
+      "contains": "contient",
+      "isNull": "est vide",
+      "notNull": "n’est pas vide"
+    },
+    "periodField": "Limiter à la période du rapport selon",
+    "noPeriod": "Aucune limite de période",
+    "detect": "Détecter les colonnes",
+    "detecting": "Détection…",
+    "readOnlyHint": "Les requêtes sont exécutées en lecture seule. Par défense en profondeur, configurez l’instance avec un compte de base de données en lecture seule.",
+    "columnLabel": "Libellé",
+    "columnFormat": "Format",
+    "columnAlign": "Alignement",
+    "columnWidth": "Largeur relative",
+    "currency": "Devise",
+    "formats": {
+      "text": "Texte",
+      "number": "Nombre",
+      "currency": "Devise",
+      "date": "Date",
+      "datetime": "Date et heure",
+      "boolean": "Oui / Non",
+      "badge": "Statut"
+    },
+    "aligns": {
+      "auto": "Alignement automatique",
+      "left": "Gauche",
+      "center": "Centre",
+      "right": "Droite"
+    },
+    "level": "Niveau {{n}}",
+    "groupField": "Champ de regroupement, niveau {{n}}",
+    "groupLabel": "Libellé du niveau {{n}}",
+    "groupSort": "Ordre des groupes, niveau {{n}}",
+    "groupSortKey": {
+      "asc": "Groupes : A → Z",
+      "desc": "Groupes : Z → A"
+    },
+    "groupSortAgg": {
+      "desc": "Par « {{label}} », décroissant",
+      "asc": "Par « {{label}} », croissant"
+    },
+    "pageBreak": "Saut de page entre les groupes",
+    "addGroup": "+ Ajouter un niveau de regroupement",
+    "summaryOnly": "Afficher uniquement la synthèse des groupes",
+    "addAggregation": "+ Ajouter un calcul / sous-total",
+    "aggOperation": "Calcul",
+    "aggField": "Colonne du calcul",
+    "aggLabel": "Libellé du calcul",
+    "allRows": "Toutes les lignes",
+    "operations": {
+      "sum": "Somme",
+      "count": "Nombre d’éléments",
+      "avg": "Moyenne",
+      "min": "Min",
+      "max": "Max"
+    },
+    "addSort": "+ Ajouter un critère de tri",
+    "sortField": "Colonne de tri",
+    "sortDirection": "Sens du tri",
+    "asc": "Croissant",
+    "desc": "Décroissant",
+    "maxRows": "Plafond de lignes extraites",
+    "preview": "Aperçu en direct (25 lignes)",
+    "previewing": "Interrogation…",
+    "errors": {
+      "error": "La requête a échoué.",
+      "TIMEOUT": "Délai dépassé : la base n’a pas répondu à temps.",
+      "AUTH": "Authentification refusée par la base.",
+      "CONNECT": "Connexion à la base impossible.",
+      "TLS": "Erreur TLS avec la base.",
+      "PERMISSION": "Le compte de l’instance n’a pas les droits de lecture requis.",
+      "FORBIDDEN": "Accès à cette base non autorisé.",
+      "NOT_FOUND": "Table, vue ou base introuvable.",
+      "INVALID_OBJECT": "Table ou colonne inexistante dans la requête.",
+      "SYNTAX": "Erreur de syntaxe dans la requête.",
+      "READ_ONLY": "La base a refusé une opération d’écriture.",
+      "read_only": "Seule une requête de lecture (SELECT ou WITH) est autorisée.",
+      "invalid_input": "Requête refusée : vérifiez qu’elle est en lecture seule et bien formée.",
+      "DB_UNAVAILABLE": "Cette base est indisponible.",
+      "UNAVAILABLE": "Le module de cette base de données est indisponible.",
+      "noColumns": "La requête ne renvoie aucune colonne (aucune ligne ?)."
     }
   }
 }

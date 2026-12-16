@@ -42,7 +42,7 @@ export function MetricsCard({ d }: { d: Diagnostics }) {
   if (!rows.length) return null;
   return (
     <Card title={t('forensics.metrics')} testId="metrics-card">
-      <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto"><table className="w-full text-left text-sm">
         <thead><tr className="text-hud-muted"><th>{t('forensics.indicator')}</th><th>{t('forensics.measured')}</th><th>{t('forensics.threshold')}</th><th>{t('forensics.state')}</th></tr></thead>
         <tbody>
           {rows.map((m, k) => (
@@ -54,7 +54,7 @@ export function MetricsCard({ d }: { d: Diagnostics }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </Card>
   );
 }

@@ -38,7 +38,7 @@ export default function Overview({ snapshot: s, samples }: { snapshot: Snapshot;
       </div>
       <HudPanel title={t('gateway.title')}>
         {s.gateways.length === 0 ? <p className="text-sm text-hud-muted">{t('none')}</p> : (
-          <table className="w-full text-left text-sm">
+          <div className="overflow-x-auto"><table className="w-full text-left text-sm">
             <thead><tr className="hud-label"><th className="py-1 font-normal">{t('gateway.name')}</th><th className="font-normal">{t('gateway.address')}</th><th className="font-normal">{t('gateway.status')}</th><th className="text-right font-normal">{t('gateway.rtt')}</th><th className="text-right font-normal">{t('gateway.jitter')}</th><th className="text-right font-normal">{t('gateway.loss')}</th></tr></thead>
             <tbody>{s.gateways.map((g) => (
               <tr key={g.name} className="border-t border-hud-border/50">
@@ -48,7 +48,7 @@ export default function Overview({ snapshot: s, samples }: { snapshot: Snapshot;
                 <td className="text-right tabular-nums">{g.stddevMs === null ? '—' : `${g.stddevMs} ${t('unit.ms')}`}</td>
                 <td className="text-right tabular-nums">{g.lossPct === null ? '—' : `${g.lossPct} %`}</td>
               </tr>))}</tbody>
-          </table>
+          </table></div>
         )}
       </HudPanel>
     </div>

@@ -232,3 +232,14 @@ test('carryOver : data/ (clés générées, runtime.json, jeton) et .env sont re
   assert.equal(readFileSync(path.join(staging, 'data', 'secrets', 'keys.json'), 'utf8'), '{"masterKey":"k"}');
   assert.equal(readFileSync(path.join(staging, '.env'), 'utf8'), 'PORT=3001\n');
 });
+
+test('vérification : une base indisponible ne fait pas échouer check() (appelé depuis un timer : sinon le serveur plante)', async () => {
+  const gh = await fakeGithub({ releases: () => [] });
+  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), DEPLOYMENT_MODE: 'standalone' });
+  const settings = createSettingsService({ repo: memoryRepos().settings, crypto: createCrypto({ masterKey: 'e'.repeat(64) }), config });
+  await settings.load();
+  await settings.patch({ updater: { githubRepo: 'o/r' } });
+  const state = { ...createState(), set: async () => { throw new Error('connexion MongoDB perdue'); } };
+  const updater = createUpdater({ settings, config, log: { warn() {}, error() {}, info() {} }, emitProgress() {}, githubBase: gh.base, allowAnyHost: true, timers: false, history: createHistory(), state });
+  try { assert.equal((await updater.check()).updateAvailable, false); } finally { updater.stop(); gh.closeAllConnections(); gh.close(); }
+});

@@ -2,7 +2,7 @@
 // Le mot de passe n'est jamais pré-rempli : un champ vide à l'édition conserve la valeur stockée.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 
 const RANGES = { port: [1, 65535], pollingIntervalSec: [10, 3600], connectionsWarnPct: [1, 100], blockWarnSec: [1, 3600], cacheWarnPct: [1, 100] } as const;
 type NumKey = keyof typeof RANGES;
@@ -26,15 +26,16 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [test, setTest] = useState<Test>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => { setF((cur) => ({ ...cur, [k]: v })); setTest({ state: 'idle' }); };
 
   const bad = (k: NumKey) => { const n = Number(f[k]); return !Number.isFinite(n) || n < RANGES[k][0] || n > RANGES[k][1]; };
   const errors = {
-    instanceName: !f.instanceName.trim(), host: !HOST_RE.test(f.host.trim()), defaultDatabase: !f.defaultDatabase.trim() || f.defaultDatabase.length > 63, username: !f.username.trim(),
-    password: !instance && !f.password, port: bad('port'), pollingIntervalSec: bad('pollingIntervalSec'), connectionsWarnPct: bad('connectionsWarnPct'), blockWarnSec: bad('blockWarnSec'), cacheWarnPct: bad('cacheWarnPct'),
+    instanceName: !f.instanceName.trim(), host: !HOST_RE.test(f.host.trim()), defaultDatabase: !f.defaultDatabase.trim() || f.defaultDatabase.length > 63, username: !vault.covers('username') && !f.username.trim(),
+    password: !vault.covers('password') && !instance && !f.password, port: bad('port'), pollingIntervalSec: bad('pollingIntervalSec'), connectionsWarnPct: bad('connectionsWarnPct'), blockWarnSec: bad('blockWarnSec'), cacheWarnPct: bad('cacheWarnPct'),
   };
   const invalid = Object.values(errors).some(Boolean);
-  const connInvalid = errors.host || errors.username || errors.port || errors.defaultDatabase || (!instance && !f.password);
+  const connInvalid = errors.host || errors.username || errors.port || errors.defaultDatabase || errors.password;
 
   const conn = () => ({ host: f.host.trim(), port: Number(f.port), defaultDatabase: f.defaultDatabase.trim(), username: f.username.trim(), sslMode: f.sslMode, ...(f.password ? { password: f.password } : {}) });
   const config = () => ({
@@ -45,19 +46,19 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const runTest = async () => {
     setTest({ state: 'running' });
     try {
-      const r = await apiFetch<{ ok: boolean; error?: string } & Probe>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: { instanceId: instance?.id, ...conn() } });
+      const r = await apiFetch<{ ok: boolean; error?: string } & Probe>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: { instanceId: instance?.id, ...vault.testPayload(), ...conn() } });
       setTest(r.ok ? { state: 'ok', version: r.version, role: r.role, uptimeSec: r.uptimeSec, databases: r.databases ?? [], ms: r.ms } : { state: 'fail', reason: t(`errors.${r.error}`, { defaultValue: r.error ?? t('errors.error') }) });
     } catch (e) { setTest({ state: 'fail', reason: e instanceof ApiError ? e.message : t('errors.error') }); }
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const body = { name: f.instanceName.trim(), config: config() };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -77,12 +78,14 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="pg-settings">
-      {text('instanceName')}{text('host')}{num('port')}{text('defaultDatabase')}{text('username')}
+      {text('instanceName')}<CredentialSourcePicker vault={vault} />{text('host')}{num('port')}{text('defaultDatabase')}{!vault.covers('username') && text('username')}
+      {!vault.covers('password') && (
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.password')}</span>
         <input className={inputClass} type="password" autoComplete="new-password" spellCheck={false} value={f.password} placeholder={instance ? t('settings.secretUnchanged') : ''}
           onChange={(e) => set('password', e.target.value)} aria-invalid={errors.password} />
         {errors.password && <span className="text-xs text-hud-danger">{t('settings.required')}</span>}
       </label>
+      )}
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.sslMode')}</span>
         <select className={inputClass} value={f.sslMode} onChange={(e) => set('sslMode', e.target.value as Form['sslMode'])}>{SSL.map((m) => <option key={m} value={m}>{t(`settings.ssl.${m}`)}</option>)}</select>
       </label>
@@ -102,7 +105,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={onClose}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button>
+        <Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button>
       </div>
     </form>
   );

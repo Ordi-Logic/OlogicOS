@@ -2,7 +2,7 @@
 // La clé d'API n'est jamais pré-remplie : un champ vide à l'édition conserve la valeur stockée.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 import { fmtBytes, fmtUptime } from './useTruenas';
 
 interface Form { instanceName: string; baseUrl: string; apiKey: string; ignoreSslErrors: boolean; pollingIntervalSec: string }
@@ -20,12 +20,13 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [test, setTest] = useState<Test>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const poll = Number(f.pollingIntervalSec);
   const errors = {
     instanceName: !f.instanceName.trim(), baseUrl: !validUrl(f.baseUrl),
-    pollingIntervalSec: !Number.isFinite(poll) || poll < 10 || poll > 3600, apiKey: !instance && !f.apiKey,
+    pollingIntervalSec: !Number.isFinite(poll) || poll < 10 || poll > 3600, apiKey: !vault.covers('apiKey') && !instance && !f.apiKey,
   };
   const invalid = Object.values(errors).some(Boolean);
   const http = /^http:/i.test(f.baseUrl.trim());
@@ -34,7 +35,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     setTest({ state: 'running' });
     try {
       const r = await apiFetch<TestOk | { ok: false; error?: string }>(`/api/modules/${moduleId}/test-connection`, {
-        method: 'POST', json: { instanceId: instance?.id, baseUrl: f.baseUrl.trim(), ignoreSslErrors: f.ignoreSslErrors, ...(f.apiKey ? { apiKey: f.apiKey } : {}) },
+        method: 'POST', json: { instanceId: instance?.id, ...vault.testPayload(), baseUrl: f.baseUrl.trim(), ignoreSslErrors: f.ignoreSslErrors, ...(f.apiKey ? { apiKey: f.apiKey } : {}) },
       });
       setTest(r.ok ? { state: 'ok', flavor: r.flavor, version: r.version, hostname: r.hostname, cpuModel: r.cpuModel, ramTotal: r.ramTotal, uptimeSec: r.uptimeSec, insecureTransport: r.insecureTransport }
         : { state: 'fail', reason: t(`errors.${r.error}`, { defaultValue: r.error ?? t('errors.error') }) });
@@ -43,12 +44,12 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const body = { name: f.instanceName.trim(), config: { instanceName: f.instanceName.trim(), baseUrl: f.baseUrl.trim(), ignoreSslErrors: f.ignoreSslErrors, pollingIntervalSec: poll, ...(f.apiKey ? { apiKey: f.apiKey } : {}) } };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -62,12 +63,14 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="truenas-settings">
-      {field('instanceName')}{field('baseUrl')}
+      {field('instanceName')}<CredentialSourcePicker vault={vault} />{field('baseUrl')}
       {http && <p role="note" className="text-xs text-hud-warn">{t('settings.httpWarning')}</p>}
+      {!vault.covers('apiKey') && (
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.apiKey')}</span>
         <input className={inputClass} type="password" autoComplete="off" value={f.apiKey} placeholder={instance ? t('settings.secretUnchanged') : ''} onChange={(e) => set('apiKey', e.target.value)} aria-invalid={errors.apiKey} />
         {errors.apiKey && <span className="text-xs text-hud-danger">{t('settings.required')}</span>}
       </label>
+      )}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ignoreSslErrors} onChange={(e) => set('ignoreSslErrors', e.target.checked)} />{t('module.fields.ignoreSslErrors')}</label>
       {field('pollingIntervalSec', 'number')}
       <div className="flex flex-wrap items-center gap-3">
@@ -82,7 +85,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={onClose}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button>
+        <Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button>
       </div>
     </form>
   );

@@ -41,6 +41,7 @@ const P: Record<string, string> = {
   home: 'M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6',
   expand: 'M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5',
   printer: 'M6 9V3h12v6 M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h16a2 2 0 012 2v6a1 1 0 01-1 1h-2 M6 14h12v7H6z',
+  lock: 'M6 11h12a1 1 0 011 1v8a1 1 0 01-1 1H6a1 1 0 01-1-1v-8a1 1 0 011-1z M8 11V7a4 4 0 018 0v4 M12 15v2',
   wifi: 'M5 12.5a10 10 0 0114 0 M8.5 16a5 5 0 017 0 M12 19.5h.01',
 };
 

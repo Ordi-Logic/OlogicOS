@@ -66,10 +66,17 @@ export interface AlertPoliciesView {
   instanceId: string; moduleId: string; intervalSec: number; definitions: AlertDefinition[]; alertPolicies: Record<string, AlertPolicy>;
 }
 
+/** Emplacement d'identifiant qu'une instance peut remplir depuis le coffre-fort (`instanceConfig.credentialSlots`). */
+export interface CredentialSlot {
+  id: string;
+  label: { fr: string; en: string };
+  accepts: { type: string; map: Record<string, string>; set?: Record<string, unknown>; values?: Record<string, unknown> }[];
+}
+
 export interface Manifest {
   id: string; version: string; name: string; description?: string; icon?: string; category?: string;
   connectors?: string[];
-  instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[] };
+  instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[]; credentialSlots?: CredentialSlot[] };
   alertDefinitions?: AlertDefinition[];
   ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object; pocket?: PocketManifest };
 }
@@ -85,6 +92,8 @@ export interface ModuleInfo {
 export interface Instance {
   id: string; moduleId: string; name: string; enabled: boolean; config: Record<string, unknown>;
   status: InstanceStatus; lastSeenAt: string | null; tags: string[]; createdAt: string; updatedAt: string;
+  /** slot → id de l'entrée du coffre-fort liée. */
+  vaultBindings?: Record<string, string>;
 }
 
 export interface SystemEvent {

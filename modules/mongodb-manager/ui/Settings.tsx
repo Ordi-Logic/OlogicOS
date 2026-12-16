@@ -3,7 +3,7 @@
 // peut être proposée (scanner réseau) ; elle est alors affichée en clair pour pouvoir y ajouter utilisateur et options.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 
 interface Form {
   instanceName: string; connectionUri: string; tlsEnabled: boolean; allowInvalidCertificates: boolean; readOnlyMode: boolean;
@@ -26,13 +26,14 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [test, setTest] = useState<Test>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const [showUri, setShowUri] = useState(() => !instance && !!defaults?.config?.connectionUri);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const bad = (k: NumKey) => { const n = Number(f[k]); return !Number.isFinite(n) || n < RANGES[k][0] || n > RANGES[k][1]; };
   const errors = {
     instanceName: !f.instanceName.trim(),
-    connectionUri: f.connectionUri ? !URI_RE.test(f.connectionUri.trim()) : !instance,
+    connectionUri: !vault.covers('connectionUri') && (f.connectionUri ? !URI_RE.test(f.connectionUri.trim()) : !instance),
     pollingIntervalSec: bad('pollingIntervalSec'), replLagWarnSec: bad('replLagWarnSec'), connUsagePct: bad('connUsagePct'), slowOpSec: bad('slowOpSec'),
   };
   const invalid = Object.values(errors).some(Boolean);
@@ -48,7 +49,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     try {
       const r = await apiFetch<{ ok: boolean; error?: string } & Probe>(`/api/modules/${moduleId}/test-connection`, {
         method: 'POST',
-        json: { instanceId: instance?.id, tlsEnabled: f.tlsEnabled, allowInvalidCertificates: f.allowInvalidCertificates, ...(f.connectionUri ? { connectionUri: f.connectionUri.trim() } : {}) },
+        json: { instanceId: instance?.id, ...vault.testPayload(), tlsEnabled: f.tlsEnabled, allowInvalidCertificates: f.allowInvalidCertificates, ...(f.connectionUri ? { connectionUri: f.connectionUri.trim() } : {}) },
       });
       setTest(r.ok ? { state: 'ok', version: r.version, storageEngine: r.storageEngine, role: r.role, ms: r.ms } : { state: 'fail', reason: t(`errors.${r.error}`, { defaultValue: r.error ?? t('errors.error') }) });
     } catch (e) { setTest({ state: 'fail', reason: e instanceof ApiError ? e.message : t('errors.error') }); }
@@ -56,12 +57,12 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const body = { name: f.instanceName.trim(), config: config() };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -79,12 +80,15 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
         <input className={inputClass} value={f.instanceName} onChange={(e) => set('instanceName', e.target.value)} aria-invalid={errors.instanceName} />
         {errors.instanceName && <span className="text-xs text-hud-danger">{t('settings.required')}</span>}
       </label>
+      <CredentialSourcePicker vault={vault} />
+      {!vault.covers('connectionUri') && (
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.connectionUri')}</span>
         <input className={`${inputClass} font-mono`} type={showUri ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={f.connectionUri} placeholder={instance ? t('settings.secretUnchanged') : 'mongodb://user:pass@host:27017/?authSource=admin'}
           onChange={(e) => { set('connectionUri', e.target.value); setTest({ state: 'idle' }); }} aria-invalid={errors.connectionUri} />
         {errors.connectionUri && <span className="text-xs text-hud-danger">{f.connectionUri ? t('settings.uriInvalid') : t('settings.required')}</span>}
       </label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showUri} onChange={(e) => setShowUri(e.target.checked)} />{t('settings.showUri')}</label>
+      )}
+      {!vault.covers('connectionUri') && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showUri} onChange={(e) => setShowUri(e.target.checked)} />{t('settings.showUri')}</label>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.tlsEnabled} onChange={(e) => set('tlsEnabled', e.target.checked)} />{t('module.fields.tlsEnabled')}</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.allowInvalidCertificates} onChange={(e) => set('allowInvalidCertificates', e.target.checked)} />{t('module.fields.allowInvalidCertificates')}</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.readOnlyMode} onChange={(e) => set('readOnlyMode', e.target.checked)} />{t('module.fields.readOnlyMode')}</label>
@@ -102,7 +106,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={onClose}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button>
+        <Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button>
       </div>
     </form>
   );

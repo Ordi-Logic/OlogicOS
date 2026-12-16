@@ -23,6 +23,7 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
   const { data: modules = [] } = useModules();
   const { data: instances = [] } = useInstances();
   const isAdmin = useAuth((s) => s.user?.role === 'admin');
+  const role = useAuth((s) => s.user?.role);
   const openWindow = useWindows((s) => s.open);
   const addWidget = useDesktop((s) => s.add);
   const [query, setQuery] = useState('');
@@ -58,12 +59,12 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
         instances: instances.filter((i) => i.moduleId === m.id).length, hasWorkspace: !!ui?.Workspace, canPin: !!ui?.Widget,
       };
     });
-    const core = CORE_APPS.filter((a) => a.id !== 'instances' && (!a.adminOnly || isAdmin)).map<Entry>((a) => ({
+    const core = CORE_APPS.filter((a) => a.id !== 'instances' && (!a.adminOnly || isAdmin) && (!a.roles || (!!role && a.roles.includes(role)))).map<Entry>((a) => ({
       id: a.id, kind: 'core', name: t(`apps.${a.id}`), description: t(`launcher.coreApps.${a.id}`, { defaultValue: '' }), icon: a.icon,
       category: SYSTEM, categoryLabel: t('launcher.system'), instances: 0, hasWorkspace: true, canPin: false,
     }));
     return [...mods.sort((a, b) => a.name.localeCompare(b.name)), ...core];
-  }, [modules, instances, isAdmin, t]);
+  }, [modules, instances, isAdmin, role, t]);
 
   const categories = useMemo(() => POCKET_GROUPS.filter((g) => entries.some((e) => e.category === g)), [entries]);
   const q = norm(query.trim());

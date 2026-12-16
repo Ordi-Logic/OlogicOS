@@ -202,7 +202,8 @@
       "events": "Platform alerts and events",
       "preferences": "Language, theme and display",
       "mcpkeys": "MCP server access keys",
-      "system": "Users, roles and global settings"
+      "system": "Users, roles and global settings",
+      "vault": "Credentials shared across your instances"
     },
     "categories": {
       "network": "Network",
@@ -230,7 +231,8 @@
     "preferences": "Preferences",
     "moduleWorkspace": "{{module}}",
     "mcpkeys": "MCP keys",
-    "system": "System settings"
+    "system": "System settings",
+    "vault": "Vault"
   },
   "instances": {
     "modules": "Modules",
@@ -626,7 +628,8 @@
       "trustedHint": "How long a “secure” device skips the 2FA code.",
       "trustedOff": "Disabled",
       "trustedN": "{{count}} days",
-      "require2fa": "Require 2FA for administrator accounts"
+      "require2fa": "Require 2FA for administrator accounts",
+      "requireTotpForVault": "Require a 2FA code to reveal a vault secret"
     },
     "notify": {
       "title": "Global system alerts",
@@ -1279,6 +1282,171 @@
       "mongo_unavailable": "MongoDB is unreachable.",
       "invalid_email": "Invalid email.",
       "generic": "Initialization failed."
+    }
+  },
+  "vault": {
+    "forbidden": "The vault is reserved for administrators and operators.",
+    "nav": "Vault folders",
+    "search": "Search credentials…",
+    "add": "New credential",
+    "empty": "No credentials here.",
+    "usedBy_one": "Used by {{count}} instance",
+    "usedBy_other": "Used by {{count}} instances",
+    "unused": "Not used",
+    "blindBadge": "Use only (Blind-Use)",
+    "revealCopy": "Reveal / Copy",
+    "rotateEdit": "Rotate / Edit",
+    "copy": "Copy",
+    "copied": "Copied",
+    "filters": {
+      "all": "All credentials",
+      "folders": "Folders",
+      "views": "Filters",
+      "certApi": "Certificates & API",
+      "expiring": "Expiring soon"
+    },
+    "folders": {
+      "infrastructure": "Infrastructure",
+      "network": "Network",
+      "databases": "Databases",
+      "emergency": "Emergency"
+    },
+    "types": {
+      "username_password": "Username and password",
+      "ssh_key": "SSH key",
+      "api_token": "API token",
+      "snmp_v3": "SNMPv3",
+      "certificate": "Certificate",
+      "secure_note": "Secure note"
+    },
+    "fields": {
+      "username": "Username",
+      "password": "Password",
+      "privateKey": "Private key",
+      "publicKey": "Public key",
+      "passphrase": "Passphrase",
+      "token": "Token",
+      "tokenSecret": "Token secret",
+      "headerName": "HTTP header name",
+      "authProtocol": "Authentication protocol",
+      "authKey": "Authentication key",
+      "privProtocol": "Privacy protocol",
+      "privKey": "Privacy key",
+      "certificatePem": "Certificate (PEM)",
+      "privateKeyPem": "Private key (PEM)",
+      "content": "Content"
+    },
+    "charsets": {
+      "lower": "a-z",
+      "upper": "A-Z",
+      "digits": "0-9",
+      "symbols": "Symbols"
+    },
+    "expiry": {
+      "expired": "Expired on {{date}}",
+      "expiring": "Expires on {{date}}"
+    },
+    "form": {
+      "createTitle": "New credential",
+      "editTitle": "Edit “{{label}}”",
+      "label": "Name",
+      "labelPlaceholder": "Cisco admin account",
+      "type": "Type",
+      "folder": "Folder",
+      "description": "Description",
+      "tags": "Tags (comma separated)",
+      "expiresAt": "Expiry date",
+      "rotationReminderDays": "Reminder before expiry (days)",
+      "secret": "Secret",
+      "rotate": "Replace the secret (rotation)",
+      "rotateWarning_one": "The new value will be applied immediately to {{count}} instance.",
+      "rotateWarning_other": "The new value will be applied immediately to {{count}} instances.",
+      "generatePassword": "Generate",
+      "length": "Length",
+      "generateEd25519": "Generate an Ed25519 key",
+      "generateRsa": "Generate an RSA 4096 key",
+      "copyPublicKey": "Copy public key",
+      "showValues": "Show typed values"
+    },
+    "access": {
+      "title": "Access rights",
+      "operatorReveal": "Operators can reveal and copy this secret",
+      "blind": "Operators can use it on an instance without seeing it (Blind-Use)",
+      "targets": "Targets allowed for operators",
+      "targetsHint": "One host, IP address or CIDR range per line. With no target listed, no operator can attach this credential to an instance."
+    },
+    "reveal": {
+      "title": "Reveal “{{label}}”",
+      "audited": "This access will be recorded in the audit log with your name and IP address.",
+      "totp": "Two-factor code",
+      "action": "Reveal"
+    },
+    "usage": {
+      "title": "Instances using “{{label}}”",
+      "disabled": "disabled",
+      "hidden_one": "And {{count}} instance of a module you cannot access.",
+      "hidden_other": "And {{count}} instances of modules you cannot access."
+    },
+    "delete": {
+      "title": "Delete credential",
+      "confirm": "Permanently delete “{{label}}”?",
+      "inUse_one": "Still used by {{count}} instance: detach it before deleting.",
+      "inUse_other": "Still used by {{count}} instances: detach it before deleting."
+    },
+    "audit": {
+      "tab": "Audit log",
+      "action": "Action",
+      "all": "All",
+      "user": "User",
+      "from": "From",
+      "to": "To",
+      "date": "Date",
+      "credential": "Credential",
+      "result": "Result",
+      "ip": "IP address",
+      "empty": "No entries.",
+      "success": "Success",
+      "failure": "Denied",
+      "actions": {
+        "REVEAL": "Reveal",
+        "CREATE": "Creation",
+        "UPDATE": "Update",
+        "DELETE": "Deletion",
+        "GENERATE": "Generation",
+        "ATTACH": "Attachment",
+        "TEST": "Connection test"
+      }
+    },
+    "picker": {
+      "legend": "Credentials: {{slot}}",
+      "local": "Local credential",
+      "vault": "From the OlogicOS Vault",
+      "select": "Vault credential for {{slot}}",
+      "placeholder": "Choose a credential…",
+      "current": "Currently linked credential",
+      "create": "+ Create in the vault",
+      "loadError": "Could not load the vault.",
+      "reconfirm": "Reconfirm",
+      "reconfirmHint": "If you change the host, URL or port, reconfirm this credential before saving.",
+      "reconfirmed": "This credential will be applied on save.",
+      "detachHint": "The credential will be detached: enter the local values.",
+      "operatorAction": "Credentials of",
+      "operatorTitle": "Credentials of {{name}}",
+      "operatorHint": "Choose the vault credential to use. Its value will not be shown to you."
+    },
+    "errors": {
+      "CREDENTIAL_NOT_FOUND": "This credential does not exist or is not accessible to you.",
+      "CREDENTIAL_IN_USE": "This credential is still used by {{usageCount}} instance(s).",
+      "VAULT_FORBIDDEN": "You are not allowed to perform this action on the vault.",
+      "VAULT_TARGET_NOT_ALLOWED": "This instance's target is not among the targets allowed for this credential.",
+      "VAULT_INVALID": "Some values are invalid.",
+      "VAULT_INCOMPATIBLE": "This credential is not compatible with this module.",
+      "VAULT_UNAVAILABLE": "The linked credential is unavailable.",
+      "VAULT_INVALID_GENERATOR": "Invalid generator options.",
+      "VAULT_AUDIT_UNAVAILABLE": "The audit log is unavailable: the secret was not revealed.",
+      "VAULT_TOTP_REQUIRED": "A two-factor code is required.",
+      "VAULT_TOTP_INVALID": "Invalid two-factor code.",
+      "VAULT_TOTP_LOCKED": "Too many wrong codes. Try again later."
     }
   }
 }

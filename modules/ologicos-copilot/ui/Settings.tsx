@@ -2,7 +2,7 @@
 // Secrets jamais pré-remplis : une clé vide à l'édition conserve la valeur stockée.
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, useAuthRole, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, useAuthRole, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 import { api, type Specialist } from './api';
 
 type Provider = 'ollama' | 'openai-compatible' | 'anthropic';
@@ -32,6 +32,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const [test, setTest] = useState<{ state: 'idle' | 'running' } | { state: 'done'; r: TestResult } | { state: 'fail'; reason: string }>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const temp = Number(f.temperature); const iters = Number(f.maxToolIterations);
@@ -58,7 +59,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const runTest = async () => {
     setTest({ state: 'running' });
     try {
-      const r = await apiFetch<TestResult>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: { instanceId: instance?.id, config: config() } });
+      const r = await apiFetch<TestResult>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: { instanceId: instance?.id, config: { ...config(), ...vault.testPayload() } } });
       setTest({ state: 'done', r });
     } catch (e) { setTest({ state: 'fail', reason: e instanceof ApiError ? e.message : t('errors.error') }); }
   };
@@ -66,19 +67,19 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const runIntentTest = async () => {
     setItest({ state: 'running' });
     try {
-      const r = await apiFetch<TestResult>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: { instanceId: instance?.id, target: 'intent', config: config() } });
+      const r = await apiFetch<TestResult>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: { instanceId: instance?.id, target: 'intent', config: { ...config(), ...vault.testPayload() } } });
       setItest({ state: 'done', r });
     } catch (e) { setItest({ state: 'fail', reason: e instanceof ApiError ? e.message : t('errors.error') }); }
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const body = { name: f.instanceName.trim(), config: config() };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -95,13 +96,14 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="copilot-settings">
       {text('instanceName')}
+      <CredentialSourcePicker vault={vault} />
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.providerType')}</span>
         <select className={inputClass} value={f.providerType} onChange={(e) => set('providerType', e.target.value as Provider)}>
           {(['ollama', 'openai-compatible', 'anthropic'] as const).map((p) => <option key={p} value={p}>{t(`settings.providers.${p}`)}</option>)}
         </select></label>
       {text('baseUrl', 'text', t('settings.urlFormat'))}
-      <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.apiKey')}</span>
-        <input className={inputClass} type="password" autoComplete="off" value={f.apiKey} placeholder={instance ? t('settings.secretUnchanged') : t('settings.optional')} onChange={(e) => set('apiKey', e.target.value)} /></label>
+      {!vault.covers('apiKey') && <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.apiKey')}</span>
+        <input className={inputClass} type="password" autoComplete="off" value={f.apiKey} placeholder={instance ? t('settings.secretUnchanged') : t('settings.optional')} onChange={(e) => set('apiKey', e.target.value)} /></label>}
       {text('modelName')}
       <div className="grid grid-cols-2 gap-3">{text('temperature', 'number', t('settings.range', { min: 0, max: 1 }))}{text('maxToolIterations', 'number', t('settings.range', { min: 1, max: 20 }))}</div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.requireApprovalForDangerousTools} onChange={(e) => set('requireApprovalForDangerousTools', e.target.checked)} />{t('module.fields.requireApprovalForDangerousTools')}</label>
@@ -139,8 +141,8 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
                 <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.intentBaseUrl')}</span>
                   <input className={inputClass} value={f.intentBaseUrl} aria-invalid={intentErrors.baseUrl} placeholder={PLACEHOLDER[f.intentProviderType]} onChange={(e) => set('intentBaseUrl', e.target.value)} />
                   {intentErrors.baseUrl && <span className="text-xs text-hud-danger">{t('settings.urlFormat')}</span>}</label>
-                <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.intentApiKey')}</span>
-                  <input className={inputClass} type="password" autoComplete="off" value={f.intentApiKey} placeholder={instance ? t('settings.secretUnchanged') : t('settings.optional')} onChange={(e) => set('intentApiKey', e.target.value)} /></label>
+                {!vault.covers('intentApiKey') && <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.intentApiKey')}</span>
+                  <input className={inputClass} type="password" autoComplete="off" value={f.intentApiKey} placeholder={instance ? t('settings.secretUnchanged') : t('settings.optional')} onChange={(e) => set('intentApiKey', e.target.value)} /></label>}
                 <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.intentModelName')}</span>
                   <input className={inputClass} value={f.intentModelName} aria-invalid={intentErrors.model} onChange={(e) => set('intentModelName', e.target.value)} />
                   {intentErrors.model && <span className="text-xs text-hud-danger">{t('settings.required')}</span>}</label>
@@ -176,7 +178,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={onClose}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button>
+        <Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button>
       </div>
     </form>
   );

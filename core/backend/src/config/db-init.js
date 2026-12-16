@@ -103,6 +103,25 @@ COLLECTIONS.audit_logs = {
   indexes: [[{ ts: -1 }, {}], [{ action: 1, ts: -1 }, {}], [{ actorEmail: 1, ts: -1 }, {}]],
 };
 
+COLLECTIONS.system_vault_credentials = {
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['id', 'label', 'type', 'encryptedPayload', 'accessControl', 'createdAt'],
+      properties: {
+        id: { bsonType: 'string' }, label: { bsonType: 'string' },
+        type: { enum: ['username_password', 'ssh_key', 'api_token', 'snmp_v3', 'certificate', 'secure_note'] },
+        encryptedPayload: { bsonType: 'object', required: ['dek', 'data'] },
+      },
+    },
+  },
+  indexes: [[{ id: 1 }, { unique: true }]],
+};
+COLLECTIONS.system_vault_audit = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['timestamp', 'action', 'outcome'], properties: { action: { bsonType: 'string' }, outcome: { enum: ['success', 'failure'] } } } },
+  indexes: [[{ timestamp: -1 }, {}], [{ credentialId: 1, timestamp: -1 }, {}]],
+};
+
 COLLECTIONS.api_keys = {
   validator: {
     $jsonSchema: {

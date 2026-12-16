@@ -43,7 +43,9 @@ export function TopBar() {
   const close = () => setMenu(null);
 
   return (
-    <header className="hud-glass-strong fixed inset-x-0 top-0 z-[7500] flex h-11 items-center gap-3 border-b border-hud-border px-4">
+    <header className="fixed inset-x-0 top-0 z-[7500] flex h-11 items-center gap-3 border-b border-hud-border px-4">
+      {/* Verre sur une couche enfant : sur l'en-tête, il priverait de flou les menus déroulants. */}
+      <div aria-hidden="true" className="hud-glass-strong absolute inset-0 -z-10" />
       <div className="flex items-center gap-2">
         <img src="/logo-ologicos.svg" alt="" aria-hidden="true" className="h-6 w-6 object-cover object-left" />
         <span className="text-sm font-semibold tracking-[0.25em] text-hud-primary">{t('app.name')}</span>

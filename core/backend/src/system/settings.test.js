@@ -149,3 +149,17 @@ test('limites par protocole : validées, appliquées à chaud, retour au défaut
   assert.equal(sched.getTuning().protocolLimits.ssh, 4);
   await app.close();
 });
+
+test('modules masqués : réglage admin, validé, reflété à chaud dans GET /api/modules', async () => {
+  const { app, call } = await setup();
+  app.modules.registry.set('demo', { moduleId: 'demo', status: 'loaded', error: null, manifest: { version: '1.0.0' } });
+  const demo = async () => (await call('view', 'GET', '/api/modules')).json().find((m) => m.id === 'demo');
+  assert.equal((await demo()).hidden, false);
+  assert.equal((await call('admin', 'PATCH', '/api/system/settings', { modules: { hidden: ['demo'] } })).statusCode, 200);
+  assert.equal((await demo()).hidden, true);
+  assert.equal((await call('admin', 'PATCH', '/api/system/settings', { modules: { hidden: ['../x'] } })).statusCode, 400);
+  assert.equal((await call('op', 'PATCH', '/api/system/settings', { modules: { hidden: [] } })).statusCode, 403);
+  assert.equal((await call('admin', 'PATCH', '/api/system/settings', { modules: { hidden: [] } })).statusCode, 200);
+  assert.equal((await demo()).hidden, false);
+  await app.close();
+});

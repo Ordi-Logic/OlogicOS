@@ -46,7 +46,7 @@ export interface Desktop {
 export interface User {
   id: string; email: string; role: Role; locale: Locale; theme: ThemeId;
   displayName?: string; allowedModules?: '*' | string[]; isActive?: boolean;
-  customTheme: CustomTheme | null; desktopLayout: WidgetEntry[];
+  customTheme: CustomTheme | null; desktopLayout: WidgetEntry[]; launcherFavorites?: string[];
   twoFactorEnabled?: boolean; mustSetup2fa?: boolean;
 }
 
@@ -76,6 +76,7 @@ export interface CredentialSlot {
 }
 
 export interface Manifest {
+  singleton?: boolean;
   id: string; version: string; name: string; description?: string; icon?: string; category?: string;
   connectors?: string[];
   instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[]; credentialSlots?: CredentialSlot[] };
@@ -89,6 +90,8 @@ export interface PocketManifest { chat?: boolean; incidents?: { list: string; ac
 
 export interface ModuleInfo {
   id: string; status: 'loaded' | 'error' | 'disabled'; error: string | null; version: string | null; manifest: Manifest | null;
+  /** Masqué de l'interface par l'administrateur (Paramètres système → Modules affichés). */
+  hidden?: boolean;
 }
 
 export interface Instance {

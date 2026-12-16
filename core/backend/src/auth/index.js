@@ -23,7 +23,7 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 export const publicUser = (u) => ({
   id: String(u._id), email: u.email, role: u.role, locale: u.locale, theme: u.theme,
   displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false,
-  customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], twoFactorEnabled: u.twoFactor?.enabled === true,
+  customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], launcherFavorites: u.launcherFavorites ?? [], twoFactorEnabled: u.twoFactor?.enabled === true,
 });
 
 /** Libellé lisible d'un poste, déduit du User-Agent (ex. « Chrome sur Windows 11 »). */
@@ -42,6 +42,8 @@ const preferencesSchema = {
     theme: { enum: ['ologicos-dark', 'ologicos-light', 'custom'] },
     customTheme: { type: 'object', required: ['base', 'accent'], additionalProperties: false, properties: { base: { enum: ['dark', 'light'] }, accent: { type: 'string', pattern: HEX } } },
     desktopLayout: { type: 'array', maxItems: 60, items: widgetSchema },
+    // Favoris du menu « Applications » : `module:<id>` ou `core:<id>`.
+    launcherFavorites: { type: 'array', maxItems: 100, uniqueItems: true, items: { type: 'string', maxLength: 80, pattern: '^(module|core):[a-z0-9][a-z0-9_-]*$' } },
   },
 };
 

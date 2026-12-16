@@ -8,6 +8,7 @@ export interface Settings {
   scheduler: { maxConcurrentJobs: number; defaultRequestTimeoutMs: number; jobTimeoutMs: number; breakerEnabled: boolean; breakerFailures: number; protocolLimits: { ssh: number; snmp: number; http: number; db: number } };
   security: { sessionDurationHours: number; auditRetentionDays: number; trustedDeviceDays: 0 | 7 | 14 | 30 | 90; require2faForAdmins: boolean; requireTotpForVaultReveal: boolean; allowPublicSignup: boolean; passwordPolicy: PasswordPolicy };
   ai: { confirmDestructiveTools: boolean };
+  modules: { hidden: string[] };
   updater: { enabled: boolean; githubRepo: string; githubToken: string; releaseChannel: 'stable' | 'prerelease'; checkIntervalHours: number; updateMode: 'manual' | 'auto-patch' | 'auto-minor' | 'auto-all'; maintenanceWindow: { enabled: boolean; startHour: number; endHour: number }; backupBeforeUpdate: boolean };
   notifications: { enabled: boolean; channel: 'discord' | 'slack' | 'gotify' | 'ntfy' | 'voipms'; url: string; minSeverity: 'warning' | 'error' | 'critical'; voipmsInstanceId: string; smsTo: string };
 }

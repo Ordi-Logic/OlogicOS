@@ -141,6 +141,7 @@
   "workspace": {
     "board": "Tableau",
     "noBoards": "Aucun tableau",
+    "newBoard": "+ Nouveau tableau…",
     "noBoardsHint": "Créez une instance du module Studio de graphiques pour commencer.",
     "edit": "Éditer",
     "duplicate": "Dupliquer le tableau",

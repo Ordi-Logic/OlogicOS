@@ -215,7 +215,10 @@
       "domotics": "Home automation",
       "example": "Example",
       "other": "Other"
-    }
+    },
+    "favorites": "Favorites",
+    "favorite": "Add {{name}} to favorites",
+    "unfavorite": "Remove {{name}} from favorites"
   },
   "about": {
     "coffee": "Buy me a coffee",
@@ -318,7 +321,8 @@
     "pagination": "Instances",
     "openWorkspace": "Open workspace",
     "alertWarning": "warning",
-    "alertError": "error"
+    "alertError": "error",
+    "newInstance": "+ New instance…"
   },
   "events": {
     "filter": "Severity",
@@ -484,7 +488,8 @@
       "audit": "Audit log",
       "integrations": "Connectors & Integrations",
       "updates": "Updates & Versions",
-      "license": "License & Edition"
+      "license": "License & Edition",
+      "modules": "Visible modules"
     },
     "errors": {
       "generic": "Something went wrong. Please retry.",
@@ -1078,6 +1083,12 @@
         "LICENSE_FEATURE_REQUIRED": "The “{{feature}}” feature is not included in your edition ({{edition}}). Activate a suitable license (System settings → License & Edition).",
         "generic": "Something went wrong. Please retry."
       }
+    },
+    "modules": {
+      "title": "Visible modules",
+      "hint": "An unchecked module disappears from the interface for all users (Applications menu, Modules & instances, desktop, mobile). Its instances, monitoring, alerts and MCP tools keep running.",
+      "search": "Search modules…",
+      "show": "Show {{name}}"
     }
   },
   "integrationPicker": {

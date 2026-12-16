@@ -3,6 +3,28 @@ import { useEffect, useState } from 'react';
 import './print.css';
 import type { Doc, DocBlock, MdBlock, MdSeg } from './types';
 
+type DataBlock = Extract<DocBlock, { kind: 'data-table' }>;
+/** Tableau groupé d'une section « base de données » : un nouveau <table> à chaque saut de page entre groupes. */
+export function DataTable({ b, noData }: { b: DataBlock; noData: string }) {
+  const notes = b.notes.map((n, i) => <p key={i} className="rb-note rb-warn">{n}</p>);
+  if (b.empty) return <>{notes}<p className="rb-note">{noData}</p></>;
+  const chunks: DataBlock['rows'][] = [[]];
+  for (const r of b.rows) { if (r.t === 'group' && r.pageBreak) chunks.push([]); chunks[chunks.length - 1]!.push(r); }
+  const total = b.columns.reduce((a, c) => a + c.width, 0);
+  const al = (i: number) => `rb-al-${b.columns[i]?.align ?? 'left'}`;
+  return <>{notes}{chunks.map((rows, k) => (
+    <table key={k} className={`rb-data${k ? ' rb-brk' : ''}`}>
+      <colgroup>{b.columns.map((c, i) => <col key={i} style={{ width: `${(c.width / total) * 100}%` }} />)}</colgroup>
+      <thead><tr>{b.columns.map((c, i) => <th key={i} className={al(i)}>{c.label}</th>)}</tr></thead>
+      <tbody>{rows.map((r, i) => {
+        if (r.t === 'group') return <tr key={i} className={`rb-grp rb-l${r.level}`}><td colSpan={b.columns.length}>{r.text}</td></tr>;
+        if (r.t === 'row') return <tr key={i}>{r.cells.map((c, j) => <td key={j} className={`${al(j)}${c.tone ? ` rb-${c.tone}` : ''}`}>{c.text}</td>)}</tr>;
+        return <tr key={i} className={r.t === 'total' ? 'rb-tot' : 'rb-sub-row'}><td colSpan={r.span}>{r.label}</td>{r.cells.map((c, j) => <td key={j} className={al(r.span + j)}>{c}</td>)}</tr>;
+      })}</tbody>
+    </table>
+  ))}</>;
+}
+
 const seg = (s: MdSeg, k: number) => (s.b ? <strong key={k}>{s.text}</strong> : s.i ? <em key={k}>{s.text}</em> : s.c ? <code key={k}>{s.text}</code> : <span key={k}>{s.text}</span>);
 function Md({ blocks }: { blocks: MdBlock[] }) {
   return <>{blocks.map((b, i) => (b.t === 'h' ? <h4 key={i}>{b.segs.map(seg)}</h4> : b.t === 'ul' ? <ul key={i}>{b.items.map((it, j) => <li key={j}>{it.map(seg)}</li>)}</ul> : <p key={i}>{b.segs.map(seg)}</p>))}</>;
@@ -34,6 +56,7 @@ function Block({ b, t }: { b: DocBlock; t: Doc['meta']['t'] }) {
     case 'table': body = b.rows.length
       ? <><table><thead><tr>{b.columns.map((c, i) => <th key={i}>{c.label}</th>)}</tr></thead><tbody>{b.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={c.tone ? `rb-${c.tone}` : undefined}>{c.text}</td>)}</tr>)}</tbody></table>{b.note && <p className="rb-note">{b.note}</p>}</>
       : <p className="rb-note">{t.noData}</p>; break;
+    case 'data-table': body = <DataTable b={b} noData={t.noData} />; break;
     case 'chart': body = <Chart b={b} />; break;
     case 'alerts': body = !b.total ? <p className="rb-note">{t.none}</p> : (
       <><table><thead><tr><th>Module</th><th>{t.severity.warning}</th><th>{t.severity.error}</th><th>{t.severity.critical}</th></tr></thead><tbody>{b.groups.map((g) => <tr key={g.moduleId}><td>{g.moduleId}</td><td>{g.counts.warning}</td><td>{g.counts.error}</td><td>{g.counts.critical}</td></tr>)}</tbody></table>

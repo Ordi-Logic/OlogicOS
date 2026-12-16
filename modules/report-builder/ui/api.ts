@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiDownload, apiFetch, useInstances, useModuleEvents } from '@ologicos/sdk';
-import type { ArchiveSummary, Delivery, DeliveryResult, PrintDelivery, PrinterOption, Doc, Lang, MetricSource, Overview, Preset, SourceInfo, Template, TemplateInput } from './types';
+import type { ArchiveSummary, DbInstance, DbModuleId, DbSchema, DbSectionConfig, Delivery, DeliveryResult, PrintDelivery, PrinterOption, Doc, Lang, MetricSource, Overview, Preset, SourceInfo, Template, TemplateInput } from './types';
 
 export const MODULE_ID = 'report-builder';
 const base = (iid: string) => `/api/modules/${MODULE_ID}/instances/${encodeURIComponent(iid)}`;
@@ -11,6 +11,10 @@ export const api = {
   presets: (i: string) => apiFetch<Preset[]>(`${base(i)}/presets`),
   sources: (i: string) => apiFetch<SourceInfo[]>(`${base(i)}/sources`),
   metricSources: (i: string) => apiFetch<MetricSource[]>(`${base(i)}/metric-sources`),
+  dbSources: (i: string) => apiFetch<DbInstance[]>(`${base(i)}/db-sources`),
+  dbSchema: (i: string, moduleId: DbModuleId, instanceId: string, q: { database?: string; schema?: string; name?: string } = {}) => apiFetch<DbSchema>(`${base(i)}/db-sources/${moduleId}/${encodeURIComponent(instanceId)}/schema?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
+  dbPreview: (i: string, config: DbSectionConfig, lang: Lang) => apiFetch<Doc>(`${base(i)}/db-sources/preview`, { method: 'POST', json: { config, lang } }),
+  dbDetect: (i: string, config: DbSectionConfig) => apiFetch<{ fields: string[] }>(`${base(i)}/db-sources/preview`, { method: 'POST', json: { config, detect: true } }),
   saveTemplate: (i: string, t: TemplateInput, id?: string) => apiFetch<Template>(id ? `${base(i)}/templates/${id}` : `${base(i)}/templates`, { method: id ? 'PUT' : 'POST', json: t }),
   deleteTemplate: (i: string, id: string) => apiFetch(`${base(i)}/templates/${id}`, { method: 'DELETE' }),
   clonePreset: (i: string, presetId: string) => apiFetch<Template>(`${base(i)}/presets/${presetId}/clone`, { method: 'POST' }),
@@ -28,8 +32,8 @@ export const api = {
 };
 
 /** Télécharge un export (Bearer en mémoire : jamais de lien direct). */
-export async function downloadExport(iid: string, archiveId: string, format: 'pdf' | 'html' | 'md', lang: Lang): Promise<void> {
-  const { blob, filename } = await apiDownload(`${base(iid)}/archives/${archiveId}/export/${format}?lang=${lang}`);
+export async function downloadExport(iid: string, archiveId: string, format: 'pdf' | 'html' | 'md' | 'csv', lang: Lang, section?: string): Promise<void> {
+  const { blob, filename } = await apiDownload(`${base(iid)}/archives/${archiveId}/export/${format}?lang=${lang}${section ? `&section=${encodeURIComponent(section)}` : ''}`);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);

@@ -30,7 +30,8 @@ test('manifeste : connecteur pg, mot de passe chiffré, écritures désactivées
   assert.equal(f.allowWriteQueries.default, false);
   assert.equal(f.pollingIntervalSec.default, 30); assert.equal(f.pollingIntervalSec.min, 10); assert.equal(f.pollingIntervalSec.max, 3600);
   for (const k of ['instanceName', 'host', 'username', 'password']) assert.equal(f[k].required, true);
-  assert.equal(m.mcp.tools.length, 5);
+  assert.equal(m.mcp.tools.filter((t) => !t.internal).length, 5);
+  assert.deepEqual(m.mcp.tools.filter((t) => t.internal).map((t) => [t.name, t.readOnly]), [['postgres_manager_report_extract', true], ['postgres_manager_report_introspect', true]]);
   const byName = Object.fromEntries(m.mcp.tools.map((t) => [t.name, t]));
   for (const t of m.mcp.tools) { assert.match(t.name, /^postgres_manager_/); assert.ok(!('instanceId' in (t.inputSchema.properties ?? {}))); assert.ok(!('dangerous' in t)); assert.ok(t.readOnly === true || t.destructive === true); }
   assert.equal(byName.postgres_manager_terminate_session.destructive, true);

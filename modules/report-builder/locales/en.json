@@ -32,7 +32,8 @@
     "module-table": "Module table",
     "chart-block": "Chart",
     "alerts-digest": "Alerts digest",
-    "text-notes": "Free text"
+    "text-notes": "Free text",
+    "database_query_report": "Database Extraction & Analysis"
   },
   "library": {
     "templates": "Report templates",
@@ -100,7 +101,9 @@
     "printSend": "Send to printer",
     "printing": "Sending…",
     "printOk": "Report sent to the printer.",
-    "printFail": "Printing failed."
+    "printFail": "Printing failed.",
+    "csv": "Export CSV (Excel)",
+    "csvSection": "Section to export as CSV"
   },
   "builder": {
     "editTitle": "Edit template",
@@ -264,6 +267,126 @@
       "REJECTED": "Job rejected by the printer",
       "BUSY": "Printer busy",
       "forbidden": "Printer access not allowed"
+    }
+  },
+  "db": {
+    "unfinished": "A database section is incomplete (source, query or columns).",
+    "stepSource": "Data source",
+    "stepColumns": "Columns and formatting",
+    "stepGroups": "Grouping, subtotals and sorting",
+    "instance": "Database instance",
+    "pickInstance": "Choose an instance…",
+    "instanceMissing": "Instance unavailable",
+    "noInstances": "No enabled, accessible database instance.",
+    "database": "Database",
+    "pickDatabase": "Choose a database…",
+    "mode": "Query mode",
+    "modes": {
+      "table": "Visual builder (table or view)",
+      "sql": "Advanced SQL query",
+      "find": "Collection and JSON filter",
+      "aggregate": "Advanced aggregation pipeline"
+    },
+    "table": "Table or view",
+    "pickTable": "Choose a table or view…",
+    "collection": "Collection",
+    "pickCollection": "Choose a collection…",
+    "view": "view",
+    "sql": "Query (SELECT or WITH only)",
+    "pipeline": "Aggregation pipeline (JSON, no $out or $merge)",
+    "filterJson": "Filter (JSON, optional)",
+    "addFilter": "+ Add a filter",
+    "filterField": "Filter field",
+    "filterOp": "Filter operator",
+    "filterValue": "Filter value",
+    "ops": {
+      "eq": "equals",
+      "ne": "not equal to",
+      "gt": "greater than",
+      "gte": "greater than or equal to",
+      "lt": "less than",
+      "lte": "less than or equal to",
+      "contains": "contains",
+      "isNull": "is empty",
+      "notNull": "is not empty"
+    },
+    "periodField": "Limit to the report period using",
+    "noPeriod": "No period limit",
+    "detect": "Detect columns",
+    "detecting": "Detecting…",
+    "readOnlyHint": "Queries run read-only. As defence in depth, configure the instance with a read-only database account.",
+    "columnLabel": "Label",
+    "columnFormat": "Format",
+    "columnAlign": "Alignment",
+    "columnWidth": "Relative width",
+    "currency": "Currency",
+    "formats": {
+      "text": "Text",
+      "number": "Number",
+      "currency": "Currency",
+      "date": "Date",
+      "datetime": "Date and time",
+      "boolean": "Yes / No",
+      "badge": "Status"
+    },
+    "aligns": {
+      "auto": "Automatic alignment",
+      "left": "Left",
+      "center": "Center",
+      "right": "Right"
+    },
+    "level": "Level {{n}}",
+    "groupField": "Grouping field, level {{n}}",
+    "groupLabel": "Label of level {{n}}",
+    "groupSort": "Group order, level {{n}}",
+    "groupSortKey": {
+      "asc": "Groups: A → Z",
+      "desc": "Groups: Z → A"
+    },
+    "groupSortAgg": {
+      "desc": "By “{{label}}”, descending",
+      "asc": "By “{{label}}”, ascending"
+    },
+    "pageBreak": "Page break between groups",
+    "addGroup": "+ Add a grouping level",
+    "summaryOnly": "Show only the group summary",
+    "addAggregation": "+ Add a calculation / subtotal",
+    "aggOperation": "Calculation",
+    "aggField": "Calculation column",
+    "aggLabel": "Calculation label",
+    "allRows": "All rows",
+    "operations": {
+      "sum": "Sum",
+      "count": "Count",
+      "avg": "Average",
+      "min": "Min",
+      "max": "Max"
+    },
+    "addSort": "+ Add a sort criterion",
+    "sortField": "Sort column",
+    "sortDirection": "Sort direction",
+    "asc": "Ascending",
+    "desc": "Descending",
+    "maxRows": "Extracted row cap",
+    "preview": "Live preview (25 rows)",
+    "previewing": "Querying…",
+    "errors": {
+      "error": "The query failed.",
+      "TIMEOUT": "Timed out: the database did not answer in time.",
+      "AUTH": "The database refused the credentials.",
+      "CONNECT": "Could not connect to the database.",
+      "TLS": "TLS error with the database.",
+      "PERMISSION": "The instance account lacks the required read privileges.",
+      "FORBIDDEN": "Access to this database is not allowed.",
+      "NOT_FOUND": "Table, view or database not found.",
+      "INVALID_OBJECT": "The query references a table or column that does not exist.",
+      "SYNTAX": "Syntax error in the query.",
+      "READ_ONLY": "The database refused a write operation.",
+      "read_only": "Only a read query (SELECT or WITH) is allowed.",
+      "invalid_input": "Query refused: check that it is read-only and well formed.",
+      "DB_UNAVAILABLE": "This database is unavailable.",
+      "UNAVAILABLE": "The module for this database is unavailable.",
+      "noColumns": "The query returns no columns (no rows?)."
     }
   }
 }

@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon, Markdown, inputClass, useIsPocket } from '@ologicos/sdk';
-import type { Approval, Msg, Part, PipelineStep, ToolPart } from '../api';
+import type { Approval, ConvMeta, Msg, Part, PipelineStep, Question, ToolPart } from '../api';
 import { ApprovalCard } from './ApprovalCard';
+import { QuestionCard } from './QuestionCard';
+import { SessionBar } from './SessionBar';
 import { ToolCapsule } from './ToolCapsule';
 import { PipelineGraph } from './PipelineGraph';
 import { PromptChips, PromptEditor, useQuickPrompts } from './QuickPrompts';
 
-function Parts({ parts, approvals }: { parts: Part[]; approvals: Approval[] }) {
+function Parts({ parts, approvals, questions = [] }: { parts: Part[]; approvals: Approval[]; questions?: Question[] }) {
+  // Après un rechargement, l'appel d'outil en attente n'est pas dans le flux : sa carte s'affiche en fin de réponse.
+  const calls = new Set(parts.flatMap((p) => (p.type === 'tool' ? [p.id] : [])));
   return (
     <>
       {parts.map((p, i) => (p.type === 'pipeline' ? null : p.type === 'text'
@@ -16,8 +20,11 @@ function Parts({ parts, approvals }: { parts: Part[]; approvals: Approval[] }) {
           <div key={p.id}>
             <ToolCapsule part={p} />
             {approvals.filter((a) => a.callId === p.id).map((a) => <ApprovalCard key={a.approvalId} approval={a} />)}
+            {questions.filter((q) => q.callId === p.id).map((q) => <QuestionCard key={q.questionId} question={q} />)}
           </div>
         )))}
+      {approvals.filter((a) => !calls.has(a.callId)).map((a) => <ApprovalCard key={a.approvalId} approval={a} />)}
+      {questions.filter((q) => !calls.has(q.callId)).map((q) => <QuestionCard key={q.questionId} question={q} />)}
     </>
   );
 }
@@ -45,8 +52,9 @@ const Bubble = ({ role, children }: { role: 'user' | 'assistant'; children: Reac
 );
 
 /** Flux de discussion : messages persistés + réponse en direct (jetons, capsules d'outils, cartes d'approbation). */
-export function ChatFlow({ messages, live, running, error, sendError, disabled, readOnlyMode, showPipeline, onSend, onStop }: {
-  messages: Msg[]; live: { parts: Part[]; approvals: Approval[]; steps: PipelineStep[] }; showPipeline: boolean; running: boolean; error: string | null; sendError: string | null;
+export function ChatFlow({ messages, live, running, error, sendError, disabled, readOnlyMode, showPipeline, onSend, onStop, conversationId = null, meta, onMetaChanged = () => {} }: {
+  conversationId?: string | null; meta?: ConvMeta; onMetaChanged?: () => void;
+  messages: Msg[]; live: { parts: Part[]; approvals: Approval[]; questions?: Question[]; steps: PipelineStep[] }; showPipeline: boolean; running: boolean; error: string | null; sendError: string | null;
   disabled: boolean; readOnlyMode: boolean; onSend: (text: string) => void; onStop: () => void;
 }) {
   const { t, i18n } = useTranslation('mod:ologicos-copilot');
@@ -70,7 +78,7 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
     rec.current = r; setListening(true); r.start();
   };
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [messages.length, live.parts.length, live.approvals.length, live.parts]);
+  useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [messages.length, live.parts.length, live.approvals.length, live.questions?.length, live.parts]);
 
   const submit = () => { const v = text.trim(); if (!v || running || disabled) return; setText(''); onSend(v); };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } };
@@ -86,7 +94,9 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
         )}
         {messages.map((m, i) => (
           <Bubble key={i} role={m.role}>
-            {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : (
+            {m.role === 'user' ? (m.origin === 'followup'
+              ? <details className="text-xs text-hud-muted" data-testid="wake-message"><summary>{t('followups.wake')}</summary><p className="mt-1 whitespace-pre-wrap">{m.content}</p></details>
+              : <p className="whitespace-pre-wrap text-sm">{m.content}</p>) : (
               <>
                 {showPipeline && <PipelineOf parts={m.parts} query={messages.slice(0, i).reverse().find((x) => x.role === 'user')?.content ?? ''} running={false} />}
                 <Parts parts={m.parts?.length ? m.parts : [{ type: 'text', text: m.content }]} approvals={[]} />
@@ -100,14 +110,15 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
         {(running || live.parts.length > 0) && running && (
           <Bubble role="assistant">
             {showPipeline && <PipelineOf parts={live.parts} steps={live.steps} query={[...messages].reverse().find((x) => x.role === 'user')?.content ?? ''} running />}
-            <Parts parts={live.parts} approvals={live.approvals} />
-            <p className="mt-1 text-xs text-hud-primary hud-pulse" role="status">{live.approvals.length ? t('chat.waitingApproval') : t('chat.thinking')}</p>
+            <Parts parts={live.parts} approvals={live.approvals} questions={live.questions} />
+            <p className="mt-1 text-xs text-hud-primary hud-pulse" role="status">{live.approvals.length ? t('chat.waitingApproval') : live.questions?.length ? t('chat.waitingAnswer') : t('chat.thinking')}</p>
           </Bubble>
         )}
         {errKey && <p role="alert" className="text-sm text-hud-danger">{t(`errors.${errKey}`, { defaultValue: t('errors.error') })}</p>}
         <div ref={end} />
       </div>
       <div className="shrink-0 border-t border-hud-border p-2">
+        {meta && <SessionBar conversationId={conversationId} meta={meta} onChanged={onMetaChanged} />}
         {readOnlyMode && <p className="mb-1 text-xs text-hud-warn">{t('chat.readOnlyMode')}</p>}
         <div className="flex items-end gap-2">
           <textarea

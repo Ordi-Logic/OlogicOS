@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useUserEvents } from '@ologicos/sdk';
-import { api, langOf, MODULE_ID, type Approval, type ConvDetail, type Msg, type Part, type PipelineStep, type ToolPart } from './api';
+import { api, langOf, MODULE_ID, type Approval, type ConvDetail, type ConvMeta, type Msg, type Part, type PipelineStep, type Question, type ToolPart } from './api';
 
-interface Live { steps: PipelineStep[]; parts: Part[]; approvals: Approval[]; running: boolean; runId: string | null; error: string | null; status: string | null }
-const EMPTY: Live = { steps: [], parts: [], approvals: [], running: false, runId: null, error: null, status: null };
+interface Live { steps: PipelineStep[]; parts: Part[]; approvals: Approval[]; questions?: Question[]; running: boolean; runId: string | null; error: string | null; status: string | null }
+const EMPTY: Live = { steps: [], parts: [], approvals: [], questions: [], running: false, runId: null, error: null, status: null };
+const NO_META: ConvMeta = { tasks: [], followups: [], grants: [] };
+const metaOf = (d: ConvDetail): ConvMeta => ({ tasks: d.tasks ?? [], followups: d.followups ?? [], grants: d.grants ?? [] });
 
 type Act =
   | { t: 'reset' } | { t: 'start'; runId: string } | { t: 'chunk'; text: string }
-  | { t: 'exec'; part: ToolPart } | { t: 'result'; callId: string; status: ToolPart['status']; durationMs: number; result: string }
+  | { t: 'exec'; part: ToolPart } | { t: 'result'; callId: string; status: ToolPart['status']; durationMs: number; result: string; approval?: ToolPart['approval'] }
+  | { t: 'question'; q: Question } | { t: 'answered'; questionId: string }
   | { t: 'step'; step: PipelineStep } | { t: 'approval'; a: Approval } | { t: 'resolved'; approvalId: string } | { t: 'error'; code: string } | { t: 'done'; status: string };
 
 /** Réducteur du flux temps réel : reconstitue la réponse en cours (texte et appels d'outils, dans l'ordre d'arrivée). */
@@ -21,7 +24,9 @@ export function reduceLive(s: Live, a: Act): Live {
       return { ...s, parts };
     }
     case 'exec': return { ...s, parts: [...s.parts, a.part] };
-    case 'result': return { ...s, parts: s.parts.map((p) => (p.type === 'tool' && p.id === a.callId ? { ...p, status: a.status, durationMs: a.durationMs, result: a.result } : p)) };
+    case 'result': return { ...s, parts: s.parts.map((p) => (p.type === 'tool' && p.id === a.callId ? { ...p, status: a.status, durationMs: a.durationMs, result: a.result, ...(a.approval ? { approval: a.approval } : {}) } : p)) };
+    case 'question': return { ...s, questions: [...(s.questions ?? []).filter((x) => x.questionId !== a.q.questionId), a.q] };
+    case 'answered': return { ...s, questions: (s.questions ?? []).filter((x) => x.questionId !== a.questionId) };
     case 'step': {
       const steps = s.steps ?? [];
       const i = a.step.step === 'extend' ? -1 : steps.findIndex((x) => x.step === a.step.step);
@@ -30,7 +35,7 @@ export function reduceLive(s: Live, a: Act): Live {
     case 'approval': return { ...s, approvals: [...s.approvals.filter((x) => x.approvalId !== a.a.approvalId), a.a] };
     case 'resolved': return { ...s, approvals: s.approvals.filter((x) => x.approvalId !== a.approvalId) };
     case 'error': return { ...s, error: a.code };
-    case 'done': return { ...s, running: false, approvals: [], status: a.status };
+    case 'done': return { ...s, running: false, approvals: [], questions: [], status: a.status };
   }
 }
 
@@ -40,12 +45,19 @@ export function useChat(onListChanged: () => void) {
   const [live, dispatch] = useReducer(reduceLive, EMPTY);
   const convId = useRef<string | null>(null);
   convId.current = conv.id;
+  const [meta, setMeta] = useState<ConvMeta>(NO_META);
   const [sendError, setSendError] = useState<string | null>(null);
   const sending = useRef(false);
 
   const load = useCallback(async (id: string) => {
     const d: ConvDetail = await api.conversation(id);
+    if (convId.current !== id) return; // l'utilisateur a changé de conversation entre-temps
     setConv({ id: d.id, messages: d.messages });
+    setMeta(metaOf(d));
+  }, []);
+  const refreshMeta = useCallback(() => {
+    const id = convId.current;
+    if (id) void api.conversation(id).then((d) => { if (convId.current === id) setMeta(metaOf(d)); }).catch(() => {});
   }, []);
 
   useUserEvents(MODULE_ID, (e) => {
@@ -58,10 +70,21 @@ export function useChat(onListChanged: () => void) {
       case 'tool-executing':
         if (mine) dispatch({ t: 'exec', part: { type: 'tool', id: String(p.callId), name: String(p.name), moduleId: (p.moduleId as string | null) ?? null, args: (p.args as Record<string, unknown>) ?? {}, status: 'running' } });
         break;
-      case 'tool-result': if (mine) dispatch({ t: 'result', callId: String(p.callId), status: p.status as ToolPart['status'], durationMs: Number(p.durationMs ?? 0), result: String(p.result ?? '') }); break;
+      case 'tool-result': if (mine) dispatch({ t: 'result', callId: String(p.callId), status: p.status as ToolPart['status'], durationMs: Number(p.durationMs ?? 0), result: String(p.result ?? ''), approval: p.approval as ToolPart['approval'] }); break;
+      case 'run-started':
+        // Exécution lancée par le serveur (réveil programmé) : le flux s'ouvre sans action de l'utilisateur.
+        if (p.origin === 'followup') {
+          if (mine) { dispatch({ t: 'reset' }); dispatch({ t: 'start', runId: String(p.runId ?? '') }); refreshMeta(); }
+          onListChanged();
+        }
+        break;
+      case 'question-required': if (mine) dispatch({ t: 'question', q: p as unknown as Question }); break;
+      case 'question-resolved': if (mine) dispatch({ t: 'answered', questionId: String(p.questionId) }); break;
+      case 'tasks-updated': if (mine) setMeta((m) => ({ ...m, tasks: (p.tasks as ConvMeta['tasks']) ?? [] })); break;
+      case 'followups-changed': if (mine) refreshMeta(); break;
       case 'pipeline-step': if (mine) dispatch({ t: 'step', step: p as unknown as PipelineStep }); break;
       case 'approval-required': if (mine) dispatch({ t: 'approval', a: p as unknown as Approval }); break;
-      case 'approval-resolved': if (mine) dispatch({ t: 'resolved', approvalId: String(p.approvalId) }); break;
+      case 'approval-resolved': if (mine) { dispatch({ t: 'resolved', approvalId: String(p.approvalId) }); if (p.decision === 'approved') refreshMeta(); } break;
       case 'error': if (mine) dispatch({ t: 'error', code: String(p.code ?? 'error') }); break;
       case 'stream-done':
         if (mine && convId.current) {
@@ -77,11 +100,19 @@ export function useChat(onListChanged: () => void) {
   useEffect(() => { if (!conv.id) dispatch({ t: 'reset' }); }, [conv.id]);
 
   const open = useCallback(async (id: string | null) => {
-    dispatch({ t: 'reset' }); setSendError(null);
-    if (!id) { setConv({ id: null, messages: [] }); return; }
+    dispatch({ t: 'reset' }); setSendError(null); setMeta(NO_META);
+    if (!id) { convId.current = null; setConv({ id: null, messages: [] }); return; }
+    convId.current = id;
+    setConv({ id, messages: [] });
     const d = await api.conversation(id);
+    if (convId.current !== id) return;
     setConv({ id: d.id, messages: d.messages });
-    if (d.running) dispatch({ t: 'start', runId: '' });
+    setMeta(metaOf(d));
+    if (d.running) {
+      dispatch({ t: 'start', runId: d.runId ?? '' });
+      for (const a of d.pending?.approvals ?? []) dispatch({ t: 'approval', a });
+      for (const q of d.pending?.questions ?? []) dispatch({ t: 'question', q });
+    }
   }, []);
 
   const send = useCallback(async (instanceId: string, text: string, language: string, disabledModules: string[]) => {
@@ -100,7 +131,7 @@ export function useChat(onListChanged: () => void) {
 
   const stop = useCallback(async () => { if (live.runId) await api.cancel(live.runId).catch(() => {}); }, [live.runId]);
 
-  return { conv, live, sendError, open, send, stop, setSendError };
+  return { conv, meta, live, sendError, open, send, stop, setSendError, refreshMeta };
 }
 
 /**

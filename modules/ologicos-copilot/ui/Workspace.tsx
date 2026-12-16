@@ -6,6 +6,7 @@ import { sessionToolCount, useChat } from './useChat';
 import { Sidebar } from './components/Sidebar';
 import { ChatFlow } from './components/ChatFlow';
 import { InspectorDrawer } from './components/InspectorDrawer';
+import { MemoryPanel } from './components/MemoryPanel';
 
 /** OlogicOS Co-Pilot : historique | discussion | inspecteur MCP. */
 export default function Workspace({ initialInstanceId }: WorkspaceProps) {
@@ -18,6 +19,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const pocket = useIsPocket();
   const [drawer, setDrawer] = useState(false);
   const [history, setHistory] = useState(false);
+  const [memory, setMemory] = useState(false);
   const [disabledModules, setDisabledModules] = useState<string[]>([]);
   // Cheminement (pipeline) : défaut de l'instance, surchargé par la bascule locale de l'utilisateur.
   const [pipelinePref, setPipelinePref] = useState<boolean | null>(() => { try { const v = localStorage.getItem('ologicos-copilot.pipeline'); return v === null ? null : v === '1'; } catch { return null; } });
@@ -61,16 +63,19 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
         <div className="flex items-center justify-between border-b border-hud-border px-2 py-1">
           {pocket ? <IconButton icon="list" label={t('sidebar.toggle')} className="!h-11 !w-11" aria-pressed={history} onClick={() => setHistory((h) => !h)} /> : <span />}
           <div className="flex items-center gap-1">
+            <IconButton icon="database" label={t('memory.toggle')} aria-pressed={memory} onClick={() => setMemory((m) => !m)} />
             <IconButton icon="radar" label={t('pipeline.toggle')} aria-pressed={showPipeline} onClick={togglePipeline} />
             <IconButton icon="sliders" label={t('inspector.toggle')} aria-pressed={drawer} onClick={() => setDrawer((d) => !d)} />
           </div>
         </div>
         <ChatFlow
           messages={chat.conv.messages} live={chat.live} running={chat.live.running} error={chat.live.error} sendError={chat.sendError}
+          conversationId={chat.conv.id} meta={chat.meta} onMetaChanged={chat.refreshMeta}
           disabled={!instanceId} readOnlyMode={!canAct} showPipeline={showPipeline}
           onSend={(text) => instanceId && void chat.send(instanceId, text, lang, disabledModules)} onStop={() => void chat.stop()}
         />
       </div>
+      {memory && <MemoryPanel onClose={() => setMemory(false)} />}
       {drawer && <InspectorDrawer catalog={catalog} disabled={disabledModules} onToggleModule={toggleModule} onSetAll={(on) => setDisabledModules(on ? [] : (catalog?.modules.map((m) => m.id) ?? []))} onChanged={refreshCatalog} onClose={() => setDrawer(false)} />}
     </div>
   );

@@ -12,7 +12,7 @@ const userOf = (req) => ({ id: String(req.currentUser._id ?? req.currentUser.id)
 // Administrateur / opérateur : outils modificateurs (avec approbation). Les autres rôles : diagnostic en lecture seule.
 const modeOf = (user) => (['admin', 'operator'].includes(user.role) ? 'full' : 'readonly');
 
-export async function createRoutes(ctx, { approvals, runs }) {
+export async function createRoutes(ctx, { approvals, questions, followups, runs }) {
   const { router, getInstance } = ctx;
   const act = { preHandler: router.requireRole('admin', 'operator') };
   const admin = { preHandler: router.requireRole('admin') };
@@ -76,19 +76,54 @@ export async function createRoutes(ctx, { approvals, runs }) {
   const convParams = { type: 'object', required: ['id'], properties: { id: str(64) } };
   router.get('/conversations/:id', { schema: { params: convParams } }, async (req) => {
     const c = await owned(req);
-    return { id: c._id, title: c.title, instanceId: c.instanceId, status: c.status, language: c.language, updatedAt: c.updatedAt, messages: c.messages, sessionTools: c.sessionTools ?? [], specialistIds: c.specialistIds ?? [], running: runs.isRunning(c._id) };
+    const user = userOf(req);
+    return {
+      id: c._id, title: c.title, instanceId: c.instanceId, status: c.status, language: c.language, updatedAt: c.updatedAt, messages: c.messages,
+      sessionTools: c.sessionTools ?? [], specialistIds: c.specialistIds ?? [], running: runs.isRunning(c._id), runId: runs.runningFor(c._id),
+      tasks: c.tasks ?? [], followups: followups ? await followups.listFor(c._id) : [], grants: approvals.grantsFor(user.id, c._id),
+      // En attente d'une réponse humaine : permet de reprendre la main après un rechargement ou un réveil survenu fenêtre fermée.
+      pending: { approvals: approvals.pendingFor(c._id), questions: c.userId === user.id ? questions.pendingFor(c._id) : [] },
+    };
+  });
+  router.delete('/conversations/:id/grants', { schema: { params: convParams } }, async (req) => {
+    const c = await owned(req);
+    approvals.revokeGrants(c._id);
+    return { ok: true };
   });
   router.delete('/conversations/:id', { schema: { params: convParams } }, async (req) => {
     const c = await owned(req);
     if (runs.isRunning(c._id)) throw httpError(409, 'run_in_progress');
     await S.deleteConversation(ctx, c._id);
+    approvals.revokeGrants(c._id);
+    await followups?.cancelConversation(c._id);
+    return { ok: true };
+  });
+
+  // ── Questions posées par l'assistant, réveils programmés, mémoire ──────────────────────────────
+  const idParams = (key) => ({ type: 'object', required: [key], properties: { [key]: str(64) } });
+  router.post('/questions/:questionId/answer', {
+    schema: { params: idParams('questionId'), body: { type: 'object', additionalProperties: false, properties: { answers: { type: 'object', maxProperties: 8 }, skip: { type: 'boolean' } } } },
+  }, async (req) => {
+    const r = questions.answer(req.params.questionId, userOf(req), req.body ?? {});
+    if (r === 'invalid') throw httpError(400, 'invalid_answers');
+    if (!r) throw httpError(404, 'not_found'); // inconnue, expirée ou d'un autre utilisateur
+    return { ok: true };
+  });
+  router.delete('/followups/:followupId', { schema: { params: idParams('followupId') } }, async (req) => {
+    const user = userOf(req);
+    if (!followups || !ID.test(req.params.followupId) || !await followups.cancel(req.params.followupId, user.role === 'admin' ? {} : { userId: user.id })) throw httpError(404, 'not_found');
+    return { ok: true };
+  });
+  router.get('/memories', async (req) => ({ items: await S.listMemories(ctx, userOf(req).id) }));
+  router.delete('/memories/:memoryId', { schema: { params: idParams('memoryId') } }, async (req) => {
+    if (!ID.test(req.params.memoryId) || !await S.deleteMemory(ctx, userOf(req).id, req.params.memoryId)) throw httpError(404, 'not_found');
     return { ok: true };
   });
 
   // ── Approbations (Human-in-the-Loop) ───────────────────────────────────────────────────────────
   for (const [verb, decision] of [['approve', 'approved'], ['reject', 'rejected']]) {
     router.post(`/approvals/:approvalId/${verb}`, { schema: { params: { type: 'object', required: ['approvalId'], properties: { approvalId: str(64) } } }, ...act }, async (req) => {
-      const r = approvals.decide(req.params.approvalId, decision, userOf(req), req.body?.secrets ?? null);
+      const r = approvals.decide(req.params.approvalId, decision, userOf(req), req.body?.secrets ?? null, req.body?.grant ?? null);
       if (r === 'secrets_required') throw httpError(400, 'secrets_required');
       if (!r) throw httpError(404, 'not_found'); // inconnue, expirée ou d'un autre utilisateur
       return { ok: true, decision };

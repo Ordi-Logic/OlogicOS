@@ -16,6 +16,9 @@
   "publicRoutes": [{ "method": "POST", "path": "/ingest/:instanceId" }],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "api", "label": {"fr": "Secret du jeton API", "en": "API token secret"}, "accepts": [{"type": "api_token", "map": {"token": "apiTokenSecret"}}]}
+    ],
     "schema": [
       { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
       { "key": "providerType", "type": "select", "label": "module.fields.providerType", "required": true, "default": "pbs", "options": ["pbs", "pve-backup", "truenas-sync", "webhook-push"] },

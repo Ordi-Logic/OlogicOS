@@ -7,8 +7,13 @@ const licenseFail = (reply, e) => (e?.code === 'LICENSE_INSTANCE_LIMIT_REACHED'
   ? reply.code(402).send({ error: e.code, message: e.code, ...e.license })
   : null);
 
+/** Erreur du coffre-fort : code générique + détails non sensibles. */
+const vaultFail = (reply, e) => (e?.vault
+  ? reply.code(e.statusCode).send({ error: e.code, message: e.code, ...e.vault })
+  : null);
+
 /** API cœur générique : /api/modules (catalogue) et /api/instances (CRUD). JWT exigé par le hook global. */
-export async function coreModuleRoutes(app, { registry, service }) {
+export async function coreModuleRoutes(app, { registry, service, onVaultAttach = null }) {
   const admin = { preHandler: app.requireRole('admin') };
 
   app.get('/api/modules', async (req) =>
@@ -33,13 +38,32 @@ export async function coreModuleRoutes(app, { registry, service }) {
     try {
       const created = await service.create(req.body.moduleId, req.body, req.currentUser);
       return reply.code(201).send(created);
-    } catch (e) { return licenseFail(reply, e) ?? Promise.reject(e); }
+    } catch (e) { return licenseFail(reply, e) ?? vaultFail(reply, e) ?? Promise.reject(e); }
   });
 
   app.patch('/api/instances/:id', { ...admin, schema: { params: { type: 'object', properties: { id } }, body: { type: 'object' } } },
     async (req, reply) => {
-      try { return await service.update(req.params.id, req.body); } catch (e) { return licenseFail(reply, e) ?? Promise.reject(e); }
+      try { return await service.update(req.params.id, req.body); } catch (e) { return licenseFail(reply, e) ?? vaultFail(reply, e) ?? Promise.reject(e); }
     });
+
+  // Blind-Use : seule la référence au coffre change. Ni l'hôte, ni aucun autre champ n'est modifiable par cette route.
+  app.put('/api/instances/:id/vault-bindings', {
+    preHandler: app.requireRole('admin', 'operator'),
+    schema: { params: { type: 'object', properties: { id } }, body: { type: 'object', required: ['vaultBindings'], properties: { vaultBindings: { type: 'object', minProperties: 1, maxProperties: 10 } } } },
+  }, async (req, reply) => {
+    const inst = await service.get(req.params.id);
+    if (!canAccessModule(req.currentUser, inst.moduleId)) return reply.code(404).send({ error: 'not_found' });
+    const ids = Object.values(req.body.vaultBindings);
+    const record = (outcome, reason) => Promise.all(ids.map((credentialId) => onVaultAttach?.(req, typeof credentialId === 'string' ? credentialId : null, outcome, reason)));
+    try {
+      const out = await service.setVaultBindings(req.params.id, req.body.vaultBindings, req.currentUser);
+      await record('success', null);
+      return out;
+    } catch (e) {
+      if (e?.vault) await record('failure', e.code);
+      return vaultFail(reply, e) ?? Promise.reject(e);
+    }
+  });
 
   app.delete('/api/instances/:id', { ...admin, schema: { params: { type: 'object', properties: { id } } } }, async (req) => {
     await service.remove(req.params.id); // le hook `removed` purge jobs et données

@@ -42,7 +42,7 @@ export function memoryRepos() {
       update: async (id, { set, unset }) => {
         const i = insts.find((x) => x._id === id);
         for (const [k, v] of Object.entries(set)) { const [a, b] = k.split('.'); b ? (i[a][b] = v) : (i[a] = v); }
-        for (const k of Object.keys(unset)) { const [a, b] = k.split('.'); delete i[a][b]; }
+        for (const k of Object.keys(unset)) { const [a, b] = k.split('.'); if (b) delete i[a][b]; else delete i[a]; }
         return structuredClone(i);
       },
       replaceSecret: async (id, field, expected, next) => { const i = insts.find((x) => x._id === id); if (!i || i.secrets?.[field]?.ct !== expected.ct) return false; i.secrets[field] = next; return true; },

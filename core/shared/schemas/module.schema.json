@@ -75,6 +75,30 @@
       "additionalProperties": false,
       "properties": {
         "autoGenerateFromSchema": { "type": "boolean", "default": true },
+        "credentialSlots": {
+          "type": "array", "maxItems": 8,
+          "description": "Blocs d'authentification pouvant être fournis par le coffre-fort du cœur. `map` : clé du secret du coffre → champ de `schema` ; une clé sensible ne peut viser qu'un champ secret. `set` : valeurs de config imposées quand ce type est utilisé. `values` : conversion d'une valeur du coffre. `requires` : valeurs acceptées pour une clé du coffre.",
+          "items": {
+            "type": "object", "required": ["id", "label", "accepts"], "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+              "label": { "$ref": "#/definitions/i18nText" },
+              "accepts": {
+                "type": "array", "minItems": 1,
+                "items": {
+                  "type": "object", "required": ["type", "map"], "additionalProperties": false,
+                  "properties": {
+                    "type": { "enum": ["username_password", "ssh_key", "api_token", "snmp_v3", "certificate", "secure_note"] },
+                    "map": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" } },
+                    "set": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
+                    "values": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } } },
+                    "requires": { "type": "object", "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string" } } }
+                  }
+                }
+              }
+            }
+          }
+        },
         "schema": {
           "type": "array",
           "items": {

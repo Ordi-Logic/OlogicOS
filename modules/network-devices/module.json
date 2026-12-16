@@ -30,6 +30,10 @@
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "ssh", "label": {"fr": "Accès SSH / Telnet", "en": "SSH / Telnet access"}, "accepts": [{"type": "username_password", "map": {"username": "username", "password": "password"}}]},
+      {"id": "snmp", "label": {"fr": "SNMPv3", "en": "SNMPv3"}, "accepts": [{"type": "snmp_v3", "map": {"username": "snmpV3User", "authKey": "snmpV3AuthKey", "privKey": "snmpV3PrivKey"}, "set": {"snmpVersion": "v3", "snmpV3Level": "authPriv"}, "requires": {"authProtocol": ["SHA"], "privProtocol": ["AES", "AES128"]}}]}
+    ],
     "schema": [
       {
         "key": "instanceName",

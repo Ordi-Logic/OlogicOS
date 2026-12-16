@@ -55,6 +55,9 @@
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {"id": "auth", "label": {"fr": "Compte de base de données", "en": "Database account"}, "accepts": [{"type": "username_password", "map": {"username": "username", "password": "password"}}]}
+    ],
     "schema": [
       {
         "key": "instanceName",

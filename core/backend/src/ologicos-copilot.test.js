@@ -38,7 +38,7 @@ const opsManifest = {
   mcp: { tools: [
     { name: 'ops_status', description: 'État', handler: 'status', readOnly: true },
     { name: 'ops_restart', description: 'Redémarre', handler: 'restart', destructive: true },
-    { name: 'ops_touch', description: 'Modifie sans être destructif', handler: 'touch' },
+    { name: 'ops_touch', description: 'Modifie sans être destructif', destructive: false, handler: 'touch' },
     { name: 'ops_login', description: 'Cible non configurée', handler: 'login', destructive: true, noInstance: true,
       approvalSecrets: { fields: ['password'], bind: ['host'] },
       inputSchema: { type: 'object', required: ['host'], additionalProperties: false, properties: { host: { type: 'string' }, password: { type: 'string' } } } },

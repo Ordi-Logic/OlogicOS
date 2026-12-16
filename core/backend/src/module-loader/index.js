@@ -34,6 +34,8 @@ export function semanticErrors(manifest, dirName) {
     }
   }
   for (const t of manifest.mcp?.tools ?? []) {
+    // Un outil qui écrit doit dire s'il exige une approbation humaine : pas de « non destructif » par oubli.
+    if (!t.noInstance && t.readOnly !== true && typeof t.destructive !== 'boolean') errs.push(`outil MCP "${t.name}" : déclarer readOnly: true, destructive: true ou destructive: false (écriture bénigne)`);
     if (t.noInstance && t.readOnly !== true && t.destructive !== true) errs.push(`outil MCP "${t.name}" : noInstance exige readOnly: true ou destructive: true`);
     if (t.approvalSecrets) {
       const props = Object.keys(t.inputSchema?.properties ?? {});

@@ -57,6 +57,7 @@
       },
       {
         "name": "jellyfin_scan_libraries",
+        "destructive": false,
         "description": "Déclenche une actualisation globale des bibliothèques multimédias Jellyfin. N'interrompt aucune lecture mais charge le serveur.",
         "handler": "scanLibraries",
         "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }

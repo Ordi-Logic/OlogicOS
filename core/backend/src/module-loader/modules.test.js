@@ -38,13 +38,13 @@ async function addModule(name, man, code = backend) {
 
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'ologicos-mods-'));
-  const full = { jobs: [{ id: 'collect', handler: 'collect' }], events: ['good.up'], mcp: { tools: [{ name: 'good_status', description: 'd', handler: 'status' }] } };
+  const full = { jobs: [{ id: 'collect', handler: 'collect' }], events: ['good.up'], mcp: { tools: [{ name: 'good_status', description: 'd', readOnly: true, handler: 'status' }] } };
   await addModule('good', manifest('good', full));
   await addModule('_template', manifest('_template')); // ignoré (préfixe _)
   await addModule('broken-json', '{ pas du json', null);
   await addModule('bad-schema', { id: 'bad-schema', version: 'x' }, null);
   await addModule('wrong-id', manifest('autre-id'), null);
-  await addModule('bad-tool', manifest('bad-tool', { mcp: { tools: [{ name: 'oops_status', description: 'd', handler: 'status' }] } }), backend);
+  await addModule('bad-tool', manifest('bad-tool', { mcp: { tools: [{ name: 'oops_status', description: 'd', readOnly: true, handler: 'status' }] } }), backend);
   await addModule('no-handler', manifest('no-handler', { jobs: [{ id: 'x', handler: 'absent' }] }), backend);
   await addModule('crashing', manifest('crashing'), 'export async function register(ctx) { ctx.router.get("/x", async () => ({ leaked: true })); throw new Error("boom"); }');
 });

@@ -133,7 +133,7 @@ function fakeDb() {
 
 const EMITTER = {
   manifest: { id: 'emitter', version: '1.0.0', apiVersion: 1, name: 'emitter', instanceConfig: { schema: [] }, events: ['emitter.alert'], mcp: { tools: [
-    { name: 'emitter_do', description: 'écrit', handler: 'doIt', inputSchema: { type: 'object', properties: { n: { type: 'integer' }, reemit: { type: 'boolean' }, fail: { type: 'boolean' } }, additionalProperties: false } },
+    { name: 'emitter_do', description: 'écrit', destructive: false, handler: 'doIt', inputSchema: { type: 'object', properties: { n: { type: 'integer' }, reemit: { type: 'boolean' }, fail: { type: 'boolean' } }, additionalProperties: false } },
     { name: 'emitter_read', description: 'lit', handler: 'readIt', readOnly: true, inputSchema: { type: 'object', properties: { ip: { type: 'string' } }, additionalProperties: false } },
   ] } },
   code: `

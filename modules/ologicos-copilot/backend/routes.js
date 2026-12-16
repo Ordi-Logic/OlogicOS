@@ -8,7 +8,7 @@ import { parseRoutingJson } from './router.js';
 
 const str = (max = 255) => ({ type: 'string', maxLength: max });
 const httpError = (statusCode, error) => Object.assign(new Error(error), { statusCode });
-const userOf = (req) => ({ id: String(req.currentUser._id ?? req.currentUser.id), role: req.currentUser.role, email: req.currentUser.email });
+const userOf = (req) => ({ id: String(req.currentUser._id ?? req.currentUser.id), role: req.currentUser.role, email: req.currentUser.email, allowedModules: req.currentUser.allowedModules });
 // Administrateur / opérateur : outils modificateurs (avec approbation). Les autres rôles : diagnostic en lecture seule.
 const modeOf = (user) => (['admin', 'operator'].includes(user.role) ? 'full' : 'readonly');
 
@@ -98,7 +98,7 @@ export async function createRoutes(ctx, { approvals, runs }) {
   // ── Inspecteur MCP & politique ─────────────────────────────────────────────────────────────────
   router.get('/tools', async (req) => {
     const user = userOf(req);
-    const { all, policy } = await buildCatalog(ctx, { actor: user.id, mode: modeOf(user) });
+    const { all, policy } = await buildCatalog(ctx, { actor: user, mode: modeOf(user) });
     const modules = {};
     for (const t of all) {
       const k = t.moduleId ?? 'core';

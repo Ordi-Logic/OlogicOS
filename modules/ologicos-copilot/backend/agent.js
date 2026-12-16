@@ -1,5 +1,5 @@
 import { providerOf } from './providers/index.js';
-import { buildCatalog, toLlmTools } from './tools.js';
+import { buildCatalog, scopeOf, toLlmTools } from './tools.js';
 import { buildSystemPrompt } from './prompt.js';
 import { redactDeep, boundedJson } from './redact.js';
 import { routeIntent, BASE_TOOLS } from './router.js';
@@ -57,7 +57,8 @@ export async function runAgent({
   session = { tools: [], specialistIds: [], recipeId: null }, // mutable : l'appelant le persiste (même si le tour échoue ou est annulé)
 }) {
   const provider = providerOf(config.providerType);
-  const { tools: allowed } = await buildCatalog(ctx, { actor: actor.id, mode, disabledModules });
+  const scope = scopeOf(actor); // droits de l'utilisateur, appliqués au catalogue, aux contrôles et à l'exécution
+  const { tools: allowed } = await buildCatalog(ctx, { actor, mode, disabledModules });
 
   // Télémétrie du pipeline : étapes conservées dans `parts` (relecture) et diffusées en direct.
   const steps = [];
@@ -73,10 +74,10 @@ export async function runAgent({
   const specialists = resolveSpecialists(await getSpecialistSettings(ctx));
   // Les outils de session sont réintersectés avec `allowed` à CHAQUE tour : droits, politique et mode lecture seule priment toujours.
   // Modules chargés (+ mots-clés produit déclarés par les manifestes) : utiles au routeur comme au prompt.
-  const modsRes = await ctx.mcp.callTool('ologicos_list_modules', {}, { actor: actor.id, readOnly: true });
+  const modsRes = await ctx.mcp.callTool('ologicos_list_modules', {}, { ...scope, readOnly: true });
   const modules = (modsRes.isError ? [] : modsRes.value ?? []).filter((m) => m.status === 'loaded' && !disabledModules.includes(m.id));
   // Recettes déclarées par les manifestes (`copilot.recipes`) + recettes intégrées ; échec de lecture = recettes intégrées seules.
-  const recRes = await ctx.mcp.callTool('core_list_recipes', {}, { actor: actor.id, readOnly: true }).catch(() => ({ isError: true }));
+  const recRes = await ctx.mcp.callTool('core_list_recipes', {}, { ...scope, readOnly: true }).catch(() => ({ isError: true }));
   const recipes = buildRecipes(recRes.isError ? [] : recRes.value ?? [], (r) => specialistOfTool({ moduleId: r.moduleId }, () => r.category));
   const aliases = Object.fromEntries(modules.filter((m) => m.aliases?.length).map((m) => [m.id, m.aliases]));
   const sessionTools = (session.tools ?? []).filter((n) => allowed.has(n) && !BASE_TOOLS.includes(n));
@@ -137,7 +138,7 @@ export async function runAgent({
   let instanceList = null; // chargé à la demande (carte d'approbation, contrôle des instanceId)
   const loadInstances = async (fresh = false) => {
     if (!instanceList || fresh) {
-      const r = await ctx.mcp.callTool('ologicos_list_instances', {}, { actor: actor.id, readOnly: true });
+      const r = await ctx.mcp.callTool('ologicos_list_instances', {}, { ...scope, readOnly: true });
       instanceList = r.isError ? [] : r.value ?? [];
     }
     return instanceList;
@@ -177,7 +178,7 @@ export async function runAgent({
     // Test à blanc du cœur (schéma complet des arguments, jetons secretref, validations de création) : évite toute demande
     // d'approbation pour un appel qui échouerait de toute façon.
     if (typeof ctx.mcp.precheck === 'function') {
-      const pre = await ctx.mcp.precheck(tc.name, args, { actor: actor.id, readOnly: mode === 'readonly' });
+      const pre = await ctx.mcp.precheck(tc.name, args, { ...scope, readOnly: mode === 'readonly' });
       if (pre && pre.ok === false) return { error: 'invalid_call', message: `${pre.message}. Fix the arguments and call the tool again; the user has not been asked anything yet.` };
     }
     return null;
@@ -237,7 +238,7 @@ export async function runAgent({
     const started = Date.now();
     let r;
     try {
-      r = await ctx.mcp.callTool(tc.name, { ...tc.args, ...secrets }, { actor: actor.id, readOnly: mode === 'readonly', signal });
+      r = await ctx.mcp.callTool(tc.name, { ...tc.args, ...secrets }, { ...scope, readOnly: mode === 'readonly', signal });
     } catch (e) {
       r = { found: true, isError: true, message: e.message };
     }

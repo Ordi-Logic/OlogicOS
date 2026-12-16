@@ -95,6 +95,16 @@ export function semanticErrors(manifest, dirName) {
  * Auto-découverte de modulesDir/*. Un module invalide est consigné en erreur,
  * jamais fatal pour le cœur. Retourne le registre (Map moduleId → entrée).
  */
+/** Principal d'un appel `ctx.mcp` : borné par `modules` / `role` quand le module agit pour un utilisateur ou une clé. */
+export function principalFor(moduleId, o = {}) {
+  return {
+    type: 'internal', name: `${moduleId}:${o.actor ?? 'system'}`,
+    // Une liste explicite s'applique telle quelle : vide = aucun module, jamais « tous ».
+    modules: Array.isArray(o.modules) ? o.modules : ['*'], readOnly: o.readOnly === true,
+    ...(o.role ? { role: String(o.role) } : {}),
+  };
+}
+
 export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
@@ -176,14 +186,12 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           // Permissions explicites du manifeste (`permissions`) : le cœur n'ouvre ces services qu'à la demande.
           const perms = new Set(manifest.permissions ?? []);
           if (perms.has('mcp:invoke') && toolRuntime) {
-            const principalOf = (o = {}) => ({
-              type: 'internal', name: `${manifest.id}:${o.actor ?? 'system'}`,
-              modules: o.modules?.length ? o.modules : ['*'], readOnly: o.readOnly === true,
-            });
+            const principalOf = (o) => principalFor(manifest.id, o);
             ctx.mcp = {
               /** Outils MCP visibles : [{ name, moduleId|null, description, inputSchema, readOnly, destructive }]. */
               listTools: (o = {}) => toolRuntime.describeTools(principalOf(o)),
-              /** callTool(name, args, { actor, modules, readOnly, signal }) → { found, isError, value|message, durationMs }. */
+              /** `role` / `modules` : droits de l'utilisateur pour qui le module agit (outils cœur d'administration réservés au rôle admin). */
+              /** callTool(name, args, { actor, modules, role, readOnly, signal }) → { found, isError, value|message, durationMs }. */
               callTool: (name, args, o = {}) => toolRuntime.callTool(principalOf(o), name, args ?? {}, { signal: o.signal }),
               /** Test à blanc avant approbation : { ok } | { ok:false, message } (droits, schéma, jetons, validations de création). */
               precheck: (name, args, o = {}) => toolRuntime.precheck(principalOf(o), name, args ?? {}),

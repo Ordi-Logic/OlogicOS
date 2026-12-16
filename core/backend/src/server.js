@@ -239,7 +239,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     let integrations = null;
     let updater = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
@@ -354,7 +354,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       await connectors.close();
       await gateway?.close().catch(() => {});
     });
-    app.decorate('modules', { registry, service, bus, scheduler, connectors, io: gateway?.io });
+    app.decorate('modules', { registry, service, bus, scheduler, connectors, toolRuntime, io: gateway?.io });
     app.decorate('crypto', crypto);
   }
 

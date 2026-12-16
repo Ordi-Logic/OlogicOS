@@ -10,7 +10,7 @@ const CRITICAL_STATE = new Set(['down', 'offline', 'lost', 'unreachable']);
 const IGNORED_MODULES = new Set(['incident-center', 'automation-engine', 'ologicos-copilot', 'ssh-bastion', 'custom-charts']);
 const IGNORED_NAMES = /(^|[-_.])(metrics|sample|log-line|pty-data|stream-chunk|progress|discovered)([-_.]|$)/;
 const IGNORED_TYPES = new Set(['network-topology.rebuilt', 'network-topology.layout-saved']);
-const CORE_ALLOWED = /^core\.(job|integration)\./;
+const CORE_ALLOWED = /^core\.(job|integration|vault)\./;
 const ENTITY_KEYS = ['entity', 'id', 'name', 'host', 'node', 'container', 'mount', 'disk', 'vmid', 'edge', 'service', 'database', 'job', 'target'];
 /** Indices pour la résolution topologique (nom / IP de l'équipement concerné). */
 const HINT_KEYS = ['host', 'ip', 'address', 'name', 'node', 'hostname', 'target'];

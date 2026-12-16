@@ -62,6 +62,9 @@ import { launch } from './bootstrap/launcher.js';
 import { createVaultService } from './vault/vaultService.js';
 import { createVaultRepo } from './vault/repo.js';
 import { createVaultAuditRepo, auditRow } from './vault/audit.js';
+import { createExpiryWatcher } from './vault/expiryWatcher.js';
+import { installTestConnectionHook } from './vault/testConnectionHook.js';
+import { vaultRoutes } from './routes/vault.js';
 import { markSetupCompleted } from './setup/state.js';
 import rateLimit from '@fastify/rate-limit';
 
@@ -256,6 +259,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.decorate('updater', updater);
       app.addHook('onClose', async () => updater.stop());
     }
+    // Avant les routes des modules : résout les liaisons au coffre dans leurs `test-connection`.
+    if (vault && repos.vaultAudit) installTestConnectionHook(app, { vault, registry, audit: repos.vaultAudit });
     await loadModules({
       app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
@@ -269,6 +274,14 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       if (e.status === 'loaded' && e.manifest.singleton && !(await repos.instances.list({ moduleId: e.moduleId })).length) {
         await service.create(e.moduleId, { name: e.manifest.id, config: {} }).catch((err) => app.log.error({ module: e.moduleId, err: err.message }, 'Instance unique non créée'));
       }
+    }
+    let expiryWatcher = null;
+    if (vault && repos.vaultAudit) {
+      expiryWatcher = createExpiryWatcher({ repo: repos.vault, bus, log: app.log });
+      vaultHooks.changed = (_before, after) => after && expiryWatcher.check(after.id);
+      vaultHooks.removed = (entry) => expiryWatcher.removed(entry);
+      app.addHook('onClose', async () => expiryWatcher.stop());
+      await app.register(vaultRoutes, { vault, audit: repos.vaultAudit });
     }
     if (license) {
       await app.register(licenseRoutes, { license });
@@ -334,6 +347,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
 
     await updater?.init();
     await scheduler?.start();
+    expiryWatcher?.start(); // après les modules : incident-center est abonné au bus
     app.addHook('onClose', async () => {
       scheduler?.stop();
       traps?.stop();

@@ -30,7 +30,7 @@ export interface AddSpec {
   focusOnAlert?: boolean;
 }
 
-export type WidgetPatch = Partial<Pick<WidgetEntry, 'displayMode' | 'targetInstanceId' | 'carouselAutoPlay' | 'carouselIntervalSec' | 'includedInstanceIds' | 'focusOnAlert'>>;
+export type WidgetPatch = Partial<Pick<WidgetEntry, 'displayMode' | 'targetInstanceId' | 'carouselAutoPlay' | 'carouselIntervalSec' | 'includedInstanceIds' | 'focusOnAlert' | 'columns'>>;
 export type DesktopPatch = Partial<{ name: string; icon: string; accentThemeOverride: DesktopAccent | null }>;
 /** Cible d'un changement de bureau : identifiant, index (0..7) ou déplacement relatif cyclique. */
 export type SwitchTarget = { id: string } | { index: number } | { delta: number };

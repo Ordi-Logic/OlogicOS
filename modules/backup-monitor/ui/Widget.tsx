@@ -54,7 +54,7 @@ export default function Widget({ instanceId, instanceIds, mode }: WidgetProps) {
   const list = data.filter((i) => i.enabled && (!instanceIds || instanceIds.includes(i.id)));
   return (
     <div className="flex h-full flex-col p-3">
-      {list.length === 0 ? <p className="text-sm text-hud-muted">{t('empty')}</p> : <ul className="min-h-0 flex-1 overflow-auto" aria-label={t('title')}>{list.map((i) => <Row key={i.id} id={i.id} name={i.name} />)}</ul>}
+      {list.length === 0 ? <p className="text-sm text-hud-muted">{t('empty')}</p> : <ul className="hud-instance-list min-h-0 flex-1 overflow-auto" aria-label={t('title')}>{list.map((i) => <Row key={i.id} id={i.id} name={i.name} />)}</ul>}
     </div>
   );
 }

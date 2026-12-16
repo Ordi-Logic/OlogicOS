@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { resolveDisplayMode } from './resolveMode';
+import { resolveColumns, resolveDisplayMode } from './resolveMode';
 import { useCarousel } from './useCarousel';
 import { normalizeWidget, useDesktop } from '../../store/desktop';
 import { desk } from '../../store/testing';
@@ -19,6 +19,24 @@ describe('resolveDisplayMode', () => {
     [{ ...base, count: 2, h: 2, minStackedHeight: 2 }, 'stacked'],
     [{ ...base, count: 2, h: 3, minStackedHeight: 4 }, 'carousel'],
   ])('%j → %s', (input, expected) => expect(resolveDisplayMode(input)).toBe(expected));
+});
+
+describe('resolveColumns', () => {
+  it.each([
+    [{ width: 0, count: 6 }, 1], // largeur inconnue
+    [{ width: 400, count: 6 }, 1],
+    [{ width: 520, count: 6 }, 2],
+    [{ width: 800, count: 6 }, 3],
+    [{ width: 2000, count: 6 }, 4], // plafond
+    [{ width: 2000, count: 2 }, 2], // jamais plus de colonnes que d'instances
+    [{ width: 2000, count: 6, wanted: 2 }, 2],
+    [{ width: 400, count: 6, wanted: 3 }, 1], // la largeur prime sur le choix
+  ])('%j → %i', (input, expected) => expect(resolveColumns(input)).toBe(expected));
+
+  it('auto : la hauteur requise se compte en rangées', () => {
+    expect(resolveDisplayMode({ displayMode: 'auto', count: 6, h: 3 })).toBe('carousel');
+    expect(resolveDisplayMode({ displayMode: 'auto', count: 6, h: 3, columns: 2 })).toBe('stacked');
+  });
 });
 
 describe('useCarousel', () => {

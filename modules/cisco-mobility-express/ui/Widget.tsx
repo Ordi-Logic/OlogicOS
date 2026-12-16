@@ -48,7 +48,7 @@ function Aggregate({ ids }: { ids?: string[] }) {
           <p className="text-2xl tabular-nums text-hud-primary" data-testid="cme-total-aps">{t('widget.apsOnline', { up: sum.apsUp, total: sum.apsTotal })}</p>
           <p className="text-sm"><span className="tabular-nums" data-testid="cme-total-clients">{sum.clients}</span> <span className="text-xs text-hud-muted">{t('widget.clients')}</span></p>
           <BandSplit c5={sum.c5} c24={sum.c24} />
-          <ul className="min-h-0 flex-1 overflow-auto">
+          <ul className="hud-instance-list min-h-0 flex-1 overflow-auto">
             {list.map((i) => {
               const s = rows.find((r) => r.id === i.id)?.snapshot ?? null;
               return (

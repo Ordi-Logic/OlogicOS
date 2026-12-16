@@ -31,7 +31,6 @@ export async function persistSnapshot(ctx, id, snapshot, sample, modelId) {
     if (modelId) await col(ctx, id, 'usage')?.updateOne({ modelId }, { $set: { ts: new Date() } }, { upsert: true });
     if (Date.now() - s.purgeAt > 3_600_000) {
       s.purgeAt = Date.now();
-      await col(ctx, id, 'samples')?.deleteMany({ ts: { $lt: new Date(Date.now() - 7 * 86_400_000) } });
       await col(ctx, id, 'actions')?.deleteMany({ ts: { $lt: new Date(Date.now() - 30 * 86_400_000) } });
     }
   } catch (e) { ctx.logger?.warn?.({ err: e.code ?? 'db' }, 'network-devices: persistance ignorée'); }

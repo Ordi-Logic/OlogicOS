@@ -40,7 +40,6 @@ export async function persistSnapshot(ctx, id, snapshot, sample) {
     await col(ctx, id, 'state')?.updateOne({ key: 'last' }, { $set: { value: snapshot, ts: new Date(snapshot.ts) } }, { upsert: true });
     if (Date.now() - s.purgeAt > 3_600_000) { // purge horaire (pas d'index TTL via le scope)
       s.purgeAt = Date.now();
-      await col(ctx, id, 'samples')?.deleteMany({ ts: { $lt: new Date(Date.now() - 7 * 86_400_000) } });
       await col(ctx, id, 'actions')?.deleteMany({ ts: { $lt: new Date(Date.now() - 30 * 86_400_000) } });
       await col(ctx, id, 'sync')?.deleteMany({ ts: { $lt: new Date(Date.now() - 30 * 86_400_000) } });
     }

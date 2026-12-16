@@ -30,7 +30,6 @@ export async function persistSnapshot(ctx, id, snapshot, sample) {
     await col(ctx, id, 'state')?.updateOne({ key: 'last' }, { $set: { value: snapshot, ts: new Date(snapshot.ts) } }, { upsert: true });
     if (Date.now() - s.purgeAt > 3_600_000) {
       s.purgeAt = Date.now();
-      await col(ctx, id, 'samples')?.deleteMany({ ts: { $lt: new Date(Date.now() - 7 * 86_400_000) } });
       await col(ctx, id, 'actions')?.deleteMany({ ts: { $lt: new Date(Date.now() - 30 * 86_400_000) } });
     }
   } catch (e) { ctx.logger?.warn?.({ err: e.code ?? 'db' }, 'sqlserver-manager: persistance ignorée'); }

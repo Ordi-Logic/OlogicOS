@@ -57,6 +57,7 @@
       },
       {
         "name": "plex_scan_library",
+        "destructive": false,
         "description": "Déclenche l'analyse d'une bibliothèque Plex (sectionId numérique) ou de toutes (« all »). N'interrompt aucune lecture mais charge le serveur.",
         "handler": "scanLibrary",
         "inputSchema": {

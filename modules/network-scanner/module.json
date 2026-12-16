@@ -212,6 +212,7 @@
       },
       {
         "name": "network_scanner_trigger_scan",
+        "destructive": false,
         "description": "Lance immédiatement un scan de la plage de l'instance (asynchrone) ou d'une IP ponctuelle (targetIp, qui doit appartenir aux plages de l'instance). Non lecture seule : audité.",
         "handler": "triggerScan",
         "inputSchema": {
@@ -227,6 +228,7 @@
       },
       {
         "name": "network_scanner_discover_services",
+        "destructive": false,
         "description": "Scanne le segment de l'instance (ou un sous-réseau `cidr` inclus dans ses plages) et retourne les services détectés qui correspondent à un module OlogicOS installé (Proxmox, OPNsense, bases de données, Docker, médias…), avec le module recommandé et leur statut : unmanaged (nouveau), managed (déjà supervisé, avec le nom de l'instance) ou ignored. Utiliser onlyUnmanaged=true pour ne lister que ce qui n'est pas encore ajouté. Non lecture seule : déclenche un scan (audité). Ne crée jamais d'instance.",
         "handler": "discoverServices",
         "inputSchema": {

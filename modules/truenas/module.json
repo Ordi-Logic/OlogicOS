@@ -108,6 +108,7 @@
       },
       {
         "name": "truenas_create_zfs_snapshot",
+        "destructive": false,
         "description": "Crée un snapshot ZFS nommé sur un dataset existant (avant une opération sensible). Le nom ne peut contenir que lettres, chiffres et . _ : -.",
         "handler": "createZfsSnapshot",
         "inputSchema": {

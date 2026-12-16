@@ -71,6 +71,7 @@
       },
       {
         "name": "adguard_home_manage_dns_rewrite",
+        "destructive": true,
         "description": "Liste (action=list), ajoute (action=add) ou supprime (action=delete) une réécriture DNS locale (domain → answer : IP ou nom). Les actions add/delete modifient la résolution DNS du réseau.",
         "handler": "manageDnsRewrite",
         "inputSchema": {
@@ -84,6 +85,7 @@
       },
       {
         "name": "adguard_home_toggle_custom_rule",
+        "destructive": true,
         "description": "Ajoute (ou retire avec remove=true) une règle personnalisée pour un domaine : mode=allow → exception @@||domaine^, mode=block → blocage ||domaine^.",
         "handler": "toggleCustomRule",
         "inputSchema": {

@@ -241,6 +241,7 @@
       },
       {
         "name": "proxmox_ve_create_snapshot",
+        "destructive": false,
         "description": "Crée un snapshot nommé d'une VM ou d'un conteneur LXC (à faire avant une opération risquée). Retourne l'identifiant de tâche.",
         "handler": "createSnapshot",
         "inputSchema": {

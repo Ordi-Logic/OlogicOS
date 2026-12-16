@@ -1,6 +1,4 @@
 - Module Linux host - Ajout de la détection des services géré par d'autre module ex: Docker
-- Module Linux host - Ajout de la possibilité de connecter SSH directement dans Bastion SSH à partir de Linux host
-- Module Linux host - MCP pour permettre d'appliquer toutes les mise à jour et pas seulement ceux de sécurité
 - Module de Surveillance Windows
 - Module de bloc note (avec synthase json, xml, text, yaml, javascript, html). Ouverture de fichier à partir des dépôt configuré.
 - Option de masqué certain module : Par exemple en entreprise qBittorent et Plex, .. ne devrait pas s'afficher

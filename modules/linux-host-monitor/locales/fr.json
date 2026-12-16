@@ -53,6 +53,7 @@
   "header": {
     "kernel": "Noyau {{kernel}} ({{arch}})",
     "uptime": "Uptime {{uptime}}",
+    "ssh": "Terminal SSH",
     "reboot": "Redémarrer l'hôte",
     "rebootRequired": "Un redémarrage est requis (noyau ou bibliothèques mis à jour).",
     "unreachable": "Hôte injoignable : {{reason}}"

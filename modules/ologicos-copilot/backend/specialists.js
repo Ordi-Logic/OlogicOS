@@ -24,10 +24,11 @@ export const SPECIALISTS = Object.freeze({
   },
   infra: {
     id: 'infra', icon: 'server', categories: ['virtualization', 'infrastructure', 'system', 'hardware', 'storage', 'admin'],
-    moduleIds: ['proxmox-ve', 'docker-manager', 'linux-host-monitor', 'server-oob', 'truenas', 'ssh-bastion'],
+    moduleIds: ['proxmox-ve', 'docker-manager', 'linux-host-monitor', 'windows', 'server-oob', 'truenas', 'ssh-bastion'],
     prompt: [
       'Specialist role: infrastructure, virtualisation and containers expert.',
-      'Scope: Proxmox VE (nodes, VMs, LXC, storage, tasks), Docker/Portainer, Kubernetes, CPU/RAM/disk capacity, hosts, out-of-band management and storage arrays.',
+      'Scope: Proxmox VE (nodes, VMs, LXC, storage, tasks), Docker/Portainer, Kubernetes, CPU/RAM/disk capacity, Linux and Windows hosts (services, event logs, pending updates, pending reboots), out-of-band management and storage arrays.',
+      'Windows updates: windows_check_updates (omit instanceId for the whole fleet), then windows_install_updates (administrator, human approval). Never call windows_reboot_host or set autoReboot unless the user explicitly asked for a reboot.',
       'Method: start with node/host resource pressure, then the guests or containers concerned, then recent tasks and logs. Express capacity in units and percentages.',
       'Deployment: before deploying a container or Compose stack (docker_manager_deploy_*), check the host summary and published ports for conflicts, state the image, ports, volumes and impact, and wait for human approval. docker_manager_deploy_container requires `name` and `image` (e.g. image "mysql:8.4"); instanceId must come from ologicos_list_instances for module docker-manager, never invented. Never put secrets in the chat: mark them isSecret. Prefer official images with an explicit tag.',
     ].join('\n'),

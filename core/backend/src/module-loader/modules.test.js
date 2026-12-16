@@ -253,7 +253,7 @@ test('cycle de vie : home-assistant ferme sa session, les modules à état purge
   const state = await import(new URL('home-assistant/backend/state.js', root));
   assert.equal(ha.onInstanceDisabled, state.forgetSession);
   assert.equal(ha.onInstanceRemoved, state.forgetInstance);
-  for (const id of ['adguard-home', 'backup-monitor', 'cisco-mobility-express', 'docker-manager', 'jellyfin', 'linux-host-monitor', 'mongodb-manager', 'mysql-manager', 'network-devices', 'network-scanner', 'opnsense', 'ping-monitor', 'plex', 'postgres-manager', 'printers', 'proxmox-ve', 'qbittorrent', 'server-oob', 'sqlserver-manager', 'truenas', 'voip-ms']) {
+  for (const id of ['adguard-home', 'backup-monitor', 'cisco-mobility-express', 'docker-manager', 'jellyfin', 'linux-host-monitor', 'mongodb-manager', 'mysql-manager', 'network-devices', 'network-scanner', 'opnsense', 'ping-monitor', 'plex', 'postgres-manager', 'printers', 'proxmox-ve', 'qbittorrent', 'server-oob', 'sqlserver-manager', 'truenas', 'voip-ms', 'windows']) {
     const reg = await (await import(new URL(`${id}/backend/index.js`, root))).register(ctx);
     assert.equal(reg.onInstanceRemoved, (await import(new URL(`${id}/backend/state.js`, root))).forget, id);
   }

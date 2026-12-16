@@ -148,9 +148,13 @@ body {
     var(--hud-bg);
 }
 
-/* Verre dépoli */
-.hud-glass { background: var(--hud-surface); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); }
-.hud-glass-strong { background: var(--hud-surface-strong); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+/* Verre dépoli.
+   - La propriété préfixée doit précéder la standard : dans l'ordre inverse, Lightning CSS supprime `backdrop-filter` au build.
+   - `.hud-glass` (HudPanel) reste sans flou : `backdrop-filter` fait de l'élément le bloc conteneur de ses descendants `fixed`,
+     ce qui enfermerait les dialogues des modules dans leur panneau. Les widgets ajoutent `backdrop-blur-md`.
+   - Un parent de menus ou de modales porte le verre sur une couche enfant (`absolute inset-0 -z-10`), pour la même raison. */
+.hud-glass { background: var(--hud-surface); }
+.hud-glass-strong { background: var(--hud-surface-strong); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); }
 
 /* Équerres HUD aux coins */
 .hud-corners { position: relative; }

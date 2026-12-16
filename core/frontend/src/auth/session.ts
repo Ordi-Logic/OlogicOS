@@ -156,7 +156,7 @@ export async function apiDownload(path: string): Promise<{ blob: Blob; filename:
 }
 
 /** Enregistre les préférences (langue, thème, disposition) sur le profil. */
-export async function savePreferences(patch: Partial<Pick<User, 'locale' | 'theme' | 'customTheme' | 'desktopLayout'>>): Promise<void> {
+export async function savePreferences(patch: Partial<Pick<User, 'locale' | 'theme' | 'customTheme' | 'desktopLayout' | 'launcherFavorites'>>): Promise<void> {
   const user = await apiFetch<User>('/api/auth/me', { method: 'PATCH', json: patch });
   useAuth.getState().setUser(user);
 }

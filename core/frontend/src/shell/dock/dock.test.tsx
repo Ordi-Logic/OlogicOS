@@ -1,4 +1,5 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { useAuth } from '../../auth/session';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '../../i18n';
@@ -52,6 +53,30 @@ describe('Dock', () => {
     expect(screen.queryByTestId('launcher-group-network')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /^(Bases de données|Databases)$/ }));
     expect(screen.queryByTestId('launcher-card-pve')).toBeNull();
+  });
+
+  it('favoris en tête du lanceur, enregistrés ; modules masqués absents', async () => {
+    const user = { id: 'u', email: 'a@b.c', role: 'admin', locale: 'fr', theme: 'ologicos-dark', customTheme: null, desktopLayout: [], launcherFavorites: ['module:pg'] } as const;
+    useAuth.getState().setUser(user as never);
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ...user, launcherFavorites: ['module:pg', 'module:pve'] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+      const mod = (id: string, category: string, hidden = false) => ({ id, status: 'loaded', hidden, manifest: { id, version: '1.0.0', name: id, category } });
+      client.setQueryData(['modules'], [mod('pve', 'virtualization'), mod('pg', 'database'), mod('plex', 'media', true)]);
+      render(<QueryClientProvider client={client}><Dock /></QueryClientProvider>);
+      fireEvent.click(screen.getByTestId('dock-launcher'));
+      expect(screen.queryByTestId('launcher-card-plex')).toBeNull();
+      const favs = screen.getByTestId('launcher-group-__favorites');
+      expect(favs).toContainElement(screen.getByTestId('launcher-card-pg'));
+      expect(screen.queryByTestId('launcher-group-database')).toBeNull();
+      await act(async () => { fireEvent.click(screen.getByTestId('launcher-favorite-pve')); });
+      expect(screen.getByTestId('launcher-group-__favorites')).toContainElement(screen.getByTestId('launcher-card-pve'));
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', expect.objectContaining({ method: 'PATCH' }));
+    } finally {
+      vi.unstubAllGlobals();
+      useAuth.getState().setUser(null as never);
+    }
   });
 
   it('le lanceur s’ouvre et se ferme avec Échap', () => {

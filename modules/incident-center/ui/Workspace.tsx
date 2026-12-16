@@ -215,7 +215,7 @@ function QuickMaintenance({ onClose }: { onClose: () => void }) {
         </label>
         {moduleId && (
           <div className="flex flex-col gap-1"><span>{t('maintenance.instance')}</span>
-            <InstancePicker moduleId={moduleId} value={instanceId} onChange={(v) => setInstanceId(v ?? '')} allowAll />
+            <InstancePicker moduleId={moduleId} value={instanceId} onChange={(v) => setInstanceId(v ?? '')} allowAll allowCreate={false} />
           </div>
         )}
         <label className="flex flex-col gap-1">{t('maintenance.duration')}

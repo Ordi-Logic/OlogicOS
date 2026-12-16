@@ -44,7 +44,7 @@ export function QuickActionGrid() {
   const [manage, setManage] = useState(false);
   const [result, setResult] = useState<{ key: string; ok: boolean } | null>(null);
 
-  const actions = pocketActions(modules);
+  const actions = pocketActions(modules.filter((m) => !m.hidden));
   if (actions.length === 0) return null;
   const shown = actions.filter((a) => (pins ?? actions.map((x) => x.key)).includes(a.key));
 

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Icon } from './Icon';
 import type { InstanceStatus } from '../types';
@@ -84,7 +85,8 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
-  return (
+  // Portail vers <body> : dans une fenêtre du bureau, `backdrop-filter` ferait de la fenêtre le bloc conteneur du `fixed`.
+  return createPortal(
     <div className="fixed inset-0 z-[9000] grid place-items-center bg-black/55 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}
         className={`hud-glass-strong hud-corners animate-hud-in flex max-h-[90vh] w-full flex-col rounded-lg border border-hud-border shadow-hud-glow ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
@@ -94,7 +96,8 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

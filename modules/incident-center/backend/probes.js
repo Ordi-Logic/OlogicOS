@@ -29,7 +29,7 @@ const RULES = [
   { test: /^(mysql|sqlserver|mongodb)-manager\./, type: () => 'database', name: (p) => p.database ?? p.db ?? p.id },
   { test: /^home-assistant\./, type: () => 'service', name: (p) => p.entityId ?? p.entity_id },
   { test: /^(network-devices|cisco-mobility-express)\./, type: () => 'switch', name: (p) => p.name ?? p.host },
-  { test: /^(ping-monitor|linux-host-monitor|truenas|server-oob)\./, type: () => 'host', name: (p) => p.host ?? p.name },
+  { test: /^(ping-monitor|linux-host-monitor|windows|truenas|server-oob)\./, type: () => 'host', name: (p) => p.host ?? p.name },
   { test: /^(docker-manager)\./, type: () => 'container', name: (p) => p.container ?? p.name },
 ];
 

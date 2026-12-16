@@ -1,5 +1,4 @@
 import { useId, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal, inputClass } from '../../components/ui';
 import { CREDENTIAL_TYPES, TYPE_FIELDS, copyText, vaultApi, type Credential, type CredentialType, type FieldSpec } from './api';
@@ -95,7 +94,7 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
     </div>
   );
 
-  return createPortal(
+  return (
     <Modal wide title={credential ? t('vault.form.editTitle', { label: credential.label }) : t('vault.form.createTitle')} onClose={onClose}>
       <div className="flex flex-col gap-3" data-testid="vault-form">
         {metaField('label', { maxLength: 120, placeholder: t('vault.form.labelPlaceholder') }, true)}
@@ -183,7 +182,6 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
           <Button variant="primary" disabled={busy || !complete} onClick={() => void save()}>{t('common.save')}</Button>
         </div>
       </div>
-    </Modal>,
-    document.body,
+    </Modal>
   );
 }

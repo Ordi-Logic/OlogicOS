@@ -194,9 +194,10 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     return { tools, resources };
   }
   const T = () => (table ??= build());
-  // Un outil devenu `noInstance` tolère l'`instanceId` que d'anciens clients envoient encore.
+  // Un outil devenu `noInstance` tolère l'`instanceId` que d'anciens clients envoient encore, sauf s'il le déclare lui-même.
+  const ownsInstanceId = (tool) => tool.noInstance && !!tool.def.inputSchema.properties?.instanceId;
   const argsFor = (tool, args) => {
-    if (!tool?.noInstance || !args || !('instanceId' in args)) return args;
+    if (!tool?.noInstance || ownsInstanceId(tool) || !args || !('instanceId' in args)) return args;
     const { instanceId: _ignored, ...rest } = args;
     return rest;
   };
@@ -549,6 +550,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const rr = resolveRefs(principal, args);
     if (rr.error) return err(rr.error);
     let { instanceId, ...rest } = rr.args;
+    if (instanceId !== undefined && ownsInstanceId(tool)) rest = { ...rest, instanceId };
     if (!instanceId && tool.singleton && !tool.noInstance) instanceId = (await service.list({ moduleId: tool.moduleId }))[0]?.id;
     const instance = tool.noInstance ? null : await instanceFor(principal, instanceId, tool.moduleId);
     if (!tool.noInstance) {

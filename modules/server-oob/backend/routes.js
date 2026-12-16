@@ -83,6 +83,9 @@ export async function createRoutes(ctx) {
     const blank = (v) => !v || v === MASK;
     if ((blank(cfg.username) || blank(cfg.password)) && cfg.instanceId) { // champs masqués/vides : on réutilise ceux de l'instance stockée
       const stored = await getInstance(cfg.instanceId);
+      // Le mot de passe stocké n'est réutilisé que si la cible (hôte, port, compte) n'a pas changé.
+      const s = stored.config;
+      if (cfg.host !== s.host || Number(cfg.httpsPort ?? 443) !== Number(s.httpsPort ?? 443) || (blank(cfg.password) && !blank(cfg.username) && cfg.username !== s.username)) return { ok: false, error: 'invalid_input' };
       if (blank(cfg.username)) cfg.username = stored.config.username;
       if (blank(cfg.password)) cfg.password = stored.config.password;
     }

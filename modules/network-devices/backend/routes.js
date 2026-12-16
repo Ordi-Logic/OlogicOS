@@ -115,6 +115,10 @@ export async function createRoutes(ctx) {
     const blank = (v) => !v || v === MASK;
     if (cfg.instanceId) { // champs masqués/vides : on réutilise ceux de l'instance stockée
       const stored = await getInstance(cfg.instanceId);
+      // Les secrets stockés ne sont réutilisés que si la cible (hôte et ports) n'a pas changé.
+      const s = stored.config;
+      const samePort = (k, def) => Number(cfg[k] ?? s[k] ?? def) === Number(s[k] ?? def);
+      if (cfg.host !== s.host || !samePort('sshPort', 22) || !samePort('telnetPort', 23) || !samePort('snmpPort', 161)) return { ok: false, error: 'invalid_input' };
       for (const k of ['username', 'password', 'enablePassword', 'snmpCommunity', 'snmpV3AuthKey', 'snmpV3PrivKey']) if (blank(cfg[k])) cfg[k] = stored.config[k];
     }
     try { return await A.probe(cfg, ctx); } catch (e) { return { ok: false, error: e.code ?? 'error' }; }

@@ -79,6 +79,8 @@ Ouvrez **http://\<hôte\>:3000**. Aucun `.env` n'est requis. Le jeton d'installa
 ```bash
 docker compose logs ologicos | grep -i jeton
 ```
+Derrière un reverse proxy (Traefik, Nginx, Caddy…), définir `TRUST_PROXY` à l'IP ou au CIDR du proxy (ou `true` pour faire confiance au loopback et aux réseaux privés) : sans cela, tous les clients partagent l'adresse du proxy pour les limites de connexion et le journal d'audit. À laisser vide en accès direct.
+
 Personnalisation (facultative, via `.env` ou l'environnement) : `OLOGICOS_PORT` (port publié), `MONGO_URI` / `MONGO_DB` (base externe ; l'URI d'environnement est prioritaire sur l'assistant).
 
 - **Volumes** : `ologicos_data` (clés, configuration) et `ologicos_mongo_data` (base). MongoDB n'est jamais publié sur l'hôte.

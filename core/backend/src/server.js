@@ -84,7 +84,7 @@ async function registerSecurityHeaders(app, config) {
  * @param {object}  [opts.setup]        assistant de premier démarrage : { dataDir, masterKey, setupToken, reload, mongoEnvLocked } (routes /api/system/setup/* seulement si fourni)
  */
 export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides, integrationFactories, setup } = {}) {
-  const app = Fastify({ logger: { level: config.logLevel } });
+  const app = Fastify({ logger: { level: config.logLevel }, trustProxy: config.trustProxy ?? false });
   const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
   await registerSecurityHeaders(app, config);
 
@@ -328,7 +328,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
  * (statut, test/enregistrement de l'URI). Aucune route métier, aucune authentification.
  */
 export async function buildSetupServer({ config = defaultConfig, setup } = {}) {
-  const app = Fastify({ logger: { level: config.logLevel } });
+  const app = Fastify({ logger: { level: config.logLevel }, trustProxy: config.trustProxy ?? false });
   await registerSecurityHeaders(app, config);
   await app.register(rateLimit, { global: false });
   app.get('/api/health', async () => ({ status: 'setup', db: 'down' })); // 200 : un conteneur en attente de configuration n'est pas « malade »

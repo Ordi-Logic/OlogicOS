@@ -5,6 +5,14 @@ const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
 const bool = (v, d) => (v === undefined || v === '' ? d : ['1', 'true', 'yes'].includes(String(v).toLowerCase()));
 
 // Lecture paresseuse : les tests peuvent modifier process.env avant d'appeler loadConfig().
+/** TRUST_PROXY : vide/false = aucun ; `true` = proxys en loopback ou réseau privé ; sinon liste d'IP/CIDR des proxys (pas de nombre de sauts : Fastify ne peut pas vérifier le pair). */
+function parseTrustProxy(raw) {
+  const v = String(raw ?? '').trim().toLowerCase();
+  if (!v || v === 'false' || v === '0' || v === 'no') return false;
+  if (['true', 'yes', '1'].includes(v)) return 'loopback, uniquelocal';
+  return v;
+}
+
 const PROTOCOL_DEFAULTS = { ssh: 4, snmp: 6, http: 8, db: 6 };
 function parseProtocolLimits(raw) {
   const out = { ...PROTOCOL_DEFAULTS };
@@ -28,6 +36,7 @@ export function loadConfig(env = process.env) {
     accessTtl: env.ACCESS_TOKEN_TTL ?? '15m',
     refreshTtlDays: num(env.REFRESH_TOKEN_TTL_DAYS, 7),
     cookieSecure: bool(env.COOKIE_SECURE, false),
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
     masterKey: env.MASTER_ENCRYPTION_KEY ?? '',
     masterKeyId: env.MASTER_ENCRYPTION_KEY_ID ?? 'k1',
     // Anciennes clés pour la rotation : "k0:<hex>,k-1:<hex>"

@@ -154,6 +154,7 @@
         "description": "Liste les mises à jour de paquets en attente (dernier audit en cache), en distinguant sécurité / standard. Ne rafraîchit pas les dépôts.",
         "handler": "checkAvailableUpdates",
         "readOnly": true,
+        "timeoutSec": 300,
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -174,6 +175,7 @@
         "description": "Installe les mises à jour de SÉCURITÉ en attente sur l'hôte (opération destructive : confirm=true obligatoire). Retourne le résumé d'exécution.",
         "handler": "applySecurityUpdates",
         "destructive": true,
+        "timeoutSec": 900,
         "inputSchema": {
           "type": "object",
           "required": [
@@ -192,6 +194,7 @@
         "description": "Installe TOUTES les mises à jour de paquets en attente sur l'hôte, sécurité et standard (y compris sur les gestionnaires qui ne distinguent pas la sécurité, ex. pacman). Ne redémarre pas l'hôte. Opération destructive : confirm=true obligatoire. Retourne le résumé d'exécution.",
         "handler": "applyAllUpdates",
         "destructive": true,
+        "timeoutSec": 900,
         "inputSchema": {
           "type": "object",
           "required": ["confirm"],

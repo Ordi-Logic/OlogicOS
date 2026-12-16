@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, inputClass, useInstances, useOpenWorkspace } from '@ologicos/sdk';
 import { MODULE_ID } from './api';
+import { PromptChips, PromptEditor, useQuickPrompts } from './components/QuickPrompts';
 
 export interface WidgetProps { instanceId?: string; instanceIds?: string[]; mode: 'single' | 'aggregate'; compact?: boolean }
 
@@ -14,8 +15,13 @@ export default function Widget({ instanceId, compact = false }: WidgetProps) {
   const inst = data.find((i) => i.id === instanceId);
   const open = useOpenWorkspace();
   const [text, setText] = useState('');
+  const [editing, setEditing] = useState(false);
+  const { saved, save } = useQuickPrompts();
+  const prompts = saved ?? CHIPS.map((k) => ({ label: t(`prompts.${k}.label`), text: t(`prompts.${k}.text`) }));
   const ask = (prompt?: string) => open(MODULE_ID, { instanceId, prompt, w: 980, h: 620 });
   const submit = (e: FormEvent) => { e.preventDefault(); const v = text.trim(); if (v) { ask(v); setText(''); } };
+
+  if (editing) return <div className="flex h-full flex-col" data-testid="copilot-widget"><PromptEditor initial={prompts} onSave={save} onClose={() => setEditing(false)} /></div>;
 
   return (
     <div className={`flex h-full flex-col gap-2 ${compact ? 'p-2' : 'p-3'}`} data-testid="copilot-widget">
@@ -28,12 +34,8 @@ export default function Widget({ instanceId, compact = false }: WidgetProps) {
         <Button type="submit" variant="primary" disabled={!text.trim()}>{t('widget.send')}</Button>
       </form>
       {!compact && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('widget.suggestions')}>
-          {CHIPS.map((k) => (
-            <button key={k} type="button" className="rounded-full border border-hud-border px-2.5 py-1 text-xs text-hud-primary transition hover:border-hud-accent hover:bg-hud-accent/15" onClick={() => ask(t(`prompts.${k}.text`))}>
-              {t(`prompts.${k}.label`)}
-            </button>
-          ))}
+        <div className="min-h-0 overflow-auto">
+          <PromptChips items={prompts} onPick={ask} onEdit={() => setEditing(true)} />
         </div>
       )}
       <Button className="mt-auto" onClick={() => ask()}>{t('widget.open')}</Button>

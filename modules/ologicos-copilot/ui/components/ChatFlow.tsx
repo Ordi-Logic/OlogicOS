@@ -5,6 +5,7 @@ import type { Approval, Msg, Part, PipelineStep, ToolPart } from '../api';
 import { ApprovalCard } from './ApprovalCard';
 import { ToolCapsule } from './ToolCapsule';
 import { PipelineGraph } from './PipelineGraph';
+import { PromptChips, PromptEditor, useQuickPrompts } from './QuickPrompts';
 
 function Parts({ parts, approvals }: { parts: Part[]; approvals: Approval[] }) {
   return (
@@ -30,6 +31,7 @@ function PipelineOf({ parts = [], steps, query, running }: { parts?: Part[]; ste
 }
 
 const CHIPS = ['health', 'incidents', 'power', 'backups'] as const;
+const DESKTOP_CHIPS = ['health', 'updates', 'alerts'] as const;
 
 interface SpeechRec { lang: string; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void }
 type SpeechCtor = new () => SpeechRec;
@@ -50,6 +52,9 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
   const { t, i18n } = useTranslation('mod:ologicos-copilot');
   const pocket = useIsPocket();
   const [text, setText] = useState('');
+  const [editing, setEditing] = useState(false);
+  const { saved, save } = useQuickPrompts();
+  const prompts = saved ?? (pocket ? CHIPS.map((k) => `pocket.chips.${k}`) : DESKTOP_CHIPS.map((k) => `prompts.${k}`)).map((k) => ({ label: t(`${k}.label`), text: t(`${k}.text`) }));
   const [listening, setListening] = useState(false);
   const rec = useRef<SpeechRec | null>(null);
   const canDictate = pocket && typeof window !== 'undefined' && !!speechCtor();
@@ -75,12 +80,9 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t('chat.label')}>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3" aria-live="polite" data-testid="chat-flow">
         {messages.length === 0 && !running && <p className="mt-6 text-center text-sm text-hud-muted">{t('chat.empty')}</p>}
-        {pocket && messages.length === 0 && !running && (
-          <ul className="flex flex-wrap justify-center gap-2" aria-label={t('pocket.chips.label')} data-testid="chat-chips">
-            {CHIPS.map((k) => (
-              <li key={k}><button type="button" disabled={disabled} className="min-h-11 rounded-full border border-hud-accent bg-hud-accent/10 px-4 text-sm text-hud-primary disabled:opacity-50" onClick={() => onSend(t(`pocket.chips.${k}.text`))}>{t(`pocket.chips.${k}.label`)}</button></li>
-            ))}
-          </ul>
+        {messages.length === 0 && !running && (editing
+          ? <PromptEditor initial={prompts} onSave={save} onClose={() => setEditing(false)} />
+          : <PromptChips items={prompts} disabled={disabled} centered onPick={onSend} onEdit={() => setEditing(true)} />
         )}
         {messages.map((m, i) => (
           <Bubble key={i} role={m.role}>

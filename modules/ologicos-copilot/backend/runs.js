@@ -3,6 +3,9 @@ import { runAgent, historyOf, sessionOf } from './agent.js';
 import { saveConversation, capMessages, listMemories } from './store.js';
 import { buildLocalTools } from './local-tools.js';
 
+// Un réveil peut tomber en l'absence de l'utilisateur : ses cartes d'approbation l'attendent bien plus longtemps qu'en direct.
+const followupApprovalTtlMs = () => Number(process.env.OLOGICOS_COPILOT_FOLLOWUP_APPROVAL_TTL_MS) || 24 * 3600_000;
+
 /**
  * Exécutions en arrière-plan (une par conversation). Chaque événement temps réel part vers l'utilisateur
  * demandeur uniquement (ctx.realtime.emitToUser), jamais vers le bus.
@@ -14,7 +17,7 @@ export function createRuns(ctx, approvals, questions, getFollowups = () => null)
   const isRunning = (conversationId) => byConversation.has(conversationId);
 
   /** Lance l'exécution ; retourne { runId } tout de suite. */
-  function start({ conversation, instance, config, user, mode, language, text, disabledModules, origin = null, chain = 0 }) {
+  function start({ conversation, instance, config, user, mode, language, text, disabledModules, origin = null, chain = 0, preapproval }) {
     const runId = randomUUID();
     const ac = new AbortController();
     const run = { runId, conversationId: conversation._id, userId: user.id, ac };
@@ -24,7 +27,7 @@ export function createRuns(ctx, approvals, questions, getFollowups = () => null)
     const emit = (type, payload = {}) => {
       try { ctx.realtime.emitToUser(user.id, `ologicos-copilot.${type}`, { conversationId: conversation._id, runId, ...payload }); } catch { /* socket indisponible */ }
     };
-    const approve = (req) => approvals.request({ ...req, runId, conversationId: conversation._id, userId: user.id, emit });
+    const approve = (req) => approvals.request({ ...req, runId, conversationId: conversation._id, userId: user.id, emit, ...(origin === 'followup' ? { ttlMs: followupApprovalTtlMs() } : {}) });
     const isGranted = (name, instanceId) => approvals.isGranted(user.id, conversation._id, name, instanceId);
     emit('run-started', { origin });
 
@@ -40,7 +43,7 @@ export function createRuns(ctx, approvals, questions, getFollowups = () => null)
         const memories = await listMemories(ctx, user.id);
         result = await runAgent({
           ctx, instance, config, history: historyOf(base), userText: text, language, actor: user, mode, disabledModules,
-          signal: ac.signal, emit, approve, isGranted, localTools, memories, parts, session,
+          signal: ac.signal, emit, approve, isGranted, preapproval, localTools, memories, parts, session,
         });
         status = result.status; usage = result.usage;
       } catch (e) {

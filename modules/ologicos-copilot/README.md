@@ -9,6 +9,7 @@ Un routeur d'intention (modèle léger, configurable séparément ; « même mod
 - **Autoriser pour la session** : sur la carte d'approbation, un outil peut être autorisé pour le reste de la conversation (cette instance ou toutes), 8 h, révocable. Perdu au redémarrage.
 - **Questions** : l'assistant peut afficher un formulaire (texte, nombre, oui/non, choix) et attend la réponse.
 - **Vérifications différées** : « revérifie dans 5 minutes » ou « préviens-moi quand la VM est revenue » programment un réveil réel, même fenêtre fermée. Pendant un réveil, les outils autorisés pour la session s'exécutent sans personne devant l'écran.
+- **Pré-approbation** : si la tâche programmée prévoit une action modificatrice, le Co-Pilote la présente tout de suite : « Pré-approuver » (elle s'exécutera sans vous attendre) ou « Me demander au moment » (la carte vous attend 24 h).
 - **Liste d'étapes** affichée pour les opérations longues, **mémoire du homelab** par utilisateur (bouton dans l'en-tête), **notification externe** via les connecteurs de Paramètres système.
 
 ## Prérequis / réglages
@@ -16,6 +17,7 @@ Un routeur d'intention (modèle léger, configurable séparément ; « même mod
 - `MCP_TOOL_TIMEOUT_MS` : l'outil MCP `ologicos_copilot_ask_diagnostic` exécute une boucle LLM complète ; prévoir 120000 ou plus.
 - `OLOGICOS_COPILOT_APPROVAL_TTL_MS` (défaut 600000) : durée avant refus automatique d'une approbation.
 - `OLOGICOS_COPILOT_QUESTION_TTL_MS` (défaut 600000) : durée d'attente d'une réponse à un formulaire.
+- `OLOGICOS_COPILOT_FOLLOWUP_APPROVAL_TTL_MS` (défaut 86400000) : durée d'attente d'une approbation demandée pendant un réveil.
 - `OLOGICOS_COPILOT_FOLLOWUP_TICK_MS` (défaut 15000) : fréquence de balayage des réveils programmés.
 
 ## Sécurité

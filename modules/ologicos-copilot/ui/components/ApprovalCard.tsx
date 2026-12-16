@@ -26,7 +26,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
   return (
     <div role="alertdialog" aria-label={t('approval.title')} data-testid="approval-card" className={`my-2 rounded-md border-2 bg-hud-surface-strong p-3 shadow-hud-glow ${tone}`}>
       <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Icon name="alert" size={16} />{t('approval.title')}
-        <span className="ml-auto text-xs font-normal text-hud-muted">{t('approval.expiresIn', { sec: left })}</span></div>
+        <span className="ml-auto text-xs font-normal text-hud-muted">{left > 3600 ? t('approval.expiresInHours', { hours: Math.round(left / 3600) }) : t('approval.expiresIn', { sec: left })}</span></div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-hud-text">
         <dt className="text-hud-muted">{t('approval.action')}</dt><dd className="font-mono">{approval.name}{approval.destructive ? ` — ${t('approval.destructive')}` : ''}</dd>
         <dt className="text-hud-muted">{t('approval.instance')}</dt><dd>{approval.instanceName ?? approval.instanceId ?? '—'}</dd>

@@ -362,3 +362,39 @@ describe('Settings', () => {
     expect(screen.getByTestId('dm-f-pin')).toHaveValue('SHA256:abc');
   });
 });
+
+describe('Workspace — modification d\'un conteneur', () => {
+  const id = 'a'.repeat(64);
+  const open = async (responses: (url: string) => unknown) => {
+    const fallback = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, opts?: unknown) => responses(url) ?? fallback(url, opts));
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace initialInstanceId="a" />);
+    await waitFor(() => screen.getAllByTestId('dm-row'));
+    fireEvent.click(within(screen.getAllByTestId('dm-row').find((r) => r.getAttribute('data-name') === 'web')!).getByTestId('dm-edit'));
+  };
+  it('formulaire pré-rempli, secret masqué renvoyé tel quel, envoi vers /update', async () => {
+    await open((url) => (url.endsWith('/config') ? {
+      id, name: 'web', savedStack: null, image: 'nginx:1.25', restartPolicy: 'always', networkMode: 'shop_default',
+      ports: [{ hostPort: 8080, containerPort: 80, protocol: 'tcp', hostIp: '' }], volumes: [],
+      env: [{ key: 'DB_PASSWORD', value: '********', isSecret: true }], memoryLimitMb: null, cpuLimit: null,
+    } : url.endsWith('/update') ? { deployId: 'd1' } : undefined));
+    await waitFor(() => expect(screen.getByTestId('dm-dc-image')).toHaveValue('nginx:1.25'));
+    fireEvent.change(screen.getByTestId('dm-dc-image'), { target: { value: 'nginx:1.27' } });
+    fireEvent.click(screen.getByTestId('dm-dc-submit'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(`/api/modules/docker-manager/a/containers/${id}/update`, { method: 'POST', json: {
+      name: 'web', image: 'nginx:1.27', pullPolicy: 'if-not-present', restartPolicy: 'always', autoStart: true, networkMode: 'shop_default',
+      ports: [{ hostPort: 8080, containerPort: 80, protocol: 'tcp' }], volumes: [], env: [{ key: 'DB_PASSWORD', value: '********', isSecret: true }],
+    } }));
+    await waitFor(() => screen.getByTestId('dm-console'));
+  });
+  it('conteneur d\'une stack enregistrée : ouvre le Compose, nom verrouillé, redéploie la stack', async () => {
+    await open((url) => (url.endsWith('/config') ? { id, name: 'web', savedStack: 'shop' }
+      : url.endsWith('/stacks/saved/shop') ? { stackName: 'shop', composeYaml: 'services: {}', env: [{ key: 'PW', value: '********', isSecret: true }] }
+      : url.endsWith('/stacks/deploy') ? { deployId: 'd2' } : undefined));
+    await waitFor(() => expect(screen.getByTestId('dm-cs-yaml')).toHaveValue('services: {}'));
+    expect(screen.getByTestId('dm-cs-name')).toHaveAttribute('readonly');
+    fireEvent.click(screen.getByTestId('dm-cs-submit'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/stacks/deploy', { method: 'POST', json: { stackName: 'shop', composeYaml: 'services: {}', envVars: [{ key: 'PW', value: '********', isSecret: true }] } }));
+  });
+});

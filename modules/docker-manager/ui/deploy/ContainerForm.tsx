@@ -22,7 +22,7 @@ export function toBody(s: ContainerState) {
   };
 }
 
-export default function ContainerForm({ instanceId, value, onChange, networks, busy, error, onDeploy }: { instanceId: string; value: ContainerState; onChange: (s: ContainerState) => void; networks: Net[]; busy: boolean; error: string | null; onDeploy: () => void }) {
+export default function ContainerForm({ instanceId, value, onChange, networks, busy, error, editing = false, onDeploy }: { editing?: boolean; instanceId: string; value: ContainerState; onChange: (s: ContainerState) => void; networks: Net[]; busy: boolean; error: string | null; onDeploy: () => void }) {
   const { t } = useTranslation('mod:docker-manager');
   const set = (p: Partial<ContainerState>) => onChange({ ...value, ...p });
   const check = useAction(); const [tag, setTag] = useState<string | null>(null);
@@ -43,7 +43,7 @@ export default function ContainerForm({ instanceId, value, onChange, networks, b
             {['unless-stopped', 'always', 'on-failure', 'no'].map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
         <label className="flex flex-col gap-1">{t('deploy.network')}
           <select className={inputClass} data-testid="dm-dc-network" value={value.networkMode} onChange={(e) => set({ networkMode: e.target.value })}>
-            <option value="">{t('deploy.networkDefault')}</option>{networks.map((n) => <option key={n.id} value={n.name}>{n.name}</option>)}</select></label>
+            <option value="">{t('deploy.networkDefault')}</option>{value.networkMode && !networks.some((n) => n.name === value.networkMode) && <option value={value.networkMode}>{value.networkMode}</option>}{networks.map((n) => <option key={n.id} value={n.name}>{n.name}</option>)}</select></label>
         <label className="flex flex-col gap-1">{t('deploy.pullPolicy')}
           <select className={inputClass} value={value.pullPolicy} onChange={(e) => set({ pullPolicy: e.target.value as ContainerState['pullPolicy'] })}>
             <option value="always">{t('deploy.pullAlways')}</option><option value="if-not-present">{t('deploy.pullIfMissing')}</option></select></label>
@@ -67,9 +67,9 @@ export default function ContainerForm({ instanceId, value, onChange, networks, b
         <label className="flex flex-col gap-1">{t('deploy.memLimit')}<input className={inputClass} inputMode="numeric" value={value.memoryLimitMb} onChange={(e) => set({ memoryLimitMb: e.target.value })} /></label>
         <label className="flex flex-col gap-1">{t('deploy.cpuLimit')}<input className={inputClass} inputMode="decimal" value={value.cpuLimit} onChange={(e) => set({ cpuLimit: e.target.value })} /></label>
       </div>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={value.autoStart} onChange={(e) => set({ autoStart: e.target.checked })} />{t('deploy.autoStart')}</label>
+      {!editing && <label className="flex items-center gap-2"><input type="checkbox" checked={value.autoStart} onChange={(e) => set({ autoStart: e.target.checked })} />{t('deploy.autoStart')}</label>}
       {error && <p role="alert" className="text-hud-danger" data-testid="dm-dc-error">{errText(t, error)}</p>}
-      <Button type="submit" data-testid="dm-dc-submit" disabled={busy || !value.name.trim() || !value.image.trim()}>{t('deploy.submit')}</Button>
+      <Button type="submit" data-testid="dm-dc-submit" disabled={busy || !value.name.trim() || !value.image.trim()}>{editing ? t('edit.submit') : t('deploy.submit')}</Button>
     </form>
   );
 }

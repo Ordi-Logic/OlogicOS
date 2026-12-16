@@ -96,7 +96,8 @@
     "unpause": "Resume",
     "logs": "Logs",
     "inspect": "Inspect",
-    "remove": "Remove"
+    "remove": "Remove",
+    "edit": "Edit"
   },
   "stack": {
     "startAll": "Start all",
@@ -231,7 +232,15 @@
     "missing_variable": "Required variable missing.",
     "invalid_network": "Invalid network.",
     "network_missing": "External network not found.",
-    "deploy_in_progress": "A deployment is already running on this host."
+    "deploy_in_progress": "A deployment is already running on this host.",
+    "edit_requires_admin": "This container has extended access to the host: only an administrator can edit it.",
+    "edit_self": "OlogicOS cannot edit the container it is running in.",
+    "edit_unsupported": "This container is auto-removed (--rm) and cannot be edited.",
+    "edit_in_stack": "This container belongs to an OlogicOS stack: edit the stack.",
+    "edit_has_dependents": "Other containers share this one's network: it cannot be edited.",
+    "update_rolled_back": "The change failed. The original container was restored.",
+    "rollback_failed": "The change failed and the original container could not be restored automatically. Check the host.",
+    "not_running": "The container was created but does not stay running. Check its logs."
   },
   "events": {
     "metrics": "Metrics collected",
@@ -313,10 +322,21 @@
       "running": "Running",
       "created": "Created",
       "done": "Done",
-      "error": "Error"
+      "error": "Error",
+      "rollback": "Restoring the previous container"
     }
   },
   "warnings": {
     "port_in_use": "Port already published on the host."
+  },
+  "edit": {
+    "title": "Edit “{{name}}”",
+    "close": "Close",
+    "submit": "Apply changes",
+    "containerHint": "The container will be recreated (short downtime). Volumes are kept; if the new container does not start, the previous one is restored.",
+    "secretHint": "Leave ******** to keep the current value.",
+    "stackHint": "This container is part of the “{{name}}” stack: edit its Compose file. Only changed services are recreated, with no automatic rollback.",
+    "composeWarn": "This container was created by Docker Compose outside OlogicOS (project “{{name}}”). Apply the change to its docker-compose.yml too, or the next “docker compose up” will undo it.",
+    "elevatedWarn": "This container has extended access to the host (privileges, mount or network). It will be recreated with the same access."
   }
 }

@@ -384,7 +384,8 @@ test('stacks-store : secrets chiffrés en base, masqués en lecture, déchiffré
 test('modèles : catalogue lisible et chaque modèle est un Compose valide', async () => {
   const { call, admin } = await setup();
   const { templates } = (await call('GET', '/templates', admin)).json();
-  assert.ok(templates.length >= 8);
+  assert.ok(templates.length >= 9);
+  assert.ok(templates.some((t) => t.id === 'mongodb'));
   const policy = { roots: ['/var/lib/docker/volumes'], allowSocket: true, allowHostNetwork: false };
   for (const t of templates) {
     const vars = Object.fromEntries(t.variables.map((x) => [x.key, x.default || 'x']));
@@ -420,4 +421,164 @@ test('MCP : prune sans confirm refusé par le handler lui-même (hors validation
   const ctx = { instance: { id: 'prune-guard', config: {} }, events: { emit: (type, payload) => events.push({ type, payload }) }, db: null };
   await assert.rejects(M.prune({ kind: 'volumes' }, ctx), { message: 'confirmation_required' });
   assert.deepEqual(events.map((e) => [e.payload.action, e.payload.result]), [['prune.volumes', 'confirmation_required']]);
+});
+
+// ── Modification d'un conteneur existant ────────────────────────────────────────────────────
+const RC = await import('../../../modules/docker-manager/backend/recreate.js');
+const OLD_ID = 'ddd'.padEnd(64, '0');
+function editWorld({ host = {}, config = {}, mounts, running = true, fail = {}, newRunning = true, labels = {} } = {}) {
+  const calls = [];
+  const old = {
+    Id: OLD_ID, Name: '/app', Image: 'sha256:oldimg', State: { Running: running, Status: running ? 'running' : 'exited' },
+    Config: { Image: 'app:1', Env: ['PATH=/usr/bin', 'DB_PASSWORD=hunter2', 'MODE=prod'], Cmd: ['serve'], User: 'app', Labels: { keep: 'yes', vendor: 'img', ...labels }, Hostname: OLD_ID.slice(0, 12), ...config },
+    HostConfig: { NetworkMode: 'front', RestartPolicy: { Name: 'always', MaximumRetryCount: 0 }, PortBindings: { '80/tcp': [{ HostIp: '', HostPort: '9090' }], '53/udp': [{ HostIp: '', HostPort: '' }] }, Binds: ['appdata:/data:rw,z'], CapDrop: ['NET_RAW'], ...host },
+    Mounts: mounts ?? [{ Type: 'volume', Name: 'appdata', Destination: '/data', RW: true }, { Type: 'volume', Name: 'anon123', Destination: '/cache', RW: true }],
+    NetworkSettings: { Networks: { back: { Aliases: ['db-client'] }, front: { Aliases: ['app', OLD_ID.slice(0, 12)] } } },
+  };
+  const op = (name, ret = { ok: true }) => async (...a) => { calls.push([name, ...a]); if (fail[name]?.(...a)) throw Object.assign(new Error('x'), { code: 'PROTOCOL' }); return ret; };
+  const client = () => ({
+    ping: async () => true, info: async () => ({}), version: async () => ({}), df: async () => ({}), stats: async () => STATS,
+    listContainers: async () => [raw('ddd', 'app', { ports: [{ IP: '0.0.0.0', PublicPort: 9090, PrivatePort: 80, Type: 'tcp' }] }), raw('eee', 'other', { ports: [{ IP: '0.0.0.0', PublicPort: 7000, PrivatePort: 70, Type: 'tcp' }] }), ...(fail.dependents ? [{ ...raw('fff', 'sidecar'), HostConfig: { NetworkMode: `container:${OLD_ID}` } }] : [])],
+    listImages: async () => [], listVolumes: async () => ({ Volumes: [] }), listNetworks: async () => [],
+    inspect: async (id) => (id.startsWith('new') ? { State: { Running: newRunning, Status: newRunning ? 'running' : 'exited' } } : structuredClone(old)),
+    inspectImage: async () => ({ Config: { Env: ['PATH=/usr/bin'], Cmd: ['serve'], Labels: { vendor: 'img' } } }),
+    pullImage: op('pullImage'), stop: op('stop'), start: op('start'), remove: op('remove'), rename: op('rename'),
+    createContainer: op('createContainer', { id: 'newcontainer' }), createNetwork: op('createNetwork'), connectNetwork: op('connectNetwork'),
+  });
+  const inst = { id: `edit-${Math.random()}`, config: { connectionType: 'ssh', host: 'h', username: 'u', privateKey: 'k' } };
+  const ctx = { connectors: { docker: { client } }, db: null, events: { emit() {} }, logger: null };
+  const steps = []; const rep = { steps, step: (phase) => steps.push(phase), layer() {}, resetLayers() {}, log() {} };
+  const get = () => RC.editableConfig(ctx, inst, 'app', { role: 'operator' });
+  const run = async (patch = {}, role = 'operator') => {
+    const c = await RC.editableConfig(ctx, inst, 'app', { role: 'admin' });
+    const spec = { name: c.name, image: c.image, pullPolicy: 'if-not-present', restartPolicy: c.restartPolicy, networkMode: c.networkMode, ports: c.ports.map(({ hostIp, ...p }) => p), volumes: c.volumes, env: c.env, ...patch };
+    return RC.updateContainer(ctx, inst, { id: 'app', role, spec }, rep);
+  };
+  return { calls, ctx, inst, get, run, steps, names: () => calls.map((c) => c[0]) };
+}
+
+test('modification : configuration éditable, secrets masqués, env de l\'image exclu', async () => {
+  const c = await editWorld().get();
+  assert.deepEqual(c.env, [{ key: 'DB_PASSWORD', value: V.MASK, isSecret: true }, { key: 'MODE', value: 'prod', isSecret: false }]);
+  assert.deepEqual(c.ports, [{ hostPort: 9090, containerPort: 80, protocol: 'tcp', hostIp: '' }]);
+  assert.deepEqual(c.volumes.map((v) => [v.source, v.target]), [['appdata', '/data'], ['anon123', '/cache']]);
+  assert.equal(c.networkMode, 'front');
+  assert.ok(!JSON.stringify(c).includes('hunter2'));
+});
+
+test('modification : recréation — secret réutilisé, volumes, réseaux et réglages non affichés conservés', async () => {
+  process.env.DEPLOY_VERIFY_MS = '0';
+  const w = editWorld();
+  const r = await w.run({ image: 'app:2', ports: [{ hostPort: 9191, containerPort: 80 }], memoryLimitMb: 256 });
+  assert.equal(r.ok, true);
+  assert.deepEqual(w.names(), ['stop', 'rename', 'createContainer', 'connectNetwork', 'start', 'remove']);
+  const spec = w.calls.find((c) => c[0] === 'createContainer')[1];
+  assert.equal(spec.name, 'app'); assert.equal(spec.Image, 'app:2');
+  assert.deepEqual(spec.Env, ['DB_PASSWORD=hunter2', 'MODE=prod']);
+  assert.equal(spec.User, 'app'); assert.equal(spec.Cmd, undefined); assert.equal(spec.Hostname, undefined);
+  assert.deepEqual(spec.Labels, { keep: 'yes' });
+  assert.deepEqual(spec.HostConfig.Binds, ['appdata:/data:rw,z']);
+  assert.deepEqual(spec.HostConfig.Mounts, [{ Type: 'volume', Source: 'anon123', Target: '/cache', ReadOnly: false }]);
+  assert.deepEqual(spec.HostConfig.PortBindings, { '53/udp': [{ HostIp: '', HostPort: '' }], '80/tcp': [{ HostIp: '', HostPort: '9191' }] });
+  assert.deepEqual(spec.HostConfig.CapDrop, ['NET_RAW']); assert.equal(spec.HostConfig.Memory, 256 * 1048576);
+  assert.deepEqual(spec.NetworkingConfig.EndpointsConfig, { front: { Aliases: ['app'] } });
+  assert.deepEqual(w.calls.find((c) => c[0] === 'connectNetwork').slice(1), ['back', 'newcontainer', { Aliases: ['db-client'] }]);
+  assert.deepEqual(w.calls.at(-1), ['remove', OLD_ID, { force: true }]); // jamais removeVolumes
+});
+
+test('modification : un conteneur arrêté reste arrêté', async () => {
+  const w = editWorld({ running: false });
+  await w.run({ restartPolicy: 'no' });
+  assert.deepEqual(w.names(), ['rename', 'createContainer', 'connectNetwork', 'remove']);
+});
+
+test('modification : retour arrière à chaque étape', async () => {
+  process.env.DEPLOY_VERIFY_MS = '0';
+  const cases = [
+    ['pull', { fail: { pullImage: () => true } }, { pullPolicy: 'always' }, 'PROTOCOL', ['pullImage']],
+    ['stop', { fail: { stop: () => true } }, {}, 'update_rolled_back', ['stop', 'start']],
+    ['rename', { fail: { rename: () => true } }, {}, 'update_rolled_back', ['stop', 'rename', 'start']],
+    ['create', { fail: { createContainer: () => true } }, {}, 'update_rolled_back', ['stop', 'rename', 'createContainer', 'rename', 'start']],
+    ['réseau', { fail: { connectNetwork: () => true } }, {}, 'update_rolled_back', ['stop', 'rename', 'createContainer', 'connectNetwork', 'remove', 'rename', 'start']],
+    ['start', { fail: { start: (id) => id === 'newcontainer' } }, {}, 'update_rolled_back', ['stop', 'rename', 'createContainer', 'connectNetwork', 'start', 'remove', 'rename', 'start']],
+    ['crash', { newRunning: false }, {}, 'update_rolled_back', ['stop', 'rename', 'createContainer', 'connectNetwork', 'start', 'remove', 'rename', 'start']],
+    ['double', { fail: { start: () => true } }, {}, 'rollback_failed', ['stop', 'rename', 'createContainer', 'connectNetwork', 'start', 'remove', 'rename', 'start']],
+  ];
+  for (const [label, o, patch, code, expected] of cases) {
+    const w = editWorld(o);
+    await assert.rejects(w.run(patch), { code }, label);
+    assert.deepEqual(w.names(), expected, label);
+  }
+  const w = editWorld({ fail: { createContainer: () => true } });
+  await w.run().catch(() => {});
+  assert.deepEqual(w.calls.filter((c) => c[0] === 'rename').at(-1), ['rename', OLD_ID, 'app']);
+});
+
+test('modification : refus avant toute action', async () => {
+  const cases = [
+    [{}, { name: 'other' }, 'CONFLICT'],
+    [{}, { ports: [{ hostPort: 7000, containerPort: 80 }] }, 'port_conflict'],
+    [{}, { volumes: [{ source: '/etc', target: '/host' }] }, 'bind_mount_forbidden'],
+    [{}, { networkMode: 'host' }, 'host_network_forbidden'],
+    [{}, { env: [{ key: 'UNKNOWN', value: V.MASK }] }, 'invalid_env'],
+    [{ host: { AutoRemove: true } }, {}, 'edit_unsupported'],
+    [{ fail: { dependents: true } }, {}, 'edit_has_dependents'],
+  ];
+  for (const [o, patch, code] of cases) {
+    const w = editWorld(o);
+    await assert.rejects(w.run(patch), { code }, code);
+    assert.deepEqual(w.names(), [], code);
+  }
+});
+
+test('modification : conteneur à accès étendu réservé aux admins', async () => {
+  process.env.DEPLOY_VERIFY_MS = '0';
+  for (const o of [{ host: { Privileged: true } }, { host: { PidMode: 'host' } }, { host: { CapAdd: ['SYS_ADMIN'] } }, { mounts: [{ Type: 'bind', Source: '/var/run/docker.sock', Destination: '/var/run/docker.sock', RW: true }] }]) {
+    const w = editWorld(o);
+    await assert.rejects(w.get(), { code: 'edit_requires_admin' });
+    await assert.rejects(w.run(), { code: 'edit_requires_admin' });
+    assert.deepEqual(w.names(), []);
+    assert.equal((await w.run({}, 'admin')).ok, true);
+  }
+});
+
+test('modification : conteneur d\'une stack enregistrée → renvoi vers la stack', async () => {
+  const w = editWorld({ labels: { 'com.docker.compose.project': 'demo', 'ologicos.managed': 'true' } });
+  w.ctx.db = { forInstance: () => ({ collection: () => ({ findOne: async () => ({ stackName: 'demo', composeYaml: 'x', env: [] }) }) }) };
+  assert.equal((await w.get()).savedStack, 'demo');
+  await assert.rejects(RC.planUpdate(w.ctx, w.inst, 'app', {}, { role: 'admin' }), { code: 'edit_in_stack' });
+});
+
+test('modification HTTP : RBAC et 202', async () => {
+  process.env.DEPLOY_VERIFY_MS = '0';
+  const { call, id, op, viewer, dock } = await setup();
+  const orig = dock.client; const calls = [];
+  dock.client = (t) => ({ ...orig(t), inspect: async (x) => ({ ...INSPECT(x), Mounts: [] }), rename: async (...a) => { calls.push(a); } });
+  assert.equal((await call('GET', `/${id}/containers/web/config`, viewer)).statusCode, 403);
+  const cfg = await call('GET', `/${id}/containers/web/config`, op);
+  assert.equal(cfg.statusCode, 200, cfg.body);
+  assert.ok(!cfg.body.includes('hunter2') && !cfg.body.includes('p4ss'));
+  const body = { name: 'web', image: 'nginx:1.27', env: cfg.json().env };
+  assert.equal((await call('POST', `/${id}/containers/web/update`, viewer, body)).statusCode, 403);
+  assert.equal((await call('POST', `/${id}/containers/web/update`, op, { ...body, image: 'bad image!' })).statusCode, 400);
+  assert.equal((await call('POST', `/${id}/containers/web/update`, op, body)).statusCode, 202);
+  await wait(200);
+  assert.ok(calls.length >= 1);
+});
+
+test('déploiement : conteneur qui ne reste pas démarré → événement final « error » avec code (conteneur et stack)', async () => {
+  process.env.DEPLOY_VERIFY_MS = '0';
+  const { startDeploy } = await import('../../../modules/docker-manager/backend/deployer.js');
+  for (const [kind, input] of [['container', { name: 'crashy', image: 'busybox' }], ['stack', { stackName: 'demo', composeYaml: 'services:\n  a:\n    image: busybox\n' }]]) {
+    const dock = fakeConnector(); const orig = dock.client;
+    dock.client = (t) => ({ ...orig(t), inspect: async (id) => ({ ...INSPECT(id), State: { Running: false, Status: 'exited', ExitCode: 1 } }) });
+    const emitted = [];
+    const ctx = { connectors: { docker: dock }, db: null, events: { emit() {} }, realtime: { emitToUser: (u, t, p) => emitted.push(p) } };
+    const inst = { id: `crash-${kind}`, config: { connectionType: 'ssh', host: 'h', username: 'u', privateKey: 'k' } };
+    const r = await startDeploy(ctx, inst, kind, input, { userId: 'u1' }).done;
+    assert.deepEqual([r.ok, r.code], [false, 'not_running'], kind);
+    const errors = emitted.filter((p) => p.phase === 'error');
+    assert.deepEqual(errors.map((p) => p.code), [undefined, 'not_running'], kind); // erreur de service (non finale), puis événement final
+    assert.equal(emitted.at(-1), errors.at(-1), kind);
+  }
 });

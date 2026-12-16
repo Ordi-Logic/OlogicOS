@@ -211,6 +211,7 @@ export function createDockerConnector({
       inspect: (id) => use(() => ctr(id).inspect()),
       stats: (id, { signal } = {}) => use(() => ctr(id).stats(withSignal({ stream: false }, signal))),
       start: lifecycle('start'), stop: lifecycle('stop'), restart: lifecycle('restart'), pause: lifecycle('pause'), unpause: lifecycle('unpause'),
+      rename: (id, name) => use(() => ctr(id).rename({ name: assertId(name) })).then(() => ({ ok: true })),
       remove: (id, { force = false, removeVolumes = false } = {}) => use(() => ctr(id).remove({ force: !!force, v: !!removeVolumes })).then(() => ({ ok: true })),
       listImages: (o = {}) => use((d) => d.listImages({ all: false, ...o })),
       removeImage: (id, { force = false } = {}) => use((d) => d.getImage(assertImage(id)).remove({ force: !!force })),
@@ -236,6 +237,7 @@ export function createDockerConnector({
       createContainer: (spec) => use(async (d) => { const c = await d.createContainer(spec); return { id: c.id }; }),
       createNetwork: (spec) => use(async (d) => { const n = await d.createNetwork(spec); return { id: n.id }; }),
       createVolume: (spec) => use((d) => d.createVolume(spec)),
+      connectNetwork: (network, id, config = {}) => use((d) => d.getNetwork(assertId(network)).connect({ Container: assertId(id), EndpointConfig: config })).then(() => ({ ok: true })),
 
       /**
        * Dernières lignes de logs (sans suivi). → { lines: [{ stream, text }], truncated }

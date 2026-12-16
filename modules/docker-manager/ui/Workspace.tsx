@@ -4,6 +4,7 @@ import { Button, InstancePicker, StatusDot, useAuthRole, useInstances, useWorksp
 import InspectorDrawer from './components/InspectorDrawer';
 import PruneDialog from './components/PruneDialog';
 import DeployDrawer from './components/DeployDrawer';
+import EditDrawer from './components/EditDrawer';
 import Containers from './tabs/Containers';
 import Logs from './tabs/Logs';
 import Resources from './tabs/Resources';
@@ -24,7 +25,8 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
   const [inspected, setInspected] = useState<Ctr | null>(null);
   const [pruning, setPruning] = useState(false);
   const [deploying, setDeploying] = useState(false);
-  useEffect(() => { setLogTarget(null); setInspected(null); }, [instanceId]);
+  const [editing, setEditing] = useState<Ctr | null>(null);
+  useEffect(() => { setLogTarget(null); setInspected(null); setEditing(null); }, [instanceId]);
 
   const e = snapshot?.engine;
   const openLogs = (c: Ctr) => { setLogTarget(c.name); setTab('logs'); };
@@ -54,13 +56,14 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
               </button>))}
           </div>
           <div id="dm-panel-main" role="tabpanel" aria-labelledby={`dm-tab-${tab}`} className="flex min-h-0 flex-1 flex-col overflow-auto">
-            {tab === 'containers' ? <Containers instanceId={instanceId} snapshot={snapshot} host={host} canAct={canAct} onLogs={openLogs} onInspect={setInspected} onChanged={() => void reload()} />
+            {tab === 'containers' ? <Containers instanceId={instanceId} snapshot={snapshot} host={host} canAct={canAct} onLogs={openLogs} onInspect={setInspected} onEdit={setEditing} onChanged={() => void reload()} />
               : tab === 'logs' ? <Logs instanceId={instanceId} containers={snapshot.containers} target={logTarget} onTarget={(n) => setLogTarget(n || null)} />
               : <Resources instanceId={instanceId} snapshot={snapshot} canAct={canAct} onChanged={() => void reload()} />}
           </div>
         </>)}
       {inspected && <InspectorDrawer instanceId={instanceId} containerId={inspected.id} onClose={() => setInspected(null)} />}
       {deploying && snapshot && <DeployDrawer instanceId={instanceId} networks={snapshot.networks} onClose={() => setDeploying(false)} onDeployed={(p) => { setTab('containers'); void reload(); if (p.kind === 'stack' || p.kind === 'container') setLogTarget(null); }} />}
+      {editing && snapshot && <EditDrawer key={editing.id} instanceId={instanceId} containerId={editing.id} networks={snapshot.networks} onClose={() => { setEditing(null); void reload(); }} />}
       {pruning && <PruneDialog instanceId={instanceId} onClose={() => setPruning(false)} onDone={() => void reload()} />}
     </div>
   );

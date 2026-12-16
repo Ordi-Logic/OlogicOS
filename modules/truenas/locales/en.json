@@ -20,7 +20,6 @@
   "none": "Nothing to show.",
   "cancel": "Cancel",
   "save": "Save",
-  "close": "Close",
   "create": "Create",
   "delete": "Delete",
   "live": { "on": "● Live", "off": "○ No live feed" },

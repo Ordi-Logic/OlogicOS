@@ -21,7 +21,6 @@
   "none": "—",
   "cancel": "Annuler",
   "save": "Enregistrer",
-  "close": "Fermer",
   "live": { "on": "● Temps réel", "off": "○ Hors ligne" },
   "tabs": { "nowplaying": "Lectures en direct", "libraries": "Bibliothèques & ajouts", "stats": "Historique & bande passante", "maintenance": "Maintenance & outils" },
   "header": {

@@ -43,8 +43,9 @@ export function Dock() {
 
   return (
     <nav aria-label={t('shell.dock')} className="pointer-events-none fixed inset-x-0 bottom-3 z-[7000] flex justify-center px-3">
+      {/* Hors de la barre : le panneau est centré sur l’écran (la barre, elle, change de largeur). */}
+      <AppLauncherMenu open={launcher} onClose={() => setLauncher(false)} triggerRef={launcherRef} />
       <div className="hud-glass-strong pointer-events-auto relative flex max-w-full items-end gap-1.5 rounded-2xl border border-hud-border px-2.5 py-2 shadow-hud-glow">
-        <AppLauncherMenu open={launcher} onClose={() => setLauncher(false)} triggerRef={launcherRef} />
         <ul className="flex shrink-0 items-end gap-1.5" aria-label={t('shell.launchers')}>
           <li>
             <button ref={launcherRef} className={`${launcherBtn} ${launcher ? 'border-hud-accent/70 bg-hud-accent/20' : ''}`} aria-haspopup="dialog" aria-expanded={launcher}

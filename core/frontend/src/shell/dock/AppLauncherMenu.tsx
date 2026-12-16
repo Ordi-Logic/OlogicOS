@@ -8,6 +8,7 @@ import { tm } from '../../i18n';
 import { useAuth } from '../../auth/session';
 import { useWindows } from '../../store/windows';
 import { MAX_WIDGETS, useDesktop } from '../../store/desktop';
+import { POCKET_GROUPS, groupOf } from '../pocket/model';
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const SYSTEM = '__system';
@@ -45,14 +46,15 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
   }, [open, onClose, triggerRef]);
 
   const entries = useMemo<Entry[]>(() => {
-    const catLabel = (c: string) => t(`launcher.categories.${c}`, { defaultValue: c });
+    // Le libellé brut de la catégorie reste cherchable (« supervision », « virtualisation »…).
+    const rawLabel = (c?: string) => (c ? t(`launcher.categories.${c}`, { defaultValue: c }) : '');
     const mods = modules.filter((m) => m.status === 'loaded' && m.manifest).map<Entry>((m) => {
       const ui = getModuleUi(m.id);
       const man = m.manifest!;
-      const category = man.category ?? 'other';
+      const category = groupOf(man.category);
       return {
         id: m.id, kind: 'module', name: tm(m.id, man.name, m.id), description: tm(m.id, man.description, ''), icon: man.icon ?? 'box',
-        category, categoryLabel: catLabel(category),
+        category, categoryLabel: `${t(`pocket.modules.groups.${category}`)} ${rawLabel(man.category)}`,
         instances: instances.filter((i) => i.moduleId === m.id).length, hasWorkspace: !!ui?.Workspace, canPin: !!ui?.Widget,
       };
     });
@@ -63,9 +65,14 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
     return [...mods.sort((a, b) => a.name.localeCompare(b.name)), ...core];
   }, [modules, instances, isAdmin, t]);
 
-  const categories = useMemo(() => [...new Set(entries.filter((e) => e.kind === 'module').map((e) => e.category))].sort(), [entries]);
+  const categories = useMemo(() => POCKET_GROUPS.filter((g) => entries.some((e) => e.category === g)), [entries]);
   const q = norm(query.trim());
   const shown = entries.filter((e) => (cat === 'all' || e.category === cat) && (!q || norm(`${e.name} ${e.description} ${e.categoryLabel}`).includes(q)));
+
+  const groupLabel = (id: string) => (id === SYSTEM ? t('launcher.system') : t(`pocket.modules.groups.${id}`));
+  const sections = [...categories, SYSTEM]
+    .map((id) => ({ id, label: groupLabel(id), items: shown.filter((e) => e.category === id) }))
+    .filter((s) => s.items.length > 0);
 
   if (!open) return null;
 
@@ -90,7 +97,7 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
 
   return (
     <div ref={panel} role="dialog" aria-label={t('shell.launcher')} data-testid="app-launcher"
-      className="hud-glass-strong animate-hud-in absolute bottom-full left-0 mb-3 flex max-h-[min(44rem,80vh)] w-[min(52rem,calc(100vw-1.5rem))] flex-col gap-2 rounded-xl border border-hud-border p-3 shadow-hud-glow">
+      className="hud-glass-strong animate-hud-in pointer-events-auto absolute inset-x-0 bottom-full mx-auto mb-3 flex max-h-[min(58rem,calc(100dvh-9rem))] w-[min(76rem,calc(100%-1.5rem))] flex-col gap-3 rounded-xl border border-hud-border p-3 shadow-hud-glow">
       <label className="flex items-center gap-2 rounded-lg border border-hud-border px-2.5 py-1.5 focus-within:border-hud-accent">
         <Icon name="radar" size={15} className="text-hud-muted" />
         <input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('launcher.search')} aria-label={t('launcher.search')}
@@ -98,12 +105,18 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
       </label>
       <div role="tablist" aria-label={t('launcher.categoriesLabel')} className="flex shrink-0 flex-wrap gap-1.5">
         {pill('all', t('launcher.all'))}
-        {categories.map((c) => pill(c, t(`launcher.categories.${c}`, { defaultValue: c })))}
+        {categories.map((c) => pill(c, groupLabel(c)))}
         {pill(SYSTEM, t('launcher.system'))}
       </div>
-      <ul className="grid min-h-0 flex-1 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
-        {shown.length === 0 && <li className="col-span-full p-4 text-center text-sm text-hud-muted">{t('launcher.empty')}</li>}
-        {shown.map((e) => (
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+        {shown.length === 0 && <p className="p-4 text-center text-sm text-hud-muted">{t('launcher.empty')}</p>}
+        {sections.map((s) => (
+      <section key={s.id} aria-labelledby={`launcher-group-${s.id}`} data-testid={`launcher-group-${s.id}`}>
+      <h3 id={`launcher-group-${s.id}`} className="hud-label mb-1.5 flex items-center gap-2">
+        {s.label}<span className="text-hud-muted">({s.items.length})</span><span aria-hidden className="h-px flex-1 bg-hud-border" />
+      </h3>
+      <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {s.items.map((e) => (
           <li key={`${e.kind}-${e.id}`} className="group relative">
             <button onClick={() => launch(e)} disabled={!e.hasWorkspace} data-testid={`launcher-card-${e.id}`} title={t('launcher.open', { name: e.name })}
               className="flex h-full w-full items-start gap-2.5 rounded-lg border border-hud-border p-2.5 text-left transition hover:border-hud-accent hover:bg-hud-accent/10 focus-visible:border-hud-accent disabled:cursor-default disabled:opacity-60">
@@ -127,6 +140,9 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
           </li>
         ))}
       </ul>
+      </section>
+        ))}
+      </div>
     </div>
   );
 }

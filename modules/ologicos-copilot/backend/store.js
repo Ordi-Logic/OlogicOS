@@ -52,6 +52,16 @@ export async function setPolicy(ctx, { deniedModules, deniedTools }) {
   await col(ctx, 'settings').updateOne({ _id: 'policy' }, { $set: { deniedModules, deniedTools, updatedAt: new Date() } }, { upsert: true });
 }
 
+// ── Prompts rapides, propres à chaque utilisateur (null = suggestions par défaut de l'UI) ─────────────
+export async function getUserPrompts(ctx, userId) {
+  const d = await col(ctx, 'settings').findOne({ _id: `prompts:${userId}` });
+  return d?.items ?? null;
+}
+export async function setUserPrompts(ctx, userId, items) {
+  if (items === null) return void await col(ctx, 'settings').deleteOne({ _id: `prompts:${userId}` });
+  await col(ctx, 'settings').updateOne({ _id: `prompts:${userId}` }, { $set: { items, updatedAt: new Date() } }, { upsert: true });
+}
+
 // ── Approbations (copie auditée ; l'état d'attente vit en mémoire) ─────────────────────────────────
 export const insertApproval = (ctx, doc) => col(ctx, 'approvals').insertOne(doc);
 export const updateApproval = (ctx, id, set) => col(ctx, 'approvals').updateOne({ _id: id }, { $set: set });

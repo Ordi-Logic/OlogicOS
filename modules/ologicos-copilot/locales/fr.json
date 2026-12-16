@@ -48,6 +48,19 @@
       "text": "Y a-t-il des alertes ou anomalies sur le stockage (pools, disques, snapshots) et le réseau (switchs, Wi-Fi, DNS) ?"
     }
   },
+  "myPrompts": {
+    "edit": "Personnaliser mes prompts",
+    "title": "Mes prompts",
+    "help": "Raccourcis affichés dans le widget et dans la fenêtre du Co-Pilote. Ils vous sont propres.",
+    "label": "Nom du prompt {{n}}",
+    "labelPlaceholder": "Nom affiché sur le bouton",
+    "text": "Texte du prompt {{n}}",
+    "textPlaceholder": "Message envoyé à l’IA",
+    "add": "Ajouter un prompt",
+    "remove": "Supprimer le prompt {{n}}",
+    "reset": "Restaurer les défauts",
+    "failed": "Enregistrement impossible."
+  },
   "sidebar": {
     "label": "Historique et profil",
     "new": "Nouvelle session",

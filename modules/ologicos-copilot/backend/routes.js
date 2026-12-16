@@ -161,6 +161,19 @@ export async function createRoutes(ctx, { approvals, runs }) {
     return { ok: true };
   });
 
+  // ── Prompts rapides de l'utilisateur connecté (l'identifiant vient du jeton, jamais de la requête) ──────────────
+  router.get('/prompts', async (req) => ({ items: await S.getUserPrompts(ctx, userOf(req).id) }));
+  router.put('/prompts', {
+    schema: { body: { type: 'object', required: ['items'], additionalProperties: false, properties: { items: {
+      type: ['array', 'null'], maxItems: 12, items: { type: 'object', required: ['label', 'text'], additionalProperties: false, properties: {
+        label: { type: 'string', minLength: 1, maxLength: 60 }, text: { type: 'string', minLength: 1, maxLength: 2000 } } } } } } },
+  }, async (req) => {
+    const items = req.body.items === null ? null : (req.body.items ?? []).map((p) => ({ label: p.label.trim(), text: p.text.trim() }));
+    if (items?.some((p) => !p.label || !p.text)) throw httpError(400, 'invalid_prompts');
+    await S.setUserPrompts(ctx, userOf(req).id, items);
+    return { items };
+  });
+
   // ── Test de connexion LLM ──────────────────────────────────────────────────────────────────────
   router.post('/test-connection', {
     schema: { body: { type: 'object', required: ['config'], additionalProperties: false, properties: { instanceId: str(64), config: { type: 'object' }, target: { enum: ['main', 'intent'] } } } },

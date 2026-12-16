@@ -20,7 +20,6 @@
   "none": "Rien à afficher.",
   "cancel": "Annuler",
   "save": "Enregistrer",
-  "close": "Fermer",
   "create": "Créer",
   "delete": "Supprimer",
   "live": { "on": "● En direct", "off": "○ Pas de flux en direct" },

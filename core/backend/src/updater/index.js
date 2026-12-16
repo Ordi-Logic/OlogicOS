@@ -71,7 +71,8 @@ export function createUpdater({
         if (latest) await notifyAvailable(latest);
       } catch (e) { lastError = e.code ?? 'UPSTREAM'; log.warn?.({ code: lastError }, 'Vérification des mises à jour en échec'); }
       checkedAt = new Date();
-      await state.set('last', { latest, checkedAt, lastError });
+      // Appelé depuis un timer : une base indisponible ne doit pas devenir un rejet non géré (arrêt du processus).
+      await state.set('last', { latest, checkedAt, lastError }).catch((e) => log.warn?.({ code: e.code ?? 'STATE_WRITE' }, 'État de la vérification non enregistré'));
       return status();
     })().finally(() => { checking = null; void maybeAuto(); });
     return checking;

@@ -89,7 +89,8 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
 
   return (
     <main className="hud-desktop grid min-h-full place-items-center overflow-auto p-4">
-      <div className="hud-glass-strong hud-corners animate-hud-in w-full max-w-3xl rounded-xl border border-hud-border p-6 shadow-hud-glow" aria-labelledby="wizard-title">
+      <div className="hud-corners animate-hud-in isolate w-full max-w-3xl rounded-xl border border-hud-border p-6 shadow-hud-glow" aria-labelledby="wizard-title">
+        <div aria-hidden="true" className="hud-glass-strong absolute inset-0 -z-10 rounded-xl" />
         <header className="mb-5 flex flex-wrap items-center gap-3">
           <img src="/logo-ologicos.svg" alt="" aria-hidden="true" className="h-9 w-auto" />
           <div className="flex-1">

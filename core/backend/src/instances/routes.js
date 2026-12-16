@@ -16,11 +16,14 @@ const vaultFail = (reply, e) => (e?.vault
 export async function coreModuleRoutes(app, { registry, service, onVaultAttach = null }) {
   const admin = { preHandler: app.requireRole('admin') };
 
-  app.get('/api/modules', async (req) =>
-    [...registry.values()].filter((e) => canAccessModule(req.currentUser, e.moduleId)).map((e) => ({
+  // `hidden` : masquage d'affichage choisi par l'admin (réglage lu à chaud) ; ce n'est pas un contrôle d'accès.
+  app.get('/api/modules', async (req) => {
+    const hidden = new Set(app.systemSettings?.get().modules?.hidden ?? []);
+    return [...registry.values()].filter((e) => canAccessModule(req.currentUser, e.moduleId)).map((e) => ({
       id: e.moduleId, status: e.status, error: e.error,
-      version: e.manifest?.version ?? null, manifest: e.manifest,
-    })));
+      version: e.manifest?.version ?? null, manifest: e.manifest, hidden: hidden.has(e.moduleId),
+    }));
+  });
 
   app.get('/api/instances', { schema: { querystring: { type: 'object', properties: { moduleId: { type: 'string' } } } } },
     async (req) => (await service.list({ moduleId: req.query.moduleId })).filter((i) => canAccessModule(req.currentUser, i.moduleId)));

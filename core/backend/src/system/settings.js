@@ -27,6 +27,9 @@ const SCHEMA = {
       } },
     } },
     ai: { type: 'object', additionalProperties: false, properties: { confirmDestructiveTools: { type: 'boolean' } } },
+    modules: { type: 'object', additionalProperties: false, properties: {
+      hidden: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', maxLength: 80, pattern: '^[a-z0-9][a-z0-9_-]*$' } },
+    } },
     notifications: { type: 'object', additionalProperties: false, properties: {
       enabled: { type: 'boolean' }, channel: { enum: CHANNELS }, url: { type: 'string', maxLength: 2048 },
       minSeverity: { enum: ['warning', 'error', 'critical'] },
@@ -50,6 +53,7 @@ export function defaultsFrom(config) {
     scheduler: { maxConcurrentJobs: config.maxConcurrentJobs, defaultRequestTimeoutMs: config.restDefaultTimeoutMs, jobTimeoutMs: config.jobTimeoutMs, breakerEnabled: true, breakerFailures: config.breakerFailures, protocolLimits: { ...config.protocolLimits } },
     security: { sessionDurationHours: config.refreshTtlDays * 24, auditRetentionDays: 90, trustedDeviceDays: 30, require2faForAdmins: false, requireTotpForVaultReveal: false, allowPublicSignup: false, passwordPolicy: { ...DEFAULT_PASSWORD_POLICY } },
     ai: { confirmDestructiveTools: true },
+    modules: { hidden: [] },
     notifications: { enabled: false, channel: 'discord', minSeverity: 'critical', voipmsInstanceId: '', smsTo: '' },
     updater: { enabled: true, githubRepo: 'Ordi-Logic/OlogicOS', releaseChannel: 'stable', checkIntervalHours: 6, updateMode: 'manual', maintenanceWindow: { enabled: true, startHour: 2, endHour: 5 }, backupBeforeUpdate: true },
   };

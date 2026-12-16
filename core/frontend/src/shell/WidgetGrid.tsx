@@ -46,7 +46,10 @@ export function responsiveLayout(items: Item[], cols: number, width = 0): Item[]
 /** Grille de widgets du bureau : glisser/redimensionner uniquement en mode « Organiser ». */
 export function WidgetGrid() {
   const { t } = useTranslation();
-  const { widgets, editing, applyLayout } = useDesktop();
+  const { widgets: placed, editing, applyLayout } = useDesktop();
+  // Les widgets d'un module masqué restent enregistrés (ils reviennent tels quels), ils ne sont juste pas affichés.
+  const { data: modules } = useModules();
+  const widgets = useMemo(() => placed.filter((w) => !modules?.some((m) => m.id === w.moduleId && m.hidden)), [placed, modules]);
   const kiosk = useKiosk((s) => s.active);
   const { width, containerRef, mounted } = useContainerWidth();
   const cols = colsForWidth(width);
@@ -65,7 +68,8 @@ export function WidgetGrid() {
           gridConfig={{ cols, rowHeight: ROW_HEIGHT, margin: [14, ROW_GAP], containerPadding: [0, 0] }}
           dragConfig={{ enabled: editing && full, handle: '.widget-drag', cancel: '.widget-nodrag' }}
           resizeConfig={{ enabled: editing && full }}
-          onLayoutChange={(l) => { if (full) applyLayout(l); }}
+          // Grille amputée d'un widget masqué : le compactage ne doit pas réécrire la disposition enregistrée.
+          onLayoutChange={(l) => { if (full && (editing || widgets.length === placed.length)) applyLayout(l); }}
         >
           {widgets.map((w) => <div key={w.id}><ModuleWidgetWrapper entry={w} editing={editing} /></div>)}
         </ReactGridLayout>
@@ -80,7 +84,7 @@ function AddWidget() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <div className="fixed bottom-24 right-6 z-[6000]">
+      <div className="fixed bottom-24 right-6 z-[6000] xl:bottom-3">
         <Button variant="primary" onClick={() => setOpen(true)} className="shadow-hud-glow"><Icon name="plus" size={16} />{t('widgets.add')}</Button>
       </div>
       {open && <AddWidgetDialog onClose={() => setOpen(false)} />}
@@ -92,7 +96,7 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const add = useDesktop((s) => s.add);
   const { data: modules = [] } = useModules();
-  const candidates = modules.filter((m) => m.status === 'loaded' && registry.get(m.id)?.Widget);
+  const candidates = modules.filter((m) => m.status === 'loaded' && !m.hidden && registry.get(m.id)?.Widget);
   const [moduleId, setModuleId] = useState(candidates[0]?.id ?? '');
   const [mode, setMode] = useState<'single' | 'aggregate' | 'multi'>('single');
   const [instanceId, setInstanceId] = useState<string>();

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, apiFetch, inputClass, useAuthRole, useInstances, type Instance } from '@ologicos/sdk';
+import { Button, apiFetch, inputClass, useAuthRole, useInstances, useIsPocket, useOpenInstanceCreator, type Instance } from '@ologicos/sdk';
 import { BoardGrid } from './ChartPanel';
 import { Editor } from './Editor';
 import { saveBoard, useBoard, useQueryData, type Zoom } from './api';
@@ -9,12 +9,19 @@ import { RANGES, type Range } from './types';
 
 export interface WorkspaceProps { initialInstanceId?: string }
 
+/** Valeur sentinelle de l'option « Nouveau tableau… » du sélecteur. */
+const CREATE = '__create';
+
 /** Studio : mode Visualisation (plein écran, zoom, exports) ou Éditeur (split-screen avec aperçu en direct). */
 export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const { t, i18n } = useTranslation('mod:custom-charts');
   const { data: instances = [], refetch } = useInstances('custom-charts');
   const [instanceId, setInstanceId] = useState<string | undefined>(initialInstanceId);
   const canWrite = useAuthRole(['admin', 'operator']);
+  const openCreator = useOpenInstanceCreator();
+  const isAdmin = useAuthRole(['admin']);
+  const pocket = useIsPocket();
+  const canCreate = isAdmin && !pocket;
   const [editing, setEditing] = useState(false);
   const [range, setRange] = useState<Range | null>(null);
   const [zoom, setZoom] = useState<Zoom | null>(null);
@@ -43,9 +50,10 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-auto bg-hud-surface p-3 text-hud-text" data-testid="charts-workspace">
       <div className="flex flex-wrap items-center gap-2">
-        <select className={`${inputClass} w-56 py-1`} value={instanceId ?? ''} onChange={(e) => { setInstanceId(e.target.value); setEditing(false); setZoom(null); }} aria-label={t('workspace.board')}>
+        <select className={`${inputClass} w-56 py-1`} value={instanceId ?? ''} onChange={(e) => { if (e.target.value === CREATE) return openCreator('custom-charts'); setInstanceId(e.target.value); setEditing(false); setZoom(null); }} aria-label={t('workspace.board')}>
           {!instances.length && <option value="">{t('workspace.noBoards')}</option>}
           {instances.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+          {canCreate && <option value={CREATE}>{t('workspace.newBoard')}</option>}
         </select>
         {!editing && (
           <div className="flex overflow-hidden rounded-md border border-hud-border text-xs" role="group" aria-label={t('range.label')}>

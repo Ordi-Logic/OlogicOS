@@ -2,6 +2,12 @@ import { MASK } from '../crypto/index.js';
 import { validateConfig, isSecretField } from './validate.js';
 
 const httpError = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
+// Champs qui désignent la cible à laquelle les secrets sont envoyés : hôte, port ou URL.
+const isTargetField = (f) => !isSecretField(f) && f.type !== 'boolean' && (f.type === 'url' || /(^(host|ip|address|server|endpoint)|port|url)$/i.test(f.key));
+const targetValue = (v) => {
+  if (typeof v === 'string' && /^https?:\/\//i.test(v)) { try { return new URL(v).origin; } catch { /* comparé tel quel */ } }
+  return String(v ?? '');
+};
 const aadFor = (moduleId, instanceId, key) => `${moduleId}:${instanceId}:${key}`;
 
 /**
@@ -136,6 +142,13 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
         partial: true, existingSecrets: Object.keys(inst.secrets ?? {}),
       });
       if (errors.length) throw httpError(400, 'Configuration invalide', errors);
+      // Un secret stocké ne part jamais vers une nouvelle cible : il faut le ressaisir ou l'effacer.
+      const moved = manifest.instanceConfig.schema.some((f) => isTargetField(f) && Object.hasOwn(config, f.key)
+        && targetValue(config[f.key]) !== targetValue(inst.config?.[f.key] ?? f.default));
+      if (moved) {
+        const kept = Object.keys(inst.secrets ?? {}).filter((k) => !Object.hasOwn(secrets, k) && !clearSecrets.includes(k));
+        if (kept.length) throw httpError(400, 'Configuration invalide', kept.map((k) => `${k}: à ressaisir, l'hôte, l'URL ou le port a changé`));
+      }
       for (const [k, v] of Object.entries(config)) set[`config.${k}`] = v;
       for (const [k, v] of Object.entries(encryptSecrets(inst.moduleId, String(inst._id), secrets))) set[`secrets.${k}`] = v;
       for (const k of clearSecrets) unset[`secrets.${k}`] = '';

@@ -430,7 +430,7 @@ test('politique globale : confirmDestructiveTools=false dispense les outils dest
   globalThis.__ops = [];
   const strict = await w.llm(llmSrv.url, 'openai', { requireApprovalForDangerousTools: true });
   const llm2 = await fakeLlm('openai', script);
-  await w.app.inject({ method: 'PATCH', url: `/api/instances/${strict.id}`, headers: w.admin, payload: { config: { baseUrl: llm2.url } } });
+  await w.app.inject({ method: 'PATCH', url: `/api/instances/${strict.id}`, headers: w.admin, payload: { config: { baseUrl: llm2.url, apiKey: 'sk-test-KEY' } } });
   await w.chat(w.op, strict, 'go');
   const a = (await until(() => l.of('approval-required')[0])).payload;
   assert.equal(a.name, 'ops_restart');

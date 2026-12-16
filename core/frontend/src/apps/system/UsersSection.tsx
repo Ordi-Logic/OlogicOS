@@ -120,12 +120,12 @@ export default function UsersSection() {
                     <td className="px-2 text-xs">{u.role === 'admin' || u.allowedModules === '*' ? t('system.users.allModules') : u.allowedModules.join(', ')}</td>
                     <td className="px-2 text-xs"><span className={u.isActive ? 'text-hud-ok' : 'text-hud-warn'}>{u.isActive ? t('system.users.statusActive') : t('system.users.statusSuspended')}</span></td>
                     <td className="px-2 text-xs text-hud-muted">{when(u.lastLoginAt)}</td>
-                    <td className="whitespace-nowrap pl-2 text-right">
+                    <td className="pl-2"><div className="flex items-center justify-end gap-0.5">
                       <IconButton icon="edit" label={`${t('common.edit')} ${u.displayName}`} onClick={() => setMode({ kind: 'edit', user: u })} />
                       <IconButton icon="key" label={`${t('system.users.reset')} ${u.displayName}`} onClick={() => setMode({ kind: 'reset', user: u })} />
                       {u.twoFactorEnabled && <IconButton icon="shield" label={`${t('system.users.reset2fa')} ${u.displayName}`} onClick={() => setMode({ kind: 'reset2fa', user: u })} />}
                       {u.id !== me && <IconButton icon="trash" label={`${t('common.delete')} ${u.displayName}`} onClick={() => setMode({ kind: 'delete', user: u })} className="hover:!text-hud-danger" />}
-                    </td>
+                    </div></td>
                   </tr>
                 ))}
               </tbody>

@@ -37,6 +37,9 @@ export function createMemoryTrustedDevicesRepo() {
   };
 }
 
+const FAILURE_TTL_MS = 24 * 3600_000;
+const FAILURE_PREFIX = 'failure:';
+
 /** Défis 2FA (étape 2 du login) : compteur de tentatives par `jti`, usage unique, purge TTL. */
 export function createTwoFactorChallengesRepo(db) {
   const col = db.collection('auth_2fa_challenges');
@@ -49,15 +52,41 @@ export function createTwoFactorChallengesRepo(db) {
     },
     delete: (jti) => col.deleteOne({ jti }),
     deleteAllForUser: (userId) => col.deleteMany({ userId: String(userId) }),
+    /**
+     * Réserve une tentative AVANT vérification du code (les essais parallèles sont donc comptés) si le compte est
+     * sous chaque plafond `{ max, windowMs }`. Retourne false sans rien conserver si un plafond est atteint.
+     */
+    async reserveFailure(userId, limits) {
+      const id = String(userId); const now = Date.now(); const jti = FAILURE_PREFIX + randomUUID();
+      await col.insertOne({ jti, userId: id, at: new Date(now), expiresAt: new Date(now + FAILURE_TTL_MS) });
+      for (const { max, windowMs } of limits) {
+        if ((await col.countDocuments({ userId: id, at: { $gt: new Date(now - windowMs) } })) > max) {
+          await col.deleteOne({ jti });
+          return false;
+        }
+      }
+      return true;
+    },
+    clearFailures: (userId) => col.deleteMany({ userId: String(userId), at: { $exists: true } }),
   };
 }
 
 export function createMemoryTwoFactorChallengesRepo() {
   const rows = new Map();
+  const failures = new Map(); // userId → horodatages
   return {
+    async reserveFailure(userId, limits) {
+      const id = String(userId); const now = Date.now();
+      const list = (failures.get(id) ?? []).filter((t) => t > now - FAILURE_TTL_MS);
+      const ok = limits.every(({ max, windowMs }) => list.filter((t) => t > now - windowMs).length < max);
+      if (ok) list.push(now);
+      failures.set(id, list);
+      return ok;
+    },
+    clearFailures: async (userId) => { failures.delete(String(userId)); },
     create: async ({ jti, userId, expiresAt }) => { rows.set(jti, { jti, userId: String(userId), attempts: 0, expiresAt }); },
     attempt: async (jti) => { const r = rows.get(jti); if (!r || r.expiresAt <= new Date()) return null; return ++r.attempts; },
     delete: async (jti) => { rows.delete(jti); },
-    deleteAllForUser: async (userId) => { for (const [k, r] of rows) if (r.userId === String(userId)) rows.delete(k); },
+    deleteAllForUser: async (userId) => { failures.delete(String(userId)); for (const [k, r] of rows) if (r.userId === String(userId)) rows.delete(k); },
   };
 }

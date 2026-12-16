@@ -168,6 +168,26 @@ describe('Settings : routage', () => {
   });
 });
 
+describe('prompts rapides', () => {
+  it('le widget affiche les prompts de l\'utilisateur et les ouvre dans le Workspace', async () => {
+    const { default: Widget } = await import('./Widget');
+    apiFetch.mockResolvedValue({ items: [{ label: 'Disques', text: 'État des disques ?' }] });
+    render(<Widget mode="single" instanceId="llm1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Disques' }));
+    expect(openWorkspace).toHaveBeenCalledWith('ologicos-copilot', expect.objectContaining({ prompt: 'État des disques ?' }));
+  });
+  it('la fenêtre propose les défauts puis enregistre un prompt personnalisé', async () => {
+    const { ChatFlow } = await import('./components/ChatFlow');
+    apiFetch.mockResolvedValue({ items: null });
+    render(<ChatFlow messages={[]} live={{ parts: [], approvals: [], steps: [] }} showPipeline={false} running={false} error={null} sendError={null} disabled={false} readOnlyMode={false} onSend={() => {}} onStop={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Bilan de santé global' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Personnaliser mes prompts' }));
+    fireEvent.change(screen.getByLabelText('Nom du prompt 1'), { target: { value: 'VLAN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/prompts', { method: 'PUT', json: { items: expect.arrayContaining([expect.objectContaining({ label: 'VLAN' })]) } }));
+  });
+});
+
 describe('Markdown du SDK', () => {
   it('rend les tableaux GFM, ignore le HTML brut et neutralise les liens javascript:', async () => {
     const { Markdown } = await import('@ologicos/sdk');

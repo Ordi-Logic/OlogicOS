@@ -13,6 +13,8 @@ export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler }) {
     }, async (req) => (await eventsRepo.list(req.query)).filter((e) => !e.moduleId || canAccessModule(req.currentUser, e.moduleId)));
 
     app.post('/api/events/:id/ack', { ...writer, schema: { params: idParam } }, async (req, reply) => {
+      const found = await eventsRepo.findById(req.params.id);
+      if (!found || (found.moduleId && !canAccessModule(req.currentUser, found.moduleId))) return reply.code(404).send({ error: 'not_found' });
       const ev = await eventsRepo.ack(req.params.id);
       return ev ? { ok: true } : reply.code(404).send({ error: 'not_found' });
     });
@@ -31,7 +33,7 @@ export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler }) {
 
     app.post('/api/jobs/:id/run', { ...writer, schema: { params: idParam } }, async (req) => {
       const job = await jobsRepo.findById(req.params.id).catch(() => null);
-      if (!job) throw Object.assign(new Error('Job introuvable'), { statusCode: 404 });
+      if (!job || !canAccessModule(req.currentUser, job.moduleId)) throw Object.assign(new Error('Job introuvable'), { statusCode: 404 });
       const { status, error, durationMs } = await scheduler.runNow(job.moduleId, job.jobId, job.instanceId);
       return { status, error, durationMs };
     });

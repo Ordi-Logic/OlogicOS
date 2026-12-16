@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { createDiscovery, detectOllama, listInterfaces, isPrivateV4 } from '../setup/discovery.js';
 import { PROFILES } from '../setup/profiles.js';
 import { isLocalRequest, tokenMatches } from '../setup/token.js';
+import { isSetupCompleted, isSetupLockedOnDisk, markSetupCompleted } from '../setup/state.js';
 import { publicDeploymentMode } from '../bootstrap/paths.js';
 import { writeRuntimeConfig, redactMongoUri } from '../bootstrap/runtimeConfig.js';
 
@@ -37,7 +38,8 @@ export async function setupRoutes(app, ctx) {
   const has = (id) => (ctx.registry ? ctx.registry.get(id)?.status === 'loaded' : existsSync(path.join(ctx.modulesDir ?? '', id, 'module.json')));
   const discovery = ctx.discovery ?? createDiscovery({ has });
   app.addHook('onClose', async () => discovery.stopAll());
-  const initialized = async () => (ctx.service ? ctx.service.isInitialized() : false);
+  // Le marqueur sur disque prime (base vidée ou remplacée) ; sans base, on ne conclut jamais « non installé » d'une panne.
+  const initialized = async () => (ctx.service ? isSetupCompleted(dataDir) || ctx.service.isInitialized() : isSetupLockedOnDisk(dataDir));
   const limit = (max) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
 
   // Garde commune : 403 dès que l'installation est terminée ; jeton d'installation exigé hors connexion locale.
@@ -101,6 +103,8 @@ export async function setupRoutes(app, ctx) {
   // Clé de récupération : la clé maître elle-même, servie uniquement pendant l'installation (puis 403) et jamais mise en cache.
   app.get('/api/system/setup/recovery-key', { onRequest: guard, ...limit(10) }, async (_req, reply) => {
     reply.header('cache-control', 'no-store');
+    // Jamais en mode « setup-only » : seule une base joignable peut confirmer qu'aucune installation n'existe.
+    if (!ctx.service) return reply.code(503).send({ error: 'mongo_unavailable' });
     return { masterKeyId: config.masterKeyId, masterKey: ctx.masterKey, jwtSecretIncluded: false };
   });
 
@@ -108,6 +112,7 @@ export async function setupRoutes(app, ctx) {
     if (!ctx.service) return reply.code(503).send({ error: 'mongo_unavailable' });
     try {
       const { user, summary } = await ctx.service.complete(req.body);
+      try { markSetupCompleted(dataDir); } catch (e) { app.log.error({ code: e.code }, 'Marqueur de fin d\'installation non écrit'); }
       app.audit?.(req, 'setup.completed', { actor: user, meta: { profile: summary.deploymentProfile, instances: summary.instances.length } });
       return { ...(await app.issueSession(reply, user)), summary };
     } catch (e) {

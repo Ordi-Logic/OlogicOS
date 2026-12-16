@@ -95,6 +95,7 @@ function memRepos() {
     events: {
       insert: async (ev) => { events.push({ _id: `e${++n}`, ...ev, ack: false }); },
       list: async (f = {}) => events.filter(pick({ moduleId: f.moduleId, instanceId: f.instanceId })).reverse(),
+      findById: async (id) => events.find((x) => x._id === id) ?? null,
       ack: async (id) => { const e = events.find((x) => x._id === id); if (e) e.ack = true; return e ?? null; },
       _all: events,
     },

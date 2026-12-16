@@ -59,6 +59,7 @@ import { resolvePublicKey } from './licensing/publicKey.js';
 import { licenseRoutes } from './routes/license.js';
 import { createSetupService } from './setup/service.js';
 import { launch } from './bootstrap/launcher.js';
+import { markSetupCompleted } from './setup/state.js';
 import rateLimit from '@fastify/rate-limit';
 
 /** CSP stricte (aucun script inline, aucune ressource externe). `upgrade-insecure-requests` et HSTS ne sont activés que
@@ -82,8 +83,16 @@ async function registerSecurityHeaders(app, config) {
  * @param {object}  [opts.config]       configuration (défaut : variables d'environnement)
  * @param {object}  [opts.setup]        assistant de premier démarrage : { dataDir, masterKey, setupToken, reload, mongoEnvLocked } (routes /api/system/setup/* seulement si fourni)
  */
+/** Exception inattendue (sans code HTTP voulu) : journalisée, jamais renvoyée au client. Le reste suit le traitement Fastify. */
+function genericServerErrors(err, req, reply) {
+  if (err.statusCode && err.statusCode !== 500) return reply.send(err);
+  req.log.error({ err }, 'Erreur interne');
+  return reply.code(500).send({ statusCode: 500, error: 'Internal Server Error', message: 'INTERNAL_ERROR' });
+}
+
 export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides, integrationFactories, setup } = {}) {
-  const app = Fastify({ logger: { level: config.logLevel } });
+  const app = Fastify({ logger: { level: config.logLevel }, trustProxy: config.trustProxy ?? false });
+  app.setErrorHandler(genericServerErrors);
   const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
   await registerSecurityHeaders(app, config);
 
@@ -178,8 +187,13 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       hooks.changed = (id) => scheduler.syncInstance(id);
       if (settings) { const sc = settings.get().scheduler; scheduler.applyTuning({ ...sc, failuresBeforeDown: sc.breakerFailures }); }
     }
+    const notifyModule = async (hook, moduleId, instanceId) => {
+      try { await registry.get(moduleId)?.handlers?.[hook]?.(instanceId); } catch (e) { app.log.warn({ module: moduleId, hook, err: e.message }, 'Hook de cycle de vie en erreur'); }
+    };
+    hooks.disabled = (moduleId, instanceId) => notifyModule('onInstanceDisabled', moduleId, instanceId);
     hooks.removed = async (moduleId, instanceId) => {
       await scheduler?.removeInstance(instanceId);
+      await notifyModule('onInstanceRemoved', moduleId, instanceId);
       bus.emit({ type: 'core.instance.removed', severity: 'info', payload: { moduleId, instanceId } }); // nettoie les états dérivés (ex. observations d'alertes)
       if (injectedDb) await createScopedDb(injectedDb, moduleId).purgeInstance(instanceId);
     };
@@ -224,7 +238,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     }
     await loadModules({
       app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
-      toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, metricsTtlDays: config.metricsTtlDays,
+      toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
@@ -275,6 +289,9 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (setup && settings && repos.setup && repos.users) {
       const setupService = createSetupService({ users: repos.users, setupRepo: repos.setup, settings, instances: service, integrations: integrations?.service ?? null, registry, log: app.log });
       if (await setupService.markLegacyInstallComplete()) app.log.info('Installation existante détectée : assistant de premier démarrage marqué comme terminé');
+      if (await setupService.isInitialized()) {
+        try { markSetupCompleted(setup.dataDir); } catch (e) { app.log.error({ code: e.code }, 'Marqueur de fin d\'installation non écrit'); }
+      }
       await app.register(setupRoutes, { ...setup, config, service: setupService, registry, modulesDir: config.modulesDir, mongoConnected: () => true });
     }
 
@@ -324,7 +341,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
  * (statut, test/enregistrement de l'URI). Aucune route métier, aucune authentification.
  */
 export async function buildSetupServer({ config = defaultConfig, setup } = {}) {
-  const app = Fastify({ logger: { level: config.logLevel } });
+  const app = Fastify({ logger: { level: config.logLevel }, trustProxy: config.trustProxy ?? false });
+  app.setErrorHandler(genericServerErrors);
   await registerSecurityHeaders(app, config);
   await app.register(rateLimit, { global: false });
   app.get('/api/health', async () => ({ status: 'setup', db: 'down' })); // 200 : un conteneur en attente de configuration n'est pas « malade »

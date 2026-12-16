@@ -19,3 +19,7 @@ Admin : `POST /api/system/users/:id/reset-2fa` (audité).
 
 ## Révocation des postes
 Désactivation / réinitialisation du 2FA, changement de mot de passe (profil ou admin), suspension ou suppression du compte, déconnexion globale.
+
+## Verrouillage par compte
+
+Les échecs de code sont comptés par compte, quel que soit le défi ou l’adresse IP : 10 en 15 minutes ou 50 en 24 heures bloquent l’étape 2 (`429 too_many_attempts`) jusqu’à la sortie de la fenêtre. Une connexion réussie remet le compteur à zéro.

@@ -6,7 +6,7 @@ import { classify, isEligible, pickLatest, inWindow, isValidTag, clean } from '.
 import { createHistory } from './history.js';
 import { createState } from './state.js';
 import { createBackup } from './backup.js';
-import { writePending, readJson, clearState, pendingFile, resultFile, spawnWatchdog } from './watchdog.js';
+import { writePending, readJson, clearState, pendingFile, resultFile, spawnWatchdog, watchdogStrategy } from './watchdog.js';
 import * as standalone from './strategies/standalone.js';
 import { dockerAvailable, triggerWebhook } from './strategies/docker.js';
 
@@ -71,7 +71,8 @@ export function createUpdater({
         if (latest) await notifyAvailable(latest);
       } catch (e) { lastError = e.code ?? 'UPSTREAM'; log.warn?.({ code: lastError }, 'Vérification des mises à jour en échec'); }
       checkedAt = new Date();
-      await state.set('last', { latest, checkedAt, lastError });
+      // Appelé depuis un timer : une base indisponible ne doit pas devenir un rejet non géré (arrêt du processus).
+      await state.set('last', { latest, checkedAt, lastError }).catch((e) => log.warn?.({ code: e.code ?? 'STATE_WRITE' }, 'État de la vérification non enregistré'));
       return status();
     })().finally(() => { checking = null; void maybeAuto(); });
     return checking;
@@ -141,6 +142,8 @@ export function createUpdater({
       return;
     }
     await standalone.preflight({ rootDir, mode });
+    // Vérifié avant toute bascule : pas de mise à jour si le rollback automatique ne pourrait pas s'exécuter.
+    const strategy = await watchdogStrategy({ restartMode: config.updaterRestart });
     const { staging, previous, stateDir } = dirs;
     await rm(staging, { recursive: true, force: true });
     try {
@@ -171,7 +174,7 @@ export function createUpdater({
       restart: { mode: config.updaterRestart || 'exit', target: config.updaterRestartTarget || '' },
       startDelayMs: config.updaterStartDelayMs ?? 5000, timeoutMs: (config.updaterHealthTimeoutS ?? 30) * 1000, pid: null, switchedAt: new Date().toISOString(),
     });
-    try { await spawnWatchdog({ stateDir }); } catch (e) { await log1('Chien de garde non démarré : restauration manuelle requise en cas d\'échec'); log.error?.({ code: e.code }, 'Chien de garde non démarré'); }
+    try { await spawnWatchdog({ stateDir, strategy }); } catch (e) { await log1('Chien de garde non démarré : restauration manuelle requise en cas d\'échec'); log.error?.({ code: e.code }, 'Chien de garde non démarré'); }
     await progress(historyId, 'restarting', 'Redémarrage du service (surveillance /api/health pendant 30 s)');
     bus?.emit({ type: 'system.update.restarting', severity: 'info', persist: true, payload: { from: current, to: rel.version } });
     exit();
@@ -184,18 +187,16 @@ export function createUpdater({
     try {
       const token = settings.getGithubToken?.();
       const archiveAsset = rel.assets.find((a) => /\.tar\.gz$/i.test(a.name));
-      const url = archiveAsset ? (token ? archiveAsset.apiUrl : archiveAsset.url) : rel.tarballUrl;
-      if (!url) throw new UpdaterError('NO_ARCHIVE');
-      const dest = path.join(tmp, 'release.tar.gz');
-      const got = await standalone.downloadFile({ url, dest, token, fetchImpl, allowAnyHost });
       const sumAsset = rel.assets.find((a) => /(\.sha256(sum)?|sha256sums?(\.txt)?)$/i.test(a.name));
-      if (sumAsset && archiveAsset) {
-        const sumPath = path.join(tmp, 'sums');
-        await standalone.downloadFile({ url: token ? sumAsset.apiUrl : sumAsset.url, dest: sumPath, token, fetchImpl, allowAnyHost });
-        const expected = standalone.expectedChecksum(await readFile(sumPath, 'utf8'), archiveAsset.name);
-        if (!expected || expected !== got.sha256) throw new UpdaterError('CHECKSUM_MISMATCH');
-        await log1(`SHA-256 vérifié (${got.sha256.slice(0, 12)}…)`);
-      } else await log1(`Aucun checksum publié pour l'archive — SHA-256 calculé : ${got.sha256.slice(0, 12)}…`);
+      // Jamais d'installation non vérifiée : la release doit publier une archive .tar.gz ET sa somme SHA-256.
+      if (!archiveAsset || !sumAsset) throw new UpdaterError('CHECKSUM_MISSING');
+      const dest = path.join(tmp, 'release.tar.gz');
+      const got = await standalone.downloadFile({ url: token ? archiveAsset.apiUrl : archiveAsset.url, dest, token, fetchImpl, allowAnyHost });
+      const sumPath = path.join(tmp, 'sums');
+      await standalone.downloadFile({ url: token ? sumAsset.apiUrl : sumAsset.url, dest: sumPath, token, fetchImpl, allowAnyHost });
+      const expected = standalone.expectedChecksum(await readFile(sumPath, 'utf8'), archiveAsset.name);
+      if (!expected || expected !== got.sha256) throw new UpdaterError('CHECKSUM_MISMATCH');
+      await log1(`SHA-256 vérifié (${got.sha256.slice(0, 12)}…)`);
       await standalone.extractArchive({ archive: dest, dest: staging });
     } finally { await rm(tmp, { recursive: true, force: true }).catch(() => {}); }
   }

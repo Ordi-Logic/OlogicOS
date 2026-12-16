@@ -80,6 +80,11 @@ export const CORE_TOOLS = [
   }, ['moduleId', 'name'], { readOnly: false, destructive: true }),
 ];
 
+// Outils cœur dont l'équivalent REST exige `admin` : refusés à un principal agissant pour un utilisateur non admin.
+// Un principal sans `role` (clé API, service interne) reste borné par sa portée `modules` / `readOnly`.
+const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance']);
+const roleAllows = (principal, t) => !ADMIN_ONLY_TOOLS.has(t.name) || !principal.role || principal.role === 'admin';
+
 /** Erreurs Ajv lisibles : nomme la propriété en trop / le chemin fautif (le texte par défaut ne l'indique pas). */
 const ajvErrors = (errors = []) => errors.map((e) => {
   const where = e.instancePath ? e.instancePath.slice(1).replaceAll('/', '.') : '(arguments)';
@@ -211,7 +216,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   /** Outils visibles par le principal : définitions MCP (nom, description, inputSchema, annotations). */
   function listTools(principal) {
     return [
-      ...CORE_TOOLS.filter((t) => !principal.readOnly || t.readOnly).map(({ readOnly, destructive, ...d }) => d),
+      ...CORE_TOOLS.filter((t) => roleAllows(principal, t) && (!principal.readOnly || t.readOnly)).map(({ readOnly, destructive, ...d }) => d),
       ...[...T().tools.values()].filter((t) => visible(principal, t)).map((t) => t.def),
     ];
   }
@@ -219,7 +224,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   /** Même liste, enrichie des métadonnées de classification (module, lecture seule, destructif). */
   function describeTools(principal) {
     return [
-      ...CORE_TOOLS.filter((t) => !principal.readOnly || t.readOnly).map((t) => ({ name: t.name, moduleId: null, description: t.description, inputSchema: t.inputSchema, readOnly: t.readOnly, destructive: t.destructive })),
+      ...CORE_TOOLS.filter((t) => roleAllows(principal, t) && (!principal.readOnly || t.readOnly)).map((t) => ({ name: t.name, moduleId: null, description: t.description, inputSchema: t.inputSchema, readOnly: t.readOnly, destructive: t.destructive })),
       ...[...T().tools.values()].filter((t) => visible(principal, t)).map((t) => ({
         name: t.def.name, moduleId: t.moduleId, description: t.def.description, inputSchema: t.def.inputSchema, readOnly: t.readOnly, destructive: t.destructive,
         ...(t.approvalSecrets ? { approvalSecrets: t.approvalSecrets } : {}),
@@ -261,6 +266,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const core = CORE_TOOLS.find((t) => t.name === name);
     const tool = core ? null : T().tools.get(name);
     if (!core && (!tool || !canAccessModule(principal, tool.moduleId))) return { ok: false, message: 'outil inconnu' };
+    if (core && !roleAllows(principal, core)) return { ok: false, message: 'outil réservé aux administrateurs' };
     if (principal.readOnly && !(core ?? tool).readOnly) return { ok: false, message: 'lecture seule : outil refusé' };
     const validate = core ? ajv.compile(core.inputSchema) : validators.get(name);
     args = argsFor(tool, args);
@@ -471,6 +477,10 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   async function callTool(principal, name, args = {}, { signal } = {}) {
     const core = CORE_TOOLS.find((t) => t.name === name);
     if (core) {
+      if (!roleAllows(principal, core)) {
+        audit(principal, 'core.mcp.denied', 'warning', {}, { tool: name, reason: 'admin_only' });
+        return err('outil réservé aux administrateurs');
+      }
       if (principal.readOnly && !core.readOnly) {
         audit(principal, 'core.mcp.denied', 'warning', {}, { tool: name, reason: 'key_read_only' });
         return err('cette clé API est en lecture seule : outil refusé');
@@ -515,7 +525,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     try {
       if (signal?.aborted) throw new Error('appel annulé');
       result = await Promise.race([
-        tool.entry.handlers.mcp[tool.handler](rest, { ...tool.entry.ctx, instance, signal: ac.signal }),
+        tool.entry.handlers.mcp[tool.handler](rest, { ...tool.entry.ctx, instance, signal: ac.signal, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null } }),
         new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`délai dépassé (${config.mcpToolTimeoutMs} ms)`)); }, config.mcpToolTimeoutMs); }),
         new Promise((_, rej) => { signal?.addEventListener('abort', () => rej(new Error('appel annulé')), { once: true }); }),
       ]);

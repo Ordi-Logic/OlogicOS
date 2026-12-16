@@ -1,4 +1,5 @@
 // Module ologicos-copilot : loader réel + faux LLM HTTP (Ollama NDJSON, OpenAI SSE, Anthropic SSE) + faux module d'outils.
+import { overridePublicKeyForTests } from './licensing/publicKey.js';
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -14,7 +15,7 @@ import { KEY_PREFIX, b64urlEncode, signingInput } from './licensing/format.js';
 
 // Licence de test : `ai-copilot` est une fonctionnalité réservée (clé publique de test via l'environnement).
 const lic = generateKeyPairSync('ed25519');
-process.env.OLOGICOS_LICENSE_PUBLIC_KEY = lic.publicKey.export({ type: 'spki', format: 'pem' });
+overridePublicKeyForTests(lic.publicKey.export({ type: 'spki', format: 'pem' }));
 const copilotLicense = () => {
   const b = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'T', tier: 'pro', maxInstances: 25, features: ['ai-copilot'], issuedAt: new Date().toISOString(), expiresAt: null, supportUntil: null }));
   return `${KEY_PREFIX}.${b}.${b64urlEncode(sign(null, signingInput(b), lic.privateKey))}`;
@@ -37,7 +38,7 @@ const opsManifest = {
   mcp: { tools: [
     { name: 'ops_status', description: 'État', handler: 'status', readOnly: true },
     { name: 'ops_restart', description: 'Redémarre', handler: 'restart', destructive: true },
-    { name: 'ops_touch', description: 'Modifie sans être destructif', handler: 'touch' },
+    { name: 'ops_touch', description: 'Modifie sans être destructif', destructive: false, handler: 'touch' },
     { name: 'ops_login', description: 'Cible non configurée', handler: 'login', destructive: true, noInstance: true,
       approvalSecrets: { fields: ['password'], bind: ['host'] },
       inputSchema: { type: 'object', required: ['host'], additionalProperties: false, properties: { host: { type: 'string' }, password: { type: 'string' } } } },
@@ -430,7 +431,7 @@ test('politique globale : confirmDestructiveTools=false dispense les outils dest
   globalThis.__ops = [];
   const strict = await w.llm(llmSrv.url, 'openai', { requireApprovalForDangerousTools: true });
   const llm2 = await fakeLlm('openai', script);
-  await w.app.inject({ method: 'PATCH', url: `/api/instances/${strict.id}`, headers: w.admin, payload: { config: { baseUrl: llm2.url } } });
+  await w.app.inject({ method: 'PATCH', url: `/api/instances/${strict.id}`, headers: w.admin, payload: { config: { baseUrl: llm2.url, apiKey: 'sk-test-KEY' } } });
   await w.chat(w.op, strict, 'go');
   const a = (await until(() => l.of('approval-required')[0])).payload;
   assert.equal(a.name, 'ops_restart');

@@ -1,11 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { bootstrap, useAuth } from './auth/session';
 import { LoginScreen } from './auth/LoginScreen';
 import { Desktop } from './shell/Desktop';
-import { PocketShell } from './shell/pocket/PocketShell';
-import { FirstRunWizard } from './setup/FirstRunWizard';
 import { useSetupStatus } from './setup/api';
 import { OfflineBanner } from './pwa/OfflineBanner';
 import { useViewportMode } from './hooks/useViewportMode';
@@ -17,6 +15,10 @@ import { useNotifications, isAlert } from './store/notifications';
 import { useDesktopAlertsStore } from './store/desktopAlerts';
 import { parseKioskParams, useKiosk } from './store/kiosk';
 import { useWindows } from './store/windows';
+
+// Chargés à la demande : l'assistant ne sert qu'une fois, la vue Pocket seulement sous 768 px.
+const PocketShell = lazy(() => import('./shell/pocket/PocketShell').then((m) => ({ default: m.PocketShell })));
+const FirstRunWizard = lazy(() => import('./setup/FirstRunWizard').then((m) => ({ default: m.FirstRunWizard })));
 
 /** `?kiosk=true&cycle=true&interval=20` : lance le mode Kiosque au démarrage, puis retire les paramètres de l'URL. */
 function startKioskFromUrl() {
@@ -79,10 +81,10 @@ export default function App() {
 
   if (status === 'loading') return <div className="hud-desktop grid h-full place-items-center text-sm text-hud-muted" role="status">{t('auth.loading')}</div>;
   if (status === 'anon' && setup.isPending) return <div className="hud-desktop grid h-full place-items-center text-sm text-hud-muted" role="status">{t('auth.loading')}</div>;
-  if (status === 'anon' && setup.data && !setup.data.isInitialized) return <FirstRunWizard status={setup.data} />;
+  if (status === 'anon' && setup.data && !setup.data.isInitialized) return <Suspense fallback={null}><FirstRunWizard status={setup.data} /></Suspense>;
   return (
     <>
-      {status === 'authed' ? (mode === 'pocket' ? <PocketShell /> : <Desktop />) : <LoginScreen />}
+      {status === 'authed' ? (mode === 'pocket' ? <Suspense fallback={null}><PocketShell /></Suspense> : <Desktop />) : <LoginScreen />}
       <OfflineBanner />
     </>
   );

@@ -22,7 +22,7 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
       if (typeof token !== 'string') throw new Error('no token');
       const claims = app.jwt.verify(token);
       const user = await repos.users.findById(claims.sub);
-      if (!user || user.isActive === false || user.tokenVersion !== claims.tv) throw new Error('revoked');
+      if (claims.scope || !user || user.isActive === false || user.tokenVersion !== claims.tv) throw new Error('revoked');
       socket.data.user = { id: String(user._id), role: user.role, email: user.email, allowedModules: user.allowedModules ?? '*' };
       socket.data.exp = claims.exp;
       next();

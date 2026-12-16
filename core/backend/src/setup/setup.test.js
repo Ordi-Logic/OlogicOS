@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildServer, buildSetupServer } from '../server.js';
@@ -117,4 +117,60 @@ test('serveur setup-only (Mongo absent) : santé 200, statut non initialisé, co
   assert.equal(t.json().ok, false); assert.ok(['TIMEOUT', 'AUTH', 'UNKNOWN'].includes(t.json().code)); assert.ok(!t.body.includes('SECRETPW'));
   assert.equal((await app.inject({ method: 'POST', url: '/api/system/setup/test-mongo', payload: { uri: 'http://evil' } })).statusCode, 400);
   await app.close();
+});
+
+// ── Verrou indépendant de MongoDB : une base en panne ne doit jamais rouvrir l'assistant ──
+async function setupOnly(prepare = () => {}) {
+  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', FRONTEND_DIR: '' });
+  const dataDir = ensureDataDir(mkdtempSync(path.join(tmpdir(), 'olo-data-')));
+  prepare(dataDir);
+  return buildSetupServer({ config, setup: { dataDir, masterKey, setupToken: 'tok-for-tests-123', reload: async () => {}, mongoEnvLocked: () => false } });
+}
+const keys = (dir) => writeFileSync(path.join(dir, 'secrets', 'keys.json'), JSON.stringify({ masterKey }));
+const marker = (name) => (dir) => writeFileSync(path.join(dir, 'config', name), '');
+const probe = { method: 'POST', url: '/api/system/setup/test-mongo', payload: { uri: 'mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=300' } };
+
+for (const [label, prepare] of [
+  ['installation terminée (marqueur)', (d) => { keys(d); marker('setup-completed')(d); }],
+  ['installation antérieure aux marqueurs (keys.json seul)', keys],
+]) {
+  test(`Mongo en panne, ${label} : assistant verrouillé, clé maître jamais servie`, async (t) => {
+    const app = await setupOnly(prepare);
+    t.after(() => app.close());
+    for (const req of [{ method: 'GET', url: '/api/system/setup/recovery-key' }, probe]) {
+      for (const headers of [{}, { ...REMOTE, 'x-setup-token': 'tok-for-tests-123' }]) {
+        const r = await app.inject({ ...req, headers });
+        assert.equal(r.statusCode, 403, `${req.url} → ${r.body}`);
+        assert.equal(r.json().error, 'setup_locked');
+        assert.ok(!r.body.includes(masterKey));
+      }
+    }
+  });
+}
+
+test('Mongo en panne, premier démarrage en cours : test-mongo utilisable, clé maître refusée tant que la base ne répond pas', async (t) => {
+  const app = await setupOnly((d) => { keys(d); marker('setup-pending')(d); });
+  t.after(() => app.close());
+  assert.equal((await app.inject(probe)).statusCode, 200);
+  const r = await app.inject({ method: 'GET', url: '/api/system/setup/recovery-key' });
+  assert.equal(r.statusCode, 503);
+  assert.ok(!r.body.includes(masterKey));
+});
+
+test('fin d\'installation : marqueur posé, jeton supprimé, et une base vidée ne rouvre pas l\'assistant', async (t) => {
+  const repos = memoryRepos();
+  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: modulesDir(), SCHEDULER_ENABLED: 'false' });
+  const dataDir = ensureDataDir(mkdtempSync(path.join(tmpdir(), 'olo-data-')));
+  writeFileSync(path.join(dataDir, 'secrets', 'setup-token'), 'tok-for-tests-123\n');
+  marker('setup-pending')(dataDir);
+  const setup = { dataDir, masterKey, setupToken: 'tok-for-tests-123', reload: async () => {}, mongoEnvLocked: () => false };
+  let app = await buildServer({ withDb: false, repos, config, crypto, setup });
+  assert.equal((await app.inject({ method: 'POST', url: '/api/system/setup/complete', payload: payload() })).statusCode, 200);
+  await app.close();
+  assert.ok(existsSync(path.join(dataDir, 'config', 'setup-completed')));
+  assert.ok(!existsSync(path.join(dataDir, 'config', 'setup-pending')));
+  assert.ok(!existsSync(path.join(dataDir, 'secrets', 'setup-token')));
+  app = await buildServer({ withDb: false, repos: memoryRepos(), config, crypto, setup });
+  t.after(() => app.close());
+  assert.equal((await app.inject({ method: 'GET', url: '/api/system/setup/recovery-key' })).statusCode, 403);
 });

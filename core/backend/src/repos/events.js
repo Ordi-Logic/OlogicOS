@@ -15,6 +15,9 @@ export function createEventsRepo(db) {
       if (before) q.ts = { $lt: new Date(before) };
       return col.find(q).sort({ ts: -1 }).limit(Math.min(Math.max(limit, 1), 200)).toArray();
     },
+    async findById(id) {
+      try { return await col.findOne({ _id: ObjectId.createFromHexString(String(id)) }); } catch { return null; }
+    },
     async ack(id) {
       try {
         return await col.findOneAndUpdate({ _id: ObjectId.createFromHexString(String(id)) }, { $set: { ack: true } }, { returnDocument: 'after' });

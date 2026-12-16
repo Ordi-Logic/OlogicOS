@@ -308,7 +308,7 @@ test('MCP : outils, drapeaux readOnly/destructive, exécution et garde-fous', as
   assert.deepEqual(tools.map((t) => t.name).sort(), ['qbittorrent_add_magnet', 'qbittorrent_control_torrents', 'qbittorrent_get_transfer_stats', 'qbittorrent_list_torrents', 'qbittorrent_toggle_alt_speed']);
   const hint = (n) => tools.find((t) => t.name === n).annotations;
   assert.equal(hint('qbittorrent_get_transfer_stats').readOnlyHint, true); assert.equal(hint('qbittorrent_list_torrents').readOnlyHint, true);
-  assert.equal(hint('qbittorrent_control_torrents').destructiveHint, true); assert.equal(hint('qbittorrent_add_magnet').destructiveHint, false);
+  assert.equal(hint('qbittorrent_control_torrents').destructiveHint, true); assert.equal(hint('qbittorrent_add_magnet').destructiveHint, true);
   const a = (name, args) => c.callTool({ name, arguments: { instanceId: inst.id, ...args } });
   const st = out(await a('qbittorrent_get_transfer_stats', {}));
   assert.deepEqual([st.downloadSpeedBps, st.uploadSpeedBps, st.altSpeedEnabled, st.counts.total], [500, 900, false, 2]);

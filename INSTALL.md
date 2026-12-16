@@ -48,6 +48,8 @@ WorkingDirectory=/opt/OlogicOS
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node --env-file-if-exists=/opt/OlogicOS/.env core/backend/src/server.js
 Restart=always
+# Requis pour les mises à jour automatiques : le chien de garde de rollback doit survivre au redémarrage du service.
+KillMode=process
 RestartSec=3
 
 [Install]

@@ -1006,6 +1006,7 @@
         "BUILD_FAILED": "La compilation a échoué : l'instance en cours est intacte.",
         "NOT_WRITABLE": "Le dossier parent de l'application n'est pas inscriptible.",
         "CHECKSUM_MISSING": "La release ne publie pas d’archive .tar.gz avec sa somme de contrôle SHA-256.",
+        "WATCHDOG_UNAVAILABLE": "Rollback automatique impossible sous systemd : ajoutez KillMode=process à l’unité du service (voir INSTALL.md).",
         "CHECKSUM_MISMATCH": "Somme de contrôle SHA-256 invalide.",
         "generic": "Une erreur est survenue. Réessayez."
       }

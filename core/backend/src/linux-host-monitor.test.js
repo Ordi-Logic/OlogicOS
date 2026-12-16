@@ -243,7 +243,7 @@ test('application : périmètre recoupé avec le cache, commande quotée, stream
   assert.ok(events.some((e) => e.type.endsWith('update-finished')));
   assert.equal(stateOf(inst.id).pkgBusy, null);
 
-  assert.equal(U.buildApply('apt', 'all', []), 'apt-get upgrade -y -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef');
+  assert.equal(U.buildApply('apt', 'all', []), 'apt-get upgrade -y --with-new-pkgs -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef');
   assert.equal(U.buildApply('dnf', 'security', []), 'dnf upgrade -y --security');
   assert.equal(U.buildApply('dnf', 'selection', ['a', "b'c"]), "dnf upgrade -y -- 'a' 'b'\\''c'");
   assert.equal(U.buildApply('pacman', 'all', []), 'pacman -Syu --noconfirm');
@@ -296,7 +296,7 @@ test('loader réel : manifeste valide, outils MCP, secrets masqués, RBAC, doubl
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('linux_host_monitor_')).sort();
-  assert.deepEqual(names, ['linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_get_topology_facts', 'linux_host_monitor_manage_service', 'linux_host_monitor_reboot_host']);
+  assert.deepEqual(names, ['linux_host_monitor_apply_all_updates', 'linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_get_topology_facts', 'linux_host_monitor_manage_service', 'linux_host_monitor_reboot_host']);
 
   const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'linux-host-monitor', name: 'web01', config: { instanceName: 'web01', host: '10.0.0.5', username: 'ologicos-mon', authType: 'password', password: 'SECRET-PW-1', sudoPassword: 'SECRET-SUDO-2', privateKey: 'SECRET-KEY-3' } } });
   assert.equal(mk.statusCode, 201, mk.body);
@@ -343,7 +343,7 @@ test('MCP : outils d\'action masqués aux clés en lecture seule ; handlers lect
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name);
   assert.ok(names.includes('linux_host_monitor_get_host_status') && names.includes('linux_host_monitor_check_available_updates'));
-  assert.ok(!names.includes('linux_host_monitor_apply_security_updates') && !names.includes('linux_host_monitor_manage_service') && !names.includes('linux_host_monitor_reboot_host'));
+  assert.ok(!names.includes('linux_host_monitor_apply_security_updates') && !names.includes('linux_host_monitor_apply_all_updates') && !names.includes('linux_host_monitor_manage_service') && !names.includes('linux_host_monitor_reboot_host'));
 });
 
 test('handlers MCP : statut, mises à jour, application (confirm), service (audité)', async () => {
@@ -365,6 +365,18 @@ test('handlers MCP : statut, mises à jour, application (confirm), service (audi
   await assert.rejects(M.manageService({ serviceName: 'x;y.service', action: 'restart' }, mctx), { message: 'invalid_unit' });
   const audits = events.filter((e) => e.type === 'linux-host-monitor.action');
   assert.ok(audits.length >= 2 && audits.every((e) => !JSON.stringify(e).includes(SUDO_PW)));
+});
+
+test('handler MCP : toutes les mises à jour (confirm exigé, apt-get upgrade, audité all)', async () => {
+  const { w, ctx, events, instance } = setup();
+  const mctx = { ...ctx, instance: instance() };
+  await assert.rejects(M.applyAllUpdates({ confirm: false }, mctx), { message: 'CONFIRM_REQUIRED' });
+  assert.equal(w.calls.length, 0);
+  const ap = await M.applyAllUpdates({ confirm: true }, mctx);
+  assert.deepEqual([ap.ok, ap.scope, ap.packages, ap.code], [true, 'all', 4, 0]);
+  assert.ok(w.calls.some((c) => /apt-get upgrade -y --with-new-pkgs/.test(c.command)));
+  assert.ok(!w.calls.some((c) => /--only-upgrade/.test(c.command)));
+  assert.match(JSON.stringify(events.filter((e) => e.type === 'linux-host-monitor.action')), /all:4/);
 });
 
 test('handler MCP reboot : nom d\'hôte exact exigé, aucune commande sinon ; audité sans secret', async () => {

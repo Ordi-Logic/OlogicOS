@@ -44,19 +44,22 @@ export const checkAvailableUpdates = (args, ctx) => guard(async () => {
   };
 });
 
-export const applySecurityUpdates = (args, ctx) => guard(async () => {
+const applyWith = (scope) => (args, ctx) => guard(async () => {
   if (args.confirm !== true) throw Object.assign(new Error('x'), { code: 'CONFIRM_REQUIRED' });
   const inst = ctx.instance;
   const cfg = cfgOf(ctx);
   const st = stateOf(inst.id);
   if (!st.updates) await U.checkUpdates(ctx, inst, cfg, { refresh: cfg.autoRefreshUpdates });
-  const started = U.startApply(ctx, inst, cfg, { scope: 'security', user: 'mcp' });
+  const started = U.startApply(ctx, inst, cfg, { scope, user: 'mcp' });
   const wait = new Promise((resolve) => { ctx.signal?.addEventListener?.('abort', () => resolve(null), { once: true }); });
   const r = await Promise.race([started.done, wait]);
   const result = r ? (r.ok ? 'ok' : (r.error ?? `exit:${r.code}`)) : 'running';
-  await audit(ctx, inst, 'updates-apply', `security:${started.packages}`, result, 'mcp');
+  await audit(ctx, inst, 'updates-apply', `${scope}:${started.packages}`, result, 'mcp');
   return r ? { instanceId: inst.id, ...r } : { instanceId: inst.id, runId: started.runId, status: 'running', packages: started.packages };
 });
+
+export const applySecurityUpdates = applyWith('security');
+export const applyAllUpdates = applyWith('all');
 
 export const manageService = (args, ctx) => guard(async () => {
   const cfg = cfgOf(ctx);

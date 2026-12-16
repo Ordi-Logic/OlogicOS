@@ -132,7 +132,7 @@ test('PATCH /api/auth/me : préférences validées et renvoyées', async () => {
   assert.equal(ok.statusCode, 200);
   assert.equal(ok.json().locale, 'en');
   assert.deepEqual(ok.json().desktopLayout, [w]);
-  const multi = { ...w, id: 'w2', instanceId: undefined, displayMode: 'carousel', targetInstanceId: 'abc', carouselAutoPlay: true, carouselIntervalSec: 8, includedInstanceIds: ['abc', 'def'], focusOnAlert: false };
+  const multi = { ...w, id: 'w2', instanceId: undefined, displayMode: 'carousel', targetInstanceId: 'abc', carouselAutoPlay: true, carouselIntervalSec: 8, includedInstanceIds: ['abc', 'def'], focusOnAlert: false, columns: 2 };
   const okMulti = await patch({ desktopLayout: [w, multi] });
   assert.equal(okMulti.statusCode, 200);
   assert.deepEqual(okMulti.json().desktopLayout, [w, JSON.parse(JSON.stringify(multi))]);
@@ -145,7 +145,7 @@ test('PATCH /api/auth/me : préférences validées et renvoyées', async () => {
     { desktopLayout: [{ ...w, moduleId: '../x' }] }, { desktopLayout: [{ ...w, w: 0 }] },
     { desktopLayout: Array(61).fill(w) },
     { desktopLayout: [{ ...w, displayMode: 'grid' }] }, { desktopLayout: [{ ...w, carouselIntervalSec: 1 }] },
-    { desktopLayout: [{ ...w, includedInstanceIds: Array(51).fill('a') }] },
+    { desktopLayout: [{ ...w, includedInstanceIds: Array(51).fill('a') }] }, { desktopLayout: [{ ...w, columns: 9 }] },
   ]) assert.equal((await patch(bad)).statusCode, 400, JSON.stringify(bad).slice(0, 60));
   // Mass-assignment : un champ privilégié mêlé à un champ valide est ignoré, jamais appliqué.
   const mixed = await patch({ locale: 'fr', role: 'admin', tokenVersion: 99, passwordHash: 'x', desktopLayout: [{ ...w, extra: 1 }] });

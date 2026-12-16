@@ -28,5 +28,5 @@ export default function Widget({ instanceId, instanceIds, mode }: WidgetProps) {
   const { data = [] } = useInstances('system-health');
   if (mode === 'single' && instanceId) return <Card instanceId={instanceId} />;
   const list = data.filter((i) => i.enabled && (!instanceIds || instanceIds.includes(i.id)));
-  return <div className="h-full overflow-auto p-3">{list.map((i) => <Card key={i.id} instanceId={i.id} compact />)}</div>;
+  return <div className="hud-instance-list h-full overflow-auto p-3">{list.map((i) => <Card key={i.id} instanceId={i.id} compact />)}</div>;
 }

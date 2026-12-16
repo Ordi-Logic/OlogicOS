@@ -47,7 +47,7 @@ function Aggregate({ ids }: { ids?: string[] }) {
         <>
           <p className="text-2xl tabular-nums text-hud-primary" data-testid="nd-total-ports">{sum.portsUp} / {sum.portsTotal} <span className="text-xs text-hud-muted">{t('widget.activePorts')}</span></p>
           {sum.poeBudget !== null && <p className="text-xs text-hud-muted" data-testid="nd-total-poe">{t('stats.poe')} <b className="text-hud-text">{fmtW(sum.poeUsed)} / {fmtW(sum.poeBudget)}</b></p>}
-          <ul className="min-h-0 flex-1 overflow-auto">
+          <ul className="hud-instance-list min-h-0 flex-1 overflow-auto">
             {list.map((i) => {
               const s = rows.find((r) => r.id === i.id)?.snapshot ?? null; const w = wanBadge(s);
               return (

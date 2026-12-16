@@ -1,8 +1,8 @@
-import { Suspense, useEffect, useMemo, useRef, type ComponentType, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../components/Icon';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
-import { IconButton, StatusDot } from '../../components/ui';
+import { Button, IconButton, StatusDot } from '../../components/ui';
 import { useInstances, useModules } from '../../sdk/data';
 import { getModuleUi } from '../../registry';
 import { tm } from '../../i18n';
@@ -10,7 +10,7 @@ import { DEFAULT_INTERVAL_SEC, INTERVALS_SEC, ROW_SCALE, useDesktop } from '../.
 import { useWindows } from '../../store/windows';
 import { DISPLAY_MODES, type DisplayMode, type Instance, type WidgetEntry, type WidgetProps } from '../../types';
 import { CarouselDots } from './CarouselDots';
-import { resolveDisplayMode } from './resolveMode';
+import { MAX_COLUMNS, resolveColumns, resolveDisplayMode } from './resolveMode';
 import { useCarousel } from './useCarousel';
 import { useInstanceAlerts, type AlertLevel } from './useInstanceAlerts';
 
@@ -20,6 +20,50 @@ const smallSelect = 'widget-nodrag max-w-[9rem] rounded border border-hud-border
 const ALERT_BORDER: Record<AlertLevel, string> = { error: 'border-l-2 border-l-hud-danger', warning: 'border-l-2 border-l-hud-warn' };
 
 type WidgetComponent = ComponentType<WidgetProps>;
+
+/** Largeur de contenu d'un élément, suivie en continu (0 tant qu'elle est inconnue). */
+function useElementWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => { const e = entries[0]; if (e) setWidth(Math.round(e.contentRect.width)); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+/** Choix des instances affichées. `onChange(undefined)` = toutes, y compris celles ajoutées plus tard. */
+function InstanceChooser({ instances, selected, onChange, onClose }: { instances: Instance[]; selected: string[]; onChange: (ids: string[] | undefined) => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const set = (ids: string[]) => onChange(instances.every((i) => ids.includes(i.id)) ? undefined : ids);
+  return (
+    <fieldset className="widget-nodrag flex flex-col gap-1" data-testid="widget-instance-chooser" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+      <legend className="hud-label mb-2">{t('widgets.includedInstances')}</legend>
+      {instances.map((i) => {
+        const checked = selected.includes(i.id);
+        return (
+          <div key={i.id} className="group/row flex items-center gap-2 rounded px-1 hover:bg-hud-accent/10">
+            <label className="flex min-w-0 flex-1 items-center gap-2 py-1 text-sm">
+              <input type="checkbox" checked={checked} disabled={checked && selected.length === 1}
+                onChange={() => set(checked ? selected.filter((id) => id !== i.id) : [...selected, i.id])} />
+              <span className="truncate">{i.name}</span>
+            </label>
+            <button type="button" className="rounded border border-hud-border px-1.5 py-0.5 text-xs text-hud-muted hover:text-hud-primary" aria-label={`${t('widgets.onlyThis')} — ${i.name}`} onClick={() => { set([i.id]); onClose(); }}>
+              {t('widgets.onlyThis')}
+            </button>
+          </div>
+        );
+      })}
+      <div className="mt-2 flex justify-end gap-2">
+        <Button onClick={() => onChange(undefined)}>{t('widgets.showAll')}</Button>
+        <Button variant="primary" onClick={onClose}>{t('widgets.done')}</Button>
+      </div>
+    </fieldset>
+  );
+}
 
 /** Rend le Widget du module pour une instance, isolé par ErrorBoundary + Suspense. */
 function InstanceBody({ Widget, entry, instanceId, compact }: { Widget: WidgetComponent; entry: WidgetEntry; instanceId: string; compact?: boolean }) {
@@ -62,7 +106,12 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
     return inc?.length ? enabled.filter((i) => inc.includes(i.id)) : enabled;
   }, [instances, entry.includedInstanceIds]);
 
-  const effective = aggregate ? 'single' : resolveDisplayMode({ displayMode, count: pool.length, h: entry.h / ROW_SCALE, minStackedHeight: widgetCfg?.minStackedHeight });
+  const [bodyRef, bodyWidth] = useElementWidth();
+  const columns = resolveColumns({ width: bodyWidth, count: pool.length, wanted: entry.columns });
+  const maxColumns = resolveColumns({ width: bodyWidth, count: pool.length });
+  const [choosing, setChoosing] = useState(false);
+
+  const effective = aggregate ? 'single' : resolveDisplayMode({ displayMode, count: pool.length, h: entry.h / ROW_SCALE, minStackedHeight: widgetCfg?.minStackedHeight, columns });
   const alerts = useInstanceAlerts(entry.moduleId, instances);
   const carousel = useCarousel({ count: effective === 'carousel' ? pool.length : 0, autoPlay, intervalSec });
 
@@ -98,7 +147,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
     body = (
       <ErrorBoundary resetKey={entry.id} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
         <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
-          <Widget mode="aggregate" instanceIds={instances.map((i) => i.id)} />
+          <Widget mode="aggregate" instanceIds={pool.map((i) => i.id)} />
         </Suspense>
       </ErrorBoundary>
     );
@@ -107,7 +156,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
     else if (isSuccess) body = <p className="text-sm text-hud-muted">{t(instances.length && displayMode !== 'single' ? 'widgets.noActiveInstance' : 'widgets.instanceGone')}</p>;
   } else if (effective === 'stacked') {
     body = (
-      <ul className="flex flex-col gap-3" data-testid="widget-stacked">
+      <ul className="grid items-start gap-3" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }} data-testid="widget-stacked">
         {pool.map((i) => (
           <li key={i.id} className={`flex flex-col gap-1.5 rounded-md border border-hud-border/60 p-2 ${alerts.has(i.id) ? ALERT_BORDER[alerts.get(i.id)!] : ''}`}>
             <div className="flex items-center gap-2">
@@ -144,6 +193,9 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   }
 
   const showControls = !aggregate && !!Widget && instances.length > 1;
+  const enabledInstances = instances.filter((i) => i.enabled);
+  const canChoose = !!Widget && (aggregate || displayMode !== 'single') && enabledInstances.length > 1;
+  const showColumns = !!Widget && (aggregate || effective === 'stacked') && maxColumns > 1;
   const controlsClass = `widget-nodrag flex items-center gap-1 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 ${editing ? 'opacity-100' : 'opacity-0'}`;
 
   return (
@@ -176,6 +228,15 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
               {instances.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
             </select>
           )}
+          {canChoose && (
+            <IconButton icon="layers" label={`${t('widgets.chooseInstances')} (${pool.length}/${enabledInstances.length})`} aria-expanded={choosing} onClick={() => { carousel.hold(); setChoosing((v) => !v); }} />
+          )}
+          {showColumns && (
+            <select className={smallSelect} aria-label={t('widgets.columns')} value={entry.columns ?? ''} onChange={(e) => update(entry.id, { columns: e.target.value ? Number(e.target.value) : undefined })}>
+              <option value="">{t('widgets.columnsAuto')}</option>
+              {Array.from({ length: MAX_COLUMNS }, (_, n) => n + 1).filter((n) => n <= maxColumns || n === entry.columns).map((n) => <option key={n} value={n}>{t('widgets.columnCount', { count: n })}</option>)}
+            </select>
+          )}
           {showControls && (
             <select className={smallSelect} aria-label={t('widgets.displayMode')} value={displayMode} onChange={(e) => update(entry.id, { displayMode: e.target.value as DisplayMode })}>
               {DISPLAY_MODES.map((m) => <option key={m} value={m}>{t(`widgets.modes.${m}`)}</option>)}
@@ -185,8 +246,12 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
           {editing && <IconButton icon="x" label={`${t('widgets.remove')} — ${label}`} className="hover:!text-hud-danger" onClick={() => remove(entry.id)} />}
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto p-3" {...(effective === 'stacked' ? { style: { scrollBehavior: 'smooth' } } : {})}>{body}</div>
-      {effective === 'carousel' && pool.length > 1 && (
+      <div ref={bodyRef} className="min-h-0 flex-1 overflow-auto p-3" data-cols={aggregate ? columns : undefined} {...(effective === 'stacked' ? { style: { scrollBehavior: 'smooth' } } : {})}>
+        {choosing && canChoose ? (
+          <InstanceChooser instances={enabledInstances} selected={pool.map((i) => i.id)} onChange={(ids) => update(entry.id, { includedInstanceIds: ids })} onClose={() => setChoosing(false)} />
+        ) : body}
+      </div>
+      {effective === 'carousel' && pool.length > 1 && !choosing && (
         <div onWheel={(e) => { if (Date.now() - lastWheel.current < WHEEL_COOLDOWN_MS) return; lastWheel.current = Date.now(); carousel.hold(); if (e.deltaY > 0) carousel.next(); else carousel.prev(); }}>
           <CarouselDots
             items={pool.map((i) => ({ id: i.id, name: i.name, alert: alerts.get(i.id) }))}

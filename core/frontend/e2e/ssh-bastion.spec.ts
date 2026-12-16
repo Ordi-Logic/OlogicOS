@@ -123,7 +123,7 @@ test('ssh-bastion : cible fédérée, terminal réel, snippet, diffusion, audit 
     const c = new Client({ name: 'e2e', version: '1' });
     await c.connect(new StreamableHTTPClientTransport(new URL(`${BACKEND}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${MCP_KEY}` } } }));
     const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('ssh_bastion_')).sort();
-    expect(names).toEqual(['ssh_bastion_exec_command', 'ssh_bastion_get_active_sessions', 'ssh_bastion_list_available_targets']);
+    expect(names).toEqual(['ssh_bastion_exec_adhoc', 'ssh_bastion_exec_command', 'ssh_bastion_get_active_sessions', 'ssh_bastion_get_host_key', 'ssh_bastion_list_available_targets']);
     const listed = await c.callTool({ name: 'ssh_bastion_list_available_targets', arguments: { instanceId: id } });
     const targetId = JSON.parse((listed.content as { text: string }[])[0].text).targets[0].id as string;
     const r = await c.callTool({ name: 'ssh_bastion_exec_command', arguments: { instanceId: id, targetId, command: 'whoami' } });

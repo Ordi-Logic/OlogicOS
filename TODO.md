@@ -3,7 +3,7 @@
 - Amélioration du module de graphique pour utilisé les données des base de données
 - Amélioration des modules de base de données pour permettre d'avantage de chose. 
 - Correctif dans le module de création graphique la sauvegarde n'indique pas avoir réussi et le message de non sauvegarde reste en place.
-- Ajout d'outils MCP non lié a un module, par exemple lui permettre de te revenir dans quelques minutes avec un test., outils http, tcp, udp, ..., sauvegarde de Rapport, petit formulaire pour saisi d'information par l'utilisateur.
+- Ajout d'outils MCP non lié a un module, par exemple lui permettre de te revenir dans quelques minutes avec un test., outils http, tcp, udp, ..., sauvegarde de Rapport.
 - Voir a créé un système de licence online avec renouvellement automatique
 - Ajouter des tools dans l'engin d'automatisation pour permettre à l'IA de planifier des tâches.
 - Amélioré l'engin d'automatisation pour facilité la préparation de tâche. Par exemple formulaire pour CRON, meilleur accompagnement pour l'étape d'Action. Par exemple si je demande la production d'un rapport je devrait pouvoir le sélectionné.
@@ -12,6 +12,6 @@
 - Remplacement du Bastion SSH par un module de remote (RDP, Telnet, SSH, VNC)
 - Mauvaise détection de KB dans Windows : Mise à jour de la sélection disjointe pour Microsoft Defender Antivirus – 2267602 Ko (version 1.467.28.0) – Canal actuel (large) (2267602 n'est pas un KB)
 - Amélioration du journal des évenements pour plus de clareté.
-- Amélioration du module Home-Assistant pour vérifier les mises à jour et l'état des applications
-- Amélioration du module Home-Assistant et possiblement d'autre module qui doivent mettre à jour leur Widget si je change uen configuration.
+- Amélioration du module Home-Assistant pour vérifier les mises à jour et l'état des applications (Ajouter la notification de mise à joru au widget)
+- Amélioration du module Home-Assistant et possiblement d'autre module qui doivent mettre à jour leur Widget si je change une configuration.
 - Amélioration du module OPNSense pour les mise à jour.

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { Instance, WidgetEntry, WidgetProps } from '../../types';
 
@@ -73,6 +73,55 @@ describe('ModuleWidgetWrapper', () => {
     mount(entry({ mode: 'aggregate', displayMode: undefined }));
     expect(screen.getByTestId('demo-widget')).toHaveTextContent('aggregate:a+b+c');
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('choix des instances : décocher, « seule », puis toutes', () => {
+    const e = entry({ h: 16 });
+    const { rerender } = mount(e);
+    const sync = () => rerender(<ModuleWidgetWrapper entry={useDesktop.getState().widgets[0]!} editing={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /Choose displayed instances/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'inst-b' }));
+    expect(useDesktop.getState().widgets[0]!.includedInstanceIds).toEqual(['a', 'c']);
+    sync();
+    fireEvent.click(screen.getByRole('button', { name: 'Only — inst-c' }));
+    expect(useDesktop.getState().widgets[0]!.includedInstanceIds).toEqual(['c']);
+    sync();
+    expect(screen.getByTestId('demo-widget')).toHaveTextContent('single:c');
+    fireEvent.click(screen.getByRole('button', { name: /Choose displayed instances/ }));
+    expect(screen.getByRole('checkbox', { name: 'inst-c' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(useDesktop.getState().widgets[0]!.includedInstanceIds).toBeUndefined();
+  });
+
+  it('aggregate : le choix des instances filtre les instanceIds transmis au module', () => {
+    mount(entry({ mode: 'aggregate', displayMode: undefined, includedInstanceIds: ['a', 'c'] }));
+    expect(screen.getByTestId('demo-widget')).toHaveTextContent('aggregate:a+c');
+  });
+
+  describe('colonnes', () => {
+    const withWidth = (width: number) => vi.stubGlobal('ResizeObserver', class {
+      cb: (e: { contentRect: { width: number } }[]) => void;
+      constructor(cb: (e: { contentRect: { width: number } }[]) => void) { this.cb = cb; }
+      observe() { this.cb([{ contentRect: { width } }]); }
+      unobserve() {}
+      disconnect() {}
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('widget large : liste en plusieurs colonnes, choix persisté', () => {
+      withWidth(900);
+      mount(entry({ h: 16 }));
+      expect(screen.getByTestId('widget-stacked')).toHaveStyle({ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' });
+      fireEvent.change(screen.getByRole('combobox', { name: 'Columns' }), { target: { value: '2' } });
+      expect(useDesktop.getState().widgets[0]!.columns).toBe(2);
+    });
+
+    it('widget étroit : une colonne, pas de sélecteur', () => {
+      withWidth(320);
+      mount(entry({ h: 16, columns: 3 }));
+      expect(screen.getByTestId('widget-stacked')).toHaveStyle({ gridTemplateColumns: 'repeat(1, minmax(0, 1fr))' });
+      expect(screen.queryByRole('combobox', { name: 'Columns' })).toBeNull();
+    });
   });
 
   it('instance cible supprimée : message dédié', () => {

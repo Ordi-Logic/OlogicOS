@@ -26,6 +26,8 @@ export interface WidgetEntry {
   carouselIntervalSec?: number;
   includedInstanceIds?: string[];
   focusOnAlert?: boolean;
+  /** Colonnes en affichage multi-instances (liste / agrégé). Absent = auto ; toujours bornées par la largeur réelle du widget. */
+  columns?: number;
 }
 
 export const DESKTOP_ACCENTS = ['cyan', 'amber', 'emerald', 'violet', 'rose'] as const;

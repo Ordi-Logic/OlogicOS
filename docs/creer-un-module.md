@@ -60,7 +60,7 @@ Le scheduler n'a pas de hook de création / suppression d'instance. Modèle reco
 
 | Fichier | Props | Rôle |
 |---|---|---|
-| `Widget.tsx` | `{ instanceId, mode: 'single', compact? }` (+ `instanceIds` si `mode: 'aggregate'`) | vue compacte du bureau pour **une** instance : liste, carrousel et choix d'instance sont gérés par le cœur (`ModuleWidgetWrapper`) ; `compact` = rendu dense en mode liste (facultatif) |
+| `Widget.tsx` | `{ instanceId, mode: 'single', compact? }` (+ `instanceIds` si `mode: 'aggregate'`) | vue compacte du bureau pour **une** instance : liste, carrousel et choix d'instance sont gérés par le cœur (`ModuleWidgetWrapper`) ; `compact` = rendu dense en mode liste (facultatif) ; en mode agrégé, poser la classe `hud-instance-list` sur le conteneur direct des lignes d'instances pour bénéficier de l'affichage en colonnes |
 | `Workspace.tsx` | `{ initialInstanceId? }` | application dans une fenêtre |
 | `Settings.tsx` | `{ moduleId, instance?, onClose }` | seulement si `autoGenerateFromSchema: false` |
 

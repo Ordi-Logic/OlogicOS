@@ -31,7 +31,7 @@ function Aggregate({ ids }: { ids?: string[] }) {
   const list = data.filter((i) => i.enabled && (!ids || ids.includes(i.id)));
   return (
     <div className="flex h-full flex-col gap-1 p-3" data-testid="pr-widget-all">
-      {list.length === 0 ? <p className="text-sm text-hud-muted">{t('empty')}</p> : list.map((i) => <Row key={i.id} id={i.id} name={i.name} />)}
+      {list.length === 0 ? <p className="text-sm text-hud-muted">{t('empty')}</p> : <div className="hud-instance-list">{list.map((i) => <Row key={i.id} id={i.id} name={i.name} />)}</div>}
     </div>
   );
 }

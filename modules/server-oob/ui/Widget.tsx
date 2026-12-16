@@ -45,7 +45,7 @@ function Aggregate({ ids }: { ids?: string[] }) {
             <span>{t('stats.maxTemp')} <b className="text-hud-text">{fmtC(sum.maxTempC, t)}</b></span>
             <span>{t('stats.avgFan')} <b className="text-hud-text">{fmtRpm(sum.avgRpm, t)}</b></span>
           </p>
-          <ul className="min-h-0 flex-1 overflow-auto">
+          <ul className="hud-instance-list min-h-0 flex-1 overflow-auto">
             {list.map((i) => {
               const s = rows.find((r) => r.id === i.id)?.snapshot ?? null;
               return (

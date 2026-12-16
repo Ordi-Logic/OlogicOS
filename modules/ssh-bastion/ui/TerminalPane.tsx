@@ -103,7 +103,10 @@ const TerminalPane = forwardRef<PaneHandle, Props>(function TerminalPane({ spec,
 
   return (
     <div className="relative h-full min-h-0 w-full bg-hud-bg" data-testid="ssh-pane">
-      <div ref={host} className="h-full w-full p-1" />
+      {/* Le padding reste hors du conteneur de xterm : FitAddon compterait sinon ces pixels comme des lignes (dernière ligne coupée). */}
+      <div className="h-full w-full p-1">
+        <div ref={host} className="h-full w-full overflow-hidden" />
+      </div>
       {findOpen && (
         <div className="absolute right-3 top-2 flex items-center gap-1 rounded border border-hud-border bg-hud-surface-strong p-1" role="search">
           <input autoFocus className={`${inputClass} w-44`} aria-label={t('terminal.search')} placeholder={t('terminal.search')} value={query}

@@ -1,7 +1,35 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon, IconButton } from '@ologicos/sdk';
-import { api, type ConvMeta, type Task } from '../api';
+import { Button, Icon, IconButton, useAuthRole, useIsPocket } from '@ologicos/sdk';
+import { api, pretty, type ConvMeta, type Followup, type Task } from '../api';
+
+/** Actions que l'assistant compte exécuter au réveil : approuvées d'avance, ou soumises au moment de l'exécution. */
+function Preapproval({ followup: f, onDecide }: { followup: Followup; onDecide: (d: 'approve' | 'ask') => void }) {
+  const { t } = useTranslation('mod:ologicos-copilot');
+  const pocket = useIsPocket();
+  const canAct = useAuthRole(['admin', 'operator']);
+  return (
+    <div className={`mt-1.5 rounded border p-2 text-hud-text ${f.preapproval ? 'border-hud-border' : 'border-hud-danger'}`} data-testid="preapproval">
+      <p className={f.preapproval ? 'text-hud-muted' : 'text-hud-danger'}>{t(`preapproval.${f.preapproval ?? 'pending'}`)}</p>
+      <ul className="mt-1 max-h-32 space-y-1 overflow-auto">
+        {f.actions!.map((a, i) => (
+          <li key={i} className="rounded border border-hud-border bg-hud-bg/60 px-2 py-1">
+            <span className="font-mono text-hud-primary">{a.tool}</span>
+            {a.instanceName && <span className="text-hud-muted"> · {a.instanceName}</span>}
+            {a.reason && <span> — {a.reason}</span>}
+            <pre className="mt-0.5 overflow-auto text-[0.65rem] text-hud-muted">{pretty(a.args)}</pre>
+          </li>
+        ))}
+      </ul>
+      {canAct && (
+        <div className={`mt-2 flex flex-wrap gap-2 ${pocket ? '[&>button]:min-h-12 [&>button]:flex-1' : 'justify-end'}`}>
+          {f.preapproval !== 'ask' && <Button onClick={() => onDecide('ask')}>{t('preapproval.askButton')}</Button>}
+          {f.preapproval !== 'approve' && <Button variant="danger" onClick={() => onDecide('approve')}>{t('preapproval.approveButton')}</Button>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const TASK_STYLE: Record<Task['status'], { icon: string; tone: string }> = {
   pending: { icon: 'square', tone: 'text-hud-muted' },
@@ -48,10 +76,13 @@ export function SessionBar({ conversationId, meta, onChanged }: { conversationId
     <div className="mb-2 grid gap-1.5" data-testid="session-bar">
       <TaskList tasks={tasks} />
       {followups.map((f) => (
-        <div key={f.id} className="flex items-center gap-2 rounded-md border border-hud-accent bg-hud-accent/10 px-2.5 py-1 text-xs" data-testid="followup-chip" title={f.instruction}>
-          <Icon name="bell" size={13} className="text-hud-primary" />
-          <span className="min-w-0 flex-1 truncate">{t(f.kind === 'wait' ? 'followups.wait' : 'followups.timer', { when: when(f.dueAt), tool: f.tool })}</span>
-          <IconButton icon="x" label={t('followups.cancel')} className="!h-6 !w-6" onClick={() => run(api.cancelFollowup(f.id))} />
+        <div key={f.id} className="rounded-md border border-hud-accent bg-hud-accent/10 px-2.5 py-1 text-xs" data-testid="followup-chip" title={f.instruction}>
+          <div className="flex items-center gap-2">
+            <Icon name="bell" size={13} className="text-hud-primary" />
+            <span className="min-w-0 flex-1 truncate">{t(f.kind === 'wait' ? 'followups.wait' : 'followups.timer', { when: when(f.dueAt), tool: f.tool })}</span>
+            <IconButton icon="x" label={t('followups.cancel')} className="!h-6 !w-6" onClick={() => run(api.cancelFollowup(f.id))} />
+          </div>
+          {!!f.actions?.length && <Preapproval followup={f} onDecide={(d) => run(api.preapprove(f.id, d))} />}
         </div>
       ))}
       {grants.length > 0 && (

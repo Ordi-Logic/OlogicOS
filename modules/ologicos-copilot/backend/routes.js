@@ -64,7 +64,11 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
 
   router.get('/conversations', { schema: { querystring: { type: 'object', properties: { all: { type: 'boolean' } } } } }, async (req) => {
     const user = userOf(req);
-    return { conversations: await S.listConversations(ctx, user.role === 'admin' && req.query.all ? {} : { userId: user.id }) };
+    const list = await S.listConversations(ctx, user.role === 'admin' && req.query.all ? {} : { userId: user.id });
+    // `attention` : une approbation, une question ou une pré-approbation attend l'utilisateur dans cette conversation.
+    const attention = async (id) => approvals.pendingFor(id).length > 0 || questions.pendingFor(id).length > 0
+      || (!!followups && (await followups.listFor(id)).some((f) => f.actions && !f.preapproval));
+    return { conversations: await Promise.all(list.map(async (c) => ({ ...c, attention: await attention(c.id) }))) };
   });
   const owned = async (req) => {
     const id = req.params.id;
@@ -112,6 +116,13 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
   router.delete('/followups/:followupId', { schema: { params: idParams('followupId') } }, async (req) => {
     const user = userOf(req);
     if (!followups || !ID.test(req.params.followupId) || !await followups.cancel(req.params.followupId, user.role === 'admin' ? {} : { userId: user.id })) throw httpError(404, 'not_found');
+    return { ok: true };
+  });
+  router.post('/followups/:followupId/preapproval', {
+    schema: { params: idParams('followupId'), body: { type: 'object', required: ['decision'], additionalProperties: false, properties: { decision: { enum: ['approve', 'ask'] } } } },
+    ...act,
+  }, async (req) => {
+    if (!followups || !ID.test(req.params.followupId) || !await followups.decide(req.params.followupId, userOf(req).id, req.body.decision)) throw httpError(404, 'not_found');
     return { ok: true };
   });
   router.get('/memories', async (req) => ({ items: await S.listMemories(ctx, userOf(req).id) }));

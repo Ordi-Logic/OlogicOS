@@ -88,7 +88,8 @@
     "waitingApproval": "En attente de votre approbation…",
     "thinking": "OlogicOS réfléchit…",
     "dictate": "Dicter",
-    "dictateStop": "Arrêter la dictée"
+    "dictateStop": "Arrêter la dictée",
+    "waitingAnswer": "En attente de votre réponse…"
   },
   "tool": {
     "running": "En cours...",
@@ -98,7 +99,8 @@
     "core": "cœur",
     "params": "Paramètres",
     "result": "Résultat brut",
-    "approval": "Validation humaine : {{decision}}"
+    "approval": "Validation humaine : {{decision}}",
+    "granted": "autorisé pour la session"
   },
   "approval": {
     "title": "Approbation requise",
@@ -110,14 +112,23 @@
     "approve": "Exécuter l'action",
     "reject": "Annuler",
     "failed": "Décision impossible (expirée ou non autorisée).",
-    "secret": { "password": "Mot de passe" },
+    "secret": {
+      "password": "Mot de passe"
+    },
     "secretCached": "Laisser vide pour réutiliser le mot de passe déjà saisi",
     "secretHint": "Transmis directement à l'outil : jamais envoyé au modèle IA ni enregistré. Gardé en mémoire 15 min pour cette conversation et cette cible.",
     "decision": {
       "approved": "approuvée",
       "rejected": "refusée",
       "expired": "expirée",
-      "cancelled": "annulée"
+      "cancelled": "annulée",
+      "granted": "autorisée pour la session"
+    },
+    "grant": {
+      "title": "Exécuter, et ne plus me demander pour cet outil dans cette conversation (8 h) :",
+      "instance": "Autoriser (cette instance)",
+      "all": "Autoriser (toutes les instances)",
+      "tool": "Autoriser pour la session"
     }
   },
   "inspector": {
@@ -249,7 +260,9 @@
     "sessionTools": "Outils de session",
     "sessionToolsCount": "{{count}} outil(s) conservé(s) depuis les messages précédents",
     "recipe": "Recette",
-    "recipes": { "provision-test-service": "Provisionner un service de test puis l\u2019enregistrer dans son module" },
+    "recipes": {
+      "provision-test-service": "Provisionner un service de test puis l’enregistrer dans son module"
+    },
     "tools": "Outils retenus",
     "reasoning": "Justification",
     "confidence": "Confiance",
@@ -283,5 +296,44 @@
       "name": "Spécialiste Domotique & Médias",
       "domain": "Home Assistant, Jellyfin, Plex, Immich"
     }
+  },
+  "question": {
+    "submit": "Répondre",
+    "skip": "Passer",
+    "yes": "Oui",
+    "no": "Non",
+    "failed": "Réponse impossible (question expirée ou invalide)."
+  },
+  "tasks": {
+    "title": "Étapes : {{done}} / {{total}}",
+    "status": {
+      "pending": "à faire",
+      "in_progress": "en cours",
+      "done": "terminée",
+      "failed": "en échec"
+    }
+  },
+  "followups": {
+    "timer": "Vérification prévue : {{when}}",
+    "wait": "En attente d’une condition ({{tool}}), jusqu’au {{when}}",
+    "cancel": "Annuler la vérification",
+    "wake": "Réveil automatique du Co-Pilote"
+  },
+  "grants": {
+    "active_one": "{{count}} outil autorisé pour cette session :",
+    "active_other": "{{count}} outils autorisés pour cette session :",
+    "revoke": "Révoquer",
+    "allInstances": "toutes les instances",
+    "instances_one": "{{count}} instance",
+    "instances_other": "{{count}} instances"
+  },
+  "memory": {
+    "toggle": "Mémoire du homelab",
+    "title": "Mémoire du homelab",
+    "help": "Notes que le Co-Pilote a retenues à votre demande. Elles vous sont propres et sont rappelées dans vos prochaines conversations.",
+    "empty": "Aucune note. Dites par exemple « Retiens que le NAS redémarre le dimanche ».",
+    "remove": "Supprimer la note",
+    "close": "Fermer",
+    "failed": "Opération impossible."
   }
 }

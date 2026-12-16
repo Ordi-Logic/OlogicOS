@@ -11,6 +11,9 @@ export async function ensureIndexes(ctx) {
     await col(ctx, 'conversations').createIndex({ updatedAt: 1 }, { expireAfterSeconds: RETENTION_DAYS * 86400 });
     await col(ctx, 'approvals').createIndex({ status: 1, expiresAt: 1 });
     await col(ctx, 'approvals').createIndex({ createdAt: 1 }, { expireAfterSeconds: 30 * 86400 });
+    await col(ctx, 'followups').createIndex({ status: 1 });
+    await col(ctx, 'followups').createIndex({ createdAt: 1 }, { expireAfterSeconds: 30 * 86400 });
+    await col(ctx, 'memories').createIndex({ userId: 1, createdAt: 1 });
   } catch (e) { ctx.logger.warn({ err: e.message }, 'Index ologicos-copilot non créés'); }
 }
 
@@ -60,6 +63,26 @@ export async function getUserPrompts(ctx, userId) {
 export async function setUserPrompts(ctx, userId, items) {
   if (items === null) return void await col(ctx, 'settings').deleteOne({ _id: `prompts:${userId}` });
   await col(ctx, 'settings').updateOne({ _id: `prompts:${userId}` }, { $set: { items, updatedAt: new Date() } }, { upsert: true });
+}
+
+// ── Mémoire du homelab : notes propres à chaque utilisateur ───────────────────────────────────────────
+export const MAX_MEMORIES = 50;
+export const MAX_MEMORY_CHARS = 500;
+export async function listMemories(ctx, userId) {
+  const rows = await col(ctx, 'memories').find({ userId }, { sort: { createdAt: 1 }, limit: MAX_MEMORIES }).toArray();
+  return rows.map((m) => ({ id: m._id, text: m.text, createdAt: m.createdAt }));
+}
+/** → id de la note, ou null si le quota de l'utilisateur est atteint. */
+export async function addMemory(ctx, userId, text) {
+  if ((await listMemories(ctx, userId)).length >= MAX_MEMORIES) return null;
+  const _id = randomUUID();
+  await col(ctx, 'memories').insertOne({ _id, userId, text, createdAt: new Date() });
+  return _id;
+}
+export async function deleteMemory(ctx, userId, id) {
+  if (!await col(ctx, 'memories').findOne({ _id: id, userId })) return false;
+  await col(ctx, 'memories').deleteOne({ _id: id, userId });
+  return true;
 }
 
 // ── Approbations (copie auditée ; l'état d'attente vit en mémoire) ─────────────────────────────────

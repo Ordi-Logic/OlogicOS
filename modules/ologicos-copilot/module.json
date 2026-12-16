@@ -8,7 +8,7 @@
   "icon": "bot",
   "category": "ai",
   "connectors": ["rest"],
-  "permissions": ["mcp:invoke", "realtime:user", "system:policy", "license:read"],
+  "permissions": ["mcp:invoke", "realtime:user", "system:policy", "license:read", "users:resolve", "integrations:use"],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [
@@ -40,7 +40,8 @@
   },
   "events": [
     "ologicos-copilot.stream-chunk", "ologicos-copilot.stream-done", "ologicos-copilot.tool-executing", "ologicos-copilot.tool-result",
-    "ologicos-copilot.approval-required", "ologicos-copilot.approval-resolved", "ologicos-copilot.error", "ologicos-copilot.tool-audit", "ologicos-copilot.pipeline-step"
+    "ologicos-copilot.approval-required", "ologicos-copilot.approval-resolved", "ologicos-copilot.error", "ologicos-copilot.tool-audit", "ologicos-copilot.pipeline-step",
+    "ologicos-copilot.run-started", "ologicos-copilot.question-required", "ologicos-copilot.question-resolved", "ologicos-copilot.tasks-updated", "ologicos-copilot.followups-changed"
   ],
   "mcp": {
     "tools": [

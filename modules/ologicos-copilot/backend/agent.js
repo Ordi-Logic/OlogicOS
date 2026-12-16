@@ -54,6 +54,8 @@ export function mergeSessionTools(previous, touched, max = MAX_SESSION_TOOLS) {
 export async function runAgent({
   ctx, instance, config, history = [], userText, language = 'fr', actor, mode = 'full', disabledModules = [],
   signal, emit = () => {}, approve = null, parts = [], now = new Date(),
+  isGranted = () => false, // autorisations de session : (outil, instanceId) → bool
+  localTools = null, memories = [], // outils locaux `copilot_*` (conversation interactive uniquement) et notes de l'utilisateur
   session = { tools: [], specialistIds: [], recipeId: null }, // mutable : l'appelant le persiste (même si le tour échoue ou est annulé)
 }) {
   const provider = providerOf(config.providerType);
@@ -107,7 +109,7 @@ export async function runAgent({
     if (allowed.size > active.size) active.set(REQUEST_TOOL, requestToolDef);
   }
   // Mémorise (chargés + appelés) pour les prochains messages de la conversation.
-  const syncSession = () => { if (!routed) return; session.tools = mergeSessionTools(sessionTools, [...active.keys()].filter((n) => !allowed.get(n)?.virtual && !sessionTools.includes(n)).concat(toolsUsed)); };
+  const syncSession = () => { if (!routed) return; session.tools = mergeSessionTools(sessionTools, [...active.keys()].filter((n) => !active.get(n)?.virtual && !sessionTools.includes(n)).concat(toolsUsed)); };
   let extraLeft = EXTRA_BUDGET;
   const extend = (args) => {
     const names = [];
@@ -132,8 +134,13 @@ export async function runAgent({
   };
 
   syncSession();
+  // Outils locaux : toujours disponibles en conversation, hors routage et hors `sessionTools`. `active` peut être `allowed` : copie.
+  if (localTools?.size) {
+    active = new Map(active);
+    for (const [n, def] of localTools) active.set(n, def);
+  }
   const unloadedModules = routed ? modules.map((m) => m.id).filter((id) => [...allowed.values()].some((t) => t.moduleId === id) && ![...active.values()].some((t) => t.moduleId === id)) : [];
-  const system = buildSystemPrompt({ language, modules, now, mode, override: config.systemPromptOverride, toolCount: active.size - (active.has(REQUEST_TOOL) ? 1 : 0), specialist, routed, otherSpecialists, unloadedModules, recipe });
+  const system = buildSystemPrompt({ language, modules, now, mode, override: config.systemPromptOverride, toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories });
 
   let instanceList = null; // chargé à la demande (carte d'approbation, contrôle des instanceId)
   const loadInstances = async (fresh = false) => {
@@ -205,12 +212,21 @@ export async function runAgent({
     const finish = (st, value, durationMs = 0) => {
       const text = scrub(boundedJson(redactDeep(value)));
       Object.assign(part, { status: st, durationMs, result: text });
-      emit('tool-result', { callId: tc.id, status: st, durationMs, result: text });
+      emit('tool-result', { callId: tc.id, status: st, durationMs, result: text, ...(part.approval ? { approval: part.approval } : {}) });
       return text;
     };
 
     if (!def) return finish('error', { error: 'unknown_or_disabled_tool', message: `Tool "${tc.name}" is not loaded or not available. If it exists, load it first with ${REQUEST_TOOL}.` });
     if (tc.argsError) return finish('error', { error: 'invalid_arguments', message: 'Tool arguments were not valid JSON.' });
+    if (def.virtual && def.handler) {
+      const started = Date.now();
+      let out;
+      try { out = await def.handler(tc.args ?? {}, { callId: tc.id, allowed }); } catch (e) {
+        ctx.logger.warn({ tool: tc.name, code: e.code ?? 'LOCAL_TOOL_ERROR' }, 'Outil local en échec');
+        out = { error: 'tool_error', message: 'The tool failed.' };
+      }
+      return finish(out?.error ? 'error' : 'ok', out, Date.now() - started);
+    }
     if (def.virtual) {
       const loaded = extend(tc.args);
       return finish('ok', { loaded, message: loaded.length ? 'These tools are now available.' : 'No additional matching tool is available.' });
@@ -223,9 +239,11 @@ export async function runAgent({
     // d'instance peut, en plus, l'exiger pour tous les outils modificateurs.
     const confirmDestructive = ctx.policy?.get().confirmDestructiveTools !== false;
     const needsApproval = !def.readOnly && (!!secretSpec || (def.destructive && confirmDestructive) || config.requireApprovalForDangerousTools);
-    if (needsApproval) {
+    const instanceId = tc.args?.instanceId ?? null;
+    if (needsApproval && !secretSpec && approve && mode !== 'readonly' && isGranted(tc.name, instanceId)) {
+      part.approval = { decision: 'granted', by: actor.id, at: new Date().toISOString() };
+    } else if (needsApproval) {
       if (!approve || mode === 'readonly') return finish('rejected', { error: 'not_permitted', message: 'This action is not permitted in the current mode.' });
-      const instanceId = tc.args?.instanceId ?? null;
       const decision = await approve({ callId: tc.id, name: tc.name, moduleId: def.moduleId, destructive: def.destructive, args: tc.args, argsMasked, instanceId, instanceName: await nameOf(instanceId), secretSpec });
       part.approval = { decision: decision.decision, by: decision.by, at: decision.at };
       if (decision.decision !== 'approved') {
@@ -249,7 +267,7 @@ export async function runAgent({
       try {
         ctx.events.emit('ologicos-copilot.tool-audit', {
           tool: tc.name, moduleId: def.moduleId, userId: actor.id, outcome: r.isError ? 'error' : 'ok', durationMs,
-          approvedBy: part.approval?.by ?? null, argKeys: Object.keys(tc.args ?? {}),
+          approvedBy: part.approval?.by ?? null, argKeys: Object.keys(tc.args ?? {}), ...(part.approval?.decision === 'granted' ? { grant: true } : {}),
         }, { instanceId: tc.args?.instanceId ?? null, severity: 'warning', persist: true });
       } catch { /* l'audit ne doit jamais casser la boucle */ }
     }

@@ -2,7 +2,7 @@
 // Secrets jamais pré-remplis : un champ vide à l'édition conserve la valeur stockée.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 import { errText } from './useCme';
 
 const LEVELS = ['noAuthNoPriv', 'authNoPriv', 'authPriv'] as const;
@@ -25,12 +25,13 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [test, setTest] = useState<Test>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
   const poll = Number(f.pollingIntervalSec);
   const portOk = (v: string) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 65535;
   const errors = {
-    instanceName: !f.instanceName.trim(), host: !HOST.test(f.host.trim()), sshPort: !portOk(f.sshPort), username: !f.username.trim(), snmpPort: f.snmpEnabled && !portOk(f.snmpPort),
-    pollingIntervalSec: !Number.isFinite(poll) || poll < 10 || poll > 3600, password: !instance && !f.password,
+    instanceName: !f.instanceName.trim(), host: !HOST.test(f.host.trim()), sshPort: !portOk(f.sshPort), username: !vault.covers('username') && !f.username.trim(), snmpPort: f.snmpEnabled && !portOk(f.snmpPort),
+    pollingIntervalSec: !Number.isFinite(poll) || poll < 10 || poll > 3600, password: !vault.covers('password') && !instance && !f.password,
   };
   const invalid = Object.values(errors).some(Boolean);
 
@@ -43,17 +44,17 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const runTest = async () => {
     setTest({ state: 'running' });
     const body = { instanceId: instance?.id, host: f.host.trim(), sshPort: Number(f.sshPort), username: f.username.trim(), ...(f.password ? { password: f.password } : {}), ...(f.sshHostKeySha256.trim() ? { sshHostKeySha256: f.sshHostKeySha256.trim() } : {}) };
-    try { setTest({ state: 'done', ...(await apiFetch<Probe>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: body })) }); }
+    try { setTest({ state: 'done', ...(await apiFetch<Probe>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: { ...body, ...vault.testPayload() } })) }); }
     catch (e) { setTest({ state: 'fail', reason: e instanceof ApiError ? e.message : 'error' }); }
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const body = { name: f.instanceName.trim(), config: { instanceName: f.instanceName.trim(), pollingIntervalSec: poll, ...plain(), ...secrets() } };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -73,7 +74,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="cme-settings">
-      {field('instanceName')}{field('host')}{field('sshPort', 'number')}{plainField('sshHostKeySha256')}{field('username')}{secret('password')}
+      {field('instanceName')}<CredentialSourcePicker vault={vault} />{field('host')}{field('sshPort', 'number')}{plainField('sshHostKeySha256')}{!vault.covers('username') && field('username')}{!vault.covers('password') && secret('password')}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid="cme-snmp-enabled" checked={f.snmpEnabled} onChange={(e) => set('snmpEnabled', e.target.checked)} />{t('module.fields.snmpEnabled')}</label>
       {f.snmpEnabled && (
         <>
@@ -81,7 +82,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
           <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.snmpVersion')}</span>
             <select className={inputClass} value={f.snmpVersion} onChange={(e) => set('snmpVersion', e.target.value)}><option value="v2c">v2c</option><option value="v3">v3</option></select></label>
           {field('snmpPort', 'number')}
-          {f.snmpVersion === 'v2c' ? secret('snmpCommunity') : (
+          {vault.covers('snmpV3User') ? null : f.snmpVersion === 'v2c' ? secret('snmpCommunity') : (
             <>
               {plainField('snmpV3User')}
               <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.snmpV3Level')}</span>
@@ -103,7 +104,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
         </div>
       </div>
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
-      <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('cancel')}</Button><Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button></div>
+      <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('cancel')}</Button><Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button></div>
     </form>
   );
 }

@@ -3,7 +3,7 @@
 // Secrets jamais pré-remplis : un champ vide à l'édition conserve la valeur stockée.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 import { errText, fmtBytes } from './useDocker';
 
 type Conn = 'ssh' | 'local-socket' | 'tcp-proxy';
@@ -28,6 +28,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [pin, setPin] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
   const ssh = f.connectionType === 'ssh'; const sock = f.connectionType === 'local-socket'; const tcp = f.connectionType === 'tcp-proxy';
   const port = Number(f.port); const poll = Number(f.pollingIntervalSec);
@@ -38,8 +39,8 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     socketPath: sock && !f.socketPath.startsWith('/'),
     host: !sock && !HOST.test(f.host.trim()),
     port: !sock && (!Number.isInteger(port) || port < 1 || port > 65535),
-    username: ssh && !f.username.trim(),
-    secret: ssh && !hasSecret,
+    username: ssh && !vault.covers('username') && !f.username.trim(),
+    secret: ssh && !vault.covers('privateKey') && !hasSecret,
     pollingIntervalSec: !Number.isFinite(poll) || poll < 5 || poll > 3600,
   };
   const invalid = Object.values(errors).some(Boolean);
@@ -57,7 +58,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   });
   const runTest = async () => {
     setTest({ state: 'running' });
-    try { setTest({ state: 'done', ...(await apiFetch<Probe>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: { instanceId: instance?.id, connectionType: f.connectionType, ...target(), ...secrets() } })) }); }
+    try { setTest({ state: 'done', ...(await apiFetch<Probe>(`/api/modules/${moduleId}/test-connection`, { method: 'POST', json: { instanceId: instance?.id, ...vault.testPayload(), connectionType: f.connectionType, ...target(), ...secrets() } })) }); }
     catch (e) { setTest({ state: 'fail', reason: e instanceof ApiError ? e.message : 'error' }); }
   };
   const fetchPin = async () => {
@@ -66,7 +67,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const config = {
@@ -74,8 +75,8 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
         ...(ssh ? { authType: f.authType } : {}),
       };
       const body = { name: f.instanceName.trim(), config };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -97,7 +98,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="dm-settings">
-      {field('instanceName')}
+      {field('instanceName')}<CredentialSourcePicker vault={vault} />
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.connectionType')}</span>
         <select className={inputClass} data-testid="dm-f-connectionType" value={f.connectionType} onChange={(e) => changeType(e.target.value as Conn)}>
           <option value="ssh">{t('settings.type_ssh')}</option><option value="local-socket">{t('settings.type_local-socket')}</option><option value="tcp-proxy">{t('settings.type_tcp-proxy')}</option></select>
@@ -106,10 +107,12 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       {!sock && <>{field('host')}{field('port', 'number')}</>}
       {ssh && (
         <>
-          {field('username')}
-          <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.authType')}</span>
-            <select className={inputClass} data-testid="dm-f-authType" value={f.authType} onChange={(e) => set('authType', e.target.value as Form['authType'])}><option value="privateKey">{t('settings.authKey')}</option><option value="password">{t('settings.authPassword')}</option></select></label>
-          {f.authType === 'password' ? pwd('password') : <>{area('privateKey', true)}{pwd('passphrase')}</>}
+          {!vault.covers('username') && field('username')}
+          {!vault.covers('privateKey') && <>
+            <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.authType')}</span>
+              <select className={inputClass} data-testid="dm-f-authType" value={f.authType} onChange={(e) => set('authType', e.target.value as Form['authType'])}><option value="privateKey">{t('settings.authKey')}</option><option value="password">{t('settings.authPassword')}</option></select></label>
+            {f.authType === 'password' ? pwd('password') : <>{area('privateKey', true)}{pwd('passphrase')}</>}
+          </>}
           <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.sshHostKeySha256')}</span>
             <span className="flex gap-2"><input className={inputClass} data-testid="dm-f-pin" value={f.sshHostKeySha256} onChange={(e) => set('sshHostKeySha256', e.target.value)} />
               <Button type="button" data-testid="dm-fetch-pin" disabled={errors.host || errors.port} onClick={() => void fetchPin()}>{t('settings.fetchPin')}</Button></span>
@@ -120,7 +123,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       {tcp && (
         <>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid="dm-f-tls" checked={f.tlsEnabled} onChange={(e) => changeTls(e.target.checked)} />{t('module.fields.tlsEnabled')}</label>
-          {f.tlsEnabled && <>{area('tlsCa', false)}{area('tlsCert', false)}{area('tlsKey', true)}</>}
+          {f.tlsEnabled && <>{area('tlsCa', false)}{!vault.covers('tlsKey') && <>{area('tlsCert', false)}{area('tlsKey', true)}</>}</>}
           {!f.tlsEnabled && <p className="text-xs text-hud-warn">{t('settings.plainWarn')}</p>}
         </>)}
       {field('pollingIntervalSec', 'number')}
@@ -137,7 +140,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
         </div>
       </div>
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
-      <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('cancel')}</Button><Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button></div>
+      <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('cancel')}</Button><Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button></div>
     </form>
   );
 }

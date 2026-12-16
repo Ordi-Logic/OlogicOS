@@ -2,7 +2,7 @@
 // Le mot de passe API n'est jamais pré-rempli : un champ vide à l'édition conserve la valeur stockée.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 
 interface Form { instanceName: string; apiUsername: string; apiPassword: string; defaultDid: string; lowBalanceThreshold: string; enableSmsPolling: boolean; pollingIntervalSec: string; webhookToken: string }
 type Test = { state: 'idle' | 'running' } | { state: 'ok'; balance: number; dids: number; smsDids: number } | { state: 'fail'; error: string; ip?: string | null };
@@ -18,12 +18,13 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const [test, setTest] = useState<Test>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const [shownToken, setShownToken] = useState<string | null>(null);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const low = Number(f.lowBalanceThreshold); const poll = Number(f.pollingIntervalSec);
   const errors = {
-    instanceName: !f.instanceName.trim(), apiUsername: !f.apiUsername.trim(), apiPassword: !instance && !f.apiPassword.trim(),
+    instanceName: !f.instanceName.trim(), apiUsername: !vault.covers('apiUsername') && !f.apiUsername.trim(), apiPassword: !vault.covers('apiPassword') && !instance && !f.apiPassword.trim(),
     defaultDid: !!f.defaultDid.trim() && !/^[2-9]\d{2}[2-9]\d{6}$/.test(f.defaultDid.replace(/\D/g, '')),
     lowBalanceThreshold: !Number.isFinite(low) || low < 1 || low > 500, pollingIntervalSec: !Number.isFinite(poll) || poll < 30 || poll > 3600,
   };
@@ -38,7 +39,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
     setTest({ state: 'running' });
     try {
       const r = await apiFetch<{ ok: boolean; balance?: number; didCount?: number; smsDidCount?: number; error?: string; ip?: string | null }>(`/api/modules/${moduleId}/test-connection`, {
-        method: 'POST', json: { instanceId: instance?.id, apiUsername: f.apiUsername.trim(), ...(f.apiPassword ? { apiPassword: f.apiPassword } : {}) },
+        method: 'POST', json: { instanceId: instance?.id, ...vault.testPayload(), apiUsername: f.apiUsername.trim(), ...(f.apiPassword ? { apiPassword: f.apiPassword } : {}) },
       });
       setTest(r.ok ? { state: 'ok', balance: r.balance ?? 0, dids: r.didCount ?? 0, smsDids: r.smsDidCount ?? 0 } : { state: 'fail', error: r.error ?? 'error', ip: r.ip });
     } catch (e) { setTest({ state: 'fail', error: e instanceof ApiError ? e.message : 'error' }); }
@@ -46,12 +47,12 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const body = { name: f.instanceName.trim(), config: config() };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -66,11 +67,13 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="voipms-settings">
-      {text('instanceName')}{text('apiUsername')}
+      {text('instanceName')}<CredentialSourcePicker vault={vault} />{!vault.covers('apiUsername') && text('apiUsername')}
+      {!vault.covers('apiPassword') && (
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.apiPassword')}</span>
         <input className={inputClass} type="password" autoComplete="off" value={f.apiPassword} placeholder={instance ? t('settings.secretUnchanged') : ''} onChange={(e) => set('apiPassword', e.target.value)} aria-invalid={errors.apiPassword} />
         {errors.apiPassword && <span className="text-xs text-hud-danger">{t('settings.required')}</span>}
       </label>
+      )}
       {text('defaultDid')}{text('lowBalanceThreshold', 'number')}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enableSmsPolling} onChange={(e) => set('enableSmsPolling', e.target.checked)} />{t('module.fields.enableSmsPolling')}</label>
       {text('pollingIntervalSec', 'number')}
@@ -84,7 +87,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
         {hookUrl && <p className="text-xs text-hud-muted">{t('settings.webhookHelp')} <code className="break-all">{hookUrl}</code></p>}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" disabled={!f.apiUsername.trim() || test.state === 'running' || (!instance && !f.apiPassword)} onClick={() => void runTest()}>
+        <Button type="button" disabled={errors.apiUsername || test.state === 'running' || (!vault.covers('apiPassword') && !instance && !f.apiPassword)} onClick={() => void runTest()}>
           {test.state === 'running' ? t('settings.testing') : t('settings.test')}
         </Button>
         <span role="status" className={`text-sm ${test.state === 'ok' ? 'text-hud-ok' : 'text-hud-danger'}`}>
@@ -100,7 +103,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={onClose}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button>
+        <Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button>
       </div>
     </form>
   );

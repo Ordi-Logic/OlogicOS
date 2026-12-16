@@ -2,7 +2,7 @@
 // Secrets jamais pré-remplis : un champ vide à l'édition conserve la valeur stockée.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 
 interface Form { instanceName: string; host: string; port: string; apiKey: string; apiSecret: string; ignoreSslErrors: boolean; pollingIntervalSec: string }
 type Test = { state: 'idle' | 'running' } | { state: 'ok'; version: string | null } | { state: 'fail'; reason: string };
@@ -17,13 +17,14 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [test, setTest] = useState<Test>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const vault = useVaultBindings(instance);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const port = Number(f.port); const poll = Number(f.pollingIntervalSec);
   const errors = {
     instanceName: !f.instanceName.trim(), host: !f.host.trim(),
     port: !Number.isInteger(port) || port < 1 || port > 65535, pollingIntervalSec: !Number.isFinite(poll) || poll < 10 || poll > 3600,
-    apiKey: !instance && !f.apiKey, apiSecret: !instance && !f.apiSecret,
+    apiKey: !vault.covers('apiKey') && !instance && !f.apiKey, apiSecret: !vault.covers('apiSecret') && !instance && !f.apiSecret,
   };
   const invalid = Object.values(errors).some(Boolean);
 
@@ -37,7 +38,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     try {
       const r = await apiFetch<{ ok: boolean; version?: string | null; error?: string }>(`/api/modules/${moduleId}/test-connection`, {
         method: 'POST',
-        json: { instanceId: instance?.id, host: f.host.trim(), port, ignoreSslErrors: f.ignoreSslErrors, ...(f.apiKey ? { apiKey: f.apiKey } : {}), ...(f.apiSecret ? { apiSecret: f.apiSecret } : {}) },
+        json: { instanceId: instance?.id, ...vault.testPayload(), host: f.host.trim(), port, ignoreSslErrors: f.ignoreSslErrors, ...(f.apiKey ? { apiKey: f.apiKey } : {}), ...(f.apiSecret ? { apiSecret: f.apiSecret } : {}) },
       });
       setTest(r.ok ? { state: 'ok', version: r.version ?? null } : { state: 'fail', reason: t(`errors.${r.error}`, { defaultValue: r.error ?? t('errors.error') }) });
     } catch (e) { setTest({ state: 'fail', reason: e instanceof ApiError ? e.message : t('errors.error') }); }
@@ -45,12 +46,12 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
+    if (invalid || vault.incomplete) return;
     setSaving(true); setErr(null);
     try {
       const body = { name: f.instanceName.trim(), config: config() };
-      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: body });
-      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body } });
+      if (instance) await apiFetch(`/api/instances/${instance.id}`, { method: 'PATCH', json: { ...body, ...vault.payload() } });
+      else await apiFetch('/api/instances', { method: 'POST', json: { moduleId, ...body, ...vault.payload() } });
       onClose();
     } catch (x) { setErr(x instanceof ApiError ? x.message : t('settings.saveError')); setSaving(false); }
   };
@@ -70,7 +71,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" data-testid="opnsense-settings">
-      {field('instanceName')}{field('host')}{field('port', 'number')}{secret('apiKey')}{secret('apiSecret')}
+      {field('instanceName')}<CredentialSourcePicker vault={vault} />{field('host')}{field('port', 'number')}{!vault.covers('apiKey') && secret('apiKey')}{!vault.covers('apiSecret') && secret('apiSecret')}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ignoreSslErrors} onChange={(e) => set('ignoreSslErrors', e.target.checked)} />{t('module.fields.ignoreSslErrors')}</label>
       {field('pollingIntervalSec', 'number')}
       <div className="flex items-center gap-3">
@@ -85,7 +86,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={onClose}>{t('cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={invalid || saving}>{t('save')}</Button>
+        <Button type="submit" variant="primary" disabled={invalid || vault.incomplete || saving}>{t('save')}</Button>
       </div>
     </form>
   );

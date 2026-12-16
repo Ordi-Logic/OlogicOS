@@ -202,7 +202,8 @@
       "events": "Alertes et événements de la plateforme",
       "preferences": "Langue, thème et affichage",
       "mcpkeys": "Clés d'accès du serveur MCP",
-      "system": "Utilisateurs, rôles et paramètres globaux"
+      "system": "Utilisateurs, rôles et paramètres globaux",
+      "vault": "Identifiants partagés entre vos instances"
     },
     "categories": {
       "network": "Réseau",
@@ -230,7 +231,8 @@
     "preferences": "Préférences",
     "moduleWorkspace": "{{module}}",
     "mcpkeys": "Clés MCP",
-    "system": "Paramètres système"
+    "system": "Paramètres système",
+    "vault": "Coffre-fort"
   },
   "instances": {
     "modules": "Modules",
@@ -626,7 +628,8 @@
       "trustedHint": "Durée pendant laquelle un poste « sécurisé » n’a plus à saisir le code 2FA.",
       "trustedOff": "Désactivé",
       "trustedN": "{{count}} jours",
-      "require2fa": "Imposer le 2FA aux comptes administrateur"
+      "require2fa": "Imposer le 2FA aux comptes administrateur",
+      "requireTotpForVault": "Exiger un code 2FA pour révéler un secret du coffre-fort"
     },
     "notify": {
       "title": "Alertes système globales",
@@ -1279,6 +1282,171 @@
       "mongo_unavailable": "MongoDB est injoignable.",
       "invalid_email": "Courriel invalide.",
       "generic": "Échec de l'initialisation."
+    }
+  },
+  "vault": {
+    "forbidden": "Le coffre-fort est réservé aux administrateurs et aux opérateurs.",
+    "nav": "Dossiers du coffre-fort",
+    "search": "Rechercher un identifiant…",
+    "add": "Nouvel identifiant",
+    "empty": "Aucun identifiant ici.",
+    "usedBy_one": "Utilisé par {{count}} instance",
+    "usedBy_other": "Utilisé par {{count}} instances",
+    "unused": "Non utilisé",
+    "blindBadge": "Utilisation seule (Blind-Use)",
+    "revealCopy": "Révéler / Copier",
+    "rotateEdit": "Rotation / Modifier",
+    "copy": "Copier",
+    "copied": "Copié",
+    "filters": {
+      "all": "Tous les identifiants",
+      "folders": "Dossiers",
+      "views": "Filtres",
+      "certApi": "Certificats & API",
+      "expiring": "Expirant bientôt"
+    },
+    "folders": {
+      "infrastructure": "Infrastructure",
+      "network": "Réseau",
+      "databases": "Bases de Données",
+      "emergency": "Urgence"
+    },
+    "types": {
+      "username_password": "Utilisateur et mot de passe",
+      "ssh_key": "Clé SSH",
+      "api_token": "Jeton d'API",
+      "snmp_v3": "SNMPv3",
+      "certificate": "Certificat",
+      "secure_note": "Note sécurisée"
+    },
+    "fields": {
+      "username": "Utilisateur",
+      "password": "Mot de passe",
+      "privateKey": "Clé privée",
+      "publicKey": "Clé publique",
+      "passphrase": "Phrase secrète",
+      "token": "Jeton",
+      "tokenSecret": "Secret du jeton",
+      "headerName": "Nom de l'en-tête HTTP",
+      "authProtocol": "Protocole d'authentification",
+      "authKey": "Clé d'authentification",
+      "privProtocol": "Protocole de chiffrement",
+      "privKey": "Clé de chiffrement",
+      "certificatePem": "Certificat (PEM)",
+      "privateKeyPem": "Clé privée (PEM)",
+      "content": "Contenu"
+    },
+    "charsets": {
+      "lower": "a-z",
+      "upper": "A-Z",
+      "digits": "0-9",
+      "symbols": "Symboles"
+    },
+    "expiry": {
+      "expired": "Expiré le {{date}}",
+      "expiring": "Expire le {{date}}"
+    },
+    "form": {
+      "createTitle": "Nouvel identifiant",
+      "editTitle": "Modifier « {{label}} »",
+      "label": "Nom",
+      "labelPlaceholder": "Compte admin Cisco",
+      "type": "Type",
+      "folder": "Dossier",
+      "description": "Description",
+      "tags": "Étiquettes (séparées par des virgules)",
+      "expiresAt": "Date d'expiration",
+      "rotationReminderDays": "Rappel avant expiration (jours)",
+      "secret": "Secret",
+      "rotate": "Remplacer le secret (rotation)",
+      "rotateWarning_one": "La nouvelle valeur sera appliquée immédiatement à {{count}} instance.",
+      "rotateWarning_other": "La nouvelle valeur sera appliquée immédiatement à {{count}} instances.",
+      "generatePassword": "Générer",
+      "length": "Longueur",
+      "generateEd25519": "Générer une clé Ed25519",
+      "generateRsa": "Générer une clé RSA 4096",
+      "copyPublicKey": "Copier la clé publique",
+      "showValues": "Afficher les valeurs saisies"
+    },
+    "access": {
+      "title": "Droits d'accès",
+      "operatorReveal": "Les opérateurs peuvent révéler et copier ce secret",
+      "blind": "Les opérateurs peuvent l'utiliser sur une instance sans le voir (Blind-Use)",
+      "targets": "Cibles autorisées pour les opérateurs",
+      "targetsHint": "Un hôte, une adresse IP ou une plage CIDR par ligne. Sans cible listée, aucun opérateur ne peut attacher cet identifiant à une instance."
+    },
+    "reveal": {
+      "title": "Révéler « {{label}} »",
+      "audited": "Cette consultation sera inscrite au journal d'audit avec votre nom et votre adresse IP.",
+      "totp": "Code de double authentification",
+      "action": "Révéler"
+    },
+    "usage": {
+      "title": "Instances utilisant « {{label}} »",
+      "disabled": "désactivée",
+      "hidden_one": "Et {{count}} instance d'un module auquel vous n'avez pas accès.",
+      "hidden_other": "Et {{count}} instances de modules auxquels vous n'avez pas accès."
+    },
+    "delete": {
+      "title": "Supprimer l'identifiant",
+      "confirm": "Supprimer définitivement « {{label}} » ?",
+      "inUse_one": "Encore utilisé par {{count}} instance : détachez-le avant de le supprimer.",
+      "inUse_other": "Encore utilisé par {{count}} instances : détachez-le avant de le supprimer."
+    },
+    "audit": {
+      "tab": "Journal d'audit",
+      "action": "Action",
+      "all": "Toutes",
+      "user": "Utilisateur",
+      "from": "Du",
+      "to": "Au",
+      "date": "Date",
+      "credential": "Identifiant",
+      "result": "Résultat",
+      "ip": "Adresse IP",
+      "empty": "Aucune entrée.",
+      "success": "Réussi",
+      "failure": "Refusé",
+      "actions": {
+        "REVEAL": "Révélation",
+        "CREATE": "Création",
+        "UPDATE": "Modification",
+        "DELETE": "Suppression",
+        "GENERATE": "Génération",
+        "ATTACH": "Liaison",
+        "TEST": "Test de connexion"
+      }
+    },
+    "picker": {
+      "legend": "Identifiants : {{slot}}",
+      "local": "Identifiant local",
+      "vault": "Depuis le Coffre-Fort OlogicOS",
+      "select": "Identifiant du coffre pour {{slot}}",
+      "placeholder": "Choisir un identifiant…",
+      "current": "Identifiant actuellement lié",
+      "create": "+ Créer dans le coffre",
+      "loadError": "Impossible de charger le coffre-fort.",
+      "reconfirm": "Reconfirmer",
+      "reconfirmHint": "Si vous changez l'hôte, l'URL ou le port, reconfirmez cet identifiant avant d'enregistrer.",
+      "reconfirmed": "Cet identifiant sera appliqué à l'enregistrement.",
+      "detachHint": "L'identifiant sera détaché : saisissez les valeurs locales.",
+      "operatorAction": "Identifiants de",
+      "operatorTitle": "Identifiants de {{name}}",
+      "operatorHint": "Choisissez l'identifiant du coffre à utiliser. Sa valeur ne vous sera pas affichée."
+    },
+    "errors": {
+      "CREDENTIAL_NOT_FOUND": "Cet identifiant n'existe pas ou ne vous est pas accessible.",
+      "CREDENTIAL_IN_USE": "Cet identifiant est encore utilisé par {{usageCount}} instance(s).",
+      "VAULT_FORBIDDEN": "Vous n'avez pas le droit d'effectuer cette action sur le coffre-fort.",
+      "VAULT_TARGET_NOT_ALLOWED": "La cible de cette instance ne fait pas partie des cibles autorisées pour cet identifiant.",
+      "VAULT_INVALID": "Certaines valeurs sont invalides.",
+      "VAULT_INCOMPATIBLE": "Cet identifiant n'est pas compatible avec ce module.",
+      "VAULT_UNAVAILABLE": "L'identifiant lié est indisponible.",
+      "VAULT_INVALID_GENERATOR": "Options de génération invalides.",
+      "VAULT_AUDIT_UNAVAILABLE": "Le journal d'audit est indisponible : le secret n'a pas été révélé.",
+      "VAULT_TOTP_REQUIRED": "Un code de double authentification est requis.",
+      "VAULT_TOTP_INVALID": "Code de double authentification invalide.",
+      "VAULT_TOTP_LOCKED": "Trop de codes erronés. Réessayez plus tard."
     }
   }
 }

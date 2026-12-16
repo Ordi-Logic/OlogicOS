@@ -3,6 +3,7 @@ import { insertApproval, updateApproval } from './store.js';
 
 const DEFAULT_TTL_MS = 10 * 60_000;
 const SECRET_TTL_MS = 15 * 60_000; // réutilisation d'un secret saisi : même conversation, même utilisateur, même cible
+const GRANT_TTL_MS = 8 * 3600_000; // « autoriser pour la session »
 
 /**
  * Pause / reprise des appels d'outils modificateurs : la boucle de l'agent `await` request() ; l'utilisateur
@@ -10,7 +11,22 @@ const SECRET_TTL_MS = 15 * 60_000; // réutilisation d'un secret saisi : même c
  * jamais ceux renvoyés par le client. Expiration automatique ⇒ refus.
  */
 export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPILOT_APPROVAL_TTL_MS) || DEFAULT_TTL_MS } = {}) {
-  const pending = new Map(); // approvalId → { resolve, timer, userId, runId, emit, fields, key }
+  const pending = new Map(); // approvalId → { resolve, timer, userId, conversationId, name, instanceId, runId, emit, fields, key, event }
+  // Autorisations de session : (propriétaire, conversation, outil) → { instances: Set | '*', exp }. Mémoire uniquement.
+  const grants = new Map();
+  const grantKey = (userId, conversationId, name) => JSON.stringify([userId, conversationId, name]);
+  const grantOf = (key) => {
+    const g = grants.get(key);
+    if (g && g.exp < Date.now()) { grants.delete(key); return null; }
+    return g ?? null;
+  };
+  function addGrant(p, scope) {
+    const key = grantKey(p.userId, p.conversationId, p.name);
+    const prev = grantOf(key)?.instances;
+    // Sans instance (outil du cœur, `noInstance`), la seule portée possible est l'outil lui-même.
+    const all = scope === 'all' || !p.instanceId || prev === '*';
+    grants.set(key, { instances: all ? '*' : new Set([...(prev ?? []), p.instanceId]), exp: Date.now() + GRANT_TTL_MS });
+  }
   const remembered = new Map(); // clé (utilisateur, conversation, outil, cible) → { values, exp } ; mémoire uniquement
   const recall = (key) => {
     const now = Date.now();
@@ -40,19 +56,24 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
       return new Promise((resolve) => {
         const timer = setTimeout(() => settle(id, 'expired', null), ttlMs);
         timer.unref?.();
-        pending.set(id, { resolve, timer, userId, runId, emit, fields, key });
-        emit('approval-required', { approvalId: id, callId, name, moduleId, destructive, args: argsMasked, instanceId: instanceId ?? null, instanceName: instanceName ?? null, expiresAt: expiresAt.toISOString(), ...(fields.length ? { secretFields: fields, secretsCached: !!recall(key) } : {}) });
+        const event = { approvalId: id, callId, name, moduleId, destructive, args: argsMasked, instanceId: instanceId ?? null, instanceName: instanceName ?? null, expiresAt: expiresAt.toISOString(), grantable: !fields.length, ...(fields.length ? { secretFields: fields } : {}) };
+        pending.set(id, { resolve, timer, userId, conversationId, name, instanceId: instanceId ?? null, runId, emit, fields, key, event });
+        emit('approval-required', { ...event, ...(fields.length ? { secretsCached: !!recall(key) } : {}) });
       });
     },
     /**
      * Retourne false si l'approbation est inconnue, déjà résolue ou n'appartient pas à l'utilisateur (sauf admin),
      * 'secrets_required' si un secret attendu manque (l'approbation reste en attente).
      */
-    decide(id, decision, user, input = null) {
+    decide(id, decision, user, input = null, grant = null) {
       const p = pending.get(id);
       if (!p) return false;
       if (p.userId !== user.id && user.role !== 'admin') return false;
-      if (decision !== 'approved' || !p.fields.length) return settle(id, decision, user.id);
+      if (decision !== 'approved' || !p.fields.length) {
+        // Seul le propriétaire de la conversation ouvre une autorisation de session ; la cible vient de la demande, jamais du client.
+        if (decision === 'approved' && (grant === 'instance' || grant === 'all') && p.userId === user.id) addGrant(p, grant);
+        return settle(id, decision, user.id);
+      }
       const cached = recall(p.key);
       const values = {};
       for (const f of p.fields) {
@@ -64,6 +85,25 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
       return settle(id, decision, user.id, values);
     },
     ownerOf: (id) => pending.get(id)?.userId ?? null,
+    /** Demandes en attente d'une conversation, au format de l'événement `approval-required` (réhydratation de l'UI). */
+    pendingFor: (conversationId) => [...pending.values()].filter((p) => p.conversationId === conversationId)
+      .map((p) => ({ ...p.event, ...(p.fields.length ? { secretsCached: !!recall(p.key) } : {}) })),
+    isGranted(userId, conversationId, name, instanceId) {
+      const g = grantOf(grantKey(userId, conversationId, name));
+      return !!g && (g.instances === '*' || (!!instanceId && g.instances.has(instanceId)));
+    },
+    grantsFor(userId, conversationId) {
+      const out = [];
+      for (const key of [...grants.keys()]) {
+        const [u, c, tool] = JSON.parse(key);
+        const g = u === userId && c === conversationId ? grantOf(key) : null;
+        if (g) out.push({ tool, instances: g.instances === '*' ? '*' : [...g.instances], expiresAt: new Date(g.exp).toISOString() });
+      }
+      return out;
+    },
+    revokeGrants(conversationId) {
+      for (const key of [...grants.keys()]) if (JSON.parse(key)[1] === conversationId) grants.delete(key);
+    },
     cancelRun(runId) { for (const [id, p] of [...pending]) if (p.runId === runId) settle(id, 'cancelled', null); },
     pendingCount: () => pending.size,
   };

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon, inputClass, useIsPocket } from '@ologicos/sdk';
-import { api, pretty, type Approval } from '../api';
+import { api, pretty, type Approval, type GrantScope } from '../api';
 
 /** Carte d'approbation critique : l'action est suspendue côté serveur tant que l'administrateur n'a pas tranché. */
 export function ApprovalCard({ approval }: { approval: Approval }) {
@@ -18,9 +18,9 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
     return () => clearInterval(id);
   }, [approval.expiresAt]);
 
-  const decide = async (verb: 'approve' | 'reject') => {
+  const decide = async (verb: 'approve' | 'reject', grant?: GrantScope) => {
     setBusy(verb); setErr(null);
-    try { await api.decide(approval.approvalId, verb, verb === 'approve' && fields.length ? secrets : undefined); } catch { setErr(t('approval.failed')); setBusy(null); }
+    try { await api.decide(approval.approvalId, verb, verb === 'approve' && fields.length ? secrets : undefined, grant); } catch { setErr(t('approval.failed')); setBusy(null); }
   };
   const tone = approval.destructive ? 'border-hud-danger text-hud-danger' : 'border-hud-warn text-hud-warn';
   return (
@@ -46,6 +46,21 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
         <Button disabled={busy !== null} onClick={() => void decide('reject')}>{t('approval.reject')}</Button>
         <Button variant="danger" disabled={busy !== null || missing} onClick={() => void decide('approve')}>{t('approval.approve')}</Button>
       </div>
+      {approval.grantable && (
+        <div className="mt-2 border-t border-hud-border pt-2">
+          <p className="mb-1.5 text-xs text-hud-muted">{t('approval.grant.title')}</p>
+          <div className={`flex flex-wrap gap-2 ${pocket ? '[&>button]:min-h-12 [&>button]:flex-1' : 'justify-end'}`}>
+            {approval.instanceId ? (
+              <>
+                <Button disabled={busy !== null} onClick={() => void decide('approve', 'instance')}>{t('approval.grant.instance')}</Button>
+                <Button disabled={busy !== null} onClick={() => void decide('approve', 'all')}>{t('approval.grant.all')}</Button>
+              </>
+            ) : (
+              <Button disabled={busy !== null} onClick={() => void decide('approve', 'all')}>{t('approval.grant.tool')}</Button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

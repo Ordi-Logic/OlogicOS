@@ -7,9 +7,11 @@
 - Voir a créé un système de licence online avec renouvellement automatique
 - Ajouter des tools dans l'engin d'automatisation pour permettre à l'IA de planifier des tâches.
 - Amélioré l'engin d'automatisation pour facilité la préparation de tâche. Par exemple formulaire pour CRON, meilleur accompagnement pour l'étape d'Action. Par exemple si je demande la production d'un rapport je devrait pouvoir le sélectionné.
-- Autorisé un tools jugé destructif pour l'ensemble de la session en cours.
 - mauvais tools utilisé pour les mise à jour (a utilisé sécurité au lieu de all)
-- le timeout du tools de mise à jour est trop cours l'IA indique erreur du au 30 secondes.
 - Amélioration du module de rapport. Actuellement je ne semble pas capable de faire un rapport des mises à jour disponible dans mes environnements. Possiblement qu'une meilleur exposition des données permettrait de produire de meilleurs rapport. Par exemple si chaque module expose un schema de données l'outils de rapport pourrais nous données de meilleur information à la construction.
 - Remplacement du Bastion SSH par un module de remote (RDP, Telnet, SSH, VNC)
 - Mauvaise détection de KB dans Windows : Mise à jour de la sélection disjointe pour Microsoft Defender Antivirus – 2267602 Ko (version 1.467.28.0) – Canal actuel (large) (2267602 n'est pas un KB)
+- Amélioration du journal des évenements pour plus de clareté.
+- Amélioration du module Home-Assistant pour vérifier les mises à jour et l'état des applications
+- Amélioration du module Home-Assistant et possiblement d'autre module qui doivent mettre à jour leur Widget si je change uen configuration.
+- Amélioration du module OPNSense pour les mise à jour.

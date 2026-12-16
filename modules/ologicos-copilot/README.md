@@ -5,10 +5,18 @@ Une instance = un profil LLM (Ollama, OpenAI-compatible, Anthropic). L'assistant
 ## Pipeline en 2 étapes
 Un routeur d'intention (modèle léger, configurable séparément ; « même modèle » par défaut) choisit un **spécialiste** (général, réseau, infra, bases de données, exploitation, domotique/médias) et 5 à 8 outils ; seuls ces schémas sont envoyés au modèle principal. Repli automatique sur le spécialiste général si le routage échoue. Le cheminement est visible en direct (bouton « Afficher le cheminement »). Désactivable par instance (`routingEnabled`). Détails : `CLAUDE.md`.
 
+## Outils de conversation
+- **Autoriser pour la session** : sur la carte d'approbation, un outil peut être autorisé pour le reste de la conversation (cette instance ou toutes), 8 h, révocable. Perdu au redémarrage.
+- **Questions** : l'assistant peut afficher un formulaire (texte, nombre, oui/non, choix) et attend la réponse.
+- **Vérifications différées** : « revérifie dans 5 minutes » ou « préviens-moi quand la VM est revenue » programment un réveil réel, même fenêtre fermée. Pendant un réveil, les outils autorisés pour la session s'exécutent sans personne devant l'écran.
+- **Liste d'étapes** affichée pour les opérations longues, **mémoire du homelab** par utilisateur (bouton dans l'en-tête), **notification externe** via les connecteurs de Paramètres système.
+
 ## Prérequis / réglages
 - Modèle supportant le **tool calling** (le bouton « Tester la connexion LLM » le vérifie réellement).
 - `MCP_TOOL_TIMEOUT_MS` : l'outil MCP `ologicos_copilot_ask_diagnostic` exécute une boucle LLM complète ; prévoir 120000 ou plus.
 - `OLOGICOS_COPILOT_APPROVAL_TTL_MS` (défaut 600000) : durée avant refus automatique d'une approbation.
+- `OLOGICOS_COPILOT_QUESTION_TTL_MS` (défaut 600000) : durée d'attente d'une réponse à un formulaire.
+- `OLOGICOS_COPILOT_FOLLOWUP_TICK_MS` (défaut 15000) : fréquence de balayage des réveils programmés.
 
 ## Sécurité
 - Outil non `readOnly` ⇒ approbation humaine (`destructive` : toujours ; sinon selon `requireApprovalForDangerousTools`).

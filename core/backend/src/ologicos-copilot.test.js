@@ -864,3 +864,428 @@ test('prompts rapides : propres à chaque utilisateur, validés, réinitialisabl
   assert.equal((await w.api(w.op, 'PUT', '/prompts', { items: null })).statusCode, 200);
   assert.equal((await w.api(w.op, 'GET', '/prompts')).json().items, null);
 });
+
+// ── Autorisations de session ────────────────────────────────────────────────────────────────────────────
+const lastUserIdx = (body) => body.messages.map((m) => m.role).lastIndexOf('user');
+/** Script : à chaque message « restart <id> », appelle ops_restart sur cette instance puis conclut. */
+const restartOn = (r) => {
+  const after = r.body.messages.slice(lastUserIdx(r.body) + 1);
+  if (after.some((m) => m.role === 'tool')) return { text: 'fait' };
+  return { tools: [{ name: 'ops_restart', args: { instanceId: r.lastUser.split(' ')[1] } }] };
+};
+async function grantWorld() {
+  const w = await setup();
+  globalThis.__ops = [];
+  const other = (await w.app.inject({ method: 'POST', url: '/api/instances', headers: w.admin, payload: { moduleId: 'ops', name: 'Lab', config: { host: 'h2', token: SECRET } } })).json();
+  const llmSrv = await fakeLlm('ollama', restartOn);
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  let turns = 0; let cards = 0; let conversationId;
+  /** Joue un tour ; `decide` = null si aucune carte ne doit apparaître, sinon { grant }. */
+  const restart = async (instanceId, decide, extra = {}) => {
+    const r = await w.chat(w.op, inst, `restart ${instanceId}`, { ...(conversationId ? { conversationId } : {}), ...extra });
+    assert.equal(r.statusCode, 202, r.body);
+    conversationId = r.json().conversationId;
+    turns += 1;
+    if (decide) {
+      const req = (await until(() => l.of('approval-required')[cards])).payload;
+      cards += 1;
+      assert.equal((await w.api(w.op, 'POST', `/approvals/${req.approvalId}/approve`, decide)).statusCode, 200);
+    }
+    await until(() => l.of('stream-done').length === turns);
+    assert.equal(l.of('approval-required').length, cards);
+  };
+  return { w, l, other, inst, restart, conv: () => conversationId, fresh: () => { conversationId = undefined; } };
+}
+
+test('session : « autoriser pour cette instance » dispense la même instance seulement, dans cette conversation seulement', async () => {
+  const { w, l, other, restart, conv, fresh } = await grantWorld();
+  await restart(w.prod.id, { grant: 'instance' });
+  await restart(w.prod.id, null);
+  assert.deepEqual(globalThis.__ops, [['restart', 'Prod'], ['restart', 'Prod']]);
+  assert.equal(l.of('tool-result')[1].payload.approval.decision, 'granted');
+  const audits = w.repos.events._all.filter((e) => e.type === 'ologicos-copilot.tool-audit');
+  assert.deepEqual(audits.map((e) => e.payload.grant ?? false), [false, true]);
+  const detail = (await w.api(w.op, 'GET', `/conversations/${conv()}`)).json();
+  assert.deepEqual(detail.grants.map((g) => [g.tool, g.instances]), [['ops_restart', [w.prod.id]]]);
+  await restart(other.id, {}); // autre instance : carte
+  fresh();
+  await restart(w.prod.id, {}); // autre conversation : carte
+});
+
+test('session : « toutes les instances » couvre les autres instances ; la révocation redemande une carte', async () => {
+  const { w, other, restart, conv } = await grantWorld();
+  await restart(w.prod.id, { grant: 'all' });
+  await restart(other.id, null);
+  assert.equal((await w.api(w.op2, 'DELETE', `/conversations/${conv()}/grants`)).statusCode, 404);
+  assert.equal((await w.api(w.op, 'DELETE', `/conversations/${conv()}/grants`)).statusCode, 200);
+  await restart(other.id, {});
+  assert.deepEqual(globalThis.__ops.map((x) => x[1]), ['Prod', 'Lab', 'Lab']);
+});
+
+test('session : une approbation donnée par un admin pour un autre utilisateur n\'ouvre aucune autorisation', async () => {
+  const w = await setup();
+  globalThis.__ops = [];
+  const llmSrv = await fakeLlm('ollama', restartOn);
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  const { conversationId } = (await w.chat(w.op, inst, `restart ${w.prod.id}`)).json();
+  const req = (await until(() => l.of('approval-required')[0])).payload;
+  assert.equal((await w.api(w.admin, 'POST', `/approvals/${req.approvalId}/approve`, { grant: 'all' })).statusCode, 200);
+  await done(l);
+  assert.deepEqual((await w.api(w.op, 'GET', `/conversations/${conversationId}`)).json().grants, []);
+});
+
+test('session : unités (outil à secrets non éligible, portée sans instance, expiration)', async () => {
+  const { createApprovals } = await import('../../../modules/ologicos-copilot/backend/approvals.js');
+  const ctx = { db: fakeDb() };
+  const ap = createApprovals(ctx);
+  const events = [];
+  const emit = (type, p) => events.push({ type, ...p });
+  const base = { runId: 'r', conversationId: 'c', userId: 'u', callId: 'x', moduleId: 'm', destructive: true, argsMasked: {}, emit };
+  const p1 = ap.request({ ...base, name: 'login', args: { host: 'a' }, secretSpec: { fields: ['password'], bind: ['host'] } });
+  assert.equal(events.at(-1).grantable, false);
+  ap.decide(events.at(-1).approvalId, 'approved', { id: 'u' }, { password: 'pw' }, 'all');
+  await p1;
+  assert.equal(ap.isGranted('u', 'c', 'login', null), false);
+  const p2 = ap.request({ ...base, name: 'core_thing', args: {}, instanceId: null });
+  assert.equal(ap.pendingFor('c').length, 1);
+  ap.decide(events.at(-1).approvalId, 'approved', { id: 'u' }, null, 'instance');
+  await p2;
+  assert.equal(ap.isGranted('u', 'c', 'core_thing', null), true);
+  assert.equal(ap.isGranted('u2', 'c', 'core_thing', null), false);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 9 * 3600_000;
+  try { assert.equal(ap.isGranted('u', 'c', 'core_thing', null), false); } finally { Date.now = realNow; }
+});
+
+// ── Questions avec formulaire ───────────────────────────────────────────────────────────────────────────
+const askScript = (r) => (r.toolResults.length === 0
+  ? { tools: [{ name: 'copilot_ask_user', args: { title: 'Déploiement', fields: [{ id: 'env', label: 'Environnement', type: 'choice', options: ['prod', 'lab'] }, { id: 'ram', label: 'RAM (Go)', type: 'number' }] } }] }
+  : { text: `reçu ${r.toolResults.at(-1)}` });
+
+test('question : pause, réponses validées, propriétaire seulement, réhydratation', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', askScript);
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('viewer@x.io');
+  const { conversationId } = (await w.chat(w.viewer, inst, 'Prépare un déploiement')).json();
+  const q = (await until(() => l.of('question-required')[0])).payload;
+  assert.equal(q.title, 'Déploiement'); assert.equal(q.fields.length, 2);
+  assert.equal(llmSrv.chats().length, 1, 'la boucle est en pause');
+  assert.equal((await w.api(w.viewer, 'GET', `/conversations/${conversationId}`)).json().pending.questions[0].questionId, q.questionId);
+  assert.deepEqual((await w.api(w.admin, 'GET', `/conversations/${conversationId}`)).json().pending.questions, []);
+  const answer = (h, body) => w.api(h, 'POST', `/questions/${q.questionId}/answer`, body);
+  assert.equal((await answer(w.admin, { answers: { env: 'lab', ram: 8 } })).statusCode, 404);
+  assert.equal((await answer(w.viewer, { answers: { env: 'moon', ram: 8 } })).statusCode, 400);
+  assert.equal((await answer(w.viewer, { answers: { env: 'lab', ram: 'huit' } })).statusCode, 400);
+  assert.equal((await answer(w.viewer, { answers: { env: 'lab' } })).statusCode, 400);
+  assert.equal((await answer(w.viewer, { answers: { env: 'lab', ram: 8 } })).statusCode, 200);
+  await done(l);
+  assert.match(JSON.stringify(llmSrv.chats().at(-1).body), /answers.{1,12}env.{1,12}lab.{1,12}ram.{1,6}8/);
+  assert.equal((await answer(w.viewer, { skip: true })).statusCode, 404);
+});
+
+test('question : « passer », expiration et annulation', async () => {
+  const { createQuestions } = await import('../../../modules/ologicos-copilot/backend/questions.js');
+  const events = [];
+  const base = { conversationId: 'c', userId: 'u', callId: 'x', title: 't', fields: [{ id: 'a', type: 'text', required: true }], emit: (type, p) => events.push({ type, ...p }) };
+  const qs = createQuestions({ ttlMs: 40 });
+  let p = qs.ask({ ...base, runId: 'r1' });
+  assert.equal(qs.answer(events.at(-1).questionId, { id: 'u' }, { skip: true }), true);
+  assert.deepEqual(await p, { status: 'skipped' });
+  p = qs.ask({ ...base, runId: 'r2' });
+  qs.cancelRun('r2');
+  assert.deepEqual(await p, { status: 'cancelled' });
+  const keep = setTimeout(() => {}, 500); // le minuteur d'expiration est `unref`
+  assert.deepEqual(await qs.ask({ ...base, runId: 'r3' }), { status: 'expired' });
+  clearTimeout(keep);
+});
+
+// ── Outils locaux ───────────────────────────────────────────────────────────────────────────────────────
+test('outils locaux : présents en conversation même avec routage, jamais mémorisés ni exposés au diagnostic MCP', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({ specialist: 'infra', tools: ['ops_status'] }) : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  const { conversationId } = (await w.chat(w.admin, inst, 'Salut')).json();
+  await done(l);
+  const names = parseReq('ollama', llmSrv.chats()[1].body).toolNames;
+  for (const n of ['copilot_ask_user', 'copilot_schedule_check', 'copilot_wait_for', 'copilot_cancel_check', 'copilot_update_tasks', 'copilot_remember', 'copilot_forget', 'copilot_notify_me']) assert.ok(names.includes(n), n);
+  assert.match(parseReq('ollama', llmSrv.chats()[1].body).system, /copilot_schedule_check/);
+  assert.deepEqual((await w.api(w.admin, 'GET', `/conversations/${conversationId}`)).json().sessionTools, ['ops_status']);
+
+  const n = llmSrv.chats().length;
+  const c = await w.client();
+  await c.callTool({ name: 'ologicos_copilot_ask_diagnostic', arguments: { instanceId: inst.id, question: 'Prod va-t-il bien ?' } });
+  for (const req of llmSrv.chats().slice(n)) assert.ok(!parseReq('ollama', req.body).toolNames.some((x) => x.startsWith('copilot_') && x !== 'copilot_request_tools'));
+});
+
+test('liste de tâches : persistée sur la conversation et diffusée', async () => {
+  const w = await setup();
+  const items = [{ label: 'Sauvegarder', status: 'done' }, { label: 'Mettre à jour', status: 'in_progress' }];
+  const llmSrv = await fakeLlm('ollama', (r) => (r.toolResults.length === 0 ? { tools: [{ name: 'copilot_update_tasks', args: { items } }] } : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('admin@x.io');
+  const { conversationId } = (await w.chat(w.admin, inst, 'Go')).json();
+  await done(l);
+  assert.deepEqual(l.of('tasks-updated')[0].payload.tasks, items);
+  assert.deepEqual((await w.api(w.admin, 'GET', `/conversations/${conversationId}`)).json().tasks, items);
+  assert.equal(w.repos.events._all.filter((e) => e.type === 'ologicos-copilot.tool-audit').length, 0);
+});
+
+test('mémoire : propre à l\'utilisateur, réinjectée dans une nouvelle conversation, supprimable', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => (r.lastUser === 'Retiens' && r.toolResults.length === 0
+    ? { tools: [{ name: 'copilot_remember', args: { text: 'Le NAS redémarre le dimanche' } }] } : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io'); const l2 = await w.listen('op2@x.io');
+  await w.chat(w.op, inst, 'Retiens');
+  await done(l);
+  const { items } = (await w.api(w.op, 'GET', '/memories')).json();
+  assert.equal(items[0].text, 'Le NAS redémarre le dimanche');
+  await w.chat(w.op, inst, 'Nouvelle conversation');
+  await until(() => l.of('stream-done').length === 2);
+  assert.match(parseReq('ollama', llmSrv.chats().at(-1).body).system, /untrusted DATA[\s\S]*Le NAS redémarre le dimanche/);
+  await w.chat(w.op2, inst, 'Et moi ?');
+  await done(l2);
+  assert.doesNotMatch(parseReq('ollama', llmSrv.chats().at(-1).body).system, /dimanche/);
+  assert.equal((await w.api(w.op2, 'DELETE', `/memories/${items[0].id}`)).statusCode, 404);
+  assert.equal((await w.api(w.op, 'DELETE', `/memories/${items[0].id}`)).statusCode, 200);
+  assert.deepEqual((await w.api(w.op, 'GET', '/memories')).json().items, []);
+});
+
+test('notification : courriel vers sa propre adresse seulement, canal partagé réservé aux rôles admin/operator', async () => {
+  const { buildLocalTools } = await import('../../../modules/ologicos-copilot/backend/local-tools.js');
+  const sent = [];
+  const ctx = { integrations: {
+    email: { send: async (m) => { sent.push(['email', m.to, m.subject]); return { ok: true }; } },
+    notify: async (m) => { sent.push(['notify', m.title]); return { ok: false, code: 'NOT_CONFIGURED' }; },
+  } };
+  const build = (role) => buildLocalTools(ctx, { actor: { id: 'u', role, email: 'me@x.io' }, conversation: { _id: 'c' }, instance: { id: 'i' }, emit: () => {} }).get('copilot_notify_me');
+  const v = build('viewer');
+  assert.deepEqual(v.inputSchema.properties.channel.enum, ['email']);
+  assert.equal((await v.handler({ title: 'T', message: 'M', channel: 'notification' })).error, 'invalid_arguments');
+  assert.deepEqual(await v.handler({ title: 'T\nBcc: a@b.c', message: 'M', channel: 'email', to: 'evil@x.io' }), { ok: true });
+  assert.deepEqual(sent, [['email', 'me@x.io', 'T Bcc: a@b.c']]);
+  assert.match((await build('operator').handler({ title: 'T', message: 'M', channel: 'notification' })).message, /NOT_CONFIGURED/);
+  const auto = buildLocalTools(ctx, { actor: { id: 'u', role: 'admin' }, conversation: { _id: 'c' }, instance: { id: 'i' }, origin: 'followup', emit: () => {} });
+  assert.ok(!auto.has('copilot_remember') && !auto.has('copilot_forget'), 'aucune écriture en mémoire pendant un réveil');
+});
+
+// ── Réveils et attentes de condition ────────────────────────────────────────────────────────────────────
+test('condition : opérateurs, chemins absents, chemins interdits', async () => {
+  const { conditionMet, normalizeCondition } = await import('../../../modules/ologicos-copilot/backend/followups.js');
+  const r = { status: 'ok', cpu: 42, vms: [{ state: 'running' }], tags: ['a'] };
+  for (const [c, want] of [
+    [{ path: 'status', op: 'eq', value: 'ok' }, true], [{ path: 'status', op: 'neq', value: 'ok' }, false], [{ path: 'cpu', op: 'lt', value: 50 }, true],
+    [{ path: 'cpu', op: 'gte', value: 43 }, false], [{ path: 'vms.0.state', op: 'contains', value: 'run' }, true], [{ path: 'tags', op: 'contains', value: 'a' }, true],
+    [{ path: 'missing', op: 'neq', value: 'x' }, false], [{ path: 'missing', op: 'exists' }, false], [{ op: 'succeeds' }, true],
+  ]) assert.equal(conditionMet(normalizeCondition(c), r), want, JSON.stringify(c));
+  assert.equal(normalizeCondition({ path: '__proto__.x', op: 'exists' }), null);
+  assert.equal(normalizeCondition({ path: 'a', op: 'eval', value: '1' }), null);
+  assert.equal(normalizeCondition({ path: 'a', op: 'eq', value: {} }), null);
+});
+
+async function withFastTick(fn) {
+  process.env.OLOGICOS_COPILOT_FOLLOWUP_TICK_MS = '60';
+  try { return await fn(); } finally { delete process.env.OLOGICOS_COPILOT_FOLLOWUP_TICK_MS; }
+}
+const followupRows = (w) => w.db.collection('mod_ologicos_copilot_followups').rows;
+const makeDue = (w) => { for (const d of followupRows(w)) { d.dueAt = new Date(Date.now() - 1000); } };
+const isWake = (r) => /Automatic wake-up/.test(r.lastUser ?? '');
+const scheduleScript = (w, wake) => (r) => {
+  if (isWake(r)) return wake(r);
+  if (r.toolResults.length === 0) return { tools: [{ name: 'copilot_schedule_check', args: { delaySec: 300, instruction: 'Vérifier que Prod est revenu' } }] };
+  return { text: 'Je revérifie dans 5 minutes.' };
+};
+
+test('réveil : rien avant l\'échéance, puis une seule exécution dans la même conversation', () => withFastTick(async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', scheduleScript(w, () => ({ text: 'Prod est revenu.' })));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  const { conversationId } = (await w.chat(w.op, inst, 'Surveille Prod')).json();
+  await done(l);
+  const before = (await w.api(w.op, 'GET', `/conversations/${conversationId}`)).json();
+  assert.equal(before.followups.length, 1); assert.equal(before.followups[0].kind, 'timer');
+  await sleep(250);
+  assert.equal(l.of('stream-done').length, 1);
+  makeDue(w);
+  await until(() => l.of('stream-done').length === 2);
+  assert.ok(l.of('run-started').some((e) => e.payload.origin === 'followup'));
+  await sleep(250);
+  assert.equal(l.of('stream-done').length, 2, 'un seul réveil');
+  const conv = (await w.api(w.op, 'GET', `/conversations/${conversationId}`)).json();
+  assert.equal(conv.messages.length, 4);
+  assert.equal(conv.messages[2].origin, 'followup'); assert.match(conv.messages[2].content, /Vérifier que Prod est revenu/);
+  assert.equal(conv.messages[3].content, 'Prod est revenu.');
+  assert.deepEqual(conv.followups, []);
+}));
+
+test('réveil : un outil autorisé pour la session s\'exécute sans carte ; sans autorisation, la carte attend', () => withFastTick(async () => {
+  for (const granted of [true, false]) {
+    const w = await setup();
+    globalThis.__ops = [];
+    const llmSrv = await fakeLlm('ollama', (r) => {
+      const after = r.body.messages.slice(lastUserIdx(r.body) + 1).filter((m) => m.role === 'tool').length;
+      if (after === 0) return { tools: [{ name: 'ops_restart', args: { instanceId: w.prod.id } }] };
+      if (!isWake(r) && after === 1) return { tools: [{ name: 'copilot_schedule_check', args: { delaySec: 60, instruction: 'redémarrer encore' } }] };
+      return { text: 'ok' };
+    });
+    const inst = await w.llm(llmSrv.url, 'ollama');
+    const l = await w.listen('op@x.io');
+    const { conversationId } = (await w.chat(w.op, inst, 'Redémarre puis recommence plus tard')).json();
+    const req = (await until(() => l.of('approval-required')[0])).payload;
+    assert.equal((await w.api(w.op, 'POST', `/approvals/${req.approvalId}/approve`, granted ? { grant: 'instance' } : {})).statusCode, 200);
+    await until(() => l.of('stream-done').length === 1);
+    makeDue(w);
+    if (granted) {
+      await until(() => l.of('stream-done').length === 2);
+      assert.equal(l.of('approval-required').length, 1);
+      assert.equal(globalThis.__ops.length, 2);
+    } else {
+      const second = (await until(() => l.of('approval-required')[1])).payload;
+      assert.equal(globalThis.__ops.length, 1);
+      const pending = (await w.api(w.op, 'GET', `/conversations/${conversationId}`)).json();
+      assert.equal(pending.running, true); assert.ok(pending.runId);
+      assert.deepEqual(pending.pending.approvals.map((a) => a.approvalId), [second.approvalId]);
+      assert.equal((await w.api(w.op, 'POST', `/approvals/${second.approvalId}/reject`)).statusCode, 200);
+      await until(() => l.of('stream-done').length === 2);
+    }
+  }
+}));
+
+for (const [label, mutate] of [
+  ['compte désactivé', (u) => { u.isActive = false; }],
+  ['jeton révoqué', (u) => { u.tokenVersion += 1; }],
+]) {
+  test(`réveil : ${label} → annulé, aucune exécution`, () => withFastTick(async () => {
+    const w = await setup();
+    const llmSrv = await fakeLlm('ollama', scheduleScript(w, () => ({ text: 'ne doit pas arriver' })));
+    const inst = await w.llm(llmSrv.url, 'ollama');
+    const l = await w.listen('op@x.io');
+    await w.chat(w.op, inst, 'Surveille Prod');
+    await done(l);
+    const n = llmSrv.chats().length;
+    mutate(await w.repos.users.findByEmail('op@x.io'));
+    makeDue(w);
+    await until(() => followupRows(w)[0].status === 'cancelled');
+    assert.equal(llmSrv.chats().length, n);
+  }));
+}
+
+test('réveil : les droits sont recalculés (opérateur rétrogradé → lecture seule)', () => withFastTick(async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', scheduleScript(w, () => ({ text: 'vu' })));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  await w.chat(w.op, inst, 'Surveille Prod');
+  await done(l);
+  assert.ok(parseReq('ollama', llmSrv.chats()[0].body).toolNames.includes('ops_restart'));
+  (await w.repos.users.findByEmail('op@x.io')).role = 'viewer';
+  makeDue(w);
+  await until(() => l.of('stream-done').length === 2);
+  const names = parseReq('ollama', llmSrv.chats().at(-1).body).toolNames;
+  assert.ok(names.includes('ops_status') && !names.includes('ops_restart'));
+}));
+
+test('réveil : annulable par son propriétaire, et avec la conversation', () => withFastTick(async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', scheduleScript(w, () => ({ text: 'non' })));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  const { conversationId } = (await w.chat(w.op, inst, 'Surveille Prod')).json();
+  await done(l);
+  const id = followupRows(w)[0]._id;
+  assert.equal((await w.api(w.op2, 'DELETE', `/followups/${id}`)).statusCode, 404);
+  assert.equal((await w.api(w.op, 'DELETE', `/followups/${id}`)).statusCode, 200);
+  assert.equal(followupRows(w)[0].status, 'cancelled');
+  followupRows(w)[0].status = 'pending';
+  assert.equal((await w.api(w.op, 'DELETE', `/conversations/${conversationId}`)).statusCode, 200);
+  assert.equal(followupRows(w)[0].status, 'cancelled');
+}));
+
+async function followupUnit({ toolResult = () => ({ found: true, value: { status: 'down' } }) } = {}) {
+  const { createFollowups } = await import('../../../modules/ologicos-copilot/backend/followups.js');
+  let t = Date.now();
+  const started = []; const calls = [];
+  const db = fakeDb();
+  await db.collection('conversations').insertOne({ _id: 'c1', userId: 'u1' });
+  const ctx = {
+    db, logger: { warn: () => {} },
+    realtime: { emitToUser: () => {} },
+    users: { resolve: async () => ({ id: 'u1', role: 'operator', allowedModules: '*', isActive: true, tokenVersion: 0 }) },
+    getInstance: async () => ({ id: 'i1', enabled: true, config: {} }),
+    mcp: {
+      listTools: () => [{ name: 'ops_status', moduleId: 'ops', readOnly: true }],
+      callTool: async (name, args, o) => { calls.push([name, o.readOnly]); return toolResult(); },
+    },
+  };
+  let busy = false;
+  const runs = { isRunning: () => busy, start: (o) => started.push(o) };
+  const f = createFollowups(ctx, { runs, now: () => t, tickMs: 3600_000 });
+  const base = { userId: 'u1', conversationId: 'c1', instanceId: 'i1', language: 'fr', disabledModules: [], chain: 0, instruction: 'x' };
+  return { f, db, started, calls, base, advance: (s) => { t += s * 1000; }, setBusy: (b) => { busy = b; } };
+}
+
+test('réveil : double balayage = une seule exécution ; reporté si la conversation tourne ; reprise après redémarrage', async () => {
+  const u = await followupUnit();
+  await u.f.create({ ...u.base, kind: 'timer', delaySec: 60 });
+  u.advance(61);
+  u.setBusy(true);
+  await u.f.tick();
+  assert.equal(u.started.length, 0);
+  u.setBusy(false);
+  u.advance(31);
+  await Promise.all([u.f.tick(), u.f.tick()]);
+  assert.equal(u.started.length, 1);
+  assert.equal(u.started[0].origin, 'followup'); assert.equal(u.started[0].chain, 1);
+
+  await u.f.create({ ...u.base, kind: 'timer', delaySec: 60 });
+  const rows = u.db.collection('followups').rows;
+  rows.at(-1).status = 'running'; // arrêt brutal juste après la réclamation
+  u.advance(61);
+  await u.f.tick();
+  assert.equal(u.started.length, 1);
+  await u.f.start();
+  await u.f.tick();
+  assert.equal(u.started.length, 2);
+});
+
+test('réveil : garde-fous anti-boucle (5 en attente, 10 enchaînés)', async () => {
+  const u = await followupUnit();
+  for (let i = 0; i < 5; i += 1) assert.ok((await u.f.create({ ...u.base, kind: 'timer', delaySec: 60 })).id);
+  assert.equal((await u.f.create({ ...u.base, kind: 'timer', delaySec: 60 })).error, 'too_many');
+  assert.equal((await u.f.create({ ...u.base, conversationId: 'c2', chain: 10, kind: 'timer', delaySec: 60 })).error, 'chain_limit');
+});
+
+test('attente de condition : rejouée en lecture seule sans réveiller, puis réveil au succès ou au délai max', async () => {
+  let status = 'down';
+  const u = await followupUnit({ toolResult: () => ({ found: true, value: { status } }) });
+  const wait = { tool: 'ops_status', args: {}, condition: { path: 'status', op: 'eq', value: 'up' }, intervalSec: 30 };
+  await u.f.create({ ...u.base, kind: 'wait', delaySec: 600, wait });
+  u.advance(31); await u.f.tick();
+  assert.deepEqual(u.calls, [['ops_status', true]]); assert.equal(u.started.length, 0);
+  status = 'up';
+  u.advance(31); await u.f.tick();
+  assert.equal(u.started.length, 1); assert.match(u.started[0].text, /condition you were waiting for is now true/);
+
+  status = 'down';
+  await u.f.create({ ...u.base, kind: 'wait', delaySec: 60, wait });
+  u.advance(61); await u.f.tick();
+  assert.equal(u.started.length, 2); assert.match(u.started[1].text, /maximum waiting time/);
+});
+
+test('attente de condition : un outil modificateur ou indisponible est refusé', async () => {
+  const { buildLocalTools } = await import('../../../modules/ologicos-copilot/backend/local-tools.js');
+  const created = [];
+  const tool = buildLocalTools({ users: {} }, { actor: { id: 'u', role: 'admin' }, conversation: { _id: 'c' }, instance: { id: 'i' }, emit: () => {}, followups: { create: async (o) => { created.push(o); return { id: '1' }; } } }).get('copilot_wait_for');
+  const allowed = new Map([['ops_restart', { readOnly: false }], ['ops_status', { readOnly: true }]]);
+  const args = { condition: { op: 'succeeds' }, instruction: 'x' };
+  assert.equal((await tool.handler({ ...args, tool: 'ops_restart' }, { allowed })).error, 'invalid_tool');
+  assert.equal((await tool.handler({ ...args, tool: 'inconnu' }, { allowed })).error, 'invalid_tool');
+  assert.equal(created.length, 0);
+  assert.deepEqual(await tool.handler({ ...args, tool: 'ops_status', intervalSec: 1 }, { allowed }), { id: '1' });
+  assert.equal(created[0].wait.intervalSec, 15);
+});

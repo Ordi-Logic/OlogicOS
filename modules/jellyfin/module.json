@@ -2,7 +2,7 @@
   "id": "jellyfin",
   "version": "1.0.0",
   "apiVersion": 1,
-  "collections": [{ "name": "samples", "timeField": "ts", "ttlDays": 7 }],
+  "collections": [{ "name": "samples", "timeField": "ts" }],
   "name": "module.name",
   "description": "module.description",
   "icon": "film",

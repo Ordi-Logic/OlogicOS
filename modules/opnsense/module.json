@@ -5,8 +5,7 @@
   "collections": [
     {
       "name": "samples",
-      "timeField": "ts",
-      "ttlDays": 7
+      "timeField": "ts"
     }
   ],
   "name": "module.name",

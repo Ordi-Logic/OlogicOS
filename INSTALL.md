@@ -51,6 +51,8 @@ Ouvrez **http://localhost:3000**. Les clés sont générées dans `./data/secret
 - **Sans assistant (automatisation)** : définir `ADMIN_EMAIL` et `ADMIN_PASSWORD` crée l'administrateur au démarrage.
 
 ### 3. Service systemd (Linux)
+L'application doit se trouver dans un **sous-dossier d'un dossier appartenant à l'utilisateur du service** (ici `/opt/ologicos/app`). L'updater bascule les versions par `rename` et crée `app.staging`, `app.previous` et `app.updater` à côté de l'application : installée directement dans `/opt/OlogicOS`, la mise à jour échoue avec `NOT_WRITABLE` (`/opt` appartient à root).
+
 `/etc/systemd/system/ologicos.service` :
 ```ini
 [Unit]
@@ -61,9 +63,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=ologicos
-WorkingDirectory=/opt/OlogicOS
+WorkingDirectory=/opt/ologicos/app
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/node --env-file-if-exists=/opt/OlogicOS/.env core/backend/src/server.js
+ExecStart=/usr/bin/node --env-file-if-exists=/opt/ologicos/app/.env core/backend/src/server.js
 Restart=always
 # Requis pour les mises à jour automatiques : le chien de garde de rollback doit survivre au redémarrage du service.
 KillMode=process
@@ -73,7 +75,9 @@ RestartSec=3
 WantedBy=multi-user.target
 ```
 ```bash
-sudo useradd --system --home /opt/OlogicOS ologicos && sudo chown -R ologicos /opt/OlogicOS
+sudo useradd --system --home /opt/ologicos ologicos
+sudo mkdir -p /opt/ologicos && sudo mv OlogicOS /opt/ologicos/app   # depuis le dossier qui contient le clone
+sudo chown -R ologicos: /opt/ologicos
 sudo systemctl enable --now ologicos && journalctl -u ologicos -f
 ```
 `Restart=always` permet aussi les mises à jour automatiques (redémarrage supervisé).

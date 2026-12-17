@@ -264,5 +264,28 @@
     "min": "min",
     "sec": "s",
     "ms": "ms"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "connections-high": [
+      "{{usedPct}} % (seuil {{thresholdPct}} %)"
+    ],
+    "locks-blocking": [
+      "{{blocked}} session(s) bloquée(s) sur {{db}}",
+      "{{blocked}} session(s) bloquée(s)"
+    ],
+    "cache-low-hit-ratio": [
+      "{{hitPct}} % (seuil {{thresholdPct}} %)"
+    ]
+  },
+  "eventActions": {
+    "process.kill-query": "Interruption de la requête {{target}}",
+    "process.kill-connection": "Fermeture de la connexion {{target}}",
+    "kill-query": "Interruption de la requête {{target}}",
+    "kill-connection": "Fermeture de la connexion {{target}}",
+    "table.analyze": "Analyse de la table {{target}}",
+    "table.optimize": "Optimisation de la table {{target}}",
+    "query.write": "Requête en écriture sur {{target}}",
+    "dump": "Export de la base {{target}}"
   }
 }

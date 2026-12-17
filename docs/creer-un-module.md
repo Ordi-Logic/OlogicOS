@@ -72,6 +72,23 @@ Les UI sont **compilées** avec le frontend : après ajout d'un module, `npm run
 
 Mêmes clés dans les deux langues (testé). Les clés du manifeste (`name`, `description`, `label`) y sont résolues. Un événement `<id>.<nom>` se traduit par la clé `events.<nom>`.
 
+### Rendre les événements précis (journal, cloche, toasts)
+
+`events.<nom>` dit ce qui s'est passé ; deux clés facultatives des locales disent **sur quoi** :
+
+- `eventDetails` : gabarit(s) remplis avec le payload, indexés par nom d'événement. Une liste donne des replis, le premier gabarit dont tous les champs existent est utilisé.
+  ```json
+  "eventDetails": { "disk-high": ["{{mount}} à {{pct}} %", "{{mount}}"] }
+  ```
+  → « Partition presque pleine : /var à 94 % (web01) ». Sans gabarit, le cœur essaie des champs courants (`entity.name`, `unit`, `name`, `node`, `error`…).
+- `eventActions` : phrases des événements d'audit `{ action, target, result, by }`. La clé `<action>:<verbe>` (dernier segment de `target`) est essayée avant `<action>` ; le préfixe `mcp.` est ignoré.
+  ```json
+  "eventActions": { "power:start": "Démarrage de {{target}}", "backup": "Sauvegarde de {{target}}" }
+  ```
+  → « Démarrage de qemu/105 : réussi (PVE01) · par admin@exemple.com ». `result` vaut `ok` ou un code d'erreur. `by` = id de l'utilisateur (résolu en courriel par `GET /api/events`) ou `'mcp'`.
+
+Ajoutez aussi l'identifiant de l'entité touchée au payload des alertes **et de leurs rétablissements** (`entity: { id, name }`, ou une clé reconnue comme `unit`, `pool`, `mount`) : le centre d'incidents ouvre un incident par entité.
+
 ## 6. Tester
 
 - Backend : un test avec le chargeur réel (voir `core/backend/src/poc-modules.test.js`).
@@ -85,7 +102,7 @@ Ils ne sont injectés dans `ctx` que si `permissions` les liste :
 - `mcp:invoke` → `ctx.mcp.listTools / callTool` ; `realtime:user` → `ctx.realtime.emitToUser`.
 - `ssh:federate` → `ctx.federation.list / resolve` (cibles SSH des modules qui déclarent `federation.ssh` ; `resolve` renvoie des secrets : backend uniquement). `realtime:session` → `ctx.realtime.onClientMessage(type, handler)` et `onSocketDisconnect(fn)` (messages `module-message` du navigateur, `sendModuleMessage` côté SDK ; revérifiez rôle et propriété dans le handler). Exemple complet : `modules/ssh-bastion`.
 - `events:subscribe` → `ctx.events.onAny(fn)` (tous les événements du bus, enveloppe complète) et `ctx.causality.run({ runId, depth }, fn)` : tout événement émis dans `fn` (même après des `await`, y compris depuis le handler d'un outil MCP d'un autre module) porte `ev.origin = { runId, depth }` (propriété non énumérable, jamais diffusée ni persistée). Sert à l'anti-boucle.
-- `catalog:read` → `ctx.catalog.listEvents()` : `[{ moduleId|null, type }]` (événements déclarés par les modules chargés + types `core.*`).
+- `catalog:read` → `ctx.catalog.listEvents()` : `[{ moduleId|null, type, label? }]` (événements déclarés par les modules chargés + types `core.*` ; `label` `{fr,en}` repris de `alertDefinitions`).
 - `integrations:use` → `ctx.integrations` (hub de connecteurs configurés par l'admin dans Paramètres système → Connecteurs & Intégrations ; `instanceId` omis = instance par défaut de la catégorie) : `notify({ instanceId?, severity, title, message, fields?, attachments? })` et `email.send({ instanceId?, to?, cc?, subject, html?, text?, attachments?, hud? })` retournent `{ ok, code? }` (jamais d'exception : une cible injoignable est un résultat) ; `storage.upload({ instanceId?, path, filename, bufferOrStream, contentType, metadata? })`, `download({ instanceId?, fileIdOrPath })` (→ `{ stream, filename, size, contentType, buffer() }`), `list({ instanceId?, prefix? })`, `delete(...)` lèvent une `IntegrationError` au `code` générique (`NOT_FOUND`, `DISABLED`, `NOT_CONFIGURED`, `AUTH`, `TIMEOUT`, `CONNECT`, `QUOTA`, `TOO_LARGE`…) ; `list({ category })` énumère les instances actives (sans config). Côté UI, `IntegrationPicker` du SDK. Exemples : `modules/report-builder/backend/delivery.js`, `modules/automation-engine/backend/actions.js`.
 - `metrics:read` → `ctx.metrics.listSources()` (`[{ moduleId, instances:[{id,name}], collections:[{name,timeField,ttlDays}] }]`) et `ctx.metrics.collection(moduleId, name)` (lecture seule : `find`, `aggregate`, `countDocuments`, `distinct` ; collection déclarée dans `collections` d'un module chargé, `maxTimeMS` 5 s, `$out/$merge/$lookup/$unionWith/$function/$accumulator` refusés). Réservé aux modules transversaux (ex. `custom-charts`).
 - Champs de manifeste : `singleton: true` (le cœur sème l'unique instance au démarrage, refuse une 2e création et la suppression) ; `viewerWrite: true` (le module applique lui-même la lecture seule du rôle `viewer` sur ses routes non-GET ; par défaut le cœur répond 403 à toute écriture d'un `viewer` sous `/api/modules/<id>`) ; `publicRoutes: [{ method, path }]` (routes du module **sans JWT**, chemin relatif à `/api/modules/<id>` ; à réserver aux appels authentifiés par un secret dans le chemin ou l'en-tête, avec limitation de débit et `logLevel: 'silent'` si le secret est dans l'URL).

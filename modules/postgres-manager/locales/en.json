@@ -270,5 +270,28 @@
     "min": "min",
     "sec": "s",
     "ms": "ms"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "connections-high": [
+      "{{usedPct}}% (threshold {{thresholdPct}}%)"
+    ],
+    "locks-blocking": [
+      "{{blocked}} blocked session(s) on {{db}}",
+      "{{blocked}} blocked session(s)"
+    ],
+    "cache-low-hit-ratio": [
+      "{{db}}: {{hitPct}}% (threshold {{thresholdPct}}%)",
+      "{{db}}"
+    ],
+    "cache-recovered": "{{id}}"
+  },
+  "eventActions": {
+    "session.cancel": "Canceled query of session {{target}}",
+    "session.terminate": "Terminated session {{target}}",
+    "vacuum": "VACUUM of {{target}}",
+    "reindex": "Reindex of {{target}}",
+    "query.write": "Write query on {{target}}",
+    "dump": "Database dump {{target}}"
   }
 }

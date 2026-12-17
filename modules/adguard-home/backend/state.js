@@ -71,7 +71,7 @@ export async function audit(ctx, instance, action, target, result, userId) {
   try {
     await col(ctx, instance.id, 'actions')?.insertOne({ ts: new Date(), user: userId ?? null, action, target, result });
   } catch { /* l'audit durable reste l'événement persisté */ }
-  ctx.events.emit('adguard-home.action', { action, target, result }, { instanceId: instance.id, severity: 'info', persist: true });
+  ctx.events.emit('adguard-home.action', { action, target, result, by: userId ?? null }, { instanceId: instance.id, severity: 'info', persist: true });
 }
 
 export async function recordSync(ctx, instance, entry) {

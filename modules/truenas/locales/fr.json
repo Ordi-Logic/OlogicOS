@@ -163,5 +163,40 @@
     "invalid_request": "Requête refusée par TrueNAS.",
     "forbidden_service": "Action interdite sur ce service.",
     "apikey_required": "Saisissez la clé d'API pour cette URL."
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "pool-degraded": [
+      "{{pool}} ({{status}})",
+      "{{pool}}"
+    ],
+    "pool-recovered": "{{pool}}",
+    "disk-high-temp": [
+      "{{disk}} ({{tempC}} °C)",
+      "{{disk}}"
+    ],
+    "disk-temp-recovered": "{{disk}}",
+    "alert-critical": "{{klass}}",
+    "replication-failed": "{{name}}",
+    "scrub-finished": [
+      "{{pool}} ({{errors}} erreur(s))",
+      "{{pool}}"
+    ],
+    "service-changed": "{{service}} ({{action}})"
+  },
+  "eventActions": {
+    "snapshot.create": "Création de l'instantané {{target}}",
+    "snapshot.delete": "Suppression de l'instantané {{target}}",
+    "pool.scrub": "Scrub du pool {{target}}",
+    "service.action:start": "Démarrage du service {{target}}",
+    "service.action:stop": "Arrêt du service {{target}}",
+    "service.action:restart": "Redémarrage du service {{target}}",
+    "service.action": "Action sur le service {{target}}",
+    "service.enable:true": "Activation au démarrage du service {{target}}",
+    "service.enable:false": "Désactivation au démarrage du service {{target}}",
+    "alert.dismiss": "Alerte {{target}} masquée",
+    "alert.restore": "Alerte {{target}} rétablie",
+    "replication.run": "Lancement de la réplication {{target}}",
+    "cloudsync.run": "Lancement de Cloud Sync {{target}}"
   }
 }

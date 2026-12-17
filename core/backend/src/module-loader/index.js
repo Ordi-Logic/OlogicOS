@@ -250,10 +250,13 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           }
           if (perms.has('catalog:read')) {
             ctx.catalog = {
-              /** Événements déclarés par les modules chargés + ceux du cœur : [{ moduleId|null, type }]. */
+              /** Événements déclarés par les modules chargés + ceux du cœur : [{ moduleId|null, type, label? }] (`label` {fr,en} des `alertDefinitions`). */
               listEvents: () => [
                 ...CORE_EVENT_TYPES.map((type) => ({ moduleId: null, type })),
-                ...[...registry.values()].filter((e) => e.status === 'loaded').flatMap((e) => (e.manifest.events ?? []).map((type) => ({ moduleId: e.moduleId, type }))),
+                ...[...registry.values()].filter((e) => e.status === 'loaded').flatMap((e) => (e.manifest.events ?? []).map((type) => {
+                  const label = e.manifest.alertDefinitions?.find((a) => a.eventKey === type)?.label;
+                  return { moduleId: e.moduleId, type, ...(label ? { label } : {}) };
+                })),
               ],
             };
           }

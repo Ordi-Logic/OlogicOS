@@ -265,5 +265,47 @@
     "confirmTitle": "Reboot “{{name}}”",
     "confirmWarn": "The computer will reboot in 15 seconds. Open sessions and applications will be closed without saving.",
     "requested": "Reboot requested: the computer restarts in {{seconds}} seconds."
+  },
+  "eventDetails": {
+    "cpu.high": [
+      "{{value}}% (threshold {{threshold}}%)",
+      "{{value}}%"
+    ],
+    "cpu.recovered": [
+      "{{value}}% (threshold {{threshold}}%)",
+      "{{value}}%"
+    ],
+    "memory.high": [
+      "{{value}}% (threshold {{threshold}}%)",
+      "{{value}}%"
+    ],
+    "memory.recovered": [
+      "{{value}}% (threshold {{threshold}}%)",
+      "{{value}}%"
+    ],
+    "disk.low": [
+      "{{drive}} ({{freePct}}% free)",
+      "{{drive}}"
+    ],
+    "disk.recovered": [
+      "{{drive}} ({{freePct}}% free)",
+      "{{drive}}"
+    ],
+    "service.stopped": "{{service}}",
+    "service.recovered": "{{service}}",
+    "eventlog.critical": "{{provider}} #{{eventId}} ({{log}}, ×{{count}})",
+    "reboot.pending": "{{reasons}}",
+    "updates.available": [
+      "{{total}}, {{critical}} critical"
+    ],
+    "updates.cleared": "{{total}}"
+  },
+  "eventActions": {
+    "service": "Service action {{target}}",
+    "service:start": "Started service {{target}}",
+    "service:stop": "Stopped service {{target}}",
+    "service:restart": "Restarted service {{target}}",
+    "host.reboot": "Host reboot",
+    "updates.install": "Windows update installation"
   }
 }

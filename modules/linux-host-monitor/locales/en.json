@@ -246,5 +246,34 @@
     "update-output": "Installation output",
     "update-finished": "Installation finished",
     "action": "Action executed"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "service-failed": "{{unit}}",
+    "service-recovered": "{{unit}}",
+    "disk-high": [
+      "{{mount}} at {{pct}}% (threshold {{thresholdPct}}%)",
+      "{{mount}}"
+    ],
+    "disk-recovered": "{{mount}}",
+    "reboot-required": "kernel {{kernel}}",
+    "security-updates": "{{security}} security out of {{total}}",
+    "update-finished": [
+      "{{error}}",
+      "{{packages}} package(s), scope {{scope}}"
+    ]
+  },
+  "eventActions": {
+    "service:start": "Started service {{target}}",
+    "service:stop": "Stopped service {{target}}",
+    "service:restart": "Restarted service {{target}}",
+    "service:reload": "Reloaded service {{target}}",
+    "service:enable": "Enabled service {{target}}",
+    "service:disable": "Disabled service {{target}}",
+    "service": "Service action {{target}}",
+    "signal": "Signal sent to process {{target}}",
+    "reboot": "Host reboot",
+    "updates-check": "Update check",
+    "updates-apply": "Update installation ({{target}})"
   }
 }

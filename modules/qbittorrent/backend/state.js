@@ -64,5 +64,5 @@ export async function loadHistory(ctx, id, limit = 120) {
 /** Audit : collection durable + événement persisté. `target` : hashes tronqués, jamais d'URL ni de secret. */
 export async function audit(ctx, instance, action, target, result, userId) {
   try { await col(ctx, instance.id, 'actions')?.insertOne({ ts: new Date(), user: userId ?? null, action, target, result }); } catch { /* best-effort */ }
-  ctx.events.emit('qbittorrent.action', { action, target, result }, { instanceId: instance.id, severity: 'info', persist: true });
+  ctx.events.emit('qbittorrent.action', { action, target, result, by: userId ?? null }, { instanceId: instance.id, severity: 'info', persist: true });
 }

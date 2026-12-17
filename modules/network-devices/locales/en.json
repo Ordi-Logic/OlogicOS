@@ -412,5 +412,19 @@
       "server": "Server",
       "unknown": "Unknown"
     }
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "port-changed": "{{port}} : {{from}} → {{to}}",
+    "poe-fault": "{{port}}",
+    "tunnel-down": "{{tunnel}}",
+    "wan-down": "{{port}}"
+  },
+  "eventActions": {
+    "interface": "Interface action {{target}}",
+    "save": "Configuration saved",
+    "dhcp-reserve": "DHCP reservation for {{target}}",
+    "dhcp-clear-binding": "Cleared DHCP binding {{target}}",
+    "dhcp-clear-conflicts": "Cleared DHCP conflicts"
   }
 }

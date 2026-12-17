@@ -122,5 +122,20 @@
     "sms": { "received": "SMS reçu", "sent": "SMS envoyé" },
     "account": { "down": "Compte VoIP.ms injoignable", "recovered": "Compte VoIP.ms rétabli" },
     "action": "Action d'administration"
+  },
+  "eventDetails": {
+    "balance.low": [
+      "{{balance}} $ (seuil {{threshold}} $)"
+    ],
+    "balance.recovered": [
+      "{{balance}} $ (seuil {{threshold}} $)"
+    ],
+    "sip.unregistered": "{{account}}",
+    "sip.registered": "{{account}}",
+    "account.down": "{{error}}"
+  },
+  "eventActions": {
+    "sms.send": "Envoi de SMS ({{target}})",
+    "did.routing": "Modification du routage ({{target}})"
   }
 }

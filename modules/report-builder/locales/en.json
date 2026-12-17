@@ -388,5 +388,8 @@
       "UNAVAILABLE": "The module for this database is unavailable.",
       "noColumns": "The query returns no columns (no rows?)."
     }
+  },
+  "eventDetails": {
+    "delivery_failed": "{{failed}} / {{total}}"
   }
 }

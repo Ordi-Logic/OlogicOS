@@ -246,5 +246,34 @@
     "update-output": "Sortie d'installation",
     "update-finished": "Installation terminée",
     "action": "Action exécutée"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "service-failed": "{{unit}}",
+    "service-recovered": "{{unit}}",
+    "disk-high": [
+      "{{mount}} à {{pct}} % (seuil {{thresholdPct}} %)",
+      "{{mount}}"
+    ],
+    "disk-recovered": "{{mount}}",
+    "reboot-required": "noyau {{kernel}}",
+    "security-updates": "{{security}} de sécurité sur {{total}}",
+    "update-finished": [
+      "{{error}}",
+      "{{packages}} paquet(s), périmètre {{scope}}"
+    ]
+  },
+  "eventActions": {
+    "service:start": "Démarrage du service {{target}}",
+    "service:stop": "Arrêt du service {{target}}",
+    "service:restart": "Redémarrage du service {{target}}",
+    "service:reload": "Rechargement du service {{target}}",
+    "service:enable": "Activation du service {{target}}",
+    "service:disable": "Désactivation du service {{target}}",
+    "service": "Action sur le service {{target}}",
+    "signal": "Signal envoyé au processus {{target}}",
+    "reboot": "Redémarrage de l'hôte",
+    "updates-check": "Vérification des mises à jour",
+    "updates-apply": "Installation des mises à jour ({{target}})"
   }
 }

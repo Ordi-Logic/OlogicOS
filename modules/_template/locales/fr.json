@@ -18,5 +18,10 @@
   "settings": {
     "title": "Configuration",
     "close": "Fermer"
-  }
+  },
+  "events": {
+    "collected": "Données collectées"
+  },
+  "eventDetails": {},
+  "eventActions": {}
 }

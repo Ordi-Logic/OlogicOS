@@ -18,5 +18,10 @@
   "settings": {
     "title": "Settings",
     "close": "Close"
-  }
+  },
+  "events": {
+    "collected": "Data collected"
+  },
+  "eventDetails": {},
+  "eventActions": {}
 }

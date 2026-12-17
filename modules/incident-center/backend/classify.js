@@ -11,7 +11,9 @@ const IGNORED_MODULES = new Set(['incident-center', 'automation-engine', 'ologic
 const IGNORED_NAMES = /(^|[-_.])(metrics|sample|log-line|pty-data|stream-chunk|progress|discovered)([-_.]|$)/;
 const IGNORED_TYPES = new Set(['network-topology.rebuilt', 'network-topology.layout-saved']);
 const CORE_ALLOWED = /^core\.(job|integration|vault)\./;
-const ENTITY_KEYS = ['entity', 'id', 'name', 'host', 'node', 'container', 'mount', 'disk', 'vmid', 'edge', 'service', 'database', 'job', 'target'];
+// L'ordre compte : il fixe l'empreinte des alertes. Une nouvelle clé s'ajoute en fin de liste.
+const ENTITY_KEYS = ['entity', 'id', 'name', 'host', 'node', 'container', 'mount', 'disk', 'vmid', 'edge', 'service', 'database', 'job', 'target',
+  'unit', 'pool', 'ap', 'port', 'tunnel', 'psu', 'drive', 'account', 'commonName', 'member'];
 /** Indices pour la résolution topologique (nom / IP de l'équipement concerné). */
 const HINT_KEYS = ['host', 'ip', 'address', 'name', 'node', 'hostname', 'target'];
 
@@ -87,8 +89,13 @@ export function classify(ev) {
 export const fingerprintOf = (moduleId, instanceId, ruleKey, entityId) => `${moduleId ?? 'core'}:${instanceId ?? '-'}:${ruleKey}:${entityId ?? '-'}`;
 
 /** Titre bilingue lisible (notifications / repli UI). */
-export function titleOf(type, entityId, instanceName, custom = null) {
+export function titleOf(type, entityId, instanceName, custom = null, label = null, entityName = null) {
   if (custom) return { fr: custom, en: custom }; // titre fourni par l'émetteur (payload standard)
+  if (label?.fr && label?.en) { // libellé déclaré par le module (`alertDefinitions`) : « Service en échec : nginx.service — srv1 »
+    const entity = entityName || (entityId && entityId !== '-' ? entityId : null);
+    const suffix = instanceName ? ` — ${instanceName}` : '';
+    return { fr: `${label.fr}${entity ? ` : ${entity}` : ''}${suffix}`, en: `${label.en}${entity ? `: ${entity}` : ''}${suffix}` };
+  }
   const where = [instanceName, entityId && entityId !== '-' ? entityId : null].filter(Boolean).join(' · ');
   const suffix = where ? ` — ${where}` : '';
   return { fr: `Alerte ${type}${suffix}`, en: `Alert ${type}${suffix}` };

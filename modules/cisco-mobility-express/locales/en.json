@@ -192,5 +192,24 @@
     "wlan-changed": "SSID state changed",
     "config-saved": "Configuration saved",
     "action": "Action performed"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "ap-disjoined": [
+      "{{ap}} ({{model}})",
+      "{{ap}}"
+    ],
+    "ap-recovered": "{{ap}}",
+    "master-failover": "{{from}} → {{to}}",
+    "wlan-changed": "{{ssid}}"
+  },
+  "eventActions": {
+    "wlan:enable": "Enabled SSID {{target}}",
+    "wlan:disable": "Disabled SSID {{target}}",
+    "led": "Flashed LED on {{target}}",
+    "reboot": "Rebooted access point {{target}}",
+    "radio": "Changed radio {{target}}",
+    "deauth": "Disconnected client {{target}}",
+    "save": "Configuration saved"
   }
 }

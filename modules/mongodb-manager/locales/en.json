@@ -82,5 +82,21 @@
     "replication-lag": "Replication lag", "replication-recovered": "Replication lag resolved", "connections-high": "Connection pool saturated", "connections-recovered": "Connection pool back to normal",
     "slow-op": "Slow operation", "action": "Administrative action"
   },
-  "unit": { "b": "B", "kb": "KB", "mb": "MB", "gb": "GB", "tb": "TB", "pb": "PB", "day": "d", "hour": "h", "min": "min", "sec": "s" }
+  "unit": { "b": "B", "kb": "KB", "mb": "MB", "gb": "GB", "tb": "TB", "pb": "PB", "day": "d", "hour": "h", "min": "min", "sec": "s" },
+  "eventDetails": {
+    "down": "{{error}}",
+    "member-down": "{{member}}",
+    "member-recovered": "{{member}}",
+    "replication-lag": "{{member}}",
+    "replication-recovered": "{{member}}",
+    "slow-op": [
+      "{{op}} on {{ns}} ({{secs}} s)",
+      "{{ns}}"
+    ]
+  },
+  "eventActions": {
+    "index.create": "Created index {{target}}",
+    "index.drop": "Dropped index {{target}}",
+    "op.kill": "Killed operation {{target}}"
+  }
 }

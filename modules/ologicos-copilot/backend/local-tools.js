@@ -2,6 +2,7 @@ import { normalizeForm } from './questions.js';
 import { normalizeCondition, MAX_ACTIONS } from './followups.js';
 import { redactDeep } from './redact.js';
 import { scopeOf } from './tools.js';
+import { findInstance } from './instance-ref.js';
 import * as S from './store.js';
 
 /**
@@ -66,7 +67,7 @@ export function buildLocalTools(ctx, { actor, conversation, instance, runId, lan
         const def = allowed.get(a?.tool);
         if (!def || def.virtual || def.readOnly) return { problem: fail('invalid_tool', `"${a?.tool}" is not an available modifying tool. Only list calls that change something; load the tool first if needed.`) };
         if (def.approvalSecrets) return { problem: fail('invalid_tool', `"${a.tool}" needs a secret typed by the user when it runs and cannot be approved in advance. Leave it out of \`actions\`.`) };
-        const args = a.args;
+        let args = a.args;
         if (!args || typeof args !== 'object' || Array.isArray(args) || JSON.stringify(args).length > 4000) return { problem: fail('invalid_arguments', `\`args\` of "${a.tool}" must be a small JSON object.`) };
         // L'utilisateur doit voir exactement ce qu'il approuve : aucun argument masqué.
         if (JSON.stringify(args).includes('secretref:') || JSON.stringify(redactDeep(args)) !== JSON.stringify(args)) return { problem: fail('invalid_arguments', `"${a.tool}" has secret arguments and cannot be approved in advance. Leave it out of \`actions\`.`) };
@@ -75,9 +76,10 @@ export function buildLocalTools(ctx, { actor, conversation, instance, runId, lan
         let instanceName = null;
         if (typeof args.instanceId === 'string') {
           instances ??= (await ctx.mcp.callTool('ologicos_list_instances', {}, { ...scopeOf(actor), readOnly: true })).value ?? [];
-          const found = instances.find((i) => i.instanceId === args.instanceId && i.moduleId === def.moduleId);
+          const found = findInstance(instances, args.instanceId, def.moduleId);
           if (!found) return { problem: fail('unknown_instance', `${a.tool}: instanceId "${args.instanceId}" does not exist for module ${def.moduleId}.`) };
           instanceName = found.name;
+          args = { ...args, instanceId: found.instanceId }; // au réveil, la comparaison porte sur l'id
         }
         list.push({ tool: a.tool, args, reason: text(a.reason, 300), instanceName, destructive: !!def.destructive });
       }

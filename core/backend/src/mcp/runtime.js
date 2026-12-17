@@ -36,12 +36,12 @@ export const CORE_TOOLS = [
     category: { type: 'string', enum: ['notification', 'email', 'storage'] },
   }),
   coreTool('core_send_notification', 'Envoie une notification (ou un courriel si l\'instance est de catégorie email) via un connecteur configuré. `instanceId` omis = connecteur de notification par défaut. Action sortante : validation humaine requise.', {
-    instanceId: { type: 'string', maxLength: 64 }, title: { type: 'string', minLength: 1, maxLength: 200 }, message: { type: 'string', maxLength: 4000 },
+    instanceId: { type: 'string', maxLength: 100 }, title: { type: 'string', minLength: 1, maxLength: 200 }, message: { type: 'string', maxLength: 4000 },
     severity: { type: 'string', enum: ['info', 'warning', 'critical'], default: 'info' },
     to: { type: 'string', maxLength: 500, description: 'Destinataires (courriel uniquement), séparés par des virgules ; défaut = destinataires par défaut de l\'instance' },
   }, ['title', 'message'], { readOnly: false, destructive: true }),
   coreTool('core_storage_list_files', 'Liste les fichiers archivés (rapports, exports) d\'une instance de stockage (200 max) : chemin, taille, date. `instanceId` omis = stockage par défaut.', {
-    instanceId: { type: 'string', maxLength: 64 }, prefix: { type: 'string', maxLength: 300 },
+    instanceId: { type: 'string', maxLength: 100 }, prefix: { type: 'string', maxLength: 300 },
   }),
   coreTool('vault_list_references', 'Références publiques des identifiants du coffre-fort OlogicOS : id, label, type, dossier, aperçu du nom d\'utilisateur, nombre d\'instances liées, date d\'expiration. Aucun mot de passe, jeton ni clé privée. Sert à retrouver l\'id à passer dans `vaultBindings` de core_create_instance.', {}),
   coreTool('core_get_license', 'Édition OlogicOS active (community/pro/enterprise), titulaire, état (active/grace_period/expired), jours restants, utilisation des instances et fonctionnalités débloquées. Lecture seule : ne révèle jamais la clé.', {}),
@@ -52,10 +52,10 @@ export const CORE_TOOLS = [
     targetTag: { type: 'string', maxLength: 60, description: 'Tag de la release (ex. v0.3.0) ; omis = dernière release éligible' },
   }, [], { readOnly: false, destructive: true }),
   coreTool('core_list_instance_alerts', 'Liste les règles d\'alerte d\'une instance : eventKey, libellé, activation, répétitions avant incident, cooldown, sévérité, seuil effectif (défauts du module + surcharges). Sert à découvrir les eventKey avant core_configure_instance_alerts.', {
-    instanceId: { type: 'string', minLength: 1, maxLength: 64 },
+    instanceId: { type: 'string', minLength: 1, maxLength: 100 },
   }, ['instanceId']),
   coreTool('core_configure_instance_alerts', 'Ajuste la politique d\'une alerte d\'une instance (anti-battement) : activation, nombre de détections consécutives avant incident (1–20), cooldown, sévérité, seuil personnalisé. `null` = retour à la valeur par défaut du module. Modifie le comportement des alertes : validation humaine requise.', {
-    instanceId: { type: 'string', minLength: 1, maxLength: 64 },
+    instanceId: { type: 'string', minLength: 1, maxLength: 100 },
     moduleId: { type: 'string', maxLength: 64, description: 'Optionnel : refusé si l\'instance n\'appartient pas à ce module' },
     eventKey: { type: 'string', minLength: 1, maxLength: 100, description: 'Voir core_list_instance_alerts' },
     enabled: { type: ['boolean', 'null'] },
@@ -102,6 +102,15 @@ const ajvErrors = (errors = []) => errors.map((e) => {
 }).join('; ');
 
 const INTEGRATION_RATE = { max: 10, windowMs: 60_000 };
+
+const foldName = (v) => String(v ?? '').normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase();
+/** `value` = id connu, sinon nom d'UNE seule entrée de `items` ({ id, name }) → son id ; aucune ou plusieurs → `value` inchangé. */
+function idFromName(items, value) {
+  if (items.some((i) => String(i.id) === value)) return value;
+  const wanted = foldName(value);
+  const hits = wanted ? items.filter((i) => foldName(i.name) === wanted) : [];
+  return hits.length === 1 ? String(hits[0].id) : value;
+}
 
 /** Convertit "mod://{instanceId}/x/{name}" en { regex, vars }. */
 function compileTemplate(tpl) {
@@ -179,7 +188,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         const required = (base.required ?? []).filter((r) => r !== 'instanceId');
         const inputSchema = noInstance ? { ...base, type: 'object' } : {
           ...base, type: 'object',
-          properties: { ...(base.properties ?? {}), instanceId: { type: 'string', description: singleton ? 'Facultatif : ce module n\'a qu\'une instance, utilisée par défaut' : 'Identifiant de l\'instance cible (voir ologicos_list_instances)' } },
+          properties: { ...(base.properties ?? {}), instanceId: { type: 'string', description: singleton ? 'Facultatif : ce module n\'a qu\'une instance, utilisée par défaut' : 'Identifiant de l\'instance cible, ou son nom exact (voir ologicos_list_instances)' } },
           required: singleton ? required : ['instanceId', ...required],
         };
         tools.set(t.name, {
@@ -217,11 +226,26 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     return inst;
   }
 
+  /** `instanceId` reçu d'un appelant : les LLM y mettent parfois le nom de l'instance. Résolu parmi les seules instances visibles. */
+  async function resolveInstanceRef(principal, value, moduleId = null) {
+    if (typeof value !== 'string' || !value) return value;
+    const list = await service.list({ moduleId: moduleId ?? undefined });
+    return idFromName(list.filter((i) => canAccessModule(principal, i.moduleId)), value);
+  }
+
   // Vue publique (secrets masqués, rien de déchiffré) pour les outils du cœur.
   async function publicInstanceFor(principal, instanceId) {
     let inst;
     try { inst = await service.get(instanceId); } catch { return null; }
     return canAccessModule(principal, inst.moduleId) ? inst : null;
+  }
+
+  /** Instance publique par id, sinon par nom (la liste n'est lue que si l'id ne donne rien). */
+  async function publicInstanceByRef(principal, value, moduleId = null) {
+    const inst = await publicInstanceFor(principal, value);
+    if (inst) return inst;
+    const id = await resolveInstanceRef(principal, value, moduleId);
+    return id === value ? null : publicInstanceFor(principal, id);
   }
 
   /** Outils visibles par le principal : définitions MCP (nom, description, inputSchema, annotations). */
@@ -336,7 +360,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         })));
       }
       case 'ologicos_get_instance_status': {
-        const inst = await publicInstanceFor(principal, args.instanceId);
+        const inst = await publicInstanceByRef(principal, args.instanceId);
         if (!inst) return err('instance introuvable');
         const [jobs, events] = await Promise.all([
           repos.jobs?.list({ instanceId: inst.id }) ?? [],
@@ -404,19 +428,22 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         if (hits.length >= INTEGRATION_RATE.max) return err('trop d\'envois (limite 10 par minute)');
         sendLog.set(principal.name, [...hits, Date.now()]);
         const f = svc.facadeFor('mcp');
-        const target = args.instanceId ? (await svc.options()).find((o) => o.id === args.instanceId) : null;
+        const options = args.instanceId ? await svc.options() : [];
+        const ref = idFromName(options, args.instanceId);
+        const target = options.find((o) => o.id === ref) ?? null;
         if (args.instanceId && !target) return err('connecteur introuvable');
         const r = target?.category === 'email'
           ? await f.email.send({ instanceId: target.id, to: args.to, subject: args.title, hud: { title: args.title, message: args.message, severity: args.severity } })
           : target?.category === 'storage' ? { ok: false, code: 'INVALID_CATEGORY' }
-          : await f.notify({ instanceId: args.instanceId, severity: args.severity, title: args.title, message: args.message });
+          : await f.notify({ instanceId: target?.id, severity: args.severity, title: args.title, message: args.message });
         return r.ok ? res({ delivered: true }) : err(`envoi impossible (${r.code})`);
       }
       case 'core_storage_list_files': {
         const svc = getIntegrations(); if (!svc) return err('connecteurs indisponibles');
         if (!principal.modules.includes('*')) return err('accès aux connecteurs refusé pour cette clé');
         try {
-          const files = await svc.facadeFor('mcp').storage.list({ instanceId: args.instanceId, prefix: args.prefix ?? '' });
+          const ref = args.instanceId ? idFromName(await svc.options({ category: 'storage' }), args.instanceId) : args.instanceId;
+          const files = await svc.facadeFor('mcp').storage.list({ instanceId: ref, prefix: args.prefix ?? '' });
           return res(files.slice(0, 200).map(({ id, path, name: n, size, modifiedAt }) => ({ id, path, name: n, size, modifiedAt })));
         } catch (e) { return err(`listage impossible (${e.code ?? 'FAILED'})`); }
       }
@@ -489,23 +516,28 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       case 'core_list_instance_alerts':
       case 'core_configure_instance_alerts': {
         const svc = getAlerts(); if (!svc) return err('alertes indisponibles');
-        const inst = await publicInstanceFor(principal, args.instanceId);
+        const inst = await publicInstanceByRef(principal, args.instanceId, args.moduleId);
         if (!inst || (args.moduleId && inst.moduleId !== args.moduleId)) return err('instance introuvable');
         try {
           if (name === 'core_list_instance_alerts') {
-            const v = await svc.get(args.instanceId);
+            const v = await svc.get(inst.id);
             return res({ instanceId: v.instanceId, moduleId: v.moduleId, pollingIntervalSec: v.intervalSec, alerts: v.definitions.map((d, i) => ({ eventKey: d.eventKey, label: d.label, ...v.effective[i], hasThreshold: !!d.defaultThreshold, thresholdUnit: d.defaultThreshold?.unit ?? null })) });
           }
-          const { instanceId, moduleId, eventKey, ...patch } = args;
-          const v = await svc.patchOne(instanceId, eventKey, patch, { moduleId: inst.moduleId });
+          const { instanceId: _ref, moduleId: _module, eventKey, ...patch } = args;
+          const v = await svc.patchOne(inst.id, eventKey, patch, { moduleId: inst.moduleId });
           const eff = v.effective.find((e) => e.eventKey === eventKey);
           return res({ updated: true, eventKey, effective: eff });
         } catch (e) { return err(e.statusCode === 400 ? `politique invalide : ${(e.details ?? []).join('; ')}` : e.statusCode === 404 ? 'alerte ou instance introuvable' : 'mise à jour impossible'); }
       }
       case 'ologicos_get_recent_events': {
         if (args.moduleId && !canAccessModule(principal, args.moduleId)) return res([]);
-        if (args.instanceId && !(await publicInstanceFor(principal, args.instanceId))) return err('instance introuvable');
-        const rows = (await repos.events?.list({ moduleId: args.moduleId, instanceId: args.instanceId, severity: args.severity, limit: args.limit ?? 20 })) ?? [];
+        let { instanceId } = args;
+        if (instanceId) {
+          const inst = await publicInstanceByRef(principal, instanceId, args.moduleId);
+          if (!inst) return err('instance introuvable');
+          instanceId = inst.id;
+        }
+        const rows = (await repos.events?.list({ moduleId: args.moduleId, instanceId, severity: args.severity, limit: args.limit ?? 20 })) ?? [];
         return res(rows.filter((e) => !e.moduleId || canAccessModule(principal, e.moduleId)).map((e) => ({ ts: e.ts, type: e.type, severity: e.severity, moduleId: e.moduleId, instanceId: e.instanceId, payload: e.payload })));
       }
     }
@@ -551,9 +583,13 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const rr = resolveRefs(principal, args);
     if (rr.error) return err(rr.error);
     let { instanceId, ...rest } = rr.args;
-    if (instanceId !== undefined && ownsInstanceId(tool)) rest = { ...rest, instanceId };
+    if (instanceId !== undefined && ownsInstanceId(tool)) rest = { ...rest, instanceId: await resolveInstanceRef(principal, instanceId, tool.moduleId) };
     if (!instanceId && tool.singleton && !tool.noInstance) instanceId = (await service.list({ moduleId: tool.moduleId }))[0]?.id;
-    const instance = tool.noInstance ? null : await instanceFor(principal, instanceId, tool.moduleId);
+    let instance = tool.noInstance ? null : await instanceFor(principal, instanceId, tool.moduleId);
+    if (!tool.noInstance && !instance) {
+      const id = await resolveInstanceRef(principal, instanceId, tool.moduleId);
+      if (id !== instanceId) instance = await instanceFor(principal, id, tool.moduleId);
+    }
     if (!tool.noInstance) {
       if (!instance) return err(`instance introuvable pour le module ${tool.moduleId} : ${instanceId}`);
       if (!instance.enabled) return err('instance désactivée');

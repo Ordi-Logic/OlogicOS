@@ -70,9 +70,40 @@
         "options": [
           "local",
           "sftp",
+          "ftp",
+          "smb",
+          "webdav",
           "s3",
           "gridfs"
         ]
+      },
+      {
+        "key": "tlsMode",
+        "type": "select",
+        "label": "module.fields.tlsMode",
+        "target": true,
+        "options": [
+          "none",
+          "explicit",
+          "implicit"
+        ]
+      },
+      {
+        "key": "allowSelfSigned",
+        "type": "boolean",
+        "label": "module.fields.allowSelfSigned",
+        "target": true
+      },
+      {
+        "key": "share",
+        "type": "string",
+        "label": "module.fields.share",
+        "target": true
+      },
+      {
+        "key": "domain",
+        "type": "string",
+        "label": "module.fields.domain"
       },
       {
         "key": "operatorAccess",

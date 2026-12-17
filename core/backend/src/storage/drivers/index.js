@@ -5,4 +5,7 @@ export const DRIVER_LOADERS = {
   s3: () => import('./s3.js'),
   gridfs: () => import('./gridfs.js'),
   'google-drive': () => import('./google-drive.js'),
+  ftp: () => import('./ftp.js'),
+  webdav: () => import('./webdav.js'),
+  smb: () => import('./smb.js'),
 };

@@ -209,7 +209,7 @@
         "name": "opnsense_check_for_updates",
         "description": "Lance la recherche de mises à jour sur le pare-feu OPNsense (n'installe rien). Asynchrone : suivre avec opnsense_get_update_status jusqu'à operation.busy = false.",
         "handler": "checkForUpdates",
-        "destructive": false,
+        "readOnly": true,
         "inputSchema": {
           "type": "object",
           "properties": {},

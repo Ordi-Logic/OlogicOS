@@ -642,6 +642,70 @@ test('pipeline : seuls les outils retenus sont chargés, prompt du spécialiste,
   assert.doesNotMatch(JSON.stringify(conv), new RegExp(SECRET));
 });
 
+test('pipeline : recettes, schéma de module et références du coffre toujours chargés, sauf interdiction par la politique', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({}) : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Bonjour');
+  assert.equal((await done(l)).payload.status, 'done');
+  const [routerReq, execReq] = llmSrv.chats();
+  const names = parseReq('ollama', execReq.body).toolNames;
+  for (const n of ['core_list_recipes', 'core_get_module_schema', 'vault_list_references']) {
+    assert.ok(names.includes(n), n);
+    assert.doesNotMatch(parseReq('ollama', routerReq.body).system, new RegExp(`^${n} —`, 'm'), `${n} hors catalogue du routeur`);
+  }
+  assert.ok(!names.includes('core_create_instance'), 'la création reste chargée à la demande');
+
+  assert.equal((await w.api(w.admin, 'PUT', '/tools/policy', { deniedModules: [], deniedTools: ['vault_list_references'] })).statusCode, 200);
+  const n = l.of('stream-done').length;
+  await w.chat(w.admin, inst, 'Encore');
+  await until(() => l.of('stream-done').length > n);
+  const after = parseReq('ollama', llmSrv.chats().at(-1).body).toolNames;
+  assert.ok(!after.includes('vault_list_references') && after.includes('core_list_recipes'));
+});
+
+test('pipeline : un appel « module + {tool} » est réécrit vers l\'outil réel, seulement dans le bon module', async () => {
+  const w = await setup();
+  const calls = [
+    { name: 'ops', args: { tool: 'ops_status', instanceId: w.prod.id } },
+    { name: 'ops', args: { tool: 'ops_status', args: { instanceId: w.prod.id } } },
+    { name: 'autre_module', args: { tool: 'ops_status', instanceId: w.prod.id } },
+  ];
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    if (isRouter(r)) return routeJson({});
+    return r.toolResults.length === 0 ? { tools: calls } : { text: 'ok' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'État ?');
+  assert.equal((await done(l)).payload.status, 'done');
+  assert.deepEqual(l.of('tool-executing').map((e) => e.payload.name), ['ops_status', 'ops_status', 'autre_module']);
+  assert.deepEqual(l.of('tool-result').map((e) => e.payload.status), ['ok', 'ok', 'error']);
+});
+
+test('les identifiants d\'instance sont dans le prompt système dès le premier appel, avec ou sans routage', async () => {
+  for (const routingEnabled of [true, false]) {
+    const w = await setup();
+    const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({}) : { text: 'ok' }));
+    const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled });
+    const l = await w.listen('admin@x.io');
+    await w.chat(w.admin, inst, 'Redémarre Prod');
+    assert.equal((await done(l)).payload.status, 'done');
+    const { system } = parseReq('ollama', llmSrv.chats().find((c) => !isRouter(parseReq('ollama', c.body))).body);
+    assert.match(system, /Configured instances/);
+    assert.ok(system.includes(`"instanceId":"${w.prod.id}"`), `routage ${routingEnabled}`);
+
+    // Module interdit par la politique : ses instances ne sont pas annoncées.
+    assert.equal((await w.api(w.admin, 'PUT', '/tools/policy', { deniedModules: ['ops'], deniedTools: [] })).statusCode, 200);
+    const n = l.of('stream-done').length;
+    await w.chat(w.admin, inst, 'Encore');
+    await until(() => l.of('stream-done').length > n);
+    const after = parseReq('ollama', llmSrv.chats().filter((c) => !isRouter(parseReq('ollama', c.body))).at(-1).body).system;
+    assert.ok(!after.includes(w.prod.id), 'module interdit');
+  }
+});
+
 test('pipeline : JSON invalide, timeout ou erreur du routeur → repli general + outils de base, jamais bloquant', async () => {
   const w = await setup();
   const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? { text: 'je ne sais pas faire du JSON' } : { text: 'Réponse quand même.' }));

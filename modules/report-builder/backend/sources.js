@@ -5,7 +5,12 @@
 const L = (fr, en) => ({ fr, en });
 const col = (key, fr, en, type = 'text') => ({ key, label: L(fr, en), type });
 
-/** args : la valeur "$periodDays" est remplacée par la durée du rapport (bornée par `max`). */
+/**
+ * args : la valeur "$periodDays" est remplacée par la durée du rapport (bornée par `max`).
+ * rows : chemin du tableau de lignes, ou `ROOT_ROW` (la réponse entière = une ligne par instance).
+ * once : un seul appel sans `instanceId` (outil `noInstance` qui répond pour tout le parc).
+ */
+export const ROOT_ROW = '$root';
 export const SOURCES = [
   {
     id: 'proxmox-guests', moduleId: 'proxmox-ve', tool: 'proxmox_ve_list_guests', args: { limit: 500 }, rows: 'guests',
@@ -90,6 +95,43 @@ export const SOURCES = [
       maxTemp: { label: L('Température max', 'Max temperature'), kind: 'maxRows', path: 'state', unit: '°C' },
     },
   },
+  {
+    id: 'linux-updates', moduleId: 'linux-host-monitor', tool: 'linux_host_monitor_check_available_updates', args: { limit: 1 }, rows: ROOT_ROW,
+    label: L('Mises à jour Linux par hôte', 'Linux updates per host'),
+    columns: [col('instance', 'Hôte', 'Host'), col('manager', 'Gestionnaire', 'Manager'), col('total', 'En attente', 'Pending', 'number'), col('security', 'Sécurité', 'Security', 'number'),
+      col('kernel', 'Noyau', 'Kernel', 'number'), col('checkedAt', 'Vérifié le', 'Checked', 'date'), col('stale', 'Données périmées', 'Stale data', 'bool')],
+    kpis: {
+      linuxPending: { label: L('Paquets Linux en attente', 'Pending Linux packages'), kind: 'path', path: 'total', agg: 'sum' },
+      linuxSecurity: { label: L('Mises à jour de sécurité Linux', 'Linux security updates'), kind: 'path', path: 'security', agg: 'sum' },
+    },
+  },
+  {
+    id: 'linux-security-packages', moduleId: 'linux-host-monitor', tool: 'linux_host_monitor_check_available_updates', args: { securityOnly: true, limit: 500 }, rows: 'security',
+    label: L('Paquets de sécurité Linux à installer', 'Pending Linux security packages'),
+    columns: [col('instance', 'Hôte', 'Host'), col('name', 'Paquet', 'Package'), col('current', 'Version installée', 'Installed version'), col('candidate', 'Version disponible', 'Available version'), col('kernel', 'Noyau', 'Kernel', 'bool')],
+    kpis: { linuxSecurityPackages: { label: L('Paquets de sécurité Linux', 'Linux security packages'), kind: 'count' } },
+  },
+  {
+    id: 'proxmox-updates', moduleId: 'proxmox-ve', tool: 'proxmox_ve_list_updates', args: {}, rows: 'nodes',
+    label: L('Mises à jour Proxmox par nœud', 'Proxmox updates per node'),
+    columns: [col('instance', 'Instance', 'Instance'), col('node', 'Nœud', 'Node'), col('count', 'En attente', 'Pending', 'number'), col('checkedAt', 'Vérifié le', 'Checked', 'date'), col('error', 'Erreur', 'Error')],
+    kpis: { proxmoxNodesToUpdate: { label: L('Nœuds Proxmox à mettre à jour', 'Proxmox nodes to update'), kind: 'count', where: { path: 'count', gt: 0 } } },
+  },
+  {
+    // `once` : avec un instanceId, cet outil lance une recherche sur l'hôte si le cache est périmé.
+    id: 'windows-updates', moduleId: 'windows', tool: 'windows_check_updates', args: {}, once: true, rows: 'hosts',
+    label: L('Mises à jour Windows par hôte', 'Windows updates per host'),
+    columns: [col('name', 'Hôte', 'Host'), col('pending', 'En attente', 'Pending', 'number'), col('critical', 'Critiques', 'Critical', 'number'), col('important', 'Importantes', 'Important', 'number'),
+      col('checkedAt', 'Vérifié le', 'Checked', 'date'), col('stale', 'Données périmées', 'Stale data', 'bool'), col('error', 'Erreur', 'Error')],
+    kpis: { windowsHostsToUpdate: { label: L('Hôtes Windows à mettre à jour', 'Windows hosts to update'), kind: 'count', where: { path: 'pending', gt: 0 } } },
+  },
+  {
+    id: 'opnsense-updates', moduleId: 'opnsense', tool: 'opnsense_get_update_status', args: {}, rows: ROOT_ROW,
+    label: L('Mises à jour OPNsense', 'OPNsense updates'),
+    columns: [col('instance', 'Pare-feu', 'Firewall'), col('version', 'Version', 'Version'), col('state', 'État', 'State', 'status'), col('updates', 'Paquets en attente', 'Pending packages', 'number'),
+      col('needsReboot', 'Redémarrage requis', 'Reboot required', 'bool'), col('majorVersion', 'Version majeure', 'Major version'), col('lastCheck', 'Dernière vérification', 'Last check')],
+    kpis: { opnsensePending: { label: L('Paquets OPNsense en attente', 'Pending OPNsense packages'), kind: 'path', path: 'updates', agg: 'sum' } },
+  },
 ];
 
 export const findSource = (id) => SOURCES.find((s) => s.id === id) ?? null;
@@ -134,7 +176,7 @@ export function evalKpi(kpi, roots, rows) {
 
 /** Extrait les lignes (limitées) d'une réponse d'outil ; ajoute `instance` (nom). */
 export function extractRows(source, root, instanceName, limit = 500) {
-  const r = getPath(root, source.rows);
+  const r = source.rows === ROOT_ROW ? (root && typeof root === 'object' ? [root] : null) : getPath(root, source.rows);
   if (!Array.isArray(r)) return [];
   return r.slice(0, limit).map((x) => (x && typeof x === 'object' ? { ...x, instance: instanceName } : { value: x, instance: instanceName }));
 }

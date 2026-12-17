@@ -114,8 +114,8 @@ function Incidents({ summary }: { summary?: Summary }) {
   const modules = [...new Set(all.map((i) => i.sourceModule))].sort();
   void summary;
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex flex-col gap-2">
+    <div className="grid gap-3 lg:h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-2 lg:min-h-0">
         <Observing />
         <div className="flex flex-wrap gap-2">
           <select className={`${inputClass} !w-auto`} aria-label={t('filters.severity')} value={severity} onChange={(e) => setSeverity(e.target.value as '' | Severity)}>
@@ -135,7 +135,7 @@ function Incidents({ summary }: { summary?: Summary }) {
         </div>
         {error && <p className="text-sm text-hud-danger">{t('loadError')}</p>}
         {list.length === 0 && !error && <p className="text-sm text-hud-muted">{t('incidents.empty')}</p>}
-        <ul className="flex flex-col gap-1">
+        <ul className="flex max-h-[40vh] min-h-0 flex-col gap-1 overflow-y-auto lg:max-h-none lg:flex-1" data-testid="incident-list">
           {list.map((i) => (
             <li key={i.id}>
               <button type="button" onClick={() => setSelected(i.id)} data-testid="incident-row" aria-current={selected === i.id}
@@ -151,7 +151,9 @@ function Incidents({ summary }: { summary?: Summary }) {
           ))}
         </ul>
       </div>
-      {selected ? <Detail id={selected} onChanged={() => void reload()} /> : <p className="text-sm text-hud-muted">{t('incidents.select')}</p>}
+      <div className="min-w-0 lg:min-h-0 lg:overflow-y-auto">
+        {selected ? <Detail id={selected} onChanged={() => void reload()} /> : <p className="text-sm text-hud-muted">{t('incidents.select')}</p>}
+      </div>
     </div>
   );
 }

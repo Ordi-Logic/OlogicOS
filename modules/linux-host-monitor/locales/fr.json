@@ -141,6 +141,7 @@
     },
     "journal": "Journal de {{unit}} (50 dernières lignes)",
     "noLogs": "Aucune entrée.",
+    "closeLogs": "Fermer",
     "confirmTitle": "{{action}} {{unit}} ?",
     "confirmWarn": "L'action est exécutée immédiatement sur l'hôte et journalisée."
   },

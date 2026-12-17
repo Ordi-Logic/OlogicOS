@@ -5,7 +5,7 @@ import { vaultError } from '../vault/errors.js';
 
 const httpError = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
 // Champs qui désignent la cible à laquelle les secrets sont envoyés : hôte, port ou URL.
-const isTargetField = (f) => !isSecretField(f) && f.type !== 'boolean' && (f.type === 'url' || /(^(host|ip|address|server|endpoint)|port|url)$/i.test(f.key));
+const isTargetField = (f) => !isSecretField(f) && f.type !== 'boolean' && (f.target === true || f.type === 'url' || /(^(host|ip|address|server|endpoint)|port|url)$/i.test(f.key));
 const targetValue = (v) => {
   if (typeof v === 'string' && /^https?:\/\//i.test(v)) { try { return new URL(v).origin; } catch { /* comparé tel quel */ } }
   return String(v ?? '');
@@ -42,6 +42,16 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       throw Object.assign(new Error('LICENSE_INSTANCE_LIMIT_REACHED'), {
         statusCode: 402, code: 'LICENSE_INSTANCE_LIMIT_REACHED', license: { limit: q.limit, current: q.current, edition: q.edition, state: q.state },
       });
+    }
+  }
+
+  /** Valeurs de config réservées à une fonctionnalité de licence (`instanceConfig.featureGates`). Jamais appliqué à une instance qu'on ne modifie pas. */
+  function assertFeatures(manifest, config) {
+    if (!license) return;
+    for (const g of manifest.instanceConfig.featureGates ?? []) {
+      if (g.values.includes(config?.[g.field]) && !license.hasFeature(g.feature)) {
+        throw Object.assign(new Error('LICENSE_FEATURE_REQUIRED'), { statusCode: 402, code: 'LICENSE_FEATURE_REQUIRED', license: { feature: g.feature, edition: license.getStatus().edition } });
+      }
     }
   }
 
@@ -101,6 +111,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     const { config, secrets, errors } = validateConfig(manifest, body.config ?? {}, { allowMissingSecrets: draft, covered });
     if (errors.length) throw httpError(400, 'Configuration invalide', errors);
     if (bound) Object.assign(config, bound.publicValues);
+    assertFeatures(manifest, config);
     if (await instances.findByName(moduleId, name)) throw httpError(409, `Une instance « ${name} » existe déjà pour ${moduleId}`);
     checkTags(body.tags);
     if (license && !manifest.singleton) await assertQuota();
@@ -182,6 +193,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
         }
       }
       if (errors.length) throw httpError(400, 'Configuration invalide', errors);
+      if (patch.config !== undefined) assertFeatures(manifest, { ...inst.config, ...config });
       if (rebinding) {
         const added = activeBindings(changes);
         const bound = await vault.resolveBindings(manifest, added);

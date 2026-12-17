@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { classify, isEligible, pickLatest, inWindow, isValidTag } from './semver.js';
 import { listReleases } from './github.js';
-import { expectedChecksum, carryOver, downloadFile } from './strategies/standalone.js';
+import { expectedChecksum, carryOver, downloadFile, dirsFor } from './strategies/standalone.js';
 import { createUpdater } from './index.js';
 import { createHistory } from './history.js';
 import { createState } from './state.js';
@@ -48,6 +48,12 @@ test('fenêtre de maintenance : passage de minuit et fuseau', () => {
   assert.equal(inWindow(w, new Date('2026-01-01T12:00:00Z'), 'UTC'), false);
   assert.equal(inWindow({ enabled: true, startHour: 2, endHour: 5 }, new Date('2026-01-01T07:00:00Z'), 'America/Toronto'), true); // 02:00 locale
   assert.equal(inWindow({ enabled: false, startHour: 2, endHour: 5 }, new Date('2026-01-01T12:00:00Z'), 'UTC'), true);
+});
+
+test('dossiers de bascule : frères de la racine, même avec un / final', () => {
+  const want = { staging: '/opt/o/app.staging', previous: '/opt/o/app.previous', stateDir: '/opt/o/app.updater' };
+  assert.deepEqual(dirsFor('/opt/o/app/'), want);
+  assert.deepEqual(dirsFor('/opt/o/app'), want);
 });
 
 test('checksum : formats SHA256SUMS et fichier seul', () => {
@@ -123,7 +129,7 @@ async function harness(t, { breakBuild = false, healthy = true, current = '0.2.0
   let exited = 0;
   const history = createHistory(); const state = createState();
   const mk = () => createUpdater({
-    settings, bus, config: { ...config, updaterRootDir: rootDir, updaterHealthUrl: `http://127.0.0.1:${health.address().port}/api/health`, updaterStartDelayMs: 200, updaterHealthTimeoutS: 3 },
+    settings, bus, config: { ...config, updaterRootDir: `${rootDir}/`, /* comme DEFAULT_ROOT en production */ updaterHealthUrl: `http://127.0.0.1:${health.address().port}/api/health`, updaterStartDelayMs: 200, updaterHealthTimeoutS: 3 },
     log: { warn() {}, error() {}, info() {} }, emitProgress: (p) => progress.push(p), githubBase: gh.base, allowAnyHost: true, exit: () => { exited++; }, timers: false, history, state,
   });
   const updater = mk();

@@ -133,12 +133,12 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
               </div>
             </fieldset>
             {field('tz', t('wizard.welcome.timezone'), <select id="tz" className={inputClass} value={state.timezone} onChange={(e) => patch({ timezone: e.target.value })}>{tzList.map((z) => <option key={z}>{z}</option>)}</select>)}
-            <MongoPanel status={status} onSaved={() => setWaitingMongo(true)} />
-            {waitingMongo && <p role="status" className="text-xs text-hud-muted">{t('wizard.mongo.waiting')}</p>}
             {status.setupTokenRequired && (
               <div>{field('setup-token', t('wizard.welcome.token'), <input id="setup-token" className={inputClass} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} />)}
                 <p className="mt-1 text-xs text-hud-muted">{t('wizard.welcome.tokenHint')}</p></div>
             )}
+            <MongoPanel status={status} onSaved={() => setWaitingMongo(true)} />
+            {waitingMongo && <p role="status" className="text-xs text-hud-muted">{t('wizard.mongo.waiting')}</p>}
           </div>
         )}
 

@@ -57,7 +57,7 @@ export function createRuns(ctx, approvals, questions, getFollowups = () => null)
         const content = parts.filter((p) => p.type === 'text').map((p) => p.text).join('\n\n');
         const assistant = { role: 'assistant', content, parts, status, ts: new Date(), ...(errorCode ? { errorCode } : {}), ...(usage ? { usage } : {}) };
         try {
-          await saveConversation(ctx, conversation._id, { status: status === 'error' ? 'error' : 'idle', messages: capMessages([...base, userMsg, assistant]), sessionTools: session.tools, specialistIds: session.specialistIds, recipeId: session.recipeId ?? null });
+          await saveConversation(ctx, conversation._id, { status: status === 'error' ? 'error' : 'idle', messages: capMessages([...base, userMsg, assistant]), sessionTools: session.tools, moduleIds: session.moduleIds, specialistIds: session.specialistIds, recipeId: session.recipeId ?? null });
         } catch (e) { ctx.logger.warn({ err: e.message }, 'Conversation non sauvegardée'); }
         emit('stream-done', { status, errorCode, usage });
       }

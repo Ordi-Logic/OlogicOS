@@ -24,6 +24,7 @@ export function createUpdater({
   rootDir = config.updaterRootDir || DEFAULT_ROOT, githubBase, dispatcher, fetchImpl, exit = () => setTimeout(() => process.exit(0), 1500), timers = true, allowAnyHost = false,
   history = createHistory({ db }), state = createState({ db }), autoAllowed = () => true,
 }) {
+  rootDir = path.resolve(rootDir); // DEFAULT_ROOT finit par `/` ; utilisé aussi par le chien de garde (`${rootDir}.failed`)
   const mode = config.deploymentMode || 'standalone'; // docker | standalone | git
   const dirs = standalone.dirsFor(rootDir);
   const healthUrl = config.updaterHealthUrl || `http://127.0.0.1:${config.port ?? 3000}/api/health`;

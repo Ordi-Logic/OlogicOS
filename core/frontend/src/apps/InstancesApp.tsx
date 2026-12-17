@@ -12,6 +12,8 @@ import { AlertPoliciesPanel } from '../components/AlertPoliciesPanel';
 import { CredentialSourcePicker } from '../components/credentials/CredentialSourcePicker';
 import { CredentialSlotsContext, useVaultBindings } from '../components/credentials/useVaultBindings';
 import { Icon } from '../components/Icon';
+import { RunOnPicker, runOnError } from '../components/RunOnPicker';
+import { useSatellites } from './system/satellitesApi';
 import type { Instance, ModuleInfo } from '../types';
 
 type Dialog = { kind: 'form'; instance: Instance | null } | { kind: 'delete' | 'credentials'; instance: Instance } | null;
@@ -52,6 +54,9 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const [cat, setCat] = useState('all');
   const [query, setQuery] = useState('');
   const [formTab, setFormTab] = useState<'config' | 'alerts'>('config');
+  const [runOn, setRunOn] = useState<string | null>(null); // satellite choisi à la création
+  const { data: satData } = useSatellites(canWrite);
+  const satName = (id?: string | null) => (id ? satData?.items?.find((s) => s.id === id)?.name ?? null : null);
 
   useEffect(() => { if (!selected && modules.length) setSelected(modules[0]!.id); }, [modules, selected]);
   const mod = modules.find((m) => m.id === selected);
@@ -71,12 +76,17 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     mutationFn: ({ draft, instance }: { draft: InstanceDraft; instance: Instance | null }) =>
       instance
         ? apiFetch<Instance>(`/api/instances/${instance.id}`, { method: 'PATCH', json: draft })
-        : apiFetch<Instance>('/api/instances', { method: 'POST', json: { moduleId: selected, ...draft } }),
+        : apiFetch<Instance>('/api/instances', { method: 'POST', json: { moduleId: selected, ...draft, ...(runOn ? { satelliteId: runOn } : {}) } }),
     onSuccess: () => { void refresh(); setDialog(null); },
   });
   const remove = useMutation({
     mutationFn: (i: Instance) => apiFetch(`/api/instances/${i.id}`, { method: 'DELETE' }),
     onSuccess: () => { void refresh(); setDialog(null); },
+  });
+  // Changement de site d'exécution d'une instance existante : appliqué tout de suite (fonctionne aussi avec un formulaire de module personnalisé).
+  const move = useMutation({
+    mutationFn: ({ id, satelliteId }: { id: string; satelliteId: string | null }) => apiFetch<Instance>(`/api/instances/${id}`, { method: 'PATCH', json: { satelliteId } }),
+    onSuccess: () => void refresh(),
   });
   const toggle = useMutation({
     mutationFn: (i: Instance) => apiFetch(`/api/instances/${i.id}`, { method: 'PATCH', json: { enabled: !i.enabled } }),
@@ -93,7 +103,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     setSelected(p.moduleId); setDefaults(p.prefill); setFormTab('config'); setDialog({ kind: 'form', instance: null });
   }, [pendingCreator, initialModuleId, canWrite]);
 
-  const closeDialog = () => { setFormTab('config'); setDialog(null); setDefaults(undefined); save.reset(); remove.reset(); };
+  const closeDialog = () => { setFormTab('config'); setDialog(null); setDefaults(undefined); save.reset(); remove.reset(); move.reset(); setRunOn(null); };
   const customSettings = mod?.manifest?.instanceConfig.autoGenerateFromSchema === false && ui?.Settings;
   const Settings = ui?.Settings;
   const alertDefs = mod?.manifest?.alertDefinitions ?? [];
@@ -165,7 +175,10 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                   <tbody>
                     {list.map((i) => (
                       <tr key={i.id} className="border-t border-hud-border/60">
-                        <td className="py-2 pr-2 font-medium">{i.name}</td>
+                        <td className="py-2 pr-2 font-medium">
+                          {i.name}
+                          {i.satelliteId && <span className="ml-2 rounded border border-hud-border px-1.5 py-0.5 text-[11px] font-normal text-hud-muted" title={t('instances.runOn.label')}>{t('instances.runOn.badge', { name: satName(i.satelliteId) ?? '…' })}</span>}
+                        </td>
                         <td className="px-2"><StatusDot status={i.status} /></td>
                         <td className="px-2">
                           <input type="checkbox" role="switch" aria-label={`${t('instances.enabled')} — ${i.name}`} checked={i.enabled} disabled={!canWrite || toggle.isPending}
@@ -205,6 +218,12 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
             dialog.instance
               ? <AlertPoliciesPanel instanceId={dialog.instance.id} definitions={alertDefs} canWrite={canWrite} />
               : <p className="text-sm text-hud-muted">{t('alerts.saveFirst')}</p>
+          )}
+          {canWrite && !(customSettings && !dialog.instance) && (
+            <RunOnPicker manifest={mod.manifest} disabled={move.isPending}
+              value={dialog.instance ? (instances.find((x) => x.id === dialog.instance!.id)?.satelliteId ?? null) : runOn}
+              onChange={(id) => (dialog.instance ? move.mutate({ id: dialog.instance.id, satelliteId: id }) : setRunOn(id))}
+              error={move.error ? runOnError(t, move.error) : save.error instanceof ApiError && runOn ? runOnError(t, save.error) : null} />
           )}
           {/* Toujours monté (masqué) : basculer d'onglet ne perd pas la saisie en cours. */}
           <div hidden={alertDefs.length > 0 && formTab === 'alerts'}>

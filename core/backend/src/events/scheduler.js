@@ -31,6 +31,7 @@ export function createScheduler({
   maxConcurrentJobs = 12, maxJobsPerHost = 1, protocolLimits, rearmJitterPct = 0.05,
   breakerBackoffMs = [60_000, 120_000, 300_000], // paliers du circuit breaker (le dernier se répète)
   breakerEnabled = true,
+  getRemote = () => null, // hub des satellites : exécute à distance les jobs des instances déléguées (`satelliteId`)
 }) {
   const limiter = createLimiter({ maxGlobal: maxConcurrentJobs, maxPerHost: maxJobsPerHost, ...(protocolLimits ? { protocolLimits } : {}) });
   const perf = { skipped: 0 };
@@ -87,23 +88,37 @@ export function createScheduler({
       if (!handler) throw new Error('handler introuvable ou module indisponible');
       const instance = await getInstance(doc.instanceId, doc.moduleId);
       const hostKey = targetKeyOf(instance.config, entry.manifest.targetKey);
-      await limiter.run(hostKey, async () => {
+      const satId = instance.satelliteId ? String(instance.satelliteId) : null;
+      const hub = satId ? getRemote() : null;
+      const body = async () => {
         // Désactivé / supprimé / arrêté pendant l'attente en file : on ne lance rien.
         if (stopped || state.get(keyOf(doc.instanceId, doc.jobId)) !== st || (!manual && !st.doc.enabled)) { skipped = true; return; }
+        // Satellite hors ligne : la collecte est en pause (l'équipement n'est pas joignable depuis ici), sans compter d'échec.
+        if (satId && !hub?.isOnline(satId)) {
+          skipped = true; st.queued = false; arm(st, st.doc.intervalMs);
+          if (!st.offlineMarked) { st.offlineMarked = true; instancesRepo.setStatus(doc.instanceId, 'unknown').catch(() => {}); }
+          return;
+        }
+        st.offlineMarked = false;
         // Le délai d'exécution ne démarre qu'ici : l'attente en file n'est jamais comptée.
         st.running = true; st.queued = false; started = Date.now();
         const ac = new AbortController();
         let timer;
         try {
           result = await Promise.race([
-            handler(instance, entry.ctx, { signal: ac.signal }),
+            satId
+              ? hub.runJob(satId, { moduleId: doc.moduleId, jobId: doc.jobId, handler: manifestJob.handler, instance, timeoutMs: jobTimeoutMs, signal: ac.signal })
+              : handler(instance, entry.ctx, { signal: ac.signal }),
             new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`timeout après ${jobTimeoutMs} ms`)); }, jobTimeoutMs); }),
           ]);
           outcome = 'ok';
         } catch (e) {
           error = String(e.message ?? e).slice(0, 500);
         } finally { clearTimeout(timer); }
-      }, { onStart: (w) => { waited = w; }, protocol: protocolOf(entry.manifest.connectors) });
+      };
+      // Instance déléguée : le satellite applique ses propres limites de concurrence (hôte, protocole, global) ; le maître n'y consomme aucun slot.
+      if (satId) await body();
+      else await limiter.run(hostKey, body, { onStart: (w) => { waited = w; }, protocol: protocolOf(entry.manifest.connectors) });
     } catch (e) {
       error = String(e.message ?? e).slice(0, 500);
     }

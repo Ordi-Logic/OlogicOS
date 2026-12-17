@@ -27,6 +27,8 @@ sudo bash install.sh --mode docker --port 8080
 
 Toutes les options : `bash install.sh --help` ; aperçu sans rien modifier : `--dry-run`. Le script ne touche pas à une installation existante : les mises à jour se font ensuite dans *Paramètres système → Mises à jour*.
 
+**Satellite (édition Enterprise)** : pour superviser un site distant sans ouvrir de ports, la console maître (*Paramètres système → Satellites*) fournit la commande prête à l'emploi, du type `sudo bash install.sh --mode systemd --role satellite --master-url https://… --enroll-token olenr_… -y`. Le satellite n'installe ni MongoDB ni interface. Détails : [`docs/satellites.md`](docs/satellites.md).
+
 Les sections suivantes décrivent l'installation manuelle.
 
 ---

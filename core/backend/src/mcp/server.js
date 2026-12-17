@@ -64,7 +64,7 @@ export function createMcpServerFactory({ registry, service, repos, bus, config, 
         const instance = await runtime.instanceFor(principal, instanceId, r.moduleId);
         if (!instance || !instance.enabled) throw new McpError(ErrorCode.InvalidParams, `Instance introuvable : ${instanceId}`);
         try {
-          const res = await r.entry.handlers.mcp[r.handler](rest, { ...r.entry.ctx, instance });
+          const res = await runtime.invoke(r.entry, r.handler, rest, { instance, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null } });
           const body = typeof res === 'string' ? res : text(res);
           if (body.length > MAX_RESULT_CHARS) throw new Error('ressource trop volumineuse');
           return { contents: [{ uri, mimeType: typeof res === 'string' ? 'text/plain' : 'application/json', text: body }] };

@@ -20,7 +20,7 @@ describe('Paramètres système', () => {
   it('admin : 10 sections ; operator et viewer : uniquement « Mon profil »', () => {
     as('admin');
     const { unmount } = wrap();
-    expect(screen.getByRole('navigation').querySelectorAll('button')).toHaveLength(10);
+    expect(screen.getByRole('navigation').querySelectorAll('button')).toHaveLength(11);
     unmount();
     for (const role of ['operator', 'viewer'] as const) {
       as(role);

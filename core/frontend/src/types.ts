@@ -81,8 +81,11 @@ export interface Manifest {
   connectors?: string[];
   instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[]; credentialSlots?: CredentialSlot[] };
   alertDefinitions?: AlertDefinition[];
-  ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object; pocket?: PocketManifest };
+  ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object; pocket?: PocketManifest; fileOpener?: FileOpenerManifest };
 }
+
+/** `ui.fileOpener` du manifeste : fichiers que le Workspace du module sait ouvrir. */
+export interface FileOpenerManifest { maxBytes?: number; extensions: string[]; filenames?: string[] }
 
 /** `ui.pocket` du manifeste : contributions d'un module à la vue mobile Pocket. */
 export interface PocketQuickAction { id: string; tool: string; label: string; icon?: string; confirm?: boolean }

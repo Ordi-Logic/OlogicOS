@@ -27,7 +27,8 @@ paths:
   - `useInstances`, `useModules`
   - `useAuthRole(roles)` (conditionnement d'affichage uniquement ; le serveur reste seul juge des permissions)
   - `useOpenInstanceCreator()(moduleId, { name?, config? })` : ouvre la fenêtre de configuration du module sur la modale « Ajouter une instance » pré-remplie (admin uniquement ; les secrets ne sont jamais pré-remplis ; l'enregistrement reste validé par le serveur : manifeste, quota de licence).
-  - `useOpenWorkspace()` / `useWorkspaceHandoff(moduleId, handler)` (permet à un Widget d'ouvrir le Workspace de son module avec `{ instanceId, prompt }`, consommé une seule fois).
+  - `useOpenWorkspace()` / `useWorkspaceHandoff(moduleId, handler)` (permet à un Widget d'ouvrir le Workspace de son module avec `{ instanceId, prompt, file }` ; file d'attente par module, chaque message consommé une seule fois).
+  - `useFileOpener()` → `{ canOpen(name, size), open(storage, path) } | null` (module déclarant `ui.fileOpener`) ; `useWorkspaceCloseGuard(moduleId, message | null)` (confirmation avant fermeture de la fenêtre).
 - **Composants UI & Utilitaires :**
   - `IntegrationPicker` (`category`, `multiple`, `value` ids, `onChange`) et `useIntegrationOptions(category)` : instances du hub d'intégrations (id/nom/driver, sans config) ; `InstancePicker`, `HudPanel`, `StatusDot`, `Sparkline`, `Meter`, `Button`, `IconButton`, `inputClass`, `Icon`
   - `useVaultBindings(instance)` et `CredentialSourcePicker` (`vault`) : choix « identifiant local / coffre-fort » dans un `Settings.tsx` dont le module déclare `instanceConfig.credentialSlots` (masquer les champs où `vault.covers(champ)`, étaler `vault.payload()` à l'enregistrement et `vault.testPayload()` au test de connexion). Inerte hors de la modale d'instance du cœur. Détails : `docs/coffre-fort.md`.

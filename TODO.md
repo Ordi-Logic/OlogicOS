@@ -14,4 +14,5 @@
 - Amélioration du journal des évenements pour plus de clareté.
 - Amélioration du module Home-Assistant pour vérifier les mises à jour et l'état des applications (Ajouter la notification de mise à joru au widget)
 - Amélioration du module Home-Assistant et possiblement d'autre module qui doivent mettre à jour leur Widget si je change une configuration.
-- Amélioration du module OPNSense pour les mise à jour.
+- Création d'un module de navigation dans les dépôts de fichier configuré.
+- Création d'un module d'outils d'adminitrateur système (HASh, encryption, générateru de mot de passe, calcul de range IP, voir it-tools, vérification de MAC Adresse (fabriquant))

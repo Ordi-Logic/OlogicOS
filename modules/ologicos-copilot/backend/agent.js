@@ -7,6 +7,7 @@ import { routeIntent, BASE_TOOLS } from './router.js';
 import { resolveSpecialists, specialistOfTool, GENERAL } from './specialists.js';
 import { buildRecipes } from './recipes.js';
 import { getSpecialistSettings } from './store.js';
+import { mentionedModules, MAX_MODULES, MAX_MODULE_TOOLS } from './module-scope.js';
 
 // Outil virtuel : permet au modèle principal de charger des outils du catalogue AUTORISÉ que le routeur n'avait pas retenus.
 export const REQUEST_TOOL = 'copilot_request_tools';
@@ -34,7 +35,8 @@ export function sessionOf(conversation) {
   const derived = (conversation?.messages ?? []).flatMap((m) => (m.parts ?? []).filter((p) => p.type === 'tool' && typeof p.name === 'string').map((p) => p.name));
   const tools = Array.isArray(conversation?.sessionTools) ? conversation.sessionTools : [...new Set(derived)];
   const specialistIds = Array.isArray(conversation?.specialistIds) ? conversation.specialistIds : [];
-  return { tools: tools.filter((n) => typeof n === 'string').slice(-MAX_SESSION_TOOLS), specialistIds, recipeId: conversation?.recipeId ?? null };
+  const moduleIds = Array.isArray(conversation?.moduleIds) ? conversation.moduleIds.filter((id) => typeof id === 'string').slice(-MAX_MODULES) : [];
+  return { tools: tools.filter((n) => typeof n === 'string').slice(-MAX_SESSION_TOOLS), moduleIds, specialistIds, recipeId: conversation?.recipeId ?? null };
 }
 
 /** Fusion récence-d'abord : les outils touchés (chargés ou appelés) passent en fin de liste ; l'éviction retire les plus anciens. */
@@ -58,7 +60,7 @@ export async function runAgent({
   isGranted = () => false, // autorisations de session : (outil, instanceId) → bool
   preapproval = () => null, // réveil : (outil, args) → { decision:'preapproved', by, at } (consommée) | 'ask' | null
   localTools = null, memories = [], // outils locaux `copilot_*` (conversation interactive uniquement) et notes de l'utilisateur
-  session = { tools: [], specialistIds: [], recipeId: null }, // mutable : l'appelant le persiste (même si le tour échoue ou est annulé)
+  session = { tools: [], moduleIds: [], specialistIds: [], recipeId: null }, // mutable : l'appelant le persiste (même si le tour échoue ou est annulé)
 }) {
   const provider = providerOf(config.providerType);
   const scope = scopeOf(actor); // droits de l'utilisateur, appliqués au catalogue, aux contrôles et à l'exécution
@@ -87,6 +89,19 @@ export async function runAgent({
   const sessionTools = (session.tools ?? []).filter((n) => allowed.has(n) && !BASE_TOOLS.includes(n));
   const previousSpecialistIds = session.specialistIds ?? [];
   const toolsUsed = [];
+  // Outils présents seulement parce que leur module est identifié : mémorisés par module (`session.moduleIds`), pas un par un.
+  const viaModule = new Set();
+  const moduleTools = (id) => [...allowed.values()].filter((t) => t.moduleId === id);
+  const expandable = (id) => { const n = id ? moduleTools(id).length : 0; return n > 0 && n <= MAX_MODULE_TOOLS; };
+  const rememberModule = (id) => { session.moduleIds = [...(session.moduleIds ?? []).filter((x) => x !== id), id].slice(-MAX_MODULES); };
+  let instanceList = null; // chargé à la demande (modules cités, carte d'approbation, contrôle des instanceId)
+  const loadInstances = async (fresh = false) => {
+    if (!instanceList || fresh) {
+      const r = await ctx.mcp.callTool('ologicos_list_instances', {}, { ...scope, readOnly: true });
+      instanceList = r.isError ? [] : r.value ?? [];
+    }
+    return instanceList;
+  };
   let active = allowed; let specialist = null; let routed = false; let otherSpecialists = []; let recipe = null;
   if (config.routingEnabled && allowed.size > 0) {
     routed = true;
@@ -100,18 +115,46 @@ export async function runAgent({
     const names = [...new Set([...BASE_TOOLS, ...sessionTools, ...(recipe?.tools ?? []), ...route.toolNames])].filter((n) => allowed.has(n));
     const core = names.filter((n) => BASE_TOOLS.includes(n)); const rest = names.filter((n) => !BASE_TOOLS.includes(n)).slice(-MAX_SESSION_TOOLS);
     active = new Map([...core, ...rest].map((n) => [n, allowed.get(n)]));
+    // Modules identifiés, du signal le plus fort au plus faible : message, routage, réponse précédente, conversation.
+    const moduleOf = (list) => list.map((n) => allowed.get(n)?.moduleId);
+    const instances = await loadInstances();
+    const lastAnswer = history.filter((m) => m.role === 'assistant').at(-1)?.content;
+    const identified = [...new Set([
+      ...mentionedModules(userText, instances, modules),
+      ...moduleOf([...route.toolNames, ...(recipe?.tools ?? [])]),
+      ...mentionedModules(lastAnswer, instances, modules),
+      ...[...(session.moduleIds ?? [])].reverse(),
+      ...moduleOf([...sessionTools].reverse()),
+    ])].filter(expandable).slice(0, MAX_MODULES);
+    for (const id of [...identified].reverse()) {
+      rememberModule(id);
+      for (const t of moduleTools(id)) if (!active.has(t.name)) { active.set(t.name, t); viaModule.add(t.name); }
+    }
     specialist = specialists.find((x) => x.id === route.specialistId) ?? specialists.find((x) => x.id === GENERAL);
     otherSpecialists = previousSpecialistIds.filter((id) => id !== specialist.id && id !== GENERAL).map((id) => specialists.find((x) => x.enabled && x.id === id)).filter(Boolean).slice(-(MAX_SESSION_SPECIALISTS - 1));
     session.specialistIds = [...new Set([...previousSpecialistIds.filter((id) => id !== specialist.id), specialist.id])].slice(-MAX_SESSION_SPECIALISTS);
     step('intent', route.fallback ? 'fallback' : 'ok', {
       model: route.model, durationMs: route.durationMs, specialistId: specialist.id, tools: [...active.keys()], loaded: active.size, total: allowed.size,
-      sessionTools: sessionTools.length, recipe: recipe?.id ?? null, reasoning: route.reasoning, confidence: route.confidence, reason: route.reason,
+      modules: identified, sessionTools: sessionTools.length, recipe: recipe?.id ?? null, reasoning: route.reasoning, confidence: route.confidence, reason: route.reason,
     });
     step('specialist', 'ok', { specialistId: specialist.id });
     if (allowed.size > active.size) active.set(REQUEST_TOOL, requestToolDef);
   }
   // Mémorise (chargés + appelés) pour les prochains messages de la conversation.
-  const syncSession = () => { if (!routed) return; session.tools = mergeSessionTools(sessionTools, [...active.keys()].filter((n) => !active.get(n)?.virtual && !sessionTools.includes(n)).concat(toolsUsed)); };
+  const syncSession = () => { if (!routed) return; session.tools = mergeSessionTools(sessionTools, [...active.keys()].filter((n) => !active.get(n)?.virtual && !viaModule.has(n) && !sessionTools.includes(n)).concat(toolsUsed)); };
+  // Outils modificateurs chargés automatiquement pendant la réponse en cours : le modèle n'en a pas encore vu le schéma.
+  const awaitingSchema = new Set();
+  /** Module identifié en cours de tour (outil chargé ou appelé, instance visée) : charge le reste de ses outils, hors budget. */
+  const expandModule = (id) => {
+    if (!routed || !expandable(id)) return;
+    rememberModule(id);
+    const added = moduleTools(id).filter((t) => !active.has(t.name));
+    for (const t of added) {
+      active.set(t.name, t); viaModule.add(t.name);
+      if (!t.readOnly) awaitingSchema.add(t.name);
+    }
+    if (added.length) step('extend', 'ok', { tools: added.map((t) => t.name), modules: [id] });
+  };
   let extraLeft = EXTRA_BUDGET;
   const extend = (args) => {
     const names = [];
@@ -131,6 +174,7 @@ export async function runAgent({
     extraLeft -= added.length;
     if (extraLeft <= 0) active.delete(REQUEST_TOOL);
     if (added.length) step('extend', 'ok', { tools: added });
+    for (const id of new Set(added.map((n) => allowed.get(n).moduleId))) expandModule(id);
     syncSession();
     return added;
   };
@@ -141,17 +185,10 @@ export async function runAgent({
     active = new Map(active);
     for (const [n, def] of localTools) active.set(n, def);
   }
-  const unloadedModules = routed ? modules.map((m) => m.id).filter((id) => [...allowed.values()].some((t) => t.moduleId === id) && ![...active.values()].some((t) => t.moduleId === id)) : [];
+  // Y compris les modules chargés en partie : sinon le modèle conclut que les outils manquants n'existent pas.
+  const unloadedModules = routed ? modules.map((m) => m.id).filter((id) => moduleTools(id).some((t) => !active.has(t.name))) : [];
   const system = buildSystemPrompt({ language, modules, now, mode, override: config.systemPromptOverride, toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories });
 
-  let instanceList = null; // chargé à la demande (carte d'approbation, contrôle des instanceId)
-  const loadInstances = async (fresh = false) => {
-    if (!instanceList || fresh) {
-      const r = await ctx.mcp.callTool('ologicos_list_instances', {}, { ...scope, readOnly: true });
-      instanceList = r.isError ? [] : r.value ?? [];
-    }
-    return instanceList;
-  };
   const nameOf = async (id) => (id ? (await loadInstances()).find((i) => i.instanceId === id)?.name ?? null : null);
 
   /**
@@ -204,8 +241,6 @@ export async function runAgent({
   const usage = { in: 0, out: 0 };
   let iterations = 0; let status = 'done'; let finalText = '';
 
-  // Outils modificateurs chargés automatiquement pendant la réponse en cours : le modèle n'en a pas encore vu le schéma.
-  const awaitingSchema = new Set();
   /**
    * Définition de l'outil appelé. Un outil autorisé mais non chargé (nom lu dans une recette, un résultat d'outil, l'historique)
    * est chargé à la volée, sur le même budget que `copilot_request_tools`. Lecture seule : exécuté tout de suite. Modificateur :
@@ -298,6 +333,10 @@ export async function runAgent({
     }
     const durationMs = r.durationMs ?? Date.now() - started;
     toolsUsed.push(tc.name);
+    if (!r.isError) {
+      const target = def.moduleId ?? (CORE_INSTANCE_TOOLS.has(tc.name) ? findInstance(await loadInstances(), tc.args?.instanceId)?.moduleId : null);
+      if (target) expandModule(target);
+    }
     syncSession();
     if (!def.readOnly) {
       try {

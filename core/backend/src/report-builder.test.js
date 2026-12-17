@@ -69,6 +69,40 @@ const mini = () => ({ ...preset(0), sections: [
   { id: 'a', type: 'alerts-digest', config: { modules: ['proxmox-ve'], minSeverity: 'warning' } },
 ] });
 
+test('sources de mises à jour : ligne racine, appel de parc unique, booléens et instance manquante', async () => {
+  const two = [{ instanceId: 'a', name: 'alpha', enabled: true }, { instanceId: 'b', name: 'bravo', enabled: true }];
+  const ctx = fakeCtx({
+    instances: { 'linux-host-monitor': two, 'proxmox-ve': PVE, windows: two, opnsense: two },
+    tools: {
+      linux_host_monitor_check_available_updates: (a) => ({ manager: 'apt', total: a.instanceId === 'a' ? 3 : 4, security: 1, kernel: 0, stale: false, ...(a.securityOnly ? { security: [{ name: 'openssl', current: '1', candidate: '2', kernel: false }] } : {}) }),
+      proxmox_ve_list_updates: () => ({ nodes: [{ node: 'n1', count: 5 }, { node: 'n2', count: 0 }] }),
+      windows_check_updates: () => ({ hosts: [{ name: 'dc1', pending: 2, critical: 1, important: 1 }, { name: 'dc2', pending: null }] }),
+      opnsense_get_update_status: (a) => { if (a.instanceId === 'b') throw new Error('down'); return { version: '26.1', state: 'updates', updates: 6, needsReboot: true }; },
+    },
+  });
+  const ids = ['linux-updates', 'linux-security-packages', 'proxmox-updates', 'windows-updates', 'opnsense-updates'];
+  const sections = ids.map((sourceId) => ({ id: sourceId, type: 'module-table', config: { sourceId, columns: SOURCES.find((s) => s.id === sourceId).columns.map((c) => c.key), limit: 50 } }));
+  sections.push({ id: 'k', type: 'kpi-grid', config: { items: [{ sourceId: 'linux-updates', kpi: 'linuxPending' }, { sourceId: 'proxmox-updates', kpi: 'proxmoxNodesToUpdate' }, { sourceId: 'windows-updates', kpi: 'windowsHostsToUpdate' }, { sourceId: 'opnsense-updates', kpi: 'opnsensePending' }] } });
+  const a = await generateReport(ctx, INST, { template: { ...preset(0), sections }, period: { periodDays: 7 }, persist: false, actor: { id: 'u', role: 'admin', allowedModules: '*' } });
+  const d = (id) => a.resolvedData[id].data;
+  assert.deepEqual(d('linux-updates').rows.map((r) => [r.instance, r.total]), [['alpha', 3], ['bravo', 4]]);
+  assert.deepEqual(d('linux-security-packages').rows.map((r) => r.name), ['openssl', 'openssl']);
+  assert.deepEqual(d('proxmox-updates').rows.map((r) => r.count), [5, 0]);
+  assert.deepEqual(d('windows-updates').rows.map((r) => r.name), ['dc1', 'dc2']);
+  const win = ctx.calls.filter((c) => c.name === 'windows_check_updates');
+  assert.equal(win.length, 1);
+  assert.deepEqual(win[0].args, {}, 'aucun instanceId : pas de recherche déclenchée sur les hôtes');
+  assert.equal(d('opnsense-updates').partial, true);
+  assert.deepEqual(d('k').items.map((i) => i.value), [7, 1, 1, 6]);
+  for (const [lang, yes, warn] of [['fr', 'Oui', /n’ont pas répondu/], ['en', 'Yes', /did not respond/]]) {
+    const blocks = buildDocument({ ...a, id: 'x' }, { lang }).blocks;
+    const fw = blocks.find((b) => b.id === 'opnsense-updates');
+    assert.equal(fw.rows[0][4].text, yes);
+    assert.match(fw.note, warn);
+    assert.equal(blocks.find((b) => b.id === 'proxmox-updates').note, '');
+  }
+});
+
 test('validateTemplate : présets valides, clés inconnues et bornes rejetées', () => {
   for (let i = 0; i < PRESETS.length; i++) assert.ok(validateTemplate(preset(i)).sections.length >= 4, PRESETS[i].presetId);
   const base = preset(0);

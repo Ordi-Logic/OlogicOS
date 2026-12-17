@@ -24,6 +24,12 @@ export function QuestionCard({ question }: { question: Question }) {
   };
   const ready = question.fields.every((f) => isFilled(f, values[f.id]));
   const touch = pocket ? 'min-h-11' : '';
+  const choiceButton = (key: string, label: string, pressed: boolean, onClick: () => void) => (
+    <button key={key} type="button" aria-pressed={pressed} disabled={busy} onClick={onClick}
+      className={`min-w-16 flex-1 rounded border px-3 py-1.5 transition-colors disabled:opacity-50 ${touch} ${pressed ? 'border-hud-accent bg-hud-surface font-semibold text-hud-primary shadow-hud-glow' : 'border-hud-border hover:border-hud-accent'}`}>
+      {label}
+    </button>
+  );
 
   const control = (f: QuestionField) => {
     const v = values[f.id];
@@ -31,14 +37,24 @@ export function QuestionCard({ question }: { question: Question }) {
       case 'number':
         return <input type="number" className={`${inputClass} ${touch}`} aria-label={f.label} disabled={busy} value={typeof v === 'number' ? v : ''} onChange={(e) => set(f.id, e.target.value === '' || !Number.isFinite(Number(e.target.value)) ? undefined : Number(e.target.value))} />;
       case 'boolean':
-        return <label className={`flex items-center gap-2 ${touch}`}><input type="checkbox" aria-label={f.label} disabled={busy} checked={v === true} onChange={(e) => set(f.id, e.target.checked)} /><span>{t(v === true ? 'question.yes' : 'question.no')}</span></label>;
+        return <div className="flex flex-wrap gap-2">{[true, false].map((b) => choiceButton(String(b), t(b ? 'question.yes' : 'question.no'), v === b, () => set(f.id, b)))}</div>;
       case 'choice':
       case 'multichoice': {
         const multi = f.type === 'multichoice';
         const picked = Array.isArray(v) ? v : [];
+        const options = f.options ?? [];
+        if (options.length < 4) {
+          return (
+            <div className="flex flex-wrap gap-2">
+              {options.map((o) => (multi
+                ? choiceButton(o, o, picked.includes(o), () => set(f.id, picked.includes(o) ? picked.filter((x) => x !== o) : [...picked, o]))
+                : choiceButton(o, o, v === o, () => set(f.id, v === o && !f.required ? undefined : o))))}
+            </div>
+          );
+        }
         return (
           <div className="grid gap-1">
-            {(f.options ?? []).map((o) => (
+            {options.map((o) => (
               <label key={o} className={`flex items-center gap-2 rounded border border-hud-border px-2 py-1 hover:border-hud-accent ${touch}`}>
                 <input type={multi ? 'checkbox' : 'radio'} name={`${question.questionId}-${f.id}`} disabled={busy}
                   checked={multi ? picked.includes(o) : v === o}

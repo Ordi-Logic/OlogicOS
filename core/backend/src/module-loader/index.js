@@ -9,11 +9,11 @@ import { ensureCollectionIndexes } from './indexes.js';
 import { runWithOrigin } from '../events/causality.js';
 import { createMetrics } from './metrics.js';
 import { slotErrors } from '../vault/slots.js';
+import { createSshFederation } from './ssh-federation.js';
 
 export const SUPPORTED_API_VERSION = 1;
 /** Types d'événements émis par le cœur (catalogue `ctx.catalog`). */
 export const CORE_EVENT_TYPES = ['core.vault.credential_expiring', 'core.vault.credential_expired', 'core.vault.credential_restored', 'core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export', 'core.integration.failed', 'core.integration.recovered', 'core.instance.removed'];
-const OS_TYPES = new Set(['linux', 'cisco-ios', 'cisco-aireos', 'freebsd']);
 const RESERVED_IDS = new Set(['ologicos', 'core', 'system', 'api', 'mcp', 'vault']);
 const SCHEMA_URL = new URL('../../../shared/schemas/module.schema.json', import.meta.url);
 
@@ -88,6 +88,12 @@ export function semanticErrors(manifest, dirName) {
     // Outils d'autres modules ou du cœur autorisés (chaînes inter-modules) : le catalogue autorisé les intersecte à l'exécution.
     if (!r.tools.some((t) => ownTools.has(t))) errs.push(`copilot.recipes "${r.id}" : doit utiliser au moins un outil du module`);
   }
+  const files = manifest.federation?.files;
+  if (files) {
+    const keys = new Set(manifest.instanceConfig.schema.map((f) => f.key));
+    for (const k of Object.values(files)) if (!keys.has(k)) errs.push(`federation.files : champ "${k}" absent du schéma`);
+  }
+  for (const g of manifest.instanceConfig.featureGates ?? []) if (!manifest.instanceConfig.schema.some((f) => f.key === g.field)) errs.push(`featureGates : champ "${g.field}" absent du schéma`);
   errs.push(...slotErrors(manifest));
   for (const f of manifest.instanceConfig.schema) {
     if (f.type === 'select' && !f.options?.length) errs.push(`champ ${f.key}: select sans options`);
@@ -110,7 +116,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -274,49 +280,11 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             };
           }
           if (perms.has('ssh:federate') && listInstances && getInstanceAny) {
-            // Fédération : seuls les modules qui déclarent `federation.ssh` (opt-in) exposent leurs cibles ; aucun nom codé en dur.
-            const sources = () => [...registry.values()].filter((e) => e.status === 'loaded' && e.manifest.federation?.ssh);
-            ctx.federation = {
-              /** Cibles SSH publiques (sans secret) : [{ sourceModule, sourceInstanceId, name, host, port, username, osType, status }]. */
-              async list({ moduleIds } = {}) {
-                const out = [];
-                for (const e of sources()) {
-                  if (moduleIds?.length && !moduleIds.includes(e.moduleId)) continue;
-                  const m = e.manifest.federation.ssh;
-                  for (const inst of await listInstances({ moduleId: e.moduleId })) {
-                    if (inst.enabled === false) continue;
-                    const c = inst.config ?? {};
-                    if (!c[m.hostKey] || !c[m.usernameKey]) continue;
-                    out.push({
-                      sourceModule: e.moduleId, sourceInstanceId: inst.id, name: inst.name, host: String(c[m.hostKey]),
-                      port: Number(c[m.portKey]) || 22, username: String(c[m.usernameKey]), status: inst.status ?? null,
-                      osType: (m.osTypeKey && OS_TYPES.has(c[m.osTypeKey]) ? c[m.osTypeKey] : m.osType),
-                      group: (m.groupKey && c[m.groupKey]) ? String(c[m.groupKey]) : null,
-                      environment: (m.environmentKey && c[m.environmentKey]) ? String(c[m.environmentKey]) : null,
-                    });
-                  }
-                }
-                return out;
-              },
-              /** Cible avec secrets déchiffrés : BACKEND UNIQUEMENT, ne jamais la renvoyer au navigateur ni la journaliser. */
-              async resolve(sourceInstanceId) {
-                const inst = await getInstanceAny(sourceInstanceId);
-                const src = sources().find((e) => e.moduleId === inst.moduleId);
-                if (!src) throw Object.assign(new Error('Module source non fédéré'), { statusCode: 404 });
-                const m = src.manifest.federation.ssh;
-                const c = inst.config;
-                const num = Number(c[m.portKey]);
-                return {
-                  sourceModule: inst.moduleId, sourceInstanceId: inst.id, name: inst.name, osType: (m.osTypeKey && OS_TYPES.has(c[m.osTypeKey]) ? c[m.osTypeKey] : m.osType),
-                  config: { keepAliveIntervalSec: c.keepAliveIntervalSec, recordSessionTranscript: c.recordSessionTranscript },
-                  host: c[m.hostKey], port: Number.isInteger(num) && num > 0 ? num : 22, username: c[m.usernameKey],
-                  ...(c[m.passwordKey] ? { password: c[m.passwordKey] } : {}),
-                  ...(m.privateKeyKey && c[m.privateKeyKey] ? { privateKey: c[m.privateKeyKey] } : {}),
-                  ...(m.hostKeySha256Key && c[m.hostKeySha256Key] ? { hostKeySha256: c[m.hostKeySha256Key] } : {}),
-                  ...(m.secondaryPasswordKey && c[m.secondaryPasswordKey] ? { secondaryPassword: c[m.secondaryPasswordKey] } : {}),
-                };
-              },
-            };
+            ctx.federation = createSshFederation({ registry, listInstances, getInstanceAny });
+          }
+          if (perms.has('storage:access') && storage) {
+            /** Interface de fichiers standard : list / open / test / transfer + politiques. Droits appliqués par le cœur selon l'appelant ({ role } ou { role, ai: true }). */
+            ctx.storage = storage;
           }
           if (perms.has('realtime:session') && clientMessages) {
             ctx.realtime ??= {};

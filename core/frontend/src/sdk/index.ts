@@ -2,7 +2,7 @@
  * API publique du cœur à destination des modules (`import … from '@ologicos/sdk'`).
  * Les modules n'importent RIEN d'autre du cœur : ce fichier est le contrat stable.
  */
-export { apiFetch, apiDownload, ApiError } from '../auth/session';
+export { apiFetch, apiDownload, apiUpload, ApiError } from '../auth/session';
 export { useModuleEvents, useUserEvents, sendModuleMessage } from './socket';
 export type { UserEvent } from './socket';
 export { useOpenWorkspace, useWorkspaceHandoff } from './workspace';

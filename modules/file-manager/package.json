@@ -1,0 +1,10 @@
+{
+  "name": "@ologicos/module-file-manager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "author": "Ordi-Logic",
+  "scripts": {
+    "test": "node --test backend/*.test.js"
+  }
+}

@@ -47,6 +47,11 @@ import { applyRetention } from './system/retention.js';
 import { createIntegrations } from './integrations/index.js';
 import { createIntegrationsRepo } from './integrations/repo.js';
 import { integrationsRoutes } from './integrations/routes.js';
+import { createStorageService } from './storage/service.js';
+import { createMongoAccessRepo } from './storage/access.js';
+import { storageRoutes } from './storage/routes.js';
+import { createSshFederation } from './module-loader/ssh-federation.js';
+import { resolveDataDir } from './bootstrap/paths.js';
 import { migrateLegacyNotifications } from './integrations/migrate.js';
 import { createUpdater } from './updater/index.js';
 import { updaterRoutes } from './routes/updater.js';
@@ -126,6 +131,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       audit: createAuditRepo(db),
       settings: createSettingsRepo(db),
       integrations: createIntegrationsRepo(db),
+      storageAccess: createMongoAccessRepo(db),
       setup: createSetupRepo(db),
       license: createLicenseRepo(db),
       vault: createVaultRepo(db),
@@ -237,14 +243,23 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const getHealth = createHealthProvider({ get scheduler() { return scheduler; }, connectors, service });
     // Hub d'intégrations (notifications / email / stockage) : créé avant les modules, qui le reçoivent via ctx.integrations.
     let integrations = null;
+    let storage = null;
     let updater = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
       app.decorate('integrations', integrations.service);
       app.addHook('onClose', async () => integrations.service.closeAll());
+    }
+    // Interface de fichiers standard (ctx.storage) : instances `federation.files`, stockages du hub, machines SSH fédérées.
+    if (repos.storageAccess) {
+      storage = createStorageService({
+        registry, instances: service, integrations: integrations?.service ?? null,
+        ssh: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
+        accessRepo: repos.storageAccess, deps: { db: injectedDb, dataDir: setup?.dataDir ?? resolveDataDir() }, log: app.log,
+      });
     }
     const clientMessages = { handlers: new Map(), disconnect: new Set() };
     // Mises à jour GitHub Releases : progression diffusée aux administrateurs (salle Socket.io `system:updater`).
@@ -267,7 +282,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
-      integrations: integrations?.service ?? null, alerts, license, instancesService: service, users: repos.users ?? null,
+      integrations: integrations?.service ?? null, alerts, license, instancesService: service, users: repos.users ?? null, storage,
     });
     // Modules à instance unique (manifeste `singleton`) : l'instance est semée au démarrage.
     for (const e of registry.values()) {
@@ -307,6 +322,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler, usersRepo: repos.users });
     await app.register(systemRoutes, { getHealth, getPerformance, loadSim });
     if (integrations) await app.register(integrationsRoutes, { service: integrations.service, license });
+    if (storage) await app.register(storageRoutes, { storage });
     if (settings && repos.audit && integrations) {
       await migrateLegacyNotifications({ service: integrations.service, settings, log: app.log });
       const notifier = createNotifier({ settings, integrations: integrations.service, bus, log: app.log });

@@ -82,7 +82,7 @@ export const checkUpdates = (args, ctx) => guard(async () => {
     const hosts = await Promise.all([...seen.values()].map(async (i) => {
       const { updates, lastInstall: _l, ...v } = await U.view(ctx, i.instanceId);
       const count = (level) => updates.filter((u) => u.severity.toLowerCase() === level).length;
-      return { ...v, name: i.name, enabled: i.enabled, pending: v.checkedAt ? updates.length : null, critical: count('critical'), important: count('important') };
+      return { ...v, ...(args.details ? { updates } : {}), name: i.name, enabled: i.enabled, pending: v.checkedAt ? updates.length : null, critical: count('critical'), important: count('important') };
     }));
     return { hosts, note: 'Cached results. pending = null: never scanned. Pass an instanceId to scan one host.' };
   }

@@ -75,12 +75,12 @@ test('sources de mises à jour : ligne racine, appel de parc unique, booléens e
     instances: { 'linux-host-monitor': two, 'proxmox-ve': PVE, windows: two, opnsense: two },
     tools: {
       linux_host_monitor_check_available_updates: (a) => ({ manager: 'apt', total: a.instanceId === 'a' ? 3 : 4, security: 1, kernel: 0, stale: false, ...(a.securityOnly ? { security: [{ name: 'openssl', current: '1', candidate: '2', kernel: false }] } : {}) }),
-      proxmox_ve_list_updates: () => ({ nodes: [{ node: 'n1', count: 5 }, { node: 'n2', count: 0 }] }),
-      windows_check_updates: () => ({ hosts: [{ name: 'dc1', pending: 2, critical: 1, important: 1 }, { name: 'dc2', pending: null }] }),
-      opnsense_get_update_status: (a) => { if (a.instanceId === 'b') throw new Error('down'); return { version: '26.1', state: 'updates', updates: 6, needsReboot: true }; },
+      proxmox_ve_list_updates: () => ({ nodes: [{ node: 'n1', count: 5, packages: [{ name: 'pve-manager', current: '9.0', candidate: '9.1' }] }, { node: 'n2', count: 0, packages: [] }] }),
+      windows_check_updates: (a) => ({ hosts: [{ name: 'dc1', pending: 2, critical: 1, important: 1, ...(a.details ? { updates: [{ title: 'Cumulative', kb: ['5030211'], severity: 'Critical' }] } : {}) }, { name: 'dc2', pending: null, ...(a.details ? { updates: [] } : {}) }] }),
+      opnsense_get_update_status: (a) => { if (a.instanceId === 'b') throw new Error('down'); return { version: '26.1', state: 'updates', updates: 6, needsReboot: true, packages: [{ name: 'openssl', current: '3.0.1', next: '3.0.2', reason: 'upgrade' }] }; },
     },
   });
-  const ids = ['linux-updates', 'linux-security-packages', 'proxmox-updates', 'windows-updates', 'opnsense-updates'];
+  const ids = ['linux-updates', 'linux-security-packages', 'proxmox-updates', 'proxmox-update-packages', 'windows-updates', 'windows-update-details', 'opnsense-updates', 'opnsense-update-packages'];
   const sections = ids.map((sourceId) => ({ id: sourceId, type: 'module-table', config: { sourceId, columns: SOURCES.find((s) => s.id === sourceId).columns.map((c) => c.key), limit: 50 } }));
   sections.push({ id: 'k', type: 'kpi-grid', config: { items: [{ sourceId: 'linux-updates', kpi: 'linuxPending' }, { sourceId: 'proxmox-updates', kpi: 'proxmoxNodesToUpdate' }, { sourceId: 'windows-updates', kpi: 'windowsHostsToUpdate' }, { sourceId: 'opnsense-updates', kpi: 'opnsensePending' }] } });
   const a = await generateReport(ctx, INST, { template: { ...preset(0), sections }, period: { periodDays: 7 }, persist: false, actor: { id: 'u', role: 'admin', allowedModules: '*' } });
@@ -90,8 +90,10 @@ test('sources de mises à jour : ligne racine, appel de parc unique, booléens e
   assert.deepEqual(d('proxmox-updates').rows.map((r) => r.count), [5, 0]);
   assert.deepEqual(d('windows-updates').rows.map((r) => r.name), ['dc1', 'dc2']);
   const win = ctx.calls.filter((c) => c.name === 'windows_check_updates');
-  assert.equal(win.length, 1);
-  assert.deepEqual(win[0].args, {}, 'aucun instanceId : pas de recherche déclenchée sur les hôtes');
+  assert.deepEqual(win.map((c) => c.args), [{}, { details: true }], 'aucun instanceId : pas de recherche déclenchée sur les hôtes');
+  assert.deepEqual(d('proxmox-update-packages').rows, [{ node: 'n1', name: 'pve-manager', current: '9.0', candidate: '9.1', kernel: null, instance: 'pve' }]);
+  assert.deepEqual(d('windows-update-details').rows.map((r) => [r.name, r.title, r.kb]), [['dc1', 'Cumulative', ['5030211']]]);
+  assert.deepEqual(d('opnsense-update-packages').rows.map((r) => [r.instance, r.name, r.next]), [['alpha', 'openssl', '3.0.2']]);
   assert.equal(d('opnsense-updates').partial, true);
   assert.deepEqual(d('k').items.map((i) => i.value), [7, 1, 1, 6]);
   for (const [lang, yes, warn] of [['fr', 'Oui', /n’ont pas répondu/], ['en', 'Yes', /did not respond/]]) {

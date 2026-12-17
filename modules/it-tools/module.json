@@ -1,0 +1,45 @@
+{
+  "id": "it-tools",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "singleton": true,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "sliders",
+  "category": "tools",
+  "connectors": ["net"],
+  "instanceConfig": { "autoGenerateFromSchema": true, "schema": [] },
+  "mcp": {
+    "tools": [
+      {
+        "name": "it_tools_dns_lookup",
+        "description": "Résout un enregistrement DNS (A, AAAA, MX, TXT, NS, CNAME, PTR, SRV) avec le résolveur du serveur OlogicOS. Lecture seule. Pour PTR, `name` accepte une adresse IP.",
+        "handler": "dnsLookup",
+        "readOnly": true,
+        "noInstance": true,
+        "inputSchema": {
+          "type": "object",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 254 },
+            "type": { "enum": ["A", "AAAA", "MX", "TXT", "NS", "CNAME", "PTR", "SRV"], "default": "A" }
+          }
+        }
+      }
+    ]
+  },
+  "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {} },
+  "copilot": {
+    "aliases": ["it tools", "outils ti", "boite a outils"],
+    "recipes": [
+      {
+        "id": "dns-diagnosis",
+        "description": "Diagnose the DNS records of a domain name or the reverse record of an IP address",
+        "triggers": ["résolution dns", "enregistrement dns", "enregistrements dns", "dns lookup", "dns record", "reverse dns"],
+        "tools": ["it_tools_dns_lookup"],
+        "steps": ["Call `it_tools_dns_lookup` with the name and the record type the user asks about (A by default; PTR for an IP address).", "Report the records as returned; distinguish a name that does not exist (nxdomain) from a name without records of that type (nodata)."]
+      }
+    ]
+  }
+}

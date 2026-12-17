@@ -1167,7 +1167,7 @@
       "profile": "Usage profile",
       "timezone": "Time zone",
       "token": "Setup token",
-      "tokenHint": "Shown in the server logs and in data/secrets/setup-token (docker compose logs ologicos).",
+      "tokenHint": "On the server: cat data/secrets/setup-token (Docker: docker compose exec ologicos cat /data/ologicos/secrets/setup-token).",
       "tokenInvalid": "Token rejected."
     },
     "profiles": {
@@ -1202,7 +1202,10 @@
         "DNS": "Host name not found.",
         "INVALID": "Invalid URI.",
         "UNKNOWN": "Connection failed.",
-        "ENV_OVERRIDE": "Environment MONGO_URI takes precedence."
+        "ENV_OVERRIDE": "Environment MONGO_URI takes precedence.",
+        "TOKEN_REQUIRED": "Missing or incorrect setup token (MongoDB was not contacted).",
+        "SETUP_LOCKED": "Setup is already completed: reload the page.",
+        "RATE_LIMITED": "Too many attempts, try again in a minute."
       },
       "waiting": "Waiting for MongoDB…"
     },

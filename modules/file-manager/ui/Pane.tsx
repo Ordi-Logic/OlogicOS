@@ -1,7 +1,7 @@
 // Un panneau de navigation : une source, un dossier courant, la liste des fichiers et ses actions.
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, apiUpload, ApiError, Icon, IconButton, inputClass } from '@ologicos/sdk';
+import { apiFetch, apiUpload, ApiError, Icon, IconButton, inputClass, useFileOpener } from '@ologicos/sdk';
 import { ConfirmDialog, NameDialog } from './Dialogs';
 import { base, formatDate, formatSize, join, parentOf, q, type Entry, type Storage } from './api';
 
@@ -30,6 +30,7 @@ export default function Pane({ location, storage, active, split, refreshKey, onA
   const uploadAbort = useRef<AbortController | null>(null);
   const ref = location?.storage; const path = location?.path ?? '';
   const writable = storage?.access === 'write';
+  const opener = useFileOpener();
 
   const describe = useCallback((e: unknown) => {
     const code = e instanceof ApiError ? e.message : 'FAILED';
@@ -149,6 +150,7 @@ export default function Pane({ location, storage, active, split, refreshKey, onA
         <IconButton icon="upload" label={t('actions.upload')} disabled={!writable || !!upload} onClick={() => input.current?.click()} />
         <input ref={input} type="file" multiple hidden data-testid="fm-file-input" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void uploadFiles(files); }} />
         <IconButton icon="download" label={t('actions.download')} disabled={chosen.length !== 1 || chosen[0]?.type !== 'file'} onClick={() => chosen[0] && void download(chosen[0])} data-testid="fm-download" />
+        {opener && <IconButton icon="file" label={t('actions.edit')} disabled={chosen.length !== 1 || chosen[0]?.type !== 'file'} onClick={() => ref && chosen[0] && opener.open(ref, chosen[0].path)} data-testid="fm-edit" />}
         <IconButton icon="edit" label={t('actions.rename')} disabled={!writable || chosen.length !== 1} onClick={() => chosen[0] && setDialog({ kind: 'rename', entry: chosen[0] })} data-testid="fm-rename" />
         <IconButton icon="copy" label={t('actions.copyTo')} disabled={!chosen.length} onClick={() => { onTransfer(false, chosen.map((e) => e.path)); setSelected(new Set()); }} data-testid="fm-copy" />
         <IconButton icon="external" label={t('actions.moveTo')} disabled={!writable || !chosen.length} onClick={() => { onTransfer(true, chosen.map((e) => e.path)); setSelected(new Set()); }} data-testid="fm-move" />
@@ -179,7 +181,10 @@ export default function Pane({ location, storage, active, split, refreshKey, onA
               <tr key={e.path} data-testid="fm-row" data-name={e.name} aria-selected={selected.has(e.path)}
                 className={`cursor-default border-b border-hud-border/50 hover:bg-hud-accent/10 ${selected.has(e.path) ? 'bg-hud-accent/15' : ''}`}
                 draggable onDragStart={(ev) => ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ storage: ref, paths: selected.has(e.path) ? chosen.map((x) => x.path) : [e.path] }))}
-                onDoubleClick={() => (e.type === 'dir' ? onNavigate(e.path) : e.type === 'file' && void download(e))}>
+                onDoubleClick={() => {
+                  if (e.type === 'dir') onNavigate(e.path);
+                  else if (e.type === 'file') { if (ref && opener?.canOpen(e.name, e.size)) opener.open(ref, e.path); else void download(e); }
+                }}>
                 <td className="px-2 py-1"><input type="checkbox" aria-label={t('pane.select', { name: e.name })} checked={selected.has(e.path)} onChange={() => toggle(e.path)} /></td>
                 <td className="px-2 py-1">
                   <span className="flex min-w-0 items-center gap-2">

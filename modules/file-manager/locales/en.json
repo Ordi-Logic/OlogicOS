@@ -89,6 +89,7 @@
     "uploading": "Uploading {{name}}: {{pct}}%"
   },
   "actions": {
+    "edit": "Open in editor",
     "up": "Parent folder",
     "mkdir": "New folder",
     "create": "Create",

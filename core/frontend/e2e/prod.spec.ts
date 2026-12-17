@@ -30,6 +30,15 @@ test('build servi par le backend : CSP stricte respectée, temps réel, routes S
   await openApp(page, 'system-health');
   await expect(page.getByTestId('window-workspace')).toBeVisible();
 
+  // Éditeur de code : styles injectés et coloration chargée à la demande, sous la même CSP.
+  await openApp(page, 'file-editor');
+  await page.getByTestId('fe-new').click();
+  await page.getByTestId('fe-language').selectOption('JSON');
+  await page.locator('[data-testid="fe-code"] .cm-content').click();
+  await page.keyboard.type('true');
+  await expect(page.locator('[data-testid="fe-code"] .cm-line span[class]').first()).toBeVisible();
+  page.on('dialog', (d) => void d.accept()); // onglet non enregistré : le rechargement ci-dessous demande confirmation
+
   // Thème : le script externe applique le thème dès le chargement (pas de flash, pas de script inline).
   await page.getByRole('button', { name: 'Thème' }).click();
   await page.getByRole('radio', { name: 'OlogicOS clair' }).click();

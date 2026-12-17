@@ -5,8 +5,10 @@
 export { apiFetch, apiDownload, apiUpload, ApiError } from '../auth/session';
 export { useModuleEvents, useUserEvents, sendModuleMessage } from './socket';
 export type { UserEvent } from './socket';
-export { useOpenWorkspace, useWorkspaceHandoff } from './workspace';
-export type { WorkspaceHandoff } from './workspace';
+export { useOpenWorkspace, useWorkspaceHandoff, useWorkspaceCloseGuard } from './workspace';
+export type { WorkspaceHandoff, FileRef } from './workspace';
+export { useFileOpener } from './fileOpener';
+export type { FileOpener } from './fileOpener';
 export { useOpenInstanceCreator } from './instanceCreator';
 export type { InstancePrefill } from './instanceCreator';
 export { Markdown } from '../components/Markdown';

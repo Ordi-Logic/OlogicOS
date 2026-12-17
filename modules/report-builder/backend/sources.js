@@ -8,6 +8,7 @@ const col = (key, fr, en, type = 'text') => ({ key, label: L(fr, en), type });
 /**
  * args : la valeur "$periodDays" est remplacée par la durée du rapport (bornée par `max`).
  * rows : chemin du tableau de lignes, ou `ROOT_ROW` (la réponse entière = une ligne par instance).
+ * each : chaque ligne porte un sous-tableau à aplatir ({ path, carry: champs du parent recopiés }).
  * once : un seul appel sans `instanceId` (outil `noInstance` qui répond pour tout le parc).
  */
 export const ROOT_ROW = '$root';
@@ -118,12 +119,31 @@ export const SOURCES = [
     kpis: { proxmoxNodesToUpdate: { label: L('Nœuds Proxmox à mettre à jour', 'Proxmox nodes to update'), kind: 'count', where: { path: 'count', gt: 0 } } },
   },
   {
+    id: 'proxmox-update-packages', moduleId: 'proxmox-ve', tool: 'proxmox_ve_list_updates', args: {}, rows: 'nodes', each: { path: 'packages', carry: ['node'] },
+    label: L('Paquets Proxmox à mettre à jour', 'Pending Proxmox packages'),
+    columns: [col('instance', 'Instance', 'Instance'), col('node', 'Nœud', 'Node'), col('name', 'Paquet', 'Package'), col('current', 'Version installée', 'Installed version'), col('candidate', 'Version disponible', 'Available version'), col('kernel', 'Noyau', 'Kernel', 'bool')],
+    kpis: { proxmoxPackages: { label: L('Paquets Proxmox en attente', 'Pending Proxmox packages'), kind: 'count' } },
+  },
+  {
     // `once` : avec un instanceId, cet outil lance une recherche sur l'hôte si le cache est périmé.
     id: 'windows-updates', moduleId: 'windows', tool: 'windows_check_updates', args: {}, once: true, rows: 'hosts',
     label: L('Mises à jour Windows par hôte', 'Windows updates per host'),
     columns: [col('name', 'Hôte', 'Host'), col('pending', 'En attente', 'Pending', 'number'), col('critical', 'Critiques', 'Critical', 'number'), col('important', 'Importantes', 'Important', 'number'),
       col('checkedAt', 'Vérifié le', 'Checked', 'date'), col('stale', 'Données périmées', 'Stale data', 'bool'), col('error', 'Erreur', 'Error')],
     kpis: { windowsHostsToUpdate: { label: L('Hôtes Windows à mettre à jour', 'Windows hosts to update'), kind: 'count', where: { path: 'pending', gt: 0 } } },
+  },
+  {
+    id: 'windows-update-details', moduleId: 'windows', tool: 'windows_check_updates', args: { details: true }, once: true, rows: 'hosts', each: { path: 'updates', carry: ['name'] },
+    label: L('Détail des mises à jour Windows', 'Windows update details'),
+    columns: [col('name', 'Hôte', 'Host'), col('title', 'Mise à jour', 'Update'), col('kb', 'KB', 'KB'), col('severity', 'Sévérité', 'Severity', 'status'), col('sizeMb', 'Taille (Mo)', 'Size (MB)', 'number'),
+      col('downloaded', 'Téléchargée', 'Downloaded', 'bool'), col('rebootRequired', 'Redémarrage requis', 'Reboot required', 'bool')],
+    kpis: { windowsUpdates: { label: L('Mises à jour Windows en attente', 'Pending Windows updates'), kind: 'count' } },
+  },
+  {
+    id: 'opnsense-update-packages', moduleId: 'opnsense', tool: 'opnsense_get_update_status', args: {}, rows: 'packages',
+    label: L('Paquets OPNsense à mettre à jour', 'Pending OPNsense packages'),
+    columns: [col('instance', 'Pare-feu', 'Firewall'), col('name', 'Paquet', 'Package'), col('current', 'Version installée', 'Installed version'), col('next', 'Version disponible', 'Available version'), col('reason', 'Action', 'Action')],
+    kpis: { opnsensePackages: { label: L('Paquets OPNsense à traiter', 'OPNsense packages to process'), kind: 'count' } },
   },
   {
     id: 'opnsense-updates', moduleId: 'opnsense', tool: 'opnsense_get_update_status', args: {}, rows: ROOT_ROW,
@@ -176,8 +196,16 @@ export function evalKpi(kpi, roots, rows) {
 
 /** Extrait les lignes (limitées) d'une réponse d'outil ; ajoute `instance` (nom). */
 export function extractRows(source, root, instanceName, limit = 500) {
-  const r = source.rows === ROOT_ROW ? (root && typeof root === 'object' ? [root] : null) : getPath(root, source.rows);
+  let r = source.rows === ROOT_ROW ? (root && typeof root === 'object' ? [root] : null) : getPath(root, source.rows);
   if (!Array.isArray(r)) return [];
+  if (source.each) {
+    const { path, carry } = source.each;
+    r = r.flatMap((parent) => {
+      const sub = getPath(parent, path);
+      const kept = Object.fromEntries(carry.map((k) => [k, getPath(parent, k)]));
+      return Array.isArray(sub) ? sub.map((x) => ({ ...x, ...kept })) : [];
+    });
+  }
   return r.slice(0, limit).map((x) => (x && typeof x === 'object' ? { ...x, instance: instanceName } : { value: x, instance: instanceName }));
 }
 

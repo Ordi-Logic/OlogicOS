@@ -442,6 +442,8 @@ test('loader réel : manifeste, outils MCP, secrets masqués, RBAC, audit, test-
   // instanceId facultatif d'un outil noInstance : transmis au handler par le runtime du cœur.
   const tool = async (args) => JSON.parse((await c.callTool({ name: 'windows_check_updates', arguments: args })).content[0].text);
   assert.deepEqual((await tool({})).hosts.map((h) => [h.instanceId, h.name, h.pending, h.critical]), [[String(id), 'ad01', 1, 1]]);
+  assert.equal((await tool({})).hosts[0].updates, undefined);
+  assert.equal((await tool({ details: true })).hosts[0].updates.length, 1);
   assert.equal((await tool({ instanceId: String(id) })).instanceId, String(id));
   // Une clé API n'a pas de rôle admin : ni installation ni redémarrage.
   const before2 = w.calls.filter((x) => /Install-|Restart-Ologic/.test(x.pipelines[0][0].name)).length;

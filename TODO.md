@@ -25,3 +25,4 @@
 - Module serveur FTP, TFTP basé sur les dépôts de fichier configuré.
 - Module Linux host : Correction : Liste des services a une hauteur fix au lieu de prendre l'espace disponible
 - Module Windows : Amélioration : Amélioration de la détection de présence car actuellement il indique dégradé alors de la machine est injoignable car elle est éteinte.
+- Module Wordpress

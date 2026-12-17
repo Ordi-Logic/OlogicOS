@@ -16,7 +16,8 @@ const HOSTS = new Set(['api.github.com', 'codeload.github.com', 'github.com', 'o
 const buildEnv = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'development', CI: '1', npm_config_audit: 'false', npm_config_fund: 'false' });
 const tail = (s, n = 800) => String(s ?? '').slice(-n);
 
-export const dirsFor = (rootDir) => ({ staging: `${rootDir}.staging`, previous: `${rootDir}.previous`, stateDir: `${rootDir}.updater` });
+/** Dossiers frères de la racine. `resolve` retire le `/` final (sinon ils seraient créés DANS la racine : `rename` → EINVAL). */
+export const dirsFor = (rootDir) => { const r = path.resolve(rootDir); return { staging: `${r}.staging`, previous: `${r}.previous`, stateDir: `${r}.updater` }; };
 
 /** Pré-vérifications : dossier parent inscriptible (bascule par rename), espace disque approximatif, outils présents. */
 export async function preflight({ rootDir, mode }) {

@@ -64,5 +64,25 @@ export const PRESETS = [
     ],
     schedule: { ...base.schedule, frequency: 'weekly', periodDays: 7 },
   },
+  {
+    presetId: 'system-security-updates', ...base, category: 'security-network',
+    name: L('Mises à jour système & sécurité', 'System & security updates'),
+    description: 'Mises à jour en attente sur Linux, Proxmox, Windows et OPNsense : résumé par équipement et détail des paquets.',
+    branding: brand('Mises à jour système & sécurité', 'System & security updates', 'État des correctifs par environnement', 'Patch status by environment', { orientation: 'landscape' }),
+    sections: [
+      sec('summary', 'executive-summary', { markdown: '', ai: true }, L('Synthèse', 'Executive summary')),
+      sec('kpis', 'kpi-grid', { items: [{ sourceId: 'linux-updates', kpi: 'linuxPending' }, { sourceId: 'linux-updates', kpi: 'linuxSecurity' }, { sourceId: 'proxmox-update-packages', kpi: 'proxmoxPackages' }, { sourceId: 'windows-update-details', kpi: 'windowsUpdates' }, { sourceId: 'opnsense-updates', kpi: 'opnsensePending' }] }, L('Indicateurs clés', 'Key indicators')),
+      sec('linux', 'module-table', { sourceId: 'linux-updates', columns: ['instance', 'manager', 'total', 'security', 'kernel', 'checkedAt', 'stale'], limit: 200 }, L('Linux : résumé par hôte', 'Linux: summary per host')),
+      sec('linux-security', 'module-table', { sourceId: 'linux-security-packages', columns: ['instance', 'name', 'current', 'candidate', 'kernel'], limit: 500 }, L('Linux : paquets de sécurité', 'Linux: security packages')),
+      sec('proxmox', 'module-table', { sourceId: 'proxmox-updates', columns: ['instance', 'node', 'count', 'checkedAt', 'error'], limit: 100 }, L('Proxmox : résumé par nœud', 'Proxmox: summary per node')),
+      sec('proxmox-packages', 'module-table', { sourceId: 'proxmox-update-packages', columns: ['instance', 'node', 'name', 'current', 'candidate', 'kernel'], limit: 500 }, L('Proxmox : détail des paquets', 'Proxmox: package details')),
+      sec('windows', 'module-table', { sourceId: 'windows-updates', columns: ['name', 'pending', 'critical', 'important', 'checkedAt', 'stale', 'error'], limit: 200 }, L('Windows : résumé par hôte', 'Windows: summary per host')),
+      sec('windows-details', 'module-table', { sourceId: 'windows-update-details', columns: ['name', 'title', 'kb', 'severity', 'sizeMb', 'rebootRequired'], limit: 500 }, L('Windows : détail des mises à jour', 'Windows: update details')),
+      sec('opnsense', 'module-table', { sourceId: 'opnsense-updates', columns: ['instance', 'version', 'state', 'updates', 'needsReboot', 'majorVersion', 'lastCheck'], limit: 50 }, L('OPNsense : état', 'OPNsense: status')),
+      sec('opnsense-packages', 'module-table', { sourceId: 'opnsense-update-packages', columns: ['instance', 'name', 'current', 'next', 'reason'], limit: 500 }, L('OPNsense : détail des paquets', 'OPNsense: package details')),
+      sec('notes', 'text-notes', { markdown: '' }, L('Notes et plan d\'intervention', 'Notes and action plan')),
+    ],
+    schedule: { ...base.schedule, frequency: 'weekly', periodDays: 7 },
+  },
 ];
 export const findPreset = (id) => PRESETS.find((p) => p.presetId === id) ?? null;

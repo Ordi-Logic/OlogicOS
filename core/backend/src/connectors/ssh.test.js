@@ -2,15 +2,16 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import ssh2 from 'ssh2';
+import { ed25519KeyPair } from '../test-ssh-keys.js';
 import { createSshConnector, shellQuote, normalizeFingerprint } from './ssh.js';
 
-const { Server, utils } = ssh2;
+const { Server } = ssh2;
 let server, port, fingerprintHex, connections = 0, liveSessions = 0, maxLive = 0;
 const target = (extra = {}) => ({ host: '127.0.0.1', port, username: 'u', password: 'pw', ...extra });
 const code = (p) => p.then(() => 'no-error', (e) => e.code);
 
 before(async () => {
-  const keys = utils.generateKeyPairSync('ed25519');
+  const keys = ed25519KeyPair();
   const blob = Buffer.from(keys.public.split(' ')[1], 'base64'); // blob de clé publique OpenSSH
   fingerprintHex = createHash('sha256').update(blob).digest('hex');
 

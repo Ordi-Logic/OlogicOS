@@ -211,7 +211,7 @@ export async function runAgent({
       let found = match(await loadInstances());
       if (!found) found = match(await loadInstances(true)); // l'instance a pu être créée pendant ce tour
       if (!found) {
-        const own = (await loadInstances()).filter((i) => i.moduleId === def.moduleId).map((i) => ({ instanceId: i.instanceId, name: i.name, enabled: i.enabled }));
+        const own = (await loadInstances()).filter((i) => i.moduleId === def.moduleId).map((i) => ({ instanceId: i.instanceId, name: i.name, ...(i.hostname ? { hostname: i.hostname } : {}), enabled: i.enabled }));
         return {
           error: 'unknown_instance',
           message: own.length

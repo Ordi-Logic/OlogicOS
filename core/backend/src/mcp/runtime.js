@@ -104,6 +104,8 @@ const ajvErrors = (errors = []) => errors.map((e) => {
 const INTEGRATION_RATE = { max: 10, windowMs: 60_000 };
 
 const foldName = (v) => String(v ?? '').normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase();
+// Valeur remontée par une machine distante : seul un hostname plausible est listé ou comparé.
+const HOSTNAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,252})$/;
 /** `value` = id connu, sinon nom d'UNE seule entrée de `items` ({ id, name }) → son id ; aucune ou plusieurs → `value` inchangé. */
 function idFromName(items, value) {
   if (items.some((i) => String(i.id) === value)) return value;
@@ -188,7 +190,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         const required = (base.required ?? []).filter((r) => r !== 'instanceId');
         const inputSchema = noInstance ? { ...base, type: 'object' } : {
           ...base, type: 'object',
-          properties: { ...(base.properties ?? {}), instanceId: { type: 'string', description: singleton ? 'Facultatif : ce module n\'a qu\'une instance, utilisée par défaut' : 'Identifiant de l\'instance cible, ou son nom exact (voir ologicos_list_instances)' } },
+          properties: { ...(base.properties ?? {}), instanceId: { type: 'string', description: singleton ? 'Facultatif : ce module n\'a qu\'une instance, utilisée par défaut' : 'Identifiant de l\'instance cible, ou son nom exact, ou le hostname de la machine (voir ologicos_list_instances)' } },
           required: singleton ? required : ['instanceId', ...required],
         };
         tools.set(t.name, {
@@ -226,11 +228,26 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     return inst;
   }
 
-  /** `instanceId` reçu d'un appelant : les LLM y mettent parfois le nom de l'instance. Résolu parmi les seules instances visibles. */
+  /** Hostname de la machine d'une instance, si son module le connaît (hook `instanceHostname`). */
+  async function hostnameOf(moduleId, id) {
+    try {
+      const h = await registry.get(moduleId)?.handlers?.instanceHostname?.(String(id));
+      return typeof h === 'string' && HOSTNAME.test(h) ? h : null;
+    } catch { return null; }
+  }
+
+  /**
+   * `instanceId` reçu d'un appelant : les LLM y mettent parfois le nom de l'instance ou le hostname de la machine.
+   * Résolu parmi les seules instances visibles : id, puis nom, puis hostname, et seulement s'il désigne UNE instance.
+   */
   async function resolveInstanceRef(principal, value, moduleId = null) {
     if (typeof value !== 'string' || !value) return value;
-    const list = await service.list({ moduleId: moduleId ?? undefined });
-    return idFromName(list.filter((i) => canAccessModule(principal, i.moduleId)), value);
+    const list = (await service.list({ moduleId: moduleId ?? undefined })).filter((i) => canAccessModule(principal, i.moduleId));
+    const wanted = foldName(value);
+    if (!wanted || list.some((i) => String(i.id) === value || foldName(i.name) === wanted)) return idFromName(list, value);
+    const names = await Promise.all(list.map((i) => hostnameOf(i.moduleId, i.id)));
+    const hits = list.filter((_, k) => names[k] && foldName(names[k]) === wanted);
+    return hits.length === 1 ? String(hits[0].id) : value;
   }
 
   // Vue publique (secrets masqués, rien de déchiffré) pour les outils du cœur.
@@ -353,8 +370,10 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       case 'ologicos_list_instances': {
         if (args.moduleId && !canAccessModule(principal, args.moduleId)) return res([]);
         const list = await service.list({ moduleId: args.moduleId });
-        return res(list.filter((i) => canAccessModule(principal, i.moduleId)).map(({ id, moduleId, name: n, enabled, status, lastSeenAt, tags, config }) => ({
-          instanceId: id, moduleId, name: n, enabled, status, lastSeenAt, tags,
+        const visibleList = list.filter((i) => canAccessModule(principal, i.moduleId));
+        const hostnames = await Promise.all(visibleList.map((i) => hostnameOf(i.moduleId, i.id)));
+        return res(visibleList.map(({ id, moduleId, name: n, enabled, status, lastSeenAt, tags, config }, k) => ({
+          instanceId: id, moduleId, name: n, ...(hostnames[k] ? { hostname: hostnames[k] } : {}), enabled, status, lastSeenAt, tags,
           // Cible réseau non secrète (hôte + ports) : sert par ex. à relier une base déployée sur un hôte Docker à son module.
           target: { host: targetKeyOf(config, registry.get(moduleId)?.manifest?.targetKey), ports: portsOf(config) },
         })));

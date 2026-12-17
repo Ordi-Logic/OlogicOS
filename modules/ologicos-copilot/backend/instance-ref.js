@@ -1,6 +1,7 @@
 /**
  * Le modèle met parfois le nom d'une instance dans `instanceId`. Correspondance sur la liste de `ologicos_list_instances`
- * (déjà bornée aux droits de l'utilisateur) : id exact d'abord, sinon nom (casse et accents ignorés) s'il désigne UNE seule instance.
+ * (déjà bornée aux droits de l'utilisateur) : id exact d'abord, sinon nom, sinon hostname de la machine (casse et accents ignorés),
+ * et seulement s'il désigne UNE seule instance. Un nom porté par plusieurs instances ne retombe pas sur les hostnames.
  */
 const fold = (v) => String(v ?? '').normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase();
 
@@ -14,5 +15,7 @@ export function findInstance(list, value, moduleId = null) {
   if (exact) return exact;
   const wanted = fold(value);
   const hits = wanted ? pool.filter((i) => fold(i.name) === wanted) : [];
-  return hits.length === 1 ? hits[0] : null;
+  if (hits.length || !wanted) return hits.length === 1 ? hits[0] : null;
+  const hosts = pool.filter((i) => i.hostname && fold(i.hostname) === wanted);
+  return hosts.length === 1 ? hosts[0] : null;
 }

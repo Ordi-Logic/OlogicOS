@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -41,6 +41,22 @@ describe('FirstRunWizard', () => {
     wrap(status({ deploymentMode: 'docker', mongoConnected: false }));
     expect(screen.getByTestId('deployment-badge').textContent).toBe('Conteneur Docker');
     expect(screen.getByLabelText('URI de connexion')).toBeTruthy();
+  });
+});
+
+describe('MongoPanel : refus de la route', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each([
+    [403, 'setup_token_required', fr.wizard.mongo.codes.TOKEN_REQUIRED],
+    [403, 'setup_locked', fr.wizard.mongo.codes.SETUP_LOCKED],
+    [429, 'Too Many Requests', fr.wizard.mongo.codes.RATE_LIMITED],
+  ])('%i %s : message dédié, pas « Échec de connexion »', async (code, error, message) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error }), { status: code })));
+    const u = userEvent.setup();
+    wrap(status({ mongoConnected: false }));
+    await u.type(screen.getByLabelText('URI de connexion'), 'mongodb://10.0.0.1:27017');
+    await u.click(screen.getByRole('button', { name: fr.wizard.mongo.test }));
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
   });
 });
 

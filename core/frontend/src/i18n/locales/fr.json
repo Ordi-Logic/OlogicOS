@@ -1167,7 +1167,7 @@
       "profile": "Profil d'utilisation",
       "timezone": "Fuseau horaire",
       "token": "Jeton d'installation",
-      "tokenHint": "Affiché dans les journaux du serveur et dans data/secrets/setup-token (docker compose logs ologicos).",
+      "tokenHint": "Sur le serveur : cat data/secrets/setup-token (Docker : docker compose exec ologicos cat /data/ologicos/secrets/setup-token).",
       "tokenInvalid": "Jeton refusé."
     },
     "profiles": {
@@ -1202,7 +1202,10 @@
         "DNS": "Nom d'hôte introuvable.",
         "INVALID": "URI invalide.",
         "UNKNOWN": "Échec de connexion.",
-        "ENV_OVERRIDE": "MONGO_URI d'environnement prioritaire."
+        "ENV_OVERRIDE": "MONGO_URI d'environnement prioritaire.",
+        "TOKEN_REQUIRED": "Jeton d'installation manquant ou incorrect (MongoDB n'a pas été contacté).",
+        "SETUP_LOCKED": "L'installation est déjà terminée : rechargez la page.",
+        "RATE_LIMITED": "Trop de tentatives, réessayez dans une minute."
       },
       "waiting": "En attente de MongoDB…"
     },

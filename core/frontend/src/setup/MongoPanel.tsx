@@ -4,6 +4,16 @@ import { Button, inputClass } from '../components/ui';
 import { setupFetch, SetupError, type SetupStatus } from './api';
 
 /** Panneau dépliable : tester/enregistrer une URI MongoDB personnalisée (authentification, port, cluster distant). */
+/** Un refus de la route (garde, rate limit) n'est pas un échec MongoDB : la base n'a pas été contactée. */
+function errorCode(e: unknown): string {
+  if (!(e instanceof SetupError)) return 'UNKNOWN';
+  if (e.status === 409) return 'ENV_OVERRIDE';
+  if (e.status === 429) return 'RATE_LIMITED';
+  if (e.code === 'setup_token_required') return 'TOKEN_REQUIRED';
+  if (e.code === 'setup_locked') return 'SETUP_LOCKED';
+  return e.code === 'INVALID' ? 'INVALID' : 'UNKNOWN';
+}
+
 export function MongoPanel({ status, onSaved }: { status: SetupStatus; onSaved: () => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(!status.mongoConnected);
@@ -20,7 +30,7 @@ export function MongoPanel({ status, onSaved }: { status: SetupStatus; onSaved: 
       else if (r.saved) { setMsg({ ok: true, text: t('wizard.mongo.saved') }); onSaved(); }
       else setMsg({ ok: true, text: t('wizard.mongo.ok') });
     } catch (e) {
-      setMsg({ ok: false, text: t(`wizard.mongo.codes.${e instanceof SetupError && e.status === 409 ? 'ENV_OVERRIDE' : e instanceof SetupError && e.code === 'INVALID' ? 'INVALID' : 'UNKNOWN'}`) });
+      setMsg({ ok: false, text: t(`wizard.mongo.codes.${errorCode(e)}`) });
     } finally { setBusy(false); }
   }
 

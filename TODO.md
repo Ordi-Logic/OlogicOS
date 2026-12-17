@@ -16,3 +16,12 @@
 - Amélioration du module Home-Assistant et possiblement d'autre module qui doivent mettre à jour leur Widget si je change une configuration.
 - Ajout d'un module de navigation dans les dépôts de fichier configuré.
 - Ajout d'un module de suivi des mains comme souris
+- Amélioration du module de scan réseau pour identifier les fabriquants 
+- Amélioration module Appareil réseau : Rendre les modèle d'appareil sous forme de template importable.
+- Amélioration module Docker : Rendre les template disponible éditable (ajout de nouveau modèle)
+- Amélioration des outils MCP - Permettre de modifier le type lecture seul ou destructif (possiblement changé le terme destructif pour modification)
+- Amélioration du copilot pour éviter qu'il n'invente des instanceId
+- Création d'un shell d'installation avec options
+- Module serveur FTP, TFTP basé sur les dépôts de fichier configuré.
+- Module Linux host : Correction : Liste des services a une hauteur fix au lieu de prendre l'espace disponible
+- Module Windows : Amélioration : Amélioration de la détection de présence car actuellement il indique dégradé alors de la machine est injoignable car elle est éteinte.

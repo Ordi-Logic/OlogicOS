@@ -54,7 +54,7 @@ export function buildLocalTools(ctx, { actor, conversation, instance, runId, lan
     const instruction = { type: 'string', maxLength: 2000, description: 'What you must verify or do when you wake up. Self-contained.' };
     const actions = {
       type: 'array', maxItems: MAX_ACTIONS,
-      description: 'REQUIRED if you plan to run any tool that modifies something when you wake up: list each call with its exact arguments, so the user can approve it in advance. Omit for a check that only reads.',
+      description: 'REQUIRED if you plan to run any tool that modifies something when you wake up: list each call with its exact arguments, so the user can approve it in advance. Never list read-only tools (checks, status, list): they need no approval, mention them in `instruction` instead. Omit for a check that only reads.',
       items: obj({ tool: { type: 'string', maxLength: 64 }, args: { type: 'object' }, reason: { type: 'string', maxLength: 300 } }, ['tool', 'args']),
     };
     /** Actions déclarées → { list } prêtes à être présentées à l'utilisateur, ou { problem } pour le modèle. */
@@ -65,7 +65,8 @@ export function buildLocalTools(ctx, { actor, conversation, instance, runId, lan
       let instances = null;
       for (const a of raw) {
         const def = allowed.get(a?.tool);
-        if (!def || def.virtual || def.readOnly) return { problem: fail('invalid_tool', `"${a?.tool}" is not an available modifying tool. Only list calls that change something; load the tool first if needed.`) };
+        if (def?.readOnly) continue; // rien à pré-approuver : le réveil l'appellera librement
+        if (!def || def.virtual) return { problem: fail('invalid_tool', `"${a?.tool}" is not an available modifying tool. Only list calls that change something; load the tool first if needed.`) };
         if (def.approvalSecrets) return { problem: fail('invalid_tool', `"${a.tool}" needs a secret typed by the user when it runs and cannot be approved in advance. Leave it out of \`actions\`.`) };
         let args = a.args;
         if (!args || typeof args !== 'object' || Array.isArray(args) || JSON.stringify(args).length > 4000) return { problem: fail('invalid_arguments', `\`args\` of "${a.tool}" must be a small JSON object.`) };

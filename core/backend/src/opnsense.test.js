@@ -19,6 +19,7 @@ import * as A from '../../../modules/opnsense/backend/actions.js';
 import * as P from '../../../modules/opnsense/backend/plugins.js';
 import * as Acme from '../../../modules/opnsense/backend/acme.js';
 import * as Haproxy from '../../../modules/opnsense/backend/haproxy.js';
+import * as F from '../../../modules/opnsense/backend/firmware.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const KEY = 'AKEY-test-key'; const SECRET = 'ASECRET-very-secret-value';
@@ -38,7 +39,7 @@ function cert() {
 }
 
 /** Faux OPNsense : enregistre les requêtes ; les compteurs d'interface augmentent à chaque lecture. */
-async function fakeOpnsense({ validKey = KEY, packages, configtest = 'Configuration file is valid', certs } = {}) {
+async function fakeOpnsense({ validKey = KEY, packages, configtest = 'Configuration file is valid', certs, firmware } = {}) {
   const calls = []; let n = 0;
   const s = https.createServer(cert(), (req, res) => {
     let body = '';
@@ -49,6 +50,12 @@ async function fakeOpnsense({ validKey = KEY, packages, configtest = 'Configurat
       const want = `Basic ${Buffer.from(`${validKey}:${SECRET}`).toString('base64')}`;
       const send = (code, obj) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(obj)); };
       if (req.headers.authorization !== want) return send(401, { status: 401 });
+      if (firmware) {
+        if (path === 'core/firmware/status') return send(200, firmware.status);
+        if (path === 'core/firmware/running') return send(200, { status: firmware.running ?? 'ready' });
+        if (path === 'core/firmware/upgradestatus') return send(200, { status: 'running', log: firmware.log ?? '' });
+        if (req.method === 'POST' && /^core\/firmware\/(check|update)$/.test(path)) return send(200, { status: firmware.accept ?? 'ok', msg_uuid: 'x' });
+      }
       const R = {
         'core/firmware/status': { status: 'none', product: { product_version: '24.7.5' }, updates: '2', needs_reboot: '0' },
         'diagnostics/system/systemInformation': { name: 'fw1', versions: ['OPNsense 24.7.5-amd64'] },
@@ -149,10 +156,10 @@ test('manifeste valide, outils MCP ; une clé lecture seule ne voit que les outi
   const mods = (await app.inject({ url: '/api/modules', headers: admin })).json();
   assert.equal(mods.find((m) => m.id === 'opnsense')?.status, 'loaded', mods.find((m) => m.id === 'opnsense')?.error);
   const names = (await (await client()).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('opnsense_')).sort();
-  assert.deepEqual(names, ['opnsense_acme_create_certificate', 'opnsense_acme_renew_certificate', 'opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_haproxy_publish_service', 'opnsense_haproxy_toggle_server', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules', 'opnsense_manage_service', 'opnsense_nginx_upsert_server', 'opnsense_toggle_firewall_rule']);
+  assert.deepEqual(names, ['opnsense_acme_create_certificate', 'opnsense_acme_renew_certificate', 'opnsense_check_for_updates', 'opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_get_update_status', 'opnsense_haproxy_publish_service', 'opnsense_haproxy_toggle_server', 'opnsense_install_updates', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules', 'opnsense_manage_service', 'opnsense_nginx_upsert_server', 'opnsense_toggle_firewall_rule']);
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const roNames = (await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('opnsense_')).sort();
-  assert.deepEqual(roNames, ['opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules']);
+  assert.deepEqual(roNames, ['opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_get_update_status', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules']);
 });
 
 test('test-connection : succès, secret erroné, secrets masqués réutilisés ; jamais de secret en réponse', async () => {
@@ -362,4 +369,85 @@ test('CRUD via HTTP : création/suppression validées, 422 avec détail OPNsense
   assert.equal(names.length, 3);
   const bad = await c.callTool({ name: 'opnsense_haproxy_publish_service', arguments: { instanceId: inst.id, domain: 'a.example.org', backendIp: '10.0.0.1', backendPort: 99999, frontendUuid: SRV } });
   assert.equal(bad.isError, true);
+});
+
+// ── Mises à jour du firmware ──────────────────────────────────────────────────────────────────
+// Forme renvoyée par les OPNsense actuels : pas de compteur `updates`, les paquets sont dans `all_packages`.
+const fwUpdates = () => ({
+  status: 'update', status_msg: 'There are 2 updates available', needs_reboot: '1', last_check: 'Thu Dec 17 08:00:00 2026',
+  product: { product_version: '26.7.1', product_check: {} },
+  all_packages: { opnsense: { name: 'opnsense', old: '26.7.1', new: '26.7.2', reason: 'upgrade' }, curl: { name: 'curl', old: 'N/A', new: '8.20', reason: 'new' } },
+});
+
+test('firmware : normalisation des états OPNsense', () => {
+  const u = F.normFirmware(fwUpdates());
+  assert.deepEqual([u.state, u.version, u.updates, u.needsReboot], ['updates', '26.7.1', 2, true]);
+  assert.deepEqual(u.packages[0], { name: 'opnsense', current: '26.7.1', next: '26.7.2', reason: 'upgrade' });
+  assert.deepEqual(C.normSystem({ firmware: fwUpdates() }).firmware, { status: 'update', state: 'updates', updates: 2, needsReboot: true });
+  const cache = { slow: {}, snapshot: { system: { firmware: { state: 'updates', updates: 2 } } } };
+  F.syncSnapshot(cache, u); assert.ok(cache.slow, 'état identique : cache conservé');
+  F.syncSnapshot(cache, F.normFirmware({ status: 'none', last_check: 'x' })); assert.equal(cache.slow, null, 'état changé : relecture');
+  assert.equal(F.normFirmware({ status: 'none', product: { product_check: null } }).state, 'unknown');
+  assert.equal(F.normFirmware({ status: 'none', last_check: 'x', all_packages: {} }).state, 'up_to_date');
+  assert.equal(F.normFirmware({ status: 'error', status_msg: 'mirror' }).state, 'error');
+  const m = F.normFirmware({ status: 'upgrade', last_check: 'x', product: { product_version: '26.1.9' }, upgrade_major_version: '26.7', all_packages: {} });
+  assert.deepEqual([m.state, m.updates, m.majorVersion], ['major_only', 0, '26.7']);
+});
+
+test('firmware : lancement refusé sans mise à jour mineure, pendant une opération, ou si OPNsense refuse', async () => {
+  const api = (status, running = 'ready', accept = 'ok') => {
+    const posts = [];
+    return { posts, get: async (p) => (p === 'core/firmware/running' ? { status: running } : status), post: async (p) => { posts.push(p); return { status: accept }; } };
+  };
+  for (const [status, running, code] of [
+    [fwUpdates(), 'busy', 'BUSY'], [{ status: 'none' }, 'ready', 'CHECK_REQUIRED'], [{ status: 'none', last_check: 'x' }, 'ready', 'NO_UPDATES'],
+    [{ status: 'upgrade' }, 'ready', 'MAJOR_ONLY'], [{ status: 'error' }, 'ready', 'CHECK_FAILED'],
+  ]) {
+    const a = api(status, running);
+    await assert.rejects(F.startUpdate(a), { code });
+    assert.deepEqual(a.posts, [], code);
+  }
+  await assert.rejects(F.startUpdate(api(fwUpdates(), 'ready', 'failure')), { code: 'REFUSED' });
+  const ok = api(fwUpdates());
+  assert.equal((await F.startUpdate(ok)).updates, 2);
+  assert.deepEqual(ok.posts, ['core/firmware/update']);
+});
+
+test('firmware via HTTP : état, confirmation, rôle, progression, conflit', async () => {
+  const { mk, call, viewer } = await setup();
+  const firmware = { status: fwUpdates(), log: 'Fetching packages...' };
+  const fw = await fakeOpnsense({ firmware });
+  const inst = await mk('fw', fw.port);
+  const st = (await call(inst, 'GET', '/firmware', viewer)).json();
+  assert.equal(st.state, 'updates'); assert.equal(st.packages.length, 2);
+  assert.equal((await call(inst, 'POST', '/firmware/update', viewer, { confirm: 'UPDATE' })).statusCode, 403);
+  assert.equal((await call(inst, 'GET', '/firmware/progress', viewer)).statusCode, 403);
+  assert.equal((await call(inst, 'POST', '/firmware/update', undefined, { confirm: 'yes' })).statusCode, 400);
+  assert.ok(!fw.calls.some((c) => c.path === 'core/firmware/update'));
+  assert.equal((await call(inst, 'POST', '/firmware/check')).statusCode, 200);
+  assert.equal((await call(inst, 'POST', '/firmware/update', undefined, { confirm: 'UPDATE' })).statusCode, 200);
+  assert.equal(fw.calls.filter((c) => c.path === 'core/firmware/update').length, 1);
+  firmware.running = 'busy';
+  assert.deepEqual((await call(inst, 'GET', '/firmware/progress')).json(), { busy: true, status: 'running', log: 'Fetching packages...' });
+  assert.equal((await call(inst, 'POST', '/firmware/update', undefined, { confirm: 'UPDATE' })).statusCode, 409);
+  assert.equal(fw.calls.filter((c) => c.path === 'core/firmware/update').length, 1);
+});
+
+test('firmware via MCP : état sans journal, vérification, installation auditée', async () => {
+  const { mk, client, repos } = await setup();
+  const firmware = { status: fwUpdates(), log: 'mirror https://secret-subscription.example' };
+  const fw = await fakeOpnsense({ firmware });
+  const inst = await mk('fw', fw.port);
+  const c = await client();
+  const call = (name) => c.callTool({ name, arguments: { instanceId: inst.id } });
+  const st = out(await call('opnsense_get_update_status'));
+  assert.deepEqual([st.state, st.updates, st.operation], ['updates', 2, { busy: false, status: 'running' }]);
+  assert.ok(!JSON.stringify(st).includes('secret-subscription'));
+  assert.equal(out(await call('opnsense_check_for_updates')).started, true);
+  assert.equal(out(await call('opnsense_install_updates')).started, true);
+  assert.deepEqual(fw.calls.filter((x) => x.method === 'POST').map((x) => x.path), ['core/firmware/check', 'core/firmware/update']);
+  assert.ok(repos.events._all.some((e) => e.type === 'opnsense.action' && e.payload.action === 'mcp.firmware.update'));
+  firmware.running = 'busy';
+  const busy = await call('opnsense_install_updates').catch((e) => ({ isError: true, e }));
+  assert.equal(busy.isError, true);
 });

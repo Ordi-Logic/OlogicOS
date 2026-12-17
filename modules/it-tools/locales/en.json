@@ -1,0 +1,361 @@
+{
+  "module": {
+    "name": "IT Toolbox",
+    "description": "Network, security and developer utilities, with no third-party service"
+  },
+  "widget": {
+    "open": "Open the toolbox",
+    "empty": "No favorites. Add tools with the star."
+  },
+  "workspace": {
+    "search": "Search tools (Ctrl+K)",
+    "tools": "Tools",
+    "noResult": "No matching tool.",
+    "badgeLocal": "Local execution (Zero-Trust)",
+    "badgeBackend": "Backend request",
+    "favorite": "Add to favorites",
+    "unfavorite": "Remove from favorites",
+    "restricted": "This tool queries the server and is restricted to the administrator and operator roles."
+  },
+  "categories": {
+    "favorites": "Favorites",
+    "network": "Network & infrastructure",
+    "security": "Security & credentials",
+    "dev": "Development & data"
+  },
+  "common": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "reset": "Reset",
+    "cancel": "Cancel",
+    "loading": "Working…",
+    "input": "Input",
+    "output": "Output"
+  },
+  "tools": {
+    "cidr": {
+      "name": "IPv4 / IPv6 subnets",
+      "keywords": "cidr mask wildcard broadcast vlsm ip"
+    },
+    "mac": {
+      "name": "MAC addresses",
+      "keywords": "mac cisco ethernet converter"
+    },
+    "x509": {
+      "name": "X.509 certificate",
+      "keywords": "pem crt ssl san fingerprint"
+    },
+    "cron": {
+      "name": "Cron expressions",
+      "keywords": "cron crontab schedule"
+    },
+    "raid": {
+      "name": "RAID / ZFS calculator",
+      "keywords": "raid zfs raidz disk capacity parity"
+    },
+    "dns": {
+      "name": "DNS lookup",
+      "keywords": "dns mx txt ptr srv dig nslookup"
+    },
+    "tls": {
+      "name": "Remote TLS inspector",
+      "keywords": "tls ssl https certificate chain expiry"
+    },
+    "tcp": {
+      "name": "TCP port check",
+      "keywords": "tcp port scan connectivity"
+    },
+    "password": {
+      "name": "Passwords & passphrases",
+      "keywords": "password passphrase entropy vault generator"
+    },
+    "ssh-keys": {
+      "name": "SSH keys",
+      "keywords": "ssh ed25519 rsa public private key"
+    },
+    "hash": {
+      "name": "Hash calculator",
+      "keywords": "md5 sha sha256 sha512 digest"
+    },
+    "jwt": {
+      "name": "JWT decoder",
+      "keywords": "jwt token exp iat nbf"
+    },
+    "data-format": {
+      "name": "JSON / YAML / XML",
+      "keywords": "json yaml xml format validate convert minify"
+    },
+    "encoder": {
+      "name": "Encoder / decoder",
+      "keywords": "base64 url html hex hexadecimal"
+    },
+    "regex": {
+      "name": "Regex tester",
+      "keywords": "regex regular expression group"
+    },
+    "timestamp": {
+      "name": "Timestamp converter",
+      "keywords": "epoch unix iso 8601 date time toronto"
+    },
+    "diff": {
+      "name": "Text diff",
+      "keywords": "diff compare configuration differences"
+    }
+  },
+  "vault": {
+    "button": "Save to the OlogicOS Vault",
+    "label": "Entry name",
+    "username": "Username",
+    "confirm": "Save",
+    "saved": "Saved to the Vault.",
+    "failed": "Saving to the Vault failed."
+  },
+  "errors": {
+    "invalidAddress": "Invalid IP address.",
+    "invalidPrefix": "Invalid prefix or netmask.",
+    "vlsmIpv4Only": "VLSM is available for IPv4 only.",
+    "invalidHostList": "Enter whole host counts, separated by commas.",
+    "vlsmNoSpace": "These requirements do not fit in this network.",
+    "invalidMac": "Invalid MAC address (12 hex digits, one separator style).",
+    "invalidNumber": "Enter a whole number of disks and a positive size.",
+    "raidMinDisks": "This level needs at least {{detail}} disks.",
+    "raidEvenDisks": "This level needs an even number of disks.",
+    "notUtf8": "The result is not valid UTF-8 text.",
+    "invalidBase64": "Invalid Base64.",
+    "invalidUrlEncoding": "Invalid URL encoding.",
+    "invalidHex": "Invalid hexadecimal.",
+    "invalidJwt": "This is not a valid JWT (header.payload.signature).",
+    "encryptedJwt": "This token is encrypted (JWE): its content cannot be read without the key.",
+    "invalidDate": "Invalid date or timestamp.",
+    "noCharset": "Pick at least one character set.",
+    "invalidLength": "Invalid length.",
+    "emptyInput": "Empty input.",
+    "invalidJson": "Invalid JSON:",
+    "invalidYaml": "Invalid YAML:",
+    "invalidXml": "Invalid XML (line:column):",
+    "conversionFailed": "Conversion failed:",
+    "invalidCron": "Invalid cron expression:",
+    "invalidCertificate": "No readable PEM certificate in this text.",
+    "privateKeyPasted": "This text contains a private key. Paste the certificate only.",
+    "diffTooLarge": "These texts are too large or too different to compare.",
+    "regexTimeout": "Evaluation stopped after 3 s: this pattern probably causes catastrophic backtracking.",
+    "invalidPorts": "Enter 1 to {{max}} ports between 1 and 65535.",
+    "forbidden": "Your role does not allow this action.",
+    "rateLimited": "Too many requests. Try again in a minute.",
+    "unexpected": "An unexpected error occurred.",
+    "api": {
+      "INVALID_TARGET": "Target refused: invalid name, reserved address, or public IP (ALLOW_PUBLIC_SCAN is not enabled).",
+      "TIMEOUT": "Timed out.",
+      "DNS": "The DNS query failed.",
+      "TLS": "The TLS handshake failed (closed port or non-TLS service).",
+      "CONNECT": "Host not found or unreachable.",
+      "BAD_REQUEST": "Invalid parameters."
+    }
+  },
+  "data": {
+    "from": "Source format",
+    "to": "Target format",
+    "indent": "Indentation",
+    "minified": "Minified",
+    "spaces": "{{count}} spaces",
+    "valid": "Valid {{format}} syntax."
+  },
+  "encoder": {
+    "kind": "Encoding",
+    "mode": "Direction",
+    "encode": "Encode",
+    "decode": "Decode",
+    "base64": "Base64",
+    "url": "URL",
+    "html": "HTML entities",
+    "hex": "Hexadecimal"
+  },
+  "regex": {
+    "pattern": "Regular expression (without the /)",
+    "flags": "Flags",
+    "flag_g": "global",
+    "flag_i": "ignore case",
+    "flag_m": "multiline",
+    "text": "Test text",
+    "count_one": "{{count}} match",
+    "count_other": "{{count}} matches",
+    "truncated": "Limited to the first 1000 matches.",
+    "group": "group {{name}}"
+  },
+  "time": {
+    "inputType": "Input type",
+    "auto": "Auto",
+    "seconds": "Seconds",
+    "millis": "Milliseconds",
+    "iso": "ISO 8601",
+    "local": "Local time ({{zone}})",
+    "placeholder": "1700000000 · 2026-07-01T12:00:00Z · 2026-07-01 08:00:00",
+    "now": "Now",
+    "epochSeconds": "Epoch (seconds)",
+    "epochMillis": "Epoch (milliseconds)",
+    "isoUtc": "ISO 8601 (UTC)",
+    "localIn": "Local time ({{zone}})"
+  },
+  "diff": {
+    "original": "Original text",
+    "modified": "Modified text",
+    "view": "View",
+    "split": "Side by side",
+    "unified": "Unified",
+    "identical": "Both texts are identical."
+  },
+  "password": {
+    "kind": "Type",
+    "password": "Password",
+    "passphrase": "Passphrase",
+    "length": "Length: {{count}}",
+    "lower": "Lowercase",
+    "upper": "Uppercase",
+    "digits": "Digits",
+    "symbols": "Symbols",
+    "noAmbiguous": "Exclude ambiguous characters (I l 1 O 0 o)",
+    "words": "Word count: {{count}}",
+    "separator": "Separator",
+    "language": "Word language",
+    "french": "French",
+    "english": "English",
+    "result": "Generated value",
+    "entropy": "Entropy ≈ {{bits}} bits",
+    "weak": "weak",
+    "fair": "fair",
+    "strong": "strong",
+    "regenerate": "Generate again"
+  },
+  "ssh": {
+    "notice": "The pair is generated by the OlogicOS server and is neither stored nor logged. The private key has no passphrase and travels to this browser: use OlogicOS over HTTPS.",
+    "algorithm": "Algorithm",
+    "comment": "Comment (optional)",
+    "generate": "Generate key pair",
+    "publicKey": "Public key",
+    "privateKey": "Private key",
+    "reveal": "Show private key"
+  },
+  "hash": {
+    "input": "Text (UTF-8)",
+    "weak": "MD5 and SHA-1 are no longer secure: use them for compatibility checks only."
+  },
+  "jwt": {
+    "token": "Token",
+    "notVerified": "Content is decoded only: the signature is not verified.",
+    "header": "Header",
+    "payload": "Payload",
+    "iat_past": "issued",
+    "iat_future": "issue date is in the future",
+    "nbf_valid": "already usable",
+    "nbf_notYet": "not usable yet",
+    "exp_valid": "not expired",
+    "exp_expired": "expired"
+  },
+  "cidr": {
+    "input": "Address with prefix or netmask",
+    "network": "Network address",
+    "netmask": "Netmask",
+    "wildcard": "Wildcard mask",
+    "broadcast": "Broadcast",
+    "first": "First usable address",
+    "last": "Last usable address",
+    "hosts": "Usable hosts",
+    "total": "Total addresses",
+    "vlsm": "VLSM split",
+    "vlsmInput": "Hosts needed per subnet",
+    "requested": "Requested",
+    "capacity": "Capacity",
+    "subnet": "Subnet",
+    "range": "Usable range"
+  },
+  "mac": {
+    "input": "MAC address, in any format",
+    "colon": "Colon",
+    "hyphen": "Hyphen",
+    "cisco": "Cisco",
+    "bare": "No separator"
+  },
+  "x509": {
+    "input": "Certificate or chain in PEM format",
+    "certificate": "Certificate {{n}}",
+    "expired": "Expired",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "cn": "Common name (CN)",
+    "sans": "Alternative names (SAN)",
+    "subject": "Subject",
+    "issuer": "Issuer",
+    "notBefore": "Valid from",
+    "notAfter": "Valid until",
+    "serial": "Serial number",
+    "fingerprint": "SHA-256 fingerprint"
+  },
+  "cron": {
+    "expression": "Expression",
+    "timezone": "Time zone",
+    "description": "In plain words",
+    "noDescription": "No description available for this syntax.",
+    "next": "Next runs ({{zone}})",
+    "never": "This expression will never fire."
+  },
+  "raid": {
+    "level": "Level",
+    "disks": "Number of disks",
+    "size": "Size per disk (TB)",
+    "unit": "TB",
+    "raw": "Raw capacity",
+    "usable": "Usable capacity",
+    "redundancy": "Parity / mirror",
+    "tolerance": "Fault tolerance",
+    "failures_zero": "None",
+    "failures_one": "{{count}} disk",
+    "failures_other": "{{count}} disks",
+    "raid0": "RAID 0",
+    "raid1": "RAID 1",
+    "raid5": "RAID 5",
+    "raid6": "RAID 6",
+    "raid10": "RAID 10",
+    "raidz1": "ZFS RAIDZ1",
+    "raidz2": "ZFS RAIDZ2",
+    "raidz3": "ZFS RAIDZ3",
+    "raid10Note": "Guaranteed tolerance: 1 disk. More failures are survivable if they hit different mirror pairs.",
+    "zfsNote": "Estimate for a single vdev of identical disks, before ZFS metadata, padding and reserved space."
+  },
+  "net": {
+    "host": "Host or IPv4 address",
+    "port": "Port",
+    "resolvedIp": "Contacted address",
+    "scope": "The connection is made from the OlogicOS server. Private IPv4 networks only, unless ALLOW_PUBLIC_SCAN=true."
+  },
+  "dns": {
+    "name": "Name (or IP address for PTR)",
+    "type": "Type",
+    "resolve": "Resolve",
+    "records": "Records",
+    "nodata": "No record of this type for this name.",
+    "nxdomain": "This name does not exist.",
+    "notice": "The query is sent to the DNS resolver configured on the OlogicOS server."
+  },
+  "tls": {
+    "inspect": "Inspect",
+    "protocol": "Protocol",
+    "cipher": "Cipher suite",
+    "trust": "Trust",
+    "trusted": "Trusted chain",
+    "untrusted": "Not trusted ({{reason}})",
+    "leaf": "Server certificate",
+    "chainItem": "Chain certificate {{n}}"
+  },
+  "tcp": {
+    "ports": "Ports ({{max}} max)",
+    "common": "Common ports",
+    "check": "Check",
+    "port": "Port",
+    "state": "State",
+    "latency": "Latency",
+    "open": "Open",
+    "closed": "Closed",
+    "filtered": "Filtered"
+  }
+}

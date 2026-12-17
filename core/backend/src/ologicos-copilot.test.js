@@ -898,6 +898,19 @@ async function grantWorld() {
   return { w, l, other, inst, restart, conv: () => conversationId, fresh: () => { conversationId = undefined; } };
 }
 
+test('instanceId donné par nom : résolu en id avant la carte, l\'autorisation de session vaut pour l\'id', async () => {
+  const { w, l, restart, conv } = await grantWorld();
+  await restart('prod', { grant: 'instance' });
+  const card = l.of('approval-required')[0].payload;
+  assert.equal(card.instanceId, w.prod.id);
+  assert.equal(card.instanceName, 'Prod');
+  assert.equal(card.args.instanceId, w.prod.id);
+  await restart(w.prod.id, null);
+  assert.deepEqual(globalThis.__ops, [['restart', 'Prod'], ['restart', 'Prod']]);
+  const detail = (await w.api(w.op, 'GET', `/conversations/${conv()}`)).json();
+  assert.deepEqual(detail.grants.map((g) => [g.tool, g.instances]), [['ops_restart', [w.prod.id]]]);
+});
+
 test('session : « autoriser pour cette instance » dispense la même instance seulement, dans cette conversation seulement', async () => {
   const { w, l, other, restart, conv, fresh } = await grantWorld();
   await restart(w.prod.id, { grant: 'instance' });
@@ -1291,7 +1304,7 @@ test('attente de condition : un outil modificateur ou indisponible est refusé',
 });
 
 // ── Pré-approbation des actions d'un réveil ─────────────────────────────────────────────────────────────
-async function preapprovalWorld({ decision, wakeArgs, grant = false } = {}) {
+async function preapprovalWorld({ decision, wakeArgs, grant = false, declared = null } = {}) {
   const w = await setup();
   globalThis.__ops = [];
   const other = (await w.app.inject({ method: 'POST', url: '/api/instances', headers: w.admin, payload: { moduleId: 'ops', name: 'Lab', config: { host: 'h2', token: SECRET } } })).json();
@@ -1301,7 +1314,7 @@ async function preapprovalWorld({ decision, wakeArgs, grant = false } = {}) {
     if (isWake(r)) return n < calls.length ? { tools: [{ name: 'ops_restart', args: calls[n] }] } : { text: 'réveil terminé' };
     if (r.lastUser === 'autorise') return n === 0 ? { tools: [{ name: 'ops_restart', args: { instanceId: w.prod.id } }] } : { text: 'ok' };
     return n === 0
-      ? { tools: [{ name: 'copilot_schedule_check', args: { delaySec: 300, instruction: 'Redémarrer Prod', actions: [{ tool: 'ops_restart', args: { instanceId: w.prod.id }, reason: 'maintenance' }] } }] }
+      ? { tools: [{ name: 'copilot_schedule_check', args: { delaySec: 300, instruction: 'Redémarrer Prod', actions: [{ tool: 'ops_restart', args: { instanceId: declared ?? w.prod.id }, reason: 'maintenance' }] } }] }
       : { text: 'Programmé.' };
   });
   const inst = await w.llm(llmSrv.url, 'ollama');
@@ -1350,6 +1363,20 @@ test('pré-approbation : l\'action déclarée s\'exécute au réveil sans carte,
   assert.equal(x.l.of('tool-result').at(-1).payload.approval.decision, 'preapproved');
   assert.equal(x.w.repos.events._all.filter((e) => e.type === 'ologicos-copilot.tool-audit').at(-1).payload.preapproved, true);
 }));
+
+for (const [label, opts] of [
+  ['déclarée par nom', { declared: 'prod' }],
+  ['rejouée par nom', { wakeArgs: () => [{ instanceId: 'PROD' }] }],
+]) {
+  test(`pré-approbation : une action ${label} s'exécute au réveil sans carte`, () => withFastTick(async () => {
+    const x = await preapprovalWorld({ decision: 'approve', ...opts });
+    assert.deepEqual((await x.detail()).followups[0].actions[0].args, { instanceId: x.w.prod.id });
+    makeDue(x.w);
+    await until(() => x.l.of('stream-done').length === 2);
+    assert.deepEqual(globalThis.__ops, [['restart', 'Prod']]);
+    assert.equal(x.l.of('approval-required').length, 0);
+  }));
+}
 
 for (const [label, args, ran] of [
   ['une autre cible', (w, other) => [{ instanceId: other.id }], 0],

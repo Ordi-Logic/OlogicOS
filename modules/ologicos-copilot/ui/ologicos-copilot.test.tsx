@@ -261,11 +261,27 @@ describe('QuestionCard', () => {
     render(<QuestionCard question={question} />);
     const submit = screen.getByRole('button', { name: 'Répondre' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText('lab'));
+    fireEvent.click(screen.getByRole('button', { name: 'lab' }));
     fireEvent.change(screen.getByLabelText('RAM (Go)'), { target: { value: '8' } });
-    fireEvent.click(screen.getByLabelText('db'));
+    fireEvent.click(screen.getByRole('button', { name: 'db' }));
     fireEvent.click(submit);
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/questions/q1/answer', { method: 'POST', json: { answers: { env: 'lab', ram: 8, svc: ['db'], backup: false } } }));
+  });
+  it('boutons sous 4 options, cases/radios à partir de 4', async () => {
+    const { QuestionCard } = await import('./components/QuestionCard');
+    render(<QuestionCard question={{ ...question, fields: [
+      { id: 'a', label: 'A', type: 'choice', required: true, options: ['un', 'deux', 'trois'] },
+      { id: 'b', label: 'B', type: 'choice', required: true, options: ['w', 'x', 'y', 'z'] },
+      { id: 'c', label: 'C', type: 'boolean', required: true },
+    ] }} />);
+    expect(screen.getAllByRole('radio')).toHaveLength(4);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'deux' }));
+    fireEvent.click(screen.getByLabelText('y'));
+    fireEvent.click(screen.getByRole('button', { name: 'Oui' }));
+    expect(screen.getByRole('button', { name: 'deux' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Répondre' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/ologicos-copilot/questions/q1/answer', { method: 'POST', json: { answers: { a: 'deux', b: 'y', c: true } } }));
   });
   it('« Passer » envoie skip', async () => {
     const { QuestionCard } = await import('./components/QuestionCard');

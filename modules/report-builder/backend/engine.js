@@ -94,6 +94,10 @@ function makeSourceFetcher(ctx, { modules, actor, periodDays, canRead }) {
         const insts = await instances(source.moduleId);
         if (!insts.length) throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
         const args = Object.fromEntries(Object.entries(source.args).map(([k, v]) => [k, v === '$periodDays' ? Math.min(periodDays, source.argMax?.[k] ?? 90) : v]));
+        if (source.once) {
+          const root = await callRO(ctx, source.tool, args, { modules, actor });
+          return { roots: [root], rows: extractRows(source, root, null), partial: false };
+        }
         const settled = await Promise.allSettled(insts.map((i) => callRO(ctx, source.tool, { ...args, instanceId: i.instanceId ?? i.id }, { modules, actor }).then((root) => ({ root, name: i.name }))));
         const ok = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
         if (!ok.length) throw settled[0].reason;

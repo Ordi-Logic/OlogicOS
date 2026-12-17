@@ -11,7 +11,7 @@ export function mentionedModules(text, instances = [], modules = []) {
   if (!hay.trim()) return [];
   const has = (term) => { const t = fold(term); return t.trim().length >= 3 && hay.includes(t); };
   return [...new Set([
-    ...instances.filter((i) => i.enabled !== false && has(i.name)).map((i) => i.moduleId),
+    ...instances.filter((i) => i.enabled !== false && (has(i.name) || has(i.hostname))).map((i) => i.moduleId),
     ...modules.filter((m) => [m.id, ...(m.aliases ?? [])].some(has)).map((m) => m.id),
   ])];
 }

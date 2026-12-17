@@ -187,5 +187,17 @@
     "pin": "Pin this fingerprint",
     "noPin": "Without a pinned fingerprint, the host key is not verified.",
     "saveError": "Could not save"
+  },
+  "eventDetails": {
+    "action": [
+      "{{targetName}} ({{outcome}})",
+      "{{targetName}}"
+    ],
+    "session-opened": "{{targetName}}",
+    "session-closed": "{{targetName}}",
+    "session-denied": [
+      "{{targetName}} ({{reason}})",
+      "{{reason}}"
+    ]
   }
 }

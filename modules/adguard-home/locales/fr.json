@@ -168,5 +168,29 @@
     "rewrite-changed": "Réécriture DNS modifiée",
     "rule-changed": "Règle personnalisée modifiée",
     "action": "Action d'administration"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "filter-outdated": "{{name}}",
+    "filter-recovered": "#{{id}}",
+    "rewrite-changed": "{{domain}} → {{answer}}",
+    "rule-changed": "{{domain}}"
+  },
+  "eventActions": {
+    "protection": "Protection AdGuard : {{target}}",
+    "rule": "Règle de filtrage {{target}}",
+    "rule:block": "Blocage de {{target}}",
+    "rule:allow": "Autorisation de {{target}}",
+    "user-rules": "Règles personnalisées modifiées ({{target}})",
+    "rewrite.add": "Ajout de la réécriture DNS {{target}}",
+    "rewrite.update": "Modification de la réécriture DNS {{target}}",
+    "rewrite.delete": "Suppression de la réécriture DNS {{target}}",
+    "rewrite.sync.push": "Synchronisation (envoi) de la réécriture DNS {{target}}",
+    "rewrite.sync.pull": "Synchronisation (réception) de la réécriture DNS {{target}}",
+    "filter.add": "Ajout de la liste de filtrage {{target}}",
+    "filter.set": "Modification de la liste de filtrage {{target}}",
+    "filter.remove": "Suppression de la liste de filtrage {{target}}",
+    "filter.refresh": "Rafraîchissement des listes de filtrage",
+    "services.set": "Services bloqués modifiés ({{target}})"
   }
 }

@@ -219,5 +219,28 @@
     "power-changed": "État d'alimentation modifié",
     "fan-mode-changed": "Mode des ventilateurs modifié",
     "action": "Action effectuée"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "power-changed": "{{from}} → {{to}}",
+    "health-changed": "{{from}} → {{to}}",
+    "psu-fault": "{{psu}}",
+    "thermal-warning": "{{tempC}} °C (seuil {{thresholdC}} °C)",
+    "failsafe-triggered": [
+      "{{sensor}} à {{tempC}} °C ({{reason}})",
+      "{{reason}}"
+    ],
+    "fan-mode-changed": [
+      "{{mode}} ({{percent}} %)",
+      "{{mode}}"
+    ]
+  },
+  "eventActions": {
+    "power": "Alimentation : {{target}}",
+    "led:on": "DEL d'identification allumée",
+    "led:off": "DEL d'identification éteinte",
+    "sel.clear": "Effacement du journal matériel (SEL)",
+    "fans:auto": "Ventilateurs en mode automatique",
+    "fans": "Ventilateurs : {{target}}"
   }
 }

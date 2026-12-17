@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon';
 import { useDesktop } from '../../store/desktop';
 import { useDesktopAlertsStore } from '../../store/desktopAlerts';
 import { KIOSK_INTERVALS_SEC, useKiosk } from '../../store/kiosk';
-import { describeEvent } from '../eventText';
+import { useDescribeEvent } from '../eventText';
 import { Popover } from '../Popover';
 import { selectCriticalAlerts, useKioskActivity, useKioskCriticalLock, useKioskCycle } from './useKioskCycle';
 import { useWakeLock } from './useWakeLock';
@@ -29,6 +29,7 @@ export function exitKiosk() {
  */
 export function KioskOverlay() {
   const { t, i18n } = useTranslation();
+  const describe = useDescribeEvent();
   const kiosk = useKiosk();
   const desktop = useDesktop((s) => s.desktops.find((d) => d.id === s.activeId));
   const count = useDesktop((s) => s.desktops.length);
@@ -48,7 +49,7 @@ export function KioskOverlay() {
   }, []);
 
   const showBar = kiosk.cycle && count > 1;
-  const text = critical.map((a) => describeEvent(a.event, t)).join('   •   ');
+  const text = critical.map((a) => describe(a.event)).join('   •   ');
   const wakeProblem = kiosk.wakeLock === 'unsupported' || kiosk.wakeLock === 'failed';
   const fullscreenOk = typeof document !== 'undefined' && !!document.documentElement.requestFullscreen;
 

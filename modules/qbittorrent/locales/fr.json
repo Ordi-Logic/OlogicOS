@@ -151,5 +151,30 @@
     "disk": { "low_space": "Espace disque faible", "recovered": "Espace disque rétabli" },
     "server": { "offline": "Instance qBittorrent hors ligne", "recovered": "Instance qBittorrent rétablie" },
     "action": "Action d'administration"
+  },
+  "eventDetails": {
+    "server.offline": "{{error}}",
+    "torrent.completed": "{{name}}"
+  },
+  "eventActions": {
+    "torrent.pause": "Mise en pause de torrent(s) {{target}}",
+    "pause": "Mise en pause de torrent(s) {{target}}",
+    "torrent.resume": "Reprise de torrent(s) {{target}}",
+    "resume": "Reprise de torrent(s) {{target}}",
+    "torrent.delete": "Suppression de torrent(s) {{target}}",
+    "delete": "Suppression de torrent(s) {{target}}",
+    "torrent.recheck": "Revérification de torrent(s) {{target}}",
+    "recheck": "Revérification de torrent(s) {{target}}",
+    "torrent.reannounce": "Réannonce de torrent(s) {{target}}",
+    "reannounce": "Réannonce de torrent(s) {{target}}",
+    "torrent.add": "Ajout de torrent(s) ({{target}})",
+    "add": "Ajout de torrent(s) ({{target}})",
+    "torrent.category": "Changement de catégorie ({{target}})",
+    "torrent.tags.add": "Ajout d'étiquettes ({{target}})",
+    "torrent.tags.remove": "Retrait d'étiquettes ({{target}})",
+    "alt-speed": "Limite de vitesse alternative ({{target}})",
+    "transfer.alt-speed": "Limite de vitesse alternative",
+    "transfer.pause-all": "Mise en pause de tous les torrents",
+    "transfer.resume-all": "Reprise de tous les torrents"
   }
 }

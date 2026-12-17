@@ -104,6 +104,8 @@ export interface Instance {
 export interface SystemEvent {
   id: string; ts: string; type: string; severity: Severity;
   moduleId: string | null; instanceId: string | null; payload: Record<string, unknown>; ack?: boolean;
+  /** Courriel du compte à l'origine de l'événement, résolu par `GET /api/events`. */
+  actor?: string;
 }
 
 /** Props standard des composants UI fournis par les modules. */

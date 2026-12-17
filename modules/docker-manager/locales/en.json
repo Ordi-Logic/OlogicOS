@@ -338,5 +338,35 @@
     "stackHint": "This container is part of the “{{name}}” stack: edit its Compose file. Only changed services are recreated, with no automatic rollback.",
     "composeWarn": "This container was created by Docker Compose outside OlogicOS (project “{{name}}”). Apply the change to its docker-compose.yml too, or the next “docker compose up” will undo it.",
     "elevatedWarn": "This container has extended access to the host (privileges, mount or network). It will be recreated with the same access."
+  },
+  "eventDetails": {
+    "host-offline": "{{reason}}",
+    "container-unhealthy": "{{name}}",
+    "container-recovered": "{{name}}",
+    "container-crash-loop": [
+      "{{name}} ({{restarts}} restarts in {{windowMin}} min)",
+      "{{name}}"
+    ],
+    "prune-done": "{{kind}}"
+  },
+  "eventActions": {
+    "container.start": "Started container {{target}}",
+    "container.stop": "Stopped container {{target}}",
+    "container.restart": "Restarted container {{target}}",
+    "container.pause": "Paused container {{target}}",
+    "container.unpause": "Unpaused container {{target}}",
+    "container.kill": "Killed container {{target}}",
+    "container.remove": "Removed container {{target}}",
+    "stack.start": "Started stack {{target}}",
+    "stack.stop": "Stopped stack {{target}}",
+    "stack.restart": "Restarted stack {{target}}",
+    "image.remove": "Removed image {{target}}",
+    "prune.images": "Image prune ({{target}})",
+    "prune.containers": "Container prune ({{target}})",
+    "prune.volumes": "Volume prune ({{target}})",
+    "prune.networks": "Network prune ({{target}})",
+    "deploy.container": "Deployed container {{target}}",
+    "deploy.stack": "Deployed stack {{target}}",
+    "reveal-env": "Viewed environment variables of {{target}}"
   }
 }

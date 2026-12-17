@@ -346,5 +346,14 @@
     "ask": "You will be asked for approval when it runs.",
     "approveButton": "Pre-approve",
     "askButton": "Ask me when it runs"
+  },
+  "events": {
+    "tool-audit": "Tool run by the Copilot"
+  },
+  "eventDetails": {
+    "tool-audit": [
+      "{{tool}} ({{outcome}})",
+      "{{tool}}"
+    ]
   }
 }

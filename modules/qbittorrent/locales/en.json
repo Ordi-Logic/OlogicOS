@@ -151,5 +151,30 @@
     "disk": { "low_space": "Low disk space", "recovered": "Disk space restored" },
     "server": { "offline": "qBittorrent instance offline", "recovered": "qBittorrent instance recovered" },
     "action": "Administrative action"
+  },
+  "eventDetails": {
+    "server.offline": "{{error}}",
+    "torrent.completed": "{{name}}"
+  },
+  "eventActions": {
+    "torrent.pause": "Paused torrent(s) {{target}}",
+    "pause": "Paused torrent(s) {{target}}",
+    "torrent.resume": "Resumed torrent(s) {{target}}",
+    "resume": "Resumed torrent(s) {{target}}",
+    "torrent.delete": "Deleted torrent(s) {{target}}",
+    "delete": "Deleted torrent(s) {{target}}",
+    "torrent.recheck": "Rechecked torrent(s) {{target}}",
+    "recheck": "Rechecked torrent(s) {{target}}",
+    "torrent.reannounce": "Reannounced torrent(s) {{target}}",
+    "reannounce": "Reannounced torrent(s) {{target}}",
+    "torrent.add": "Added torrent(s) ({{target}})",
+    "add": "Added torrent(s) ({{target}})",
+    "torrent.category": "Category change ({{target}})",
+    "torrent.tags.add": "Tags added ({{target}})",
+    "torrent.tags.remove": "Tags removed ({{target}})",
+    "alt-speed": "Alternative speed limit ({{target}})",
+    "transfer.alt-speed": "Alternative speed limit",
+    "transfer.pause-all": "Paused all torrents",
+    "transfer.resume-all": "Resumed all torrents"
   }
 }

@@ -219,5 +219,28 @@
     "power-changed": "Power state changed",
     "fan-mode-changed": "Fan mode changed",
     "action": "Action performed"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "power-changed": "{{from}} → {{to}}",
+    "health-changed": "{{from}} → {{to}}",
+    "psu-fault": "{{psu}}",
+    "thermal-warning": "{{tempC}} °C (threshold {{thresholdC}} °C)",
+    "failsafe-triggered": [
+      "{{sensor}} à {{tempC}} °C ({{reason}})",
+      "{{reason}}"
+    ],
+    "fan-mode-changed": [
+      "{{mode}} ({{percent}} %)",
+      "{{mode}}"
+    ]
+  },
+  "eventActions": {
+    "power": "Power: {{target}}",
+    "led:on": "Identification LED on",
+    "led:off": "Identification LED off",
+    "sel.clear": "Cleared hardware event log (SEL)",
+    "fans:auto": "Fans set to automatic",
+    "fans": "Fans: {{target}}"
   }
 }

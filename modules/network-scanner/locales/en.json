@@ -301,5 +301,31 @@
     "configure": "+ Configure instance",
     "ignore": "Ignore",
     "restore": "Stop ignoring"
+  },
+  "eventDetails": {
+    "host-discovered": [
+      "{{hostname}} ({{ip}})",
+      "{{ip}}"
+    ],
+    "host-offline": "{{ip}}",
+    "host-recovered": "{{ip}}",
+    "port-opened": [
+      "{{ip}}:{{port}} ({{service}})",
+      "{{ip}}:{{port}}"
+    ],
+    "port-closed": "{{ip}}:{{port}}",
+    "risky-port": [
+      "{{ip}}:{{port}} ({{service}})",
+      "{{ip}}:{{port}}"
+    ]
+  },
+  "eventActions": {
+    "scan": "Network scan of {{target}}",
+    "discover": "Service discovery on {{target}}",
+    "adhoc": "Ad hoc scan of {{target}}",
+    "host.update": "Updated host {{target}}",
+    "service.ignore": "Service ignored: {{target}}",
+    "service.unignore": "Service restored: {{target}}",
+    "scan.start": "Scan started ({{target}})"
   }
 }

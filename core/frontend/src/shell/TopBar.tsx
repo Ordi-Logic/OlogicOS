@@ -9,7 +9,7 @@ import { LOCALES } from '../i18n';
 import { VIEWPORT_PREFS, useViewportPref } from '../hooks/useViewportMode';
 import { changeLocale, changeTheme } from './preferences';
 import { Popover } from './Popover';
-import { describeEvent, severityClass } from './eventText';
+import { severityClass, useDescribeEvent } from './eventText';
 import { useWindows } from '../store/windows';
 import { useKiosk } from '../store/kiosk';
 import { useSystemNav, useUpdaterSocket, useUpdaterStatus } from '../store/updater';
@@ -28,6 +28,7 @@ function Clock({ locale }: { locale: string }) {
 const barBtn = 'relative grid h-8 w-8 place-items-center rounded-md text-hud-muted transition hover:bg-hud-accent/20 hover:text-hud-primary';
 
 export function TopBar() {
+  const describe = useDescribeEvent();
   const { t, i18n } = useTranslation();
   const user = useAuth((s) => s.user)!;
   const viewportPref = useViewportPref((s) => s.preference);
@@ -85,7 +86,7 @@ export function TopBar() {
                 {items.map((e) => (
                   <li key={e.id} className="border-b border-hud-border/50 p-2 last:border-0">
                     <p className={`hud-label ${severityClass(e.severity).text}`}>{t(`events.severity.${e.severity}`)} · {new Date(e.ts).toLocaleTimeString(i18n.language)}</p>
-                    <p className="break-words text-sm">{describeEvent(e, t)}</p>
+                    <p className="break-words text-sm">{describe(e)}</p>
                   </li>
                 ))}
               </ul>

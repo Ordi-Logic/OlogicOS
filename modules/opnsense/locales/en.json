@@ -688,5 +688,42 @@
       "action": "use_backend rule",
       "certificate": "ACME certificate"
     }
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "gateway-changed": "{{name}} : {{from}} → {{to}}",
+    "service-changed": "{{name}}",
+    "updates-available": "{{updates}}",
+    "acme.cert_expiring": [
+      "{{commonName}} ({{daysLeft}} d left)",
+      "{{commonName}}"
+    ],
+    "acme.renewal_failed": [
+      "{{commonName}} ({{daysLeft}} d left)",
+      "{{commonName}}"
+    ]
+  },
+  "eventActions": {
+    "rule.toggle": "Toggled rule {{target}}",
+    "rule.create": "Created firewall rule",
+    "rule.update": "Updated rule {{target}}",
+    "rule.apply": "Applied firewall rules",
+    "alias.create": "Created alias {{target}}",
+    "alias.update": "Updated alias {{target}}",
+    "alias.apply": "Applied aliases",
+    "service:start": "Started service {{target}}",
+    "service:stop": "Stopped service {{target}}",
+    "service:restart": "Restarted service {{target}}",
+    "service.start": "Started service {{target}}",
+    "service.stop": "Stopped service {{target}}",
+    "service.restart": "Restarted service {{target}}",
+    "firmware.check": "Firmware check",
+    "firmware.update": "Firmware update",
+    "reboot": "Firewall reboot",
+    "acme.renew": "Renewed certificate {{target}}",
+    "acme.create": "Created certificate {{target}}",
+    "haproxy.server.toggle": "Toggled HAProxy server {{target}}",
+    "haproxy.publish": "HAProxy publication of {{target}}",
+    "nginx.upsert": "nginx configuration for {{target}}"
   }
 }

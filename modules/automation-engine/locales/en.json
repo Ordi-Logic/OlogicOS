@@ -303,5 +303,16 @@
     "CANCELLED": "Cancelled",
     "RUN_ERROR": "Run error",
     "UNKNOWN_STEP_TYPE": "Unknown step type"
+  },
+  "events": {
+    "action": "Automation",
+    "notification": "Automation notification"
+  },
+  "eventDetails": {
+    "action": [
+      "{{ruleName}} ({{kind}})",
+      "{{kind}}"
+    ],
+    "notification": "{{title}}"
   }
 }

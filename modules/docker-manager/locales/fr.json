@@ -338,5 +338,35 @@
     "stackHint": "Ce conteneur fait partie de la stack « {{name}} » : modifiez son Compose. Seuls les services changés sont recréés, sans retour arrière automatique.",
     "composeWarn": "Ce conteneur a été créé par Docker Compose hors d'OlogicOS (projet « {{name}} »). Reportez la modification dans son docker-compose.yml, sinon le prochain « docker compose up » l'annulera.",
     "elevatedWarn": "Ce conteneur a un accès étendu à l'hôte (privilèges, montage ou réseau). Il sera recréé avec ce même accès."
+  },
+  "eventDetails": {
+    "host-offline": "{{reason}}",
+    "container-unhealthy": "{{name}}",
+    "container-recovered": "{{name}}",
+    "container-crash-loop": [
+      "{{name}} ({{restarts}} redémarrages en {{windowMin}} min)",
+      "{{name}}"
+    ],
+    "prune-done": "{{kind}}"
+  },
+  "eventActions": {
+    "container.start": "Démarrage du conteneur {{target}}",
+    "container.stop": "Arrêt du conteneur {{target}}",
+    "container.restart": "Redémarrage du conteneur {{target}}",
+    "container.pause": "Mise en pause du conteneur {{target}}",
+    "container.unpause": "Reprise du conteneur {{target}}",
+    "container.kill": "Arrêt forcé du conteneur {{target}}",
+    "container.remove": "Suppression du conteneur {{target}}",
+    "stack.start": "Démarrage de la pile {{target}}",
+    "stack.stop": "Arrêt de la pile {{target}}",
+    "stack.restart": "Redémarrage de la pile {{target}}",
+    "image.remove": "Suppression de l'image {{target}}",
+    "prune.images": "Nettoyage des images ({{target}})",
+    "prune.containers": "Nettoyage des conteneurs ({{target}})",
+    "prune.volumes": "Nettoyage des volumes ({{target}})",
+    "prune.networks": "Nettoyage des réseaux ({{target}})",
+    "deploy.container": "Déploiement du conteneur {{target}}",
+    "deploy.stack": "Déploiement de la pile {{target}}",
+    "reveal-env": "Consultation des variables d'environnement de {{target}}"
   }
 }

@@ -141,5 +141,24 @@
     "update": { "available": "Plex update available" },
     "session": { "terminated": "Playback session terminated" },
     "action": "Administration action"
+  },
+  "eventDetails": {
+    "transcode.high_load": [
+      "{{transcodes}} running (threshold {{threshold}})",
+      "{{transcodes}}"
+    ],
+    "server.offline": "{{error}}",
+    "update.available": [
+      "{{current}} → {{available}}",
+      "{{current}}"
+    ]
+  },
+  "eventActions": {
+    "scan": "Library scan {{target}}",
+    "library.scan": "Library scan {{target}}",
+    "library.empty-trash": "Emptied trash of {{target}}",
+    "terminate": "Terminated playback ({{target}})",
+    "session.terminate": "Terminated playback ({{target}})",
+    "database.optimize": "Plex database optimization"
   }
 }

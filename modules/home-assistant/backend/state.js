@@ -97,7 +97,7 @@ export function forgetSession(id) { sessions.get(id)?.close(); sessions.delete(i
 /** Audit : collection durable + événement persisté. `target` ne contient jamais de secret ni de donnée libre. */
 export async function audit(ctx, instance, action, target, result, userId) {
   try { await col(ctx, instance.id, 'actions')?.insertOne({ ts: new Date(), user: userId ?? null, action, target, result }); } catch { /* best-effort */ }
-  ctx.events.emit('home-assistant.action', { action, target, result }, { instanceId: instance.id, severity: 'info', persist: true });
+  ctx.events.emit('home-assistant.action', { action, target, result, by: userId ?? null }, { instanceId: instance.id, severity: 'info', persist: true });
 }
 
 /**

@@ -34,5 +34,8 @@
   "events": {
     "threshold": "Seuil système dépassé",
     "recovered": "Système revenu à la normale"
+  },
+  "eventDetails": {
+    "threshold": "{{breaches}}"
   }
 }

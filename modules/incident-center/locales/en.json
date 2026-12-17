@@ -63,5 +63,18 @@
     "no_diagnostics": "No diagnostics for this incident.", "copilot_unavailable": "The Co-Pilot is not available.", "ai_triage_disabled": "AI analysis is disabled for this Incident Center.",
     "generic": "Something went wrong.", "incident_not_found": "Incident not found.", "incident_not_active": "The incident is no longer active.", "invalid_request": "Invalid request.",
     "invalid_maintenance": "Invalid maintenance window.", "invalid_policy": "Invalid policy.", "maintenance_not_found": "Maintenance not found.", "policy_not_found": "Policy not found."
+  },
+  "events": {
+    "opened": "Incident opened",
+    "updated": "Incident updated",
+    "resolved": "Incident resolved",
+    "escalated": "Incident escalated",
+    "maintenance": "Maintenance scheduled",
+    "action": "Incident center action"
+  },
+  "eventDetails": {
+    "opened": "{{sourceModule}}",
+    "resolved": "{{sourceModule}}",
+    "action": "{{kind}}"
   }
 }

@@ -168,5 +168,29 @@
     "rewrite-changed": "DNS rewrite changed",
     "rule-changed": "Custom rule changed",
     "action": "Administration action"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "filter-outdated": "{{name}}",
+    "filter-recovered": "#{{id}}",
+    "rewrite-changed": "{{domain}} → {{answer}}",
+    "rule-changed": "{{domain}}"
+  },
+  "eventActions": {
+    "protection": "AdGuard protection: {{target}}",
+    "rule": "Filtering rule {{target}}",
+    "rule:block": "Blocking {{target}}",
+    "rule:allow": "Allowing {{target}}",
+    "user-rules": "Custom rules changed ({{target}})",
+    "rewrite.add": "Added DNS rewrite {{target}}",
+    "rewrite.update": "Updated DNS rewrite {{target}}",
+    "rewrite.delete": "Deleted DNS rewrite {{target}}",
+    "rewrite.sync.push": "DNS rewrite sync (push) {{target}}",
+    "rewrite.sync.pull": "DNS rewrite sync (pull) {{target}}",
+    "filter.add": "Added filter list {{target}}",
+    "filter.set": "Updated filter list {{target}}",
+    "filter.remove": "Removed filter list {{target}}",
+    "filter.refresh": "Filter lists refreshed",
+    "services.set": "Blocked services changed ({{target}})"
   }
 }

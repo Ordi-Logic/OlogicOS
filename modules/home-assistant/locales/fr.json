@@ -238,5 +238,12 @@
     "connection_lost": "Connexion Home Assistant perdue",
     "connection_restored": "Connexion Home Assistant rétablie",
     "action": "Action de contrôle"
+  },
+  "eventDetails": {
+    "connection_lost": "{{code}}"
+  },
+  "eventActions": {
+    "pin.add": "Épinglage de {{target}}",
+    "pin.remove": "Retrait de l'épingle {{target}}"
   }
 }

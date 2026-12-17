@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '../../i18n';
 import { parseKioskParams, useKiosk, KIOSK_RESUME_MS } from '../../store/kiosk';
 import { useDesktop } from '../../store/desktop';
@@ -162,7 +163,7 @@ describe('Screen Wake Lock', () => {
 describe('KioskOverlay', () => {
   it('bandeau : bureau actif, alertes critiques, acquittement, sortie par Échap', () => {
     useKiosk.getState().enter();
-    render(<KioskOverlay />);
+    render(<QueryClientProvider client={new QueryClient()}><KioskOverlay /></QueryClientProvider>);
     expect(screen.getByTestId('kiosk-desktop-name')).toHaveTextContent('Principal');
     expect(screen.getByTestId('kiosk-alerts')).toHaveTextContent(/aucune alerte critique|no critical alerts/i);
     expect(screen.getByTestId('kiosk-progress')).toBeInTheDocument();
@@ -176,7 +177,7 @@ describe('KioskOverlay', () => {
 
   it('pas de barre de progression sans rotation ; réglages persistés', () => {
     useKiosk.getState().enter({ cycle: false });
-    render(<KioskOverlay />);
+    render(<QueryClientProvider client={new QueryClient()}><KioskOverlay /></QueryClientProvider>);
     expect(screen.queryByTestId('kiosk-progress')).toBeNull();
     fireEvent.click(screen.getByTestId('kiosk-settings'));
     fireEvent.click(screen.getByTestId('kiosk-cycle'));

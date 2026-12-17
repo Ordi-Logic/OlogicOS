@@ -35,12 +35,12 @@ export async function serviceStatus(ctx, cfg, unit) {
   if (!kv.ActiveState) throw new LhmError('NOT_FOUND');
   return { unit, active: kv.ActiveState, sub: kv.SubState ?? null, enabled: kv.UnitFileState || null, mainPid: Number(kv.MainPID) || null, since: kv.ActiveEnterTimestamp || null, description: kv.Description || null };
 }
-export async function serviceLogs(ctx, cfg, unit, lines) {
+export async function serviceLogs(ctx, cfg, unit, lines, { timeoutMs = 30_000, maxBytes = 512 * 1024 } = {}) {
   checkUnit(unit);
   const n = checkLines(lines, 50);
   const script = `journalctl -u ${q(unit)} -n ${n} --no-pager -o short-iso 2>&1`;
-  let r = await run(ctx, cfg, script, { timeoutMs: 30_000, maxBytes: 512 * 1024 });
-  if (PERM.test(r.stdout) && cfg.username !== 'root') r = await run(ctx, cfg, script, { sudo: true, timeoutMs: 30_000, maxBytes: 512 * 1024 });
+  let r = await run(ctx, cfg, script, { timeoutMs, maxBytes });
+  if (PERM.test(r.stdout) && cfg.username !== 'root') r = await run(ctx, cfg, script, { sudo: true, timeoutMs, maxBytes });
   return { unit, lines: n, text: r.stdout.slice(-200_000), truncated: r.truncated };
 }
 

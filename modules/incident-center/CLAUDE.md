@@ -9,6 +9,9 @@ Les modules peuvent joindre à `ctx.events.emit('<mod>.<alerte>', payload, { sev
 - `rawOutput` est expurgé (mots de passe, jetons, clés privées, URL `user:pass@`) et borné à 4 Ko (`normalize.js`). Ne jamais y mettre de secret volontairement.
 - Sans bloc standard, `probes.js` (table déclarative) déduit type d'entité, nom, métriques (`pct`, `daysLeft`, `rttMs`…) et erreur brute (`error`/`code`/`status`). Un seuil absent reste `null` (jamais inventé).
 
+## Entité et titre
+L'entité (partie de l'empreinte) vient de `entity.id`, sinon de la première clé présente dans `ENTITY_KEYS` (`classify.js`) : `id`, `name`, `mount`, `unit`, `pool`, `ap`… **Ajouter une clé en fin de liste** (l'ordre fixe les empreintes existantes), et l'alerte comme son rétablissement doivent la porter. Sans entité (`-`), un rétablissement ferme tous les incidents de la règle. Titre : `<label de alertDefinitions> : <entité> — <instance>`, repli `Alerte <type>`.
+
 ## Pipeline
 `engine.ingestAlert` → `forensics.buildDiagnostics` (pur, sans E/S) ; sondes topologiques/nom d'instance bornées à 2500 ms (`withTimeout`, `PROBE_TIMEOUT_MS`) ; échec ⇒ `diagnostics.partial`. `aiTriage` : asynchrone, hors file d'ingestion, uniquement si l'outil `ologicos_copilot_ask_diagnostic` est visible via `ctx.mcp.listTools` ; relance manuelle `POST /incidents/:id/triage`. Équipements impactés = incidents enfants corrélés actifs (calculés à la lecture).
 

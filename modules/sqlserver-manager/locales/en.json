@@ -245,5 +245,28 @@
     "min": "min",
     "sec": "s",
     "ms": "ms"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "database-offline": "{{db}} ({{state}})",
+    "database-recovered": "{{id}}",
+    "blocking": [
+      "{{blocked}} blocked session(s) on {{db}}",
+      "{{blocked}} blocked session(s)"
+    ],
+    "ple-low": "{{ple}} s (threshold {{thresholdSec}} s)",
+    "backup-overdue": [
+      "{{db}} ({{ageHours}} h)",
+      "{{db}}"
+    ],
+    "backup-recovered": "{{id}}",
+    "job-failed": "{{job}}",
+    "job-recovered": "{{id}}"
+  },
+  "eventActions": {
+    "index.maintenance": "Index maintenance {{target}}",
+    "session.kill": "Killed session {{target}}",
+    "job.start": "Started job {{target}}",
+    "query.write": "Write query on {{target}}"
   }
 }

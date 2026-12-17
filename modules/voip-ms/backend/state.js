@@ -33,5 +33,5 @@ export async function loadLatest(ctx, id) {
 /** Audit : collection durable + événement persisté. `target` ne contient jamais de secret ni le texte d'un message. */
 export async function audit(ctx, instance, action, target, result, userId) {
   try { await col(ctx, instance.id, 'actions')?.insertOne({ ts: new Date(), user: userId ?? null, action, target, result }); } catch { /* best-effort */ }
-  ctx.events.emit('voip-ms.action', { action, target, result }, { instanceId: instance.id, severity: 'info', persist: true });
+  ctx.events.emit('voip-ms.action', { action, target, result, by: userId ?? null }, { instanceId: instance.id, severity: 'info', persist: true });
 }

@@ -5,7 +5,7 @@ import { RECIPES, detectRecipe } from './recipes.js';
 // Étape 1 du pipeline : un modèle léger choisit un spécialiste et au plus MAX_ROUTED_TOOLS outils parmi un catalogue compact.
 // La sortie du routeur n'est jamais une autorité : elle est intersectée avec le catalogue déjà filtré (RBAC, politique, mode).
 export const MAX_ROUTED_TOOLS = 8;
-export const BASE_TOOLS = Object.freeze(['ologicos_list_instances', 'ologicos_list_modules', 'ologicos_get_instance_status', 'ologicos_get_recent_events']);
+export const BASE_TOOLS = Object.freeze(['ologicos_list_instances', 'ologicos_list_modules', 'ologicos_get_instance_status', 'ologicos_get_recent_events', 'core_list_recipes', 'core_get_module_schema', 'vault_list_references']);
 const DESC_MAX = 90;
 const HISTORY_TURNS = 4;
 const ASSISTANT_MAX = 400;
@@ -36,7 +36,7 @@ export function buildRoutingCatalog(tools, specialists, { aliases = {}, recipes:
 const SYSTEM = (catalogText, max, loaded = []) => [
   'You are the intent router of an infrastructure assistant. You do NOT answer the user.',
   `Pick the single best specialist and at most ${max} tools (only names listed below) needed to answer the request. A request may cross two domains: then pick tools from both.`,
-  'Core discovery tools (instances, modules, status, events) are always loaded: do not list them.',
+  'Core discovery tools (instances, modules, status, events, recipes, module configuration schemas, vault references) are always loaded: do not list them.',
   'Read the whole conversation, not only the last message: a short follow-up ("yes", "do it", "now the report") continues the earlier topic.',
   ...(loaded.length ? [`Tools already loaded in this conversation (kept available, do not list them again): ${loaded.join(', ')}. Return only the ADDITIONAL tools the new request needs; an empty list is valid.`] : []),
   'If the request is a multi-step workflow listed under Recipes (e.g. "set me up a test environment for <product>": deploy a container AND register it in the matching module), set "recipe" to its id: ALL the recipe tools are then loaded automatically; still pick the specialist. Use the product keywords to map a product name to its module. Otherwise use null.',

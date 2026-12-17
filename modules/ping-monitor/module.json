@@ -43,7 +43,7 @@
       },
       {
         "name": "ping_monitor_check_now",
-        "destructive": false,
+        "readOnly": true,
         "description": "Lance immédiatement une vérification de la cible et enregistre le résultat (peut déclencher une alerte).",
         "handler": "checkNow",
         "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }

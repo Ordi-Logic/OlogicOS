@@ -2,15 +2,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, HudPanel } from '@ologicos/sdk';
 import ConfirmDialog from '../components/ConfirmDialog';
+import FirmwarePanel from '../components/FirmwarePanel';
 import { base, errText, post, useAction, useLive, type Snapshot } from '../useOpnsense';
 
-interface Firmware { status: string | null; version: string | null; updates: number; needsReboot: boolean; message: string | null }
 interface Log { ts: string | null; severity: string | null; process: string | null; line: string }
 const REBOOT_WORD = 'REBOOT'; // mot de confirmation imposé aussi par le serveur (non traduit volontairement)
 
 export default function Services({ instanceId, snapshot: s, canAct, onChanged }: { instanceId: string; snapshot: Snapshot; canAct: boolean; onChanged: () => void }) {
   const { t, i18n } = useTranslation('mod:opnsense');
-  const firmware = useLive<Firmware>(instanceId, '/firmware');
   const logs = useLive<Log[]>(instanceId, '/logs');
   const act = useAction();
   const [confirm, setConfirm] = useState(false);
@@ -38,15 +37,7 @@ export default function Services({ instanceId, snapshot: s, canAct, onChanged }:
               </tr>))}</tbody></table></div>)}
       </HudPanel>
 
-      <HudPanel title={t('firmware.title')} actions={canAct && (
-        <span className="flex gap-2">
-          <Button disabled={act.busy} onClick={() => void act.run(async () => { await post(`${b}/firmware/check`); firmware.reload(); }, 'firmware.checkStarted')}>{t('firmware.check')}</Button>
-          <Button variant="danger" onClick={() => setConfirm(true)}>{t('reboot.button')}</Button>
-        </span>)}>
-        {firmware.error ? <p role="alert" className="text-sm text-hud-danger">{errText(t, firmware.error)}</p> : firmware.data && (
-          <p className="text-sm">{t('firmware.version')} {firmware.data.version ?? '—'} · {firmware.data.updates > 0 ? <span className="text-hud-warn">{t('firmware.updates')} : {firmware.data.updates}</span> : <span className="text-hud-ok">{t('firmware.upToDate')}</span>}
-            {firmware.data.needsReboot && <span className="ml-2 text-hud-warn">{t('firmware.needsReboot')}</span>}</p>)}
-      </HudPanel>
+      <FirmwarePanel instanceId={instanceId} canAct={canAct} extraActions={<Button variant="danger" onClick={() => setConfirm(true)}>{t('reboot.button')}</Button>} />
 
       <HudPanel title={t('logs.title')}>
         {logs.error ? <p role="alert" className="text-sm text-hud-danger">{errText(t, logs.error)}</p> : !logs.data || logs.data.length === 0 ? <p className="text-sm text-hud-muted">{logs.loading ? t('loading') : t('none')}</p> : (

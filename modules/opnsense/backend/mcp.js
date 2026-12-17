@@ -4,6 +4,7 @@ import { createClient } from './client.js';
 import { collect } from './collect.js';
 import { stateOf, loadLatest, audit } from './state.js';
 import * as A from './actions.js';
+import * as F from './firmware.js';
 import { refreshCapabilities, capsOf, requirePlugin } from './plugins.js';
 import * as Acme from './acme.js';
 import * as Haproxy from './haproxy.js';
@@ -36,6 +37,30 @@ export const manageService = (args, ctx) => guard(async () => {
   const r = await A.serviceAction(api(ctx), args.service, args.action);
   await audit(ctx, ctx.instance, `mcp.service.${args.action}`, args.service, 'ok');
   return { instanceId: ctx.instance.id, ...r };
+});
+
+/** Version, mises à jour disponibles (paquets) et état de l'opération firmware en cours. Lecture seule, sans journal. */
+export const getUpdateStatus = (_args, ctx) => guard(async () => {
+  const c = api(ctx);
+  const [status, operation] = await Promise.all([F.getStatus(c), F.getProgress(c)]);
+  F.syncSnapshot(stateOf(ctx.instance.id), status);
+  return { instanceId: ctx.instance.id, name: ctx.instance.name, ...status, operation };
+});
+
+export const checkForUpdates = (_args, ctx) => guard(async () => {
+  const r = await F.startCheck(api(ctx));
+  stateOf(ctx.instance.id).slow = null;
+  await audit(ctx, ctx.instance, 'mcp.firmware.check', '', 'started');
+  return { instanceId: ctx.instance.id, ...r };
+});
+
+export const installUpdates = (_args, ctx) => guard(async () => {
+  let res; let error;
+  try { res = await F.startUpdate(api(ctx)); } catch (e) { error = e.code ?? 'error'; }
+  await audit(ctx, ctx.instance, 'mcp.firmware.update', '', error ?? 'started');
+  if (error) throw new Error(error);
+  stateOf(ctx.instance.id).slow = null;
+  return { instanceId: ctx.instance.id, ...res };
 });
 
 /** Faits de topologie (factsVersion 1) : le pare-feu (MAC/IP de ses interfaces) et sa table ARP. Lecture seule. */

@@ -173,13 +173,46 @@
     "title": "Services & daemons"
   },
   "firmware": {
-    "title": "Firmware",
+    "title": "Updates",
     "version": "Version",
     "updates": "Updates available",
     "upToDate": "Up to date",
     "check": "Check for updates",
     "checkStarted": "Check started.",
-    "needsReboot": "A reboot is required."
+    "needsReboot": "A reboot is required.",
+    "install": "Install updates",
+    "lastCheck": "Last check: {{date}}",
+    "log": "OPNsense log",
+    "majorAvailable": "Major release {{version}} is available. Major upgrades are done from the OPNsense web interface.",
+    "confirmTitle": "Firewall update",
+    "confirmWarn": "Minor updates will be installed. The web interface will restart and traffic may be disrupted. Having a configuration backup is recommended.",
+    "confirmReboot": "The firewall will reboot automatically: all traffic passing through it will be interrupted.",
+    "state": {
+      "unknown": "No recent check",
+      "up_to_date": "Up to date",
+      "major_only": "No minor update",
+      "error": "The check failed"
+    },
+    "phase": {
+      "running": "Operation in progress…",
+      "rebooting": "The firewall is rebooting or unreachable, retrying…",
+      "done": "Operation finished.",
+      "failed": "The operation status could not be confirmed. Check in the OPNsense web interface."
+    },
+    "pkg": {
+      "name": "Package",
+      "current": "Installed",
+      "next": "New",
+      "reason": "Action"
+    },
+    "reason": {
+      "new": "install",
+      "reinstall": "reinstall",
+      "upgrade": "update",
+      "downgrade": "downgrade",
+      "remove": "remove",
+      "obsolete": "remove"
+    }
   },
   "reboot": {
     "title": "Reboot the firewall",
@@ -196,6 +229,9 @@
     "message": "Message"
   },
   "widget": {
+    "updates_one": "{{count}} update available",
+    "updates_other": "{{count}} updates available",
+    "major": "Major release available",
     "summary_one": "{{count}} firewall · {{down}} offline",
     "summary_other": "{{count}} firewalls · {{down}} offline",
     "gateways": "Gateways",
@@ -214,6 +250,12 @@
     "range": "Value between {{min}} and {{max}}"
   },
   "errors": {
+    "BUSY": "An update operation is already running",
+    "NO_UPDATES": "No update to install",
+    "MAJOR_ONLY": "Only a major release is available: use the OPNsense web interface",
+    "CHECK_REQUIRED": "Check for updates first",
+    "CHECK_FAILED": "The update check failed on OPNsense",
+    "REFUSED": "OPNsense refused the operation",
     "TIMEOUT": "Timed out",
     "CONNECT": "Connection failed",
     "AUTH": "API key or secret rejected",

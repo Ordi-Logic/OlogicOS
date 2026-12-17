@@ -22,7 +22,6 @@ export const listAliases = async (api) => normAliases(await api.post('firewall/a
 export const listServices = async (api) => normServices(await api.post('core/service/search', { current: 1, rowCount: 500, searchPhrase: '' }));
 export const listArp = async (api) => normArp(await api.get('diagnostics/interface/getArp'));
 export const listLogs = async (api) => normLogs(await api.post('diagnostics/log/core/system', { current: 1, rowCount: 50, searchPhrase: '' }));
-export const getFirmware = (api) => api.get('core/firmware/status');
 
 /** Baux DHCP : Kea d'abord (OPNsense ≥ 24), puis ISC ; un backend absent (404) est ignoré. */
 export async function listLeases(api) {
@@ -74,7 +73,6 @@ export async function serviceAction(api, name, action) {
   await api.post(`core/service/${action}/${name}`);
   return { service: name, action };
 }
-export async function checkFirmware(api) { await api.post('core/firmware/check'); return { started: true }; }
 export async function reboot(api, confirm) {
   if (confirm !== 'REBOOT') throw new OpnError('confirmation_required', 400);
   await api.post('core/system/reboot');

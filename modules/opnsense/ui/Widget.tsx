@@ -18,6 +18,19 @@ function ProxyLine({ s }: { s: Snapshot | null }) {
     </div>);
 }
 
+/** État des mises à jour, tel que vu par la dernière collecte. */
+function UpdateLine({ s }: { s: Snapshot | null }) {
+  const { t } = useTranslation('mod:opnsense');
+  const f = s?.system?.firmware;
+  if (!f) return null;
+  const [cls, text] = f.updates > 0 ? ['text-hud-warn', t('widget.updates', { count: f.updates })]
+    : f.state === 'major_only' ? ['text-hud-warn', t('widget.major')]
+    : f.state === 'up_to_date' ? ['text-hud-ok', t('firmware.upToDate')]
+    : f.state === 'error' ? ['text-hud-danger', t('firmware.state.error')]
+    : f.state === 'unknown' ? ['text-hud-muted', t('firmware.state.unknown')] : [null, null];
+  return text ? <p className={`text-xs ${cls}`} data-testid="opnsense-updates-line">{text}</p> : null;
+}
+
 function Single({ instanceId }: { instanceId: string }) {
   const { t } = useTranslation('mod:opnsense');
   const { data = [] } = useInstances('opnsense');
@@ -31,6 +44,7 @@ function Single({ instanceId }: { instanceId: string }) {
         <StatusDot status={status} />
       </div>
       <p className="text-xs text-hud-muted">{t('stats.version')} {s?.system.version ?? '—'} · {t('stats.uptime')} {fmtUptime(s?.system.uptimeSec, t)}</p>
+      <UpdateLine s={s} />
       <div className="grid grid-cols-2 gap-2">
         <Meter value={s?.system.cpuPct ?? null} label={t('stats.cpu')} />
         <Meter value={s?.system.mem?.pct ?? null} label={t('stats.mem')} />
@@ -58,6 +72,7 @@ function Row({ id, name }: { id: string; name: string }) {
         <span>↓ {fmtBps(s?.wan?.rxBps, t)}</span>
         {bad > 0 && <span className="text-hud-warn">{t('widget.gateways')} {bad}</span>}
         {s?.proxy?.acme && s.capabilities?.acme && s.proxy.acme.expiringSoon > 0 && <span className="text-hud-warn">{t('proxy.acmeExpiring', { count: Math.max(s.proxy.acme.minDaysLeft ?? 0, 0) })}</span>}
+        {(s?.system?.firmware?.updates ?? 0) > 0 && <span className="text-hud-warn">{t('widget.updates', { count: s!.system.firmware!.updates })}</span>}
         <StatusDot status={status} label={false} />
       </span>
     </li>

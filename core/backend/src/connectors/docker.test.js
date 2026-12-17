@@ -100,11 +100,12 @@ test('erreurs : codes génériques, aucun secret ni message brut', () => {
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import ssh2 from 'ssh2';
+import { ed25519KeyPair } from '../test-ssh-keys.js';
 const { Server, utils } = ssh2;
 
 async function sshDockerServer() {
-  const host = utils.generateKeyPairSync('ed25519');
-  const user = utils.generateKeyPairSync('ed25519');
+  const host = ed25519KeyPair();
+  const user = ed25519KeyPair();
   const parsedPub = utils.parseKey(user.public);
   const api = http.createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
@@ -147,7 +148,7 @@ test('SSH réel : dial-stdio, clé privée en mémoire, clé d\'hôte épinglée
     // empreinte différente : refus avant authentification
     await assert.rejects(c.client({ ...t, hostKeySha256: 'ab'.repeat(32) }).ping(), { code: 'HOST_KEY' });
     // clé utilisateur inconnue : AUTH, sans fuite de la clé dans le message
-    const bad = utils.generateKeyPairSync('ed25519').private;
+    const bad = ed25519KeyPair().private;
     const err = await c.client({ ...t, privateKey: bad }).ping().catch((e) => e);
     assert.equal(err.code, 'AUTH'); assert.ok(!String(err.message).includes('PRIVATE KEY'));
   } finally { await c.close(); await s.close(); }

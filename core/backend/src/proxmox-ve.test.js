@@ -6,6 +6,7 @@ import net from 'node:net';
 import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import ssh2 from 'ssh2';
+import { ed25519KeyPair } from './test-ssh-keys.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -364,7 +365,7 @@ for last; do :; done
 [ -f ${dir}/hold ] && { touch ${dir}/active; exit 0; }
 /bin/sh "$last"; exit 0`);
   bin('sudo', `echo "$1 $2" >> ${dir}/sudo.calls\nshift 2\nexec "$@"`);
-  let keys = ssh2.utils.generateKeyPairSync('ed25519');
+  let keys = ed25519KeyPair();
   const commands = [];
   const make = () => new ssh2.Server({ hostKeys: [keys.private] }, (client) => {
     client.on('error', () => {});

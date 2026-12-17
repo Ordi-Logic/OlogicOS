@@ -126,7 +126,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const secrets = new Map(); // id → { value, owner, exp }
   const sweepSecrets = () => { const now = Date.now(); for (const [k, v] of secrets) if (v.exp < now) secrets.delete(k); };
@@ -461,7 +461,12 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         const svc = getIntegrations(); if (!svc) return err('connecteurs indisponibles');
         if (!principal.modules.includes('*')) return err('accès aux connecteurs refusé pour cette clé');
         try {
-          const ref = args.instanceId ? idFromName(await svc.options({ category: 'storage' }), args.instanceId) : args.instanceId;
+          const options = await svc.options({ category: 'storage' });
+          const ref = args.instanceId ? idFromName(options, args.instanceId) : args.instanceId;
+          // Même droit IA que le gestionnaire de fichiers : fermé tant qu'un administrateur ne l'a pas ouvert.
+          const id = ref ?? options.find((o) => o.isDefault)?.id;
+          const storage = getStorage();
+          if (id && storage && (await storage.levelOf({ role: principal.role ?? null, ai: true }, `system:${id}`)) === 'none') return err('accès de l\'IA à ce stockage non autorisé (à ouvrir par un administrateur)');
           const files = await svc.facadeFor('mcp').storage.list({ instanceId: ref, prefix: args.prefix ?? '' });
           return res(files.slice(0, 200).map(({ id, path, name: n, size, modifiedAt }) => ({ id, path, name: n, size, modifiedAt })));
         } catch (e) { return err(`listage impossible (${e.code ?? 'FAILED'})`); }

@@ -1,0 +1,77 @@
+# Gestionnaire de fichiers
+
+Parcourir et gérer les fichiers de plusieurs stockages depuis OlogicOS, et les transférer de l'un à l'autre.
+
+## Les trois sources
+
+| Source | D'où elle vient | Référence | Droits opérateur / IA |
+|---|---|---|---|
+| Stockages du module | Ajoutés dans le gestionnaire (une instance par stockage) | `file-manager:<instanceId>` | Réglés dans le formulaire du stockage |
+| Connecteurs du système | Paramètres système → Connecteurs & Intégrations | `system:<integrationId>` | Réglés par un admin dans le gestionnaire (`/api/system/storage/access`) |
+| Machines SSH | Instances Bastion / Linux Host déjà configurées, en SFTP | `ssh:<instanceId>` | Idem |
+
+Les stockages ajoutés dans le module lui appartiennent : ils n'apparaissent pas dans les connecteurs du système. En tant qu'instances, ils comptent dans le quota de la licence.
+
+## Types pris en charge
+
+| Type | Édition | Remarques |
+|---|---|---|
+| Dossier local | Community | Chemin absolu ; toute racine qui recoupe `DATA_DIR` est refusée. |
+| FTP / FTPS | Community | TLS explicite, implicite ou aucun (mot de passe en clair). |
+| SMB | Community | Nécessite `smbclient` sur le serveur (inclus dans l'image Docker). Les noms contenant `; " * ? < > \| : \` sont refusés. Les fichiers passent par un fichier temporaire sur le serveur OlogicOS. |
+| NFS v3 | Community | Client intégré, aucun montage. `AUTH_SYS` avec UID/GID configurables. Pas de NFSv4 seul ni de Kerberos ; l'export doit accepter un port source non privilégié (`insecure`). |
+| WebDAV | Community | Nextcloud, ownCloud, NAS… URL complète du dossier racine. |
+| GridFS | Community | Les dossiers sont déduits des noms de fichiers. |
+| SFTP | Pro (`integrations-pro`) | Mot de passe, clé privée ou coffre-fort ; empreinte de clé d'hôte optionnelle. |
+| S3 | Pro (`integrations-pro`) | AWS ou compatible (MinIO…). Renommer = copier puis effacer. |
+| Google Drive | Pro | Uniquement comme connecteur du système. |
+
+## Droits
+
+- Un **admin** a tous les droits.
+- Un **opérateur** a, sur chaque stockage, `aucun` (défaut), `lecture` ou `écriture`.
+- Un **viewer** n'a pas accès.
+- L'**IA** a son propre niveau par stockage (`aucun` par défaut), plafonné par le droit de la personne pour qui elle agit. Les outils qui modifient des fichiers passent en plus par la validation humaine du Co-Pilote.
+
+L'outil cœur `core_storage_list_files` obéit au même droit IA.
+
+## Utilisation
+
+- Une connexion occupe toute la fenêtre. Le bouton **Split** ouvre un second panneau, avec sa propre source.
+- « Copier vers… » et « Déplacer vers… » fonctionnent avec ou sans split, y compris entre deux stockages de types différents.
+- Les transferts tournent sur le serveur : fermer la fenêtre ne les arrête pas. En cas de conflit : ignorer, écraser ou garder les deux.
+- Lors d'un déplacement entre stockages, la source n'est effacée qu'après vérification de la copie.
+
+## Outils MCP
+
+Mêmes arguments (`storage`, `path`) pour tous les types.
+
+- Lecture seule : `file_manager_list_storages`, `_list`, `_stat`, `_search`, `_read_text` (256 Ko max), `_transfer_status`
+- Destructifs (approbation) : `_mkdir`, `_write_text`, `_rename`, `_copy`, `_move`, `_delete`
+
+## Pour les développeurs de modules
+
+Déclarer la permission `storage:access` donne `ctx.storage` :
+
+```js
+const fs = await ctx.storage.open({ role: req.currentUser.role }, 'file-manager:abc', { write: true });
+try {
+  const entries = await fs.listAll('rapports');
+  await fs.write('rapports/decembre.pdf', stream, { size, overwrite: false });
+} finally {
+  await fs.close();
+}
+```
+
+- L'appelant est obligatoire : `{ role }` pour un utilisateur, `{ role, ai: true }` pour une action de l'IA.
+- Opérations : `list`, `listAll`, `walk`, `stat`, `read`, `write`, `mkdir`, `rename`, `remove(path, { recursive })`, `search`, `close` ; `ctx.storage.transfer(src, srcPath, dst, dstPath, options)` entre deux handles.
+- Chemins relatifs à la racine du stockage, séparés par `/`, sans `..`.
+- Les erreurs portent un code générique (`NOT_FOUND`, `EXISTS`, `READ_ONLY`, `AUTH`, `TIMEOUT`…), jamais le message du serveur distant.
+
+Pour exposer les instances d'un autre module comme sources de fichiers, déclarer `federation.files` dans son manifeste (voir `modules/file-manager/module.json`).
+
+## Ajouter un type de stockage
+
+1. Écrire le pilote dans `core/backend/src/storage/drivers/` et l'enregistrer dans `drivers/index.js`. Il n'implémente que les primitives (`list`, `stat`, `read`, `write`, `mkdir`, `rename`, `remove` d'un fichier ou d'un dossier vide, `close`) ; récursion, droits, conflits et recherche sont dans le service.
+2. Le faire passer la suite commune `storage/conformance.js`.
+3. Ajouter le type au manifeste du module, à `TRANSPORTS` dans `ui/Settings.tsx` et aux locales FR/EN.

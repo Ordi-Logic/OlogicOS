@@ -8,6 +8,8 @@ OlogicOS démarre **sans aucune configuration** : au premier accès, un assistan
 | Données OlogicOS | `./data` (à la racine du dépôt) | volume `ologicos_data` (`/data/ologicos`) |
 | Base de données | MongoDB local ou distant | conteneur `mongo:7` inclus |
 
+> **Facultatif :** les stockages SMB du gestionnaire de fichiers utilisent `smbclient` (`apt install smbclient`). L'image Docker l'inclut ; le script d'installation tente de l'installer en mode local.
+
 > **À sauvegarder :** le dossier de données (`data/` ou le volume `ologicos_data`). Il contient `secrets/keys.json`, la clé maître AES-256-GCM : **sans elle, les mots de passe et jetons enregistrés en base sont irrécupérables.** L'assistant propose aussi de télécharger cette clé (étape 2).
 
 ---

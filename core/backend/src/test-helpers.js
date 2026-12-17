@@ -10,6 +10,7 @@ import { createMemorySetupRepo } from './repos/setup.js';
 import { createMemoryLicenseRepo } from './repos/license.js';
 import { createMemoryVaultRepo } from './vault/repo.js';
 import { createMemoryVaultAuditRepo } from './vault/audit.js';
+import { createMemoryAccessRepo } from './storage/access.js';
 
 export function memoryRepos() {
   const users = []; const insts = []; const jobs = []; const events = []; const keys = []; const audits = [];
@@ -79,6 +80,7 @@ export function memoryRepos() {
     vault: createMemoryVaultRepo(),
     vaultAudit: createMemoryVaultAuditRepo(),
     integrations: createMemoryIntegrationsRepo(),
+    storageAccess: createMemoryAccessRepo(),
     apiKeys: {
       insert: async (d) => { const k = { _id: `k${++n}`, ...d }; keys.push(k); return { ...k }; },
       findActiveByHash: async (h) => { const k = keys.find((x) => x.keyHash === h && !x.revokedAt); return k ? { ...k } : null; },

@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import tls from 'node:tls';
 import { createNetConnector, ipToInt, classifyIp } from './net.js';
 
 let server, port;
@@ -116,4 +117,74 @@ test('tcpSend : envoie le flux binaire complet, refuse cibles interdites et tail
   await assert.rejects(strict.tcpSend('8.8.8.8', 9100, Buffer.from('x')), (e) => e.code === 'INVALID_TARGET');
   await assert.rejects(c.tcpSend('127.0.0.1', 9100, Buffer.alloc(0)), (e) => e.code === 'INVALID_TARGET');
   await assert.rejects(c.tcpSend('127.0.0.1', 9100, Buffer.alloc(16 * 1024 * 1024 + 1)), (e) => e.code === 'INVALID_TARGET');
+});
+
+// Certificat auto-signé de test (CN=nas.test.lan), sans valeur en dehors de ce fichier.
+const TEST_CERT = `-----BEGIN CERTIFICATE-----
+MIIB0zCCAXqgAwIBAgIUYp8sXVBazmYNj0JZ32wpW2/21n4wCgYIKoZIzj0EAwIw
+LzEVMBMGA1UEAwwMbmFzLnRlc3QubGFuMRYwFAYDVQQKDA1PbG9naWNPUyBUZXN0
+MCAXDTI2MTIxNzAyMTIwNloYDzIxMjYxMTIzMDIxMjA2WjAvMRUwEwYDVQQDDAxu
+YXMudGVzdC5sYW4xFjAUBgNVBAoMDU9sb2dpY09TIFRlc3QwWTATBgcqhkjOPQIB
+BggqhkjOPQMBBwNCAATwdifUUqe2YIwWzdpDei5BRYD54Q59/sKcDL4+csquSJe7
+GCzq3kEOqocc6F70G71O7+zMJCZjz4urolhjwwoVo3IwcDAdBgNVHQ4EFgQUkoCo
+sY4XiPvYKTEldH+OhrxIwXYwHwYDVR0jBBgwFoAUkoCosY4XiPvYKTEldH+OhrxI
+wXYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHREEFjAUggxuYXMudGVzdC5sYW6HBMCo
+AQowCgYIKoZIzj0EAwIDRwAwRAIgQUIrXJRMs1fykKDxTvgKrTqRsPXg2qpoXhjS
+fNQ4ZxUCIFmw0u1ePZkur7ERhkmoA73UtHUDvh00xRZ/evIo2SKm
+-----END CERTIFICATE-----
+`;
+const TEST_KEY = `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgL8T+6hycKQDqJVNm
+B4W6jYdsOCVem7g1YipiRTQ9JuShRANCAATwdifUUqe2YIwWzdpDei5BRYD54Q59
+/sKcDL4+csquSJe7GCzq3kEOqocc6F70G71O7+zMJCZjz4urolhjwwoV
+-----END PRIVATE KEY-----
+`;
+
+test('tlsInspect : lit un certificat auto-signé, le protocole et le motif de non-confiance', async () => {
+  const srv = tls.createServer({ cert: TEST_CERT, key: TEST_KEY }, (s) => s.on('error', () => {}));
+  srv.on('tlsClientError', () => {});
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const r = await createNetConnector({ allowLoopback: true }).tlsInspect('127.0.0.1', srv.address().port, { servername: 'nas.test.lan' });
+    assert.match(r.protocol, /^TLSv1\.[23]$/);
+    assert.equal(r.authorized, false);
+    assert.equal(r.authorizationError, 'DEPTH_ZERO_SELF_SIGNED_CERT');
+    assert.equal(r.chain.length, 1);
+    assert.equal(r.chain[0].subject.CN, 'nas.test.lan');
+    assert.match(r.chain[0].altNames, /DNS:nas\.test\.lan/);
+    assert.match(r.chain[0].fingerprint256, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  } finally { srv.close(); }
+});
+
+test('tlsInspect : délai strict face à un serveur muet, cibles interdites refusées', async () => {
+  const held = [];
+  const srv = net.createServer((s) => { held.push(s); s.on('error', () => {}); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    await assert.rejects(createNetConnector({ allowLoopback: true }).tlsInspect('127.0.0.1', srv.address().port, { timeoutMs: 300 }), (e) => e.code === 'TIMEOUT');
+  } finally { held.forEach((s) => s.destroy()); srv.close(); }
+  for (const ip of ['127.0.0.1', '169.254.169.254', '8.8.8.8', '::1']) await assert.rejects(createNetConnector().tlsInspect(ip, 443), (e) => e.code === 'INVALID_TARGET', ip);
+});
+
+test('dnsQuery : normalisation par type, absence de réponse, erreurs génériques', async () => {
+  const answer = (value, code) => createNetConnector({ createResolver: () => ({
+    cancel() {},
+    resolve: async () => { if (code) throw Object.assign(new Error('détail interne'), { code }); return value; },
+    reverse: async () => ['nas.lan'],
+  }) });
+  assert.deepEqual(await answer(['10.0.0.1']).dnsQuery('nas.lan', 'A'), { records: ['10.0.0.1'], status: 'ok' });
+  assert.deepEqual((await answer([['v=spf1 ', '-all']]).dnsQuery('x.lan', 'TXT')).records, ['v=spf1 -all']);
+  assert.deepEqual((await answer([{ priority: 10, exchange: 'mx.lan' }]).dnsQuery('x.lan', 'MX')).records, [{ priority: 10, exchange: 'mx.lan' }]);
+  assert.deepEqual((await answer([{ priority: 0, weight: 5, port: 389, name: 'dc.lan' }]).dnsQuery('_ldap._tcp.x.lan', 'SRV')).records[0].port, 389);
+  assert.deepEqual((await answer(null).dnsQuery('10.0.0.5', 'PTR')).records, ['nas.lan']);
+  assert.equal((await answer(null, 'ENOTFOUND').dnsQuery('x.lan', 'A')).status, 'nxdomain');
+  assert.equal((await answer(null, 'ENODATA').dnsQuery('x.lan', 'AAAA')).status, 'nodata');
+  await assert.rejects(answer(null, 'ESERVFAIL').dnsQuery('x.lan', 'A'), (e) => e.code === 'DNS' && !/interne/.test(e.message));
+  await assert.rejects(answer(null, 'ETIMEOUT').dnsQuery('x.lan', 'A'), (e) => e.code === 'TIMEOUT');
+});
+
+test('dnsQuery : type hors liste blanche et noms invalides refusés avant toute requête', async () => {
+  const c = createNetConnector({ createResolver: () => { throw new Error('ne doit pas être appelé'); } });
+  await assert.rejects(c.dnsQuery('x.lan', 'ANY'), (e) => e.code === 'INVALID_TARGET');
+  for (const bad of ['', 'a b', 'x;rm -rf /', '$(id)', '-x.lan', 'a..b', 'a'.repeat(300), null]) await assert.rejects(c.dnsQuery(bad, 'A'), (e) => e.code === 'INVALID_TARGET', String(bad));
 });

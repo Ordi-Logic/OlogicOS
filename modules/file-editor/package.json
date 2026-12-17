@@ -1,0 +1,23 @@
+{
+  "name": "@ologicos/module-file-editor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "author": "Ordi-Logic",
+  "dependencies": {
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
+    "codemirror": "^6.0.2",
+    "fast-xml-parser": "^5.12.1",
+    "jsonc-parser": "^3.3.1",
+    "xml-formatter": "^3.7.1",
+    "yaml": "^2.9.1"
+  },
+  "scripts": {
+    "test": "node --test backend/*.test.js"
+  }
+}

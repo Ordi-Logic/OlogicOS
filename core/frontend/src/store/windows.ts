@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { useDesktop } from './desktop';
+import { confirmClose } from './closeGuards';
 
 export type WindowType = 'workspace' | 'settings' | 'system';
 export interface WinState {
@@ -81,7 +82,11 @@ export const useWindows = create<WindowsStore>((set, get) => ({
     });
     return id;
   },
-  close: (id) => set((s) => ({ windows: s.windows.filter((w) => w.id !== id) })),
+  close(id) {
+    const win = get().windows.find((w) => w.id === id);
+    if (win?.appId === 'workspace' && win.moduleId && !confirmClose(win.moduleId)) return;
+    set((s) => ({ windows: s.windows.filter((w) => w.id !== id) }));
+  },
   focus(id) {
     const { windows, z } = get();
     const top = Math.max(0, ...windows.filter((w) => !w.minimized && isOnDesktop(w, activeDesktop())).map((w) => w.z));

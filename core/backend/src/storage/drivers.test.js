@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { randomBytes } from 'node:crypto';
 import { conformance, serviceFor, admin, put } from './conformance.js';
+import { keptMode } from './drivers/keep-mode.js';
 
 const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), 'olo-storage-'));
 const openWith = (type, config, opts) => () => serviceFor(type, config, opts).open(admin, 'test:1', { write: true });
@@ -13,6 +14,12 @@ const openWith = (type, config, opts) => () => serviceFor(type, config, opts).op
 test('local : conformité', async (t) => {
   const dir = await tmp();
   try { await conformance(t, openWith('local', { basePath: dir })); } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('droits conservés : sans setuid/setgid/sticky, et groupe réduit aux droits des autres s’il n’a pas pu être gardé', () => {
+  for (const [mode, groupKept, expected] of [[0o104755, true, 0o755], [0o101777, true, 0o777], [0o100640, true, 0o640], [0o100640, false, 0o600], [0o100664, false, 0o644], [0o100755, false, 0o755]]) {
+    assert.equal(keptMode(mode, groupKept), expected, mode.toString(8));
+  }
 });
 
 test('local : racines interdites', async () => {
@@ -40,6 +47,36 @@ test('local : un lien symbolique ne fait pas sortir de la racine', async () => {
     await h.remove('lien.txt'); await h.remove('fuite');
     assert.equal(await fs.readFile(path.join(outside, 'secret.txt'), 'utf8'), 'dehors');
   } finally { await fs.rm(dir, { recursive: true, force: true }); await fs.rm(outside, { recursive: true, force: true }); }
+});
+
+test('local : un fichier écrasé garde ses permissions, sans setuid ni setgid', { skip: process.platform === 'win32' }, async () => {
+  const dir = await tmp();
+  try {
+    const h = await openWith('local', { basePath: dir })();
+    const file = path.join(dir, 'f');
+    for (const [before, after] of [[0o755, 0o755], [0o600, 0o600], [0o444, 0o444], [0o6755, 0o755]]) {
+      await fs.rm(file, { force: true });
+      await fs.writeFile(file, 'avant');
+      await fs.chmod(file, before);
+      await put(h, 'f', 'après', { overwrite: true });
+      assert.equal(await fs.readFile(file, 'utf8'), 'après');
+      assert.equal((await fs.stat(file)).mode & 0o7777, after, before.toString(8));
+    }
+    assert.deepEqual(await fs.readdir(dir), ['f']);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('local : un fichier écrasé garde son propriétaire et son groupe', { skip: process.getuid?.() !== 0 && 'nécessite root' }, async () => {
+  const dir = await tmp();
+  try {
+    const h = await openWith('local', { basePath: dir })();
+    const file = path.join(dir, 'f');
+    await fs.writeFile(file, 'avant');
+    await fs.chown(file, 12345, 23456);
+    await put(h, 'f', 'après', { overwrite: true });
+    const st = await fs.stat(file);
+    assert.deepEqual([st.uid, st.gid], [12345, 23456]);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
 // --- S3 : client en mémoire reproduisant ListObjectsV2 (préfixe + délimiteur), Head, Get, Put, Copy, Delete.
@@ -135,6 +172,61 @@ test('gridfs : sans URI, la base d’OlogicOS n’est pas accessible à une sour
 
 test('sftp : conformité contre un vrai serveur', { skip: !process.env.TEST_SFTP_CONFIG && 'TEST_SFTP_CONFIG non défini' }, async (t) => {
   await conformance(t, openWith('sftp', JSON.parse(process.env.TEST_SFTP_CONFIG)));
+});
+
+// Serveur SFTP sur cette machine : `basePath` doit aussi être lisible localement pour contrôler les droits posés.
+test('sftp : un fichier écrasé garde ses permissions et son propriétaire', { skip: !(process.env.TEST_SFTP_CONFIG && process.env.TEST_SFTP_LOCAL) && 'TEST_SFTP_CONFIG + TEST_SFTP_LOCAL non définis' }, async () => {
+  const config = JSON.parse(process.env.TEST_SFTP_CONFIG);
+  const dir = await fs.mkdtemp(path.join(config.basePath, 'perms-'));
+  const h = await openWith('sftp', { ...config, basePath: dir })();
+  try {
+    const file = path.join(dir, 'f');
+    for (const [before, after] of [[0o755, 0o755], [0o600, 0o600], [0o444, 0o444], [0o6755, 0o755]]) {
+      await fs.rm(file, { force: true });
+      await fs.writeFile(file, 'avant');
+      if (process.getuid() === 0) await fs.chown(file, 12345, 23456);
+      await fs.chmod(file, before);
+      const owner = await fs.stat(file);
+      await put(h, 'f', 'après', { overwrite: true });
+      const st = await fs.stat(file);
+      assert.equal(await fs.readFile(file, 'utf8'), 'après');
+      assert.deepEqual([st.mode & 0o7777, st.uid, st.gid], [after, owner.uid, owner.gid], before.toString(8));
+    }
+    assert.deepEqual(await fs.readdir(dir), ['f']);
+  } finally { await h.close(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('sftp : une erreur ssh2 tardive n’arrête pas le serveur, une erreur en cours de lecture remonte à l’appelant', async () => {
+  let raw;
+  const client = {
+    connect: async () => {}, end: async () => {},
+    stat: async () => ({ isDirectory: false, size: 4 }),
+    createReadStream: () => (raw = new Readable({ read() {}, autoDestroy: false, emitClose: false })),
+  };
+  const h = await openWith('sftp', { host: '127.0.0.1' }, { deps: { factories: { sftp: () => client } } })();
+  const late = () => raw.emit('error', new Error('No response from server'));
+
+  // Lu en entier : l'erreur arrive après, quand plus personne ne lit (un 'error' sans auditeur lèverait ici).
+  let { stream } = await h.read('f');
+  raw.push(Buffer.from('a: 1')); raw.push(null);
+  const chunks = [];
+  for await (const c of stream) chunks.push(c);
+  assert.equal(Buffer.concat(chunks).toString(), 'a: 1');
+  stream.destroy();
+  assert.doesNotThrow(late);
+
+  // Abandonné sans être lu (fichier trop gros, par exemple).
+  ({ stream } = await h.read('f'));
+  stream.destroy();
+  assert.doesNotThrow(late);
+
+  // Coupure au milieu : l'appelant doit la voir, pas recevoir un fichier tronqué.
+  ({ stream } = await h.read('f'));
+  raw.push(Buffer.from('a:'));
+  const reading = (async () => { for await (const c of stream) void c; })();
+  setTimeout(() => raw.destroy(new Error('No response from server')), 20);
+  await assert.rejects(reading);
+  await h.close();
 });
 
 test('type inconnu', async () => {

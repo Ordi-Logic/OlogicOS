@@ -102,6 +102,32 @@ const json = (r) => JSON.parse(r.content[0].text);
 const call = (c, name, args) => c.callTool({ name, arguments: args });
 
 // ---------- Tests ----------
+test('instanceId : le nom de l\'instance est accepté, borné au module de l\'outil et à la portée de la clé', async () => {
+  const w = await setup();
+  const c = await w.client();
+  assert.equal(json(await call(c, 'ops_status', { instanceId: '  pród ' })).host, 'h1');
+  assert.equal(json(await call(c, 'ops_status', { instanceId: 'LAB' })).host, 'h2');
+  for (const instanceId of ['Inconnue', 'Pro', 'Autre1']) {
+    const r = await call(c, 'ops_status', { instanceId });
+    assert.equal(r.isError, true, instanceId);
+    assert.match(r.content[0].text, /instance introuvable/);
+  }
+  // L'id exact prime, même si une autre instance porte cet id comme nom.
+  await w.mk('ops', w.ops2.id, { host: 'h3', token: SECRET });
+  assert.equal(json(await call(c, 'ops_status', { instanceId: w.ops2.id })).host, 'h2');
+  // Outil cœur : résolu par nom ; ambigu entre deux modules → refusé, sauf avec une portée qui lève l'ambiguïté.
+  assert.equal(json(await call(c, 'ologicos_get_instance_status', { instanceId: 'prod' })).instanceId, w.ops1.id);
+  await w.mk('other', 'Lab', { host: 'o2' });
+  assert.equal((await call(c, 'ologicos_get_instance_status', { instanceId: 'Lab' })).isError, true);
+  const scoped = await w.client((await w.newKey({ name: 'ops seul', modules: ['ops'] })).key);
+  assert.equal(json(await call(scoped, 'ologicos_get_instance_status', { instanceId: 'Lab' })).instanceId, w.ops2.id);
+  assert.equal((await call(scoped, 'ologicos_get_instance_status', { instanceId: 'Autre1' })).isError, true, 'module hors portée');
+  // Une instance désactivée reste refusée.
+  const off = await w.app.inject({ method: 'PATCH', url: `/api/instances/${w.ops1.id}`, headers: w.admin, payload: { enabled: false } });
+  assert.equal(off.statusCode, 200, off.body);
+  assert.match((await call(c, 'ops_status', { instanceId: 'Prod' })).content[0].text, /désactivée/);
+});
+
 test('clé : format, force de la clé racine', () => {
   const k = generateApiKey();
   assert.match(k.key, /^jmcp_[0-9a-f]{8}_[\w-]{32}$/);

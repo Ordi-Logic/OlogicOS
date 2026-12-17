@@ -1,0 +1,183 @@
+{
+  "module": {
+    "name": "Gestionnaire de fichiers",
+    "description": "Parcourir et transférer des fichiers entre stockages : SFTP, S3, GridFS, local, connecteurs du système et machines SSH.",
+    "fields": {
+      "transport": "Type de stockage",
+      "operatorAccess": "Accès des opérateurs",
+      "aiAccess": "Accès de l'IA",
+      "basePath": "Dossier racine",
+      "host": "Hôte",
+      "port": "Port",
+      "username": "Nom d'utilisateur",
+      "password": "Mot de passe",
+      "privateKey": "Clé privée",
+      "passphrase": "Phrase secrète de la clé",
+      "hostKeySha256": "Empreinte de clé d'hôte (SHA-256)",
+      "endpoint": "Point d'accès (URL)",
+      "region": "Région",
+      "bucket": "Bucket",
+      "accessKeyId": "Identifiant de clé d'accès",
+      "secretAccessKey": "Clé d'accès secrète",
+      "forcePathStyle": "Adressage par chemin (MinIO)",
+      "basePrefix": "Préfixe racine",
+      "mongoUri": "URI MongoDB",
+      "dbName": "Base de données",
+      "bucketName": "Nom du bucket GridFS"
+    },
+    "options": {}
+  },
+  "types": {
+    "local": "Dossier local",
+    "sftp": "SFTP",
+    "s3": "S3",
+    "gridfs": "GridFS",
+    "google-drive": "Google Drive"
+  },
+  "cancel": "Annuler",
+  "close": "Fermer",
+  "save": "Enregistrer",
+  "forbidden": "Le gestionnaire de fichiers est réservé aux administrateurs et aux opérateurs.",
+  "sidebar": {
+    "module": "Mes stockages",
+    "system": "Connecteurs du système",
+    "ssh": "Machines SSH",
+    "empty": "Aucun stockage ne vous est ouvert. Demandez l'accès à un administrateur.",
+    "emptyAdmin": "Aucun stockage. Ajoutez-en un ci-dessous.",
+    "add": "Ajouter un stockage",
+    "access": "Accès"
+  },
+  "split": {
+    "open": "Ouvrir un second panneau",
+    "close": "Fermer le second panneau",
+    "hint": "Cliquez un panneau, puis choisissez son stockage à gauche."
+  },
+  "pane": {
+    "pick": "Choisissez un stockage à gauche.",
+    "breadcrumb": "Fil d'Ariane",
+    "readOnly": "lecture seule",
+    "filter": "Filtrer…",
+    "selected_one": "{{count}} élément sélectionné",
+    "selected_other": "{{count}} éléments sélectionnés",
+    "selectAll": "Tout sélectionner",
+    "select": "Sélectionner {{name}}",
+    "name": "Nom",
+    "size": "Taille",
+    "modified": "Modifié",
+    "loading": "Chargement…",
+    "empty": "Ce dossier est vide.",
+    "noMatch": "Aucun élément ne correspond au filtre.",
+    "uploading": "Téléversement de {{name}} : {{pct}} %"
+  },
+  "actions": {
+    "up": "Dossier parent",
+    "mkdir": "Nouveau dossier",
+    "create": "Créer",
+    "upload": "Téléverser",
+    "download": "Télécharger",
+    "rename": "Renommer",
+    "copy": "Copier",
+    "move": "Déplacer",
+    "copyTo": "Copier vers…",
+    "moveTo": "Déplacer vers…",
+    "delete": "Effacer",
+    "refresh": "Actualiser"
+  },
+  "dialog": {
+    "name": "Nom",
+    "invalidName": "Le nom ne peut pas contenir / ou \\.",
+    "deleteMessage_one": "Effacer définitivement l'élément sélectionné, avec tout son contenu s'il s'agit d'un dossier ?",
+    "deleteMessage_other": "Effacer définitivement les {{count}} éléments sélectionnés, dossiers et contenu compris ?",
+    "overwriteTitle": "Le fichier existe déjà",
+    "overwriteMessage": "« {{name}} » existe déjà dans ce dossier. Le remplacer ?",
+    "overwrite": "Remplacer"
+  },
+  "transfer": {
+    "tray": "Transferts",
+    "none": "Aucun transfert.",
+    "copyTitle_one": "Copier {{count}} élément",
+    "copyTitle_other": "Copier {{count}} éléments",
+    "moveTitle_one": "Déplacer {{count}} élément",
+    "moveTitle_other": "Déplacer {{count}} éléments",
+    "destination": "Stockage de destination",
+    "noWritable": "Aucun stockage n'est accessible en écriture.",
+    "conflict": "Si un fichier existe déjà",
+    "conflicts": {
+      "rename": "Garder les deux",
+      "skip": "Ignorer",
+      "overwrite": "Écraser"
+    },
+    "skipped_one": "{{count}} ignoré",
+    "skipped_other": "{{count}} ignorés",
+    "status": {
+      "queued": "En attente",
+      "running": "En cours",
+      "done": "Terminé",
+      "failed": "Échec",
+      "cancelled": "Annulé",
+      "interrupted": "Interrompu"
+    }
+  },
+  "access": {
+    "title": "Accès aux connecteurs et aux machines SSH",
+    "hint": "Les administrateurs ont toujours accès. L'IA n'a jamais plus de droits que la personne qui l'utilise.",
+    "empty": "Aucun connecteur de stockage ni machine SSH configurés.",
+    "operator": "Opérateurs",
+    "ai": "IA",
+    "levels": {
+      "none": "Aucun",
+      "read": "Lecture",
+      "write": "Lecture et écriture"
+    }
+  },
+  "settings": {
+    "title": "Stockage",
+    "name": "Nom",
+    "access": "Droits",
+    "keepSecret": "Laisser vide pour conserver la valeur enregistrée",
+    "test": "Tester la connexion",
+    "testing": "Test en cours…",
+    "testOk": "Connexion réussie",
+    "hints": {
+      "local": "Dossier du serveur OlogicOS (ou volume monté dans le conteneur). Les dossiers de l'application et de ses clés sont refusés.",
+      "sftp": "Mot de passe ou clé privée. Épinglez la clé d’hôte pour vous protéger d’une usurpation.",
+      "s3": "AWS S3, MinIO, R2, B2. Laissez le point d’accès vide pour AWS.",
+      "gridfs": "Fichiers stockés dans une base MongoDB, au format GridFS."
+    }
+  },
+  "errors": {
+    "NOT_FOUND": "Introuvable.",
+    "EXISTS": "Un élément porte déjà ce nom.",
+    "NOT_EMPTY": "Le dossier n'est pas vide.",
+    "NOT_DIR": "Ce n'est pas un dossier.",
+    "IS_DIR": "C'est un dossier.",
+    "FORBIDDEN": "Accès refusé par le stockage.",
+    "READ_ONLY": "Ce stockage est en lecture seule pour vous.",
+    "DISABLED": "Ce stockage est désactivé.",
+    "NOT_CONFIGURED": "Ce stockage est mal configuré.",
+    "INVALID_INPUT": "Nom ou chemin invalide.",
+    "INVALID_TARGET": "La cible est refusée (hôte interdit ou clé d'hôte différente).",
+    "AUTH": "Authentification refusée.",
+    "TIMEOUT": "Le stockage n'a pas répondu à temps.",
+    "CONNECT": "Connexion au stockage impossible.",
+    "TLS": "Certificat TLS refusé.",
+    "QUOTA": "Quota ou espace disponible dépassé.",
+    "TOO_LARGE": "Trop volumineux.",
+    "UNSUPPORTED": "Opération non prise en charge par ce stockage.",
+    "ABORTED": "Opération annulée.",
+    "FAILED": "L'opération a échoué."
+  },
+  "widget": {
+    "open": "Ouvrir",
+    "storages_one": "{{count}} stockage",
+    "storages_other": "{{count}} stockages",
+    "running_one": "{{count}} transfert en cours",
+    "running_other": "{{count}} transferts en cours"
+  },
+  "events": {
+    "transfer": "Progression d’un transfert",
+    "operation": "Opération sur des fichiers"
+  },
+  "eventDetails": {},
+  "eventActions": {}
+}

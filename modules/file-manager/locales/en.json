@@ -1,0 +1,183 @@
+{
+  "module": {
+    "name": "File manager",
+    "description": "Browse and transfer files across storages: SFTP, S3, GridFS, local, system connectors and SSH hosts.",
+    "fields": {
+      "transport": "Storage type",
+      "operatorAccess": "Operator access",
+      "aiAccess": "AI access",
+      "basePath": "Root folder",
+      "host": "Host",
+      "port": "Port",
+      "username": "Username",
+      "password": "Password",
+      "privateKey": "Private key",
+      "passphrase": "Key passphrase",
+      "hostKeySha256": "Host key fingerprint (SHA-256)",
+      "endpoint": "Endpoint (URL)",
+      "region": "Region",
+      "bucket": "Bucket",
+      "accessKeyId": "Access key ID",
+      "secretAccessKey": "Secret access key",
+      "forcePathStyle": "Path-style addressing (MinIO)",
+      "basePrefix": "Root prefix",
+      "mongoUri": "MongoDB URI",
+      "dbName": "Database",
+      "bucketName": "GridFS bucket name"
+    },
+    "options": {}
+  },
+  "types": {
+    "local": "Local folder",
+    "sftp": "SFTP",
+    "s3": "S3",
+    "gridfs": "GridFS",
+    "google-drive": "Google Drive"
+  },
+  "cancel": "Cancel",
+  "close": "Close",
+  "save": "Save",
+  "forbidden": "The file manager is available to administrators and operators only.",
+  "sidebar": {
+    "module": "My storages",
+    "system": "System connectors",
+    "ssh": "SSH hosts",
+    "empty": "No storage is open to you. Ask an administrator for access.",
+    "emptyAdmin": "No storage yet. Add one below.",
+    "add": "Add storage",
+    "access": "Access"
+  },
+  "split": {
+    "open": "Open a second pane",
+    "close": "Close the second pane",
+    "hint": "Click a pane, then pick its storage on the left."
+  },
+  "pane": {
+    "pick": "Pick a storage on the left.",
+    "breadcrumb": "Breadcrumb",
+    "readOnly": "read-only",
+    "filter": "Filter…",
+    "selected_one": "{{count}} item selected",
+    "selected_other": "{{count}} items selected",
+    "selectAll": "Select all",
+    "select": "Select {{name}}",
+    "name": "Name",
+    "size": "Size",
+    "modified": "Modified",
+    "loading": "Loading…",
+    "empty": "This folder is empty.",
+    "noMatch": "No item matches the filter.",
+    "uploading": "Uploading {{name}}: {{pct}}%"
+  },
+  "actions": {
+    "up": "Parent folder",
+    "mkdir": "New folder",
+    "create": "Create",
+    "upload": "Upload",
+    "download": "Download",
+    "rename": "Rename",
+    "copy": "Copy",
+    "move": "Move",
+    "copyTo": "Copy to…",
+    "moveTo": "Move to…",
+    "delete": "Delete",
+    "refresh": "Refresh"
+  },
+  "dialog": {
+    "name": "Name",
+    "invalidName": "The name cannot contain / or \\.",
+    "deleteMessage_one": "Permanently delete the selected item, including everything in it if it is a folder?",
+    "deleteMessage_other": "Permanently delete the {{count}} selected items, including folder contents?",
+    "overwriteTitle": "File already exists",
+    "overwriteMessage": "“{{name}}” already exists in this folder. Replace it?",
+    "overwrite": "Replace"
+  },
+  "transfer": {
+    "tray": "Transfers",
+    "none": "No transfers.",
+    "copyTitle_one": "Copy {{count}} item",
+    "copyTitle_other": "Copy {{count}} items",
+    "moveTitle_one": "Move {{count}} item",
+    "moveTitle_other": "Move {{count}} items",
+    "destination": "Destination storage",
+    "noWritable": "No storage is writable.",
+    "conflict": "If a file already exists",
+    "conflicts": {
+      "rename": "Keep both",
+      "skip": "Skip",
+      "overwrite": "Overwrite"
+    },
+    "skipped_one": "{{count}} skipped",
+    "skipped_other": "{{count}} skipped",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "interrupted": "Interrupted"
+    }
+  },
+  "access": {
+    "title": "Access to connectors and SSH hosts",
+    "hint": "Administrators always have access. The AI never gets more rights than the person using it.",
+    "empty": "No storage connector or SSH host configured.",
+    "operator": "Operators",
+    "ai": "AI",
+    "levels": {
+      "none": "None",
+      "read": "Read",
+      "write": "Read and write"
+    }
+  },
+  "settings": {
+    "title": "Storage",
+    "name": "Name",
+    "access": "Permissions",
+    "keepSecret": "Leave empty to keep the stored value",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testOk": "Connection succeeded",
+    "hints": {
+      "local": "Folder on the OlogicOS server (or a volume mounted in the container). Application and key folders are refused.",
+      "sftp": "Password or private key. Pin the host key to protect against impersonation.",
+      "s3": "AWS S3, MinIO, R2, B2. Leave the endpoint empty for AWS.",
+      "gridfs": "Files stored in a MongoDB database, in GridFS format."
+    }
+  },
+  "errors": {
+    "NOT_FOUND": "Not found.",
+    "EXISTS": "An item with this name already exists.",
+    "NOT_EMPTY": "The folder is not empty.",
+    "NOT_DIR": "This is not a folder.",
+    "IS_DIR": "This is a folder.",
+    "FORBIDDEN": "Access denied by the storage.",
+    "READ_ONLY": "This storage is read-only for you.",
+    "DISABLED": "This storage is disabled.",
+    "NOT_CONFIGURED": "This storage is misconfigured.",
+    "INVALID_INPUT": "Invalid name or path.",
+    "INVALID_TARGET": "Target refused (forbidden host or host key mismatch).",
+    "AUTH": "Authentication failed.",
+    "TIMEOUT": "The storage did not respond in time.",
+    "CONNECT": "Could not connect to the storage.",
+    "TLS": "TLS certificate rejected.",
+    "QUOTA": "Quota or available space exceeded.",
+    "TOO_LARGE": "Too large.",
+    "UNSUPPORTED": "Operation not supported by this storage.",
+    "ABORTED": "Operation cancelled.",
+    "FAILED": "The operation failed."
+  },
+  "widget": {
+    "open": "Open",
+    "storages_one": "{{count}} storage",
+    "storages_other": "{{count}} storages",
+    "running_one": "{{count}} transfer running",
+    "running_other": "{{count}} transfers running"
+  },
+  "events": {
+    "transfer": "Transfer progress",
+    "operation": "File operation"
+  },
+  "eventDetails": {},
+  "eventActions": {}
+}

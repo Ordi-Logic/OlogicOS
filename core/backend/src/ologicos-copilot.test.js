@@ -1590,19 +1590,23 @@ test('pré-approbation : résolveur (ordre des clés, délai dépassé, outil in
   assert.equal(preapprovalFor({ ...d, preapproval: null }, 'timer')('t', d.actions[0].args), null);
 });
 
-test('pré-approbation : déclarations refusées (lecture seule, inconnu, secrets)', async () => {
+test('pré-approbation : déclarations refusées (inconnu, secrets), lecture seule ignorée', async () => {
   const { buildLocalTools } = await import('../../../modules/ologicos-copilot/backend/local-tools.js');
   const created = [];
   const tool = buildLocalTools({ users: {}, mcp: {} }, { actor: { id: 'u', role: 'admin' }, conversation: { _id: 'c' }, instance: { id: 'i' }, emit: () => {}, followups: { create: async (o) => { created.push(o); return { id: '1' }; } } }).get('copilot_schedule_check');
   const allowed = new Map([['r', { readOnly: true }], ['w', { readOnly: false }], ['s', { readOnly: false, approvalSecrets: {} }]]);
   const run = (a) => tool.handler({ delaySec: 60, instruction: 'x', actions: [a] }, { allowed });
-  assert.equal((await run({ tool: 'r', args: {} })).error, 'invalid_tool');
   assert.equal((await run({ tool: 'nope', args: {} })).error, 'invalid_tool');
   assert.equal((await run({ tool: 's', args: {} })).error, 'invalid_tool');
   assert.equal((await run({ tool: 'w', args: { password: 'x' } })).error, 'invalid_arguments');
   assert.equal((await run({ tool: 'w', args: { key: 'secretref:abc' } })).error, 'invalid_arguments');
   assert.equal(created.length, 0);
   assert.deepEqual(await run({ tool: 'w', args: { n: 1 } }), { id: '1' });
+  // Une vérification en lecture seule déclarée par erreur ne bloque pas le réveil : rien à pré-approuver.
+  assert.deepEqual(await run({ tool: 'r', args: { instanceId: 'WIN11-UDM' } }), { id: '1' });
+  assert.deepEqual(created.at(-1).actions, []);
+  await tool.handler({ delaySec: 60, instruction: 'x', actions: [{ tool: 'r', args: {} }, { tool: 'w', args: { n: 2 } }] }, { allowed });
+  assert.deepEqual(created.at(-1).actions.map((a) => a.tool), ['w']);
 });
 
 // ── Une seule attente par sujet ─────────────────────────────────────────────────────────────────────────

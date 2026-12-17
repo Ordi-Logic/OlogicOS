@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { classify, isEligible, pickLatest, inWindow, isValidTag } from './semver.js';
 import { listReleases } from './github.js';
-import { expectedChecksum, carryOver } from './strategies/standalone.js';
+import { expectedChecksum, carryOver, downloadFile } from './strategies/standalone.js';
 import { createUpdater } from './index.js';
 import { createHistory } from './history.js';
 import { createState } from './state.js';
@@ -242,4 +242,16 @@ test('vérification : une base indisponible ne fait pas échouer check() (appel�
   const state = { ...createState(), set: async () => { throw new Error('connexion MongoDB perdue'); } };
   const updater = createUpdater({ settings, config, log: { warn() {}, error() {}, info() {} }, emitProgress() {}, githubBase: gh.base, allowAnyHost: true, timers: false, history: createHistory(), state });
   try { assert.equal((await updater.check()).updateAvailable, false); } finally { updater.stop(); gh.closeAllConnections(); gh.close(); }
+});
+
+test('downloadFile : hôtes de redirection GitHub autorisés, tout autre hôte refusé', async () => {
+  const dest = path.join(mkdtempSync(path.join(tmpdir(), 'ologicos-dl-')), 'f');
+  const via = (finalUrl) => async () => Object.defineProperty(new Response('ok'), 'url', { value: finalUrl });
+  const url = 'https://github.com/o/r/releases/download/v1.0.0/a.tar.gz';
+  for (const h of ['release-assets.githubusercontent.com', 'objects.githubusercontent.com']) {
+    assert.equal((await downloadFile({ url, dest, fetchImpl: via(`https://${h}/x`) })).size, 2);
+  }
+  for (const u of ['https://raw.githubusercontent.com/x', 'https://release-assets.githubusercontent.com.evil.test/x', 'http://release-assets.githubusercontent.com/x']) {
+    await assert.rejects(downloadFile({ url, dest, fetchImpl: via(u) }), { code: 'URL_FORBIDDEN' });
+  }
 });

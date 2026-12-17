@@ -141,6 +141,7 @@
     },
     "journal": "Journal of {{unit}} (last 50 lines)",
     "noLogs": "No entries.",
+    "closeLogs": "Close",
     "confirmTitle": "{{action}} {{unit}}?",
     "confirmWarn": "The action runs immediately on the host and is logged."
   },

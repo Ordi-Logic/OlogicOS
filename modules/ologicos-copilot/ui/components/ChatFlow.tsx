@@ -86,7 +86,7 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t('chat.label')}>
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3" aria-live="polite" data-testid="chat-flow">
+      <div className="relative min-h-0 flex-1 space-y-3 overflow-auto p-3" aria-live="polite" data-testid="chat-flow">
         {messages.length === 0 && !running && <p className="mt-6 text-center text-sm text-hud-muted">{t('chat.empty')}</p>}
         {messages.length === 0 && !running && (editing
           ? <PromptEditor initial={prompts} onSave={save} onClose={() => setEditing(false)} />

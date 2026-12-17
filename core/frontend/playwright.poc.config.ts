@@ -6,7 +6,7 @@ const front = 5198;
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: '**/{poc,admin,performance,server-oob,adguard-home,ssh-bastion,home-assistant,opnsense,opnsense-nginx}.spec.ts',
+  testMatch: '**/{poc,admin,performance,server-oob,adguard-home,ssh-bastion,home-assistant,opnsense,opnsense-nginx,file-manager}.spec.ts',
   fullyParallel: false, workers: 1,
   retries: 1, // absorbe les plantages ponctuels de Chromium (« Target crashed ») sur machine à mémoire limitée
   timeout: 90_000,

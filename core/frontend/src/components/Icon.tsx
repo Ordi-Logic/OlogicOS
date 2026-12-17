@@ -1,5 +1,9 @@
 const P: Record<string, string> = {
   box: 'M21 8l-9-5-9 5v8l9 5 9-5V8z M3 8l9 5 9-5 M12 13v8',
+  folder: 'M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V6z',
+  file: 'M6 3h8l4 4v14H6V3z M14 3v4h4',
+  refresh: 'M20 11a8 8 0 10-2.3 6.3 M20 4v7h-7',
+  upload: 'M12 15V3 M7 8l5-5 5 5 M4 21h16',
   server: 'M5 3h14a2 2 0 012 2v4a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z M5 13h14a2 2 0 012 2v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4a2 2 0 012-2z M7 7h.01 M7 17h.01',
   activity: 'M3 12h4l3-8 4 16 3-8h4',
   cpu: 'M8 6h8a2 2 0 012 2v8a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2z M9 2v4 M15 2v4 M9 18v4 M15 18v4 M2 9h4 M2 15h4 M18 9h4 M18 15h4',

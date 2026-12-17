@@ -155,6 +155,37 @@ export async function apiDownload(path: string): Promise<{ blob: Blob; filename:
   return { blob: await res.blob(), filename: m?.[1] ?? 'download' };
 }
 
+/**
+ * Téléversement authentifié d'un corps binaire (`application/octet-stream`) avec progression.
+ * XMLHttpRequest : `fetch` ne rapporte pas la progression d'envoi. Même renouvellement unique sur 401 que apiFetch.
+ */
+export async function apiUpload<T = unknown>(path: string, file: Blob, opts: { onProgress?: (sent: number, total: number) => void; signal?: AbortSignal } = {}): Promise<T> {
+  const run = () => new Promise<{ status: number; statusText: string; text: string }>((resolve, reject) => {
+    if (opts.signal?.aborted) return reject(new DOMException('aborted', 'AbortError'));
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', path);
+    xhr.setRequestHeader('content-type', 'application/octet-stream');
+    if (accessToken) xhr.setRequestHeader('authorization', `Bearer ${accessToken}`);
+    xhr.upload.onprogress = (e) => opts.onProgress?.(e.loaded, e.total);
+    const abort = () => xhr.abort();
+    opts.signal?.addEventListener('abort', abort, { once: true });
+    xhr.onloadend = () => opts.signal?.removeEventListener('abort', abort);
+    xhr.onload = () => resolve({ status: xhr.status, statusText: xhr.statusText, text: xhr.responseText });
+    xhr.onerror = () => reject(new ApiError(0, 'network'));
+    xhr.onabort = () => reject(new DOMException('aborted', 'AbortError'));
+    xhr.send(file);
+  });
+  let res = await run();
+  if (res.status === 401) {
+    if (!(await refreshSession())) throw new ApiError(401, 'unauthorized');
+    res = await run();
+  }
+  let payload: unknown = res.text || null;
+  try { payload = res.text ? JSON.parse(res.text) : null; } catch { /* corps non JSON */ }
+  if (res.status < 200 || res.status >= 300) throw toError({ status: res.status, statusText: res.statusText } as Response, payload);
+  return payload as T;
+}
+
 /** Enregistre les préférences (langue, thème, disposition) sur le profil. */
 export async function savePreferences(patch: Partial<Pick<User, 'locale' | 'theme' | 'customTheme' | 'desktopLayout' | 'launcherFavorites'>>): Promise<void> {
   const user = await apiFetch<User>('/api/auth/me', { method: 'PATCH', json: patch });

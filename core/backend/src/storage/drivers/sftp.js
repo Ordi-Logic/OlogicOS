@@ -1,10 +1,12 @@
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { PassThrough, pipeline as pipe } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { assertSafeHost } from '../../integrations/net-guard.js';
 import { normalizeFingerprint } from '../../connectors/ssh.js';
 import { StorageError, toStorageError } from '../errors.js';
 import { join } from '../paths.js';
+import { keptMode } from './keep-mode.js';
 
 const code = (e) => {
   if (e?.code === 2 || /no such file/i.test(e?.message ?? '')) return new StorageError('NOT_FOUND', { cause: e });
@@ -31,6 +33,29 @@ export async function create(cfg, deps = {}) {
     throw mismatch ? new StorageError('INVALID_TARGET', { cause: e }) : toStorageError(e);
   }
   const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { throw code(e); } };
+  // API bas niveau de ssh2 : droits et propriétaire se posent sur le handle ouvert, jamais par chemin.
+  const call = (method, ...args) => new Promise((resolve, reject) => c.sftp[method](...args, (err, v) => (err ? reject(err) : resolve(v))));
+  const ok = (p) => p.then(() => true, () => false);
+  const inherit = async (handle, prev) => {
+    const cur = await call('fstat', handle);
+    let groupKept = cur.gid === prev.gid;
+    if (cur.uid !== prev.uid || !groupKept) {
+      groupKept = (await ok(call('fchown', handle, prev.uid, prev.gid))) || (!groupKept && (await ok(call('fchown', handle, cur.uid, prev.gid)))) || groupKept;
+    }
+    await ok(call('fchmod', handle, keptMode(prev.mode, groupKept))); // serveur sans droits Unix : on garde ceux du temporaire
+  };
+  /**
+   * Un flux ssh2 peut émettre une erreur après la fin de la lecture (fermeture du fichier distant encore en vol quand la session
+   * se ferme), à un moment où l'appelant n'écoute plus : sans auditeur, Node arrête le serveur. L'appelant reçoit donc un flux à nous,
+   * qui relaie les erreurs de lecture, et les deux flux gardent un auditeur permanent.
+   */
+  const guarded = (raw) => {
+    const out = new PassThrough();
+    raw.on('error', () => {});
+    out.on('error', () => {});
+    pipe(raw, out, () => {});
+    return out;
+  };
   const typeOf = (st) => (st.isSymbolicLink ? 'link' : st.isDirectory ? 'dir' : st.isFile ? 'file' : 'link');
 
   return {
@@ -50,19 +75,32 @@ export async function create(cfg, deps = {}) {
     read: wrap(async (p) => {
       const st = await c.stat(remote(p));
       if (st.isDirectory) throw new StorageError('IS_DIR');
-      return { stream: c.createReadStream(remote(p)), size: st.size };
+      return { stream: guarded(c.createReadStream(remote(p))), size: st.size };
     }),
     write: wrap(async (p, stream, { signal } = {}) => {
       const target = remote(p);
       const tmp = path.posix.join(path.posix.dirname(target), `.ologicos-tmp-${randomBytes(6).toString('hex')}`);
+      let handle = null;
       try {
-        await pipeline(stream, c.createWriteStream(tmp), { signal });
+        const prev = await call('lstat', target).catch((e) => { if (e?.code === 2) return null; throw e; });
+        const keep = prev?.isFile() ? prev : null;
+        // En remplacement, le temporaire naît privé : un fichier 0600 ne doit pas être lisible pendant sa réécriture.
+        handle = await call('open', tmp, 'wx', { mode: keep ? 0o600 : 0o666 });
+        if (keep) await inherit(handle, keep);
+        await pipeline(stream, c.sftp.createWriteStream(tmp, { handle, autoClose: false }), { signal });
+        const written = handle;
+        handle = null;
+        await call('close', written);
         try { await c.posixRename(tmp, target); } catch {
           // Serveur sans l'extension posix-rename : remplacement en deux temps.
           if (await c.exists(target)) await c.delete(target);
           await c.rename(tmp, target);
         }
-      } catch (e) { await c.delete(tmp).catch(() => {}); throw e; }
+      } catch (e) {
+        if (handle) await ok(call('close', handle));
+        await c.delete(tmp).catch(() => {});
+        throw e;
+      }
     }),
     mkdir: wrap(async (p) => { await c.mkdir(remote(p)); }),
     rename: wrap(async (from, to) => { await c.rename(remote(from), remote(to)); }),

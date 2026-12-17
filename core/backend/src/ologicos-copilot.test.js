@@ -661,12 +661,12 @@ test('pipeline : JSON invalide, timeout ou erreur du routeur → repli general +
   assert.ok(l.of('pipeline-step').some((e) => e.payload.step === 'intent' && e.payload.reason === 'INTENT_TIMEOUT'));
 });
 
-test('pipeline : un outil non chargé est refusé ; copilot_request_tools charge des outils autorisés, l\'approbation reste exigée', async () => {
+test('pipeline : un outil modificateur non chargé est chargé mais pas exécuté, même appelé deux fois ; le rappel exige l\'approbation', async () => {
   const w = await setup();
   const llmSrv = await fakeLlm('ollama', (r) => {
     if (isRouter(r)) return routeJson({ tools: ['ops_status'] });
-    if (r.toolResults.length === 0) return { tools: [{ name: 'ops_restart', args: { instanceId: w.prod.id } }] };
-    if (r.toolResults.length === 1) return { tools: [{ name: 'copilot_request_tools', args: { tools: ['ops_restart', 'ologicos_copilot_ask_diagnostic'] } }] };
+    const call = { name: 'ops_restart', args: { instanceId: w.prod.id } };
+    if (r.toolResults.length === 0) return { tools: [call, call] };
     if (r.toolResults.length === 2) return { tools: [{ name: 'ops_restart', args: { instanceId: w.prod.id } }] };
     return { text: 'fini' };
   });
@@ -675,11 +675,70 @@ test('pipeline : un outil non chargé est refusé ; copilot_request_tools charge
   await w.chat(w.admin, inst, 'Redémarre');
   const ap = await until(() => l.of('approval-required')[0]);
   assert.equal(globalThis.__ops.length, 0, 'rien n\'a été exécuté avant approbation, ni pour l\'outil non chargé');
-  const first = l.of('tool-result')[0].payload; assert.equal(first.status, 'error'); assert.match(first.result, /unknown_or_disabled_tool/);
-  const loaded = JSON.parse(l.of('tool-result')[1].payload.result).loaded; assert.deepEqual(loaded, ['ops_restart']);
+  const early = l.of('tool-result').map((e) => e.payload);
+  assert.equal(early.length, 2);
+  for (const p of early) { assert.equal(p.status, 'error'); assert.match(p.result, /tool_loaded_retry/); }
+  assert.equal(l.of('approval-required').length, 1);
+  assert.ok(parseReq('ollama', llmSrv.chats().at(-1).body).toolNames.includes('ops_restart'), 'le rappel est fait avec le schéma');
   assert.equal((await w.api(w.admin, 'POST', `/approvals/${ap.payload.approvalId}/approve`)).statusCode, 200);
   assert.equal((await done(l)).payload.status, 'done');
   assert.deepEqual(globalThis.__ops, [['restart', 'Prod']]);
+});
+
+test('pipeline : un outil readOnly non chargé est chargé et exécuté directement, puis mémorisé dans la session', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    if (isRouter(r)) return routeJson({ tools: ['ops_touch'] });
+    return r.toolResults.length === 0 ? { tools: [{ name: 'ops_status', args: { instanceId: w.prod.id } }] } : { text: 'fini' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  const { conversationId } = (await w.chat(w.admin, inst, 'État ?')).json();
+  assert.equal((await done(l)).payload.status, 'done');
+  assert.ok(!parseReq('ollama', llmSrv.chats()[1].body).toolNames.includes('ops_status'));
+  assert.deepEqual(l.of('tool-result').map((e) => e.payload.status), ['ok']);
+  assert.ok(l.of('pipeline-step').some((e) => e.payload.step === 'extend' && e.payload.tools.includes('ops_status')));
+  const conv = (await w.api(w.admin, 'GET', `/conversations/${conversationId}`)).json();
+  assert.ok(conv.sessionTools.includes('ops_status'));
+});
+
+test('pipeline : outil interdit ou inexistant appelé directement → même refus, rien n\'est chargé', async () => {
+  const w = await setup();
+  assert.equal((await w.api(w.admin, 'PUT', '/tools/policy', { deniedModules: [], deniedTools: ['ops_status'] })).statusCode, 200);
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    if (isRouter(r)) return routeJson({ tools: ['ops_touch'] });
+    return r.toolResults.length === 0 ? { tools: [{ name: 'ops_status', args: { instanceId: w.prod.id } }, { name: 'ghost_tool', args: {} }] } : { text: 'fini' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'État ?');
+  assert.equal((await done(l)).payload.status, 'done');
+  const results = l.of('tool-result').map((e) => e.payload);
+  assert.equal(results.length, 2);
+  for (const p of results) { assert.equal(p.status, 'error'); assert.match(p.result, /unknown_or_disabled_tool[^]*does not exist or is not permitted/); }
+  assert.ok(!l.of('pipeline-step').some((e) => e.payload.step === 'extend'));
+});
+
+test('pipeline : budget de chargement épuisé → message explicite, sans renvoi vers copilot_request_tools', async () => {
+  // 17 outils en lecture seule de plus, pour dépasser le budget de 16.
+  const extra = Array.from({ length: 17 }, (_, i) => ({ name: `ops_extra_${i}`, description: 'Extra', handler: 'status', readOnly: true }));
+  const file = path.join(dir, 'ops', 'module.json');
+  await writeFile(file, JSON.stringify({ ...opsManifest, mcp: { tools: [...opsManifest.mcp.tools, ...extra] } }));
+  cleanups.push(() => writeFile(file, JSON.stringify(opsManifest)));
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    if (isRouter(r)) return routeJson({ tools: ['ops_touch'] });
+    if (r.toolResults.length > 0) return { text: 'fini' };
+    const calls = extra.map((t) => ({ name: t.name, args: { instanceId: w.prod.id } }));
+    return { tools: [...calls, { name: 'copilot_request_tools', args: { tools: ['ops_status'] } }] };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Tout');
+  assert.equal((await done(l)).payload.status, 'done');
+  const results = l.of('tool-result').map((e) => e.payload);
+  assert.deepEqual(results.map((p) => p.status), [...Array(16).fill('ok'), 'error', 'error']);
+  for (const p of results.slice(16)) { assert.match(p.result, /tool_budget_exhausted/); assert.doesNotMatch(p.result, /copilot_request_tools/); }
 });
 
 test('session : les outils chargés restent actifs aux messages suivants, droits recalculés à chaque tour', async () => {

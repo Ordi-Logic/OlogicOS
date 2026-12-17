@@ -204,8 +204,31 @@ export async function runAgent({
   const usage = { in: 0, out: 0 };
   let iterations = 0; let status = 'done'; let finalText = '';
 
+  // Outils modificateurs chargés automatiquement pendant la réponse en cours : le modèle n'en a pas encore vu le schéma.
+  const awaitingSchema = new Set();
+  /**
+   * Définition de l'outil appelé. Un outil autorisé mais non chargé (nom lu dans une recette, un résultat d'outil, l'historique)
+   * est chargé à la volée, sur le même budget que `copilot_request_tools`. Lecture seule : exécuté tout de suite. Modificateur :
+   * jamais exécuté avant que le modèle l'ait rappelé avec le schéma sous les yeux (arguments devinés sinon).
+   */
+  function resolveCall(name) {
+    let def = active.get(name);
+    if (!def && routed && allowed.has(name)) {
+      if (extraLeft <= 0) return { error: { error: 'tool_budget_exhausted', message: `Tool "${name}" is not loaded and the tool-loading budget for this request is exhausted. Do not call it again and do not try to load tools: continue with the tools already loaded, or tell the user what remains to be done in a new message.` } };
+      extend({ tools: [name] });
+      def = active.get(name);
+      if (!def.readOnly) awaitingSchema.add(name);
+    }
+    if (!def) {
+      if (name === REQUEST_TOOL && routed && extraLeft <= 0) return { error: { error: 'tool_budget_exhausted', message: 'The tool-loading budget for this request is exhausted: no more tools can be loaded. Continue with the tools already loaded.' } };
+      return { error: { error: 'unknown_or_disabled_tool', message: `Tool "${name}" does not exist or is not permitted. Do not call it again.${active.has(REQUEST_TOOL) ? ` To find another tool, use ${REQUEST_TOOL} with a short search.` : ''}` } };
+    }
+    if (awaitingSchema.has(name)) return { def, error: { error: 'tool_loaded_retry', message: `Tool "${name}" was not loaded; it is loaded now but was NOT executed. Read its schema, then call it again with the correct arguments.` } };
+    return { def };
+  }
+
   async function executeCall(tc) {
-    const def = active.get(tc.name);
+    const { def, error: unavailable } = resolveCall(tc.name);
     // Un secret réservé à la carte d'approbation n'est jamais accepté du modèle.
     const secretSpec = def?.approvalSecrets ?? null;
     if (secretSpec && tc.args) tc.args = Object.fromEntries(Object.entries(tc.args).filter(([k]) => !secretSpec.fields.includes(k)));
@@ -224,7 +247,7 @@ export async function runAgent({
       return text;
     };
 
-    if (!def) return finish('error', { error: 'unknown_or_disabled_tool', message: `Tool "${tc.name}" is not loaded or not available. If it exists, load it first with ${REQUEST_TOOL}.` });
+    if (unavailable) return finish('error', unavailable);
     if (tc.argsError) return finish('error', { error: 'invalid_arguments', message: 'Tool arguments were not valid JSON.' });
     if (def.virtual && def.handler) {
       const started = Date.now();
@@ -292,6 +315,7 @@ export async function runAgent({
 
   for (;;) {
     if (signal?.aborted) { status = 'cancelled'; break; }
+    awaitingSchema.clear(); // les outils chargés jusqu'ici partent avec leur schéma dans cette requête
     const llmTools = toLlmTools(active);
     const allowTools = iterations < maxIter && llmTools.length > 0;
     let live = '';

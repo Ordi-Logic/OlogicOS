@@ -16,7 +16,7 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
     ...(specialist ? ['', specialist.prompt] : []),
     ...(recipe ? ['', recipe.steps] : []),
     ...(otherSpecialists.length ? ['', 'Earlier in this conversation you also acted as the following specialist(s); their guidance still applies:', ...otherSpecialists.map((o) => o.prompt)] : []),
-    ...(routed ? ['', 'Only the tools relevant to this request are loaded. If you need a tool that is not loaded, call `copilot_request_tools` (by name or with a short search) instead of guessing. Tools loaded earlier in this conversation stay loaded.', ...(unloadedModules.length ? [`Modules with no tool loaded yet: ${unloadedModules.join(', ')} (load a whole module with copilot_request_tools {"modules":["<id>"]}).`] : [])] : []),
+    ...(routed ? ['', 'Only the tools relevant to this request are loaded. If you need a tool that is not loaded, call `copilot_request_tools` (by name or with a short search) instead of guessing. Tools loaded earlier in this conversation stay loaded.', ...(unloadedModules.length ? [`Modules with tools not loaded yet: ${unloadedModules.join(', ')} (load a whole module with copilot_request_tools {"modules":["<id>"]}).`, 'Never tell the user that you have no tool for an action before you have looked for one with `copilot_request_tools`.'] : [])] : []),
     '',
     'Method:',
     '- A module tool whose schema requires `instanceId` acts on ONE configured instance: call `ologicos_list_instances` first to discover the identifiers. Never invent an instanceId, tool or value. Tools without a required `instanceId` are called directly (e.g. probing or running a command on a host that is not configured).',

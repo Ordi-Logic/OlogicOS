@@ -44,6 +44,13 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "files": {
+          "type": "object",
+          "description": "Les instances du module sont des stockages de fichiers (`ctx.storage`, référence `<moduleId>:<instanceId>`). Chaque valeur est une clé de `instanceConfig.schema` : type de pilote, accès opérateur, accès IA (`none`|`read`|`write`).",
+          "required": ["protocolKey", "operatorAccessKey", "aiAccessKey"],
+          "additionalProperties": false,
+          "properties": { "protocolKey": { "type": "string" }, "operatorAccessKey": { "type": "string" }, "aiAccessKey": { "type": "string" } }
+        },
         "ssh": {
           "type": "object",
           "required": ["hostKey", "usernameKey", "passwordKey", "osType"],
@@ -75,6 +82,14 @@
       "additionalProperties": false,
       "properties": {
         "autoGenerateFromSchema": { "type": "boolean", "default": true },
+        "featureGates": {
+          "type": "array", "maxItems": 8,
+          "description": "Valeurs d'un champ de config réservées à une fonctionnalité de licence, vérifiées à la création et à la modification seulement (402 LICENSE_FEATURE_REQUIRED).",
+          "items": {
+            "type": "object", "required": ["field", "values", "feature"], "additionalProperties": false,
+            "properties": { "field": { "type": "string" }, "values": { "type": "array", "minItems": 1, "items": { "type": "string" } }, "feature": { "type": "string" } }
+          }
+        },
         "credentialSlots": {
           "type": "array", "maxItems": 8,
           "description": "Blocs d'authentification pouvant être fournis par le coffre-fort du cœur. `map` : clé du secret du coffre → champ de `schema` ; une clé sensible ne peut viser qu'un champ secret. `set` : valeurs de config imposées quand ce type est utilisé. `values` : conversion d'une valeur du coffre. `requires` : valeurs acceptées pour une clé du coffre.",
@@ -111,6 +126,7 @@
               "label": { "type": "string" },
               "required": { "type": "boolean" },
               "encrypted": { "type": "boolean" },
+              "target": { "type": "boolean", "description": "true = le champ désigne la cible : s'il change, les secrets stockés doivent être ressaisis (en plus des champs hôte/port/URL détectés par leur nom)." },
               "default": {},
               "min": { "type": "number" },
               "max": { "type": "number" },

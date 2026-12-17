@@ -72,6 +72,7 @@
           "sftp",
           "ftp",
           "smb",
+          "nfs",
           "webdav",
           "s3",
           "gridfs"
@@ -104,6 +105,40 @@
         "key": "domain",
         "type": "string",
         "label": "module.fields.domain"
+      },
+      {
+        "key": "exportPath",
+        "type": "string",
+        "label": "module.fields.exportPath",
+        "target": true
+      },
+      {
+        "key": "uid",
+        "type": "number",
+        "label": "module.fields.uid",
+        "min": 0,
+        "max": 4294967295
+      },
+      {
+        "key": "gid",
+        "type": "number",
+        "label": "module.fields.gid",
+        "min": 0,
+        "max": 4294967295
+      },
+      {
+        "key": "nfsPort",
+        "type": "number",
+        "label": "module.fields.nfsPort",
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "mountPort",
+        "type": "number",
+        "label": "module.fields.mountPort",
+        "min": 1,
+        "max": 65535
       },
       {
         "key": "operatorAccess",

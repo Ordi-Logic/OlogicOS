@@ -27,7 +27,12 @@
       "tlsMode": "Chiffrement",
       "allowSelfSigned": "Accepter un certificat auto-signé",
       "share": "Nom du partage",
-      "domain": "Domaine ou groupe de travail"
+      "domain": "Domaine ou groupe de travail",
+      "exportPath": "Chemin de l’export",
+      "uid": "UID utilisé",
+      "gid": "GID utilisé",
+      "nfsPort": "Port NFS (vide = découverte automatique)",
+      "mountPort": "Port mountd (vide = découverte automatique)"
     },
     "options": {
       "tlsMode": {
@@ -45,7 +50,8 @@
     "google-drive": "Google Drive",
     "ftp": "FTP / FTPS",
     "smb": "SMB (partage Windows)",
-    "webdav": "WebDAV"
+    "webdav": "WebDAV",
+    "nfs": "NFS (v3)"
   },
   "cancel": "Annuler",
   "close": "Fermer",
@@ -158,7 +164,8 @@
       "gridfs": "Fichiers stockés dans une base MongoDB, au format GridFS.",
       "ftp": "Serveur FTP, avec ou sans TLS. Sans dossier de départ, celui du compte est utilisé.",
       "smb": "Partage Windows, Samba ou NAS. Nécessite smbclient sur le serveur OlogicOS. Les noms contenant ; \" * ? < > | : \\ ne sont pas accessibles.",
-      "webdav": "Nextcloud, ownCloud, NAS ou tout serveur WebDAV. Indiquer l’URL complète du dossier racine."
+      "webdav": "Nextcloud, ownCloud, NAS ou tout serveur WebDAV. Indiquer l’URL complète du dossier racine.",
+      "nfs": "Export NFSv3, sans montage sur le serveur OlogicOS. L’UID et le GID déterminent les droits sur les fichiers. Non pris en charge : NFSv4 seul, Kerberos. Un export en mode « secure » doit être passé en « insecure » pour accepter la connexion."
     }
   },
   "errors": {

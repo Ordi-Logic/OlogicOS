@@ -412,5 +412,19 @@
       "server": "Serveur",
       "unknown": "Inconnu"
     }
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "port-changed": "{{port}} : {{from}} → {{to}}",
+    "poe-fault": "{{port}}",
+    "tunnel-down": "{{tunnel}}",
+    "wan-down": "{{port}}"
+  },
+  "eventActions": {
+    "interface": "Action sur l'interface {{target}}",
+    "save": "Sauvegarde de la configuration",
+    "dhcp-reserve": "Réservation DHCP de {{target}}",
+    "dhcp-clear-binding": "Suppression du bail DHCP {{target}}",
+    "dhcp-clear-conflicts": "Effacement des conflits DHCP"
   }
 }

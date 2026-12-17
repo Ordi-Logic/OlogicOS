@@ -53,7 +53,7 @@ export async function recordScan(ctx, id, doc) { try { await col(ctx, id, 'scans
 export async function recordChanges(ctx, id, list) { if (list.length) { try { await col(ctx, id, 'changes')?.insertMany(list); } catch { /* best-effort */ } } }
 export async function audit(ctx, instance, action, target, result, userId) {
   try { await col(ctx, instance.id, 'actions')?.insertOne({ ts: new Date(), user: userId ?? null, action, target, result }); } catch { /* l'événement persisté sert d'audit */ }
-  ctx.events.emit('network-scanner.action', { action, target, result }, { instanceId: instance.id, severity: 'info', persist: true });
+  ctx.events.emit('network-scanner.action', { action, target, result, by: userId ?? null }, { instanceId: instance.id, severity: 'info', persist: true });
 }
 
 /** Champs édités par l'utilisateur : jamais écrasés par un scan. */

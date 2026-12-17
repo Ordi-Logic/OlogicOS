@@ -93,7 +93,7 @@ export async function createRoutes(ctx) {
     try {
       const host = V.host(req.body.host); const ports = V.adhocPorts(req.body.ports);
       const result = await scanAdhoc(ctx, { host, ports, timeoutMs: req.body.timeoutMs ?? 800, signal: AbortSignal.timeout(60_000) });
-      ctx.events.emit('network-scanner.action', { action: 'adhoc', target: result.ip ?? host, result: 'ok' }, { severity: 'info', persist: true });
+      ctx.events.emit('network-scanner.action', { action: 'adhoc', target: result.ip ?? host, result: 'ok', by: userOf(req) }, { severity: 'info', persist: true });
       return result;
     } catch (e) {
       if (e.code === 'INVALID_TARGET' || e.code === 'invalid_input' || e.code === 'too_many_ports' || e.code === 'bad_port') throw toHttp(e.code === 'INVALID_TARGET' ? 'out_of_scope' : e.code === 'bad_port' ? 'invalid_input' : e.code);

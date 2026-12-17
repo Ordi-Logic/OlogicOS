@@ -295,5 +295,49 @@
       "title": "Mettre à jour {{node}} ?",
       "warning": "apt-get dist-upgrade va installer les mises à jour sur {{node}} ({{count}} paquet(s) listé(s)). Des services Proxmox peuvent redémarrer. Le nœud ne sera pas redémarré automatiquement. Une fois lancée, l'installation ne peut pas être annulée d'ici."
     }
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "node-offline": "{{node}}",
+    "node-recovered": "{{node}}",
+    "vm-stopped-unexpectedly": [
+      "{{name}} ({{vmid}}) sur {{node}}",
+      "{{vmid}} sur {{node}}"
+    ],
+    "storage-high-usage": [
+      "{{storage}} à {{pct}} %",
+      "{{storage}}"
+    ],
+    "storage-recovered": "{{storage}}",
+    "task-failed": [
+      "{{type}} (VM {{vmid}}) sur {{node}} : {{status}}",
+      "{{type}} sur {{node}} : {{status}}"
+    ],
+    "updates-available": "{{count}} sur {{node}}",
+    "updates-cleared": "{{node}}",
+    "update-finished": "{{node}}",
+    "update-failed": [
+      "{{node}} (code {{exitCode}})",
+      "{{node}}"
+    ],
+    "update-recovered": "{{node}}"
+  },
+  "eventActions": {
+    "power:start": "Démarrage de {{target}}",
+    "power:stop": "Arrêt forcé de {{target}}",
+    "power:shutdown": "Extinction de {{target}}",
+    "power:reboot": "Redémarrage de {{target}}",
+    "power:reset": "Réinitialisation de {{target}}",
+    "power:suspend": "Suspension de {{target}}",
+    "power:resume": "Reprise de {{target}}",
+    "power": "Alimentation de {{target}}",
+    "snapshot.create": "Création d'un instantané de {{target}}",
+    "snapshot.rollback": "Restauration d'un instantané de {{target}}",
+    "snapshot.delete": "Suppression d'un instantané de {{target}}",
+    "config.update": "Modification de la configuration de {{target}}",
+    "backup": "Sauvegarde de {{target}}",
+    "updates.refresh": "Recherche de mises à jour sur {{target}}",
+    "updates.install": "Installation des mises à jour sur {{target}}",
+    "ssh.forget-host-key": "Oubli de la clé d'hôte SSH de {{target}}"
   }
 }

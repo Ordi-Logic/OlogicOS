@@ -122,5 +122,20 @@
     "sms": { "received": "SMS received", "sent": "SMS sent" },
     "account": { "down": "VoIP.ms account unreachable", "recovered": "VoIP.ms account restored" },
     "action": "Administration action"
+  },
+  "eventDetails": {
+    "balance.low": [
+      "${{balance}} (threshold ${{threshold}})"
+    ],
+    "balance.recovered": [
+      "${{balance}} (threshold ${{threshold}})"
+    ],
+    "sip.unregistered": "{{account}}",
+    "sip.registered": "{{account}}",
+    "account.down": "{{error}}"
+  },
+  "eventActions": {
+    "sms.send": "SMS sent ({{target}})",
+    "did.routing": "Routing change ({{target}})"
   }
 }

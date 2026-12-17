@@ -238,5 +238,12 @@
     "connection_lost": "Home Assistant connection lost",
     "connection_restored": "Home Assistant connection restored",
     "action": "Control action"
+  },
+  "eventDetails": {
+    "connection_lost": "{{code}}"
+  },
+  "eventActions": {
+    "pin.add": "Pinned {{target}}",
+    "pin.remove": "Unpinned {{target}}"
   }
 }

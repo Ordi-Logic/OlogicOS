@@ -141,5 +141,24 @@
     "update": { "available": "Mise à jour Plex disponible" },
     "session": { "terminated": "Session de lecture interrompue" },
     "action": "Action d'administration"
+  },
+  "eventDetails": {
+    "transcode.high_load": [
+      "{{transcodes}} en cours (seuil {{threshold}})",
+      "{{transcodes}}"
+    ],
+    "server.offline": "{{error}}",
+    "update.available": [
+      "{{current}} → {{available}}",
+      "{{current}}"
+    ]
+  },
+  "eventActions": {
+    "scan": "Analyse de la bibliothèque {{target}}",
+    "library.scan": "Analyse de la bibliothèque {{target}}",
+    "library.empty-trash": "Vidage de la corbeille de {{target}}",
+    "terminate": "Arrêt de la lecture ({{target}})",
+    "session.terminate": "Arrêt de la lecture ({{target}})",
+    "database.optimize": "Optimisation de la base Plex"
   }
 }

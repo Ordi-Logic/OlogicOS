@@ -346,5 +346,14 @@
     "ask": "Une approbation vous sera demandée au moment de l’exécution.",
     "approveButton": "Pré-approuver",
     "askButton": "Me demander au moment"
+  },
+  "events": {
+    "tool-audit": "Outil exécuté par le Co-Pilote"
+  },
+  "eventDetails": {
+    "tool-audit": [
+      "{{tool}} ({{outcome}})",
+      "{{tool}}"
+    ]
   }
 }

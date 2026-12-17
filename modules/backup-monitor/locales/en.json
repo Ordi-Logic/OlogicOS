@@ -161,5 +161,32 @@
     "down": "Source unreachable",
     "recovered": "Source recovered",
     "action": "Action performed"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "job-failed": [
+      "{{entity.name}}",
+      "{{kind}}"
+    ],
+    "sla-stale": [
+      "{{name}}",
+      "{{assetId}}"
+    ],
+    "sla-recovered": [
+      "{{name}}",
+      "{{assetId}}"
+    ],
+    "datastore-high-usage": [
+      "{{store}} at {{pct}}%",
+      "{{store}}"
+    ],
+    "datastore-recovered": "{{store}}",
+    "ingest": "{{assetId}} ({{status}})"
+  },
+  "eventActions": {
+    "verify": "Backup verification {{target}}",
+    "gc": "Garbage collection on datastore {{target}}",
+    "trigger": "Triggered backup job {{target}}",
+    "forget": "Stopped tracking {{target}}"
   }
 }

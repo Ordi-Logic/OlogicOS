@@ -59,5 +59,12 @@
   "events": {
     "down": "Cible hors service",
     "recovered": "Cible rétablie"
+  },
+  "eventDetails": {
+    "down": [
+      "{{host}} ({{reason}})",
+      "{{host}}"
+    ],
+    "recovered": "{{host}}"
   }
 }

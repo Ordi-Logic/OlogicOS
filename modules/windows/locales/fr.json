@@ -265,5 +265,47 @@
     "confirmTitle": "Redémarrer « {{name}} »",
     "confirmWarn": "L'ordinateur redémarrera dans 15 secondes. Les sessions et applications ouvertes seront fermées sans enregistrement.",
     "requested": "Redémarrage demandé : l'ordinateur redémarre dans {{seconds}} secondes."
+  },
+  "eventDetails": {
+    "cpu.high": [
+      "{{value}} % (seuil {{threshold}} %)",
+      "{{value}} %"
+    ],
+    "cpu.recovered": [
+      "{{value}} % (seuil {{threshold}} %)",
+      "{{value}} %"
+    ],
+    "memory.high": [
+      "{{value}} % (seuil {{threshold}} %)",
+      "{{value}} %"
+    ],
+    "memory.recovered": [
+      "{{value}} % (seuil {{threshold}} %)",
+      "{{value}} %"
+    ],
+    "disk.low": [
+      "{{drive}} ({{freePct}} % libre)",
+      "{{drive}}"
+    ],
+    "disk.recovered": [
+      "{{drive}} ({{freePct}} % libre)",
+      "{{drive}}"
+    ],
+    "service.stopped": "{{service}}",
+    "service.recovered": "{{service}}",
+    "eventlog.critical": "{{provider}} #{{eventId}} ({{log}}, ×{{count}})",
+    "reboot.pending": "{{reasons}}",
+    "updates.available": [
+      "{{total}} dont {{critical}} critique(s)"
+    ],
+    "updates.cleared": "{{total}}"
+  },
+  "eventActions": {
+    "service": "Action sur le service {{target}}",
+    "service:start": "Démarrage du service {{target}}",
+    "service:stop": "Arrêt du service {{target}}",
+    "service:restart": "Redémarrage du service {{target}}",
+    "host.reboot": "Redémarrage de l'hôte",
+    "updates.install": "Installation des mises à jour Windows"
   }
 }

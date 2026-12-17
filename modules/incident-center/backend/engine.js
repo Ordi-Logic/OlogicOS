@@ -20,7 +20,7 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
   const topo = createTopologyClient(ctx);
   let queue = Promise.resolve();
   let triage = null;
-  let unsub = null; let lastPurge = 0; let catalog = { at: 0, recovery: new Set() };
+  let unsub = null; let lastPurge = 0; let catalog = { at: 0, recovery: new Set(), labels: new Map() };
   const serial = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
   const log = (e, msg) => ctx.logger?.warn?.({ code: e?.code ?? 'ERR' }, msg);
   const emit = (type, payload, severity = 'info', persist = true) => { try { ctx.events.emit(type, payload, { severity, persist }); } catch (e) { log(e, 'incident-center emit'); } };
@@ -31,16 +31,24 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
 
   /** Les événements de rétablissement déclarés au catalogue : `module|stem`. Sert à repérer les alertes sans rétablissement. */
   function hasRecovery(moduleId, ruleKey) {
+    if (!refreshCatalog()) return true;
+    return catalog.recovery.has(`${moduleId}|${ruleKey}`);
+  }
+  const labelOf = (type) => (refreshCatalog() ? catalog.labels.get(type) ?? null : null);
+
+  /** Recharge le catalogue (60 s) ; false s'il est indisponible. */
+  function refreshCatalog() {
     if (now() - catalog.at > 60_000) {
-      catalog = { at: now(), recovery: new Set() };
+      catalog = { at: now(), recovery: new Set(), labels: new Map() };
       try {
         for (const e of ctx.catalog?.listEvents?.() ?? []) {
+          if (e.label) catalog.labels.set(e.type, e.label);
           const c = classify({ type: e.type, severity: 'info', payload: {} });
           if (c.kind === 'recovery') catalog.recovery.add(`${e.moduleId ?? 'core'}|${c.ruleKey}`);
         }
-      } catch { /* catalogue indisponible : on suppose un rétablissement */ catalog.at = 0; return true; }
+      } catch { /* catalogue indisponible : on suppose un rétablissement */ catalog.at = 0; return false; }
     }
-    return catalog.recovery.has(`${moduleId}|${ruleKey}`);
+    return true;
   }
 
   /** Planifie le premier palier applicable (base = maintenant) ; `grace` laisse le temps à la corrélation. */
@@ -74,9 +82,10 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       c = verdict.c;
     }
     const instanceName = instanceId === '-' ? null : await withTimeout(topo.instanceName(moduleId, instanceId));
+    const std = normalizePayload(ev.payload);
     const inc = {
       _id: store.newId(), fingerprint: fp, active: true, eventType: ev.type, ruleKey: c.ruleKey,
-      title: titleOf(ev.type, c.entityId, instanceName, normalizePayload(ev.payload).title), description: normalizePayload(ev.payload).summary ?? '',
+      title: titleOf(ev.type, c.entityId, instanceName, std.title, labelOf(ev.type), std.entity?.name), description: std.summary ?? '',
       sourceModule: moduleId, sourceInstanceId: instanceId, sourceInstanceName: instanceName, sourceEntityId: c.entityId, sourceHints: hintsOf(ev.payload),
       severity: c.severity, status: 'open', occurrenceCount: 1, firstSeenAt: t, lastSeenAt: t,
       acknowledgedAt: null, acknowledgedBy: null, resolvedAt: null, parentIncidentId: null, correlated: false,

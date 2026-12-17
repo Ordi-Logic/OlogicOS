@@ -63,5 +63,18 @@
     "no_diagnostics": "Aucun diagnostic pour cet incident.", "copilot_unavailable": "Le Co-Pilote n'est pas disponible.", "ai_triage_disabled": "L'analyse IA est désactivée pour ce centre d'incidents.",
     "generic": "Une erreur est survenue.", "incident_not_found": "Incident introuvable.", "incident_not_active": "L'incident n'est plus actif.", "invalid_request": "Requête invalide.",
     "invalid_maintenance": "Fenêtre de maintenance invalide.", "invalid_policy": "Politique invalide.", "maintenance_not_found": "Maintenance introuvable.", "policy_not_found": "Politique introuvable."
+  },
+  "events": {
+    "opened": "Incident ouvert",
+    "updated": "Incident mis à jour",
+    "resolved": "Incident résolu",
+    "escalated": "Incident escaladé",
+    "maintenance": "Maintenance planifiée",
+    "action": "Action sur le centre d'incidents"
+  },
+  "eventDetails": {
+    "opened": "{{sourceModule}}",
+    "resolved": "{{sourceModule}}",
+    "action": "{{kind}}"
   }
 }

@@ -270,5 +270,28 @@
     "min": "min",
     "sec": "s",
     "ms": "ms"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "connections-high": [
+      "{{usedPct}} % (seuil {{thresholdPct}} %)"
+    ],
+    "locks-blocking": [
+      "{{blocked}} session(s) bloquée(s) sur {{db}}",
+      "{{blocked}} session(s) bloquée(s)"
+    ],
+    "cache-low-hit-ratio": [
+      "{{db}} : {{hitPct}} % (seuil {{thresholdPct}} %)",
+      "{{db}}"
+    ],
+    "cache-recovered": "{{id}}"
+  },
+  "eventActions": {
+    "session.cancel": "Annulation de la requête de la session {{target}}",
+    "session.terminate": "Fermeture de la session {{target}}",
+    "vacuum": "VACUUM de {{target}}",
+    "reindex": "Réindexation de {{target}}",
+    "query.write": "Requête en écriture sur {{target}}",
+    "dump": "Export de la base {{target}}"
   }
 }

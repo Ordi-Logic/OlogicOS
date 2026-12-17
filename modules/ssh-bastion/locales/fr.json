@@ -187,5 +187,17 @@
     "pin": "Épingler cette empreinte",
     "noPin": "Sans empreinte épinglée, la clé d'hôte n'est pas vérifiée.",
     "saveError": "Enregistrement impossible"
+  },
+  "eventDetails": {
+    "action": [
+      "{{targetName}} ({{outcome}})",
+      "{{targetName}}"
+    ],
+    "session-opened": "{{targetName}}",
+    "session-closed": "{{targetName}}",
+    "session-denied": [
+      "{{targetName}} ({{reason}})",
+      "{{reason}}"
+    ]
   }
 }

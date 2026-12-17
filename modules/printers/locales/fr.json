@@ -179,5 +179,21 @@
     "hardware_resolved": "Erreur matérielle résolue",
     "print_job_failed": "Échec d'impression",
     "job_submitted": "Travail d'impression envoyé"
+  },
+  "eventDetails": {
+    "offline": "{{error}}",
+    "toner_low": [
+      "{{color}} ({{pct}} %)",
+      "{{color}}"
+    ],
+    "toner_recovered": "{{color}}",
+    "toner_empty_down": "{{color}}",
+    "toner_empty_cleared": "{{color}}",
+    "hardware_failed": "{{errors}}",
+    "print_job_failed": [
+      "{{job}} ({{code}})",
+      "{{code}}"
+    ],
+    "job_submitted": "{{job}}"
   }
 }

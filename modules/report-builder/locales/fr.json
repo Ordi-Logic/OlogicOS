@@ -388,5 +388,8 @@
       "UNAVAILABLE": "Le module de cette base de données est indisponible.",
       "noColumns": "La requête ne renvoie aucune colonne (aucune ligne ?)."
     }
+  },
+  "eventDetails": {
+    "delivery_failed": "{{failed}} / {{total}}"
   }
 }

@@ -4,13 +4,21 @@ const q = (props) => ({ type: 'object', properties: props });
 const idParam = { type: 'object', properties: { id: { type: 'string', maxLength: 40 } } };
 
 /** API : journal d'événements (/api/events) et jobs planifiés (/api/jobs). */
-export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler }) {
+export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler, usersRepo }) {
   const writer = { preHandler: app.requireRole('admin', 'operator') };
+
+  /** Ajoute `actor` (courriel du compte) aux événements dont `payload.by` est l'id d'un utilisateur existant. */
+  async function withActors(events) {
+    if (!usersRepo?.findById) return events;
+    const ids = [...new Set(events.map((e) => e.payload?.by).filter((by) => typeof by === 'string' && by && by !== 'mcp'))];
+    const emails = new Map(await Promise.all(ids.map(async (id) => [id, (await usersRepo.findById(id))?.email ?? null])));
+    return events.map((e) => (emails.get(e.payload?.by) ? { ...e, actor: emails.get(e.payload.by) } : e));
+  }
 
   if (eventsRepo) {
     app.get('/api/events', {
       schema: { querystring: q({ moduleId: { type: 'string' }, instanceId: { type: 'string' }, severity: { type: 'string' }, before: { type: 'string' }, limit: { type: 'integer' } }) },
-    }, async (req) => (await eventsRepo.list(req.query)).filter((e) => !e.moduleId || canAccessModule(req.currentUser, e.moduleId)));
+    }, async (req) => withActors((await eventsRepo.list(req.query)).filter((e) => !e.moduleId || canAccessModule(req.currentUser, e.moduleId))));
 
     app.post('/api/events/:id/ack', { ...writer, schema: { params: idParam } }, async (req, reply) => {
       const found = await eventsRepo.findById(req.params.id);

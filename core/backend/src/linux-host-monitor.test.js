@@ -202,6 +202,26 @@ test('collecte : snapshot normalisé, deltas, transitions sans répétition, dow
   assert.ok(!JSON.stringify(events).includes(SUDO_PW) && !JSON.stringify(events).includes('"pw"'));
 });
 
+test('service en échec : description et journal joints, expurgés ; SSH en échec ⇒ alerte quand même', async () => {
+  const events = [];
+  const inst = { id: `logs-${++seq}` };
+  const ctx = (exec) => ({ events: { emit: (type, payload) => events.push({ type, payload }) }, connectors: { ssh: { exec } } });
+  const snap = { rebootRequired: false, disks: [], failedServices: C.parseFailed(FAILED.split('\n')) };
+  const fresh = () => ({ rebootRequired: false, diskHigh: new Set(), failedUnits: new Set() });
+  const cfg = V.normConfig({ host: '192.168.1.20', username: 'root', authType: 'password', password: 'pw' });
+  const out = 'nginx: [emerg] bind() to 0.0.0.0:80 failed (98: Address already in use)\nupstream password=hunter2';
+
+  await C.transitions(snap, fresh(), ctx(async () => ({ code: 0, stdout: out, stderr: '', truncated: false })), inst, cfg);
+  const nginx = events.find((e) => e.payload.unit === 'nginx.service').payload;
+  assert.equal(nginx.summary, 'A high performance web server');
+  assert.match(nginx.rawOutput, /Address already in use/);
+  assert.ok(!nginx.rawOutput.includes('hunter2') && nginx.rawOutput.includes('[REDACTED]'));
+
+  events.length = 0;
+  await C.transitions(snap, fresh(), ctx(async () => { throw Object.assign(new Error('x'), { code: 'CONNECT' }); }), inst, cfg);
+  assert.deepEqual(events.map((e) => e.payload), [{ unit: 'nginx.service', summary: 'A high performance web server' }, { unit: 'foo.service', summary: 'Foo daemon' }]);
+});
+
 // ── Mises à jour ────────────────────────────────────────────────────────────────────────────
 test('audit apt : refresh via sudo, compteurs, cache, événement sécurité sur hausse, échec = stale', async () => {
   const { w, ctx, events, instance } = setup();

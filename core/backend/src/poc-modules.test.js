@@ -148,13 +148,14 @@ test('ping-monitor : statistiques, historique borné, outils MCP et clé en lect
   const bad = await root.callTool({ name: 'ping_monitor_get_history', arguments: { instanceId: i.id, limit: 9999 } });
   assert.equal(bad.isError, true);
 
-  // Clé dédiée en lecture seule : la vérification immédiate est déclarée readOnly (aucune approbation), elle reste appelable.
+  // Clé dédiée en lecture seule : la vérification immédiate enregistre un résultat et peut déclencher une alerte, elle est refusée.
   const key = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const ro = await client(key);
   const names = (await ro.listTools()).tools.map((t) => t.name);
   assert.ok(names.includes('ping_monitor_get_status'));
-  assert.ok(names.includes('ping_monitor_check_now'));
-  assert.ok(!(await ro.callTool({ name: 'ping_monitor_check_now', arguments: { instanceId: i.id } })).isError);
+  assert.ok(!names.includes('ping_monitor_check_now'));
+  assert.ok((await ro.callTool({ name: 'ping_monitor_check_now', arguments: { instanceId: i.id } })).isError);
+  assert.equal(out(await root.callTool({ name: 'ping_monitor_get_status', arguments: { instanceId: i.id } })).stats.count, 3); // aucune vérification enregistrée
 });
 
 test('routes REST des modules : JWT exigé, isolation entre modules', async () => {

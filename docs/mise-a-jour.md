@@ -28,7 +28,7 @@ Variables d'environnement : `DEPLOYMENT_MODE` (`docker`, `standalone`, `git` —
 5. **Bascule atomique** par `rename` : `<racine>` → `<racine>.previous`, staging → `<racine>`. `.env`, `backups/` et les modules ajoutés localement sont reportés.
 6. **Redémarrage** : le processus se termine (code 0) et le superviseur le relance. Un **chien de garde détaché** (`core/backend/scripts/updater-watchdog.mjs`, état dans `<racine>.updater/`) sonde `/api/health` pendant 30 s ; sans réponse saine il arrête le nouveau processus, restaure `<racine>.previous` (le code échoué est gardé dans `<racine>.failed`) et redémarre → statut `rolled_back`.
 
-Exigences : le **dossier parent** de l'application doit être inscriptible par l'utilisateur du service ; le service doit être relancé
+Exigences : le **dossier parent** de l'application doit être inscriptible par l'utilisateur du service, sinon `NOT_WRITABLE` (ex. : installer dans `/opt/ologicos/app` avec `/opt/ologicos` appartenant à `ologicos`, et non directement dans `/opt/OlogicOS`) ; le service doit être relancé
 automatiquement après `exit 0` — systemd : `Restart=always`, et soit `KillMode=process` soit un service autorisé à utiliser `systemd-run` (sinon la mise à jour est refusée avec `WATCHDOG_UNAVAILABLE`, car le chien de garde serait tué avec le service) ; PM2 : `autorestart` (défaut) ; sinon `UPDATER_RESTART=systemd|pm2` + `UPDATER_RESTART_TARGET`.
 
 Restauration manuelle : arrêter le service, `mv <racine> <racine>.failed && mv <racine>.previous <racine>`, redémarrer.

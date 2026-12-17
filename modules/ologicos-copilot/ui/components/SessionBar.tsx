@@ -51,7 +51,7 @@ export function TaskList({ tasks }: { tasks: Task[] }) {
         <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} className="ml-auto" />
       </button>
       {open && (
-        <ul className="max-h-32 space-y-1 overflow-auto border-t border-hud-border px-2.5 py-1.5">
+        <ul className="relative max-h-32 space-y-1 overflow-auto border-t border-hud-border px-2.5 py-1.5">
           {tasks.map((x, i) => (
             <li key={i} className={`flex items-center gap-2 ${TASK_STYLE[x.status].tone}`} data-status={x.status}>
               <Icon name={TASK_STYLE[x.status].icon} size={12} />

@@ -290,3 +290,85 @@ describe('i18n', () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe('Mises à jour du firmware', () => {
+  const fw = (extra: Record<string, unknown>) => ({ state: 'updates', version: '26.7.1', updates: 1, packages: [{ name: 'curl', current: '8.19', next: '8.20', reason: 'upgrade' }], needsReboot: true, lastCheck: null, majorVersion: null, message: null, ...extra });
+  const serve = (state: Record<string, unknown>) => {
+    const original = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, opts?: { method?: string; json?: unknown }) => {
+      if (!opts?.method && url.endsWith('/firmware')) return fw(state);
+      if (!opts?.method && url.endsWith('/firmware/progress')) return { busy: false, status: 'done' };
+      if (!opts?.method && url.endsWith('/logs')) return [];
+      return original(url, opts);
+    });
+  };
+  const open = async () => {
+    snap = snapshot();
+    render(<Workspace initialInstanceId="i1" />);
+    fireEvent.click(await screen.findByRole('tab', { name: fr.tabs.services }));
+  };
+
+  it('liste les paquets et ne lance la mise à jour qu’après saisie de UPDATE', async () => {
+    serve({});
+    await open();
+    expect(await screen.findByText('8.20')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: fr.firmware.install }));
+    const dialog = screen.getByRole('dialog', { name: fr.firmware.confirmTitle });
+    expect(dialog).toHaveTextContent(fr.firmware.confirmReboot);
+    const confirm = within(dialog).getByRole('button', { name: fr.firmware.install });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'UPDATE' } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(posts).toContainEqual({ url: '/api/modules/opnsense/instances/i1/firmware/update', method: 'POST', json: { confirm: 'UPDATE' } }));
+    expect(await screen.findByTestId('opnsense-firmware-phase')).toHaveTextContent(fr.firmware.phase.running);
+    expect(screen.getByRole('button', { name: fr.firmware.check })).toBeDisabled();
+  });
+
+  it('suivi : une API injoignable est un redémarrage, pas un échec ; terminé au retour du pare-feu', async () => {
+    let call = 0;
+    serve({});
+    const served = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, opts?: { method?: string; json?: unknown }) => {
+      if (!opts?.method && url.endsWith('/firmware/progress')) {
+        call += 1;
+        if (call === 1) return { busy: true, status: 'running' }; // opération déjà en cours à l'ouverture : suivi repris
+        if (call === 2) throw new Error('CONNECT');
+        return { busy: false, status: 'error' }; // après redémarrage : journal vide
+      }
+      return served(url, opts);
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await open();
+      const phase = await screen.findByTestId('opnsense-firmware-phase');
+      expect(phase).toHaveTextContent(fr.firmware.phase.running);
+      await vi.advanceTimersByTimeAsync(5100);
+      await waitFor(() => expect(phase).toHaveTextContent(fr.firmware.phase.rebooting));
+      await vi.advanceTimersByTimeAsync(5100);
+      await waitFor(() => expect(phase).toHaveTextContent(fr.firmware.phase.done));
+      expect(posts).toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each(['up_to_date', 'unknown', 'major_only', 'error'] as const)('état %s : pas de bouton d’installation', async (state) => {
+    serve({ state, updates: 0, packages: [], needsReboot: false });
+    await open();
+    expect(await screen.findByText(fr.firmware.state[state])).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: fr.firmware.install })).toBeNull();
+  });
+});
+
+describe('Widget : mises à jour', () => {
+  const withFw = (firmware: Record<string, unknown>) => { const s = snapshot(); return { ...s, system: { ...s.system, firmware } }; };
+  it.each([
+    [{ state: 'updates', updates: 3, needsReboot: false }, '3 mises à jour disponibles'],
+    [{ state: 'updates', updates: 1, needsReboot: false }, '1 mise à jour disponible'],
+    [{ state: 'major_only', updates: 0, needsReboot: false }, fr.widget.major],
+    [{ state: 'up_to_date', updates: 0, needsReboot: false }, fr.firmware.upToDate],
+    [{ state: 'unknown', updates: 0, needsReboot: false }, fr.firmware.state.unknown],
+  ])('%o', async (firmware, text) => {
+    snap = withFw(firmware);
+    render(<Widget mode="single" instanceId="i1" />);
+    expect(await screen.findByTestId('opnsense-updates-line')).toHaveTextContent(text);
+  });
+});

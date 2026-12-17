@@ -187,7 +187,10 @@ export async function runAgent({
   }
   // Y compris les modules chargés en partie : sinon le modèle conclut que les outils manquants n'existent pas.
   const unloadedModules = routed ? modules.map((m) => m.id).filter((id) => moduleTools(id).some((t) => !active.has(t.name))) : [];
-  const system = buildSystemPrompt({ language, modules, now, mode, override: config.systemPromptOverride, toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories });
+  // Identifiants donnés d'emblée : l'historique ne conserve pas les résultats d'outils, le modèle les inventerait sinon.
+  const toolModules = new Set([...allowed.values()].map((t) => t.moduleId));
+  const instances = (await loadInstances().catch(() => [])).filter((i) => toolModules.has(i.moduleId));
+  const system = buildSystemPrompt({ instances, language, modules, now, mode, override: config.systemPromptOverride, toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories });
 
   const nameOf = async (id) => (id ? (await loadInstances()).find((i) => i.instanceId === id)?.name ?? null : null);
 
@@ -262,7 +265,22 @@ export async function runAgent({
     return { def };
   }
 
+  /**
+   * Certains modèles traitent un module comme un outil « dispatcher » : `windows` + `{ tool: 'windows_check_updates', … }`.
+   * L'appel est réécrit vers l'outil réel AVANT tout contrôle (chargement, préflight, approbation), et seulement si cet outil
+   * est autorisé et appartient au module nommé.
+   */
+  function unwrapDispatcherCall(tc) {
+    if (active.has(tc.name) || allowed.has(tc.name) || tc.argsError) return;
+    const { tool, args: inner, ...rest } = tc.args ?? {};
+    const owner = typeof tool === 'string' ? allowed.get(tool)?.moduleId : null;
+    if (!owner || owner.replace(/-/g, '_') !== String(tc.name).replace(/-/g, '_')) return;
+    tc.name = tool;
+    tc.args = { ...rest, ...(inner && typeof inner === 'object' && !Array.isArray(inner) ? inner : {}) };
+  }
+
   async function executeCall(tc) {
+    unwrapDispatcherCall(tc);
     const { def, error: unavailable } = resolveCall(tc.name);
     // Un secret réservé à la carte d'approbation n'est jamais accepté du modèle.
     const secretSpec = def?.approvalSecrets ?? null;

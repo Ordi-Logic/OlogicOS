@@ -175,7 +175,7 @@ test('manifeste valide, outils MCP ; une clé lecture seule ne voit que les outi
   assert.deepEqual(names, ['proxmox_ve_create_snapshot', 'proxmox_ve_delete_snapshot', 'proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_get_update_status', 'proxmox_ve_guest_power', 'proxmox_ve_install_updates', 'proxmox_ve_list_guests', 'proxmox_ve_list_snapshots', 'proxmox_ve_list_tasks', 'proxmox_ve_list_updates', 'proxmox_ve_refresh_updates', 'proxmox_ve_rollback_snapshot']);
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const roNames = (await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('proxmox_ve_')).sort();
-  assert.deepEqual(roNames, ['proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_get_update_status', 'proxmox_ve_list_guests', 'proxmox_ve_list_snapshots', 'proxmox_ve_list_tasks', 'proxmox_ve_list_updates']);
+  assert.deepEqual(roNames, ['proxmox_ve_get_cluster_summary', 'proxmox_ve_get_topology_facts', 'proxmox_ve_get_update_status', 'proxmox_ve_list_guests', 'proxmox_ve_list_snapshots', 'proxmox_ve_list_tasks', 'proxmox_ve_list_updates', 'proxmox_ve_refresh_updates']);
 });
 
 test('test-connection : succès, jeton erroné, secrets masqués réutilisés ; jamais de secret en réponse', async () => {

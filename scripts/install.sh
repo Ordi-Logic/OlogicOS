@@ -1,0 +1,563 @@
+#!/usr/bin/env bash
+# Installateur d'OlogicOS : télécharge la dernière release GitHub (vérifiée par SHA-256) et l'installe
+# en Docker, en local avec systemd ou en local avec PM2. Aide : ./install.sh --help
+set -euo pipefail
+
+REPO="Ordi-Logic/OlogicOS"
+MODE=""
+DIR="/opt/ologicos"
+SVC_USER="ologicos"
+PORT="3000"
+VERSION=""
+MONGO_URI_OPT=""
+INSTALL_NODE=0
+INSTALL_MONGO=0
+ASSUME_YES=0
+DRY_RUN=0
+
+APP=""
+STAGING=""
+TMP=""
+CREATED_DIR=0
+
+if [[ -t 1 ]]; then
+  B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'
+else
+  B=""; G=""; Y=""; R=""; N=""
+fi
+step() { printf '\n%s==> %s%s\n' "$B" "$*" "$N"; }
+ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*" >&2; }
+die()  { printf '  %s✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+usage() {
+  cat <<'EOF'
+Installateur d'OlogicOS (Linux, à lancer en root)
+
+Usage : sudo bash install.sh [options]
+Sans option, le script pose les questions nécessaires.
+
+  --mode <docker|systemd|pm2>  Méthode d'installation
+  --dir <chemin>               Dossier d'installation (défaut : /opt/ologicos, application dans <dir>/app)
+  --user <nom>                 Utilisateur système du service, modes systemd et pm2 (défaut : ologicos)
+  --port <n>                   Port HTTP (défaut : 3000)
+  --version <vX.Y.Z>           Release à installer (défaut : la dernière)
+  --mongo-uri <uri>            URI d'une base MongoDB existante
+  --install-node               Installe Node.js 22 LTS sans demander, s'il est absent ou trop ancien
+  --install-mongo              Installe MongoDB 8.0 sans demander, s'il n'est pas détecté
+  -y, --yes                    Aucune question : --mode devient obligatoire ; Node.js, MongoDB, Docker
+                               et PM2 ne sont installés que sur option explicite (ou déjà présents)
+  --dry-run                    Affiche ce qui serait fait, sans rien modifier
+  -h, --help                   Cette aide
+
+Exemples :
+  sudo bash install.sh
+  sudo bash install.sh --mode systemd --install-node --install-mongo -y
+  sudo bash install.sh --mode docker --port 8080
+EOF
+}
+
+# Les questions sont lues sur /dev/tty : stdin peut être le script lui-même (curl … | sudo bash).
+can_ask() { [[ $ASSUME_YES -eq 0 ]] && { : </dev/tty; } 2>/dev/null; }
+confirm() {
+  can_ask || return 1
+  local a
+  read -r -p "  $1 [o/N] " a </dev/tty || return 1
+  [[ $a =~ ^([oOyY]|oui|yes)$ ]]
+}
+
+parse_args() {
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --mode|--dir|--user|--port|--version|--mongo-uri)
+        [[ $# -ge 2 && -n $2 ]] || die "L'option $1 attend une valeur."
+        case $1 in
+          --mode) MODE=$2 ;;
+          --dir) DIR=$2 ;;
+          --user) SVC_USER=$2 ;;
+          --port) PORT=$2 ;;
+          --version) VERSION=$2 ;;
+          --mongo-uri) MONGO_URI_OPT=$2 ;;
+        esac
+        shift 2 ;;
+      --install-node) INSTALL_NODE=1; shift ;;
+      --install-mongo) INSTALL_MONGO=1; shift ;;
+      -y|--yes) ASSUME_YES=1; shift ;;
+      --dry-run) DRY_RUN=1; shift ;;
+      -h|--help) usage; exit 0 ;;
+      *) die "Option inconnue : $1 (voir --help)" ;;
+    esac
+  done
+}
+
+choose_mode() {
+  if [[ -z $MODE ]]; then
+    can_ask || die "Précisez --mode docker, systemd ou pm2."
+    cat <<EOF
+
+  Comment voulez-vous installer OlogicOS ?
+    1) Docker       — conteneurs OlogicOS + MongoDB
+    2) systemd      — local (Node.js), service système
+    3) PM2          — local (Node.js), géré par PM2
+EOF
+    local c
+    read -r -p "  Choix [1-3] : " c </dev/tty
+    case $c in 1) MODE=docker ;; 2) MODE=systemd ;; 3) MODE=pm2 ;; *) die "Choix invalide." ;; esac
+  fi
+  [[ $MODE =~ ^(docker|systemd|pm2)$ ]] || die "Mode invalide : $MODE (docker, systemd ou pm2)."
+}
+
+valid_mongo_uri() { [[ $1 =~ ^mongodb(\+srv)?://[^[:space:]\'\"]+$ ]]; }
+
+validate_args() {
+  [[ $PORT =~ ^[0-9]{1,5}$ ]] && ((10#$PORT >= 1 && 10#$PORT <= 65535)) || die "Port invalide : $PORT"
+  PORT=$((10#$PORT))
+  DIR=${DIR%/}
+  [[ $DIR =~ ^/[A-Za-z0-9._/-]+$ && "/$DIR/" != *"/../"* ]] || die "--dir doit être un chemin absolu, sans espace ni « .. »."
+  [[ $SVC_USER =~ ^[a-z_][a-z0-9_-]*$ && $SVC_USER != root ]] || die "--user invalide (et ne peut pas être root)."
+  if [[ -n $VERSION ]]; then
+    VERSION="v${VERSION#v}"
+    [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || die "Version invalide : $VERSION"
+  fi
+  if [[ -n $MONGO_URI_OPT ]]; then
+    valid_mongo_uri "$MONGO_URI_OPT" || die "--mongo-uri invalide (mongodb:// ou mongodb+srv://, sans espace ni guillemet)."
+  fi
+  # Chemin réel : server.js compare import.meta.url à argv[1], un lien symbolique l'empêcherait de démarrer.
+  DIR=$(realpath -m -- "$DIR")
+  [[ $DIR =~ ^/[A-Za-z0-9._/-]+$ ]] || die "--dir pointe vers un chemin non pris en charge : $DIR"
+  APP="$DIR/app"
+}
+
+port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+preflight() {
+  step "Vérifications"
+  [[ $(uname -s) == Linux ]] || die "Ce script ne fonctionne que sous Linux (voir INSTALL.md pour les autres systèmes)."
+  if [[ $DRY_RUN -eq 0 ]]; then
+    [[ $(id -u) -eq 0 ]] || die "Lancez ce script en root (sudo)."
+  fi
+  local t
+  for t in curl tar gzip sha256sum; do have "$t" || die "Outil manquant : $t"; done
+
+  if [[ -e $APP ]]; then
+    die "$APP existe déjà. Rien n'a été modifié : pour mettre à jour, utilisez Paramètres système → Mises à jour."
+  fi
+  # Le dossier sera donné à l'utilisateur du service : ne jamais s'approprier un dossier déjà occupé.
+  if [[ -d $DIR && -n $(ls -A "$DIR") ]]; then
+    die "$DIR existe et n'est pas vide. Choisissez un autre dossier avec --dir."
+  fi
+  if [[ $MODE == systemd || $MODE == pm2 ]]; then
+    have systemctl && [[ -d /run/systemd/system ]] || die "systemd est requis pour le mode $MODE (démarrage automatique)."
+    have runuser || die "Outil manquant : runuser (paquet util-linux)."
+    if have id && id -u "$SVC_USER" >/dev/null 2>&1; then
+      [[ $(id -u "$SVC_USER") -ne 0 ]] || die "L'utilisateur $SVC_USER a les droits de root."
+    fi
+  fi
+  if [[ $MODE == systemd && -e /etc/systemd/system/ologicos.service ]]; then
+    die "/etc/systemd/system/ologicos.service existe déjà. Rien n'a été modifié."
+  fi
+  if [[ $MODE == pm2 && -e /etc/systemd/system/pm2-$SVC_USER.service ]]; then
+    die "/etc/systemd/system/pm2-$SVC_USER.service existe déjà. Rien n'a été modifié."
+  fi
+  if port_busy "$PORT"; then die "Le port $PORT est déjà utilisé. Choisissez-en un autre avec --port."; fi
+  ok "Système prêt (mode $MODE, port $PORT, dossier $DIR)"
+}
+
+resolve_version() {
+  step "Recherche de la release GitHub"
+  if [[ -z $VERSION ]]; then
+    local json
+    json=$(curl -fsSL --retry 3 -H 'Accept: application/vnd.github+json' \
+      "https://api.github.com/repos/$REPO/releases/latest") || die "Impossible d'interroger GitHub (réseau, ou limite de requêtes). Réessayez, ou précisez --version."
+    [[ $json =~ \"tag_name\"[[:space:]]*:[[:space:]]*\"(v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?)\" ]] || die "Aucune release exploitable trouvée."
+    VERSION=${BASH_REMATCH[1]}
+  fi
+  ok "Version à installer : $VERSION"
+}
+
+# ---------------------------------------------------------------- Node.js
+# Contrainte de Vite : ^20.19 || >=22.12
+node_ok() {
+  have node && have npm || return 1
+  node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>22?0:1)' 2>/dev/null || return 1
+  node --env-file-if-exists=/dev/null -e '' 2>/dev/null
+}
+
+install_node() {
+  local arch
+  case $(uname -m) in
+    x86_64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) die "Architecture $(uname -m) non prise en charge : installez Node.js 22 manuellement." ;;
+  esac
+  local base="https://nodejs.org/dist/latest-v22.x" sums line file
+  sums=$(curl -fsSL --retry 3 "$base/SHASUMS256.txt") || die "Impossible de joindre nodejs.org."
+  line=$(grep -E "^[a-f0-9]{64}  node-v22\.[0-9]+\.[0-9]+-linux-$arch\.tar\.gz$" <<<"$sums") || die "Archive Node.js introuvable pour linux-$arch."
+  file=${line##* }
+  local b
+  for b in node npm npx; do
+    if [[ -e /usr/local/bin/$b && ! -L /usr/local/bin/$b ]]; then
+      die "/usr/local/bin/$b existe et n'est pas un lien : mettez Node.js à jour avec la méthode qui l'a installé."
+    fi
+  done
+  curl -fL --retry 3 --progress-bar -o "$TMP/$file" "$base/$file" || die "Téléchargement de Node.js échoué."
+  (cd "$TMP" && sha256sum -c - <<<"$line" >/dev/null) || die "Somme SHA-256 de Node.js incorrecte."
+  local dest=/usr/local/lib/nodejs
+  mkdir -p "$dest"
+  tar -xzf "$TMP/$file" -C "$dest" --no-same-owner
+  chmod -R a+rX "$dest/${file%.tar.gz}"
+  for b in node npm npx; do ln -sfn "$dest/${file%.tar.gz}/bin/$b" "/usr/local/bin/$b"; done
+  hash -r
+}
+
+ensure_node() {
+  step "Node.js"
+  if node_ok; then ok "Node.js $(node -v) ($(command -v node))"; return; fi
+  if have node; then
+    warn "Node.js $(node -v 2>/dev/null || echo '?') trouvé, mais OlogicOS exige 20.19+ ou 22.12+ (avec npm)."
+  else
+    warn "Node.js n'est pas installé (version requise : 20.19+ ou 22.12+)."
+  fi
+  if [[ $DRY_RUN -eq 1 ]]; then ok "[dry-run] installation de Node.js 22 LTS proposée"; return; fi
+  if [[ $INSTALL_NODE -eq 1 ]] || confirm "Installer Node.js 22 LTS (nodejs.org, dans /usr/local) ?"; then
+    install_node
+    node_ok || die "Node.js a été installé mais reste inutilisable."
+    ok "Node.js $(node -v) installé"
+  else
+    die "Installez Node.js 22 (https://nodejs.org) puis relancez, ou ajoutez --install-node."
+  fi
+}
+
+# ---------------------------------------------------------------- MongoDB
+install_mongo() {
+  local id="" codename="" distro arch
+  if [[ -r /etc/os-release ]]; then
+    id=$(. /etc/os-release; echo "${ID:-}")
+    codename=$(. /etc/os-release; echo "${VERSION_CODENAME:-}")
+  fi
+  local component
+  case "$id:$codename" in
+    debian:bookworm|debian:trixie) distro=debian; component=main ;;
+    ubuntu:jammy|ubuntu:noble) distro=ubuntu; component=multiverse ;;
+    *) die "Installation automatique de MongoDB prise en charge sur Debian 12/13 et Ubuntu 22.04/24.04 seulement. Installez-le manuellement ou utilisez --mongo-uri." ;;
+  esac
+  arch=$(dpkg --print-architecture)
+  case "$distro:$arch" in
+    debian:amd64|ubuntu:amd64|ubuntu:arm64) ;;
+    *) die "MongoDB 8.0 n'est pas publié pour $distro/$arch. Utilisez --mongo-uri." ;;
+  esac
+  if [[ $arch == amd64 ]] && ! grep -qw avx /proc/cpuinfo; then
+    die "Ce processeur n'expose pas AVX, requis par MongoDB 5+ (sur une VM Proxmox : type de CPU « host »). Utilisez --mongo-uri."
+  fi
+
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq </dev/null
+  apt-get install -y -qq ca-certificates gnupg </dev/null
+  local key=/usr/share/keyrings/mongodb-server-8.0.gpg
+  curl -fsSL --retry 3 -o "$TMP/mongodb.asc" https://pgp.mongodb.com/server-8.0.asc || die "Clé du dépôt MongoDB introuvable."
+  gpg --batch --yes --dearmor -o "$key" "$TMP/mongodb.asc"
+  chmod 644 "$key"
+  echo "deb [ arch=$arch signed-by=$key ] https://repo.mongodb.org/apt/$distro $codename/mongodb-org/8.0 $component" \
+    > /etc/apt/sources.list.d/mongodb-org-8.0.list
+  apt-get update -qq </dev/null
+  apt-get install -y mongodb-org </dev/null || die "Installation de mongodb-org échouée."
+  systemctl enable --now mongod
+  local i
+  for ((i = 0; i < 30; i++)); do
+    if port_busy 27017; then ok "MongoDB 8.0 installé (écoute sur 127.0.0.1:27017)"; return; fi
+    sleep 1
+  done
+  die "MongoDB est installé mais ne répond pas : journalctl -u mongod"
+}
+
+ensure_mongo() {
+  step "MongoDB"
+  if [[ -n $MONGO_URI_OPT ]]; then ok "Base fournie par --mongo-uri"; return; fi
+  if port_busy 27017; then ok "MongoDB détecté sur 127.0.0.1:27017"; return; fi
+  warn "Aucun MongoDB détecté sur 127.0.0.1:27017."
+  if [[ $DRY_RUN -eq 1 ]]; then ok "[dry-run] installer MongoDB, saisir une URI ou continuer sans"; return; fi
+  if [[ $INSTALL_MONGO -eq 1 ]]; then install_mongo; return; fi
+  if ! can_ask; then warn "On continue sans : l'assistant web demandera l'URI."; return; fi
+  cat <<EOF
+    1) Installer MongoDB 8.0 sur cette machine
+    2) Saisir l'URI d'une base existante
+    3) Continuer sans (l'assistant web demandera l'URI)
+EOF
+  local c
+  read -r -p "  Choix [1-3] : " c </dev/tty
+  case $c in
+    1) install_mongo ;;
+    2)
+      # Saisie masquée : l'URI peut contenir un mot de passe.
+      read -r -s -p "  URI MongoDB : " MONGO_URI_OPT </dev/tty; echo
+      valid_mongo_uri "$MONGO_URI_OPT" || die "URI invalide (mongodb:// ou mongodb+srv://, sans espace ni guillemet)."
+      ok "URI enregistrée" ;;
+    3) ok "L'URI sera demandée par l'assistant web" ;;
+    *) die "Choix invalide." ;;
+  esac
+}
+
+# ---------------------------------------------------------------- Docker / PM2
+ensure_docker() {
+  step "Docker"
+  if ! have docker; then
+    warn "Docker n'est pas installé."
+    if [[ $DRY_RUN -eq 1 ]]; then ok "[dry-run] installation de Docker proposée"; return; fi
+    confirm "Installer Docker avec le script officiel get.docker.com ?" || die "Installez Docker + Compose v2 puis relancez."
+    curl -fsSL --retry 3 -o "$TMP/get-docker.sh" https://get.docker.com || die "Impossible de joindre get.docker.com."
+    sh "$TMP/get-docker.sh" </dev/null || die "Installation de Docker échouée."
+  fi
+  docker info >/dev/null 2>&1 || die "Le démon Docker ne répond pas (systemctl start docker)."
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 est requis (paquet docker-compose-plugin)."
+  if [[ -n $(docker ps -aq --filter label=com.docker.compose.project=ologicos) ]]; then
+    die "Des conteneurs du projet Compose « ologicos » existent déjà. Rien n'a été modifié."
+  fi
+  ok "$(docker --version)"
+}
+
+ensure_pm2() {
+  step "PM2"
+  if have pm2; then ok "PM2 présent ($(command -v pm2))"; return; fi
+  warn "PM2 n'est pas installé."
+  if [[ $DRY_RUN -eq 1 ]]; then ok "[dry-run] npm install -g pm2"; return; fi
+  confirm "Installer PM2 (npm install -g pm2) ?" || die "Installez PM2 (npm i -g pm2) puis relancez."
+  npm install -g pm2 </dev/null || die "Installation de PM2 échouée."
+  # Node.js installé par ce script : le binaire global est dans son préfixe, hors du PATH.
+  if ! have pm2; then
+    local p; p="$(npm prefix -g)/bin/pm2"
+    [[ -x $p ]] && ln -sfn "$p" /usr/local/bin/pm2
+    hash -r
+  fi
+  have pm2 || die "PM2 installé mais introuvable dans le PATH."
+  ok "PM2 installé"
+}
+
+# ---------------------------------------------------------------- Installation
+as_user() {
+  runuser -u "$SVC_USER" -- env -i HOME="$DIR" PATH="$PATH" PM2_HOME="$DIR/.pm2" "$@" </dev/null
+}
+
+download_release() {
+  step "Téléchargement d'OlogicOS $VERSION"
+  local file="OlogicOS-${VERSION#v}.tar.gz" base="https://github.com/$REPO/releases/download/$VERSION"
+  curl -fL --retry 3 --progress-bar -o "$TMP/$file" "$base/$file" || die "Archive $file introuvable dans la release $VERSION."
+  curl -fsSL --retry 3 -o "$TMP/SHA256SUMS" "$base/SHA256SUMS" || die "SHA256SUMS absent de la release : installation refusée."
+  local line
+  line=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1 "  " f; exit }' "$TMP/SHA256SUMS")
+  [[ $line =~ ^[a-fA-F0-9]{64}\  ]] || die "Aucune somme SHA-256 pour $file : installation refusée."
+  (cd "$TMP" && sha256sum -c - <<<"$line" >/dev/null) || die "Somme SHA-256 incorrecte : installation refusée."
+  ok "Somme SHA-256 vérifiée"
+
+  local listing
+  listing=$(tar -tzf "$TMP/$file") || die "Archive illisible."
+  if grep -qE '^/|(^|/)\.\.(/|$)' <<<"$listing"; then die "Archive refusée : chemins dangereux."; fi
+
+  if [[ ! -d $DIR ]]; then mkdir -p "$DIR"; CREATED_DIR=1; fi
+  chmod 755 "$DIR"
+  STAGING="$DIR/app.install"
+  mkdir "$STAGING"
+  tar -xzf "$TMP/$file" -C "$STAGING" --strip-components=1 --no-same-owner
+  [[ -f $STAGING/package.json ]] || die "Archive inattendue : package.json absent."
+  ok "Archive extraite"
+}
+
+write_env() {
+  local f="$STAGING/.env"
+  (
+    umask 077
+    {
+      echo "# Généré par scripts/install.sh — toutes les options : .env.example"
+      if [[ $MODE == docker ]]; then
+        echo "COMPOSE_PROJECT_NAME=ologicos"
+        echo "OLOGICOS_PORT=$PORT"
+      else
+        echo "NODE_ENV=production"
+        echo "PORT=$PORT"
+        if [[ $MODE == pm2 ]]; then
+          echo "UPDATER_RESTART=pm2"
+          echo "UPDATER_RESTART_TARGET=ologicos"
+        fi
+      fi
+      if [[ -n $MONGO_URI_OPT ]]; then printf "MONGO_URI='%s'\n" "$MONGO_URI_OPT"; fi
+    } > "$f"
+  )
+}
+
+build_local() {
+  step "Compilation (quelques minutes)"
+  if ! id -u "$SVC_USER" >/dev/null 2>&1; then
+    useradd --system --home-dir "$DIR" --no-create-home --shell /usr/sbin/nologin "$SVC_USER"
+    ok "Utilisateur système $SVC_USER créé"
+  fi
+  chown -R "$SVC_USER:" "$DIR"
+  as_user node --version >/dev/null || die "L'utilisateur $SVC_USER ne peut pas exécuter $(command -v node) (Node installé par nvm ?). Installez Node.js pour tout le système."
+  ( cd "$STAGING"
+    as_user npm ci --include=dev --no-audit --no-fund
+    as_user npm run build ) || die "La compilation a échoué (voir les messages ci-dessus)."
+  ( cd "$STAGING"; as_user npm prune --omit=dev --no-audit --no-fund ) || warn "npm prune ignoré"
+  [[ -f $STAGING/core/frontend/dist/index.html ]] || die "La compilation n'a pas produit l'interface web."
+  ok "Application compilée"
+}
+
+commit_app() {
+  mv -T "$STAGING" "$APP"
+  STAGING=""
+  CREATED_DIR=0
+}
+
+start_systemd() {
+  step "Service systemd"
+  cat > /etc/systemd/system/ologicos.service <<EOF
+[Unit]
+Description=OlogicOS
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$SVC_USER
+WorkingDirectory=$APP
+Environment=NODE_ENV=production
+ExecStart=$(command -v node) --env-file-if-exists=$APP/.env core/backend/src/server.js
+Restart=always
+# Requis pour les mises à jour automatiques : le chien de garde de rollback doit survivre au redémarrage du service.
+KillMode=process
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable --now ologicos
+  ok "Service ologicos activé"
+}
+
+start_pm2() {
+  step "PM2"
+  ( cd "$APP"
+    # PM2 lance node directement : en mode par défaut, argv[1] serait le conteneur de PM2 et server.js ne démarrerait pas.
+    as_user pm2 start "$(command -v node)" --name ologicos --interpreter none --cwd "$APP" \
+      -- "--env-file-if-exists=$APP/.env" core/backend/src/server.js
+    as_user pm2 save ) || die "Démarrage PM2 échoué."
+  pm2 startup systemd -u "$SVC_USER" --hp "$DIR" </dev/null || warn "Démarrage automatique non configuré : lancez « pm2 startup systemd -u $SVC_USER --hp $DIR »."
+  ok "Application démarrée par PM2 (utilisateur $SVC_USER)"
+}
+
+start_docker() {
+  step "Construction et démarrage des conteneurs (quelques minutes)"
+  ( cd "$APP"; docker compose up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose up -d --build"
+  ok "Conteneurs démarrés"
+}
+
+wait_health() {
+  step "Contrôle de santé"
+  local i
+  for ((i = 0; i < 60; i++)); do
+    if curl -fsS --noproxy '*' -m 3 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+      ok "OlogicOS répond sur le port $PORT"; return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+summary() {
+  local ip token="" logs restart keys
+  ip=$(hostname -I 2>/dev/null | awk '{print $1}') || true
+  case $MODE in
+    docker)
+      logs="cd $APP && docker compose logs -f ologicos"
+      restart="cd $APP && docker compose restart"
+      keys="volume Docker ologicos_ologicos_data (secrets/keys.json)"
+      token=$( (cd "$APP" && docker compose exec -T ologicos cat /data/ologicos/secrets/setup-token) 2>/dev/null </dev/null ) || token="" ;;
+    systemd)
+      logs="journalctl -u ologicos -f"
+      restart="systemctl restart ologicos"
+      keys="$APP/data/secrets/keys.json" ;;
+    pm2)
+      local run="runuser -u $SVC_USER -- env HOME=$DIR PM2_HOME=$DIR/.pm2 pm2"
+      logs="$run logs ologicos"
+      restart="$run restart ologicos"
+      keys="$APP/data/secrets/keys.json" ;;
+  esac
+  if [[ $MODE != docker && -r $APP/data/secrets/setup-token ]]; then token=$(<"$APP/data/secrets/setup-token"); fi
+
+  printf '\n%s%sOlogicOS %s est installé.%s\n\n' "$B" "$G" "$VERSION" "$N"
+  printf '  Ouvrir               http://%s:%s\n' "${ip:-localhost}" "$PORT"
+  if [[ -n $token ]]; then
+    printf "  Jeton d'installation %s\n" "$token"
+  elif [[ $MODE == docker ]]; then
+    printf "  Jeton d'installation cd %s && docker compose logs ologicos | grep -i jeton\n" "$APP"
+  else
+    printf "  Jeton d'installation %s/data/secrets/setup-token\n" "$APP"
+  fi
+  printf '  Journaux             %s\n' "$logs"
+  printf '  Redémarrer           %s\n' "$restart"
+  printf '\n  %sÀ sauvegarder :%s %s\n  Sans cette clé, les secrets enregistrés en base sont irrécupérables.\n\n' "$Y" "$N" "$keys"
+}
+
+cleanup() {
+  local rc=$?
+  if [[ -n $TMP ]]; then rm -rf -- "$TMP"; fi
+  # Échec avant la mise en place de l'application : on retire uniquement ce que ce script a extrait.
+  if [[ -n $STAGING && -d $STAGING ]]; then
+    rm -rf -- "$STAGING" "$DIR/.npm"
+    if [[ $CREATED_DIR -eq 1 ]]; then rmdir -- "$DIR" 2>/dev/null || true; fi
+  fi
+  exit "$rc"
+}
+
+main() {
+  parse_args "$@"
+  printf '%sInstallation d'\''OlogicOS%s\n' "$B" "$N"
+  choose_mode
+  validate_args
+  preflight
+  resolve_version
+
+  if [[ $DRY_RUN -eq 0 ]]; then
+    TMP=$(mktemp -d)
+    trap cleanup EXIT
+  fi
+
+  if [[ $MODE == docker ]]; then
+    ensure_docker
+  else
+    ensure_node
+    if [[ $MODE == pm2 ]]; then ensure_pm2; fi
+    ensure_mongo
+  fi
+
+  if [[ $DRY_RUN -eq 1 ]]; then
+    step "[dry-run] Étapes suivantes"
+    echo "  - télécharger OlogicOS-${VERSION#v}.tar.gz depuis github.com/$REPO et vérifier son SHA-256"
+    echo "  - installer dans $APP et écrire $APP/.env (0600)"
+    case $MODE in
+      docker)  echo "  - docker compose up -d --build (projet « ologicos », port $PORT)" ;;
+      systemd) echo "  - npm ci + npm run build sous l'utilisateur $SVC_USER"
+               echo "  - créer et activer /etc/systemd/system/ologicos.service" ;;
+      pm2)     echo "  - npm ci + npm run build sous l'utilisateur $SVC_USER"
+               echo "  - pm2 start + pm2 save + pm2 startup systemd -u $SVC_USER" ;;
+    esac
+    echo "  - attendre http://127.0.0.1:$PORT/api/health"
+    printf '\nRien n'\''a été modifié.\n'
+    return 0
+  fi
+
+  download_release
+  write_env
+  if [[ $MODE != docker ]]; then build_local; fi
+  commit_app
+  if [[ $MODE != docker ]]; then chown "$SVC_USER:" "$APP/.env"; fi
+  case $MODE in
+    docker) start_docker ;;
+    systemd) start_systemd ;;
+    pm2) start_pm2 ;;
+  esac
+  wait_health || die "OlogicOS est installé mais ne répond pas sur le port $PORT après 2 minutes : consultez les journaux du service."
+  summary
+}
+
+# Tout est dans des fonctions : un téléchargement tronqué (curl | bash) n'exécute rien.
+main "$@"

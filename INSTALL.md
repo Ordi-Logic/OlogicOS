@@ -12,6 +12,23 @@ OlogicOS démarre **sans aucune configuration** : au premier accès, un assistan
 
 ---
 
+## Installation automatique (Linux)
+
+Le script [`scripts/install.sh`](scripts/install.sh) télécharge la dernière release GitHub (somme SHA-256 vérifiée) et l'installe en **Docker**, en **local + systemd** ou en **local + PM2**. En local, il valide Node.js (20.19+ ou 22.12+) et propose d'installer Node.js 22 et MongoDB 8.0 s'ils manquent.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Ordi-Logic/OlogicOS/main/scripts/install.sh
+sudo bash install.sh                                                  # interactif
+sudo bash install.sh --mode systemd --install-node --install-mongo -y # sans question
+sudo bash install.sh --mode docker --port 8080
+```
+
+Toutes les options : `bash install.sh --help` ; aperçu sans rien modifier : `--dry-run`. Le script ne touche pas à une installation existante : les mises à jour se font ensuite dans *Paramètres système → Mises à jour*.
+
+Les sections suivantes décrivent l'installation manuelle.
+
+---
+
 ## Option A — Installation locale native (Linux / Windows / systemd / PM2)
 
 ### 1. Préparer
@@ -64,9 +81,10 @@ sudo systemctl enable --now ologicos && journalctl -u ologicos -f
 ### 4. PM2 (Linux / Windows)
 ```bash
 npm i -g pm2
-pm2 start core/backend/src/server.js --name ologicos --node-args="--env-file-if-exists=.env"
+pm2 start node --name ologicos --interpreter none -- --env-file-if-exists=.env core/backend/src/server.js
 pm2 save && pm2 startup      # démarrage automatique
 ```
+`--interpreter none` est nécessaire : `server.js` ne démarre que s'il est le script principal de `node`, ce qui n'est pas le cas dans le conteneur de processus par défaut de PM2.
 Windows : exécutez ces commandes dans PowerShell ; `pm2-windows-startup` (ou le Planificateur de tâches) relance PM2 au démarrage. Le fichier `keys.json` s'appuie sur les droits du profil utilisateur (le mode `0600` n'existe pas sous Windows) : lancez le service avec un compte dédié.
 
 ---

@@ -26,14 +26,14 @@ export default function Services({ instanceId, canAct }: { instanceId: string; c
   const th = 'px-2 py-1 text-left text-xs font-normal text-hud-muted';
 
   return (
-    <div className="flex flex-col gap-3" data-testid="lhm-services">
+    <div className="flex h-full flex-col gap-3" data-testid="lhm-services">
       <div role="group" aria-label={t('services.filter')} className="flex gap-1">
         {(['all', 'failed', 'active'] as Filter[]).map((k) => <Button key={k} variant={filter === k ? 'primary' : undefined} aria-pressed={filter === k} data-testid={`lhm-filter-${k}`} onClick={() => setFilter(k)}>{t(`services.f.${k}`)}</Button>)}
         <Button className="ml-auto" onClick={() => void load()}>{t('refresh')}</Button>
       </div>
       {loadErr && <p role="alert" className="text-sm text-hud-danger">{errText(t, loadErr)}</p>}
       {list === null && !loadErr ? <p className="text-sm text-hud-muted">{t('loading')}</p> : (
-        <div className="max-h-80 overflow-auto"><table className="w-full text-sm"><thead><tr><th className={th}>{t('services.unit')}</th><th className={th}>{t('services.state')}</th><th className={th} /></tr></thead>
+        <div className="min-h-32 flex-1 overflow-auto"><table className="w-full text-sm"><thead><tr><th className={th}>{t('services.unit')}</th><th className={th}>{t('services.state')}</th><th className={th} /></tr></thead>
           <tbody>{shown.map((s) => (
             <tr key={s.unit} className="border-t border-hud-border/40" data-testid="lhm-svc-row">
               <td className="px-2 py-1">{s.unit}<div className="text-xs text-hud-muted">{s.description}</div></td>
@@ -44,7 +44,7 @@ export default function Services({ instanceId, canAct }: { instanceId: string; c
               </span></td></tr>))}
             {shown.length === 0 && <tr><td colSpan={3} className="px-2 py-3 text-sm text-hud-muted">{t('services.empty')}</td></tr>}</tbody></table></div>)}
       {logAct.error && <p role="alert" className="text-sm text-hud-danger">{errText(t, logAct.error)}</p>}
-      {logs && <section><h3 className="mb-1 text-sm text-hud-primary">{t('services.journal', { unit: logs.unit })}</h3><pre data-testid="lhm-journal" className="max-h-64 overflow-auto whitespace-pre-wrap rounded border border-hud-border bg-hud-bg p-2 font-mono text-xs">{logs.text || t('services.noLogs')}</pre></section>}
+      {logs && <section className="shrink-0"><div className="mb-1 flex items-center justify-between gap-2"><h3 className="min-w-0 text-sm text-hud-primary">{t('services.journal', { unit: logs.unit })}</h3><Button data-testid="lhm-journal-close" onClick={() => setLogs(null)}>{t('services.closeLogs')}</Button></div><pre data-testid="lhm-journal" className="max-h-64 overflow-auto whitespace-pre-wrap rounded border border-hud-border bg-hud-bg p-2 font-mono text-xs">{logs.text || t('services.noLogs')}</pre></section>}
       {pending && <ConfirmDialog title={t('services.confirmTitle', { action: t(`services.a.${pending.action}`), unit: pending.unit })} warning={t('services.confirmWarn')} confirmLabel={t(`services.a.${pending.action}`)} busy={act.busy} error={errText(t, act.error)} onCancel={() => setPending(null)} onConfirm={doAct} />}
     </div>
   );

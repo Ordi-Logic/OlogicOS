@@ -10,7 +10,7 @@ export interface Iface { id: string; descr: string; device: string; status: 'up'
 export interface Service { id: string; name: string; description: string; running: boolean; locked: boolean }
 export interface Snapshot {
   ts: string; status: InstanceStatus; error?: string;
-  system: { name: string | null; version: string | null; uptimeSec: number | null; loadAvg: number[]; cpuPct: number | null; mem?: { totalB: number; usedB: number; pct: number } | null; disk?: { mount: string; pct: number | null } | null; tempC: number | null; firmware?: { updates: number; needsReboot: boolean } };
+  system: { name: string | null; version: string | null; uptimeSec: number | null; loadAvg: number[]; cpuPct: number | null; mem?: { totalB: number; usedB: number; pct: number } | null; disk?: { mount: string; pct: number | null } | null; tempC: number | null; firmware?: { state?: 'unknown' | 'up_to_date' | 'updates' | 'major_only' | 'error'; updates: number; needsReboot: boolean } };
   interfaces: Iface[]; gateways: Gateway[]; services: Service[];
   wan: { id: string; status: string; rxBps: number | null; txBps: number | null } | null;
   capabilities?: Capabilities; proxy?: ProxySummary;

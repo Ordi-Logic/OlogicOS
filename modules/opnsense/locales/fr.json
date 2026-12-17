@@ -173,13 +173,46 @@
     "title": "Services & démons"
   },
   "firmware": {
-    "title": "Micrologiciel",
+    "title": "Mises à jour",
     "version": "Version",
     "updates": "Mises à jour disponibles",
     "upToDate": "À jour",
     "check": "Rechercher les mises à jour",
     "checkStarted": "Vérification lancée.",
-    "needsReboot": "Un redémarrage est nécessaire."
+    "needsReboot": "Un redémarrage est nécessaire.",
+    "install": "Installer les mises à jour",
+    "lastCheck": "Dernière vérification : {{date}}",
+    "log": "Journal OPNsense",
+    "majorAvailable": "La version majeure {{version}} est disponible. Une montée de version majeure se fait depuis l'interface OPNsense.",
+    "confirmTitle": "Mise à jour du pare-feu",
+    "confirmWarn": "Les mises à jour mineures vont être installées. L'interface web sera relancée et le trafic peut être perturbé. Il est conseillé d'avoir une sauvegarde de la configuration.",
+    "confirmReboot": "Le pare-feu redémarrera automatiquement : tout le trafic qui le traverse sera interrompu.",
+    "state": {
+      "unknown": "Aucune vérification récente",
+      "up_to_date": "À jour",
+      "major_only": "Aucune mise à jour mineure",
+      "error": "La vérification a échoué"
+    },
+    "phase": {
+      "running": "Opération en cours…",
+      "rebooting": "Le pare-feu redémarre ou est injoignable, nouvelle tentative en cours…",
+      "done": "Opération terminée.",
+      "failed": "L'état de l'opération n'a pas pu être confirmé. Vérifiez dans l'interface OPNsense."
+    },
+    "pkg": {
+      "name": "Paquet",
+      "current": "Installé",
+      "next": "Nouveau",
+      "reason": "Action"
+    },
+    "reason": {
+      "new": "installation",
+      "reinstall": "réinstallation",
+      "upgrade": "mise à jour",
+      "downgrade": "rétrogradation",
+      "remove": "suppression",
+      "obsolete": "suppression"
+    }
   },
   "reboot": {
     "title": "Redémarrage du pare-feu",
@@ -196,6 +229,9 @@
     "message": "Message"
   },
   "widget": {
+    "updates_one": "{{count}} mise à jour disponible",
+    "updates_other": "{{count}} mises à jour disponibles",
+    "major": "Version majeure disponible",
     "summary_one": "{{count}} pare-feu · {{down}} hors ligne",
     "summary_other": "{{count}} pare-feux · {{down}} hors ligne",
     "gateways": "Passerelles",
@@ -214,6 +250,12 @@
     "range": "Valeur entre {{min}} et {{max}}"
   },
   "errors": {
+    "BUSY": "Une opération de mise à jour est déjà en cours",
+    "NO_UPDATES": "Aucune mise à jour à installer",
+    "MAJOR_ONLY": "Seule une version majeure est disponible : à faire depuis l'interface OPNsense",
+    "CHECK_REQUIRED": "Lancez d'abord une recherche de mises à jour",
+    "CHECK_FAILED": "La recherche de mises à jour a échoué côté OPNsense",
+    "REFUSED": "OPNsense a refusé l'opération",
     "TIMEOUT": "Délai dépassé",
     "CONNECT": "Connexion impossible",
     "AUTH": "Clé ou secret d'API refusé",

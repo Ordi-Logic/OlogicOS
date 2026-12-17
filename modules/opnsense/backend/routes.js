@@ -2,6 +2,7 @@ import { createClient, OpnError } from './client.js';
 import { collect } from './collect.js';
 import { stateOf, loadLatest, loadHistory, audit } from './state.js';
 import * as A from './actions.js';
+import * as F from './firmware.js';
 import { refreshCapabilities, detectInstalledPlugins, capsOf, requirePlugin } from './plugins.js';
 import * as Acme from './acme.js';
 import * as Haproxy from './haproxy.js';
@@ -16,7 +17,7 @@ const aliasBody = { type: 'object', additionalProperties: false, properties: { e
 
 // Traduit une erreur OPNsense en réponse HTTP : code seulement, jamais le message brut ni de secret.
 function toHttp(e) {
-  const statusCode = e.code === 'VALIDATION' || e.code === 'CONFIGTEST_FAILED' ? 422 : e.code === 'AMBIGUOUS' || e.code === 'IN_USE' || e.code === 'EXISTS' ? 409 : e.code === 'invalid_input' || e.code === 'invalid_target' || e.code === 'confirmation_required' ? 400 : e.code === 'NOT_FOUND' || e.code === 'NOT_INSTALLED' ? 404 : 502;
+  const statusCode = e.code === 'VALIDATION' || e.code === 'CONFIGTEST_FAILED' ? 422 : ['AMBIGUOUS', 'IN_USE', 'EXISTS', 'BUSY', 'NO_UPDATES', 'MAJOR_ONLY', 'CHECK_REQUIRED', 'CHECK_FAILED'].includes(e.code) ? 409 : e.code === 'invalid_input' || e.code === 'invalid_target' || e.code === 'confirmation_required' ? 400 : e.code === 'NOT_FOUND' || e.code === 'NOT_INSTALLED' ? 404 : 502;
   return Object.assign(new Error(e.code ?? 'error'), { statusCode, ...(e.fields ? { details: e.fields } : e.detail ? { details: [e.detail] } : {}) });
 }
 
@@ -77,10 +78,9 @@ export async function createRoutes(ctx) {
   router.get('/instances/:id/aliases', { schema: { params } }, run((api) => A.listAliases(api)));
   router.get('/instances/:id/services', { schema: { params } }, run((api) => A.listServices(api)));
   router.get('/instances/:id/logs', { schema: { params } }, run((api) => A.listLogs(api)));
-  router.get('/instances/:id/firmware', { schema: { params } }, run(async (api) => {
-    const f = await A.getFirmware(api);
-    return { status: f.status ?? null, version: f.product?.product_version ?? f.product_version ?? null, updates: Number(f.updates) || 0, needsReboot: String(f.needs_reboot) === '1', message: f.status_msg ?? null };
-  }));
+  router.get('/instances/:id/firmware', { schema: { params } }, run(async (api, _req, inst) => F.syncSnapshot(stateOf(inst.id), await F.getStatus(api))));
+  // admin/operator : le journal OPNsense peut citer le miroir configuré (clé d'abonnement Business).
+  router.get('/instances/:id/firmware/progress', { schema: { params }, ...act }, run((api) => F.getProgress(api, { withLog: true })));
 
   // ── Actions (admin/operator ; audit + événement persisté) ───────────────────────────────────
   router.post('/instances/:id/rules/:uuid/toggle', { schema: { params: withParams({ uuid: 1 }), body: { type: 'object', required: ['enabled'], additionalProperties: false, properties: { enabled: { type: 'boolean' } } } }, ...act },
@@ -99,7 +99,15 @@ export async function createRoutes(ctx) {
     doAction('alias.apply', async (api, _req, inst) => { const r = await A.applyAliases(api); pending.delete(inst.id); return r; }));
   router.post('/instances/:id/services/:name/:action', { schema: { params: withParams({ name: 1, action: 1 }) }, ...act },
     doAction('service', (api, req) => A.serviceAction(api, req.params.name, req.params.action), (req) => `${req.params.name}:${req.params.action}`));
-  router.post('/instances/:id/firmware/check', { schema: { params }, ...act }, doAction('firmware.check', (api) => A.checkFirmware(api)));
+  // `slow` porte l'état firmware du snapshot (relu toutes les 5 min) : on l'invalide pour que la prochaine collecte le relise.
+  router.post('/instances/:id/firmware/check', { schema: { params }, ...act }, doAction('firmware.check', async (api, _req, inst) => { const r = await F.startCheck(api); stateOf(inst.id).slow = null; return r; }));
+  router.post('/instances/:id/firmware/update', { schema: { params, body: { type: 'object', required: ['confirm'], additionalProperties: false, properties: { confirm: str(16) } } }, ...act },
+    doAction('firmware.update', async (api, req, inst) => {
+      if (req.body.confirm !== 'UPDATE') throw new OpnError('confirmation_required', 400);
+      const r = await F.startUpdate(api);
+      stateOf(inst.id).slow = null;
+      return r;
+    }));
   router.post('/instances/:id/reboot', { schema: { params, body: { type: 'object', required: ['confirm'], additionalProperties: false, properties: { confirm: str(16) } } }, ...act },
     doAction('reboot', (api, req) => A.reboot(api, req.body.confirm)));
 

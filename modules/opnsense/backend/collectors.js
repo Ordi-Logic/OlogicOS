@@ -1,3 +1,4 @@
+import { normFirmware } from './firmware.js';
 // Normalisation des réponses OPNsense (fonctions pures, testables avec des fixtures).
 // Chaque collecteur est isolé : un endpoint absent (plugin, version) n'abat pas la collecte.
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
@@ -33,11 +34,8 @@ export function normSystem({ info, time, resources, disk, activity, temps, firmw
   sys.disk = root ? { mount: root.mountpoint, pct: num(String(root.used_pct ?? '').replace('%', '')) } : null;
   const t = arr(temps).map((x) => num(x.temperature)).filter((x) => x !== null);
   sys.tempC = t.length ? Math.max(...t) : null;
-  sys.firmware = {
-    status: firmware?.status ?? null,
-    updates: num(firmware?.updates) ?? (arr(firmware?.upgrade_packages).length + arr(firmware?.new_packages).length),
-    needsReboot: String(firmware?.needs_reboot ?? '0') === '1',
-  };
+  const fw = normFirmware(firmware);
+  sys.firmware = { status: fw.status, state: fw.state, updates: fw.updates, needsReboot: fw.needsReboot };
   return sys;
 }
 

@@ -61,7 +61,10 @@ test('MCP : core_configure_instance_alerts (destructif, validé, audité) et cor
   const instances = { findById: async (i) => docs.get(String(i)) ?? null, update: async (i, { set }) => { Object.assign(docs.get(String(i)), set); } };
   const alerts = createAlertPolicies({ instances, registry: new Map([['m', { manifest }]]) });
   const events = [];
-  const service = { get: async (i) => { const d = docs.get(String(i)); if (!d) throw new Error('nf'); return { id: String(d._id), moduleId: d.moduleId }; } };
+  const service = {
+    get: async (i) => { const d = docs.get(String(i)); if (!d) throw new Error('nf'); return { id: String(d._id), moduleId: d.moduleId }; },
+    list: async () => [{ id, moduleId: 'm', name: 'Serveur M' }],
+  };
   const rt = createToolRuntime({ registry: new Map(), service, repos: {}, bus: { emit: (e) => events.push(e) }, config: { mcpToolTimeoutMs: 5000 }, log: { error() {} }, getAlerts: () => alerts });
   const full = { type: 'api-key', name: 'k', modules: ['*'], readOnly: false };
   const ro = { ...full, readOnly: true };
@@ -79,6 +82,10 @@ test('MCP : core_configure_instance_alerts (destructif, validé, audité) et cor
   assert.equal((await rt.callTool(full, 'core_configure_instance_alerts', { instanceId: id, moduleId: 'other', eventKey: 'm.down', enabled: false })).isError, true);
   assert.equal((await rt.callTool(ro, 'core_configure_instance_alerts', { instanceId: id, eventKey: 'm.down', enabled: false })).isError, true); // clé lecture seule
   assert.equal(docs.get(id).alertPolicies['m.down'], undefined);
+
+  const byName = await rt.callTool(full, 'core_configure_instance_alerts', { instanceId: 'serveur m', eventKey: 'm.disk-high', consecutiveCount: 4 });
+  assert.equal(byName.isError, false);
+  assert.equal(docs.get(id).alertPolicies['m.disk-high'].consecutiveCount, 4);
 
   const list = await rt.callTool(ro, 'core_list_instance_alerts', { instanceId: id });
   assert.equal(list.isError, false);

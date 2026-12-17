@@ -1,3 +1,4 @@
+import { findInstance, CORE_INSTANCE_TOOLS } from './instance-ref.js';
 import { providerOf } from './providers/index.js';
 import { buildCatalog, scopeOf, toLlmTools } from './tools.js';
 import { buildSystemPrompt } from './prompt.js';
@@ -169,7 +170,7 @@ export async function runAgent({
     }
     if (needsInstance && def.moduleId) {
       const wanted = typeof args.instanceId === 'string' ? args.instanceId : '';
-      const match = (list) => list.find((i) => i.instanceId === wanted && i.moduleId === def.moduleId);
+      const match = (list) => findInstance(list, wanted, def.moduleId);
       let found = match(await loadInstances());
       if (!found) found = match(await loadInstances(true)); // l'instance a pu être créée pendant ce tour
       if (!found) {
@@ -182,6 +183,12 @@ export async function runAgent({
         };
       }
       if (found.enabled === false) return { error: 'instance_disabled', message: `Instance "${found.name}" is disabled: ask the user to complete its secrets and enable it.` };
+      // Nom → id avant approbation : carte, autorisations de session, pré-approbations et audit restent indexés sur l'id.
+      args.instanceId = found.instanceId;
+    } else if (!def.moduleId && CORE_INSTANCE_TOOLS.has(tc.name) && args.instanceId) {
+      const scopeModule = typeof args.moduleId === 'string' && args.moduleId ? args.moduleId : null;
+      const found = findInstance(await loadInstances(), args.instanceId, scopeModule) ?? findInstance(await loadInstances(true), args.instanceId, scopeModule);
+      if (found) args.instanceId = found.instanceId; // sinon le cœur répond « instance introuvable »
     }
     // Test à blanc du cœur (schéma complet des arguments, jetons secretref, validations de création) : évite toute demande
     // d'approbation pour un appel qui échouerait de toute façon.
@@ -202,7 +209,7 @@ export async function runAgent({
     // Un secret réservé à la carte d'approbation n'est jamais accepté du modèle.
     const secretSpec = def?.approvalSecrets ?? null;
     if (secretSpec && tc.args) tc.args = Object.fromEntries(Object.entries(tc.args).filter(([k]) => !secretSpec.fields.includes(k)));
-    const argsMasked = redactDeep(tc.args);
+    let argsMasked = redactDeep(tc.args);
     let secrets = null;
     /** Défense en profondeur : une valeur saisie sur la carte ne revient ni au LLM, ni au navigateur, ni en base. */
     const scrub = (text) => Object.values(secrets ?? {}).reduce((acc, v) => acc.split(JSON.stringify(v).slice(1, -1)).join('********'), text);
@@ -235,6 +242,7 @@ export async function runAgent({
 
     const bad = await preflight(def, tc);
     if (bad) return finish('error', bad);
+    argsMasked = part.args = redactDeep(tc.args); // le contrôle préalable a pu remplacer un nom d'instance par son id
 
     // Politique globale (Paramètres système) : par défaut, tout outil destructif exige une confirmation humaine ; l'option
     // d'instance peut, en plus, l'exiger pour tous les outils modificateurs.

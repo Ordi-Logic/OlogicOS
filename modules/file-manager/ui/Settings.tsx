@@ -14,6 +14,7 @@ export const TRANSPORTS: Record<string, Field[]> = {
   sftp: [F('host', 'text', R), F('port', 'number', { default: 22 }), F('username', 'text', R), F('password', 'secret'), F('privateKey', 'textarea'), F('passphrase', 'secret'), F('hostKeySha256'), F('basePath', 'text', { default: '/' })],
   ftp: [F('host', 'text', R), F('port', 'number'), F('tlsMode', 'select', { default: 'explicit', options: ['explicit', 'implicit', 'none'] }), F('allowSelfSigned', 'boolean', { default: false }), F('username'), F('password', 'secret'), F('basePath')],
   smb: [F('host', 'text', R), F('port', 'number', { default: 445 }), F('share', 'text', R), F('domain'), F('username', 'text', R), F('password', 'secret'), F('basePath')],
+  nfs: [F('host', 'text', R), F('exportPath', 'text', R), F('uid', 'number', { default: 65534 }), F('gid', 'number', { default: 65534 }), F('nfsPort', 'number'), F('mountPort', 'number')],
   webdav: [F('endpoint', 'text', R), F('allowSelfSigned', 'boolean', { default: false }), F('username'), F('password', 'secret')],
   s3: [F('endpoint'), F('region', 'text', { default: 'us-east-1' }), F('bucket', 'text', R), F('accessKeyId', 'text', R), F('secretAccessKey', 'secret', R), F('forcePathStyle', 'boolean', { default: true }), F('basePrefix')],
   gridfs: [F('mongoUri', 'secret', R), F('dbName'), F('bucketName', 'text', { default: 'fs' })],

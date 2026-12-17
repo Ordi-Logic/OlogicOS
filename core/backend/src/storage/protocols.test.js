@@ -1,4 +1,4 @@
-// FTP, WebDAV et SMB passent la même suite de conformité, contre de petits serveurs en mémoire (FTP, WebDAV) et un faux smbclient.
+// FTP, WebDAV, SMB et NFS passent la même suite de conformité, contre de petits serveurs en mémoire (FTP, WebDAV, NFS) et un faux smbclient.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
@@ -6,6 +6,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import { conformance, serviceFor, admin, put } from './conformance.js';
 import { parseListing } from './drivers/smb.js';
+import { Writer, Reader } from './drivers/nfs/xdr.js';
 
 /** Arborescence en mémoire : clé = chemin absolu, valeur = Buffer (fichier) ou null (dossier). */
 function memfs() {
@@ -219,4 +220,134 @@ test('smb : lecture du format de listage', () => {
 
 \t\t976762584 blocks of size 1024. 500000 blocks available`;
   assert.deepEqual(parseListing(out).map((e) => [e.name, e.type, e.size]), [['Photos de vacances', 'dir', null], ['rapport 2026.pdf', 'file', 1048576], ['sans-attribut', 'file', 12]]);
+});
+
+/** Serveur ONC RPC en mémoire : portmapper, MOUNT v3 et NFS v3 sur un seul port. Un handle = le chemin dans l'arborescence. */
+async function nfsServer(tree, seen = {}) {
+  let port;
+  const links = new Map();
+  const attr = (w, p) => {
+    const v = tree.m.get(p);
+    w.u32(links.has(p) ? 5 : v === null ? 2 : 1).u32(0o644).u32(1).u32(0).u32(0).u64(v?.length ?? 0).u64(0).u32(0).u32(0).u64(1).u64(1);
+    return w.u32(0).u32(0).u32(1797530400).u32(0).u32(0).u32(0);
+  };
+  const post = (w, p) => attr(w.bool(true), p);
+  const noWcc = (w) => w.bool(false).bool(false);
+  const under = (dir, name) => (dir === '/' ? `/${name}` : `${dir}/${name}`);
+  const fh = (p) => Buffer.from(p);
+  const nfs = (proc, r, w) => {
+    const p = r.opaque().toString();
+    const fail = (status) => { w.u32(status); if (proc === 3) w.bool(false); else noWcc(w); };
+    switch (proc) {
+      case 1: return attr(w.u32(0), p);
+      case 3: { const c = under(p, r.str()); if (!tree.m.has(c)) return fail(2); return post(w.u32(0).opaque(fh(c)), c).bool(false); }
+      case 6: {
+        const off = Number(r.u64()); const data = tree.m.get(p).subarray(off, off + r.u32());
+        return w.u32(0).bool(false).u32(data.length).bool(off + data.length >= tree.m.get(p).length).opaque(data);
+      }
+      case 7: {
+        const off = Number(r.u64()); r.u32(); r.u32(); const data = r.opaque();
+        tree.m.set(p, Buffer.concat([tree.m.get(p).subarray(0, off), data]));
+        return noWcc(w.u32(0)).u32(data.length).u32(0).fixed(Buffer.alloc(8, 7));
+      }
+      case 8: case 9: {
+        const c = under(p, r.str()); if (tree.m.has(c)) return fail(17);
+        tree.m.set(c, proc === 9 ? null : Buffer.alloc(0));
+        return noWcc(w.u32(0).bool(true).opaque(fh(c)).bool(false));
+      }
+      case 12: case 13: {
+        const c = under(p, r.str()); if (!tree.m.has(c)) return fail(2);
+        if (proc === 13 && tree.children(c).length) return fail(66);
+        tree.remove(c); return noWcc(w.u32(0));
+      }
+      case 14: {
+        const from = under(p, r.str()); const to = under(r.opaque().toString(), r.str());
+        if (!tree.m.has(from)) return fail(2);
+        tree.remove(to); tree.move(from, to); return noWcc(noWcc(w.u32(0)));
+      }
+      case 17: {
+        const start = Number(r.u64());
+        const kids = tree.children(p);
+        const page = kids.slice(start, start + 2); // deux entrées par réponse : exerce la pagination
+        w.u32(0).bool(false).fixed(Buffer.alloc(8));
+        page.forEach((k, i) => post(w.bool(true).u64(1).str(k.slice(k.lastIndexOf('/') + 1)).u64(start + i + 1), k).bool(false));
+        return w.bool(false).bool(start + page.length >= kids.length);
+      }
+      case 19: return w.u32(0).bool(false).u32(8192).u32(8192).u32(1).u32(8192).u32(8192).u32(1).u32(8192).u64(2 ** 40).u32(0).u32(1).u32(0);
+      case 21: return noWcc(w.u32(0)).fixed(Buffer.alloc(8, 7));
+      default: throw new Error(`procédure inattendue ${proc}`);
+    }
+  };
+  const sockets = new Set();
+  const server = net.createServer((s) => {
+    sockets.add(s); s.on('error', () => {}); s.on('close', () => sockets.delete(s));
+    let buf = Buffer.alloc(0);
+    s.on('data', (c) => {
+      buf = Buffer.concat([buf, c]);
+      while (buf.length >= 4 && buf.length >= 4 + (buf.readUInt32BE() & 0x7fffffff)) {
+        const len = buf.readUInt32BE() & 0x7fffffff;
+        const r = new Reader(buf.subarray(4, 4 + len)); buf = buf.subarray(4 + len);
+        const xid = r.u32(); r.u32(); r.u32();
+        const prog = r.u32(); r.u32(); const proc = r.u32();
+        const flavor = r.u32(); const cred = new Reader(r.opaque()); r.u32(); r.opaque();
+        if (flavor === 1) { cred.u32(); cred.str(); seen.uid = cred.u32(); seen.gid = cred.u32(); }
+        const w = new Writer().u32(xid).u32(1).u32(0).u32(0).u32(0).u32(0);
+        if (prog === 100000) w.u32(port);
+        else if (prog === 100005) { if (r.str() === '/export') w.u32(0).opaque(fh('/')).u32(1).u32(1); else w.u32(13); }
+        else nfs(proc, r, w);
+        const body = w.build();
+        const mark = Buffer.alloc(4); mark.writeUInt32BE((0x80000000 | body.length) >>> 0);
+        s.write(Buffer.concat([mark, body]));
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  port = server.address().port;
+  return { port, links, close: () => { server.close(); for (const s of sockets) s.destroy(); } };
+}
+const nfsConfig = (port) => ({ host: '127.0.0.1', exportPath: '/export', nfsPort: port, mountPort: port });
+
+test('nfs : conformité', async (t) => {
+  const srv = await nfsServer(memfs());
+  try { await conformance(t, openWith('nfs', nfsConfig(srv.port))); } finally { srv.close(); }
+});
+test('nfs : ports découverts par le portmapper, uid et gid transmis', async () => {
+  const seen = {};
+  const srv = await nfsServer(memfs(), seen);
+  try {
+    const h = await openOptions('nfs', { host: '127.0.0.1', exportPath: '/export', uid: 1000, gid: 1001 }, { deps: { portmapPort: srv.port } });
+    assert.deepEqual(await h.listAll(''), []);
+    assert.deepEqual(seen, { uid: 1000, gid: 1001 });
+    await h.close();
+  } finally { srv.close(); }
+});
+test('nfs : fichier plus gros qu’un bloc, dossier paginé, lien symbolique non suivi', async () => {
+  const tree = memfs();
+  const srv = await nfsServer(tree);
+  try {
+    const h = await openOptions('nfs', nfsConfig(srv.port));
+    const big = 'abcdefghij'.repeat(5000);
+    await put(h, 'gros.bin', big);
+    const chunks = [];
+    for await (const c of (await h.read('gros.bin')).stream) chunks.push(c);
+    assert.equal(Buffer.concat(chunks).toString(), big);
+    for (const n of ['a', 'b', 'c', 'd']) await put(h, n, n);
+    assert.equal((await h.listAll('')).length, 5);
+    tree.m.set('/lien', Buffer.alloc(0)); srv.links.set('/lien', '/etc');
+    assert.equal((await h.stat('lien')).type, 'link');
+    await assert.rejects(h.stat('lien/passwd'), (e) => e.code === 'NOT_DIR');
+    await h.close();
+  } finally { srv.close(); }
+});
+test('nfs : export refusé, config invalide, serveur muet', async () => {
+  const srv = await nfsServer(memfs());
+  try {
+    await assert.rejects(openOptions('nfs', { ...nfsConfig(srv.port), exportPath: '/prive' }), (e) => e.code === 'FORBIDDEN');
+    await assert.rejects(openOptions('nfs', { ...nfsConfig(srv.port), exportPath: '/a/../b' }), (e) => e.code === 'NOT_CONFIGURED');
+  } finally { srv.close(); }
+  const mute = net.createServer((s) => { s.on('error', () => {}); setTimeout(() => s.destroy(), 1000); });
+  await new Promise((r) => mute.listen(0, '127.0.0.1', r));
+  try {
+    await assert.rejects(openOptions('nfs', nfsConfig(mute.address().port), { deps: { timeoutMs: 300 } }), (e) => e.code === 'TIMEOUT');
+  } finally { mute.close(); }
 });

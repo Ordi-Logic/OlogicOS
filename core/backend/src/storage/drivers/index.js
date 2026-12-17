@@ -8,4 +8,5 @@ export const DRIVER_LOADERS = {
   ftp: () => import('./ftp.js'),
   webdav: () => import('./webdav.js'),
   smb: () => import('./smb.js'),
+  nfs: () => import('./nfs/index.js'),
 };

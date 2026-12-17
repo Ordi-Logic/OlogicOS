@@ -116,7 +116,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, include = null, getRemote = () => null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -124,7 +124,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
   const log = app.log;
 
   const dirs = (await readdir(modulesDir, { withFileTypes: true }).catch(() => []))
-    .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
+    .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.') && (!include || include.includes(d.name)))
     .map((d) => d.name)
     .sort();
 
@@ -159,6 +159,39 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           // Un module en erreur (ex. register() partiel) ne sert plus aucune route.
           scope.addHook('onRequest', async (_req, reply) => {
             if (entry.status !== 'loaded') return reply.code(503).send({ error: 'module_unavailable' });
+          });
+          // Routes d'une instance déléguée à un satellite : relayées là-bas, APRÈS les contrôles de rôle propres à chaque route
+          // (le crochet est ajouté en dernier `preHandler`). JWT, RBAC cœur et validation du corps ont déjà été appliqués ici.
+          scope.addHook('onRoute', (opts) => {
+            const full = String(opts.url ?? ''); const pre = `/api/modules/${manifest.id}`;
+            const url = full.startsWith(pre) ? full.slice(pre.length) : full; // `opts.url` inclut le préfixe du module
+            const byParam = /^\/instances\/:id(\/|$)/.test(url);
+            if (!byParam && !(opts.method === 'POST' && url === '/test-connection')) return;
+            const relay = async (req, reply) => {
+              const hub = getRemote();
+              if (!hub || !instancesService) return;
+              const iid = byParam ? req.params?.id : (typeof req.body?.instanceId === 'string' ? req.body.instanceId : null);
+              if (!iid) return;
+              let pub; try { pub = await instancesService.get(iid); } catch { return; } // introuvable : la route répond elle-même 404
+              if (pub.moduleId !== manifest.id || !pub.satelliteId) return;
+              if (!hub.isOnline(pub.satelliteId)) return reply.code(503).send({ error: 'SATELLITE_OFFLINE', message: 'SATELLITE_OFFLINE' });
+              const ct = String(req.headers['content-type'] ?? '');
+              if (req.body !== undefined && req.body !== null && !/^application\/json/i.test(ct)) return reply.code(415).send({ error: 'SATELLITE_UNSUPPORTED', message: 'SATELLITE_UNSUPPORTED' });
+              const u = req.currentUser ?? {};
+              try {
+                const r = await hub.httpRelay(pub.satelliteId, {
+                  moduleId: manifest.id, method: req.method, url: req.raw.url,
+                  body: req.body === undefined || req.body === null ? undefined : JSON.stringify(req.body),
+                  user: { _id: String(u._id ?? u.id ?? ''), id: String(u._id ?? u.id ?? ''), role: u.role ?? null, email: u.email ?? null, allowedModules: u.allowedModules ?? '*' },
+                  instance: await getInstance(iid, manifest.id),
+                });
+                return reply.code(r.status).headers(r.headers).send(Buffer.from(r.body, 'base64'));
+              } catch (e) {
+                const timeout = e.message === 'SATELLITE_TIMEOUT';
+                return reply.code(timeout ? 504 : 502).send({ error: timeout ? 'SATELLITE_TIMEOUT' : 'SATELLITE_ERROR', message: timeout ? 'SATELLITE_TIMEOUT' : 'SATELLITE_ERROR' });
+              }
+            };
+            opts.preHandler = [].concat(opts.preHandler ?? [], relay);
           });
           const ctx = {
             moduleId: manifest.id,

@@ -23,6 +23,7 @@
     },
     "permissions": { "type": "array", "items": { "type": "string" } },
     "singleton": { "type": "boolean" },
+    "satellite": { "type": "object", "additionalProperties": false, "description": "Exécution sur un satellite (Enterprise). Un module sans `permissions` et non singleton est délégable par défaut ; `supported: false` le ferme explicitement (ex. dépendance à l'état de la console maître).", "properties": { "supported": { "type": "boolean" }, "reason": { "type": "string", "maxLength": 300 } } },
     "viewerWrite": { "type": "boolean", "description": "true = le module applique lui-même la lecture seule du rôle viewer sur ses routes non-GET (ex. Co-Pilote en mode lecture seule). Défaut : le cœur refuse (403) toute écriture d'un viewer sous /api/modules/<id>." },
     "targetKey": { "type": "string", "description": "Clé de config désignant l'hôte/URL cible (verrou « 1 job à la fois par hôte » du scheduler). Défaut : détection host/ip/address/baseUrl/url." },
     "targetUriKey": { "type": "string", "description": "Clé de config (secrète ou non) portant une URI de connexion. L'index `instances:read` n'en expose que les couples hôte/port, jamais les identifiants." },

@@ -2,6 +2,7 @@ import { MASK } from '../crypto/index.js';
 import { validateConfig, isSecretField } from './validate.js';
 import { fieldsOfSlot, slotFor } from '../vault/slots.js';
 import { vaultError } from '../vault/errors.js';
+import { delegable } from '../satellites/delegable.js';
 
 const httpError = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
 // Champs qui désignent la cible à laquelle les secrets sont envoyés : hôte, port ou URL.
@@ -16,7 +17,7 @@ const aadFor = (moduleId, instanceId, key) => `${moduleId}:${instanceId}:${key}`
  * Logique métier des ModuleInstances : validation contre le manifeste,
  * chiffrement des secrets au repos, masquage dans toute réponse publique.
  */
-export function createInstancesService({ instances, crypto, registry, hooks = {}, license = null, vault = null }) {
+export function createInstancesService({ instances, crypto, registry, hooks = {}, license = null, vault = null, satellites = null }) {
   const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   /** `vaultBindings` reçu d'un client : objet { slotId: credentialId | null }. */
   function bindingsInput(value) {
@@ -55,6 +56,24 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     }
   }
 
+  /**
+   * Satellite d'exécution (`null` = maître). Assigner exige l'édition Enterprise (fonctionnalité `satellites`), un module délégable et
+   * un satellite existant non révoqué. Ne jamais bloquer le retour vers le maître ni l'édition d'une instance déjà déléguée.
+   */
+  async function checkSatellite(manifest, value) {
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value !== 'string') throw httpError(400, 'satelliteId: identifiant attendu');
+    if (!satellites) throw httpError(409, 'SATELLITES_UNAVAILABLE');
+    if (!license?.hasFeature('satellites')) {
+      throw Object.assign(new Error('LICENSE_FEATURE_REQUIRED'), { statusCode: 402, code: 'LICENSE_FEATURE_REQUIRED', license: { feature: 'satellites', edition: license?.getStatus().edition ?? 'community' } });
+    }
+    const d = delegable(manifest);
+    if (!d.ok) throw httpError(400, d.reason);
+    const sat = await satellites.get(value);
+    if (!sat || sat.status === 'revoked') throw httpError(404, 'Satellite introuvable');
+    return String(sat._id);
+  }
+
   const manifestOf = (moduleId, { requireLoaded = true } = {}) => {
     const entry = registry.get(moduleId);
     if (!entry) throw httpError(404, `Module inconnu : ${moduleId}`);
@@ -75,6 +94,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       status: inst.status,
       lastSeenAt: inst.lastSeenAt,
       tags: inst.tags,
+      satelliteId: inst.satelliteId ?? null,
       vaultBindings: inst.vaultBindings ?? {},
       alertPolicies: inst.alertPolicies ?? {},
       createdAt: inst.createdAt,
@@ -114,8 +134,9 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     assertFeatures(manifest, config);
     if (await instances.findByName(moduleId, name)) throw httpError(409, `Une instance « ${name} » existe déjà pour ${moduleId}`);
     checkTags(body.tags);
+    const satelliteId = await checkSatellite(manifest, body.satelliteId);
     if (license && !manifest.singleton) await assertQuota();
-    return { manifest, name, config, secrets, vaultBindings };
+    return { manifest, name, config, secrets, vaultBindings, satelliteId };
   }
 
   function create(moduleId, body = {}, user, opts = {}) {
@@ -123,7 +144,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   }
 
   async function createLocked(moduleId, body, user, { draft = false } = {}) {
-    const { manifest, name, config, secrets, vaultBindings } = await validateCreate(moduleId, body, { draft });
+    const { manifest, name, config, secrets, vaultBindings, satelliteId } = await validateCreate(moduleId, body, { draft });
 
     return withQuota(manifest, async () => {
     const _id = instances.newId();
@@ -132,6 +153,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       _id, moduleId, name,
       enabled: draft ? false : body.enabled !== false,
       config,
+      satelliteId,
       secrets: encryptSecrets(moduleId, String(_id), secrets),
       ...(Object.keys(vaultBindings).length ? { vaultBindings } : {}),
       status: 'unknown', lastSeenAt: null,
@@ -177,6 +199,11 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       set.enabled = patch.enabled;
     }
     if (patch.tags !== undefined) set.tags = checkTags(patch.tags);
+    let movedTo; // nouveau satellite (ou null = maître) si l'exécution change de site
+    if (patch.satelliteId !== undefined) {
+      const next = await checkSatellite(manifest, patch.satelliteId);
+      if ((inst.satelliteId ?? null) !== next) { set.satelliteId = next; movedTo = next; }
+    }
 
     if (patch.config !== undefined || rebinding) {
       for (const s of Object.keys(changes)) if (!slotFor(manifest, s)) throw vaultError(400, 'VAULT_INCOMPATIBLE', { slot: s.slice(0, 40), reason: 'slot' });
@@ -221,7 +248,8 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     const disabling = patch.enabled === false && inst.enabled !== false; // lu avant l'écriture
     const updated = await instances.update(inst._id, { set, unset });
     await hooks.changed?.(String(inst._id));
-    if (disabling) await hooks.disabled?.(inst.moduleId, String(inst._id));
+    if (disabling) await hooks.disabled?.(inst.moduleId, String(inst._id), { satelliteId: inst.satelliteId ?? null });
+    if (movedTo !== undefined && inst.satelliteId) await hooks.moved?.(inst.moduleId, String(inst._id), { satelliteId: inst.satelliteId });
     return toPublic(updated);
   }
 
@@ -249,7 +277,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     const inst = await getRaw(id);
     if (registry.get(inst.moduleId)?.manifest?.singleton) throw httpError(409, `Le module ${inst.moduleId} est à instance unique : suppression interdite`);
     await instances.delete(inst._id);
-    await hooks.removed?.(inst.moduleId, String(inst._id));
+    await hooks.removed?.(inst.moduleId, String(inst._id), { satelliteId: inst.satelliteId ?? null });
     return { ok: true, moduleId: inst.moduleId, instanceId: String(inst._id) };
   }
 

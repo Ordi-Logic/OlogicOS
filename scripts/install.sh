@@ -10,6 +10,11 @@ SVC_USER="ologicos"
 PORT="3000"
 VERSION=""
 MONGO_URI_OPT=""
+ROLE="master"
+MASTER_URL=""
+ENROLL_TOKEN=""
+SAT_NAME=""
+SVC_NAME="ologicos"
 INSTALL_NODE=0
 INSTALL_MONGO=0
 ASSUME_YES=0
@@ -44,6 +49,11 @@ Sans option, le script pose les questions nécessaires.
   --port <n>                   Port HTTP (défaut : 3000)
   --version <vX.Y.Z>           Release à installer (défaut : la dernière)
   --mongo-uri <uri>            URI d'une base MongoDB existante
+  --role <master|satellite>    master (défaut) ou satellite : agent distant sans MongoDB ni interface, qui se connecte
+                               EN SORTANT à la console maître (aucun port à ouvrir)
+  --master-url <url>           Satellite : URL de la console maître (https:// hors réseau privé)
+  --enroll-token <jeton>       Satellite : jeton d'enrôlement à usage unique (olenr_…), affiché par la console maître
+  --satellite-name <nom>       Satellite : nom du satellite (informatif)
   --install-node               Installe Node.js 22 LTS sans demander, s'il est absent ou trop ancien
   --install-mongo              Installe MongoDB 8.0 sans demander, s'il n'est pas détecté
   -y, --yes                    Aucune question : --mode devient obligatoire ; Node.js, MongoDB, Docker
@@ -55,6 +65,7 @@ Exemples :
   sudo bash install.sh
   sudo bash install.sh --mode systemd --install-node --install-mongo -y
   sudo bash install.sh --mode docker --port 8080
+  sudo bash install.sh --role satellite --master-url https://maitre.example.com --enroll-token olenr_… -y --mode systemd
 EOF
 }
 
@@ -70,7 +81,7 @@ confirm() {
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case $1 in
-      --mode|--dir|--user|--port|--version|--mongo-uri)
+      --mode|--dir|--user|--port|--version|--mongo-uri|--role|--master-url|--enroll-token|--satellite-name)
         [[ $# -ge 2 && -n $2 ]] || die "L'option $1 attend une valeur."
         case $1 in
           --mode) MODE=$2 ;;
@@ -79,6 +90,10 @@ parse_args() {
           --port) PORT=$2 ;;
           --version) VERSION=$2 ;;
           --mongo-uri) MONGO_URI_OPT=$2 ;;
+          --role) ROLE=$2 ;;
+          --master-url) MASTER_URL=$2 ;;
+          --enroll-token) ENROLL_TOKEN=$2 ;;
+          --satellite-name) SAT_NAME=$2 ;;
         esac
         shift 2 ;;
       --install-node) INSTALL_NODE=1; shift ;;
@@ -97,7 +112,7 @@ choose_mode() {
     cat <<EOF
 
   Comment voulez-vous installer OlogicOS ?
-    1) Docker       — conteneurs OlogicOS + MongoDB
+    1) Docker       — conteneurs OlogicOS (+ MongoDB pour la console maître)
     2) systemd      — local (Node.js), service système
     3) PM2          — local (Node.js), géré par PM2
 EOF
@@ -108,9 +123,28 @@ EOF
   [[ $MODE =~ ^(docker|systemd|pm2)$ ]] || die "Mode invalide : $MODE (docker, systemd ou pm2)."
 }
 
+valid_satellite() {
+  [[ $ROLE =~ ^(master|satellite)$ ]] || die "--role invalide : $ROLE (master ou satellite)."
+  if [[ $ROLE == master ]]; then
+    [[ -z $MASTER_URL && -z $ENROLL_TOKEN && -z $SAT_NAME ]] || die "--master-url, --enroll-token et --satellite-name ne valent qu'avec --role satellite."
+    return 0
+  fi
+  [[ -z $MONGO_URI_OPT ]] || die "Un satellite n'utilise pas MongoDB : retirez --mongo-uri."
+  local re='^https?://[][A-Za-z0-9.:_-]+(/[A-Za-z0-9._~/-]*)?$'
+  [[ $MASTER_URL =~ $re ]] || die "--master-url invalide (http(s)://hôte[:port], sans identifiants)."
+  MASTER_URL=${MASTER_URL%/}
+  if [[ $MASTER_URL == http://* ]] && ! [[ $MASTER_URL =~ ^http://(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|[^./:]+([:/]|$)) ]]; then
+    die "--master-url doit utiliser https:// hors réseau privé : le jeton et les secrets d'instance ne doivent pas circuler en clair."
+  fi
+  [[ $ENROLL_TOKEN =~ ^olenr_[A-Za-z0-9]+\.[A-Za-z0-9_-]+$ ]] || die "--enroll-token invalide (jeton « olenr_… » copié depuis la console maître)."
+  [[ -z $SAT_NAME || $SAT_NAME =~ ^[A-Za-z0-9._\ -]{1,60}$ ]] || die "--satellite-name invalide."
+  SVC_NAME="ologicos-satellite"
+}
+
 valid_mongo_uri() { [[ $1 =~ ^mongodb(\+srv)?://[^[:space:]\'\"]+$ ]]; }
 
 validate_args() {
+  valid_satellite
   [[ $PORT =~ ^[0-9]{1,5}$ ]] && ((10#$PORT >= 1 && 10#$PORT <= 65535)) || die "Port invalide : $PORT"
   PORT=$((10#$PORT))
   DIR=${DIR%/}
@@ -154,14 +188,14 @@ preflight() {
       [[ $(id -u "$SVC_USER") -ne 0 ]] || die "L'utilisateur $SVC_USER a les droits de root."
     fi
   fi
-  if [[ $MODE == systemd && -e /etc/systemd/system/ologicos.service ]]; then
-    die "/etc/systemd/system/ologicos.service existe déjà. Rien n'a été modifié."
+  if [[ $MODE == systemd && -e /etc/systemd/system/$SVC_NAME.service ]]; then
+    die "/etc/systemd/system/$SVC_NAME.service existe déjà. Rien n'a été modifié."
   fi
   if [[ $MODE == pm2 && -e /etc/systemd/system/pm2-$SVC_USER.service ]]; then
     die "/etc/systemd/system/pm2-$SVC_USER.service existe déjà. Rien n'a été modifié."
   fi
-  if port_busy "$PORT"; then die "Le port $PORT est déjà utilisé. Choisissez-en un autre avec --port."; fi
-  ok "Système prêt (mode $MODE, port $PORT, dossier $DIR)"
+  if [[ $ROLE == master ]] && port_busy "$PORT"; then die "Le port $PORT est déjà utilisé. Choisissez-en un autre avec --port."; fi
+  if [[ $ROLE == satellite ]]; then ok "Système prêt (satellite, mode $MODE, dossier $DIR, maître $MASTER_URL)"; else ok "Système prêt (mode $MODE, port $PORT, dossier $DIR)"; fi
 }
 
 resolve_version() {
@@ -378,7 +412,13 @@ write_env() {
     umask 077
     {
       echo "# Généré par scripts/install.sh — toutes les options : .env.example"
-      if [[ $MODE == docker ]]; then
+      if [[ $ROLE == satellite ]]; then
+        echo "OLOGICOS_ROLE=satellite"
+        printf "OLOGICOS_MASTER_URL='%s'\n" "$MASTER_URL"
+        printf "OLOGICOS_ENROLL_TOKEN='%s'\n" "$ENROLL_TOKEN"
+        if [[ $MODE == docker ]]; then echo "COMPOSE_PROJECT_NAME=ologicos-satellite"; else echo "NODE_ENV=production"; fi
+        if [[ $MODE == pm2 ]]; then echo "UPDATER_RESTART=pm2"; echo "UPDATER_RESTART_TARGET=$SVC_NAME"; fi
+      elif [[ $MODE == docker ]]; then
         echo "COMPOSE_PROJECT_NAME=ologicos"
         echo "OLOGICOS_PORT=$PORT"
       else
@@ -403,10 +443,16 @@ build_local() {
   chown -R "$SVC_USER:" "$DIR"
   as_user node --version >/dev/null || die "L'utilisateur $SVC_USER ne peut pas exécuter $(command -v node) (Node installé par nvm ?). Installez Node.js pour tout le système."
   ( cd "$STAGING"
-    as_user npm ci --include=dev --no-audit --no-fund
-    as_user npm run build ) || die "La compilation a échoué (voir les messages ci-dessus)."
-  ( cd "$STAGING"; as_user npm prune --omit=dev --no-audit --no-fund ) || warn "npm prune ignoré"
-  [[ -f $STAGING/core/frontend/dist/index.html ]] || die "La compilation n'a pas produit l'interface web."
+    if [[ $ROLE == satellite ]]; then
+      as_user npm ci -w @ologicos/backend -w @ologicos/shared --include-workspace-root --omit=dev --no-audit --no-fund
+    else
+      as_user npm ci --include=dev --no-audit --no-fund
+      as_user npm run build
+    fi ) || die "La compilation a échoué (voir les messages ci-dessus)."
+  if [[ $ROLE == master ]]; then
+    ( cd "$STAGING"; as_user npm prune --omit=dev --no-audit --no-fund ) || warn "npm prune ignoré"
+    [[ -f $STAGING/core/frontend/dist/index.html ]] || die "La compilation n'a pas produit l'interface web."
+  fi
   ok "Application compilée"
 }
 
@@ -418,9 +464,9 @@ commit_app() {
 
 start_systemd() {
   step "Service systemd"
-  cat > /etc/systemd/system/ologicos.service <<EOF
+  cat > /etc/systemd/system/$SVC_NAME.service <<EOF
 [Unit]
-Description=OlogicOS
+Description=OlogicOS ($ROLE)
 After=network-online.target mongod.service
 Wants=network-online.target
 
@@ -439,15 +485,15 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
-  systemctl enable --now ologicos
-  ok "Service ologicos activé"
+  systemctl enable --now "$SVC_NAME"
+  ok "Service $SVC_NAME activé"
 }
 
 start_pm2() {
   step "PM2"
   ( cd "$APP"
     # PM2 lance node directement : en mode par défaut, argv[1] serait le conteneur de PM2 et server.js ne démarrerait pas.
-    as_user pm2 start "$(command -v node)" --name ologicos --interpreter none --cwd "$APP" \
+    as_user pm2 start "$(command -v node)" --name "$SVC_NAME" --interpreter none --cwd "$APP" \
       -- "--env-file-if-exists=$APP/.env" core/backend/src/server.js
     as_user pm2 save ) || die "Démarrage PM2 échoué."
   pm2 startup systemd -u "$SVC_USER" --hp "$DIR" </dev/null || warn "Démarrage automatique non configuré : lancez « pm2 startup systemd -u $SVC_USER --hp $DIR »."
@@ -456,8 +502,29 @@ start_pm2() {
 
 start_docker() {
   step "Construction et démarrage des conteneurs (quelques minutes)"
-  ( cd "$APP"; docker compose up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose up -d --build"
+  if [[ $ROLE == satellite ]]; then
+    ( cd "$APP"; OLOGICOS_MASTER_URL="$MASTER_URL" OLOGICOS_ENROLL_TOKEN="$ENROLL_TOKEN" docker compose -f docker-compose.satellite.yml up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose -f docker-compose.satellite.yml up -d --build"
+  else
+    ( cd "$APP"; docker compose up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose up -d --build"
+  fi
   ok "Conteneurs démarrés"
+}
+
+# Satellite : pas de port local ; l'enrôlement réussi se voit au jeton de session écrit dans data/secrets/satellite.json.
+wait_enrolled() {
+  step "Enrôlement auprès de la console maître"
+  local i ok_=0
+  for ((i = 0; i < 45; i++)); do
+    if [[ $MODE == docker ]]; then
+      (cd "$APP" && docker compose -f docker-compose.satellite.yml exec -T satellite test -s /data/ologicos/secrets/satellite.json) >/dev/null 2>&1 </dev/null && ok_=1
+    elif [[ -s $APP/data/secrets/satellite.json ]]; then ok_=1; fi
+    [[ $ok_ -eq 1 ]] && break
+    sleep 2
+  done
+  [[ $ok_ -eq 1 ]] || return 1
+  # Le jeton d'enrôlement est consommé : on ne le garde pas sur le disque.
+  if [[ $MODE != docker ]]; then sed -i '/^OLOGICOS_ENROLL_TOKEN=/d' "$APP/.env"; fi
+  ok "Satellite enrôlé : il apparaît « en ligne » dans la console maître"
 }
 
 wait_health() {
@@ -477,13 +544,13 @@ summary() {
   ip=$(hostname -I 2>/dev/null | awk '{print $1}') || true
   case $MODE in
     docker)
-      logs="cd $APP && docker compose logs -f ologicos"
-      restart="cd $APP && docker compose restart"
+      if [[ $ROLE == satellite ]]; then logs="cd $APP && docker compose -f docker-compose.satellite.yml logs -f satellite"; restart="cd $APP && docker compose -f docker-compose.satellite.yml restart"
+      else logs="cd $APP && docker compose logs -f ologicos"; restart="cd $APP && docker compose restart"; fi
       keys="volume Docker ologicos_ologicos_data (secrets/keys.json)"
       token=$( (cd "$APP" && docker compose exec -T ologicos cat /data/ologicos/secrets/setup-token) 2>/dev/null </dev/null ) || token="" ;;
     systemd)
-      logs="journalctl -u ologicos -f"
-      restart="systemctl restart ologicos"
+      logs="journalctl -u $SVC_NAME -f"
+      restart="systemctl restart $SVC_NAME"
       keys="$APP/data/secrets/keys.json" ;;
     pm2)
       local run="runuser -u $SVC_USER -- env HOME=$DIR PM2_HOME=$DIR/.pm2 pm2"
@@ -493,6 +560,12 @@ summary() {
   esac
   if [[ $MODE != docker && -r $APP/data/secrets/setup-token ]]; then token=$(<"$APP/data/secrets/setup-token"); fi
 
+  if [[ $ROLE == satellite ]]; then
+    printf '\n%s%sSatellite OlogicOS %s installé et enrôlé.%s\n\n' "$B" "$G" "$VERSION" "$N"
+    printf '  Console maître       %s\n  Journaux             %s\n  Redémarrer           %s\n' "$MASTER_URL" "$logs" "$restart"
+    printf '\n  %sÀ sauvegarder :%s %s\n  (contient le jeton de session du satellite ; en cas de perte, régénérez un jeton dans la console.)\n\n' "$Y" "$N" "${keys/keys.json/satellite.json}"
+    return 0
+  fi
   printf '\n%s%sOlogicOS %s est installé.%s\n\n' "$B" "$G" "$VERSION" "$N"
   printf '  Ouvrir               http://%s:%s\n' "${ip:-localhost}" "$PORT"
   if [[ -n $token ]]; then
@@ -536,7 +609,7 @@ main() {
   else
     ensure_node
     if [[ $MODE == pm2 ]]; then ensure_pm2; fi
-    ensure_mongo
+    if [[ $ROLE == master ]]; then ensure_mongo; fi
     ensure_smbclient
   fi
 
@@ -551,7 +624,7 @@ main() {
       pm2)     echo "  - npm ci + npm run build sous l'utilisateur $SVC_USER"
                echo "  - pm2 start + pm2 save + pm2 startup systemd -u $SVC_USER" ;;
     esac
-    echo "  - attendre http://127.0.0.1:$PORT/api/health"
+    if [[ $ROLE == satellite ]]; then echo "  - attendre l'enrôlement auprès de $MASTER_URL (aucun port local)"; else echo "  - attendre http://127.0.0.1:$PORT/api/health"; fi
     printf '\nRien n'\''a été modifié.\n'
     return 0
   fi
@@ -566,7 +639,11 @@ main() {
     systemd) start_systemd ;;
     pm2) start_pm2 ;;
   esac
-  wait_health || die "OlogicOS est installé mais ne répond pas sur le port $PORT après 2 minutes : consultez les journaux du service."
+  if [[ $ROLE == satellite ]]; then
+    wait_enrolled || die "Satellite installé mais non enrôlé après 90 s : vérifiez l'URL du maître, le jeton (usage unique, régénérable dans la console) et les journaux du service."
+  else
+    wait_health || die "OlogicOS est installé mais ne répond pas sur le port $PORT après 2 minutes : consultez les journaux du service."
+  fi
   summary
 }
 

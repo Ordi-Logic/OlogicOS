@@ -3,7 +3,7 @@ const id = { type: 'string', pattern: '^[0-9a-fA-F]{24}$|^[A-Za-z0-9_-]{1,40}$' 
 import { canAccessModule } from '../auth/access.js';
 
 /** Quota de licence atteint : corps explicite { error, message, limit, current, edition } (l'UI affiche un message clair). */
-const licenseFail = (reply, e) => (e?.code === 'LICENSE_INSTANCE_LIMIT_REACHED'
+const licenseFail = (reply, e) => (e?.code === 'LICENSE_INSTANCE_LIMIT_REACHED' || e?.code === 'LICENSE_FEATURE_REQUIRED'
   ? reply.code(402).send({ error: e.code, message: e.code, ...e.license })
   : null);
 

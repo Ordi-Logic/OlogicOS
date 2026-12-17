@@ -1,6 +1,6 @@
 import { LicenseError } from './errors.js';
 import { verifyLicenseKey } from './format.js';
-import { COMMUNITY_MAX_INSTANCES, FEATURES, GRACE_DAYS } from './editions.js';
+import { COMMUNITY_MAX_INSTANCES, ENTERPRISE_ONLY, FEATURES, GRACE_DAYS } from './editions.js';
 
 const DAY = 86_400_000;
 
@@ -54,7 +54,11 @@ export function createLicenseService({ repo, countActiveInstances, publicKey, no
       graceEndsAt: s.graceEndsAt,
       maxInstances,
       currentInstances: count,
-      features: entitled ? [...payload.features] : [],
+      // Enterprise : les fonctionnalités réservées à cette édition sont incluses d'office (les clés émises avant leur création restent valables) ;
+      // dans toute autre édition elles sont ignorées, même si la clé les liste.
+      features: entitled
+        ? [...new Set([...payload.features.filter((f) => payload.tier === 'enterprise' || !ENTERPRISE_ONLY.includes(f)), ...(payload.tier === 'enterprise' ? ENTERPRISE_ONLY : [])])]
+        : [],
       availableFeatures: [...FEATURES],
     };
   }

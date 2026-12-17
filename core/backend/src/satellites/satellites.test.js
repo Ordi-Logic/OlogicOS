@@ -1,0 +1,131 @@
+// Satellites : verrou enterprise, enrôlement à usage unique, session par jeton, révocation, aucune fuite de jeton.
+import { overridePublicKeyForTests } from '../licensing/publicKey.js';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { buildServer } from '../server.js';
+import { loadConfig } from '../config/env.js';
+import { createCrypto } from '../crypto/index.js';
+import { hashPassword } from '../auth/password.js';
+import { memoryRepos } from '../test-helpers.js';
+import { KEY_PREFIX, b64urlEncode, signingInput } from '../licensing/format.js';
+import { createSatelliteAgent, checkMasterUrl } from '../satellite/agent.js';
+
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+overridePublicKeyForTests(publicKey.export({ type: 'spki', format: 'pem' }));
+const mint = (tier, features = ['satellites']) => {
+  const now = Date.now();
+  const b = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'T', tier, maxInstances: 25, features,
+    issuedAt: new Date(now).toISOString(), expiresAt: new Date(now + 86_400_000).toISOString(), supportUntil: null }));
+  return `${KEY_PREFIX}.${b}.${b64urlEncode(sign(null, signingInput(b), privateKey))}`;
+};
+
+async function setup() {
+  const repos = memoryRepos();
+  await repos.users.create({ email: 'admin@x.io', passwordHash: await hashPassword('correct-horse'), role: 'admin' });
+  await repos.users.create({ email: 'op@x.io', passwordHash: await hashPassword('correct-horse'), role: 'operator' });
+  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', SCHEDULER_ENABLED: 'false', MODULES_DIR: '/nonexistent' });
+  const app = await buildServer({ withDb: false, repos, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
+  const login = async (email) => (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'correct-horse' } })).json().accessToken;
+  const admin = await login('admin@x.io'); const op = await login('op@x.io');
+  const call = (method, url, payload, token = admin) => app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'sat-'));
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  const url = `http://127.0.0.1:${app.server.address().port}`;
+  return { app, call, op, url, dataDir, repos };
+}
+const until = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
+
+test('satellites : refusés hors édition enterprise (402), même avec la fonctionnalité dans une clé pro', async (t) => {
+  const { app, call } = await setup(); t.after(() => app.close());
+  let r = await call('POST', '/api/system/satellites', { name: 'Lyon' });
+  assert.deepEqual([r.statusCode, r.json().feature], [402, 'satellites']);
+  await call('POST', '/api/system/license/activate', { key: mint('pro') });
+  r = await call('POST', '/api/system/satellites', { name: 'Lyon' });
+  assert.equal(r.statusCode, 402);
+  assert.equal((await call('GET', '/api/system/satellites')).json().available, false);
+});
+
+test('satellites : opérateur interdit ; enterprise crée et obtient les commandes de déploiement', async (t) => {
+  const { app, call, op } = await setup(); t.after(() => app.close());
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  assert.equal((await call('GET', '/api/system/satellites', undefined, op)).statusCode, 403);
+  assert.equal((await call('POST', '/api/system/satellites', { name: 'Lyon' }, op)).statusCode, 403);
+  const r = await call('POST', '/api/system/satellites', { name: 'Lyon', siteLabel: 'Agence', masterUrl: 'https://master.example.com/' });
+  assert.equal(r.statusCode, 201);
+  const b = r.json();
+  assert.match(b.enrollToken, /^olenr_/);
+  assert.match(b.deploy.script, /install\.sh --mode systemd --role satellite --master-url 'https:\/\/master\.example\.com' --enroll-token 'olenr_/);
+  assert.match(b.deploy.docker, /--mode docker --role satellite/);
+  assert.match(b.deploy.compose, /docker-compose\.satellite\.yml/);
+  assert.equal((await call('POST', '/api/system/satellites', { name: 'Lyon' })).statusCode, 409);
+  assert.equal((await call('POST', '/api/system/satellites', { name: 'X', masterUrl: 'javascript:alert(1)' })).statusCode, 400);
+  const list = (await call('GET', '/api/system/satellites')).json();
+  assert.equal(list.items[0].status, 'pending');
+  assert.ok(!JSON.stringify(list).includes('olenr_') && !JSON.stringify(list).includes('Hash'));
+});
+
+test('satellites : enrôlement à usage unique, session par jeton, reconnexion, révocation', async (t) => {
+  const { app, call, url, dataDir } = await setup(); t.after(() => { app.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
+
+  const agent = createSatelliteAgent({ masterUrl: url, enrollToken, dataDir, version: '0.5.0', log: {}, heartbeatMs: 100 }).start();
+  t.after(() => agent.stop());
+  assert.ok(await until(() => agent.status.connected && agent.status.enrolled));
+  const file = path.join(dataDir, 'secrets', 'satellite.json');
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.match(JSON.parse(readFileSync(file, 'utf8')).token, /^olsat_/);
+  assert.ok(await until(async () => (await call('GET', '/api/system/satellites')).json().items[0].status === 'online'));
+  assert.ok(await until(async () => (await call('GET', '/api/system/satellites')).json().items[0].version === '0.5.0'));
+  const row = (await call('GET', '/api/system/satellites')).json().items[0];
+  assert.equal(row.version, '0.5.0'); assert.ok(row.hostInfo.hostname);
+  assert.equal(row.outdated, row.version !== (await import('../satellite/version.js')).readProductVersion()); // dérive de version signalée
+
+  // Le jeton d'enrôlement est consommé : un second satellite ne peut pas le rejouer.
+  const dir2 = mkdtempSync(path.join(os.tmpdir(), 'sat-')); t.after(() => rmSync(dir2, { recursive: true, force: true }));
+  const replay = createSatelliteAgent({ masterUrl: url, enrollToken, dataDir: dir2, log: {} }).start(); t.after(() => replay.stop());
+  assert.ok(await until(() => replay.status.lastError === 'unauthorized'));
+  assert.equal(replay.status.connected, false);
+
+  // Reconnexion avec le jeton de session seul.
+  agent.stop();
+  const again = createSatelliteAgent({ masterUrl: url, dataDir, log: {}, heartbeatMs: 100 }).start(); t.after(() => again.stop());
+  assert.ok(await until(() => again.status.connected));
+
+  // Révocation : session coupée et reconnexion refusée.
+  assert.equal((await call('POST', `/api/system/satellites/${satellite.id}/revoke`)).json().status, 'revoked');
+  assert.ok(await until(() => !again.status.connected));
+  const refused = createSatelliteAgent({ masterUrl: url, dataDir, log: {} }).start(); t.after(() => refused.stop());
+  assert.ok(await until(() => refused.status.lastError === 'unauthorized'));
+  assert.equal((await call('POST', `/api/system/satellites/${satellite.id}/enroll-token`, {})).statusCode, 409);
+  assert.equal((await call('DELETE', `/api/system/satellites/${satellite.id}`)).statusCode, 204);
+});
+
+test('agent : TLS exigé hors réseau privé, jeton obligatoire', () => {
+  assert.equal(checkMasterUrl('https://ologicos.example.com'), 'https://ologicos.example.com');
+  assert.equal(checkMasterUrl('http://192.168.1.10:3000'), 'http://192.168.1.10:3000');
+  assert.throws(() => checkMasterUrl('http://ologicos.example.com'), /https/);
+  assert.equal(checkMasterUrl('http://ologicos.example.com', { insecure: true }), 'http://ologicos.example.com');
+  assert.throws(() => checkMasterUrl('ftp://x'), /http/);
+  assert.throws(() => createSatelliteAgent({ masterUrl: 'https://m.example.com', dataDir: os.tmpdir(), log: {} }).start(), /jeton/i);
+});
+
+test('dérive de version signalée (outdated)', async () => {
+  const { toPublic } = await import('./service.js');
+  const row = { _id: 'x', name: 'n', status: 'online', version: '0.4.0', createdAt: new Date() };
+  assert.equal(toPublic(row, { online: true, masterVersion: '0.5.0' }).outdated, true);
+  assert.equal(toPublic({ ...row, version: '0.5.0' }, { online: true, masterVersion: '0.5.0' }).outdated, false);
+  assert.equal(toPublic({ ...row, version: null }, { online: false, masterVersion: '0.5.0' }).outdated, false);
+});
+
+test('licence enterprise émise avant la fonctionnalité (sans « satellites » dans la clé) : accordée d\'office ; pro : jamais', async (t) => {
+  const { app, call } = await setup(); t.after(() => app.close());
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise', ['ai-copilot', 'report-builder']) });
+  const st = (await call('GET', '/api/system/license')).json();
+  assert.ok(st.features.includes('satellites'));
+  assert.equal((await call('POST', '/api/system/satellites', { name: 'Lyon' })).statusCode, 201);
+});

@@ -11,7 +11,7 @@ import { UpdaterError } from '../github.js';
 
 const run = promisify(execFile);
 const MAX_ARCHIVE = 300 * 1024 * 1024;
-const HOSTS = new Set(['api.github.com', 'codeload.github.com', 'github.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com']);
+const HOSTS = new Set(['api.github.com', 'codeload.github.com', 'github.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com', 'release-assets.githubusercontent.com']);
 /** Variables transmises à npm : pas de secret de l'application (JWT, clé maître, jeton GitHub…). */
 const buildEnv = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'development', CI: '1', npm_config_audit: 'false', npm_config_fund: 'false' });
 const tail = (s, n = 800) => String(s ?? '').slice(-n);

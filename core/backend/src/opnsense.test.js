@@ -159,7 +159,7 @@ test('manifeste valide, outils MCP ; une clé lecture seule ne voit que les outi
   assert.deepEqual(names, ['opnsense_acme_create_certificate', 'opnsense_acme_renew_certificate', 'opnsense_check_for_updates', 'opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_get_update_status', 'opnsense_haproxy_publish_service', 'opnsense_haproxy_toggle_server', 'opnsense_install_updates', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules', 'opnsense_manage_service', 'opnsense_nginx_upsert_server', 'opnsense_toggle_firewall_rule']);
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const roNames = (await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('opnsense_')).sort();
-  assert.deepEqual(roNames, ['opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_get_update_status', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules']);
+  assert.deepEqual(roNames, ['opnsense_check_for_updates', 'opnsense_get_proxy_and_ssl_status', 'opnsense_get_system_status', 'opnsense_get_topology_facts', 'opnsense_get_update_status', 'opnsense_list_dhcp_leases', 'opnsense_list_firewall_rules']);
 });
 
 test('test-connection : succès, secret erroné, secrets masqués réutilisés ; jamais de secret en réponse', async () => {

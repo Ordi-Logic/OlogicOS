@@ -161,5 +161,32 @@
     "down": "Source injoignable",
     "recovered": "Source rétablie",
     "action": "Action effectuée"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "job-failed": [
+      "{{entity.name}}",
+      "{{kind}}"
+    ],
+    "sla-stale": [
+      "{{name}}",
+      "{{assetId}}"
+    ],
+    "sla-recovered": [
+      "{{name}}",
+      "{{assetId}}"
+    ],
+    "datastore-high-usage": [
+      "{{store}} à {{pct}} %",
+      "{{store}}"
+    ],
+    "datastore-recovered": "{{store}}",
+    "ingest": "{{assetId}} ({{status}})"
+  },
+  "eventActions": {
+    "verify": "Vérification de sauvegarde {{target}}",
+    "gc": "Nettoyage (GC) du datastore {{target}}",
+    "trigger": "Lancement de la tâche de sauvegarde {{target}}",
+    "forget": "Retrait du suivi de {{target}}"
   }
 }

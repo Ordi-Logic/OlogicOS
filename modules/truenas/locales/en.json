@@ -163,5 +163,40 @@
     "invalid_request": "Request rejected by TrueNAS.",
     "forbidden_service": "Action forbidden on this service.",
     "apikey_required": "Enter the API key for this URL."
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "pool-degraded": [
+      "{{pool}} ({{status}})",
+      "{{pool}}"
+    ],
+    "pool-recovered": "{{pool}}",
+    "disk-high-temp": [
+      "{{disk}} ({{tempC}} °C)",
+      "{{disk}}"
+    ],
+    "disk-temp-recovered": "{{disk}}",
+    "alert-critical": "{{klass}}",
+    "replication-failed": "{{name}}",
+    "scrub-finished": [
+      "{{pool}} ({{errors}} error(s))",
+      "{{pool}}"
+    ],
+    "service-changed": "{{service}} ({{action}})"
+  },
+  "eventActions": {
+    "snapshot.create": "Created snapshot {{target}}",
+    "snapshot.delete": "Deleted snapshot {{target}}",
+    "pool.scrub": "Pool scrub {{target}}",
+    "service.action:start": "Started service {{target}}",
+    "service.action:stop": "Stopped service {{target}}",
+    "service.action:restart": "Restarted service {{target}}",
+    "service.action": "Service action {{target}}",
+    "service.enable:true": "Enabled service {{target}} at boot",
+    "service.enable:false": "Disabled service {{target}} at boot",
+    "alert.dismiss": "Dismissed alert {{target}}",
+    "alert.restore": "Restored alert {{target}}",
+    "replication.run": "Ran replication {{target}}",
+    "cloudsync.run": "Ran Cloud Sync {{target}}"
   }
 }

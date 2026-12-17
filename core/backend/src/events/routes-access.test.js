@@ -35,3 +35,17 @@ test('lancement de job : 404 sur le job d\'un module hors droits, rien n\'est ex
   assert.equal((await post(`/api/jobs/${ping._id}/run`)).statusCode, 200);
   assert.deepEqual(ran, ['ping-monitor']);
 });
+
+test('journal : `payload.by` résolu en courriel (`actor`), absent pour un compte inconnu, MCP ou un événement ancien', async () => {
+  const repos = memoryRepos();
+  const u = await repos.users.create({ email: 'marie@example.test' });
+  for (const by of [u._id, 'compte-supprime', 'mcp', undefined]) await repos.events.insert({ type: 'proxmox-ve.action', severity: 'info', moduleId: 'proxmox-ve', instanceId: 'i', payload: by ? { by } : {} });
+  const app = Fastify();
+  app.decorate('requireRole', () => async () => {});
+  app.addHook('onRequest', async (req) => { req.currentUser = { role: 'admin', allowedModules: '*' }; });
+  await eventsRoutes(app, { eventsRepo: repos.events, usersRepo: repos.users });
+  const rows = (await app.inject({ method: 'GET', url: '/api/events' })).json();
+  const actor = (by) => rows.find((e) => e.payload.by === by).actor;
+  assert.equal(actor(u._id), 'marie@example.test');
+  assert.deepEqual(['compte-supprime', 'mcp', undefined].map(actor), [undefined, undefined, undefined]);
+});

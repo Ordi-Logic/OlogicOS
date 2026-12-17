@@ -325,6 +325,21 @@
     "newInstance": "+ New instance…"
   },
   "events": {
+    "sep": ": ",
+    "by": "by {{who}}",
+    "viaMcp": "via MCP / Copilot",
+    "details": "Details",
+    "technicalType": "Type",
+    "result": {
+      "ok": "succeeded",
+      "started": "started",
+      "applied": "applied",
+      "created": "created",
+      "enabled": "enabled",
+      "disabled": "disabled",
+      "partial": "partially succeeded",
+      "failed": "failed ({{code}})"
+    },
     "filter": "Severity",
     "all": "All",
     "empty": "No events.",

@@ -179,5 +179,21 @@
     "hardware_resolved": "Hardware error resolved",
     "print_job_failed": "Print job failed",
     "job_submitted": "Print job submitted"
+  },
+  "eventDetails": {
+    "offline": "{{error}}",
+    "toner_low": [
+      "{{color}} ({{pct}} %)",
+      "{{color}}"
+    ],
+    "toner_recovered": "{{color}}",
+    "toner_empty_down": "{{color}}",
+    "toner_empty_cleared": "{{color}}",
+    "hardware_failed": "{{errors}}",
+    "print_job_failed": [
+      "{{job}} ({{code}})",
+      "{{code}}"
+    ],
+    "job_submitted": "{{job}}"
   }
 }

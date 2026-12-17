@@ -192,5 +192,24 @@
     "wlan-changed": "État d'un SSID modifié",
     "config-saved": "Configuration sauvegardée",
     "action": "Action effectuée"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "ap-disjoined": [
+      "{{ap}} ({{model}})",
+      "{{ap}}"
+    ],
+    "ap-recovered": "{{ap}}",
+    "master-failover": "{{from}} → {{to}}",
+    "wlan-changed": "{{ssid}}"
+  },
+  "eventActions": {
+    "wlan:enable": "Activation du SSID {{target}}",
+    "wlan:disable": "Désactivation du SSID {{target}}",
+    "led": "Clignotement de la DEL de {{target}}",
+    "reboot": "Redémarrage du point d'accès {{target}}",
+    "radio": "Modification de la radio {{target}}",
+    "deauth": "Déconnexion du client {{target}}",
+    "save": "Sauvegarde de la configuration"
   }
 }

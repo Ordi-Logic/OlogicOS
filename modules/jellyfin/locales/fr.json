@@ -131,5 +131,23 @@
     "update": { "available": "Mise à jour Jellyfin disponible" },
     "session": { "stopped": "Session de lecture arrêtée" },
     "action": "Action d'administration"
+  },
+  "eventDetails": {
+    "transcode.high_load": [
+      "{{transcodes}} en cours (seuil {{threshold}})",
+      "{{transcodes}}"
+    ],
+    "server.offline": "{{error}}",
+    "update.available": "{{current}}"
+  },
+  "eventActions": {
+    "scan": "Analyse des bibliothèques",
+    "library.scan": "Analyse des bibliothèques",
+    "stop": "Arrêt de la lecture ({{target}})",
+    "task.run": "Lancement de {{target}}",
+    "session.message": "Message envoyé à {{target}}",
+    "session.pause": "Mise en pause de {{target}}",
+    "session.unpause": "Reprise de {{target}}",
+    "session.stop": "Arrêt de la lecture de {{target}}"
   }
 }

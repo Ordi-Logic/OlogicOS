@@ -688,5 +688,42 @@
       "action": "Règle use_backend",
       "certificate": "Certificat ACME"
     }
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "gateway-changed": "{{name}} : {{from}} → {{to}}",
+    "service-changed": "{{name}}",
+    "updates-available": "{{updates}}",
+    "acme.cert_expiring": [
+      "{{commonName}} ({{daysLeft}} j restants)",
+      "{{commonName}}"
+    ],
+    "acme.renewal_failed": [
+      "{{commonName}} ({{daysLeft}} j restants)",
+      "{{commonName}}"
+    ]
+  },
+  "eventActions": {
+    "rule.toggle": "Activation/désactivation de la règle {{target}}",
+    "rule.create": "Création d'une règle de pare-feu",
+    "rule.update": "Modification de la règle {{target}}",
+    "rule.apply": "Application des règles de pare-feu",
+    "alias.create": "Création de l'alias {{target}}",
+    "alias.update": "Modification de l'alias {{target}}",
+    "alias.apply": "Application des alias",
+    "service:start": "Démarrage du service {{target}}",
+    "service:stop": "Arrêt du service {{target}}",
+    "service:restart": "Redémarrage du service {{target}}",
+    "service.start": "Démarrage du service {{target}}",
+    "service.stop": "Arrêt du service {{target}}",
+    "service.restart": "Redémarrage du service {{target}}",
+    "firmware.check": "Vérification du firmware",
+    "firmware.update": "Mise à jour du firmware",
+    "reboot": "Redémarrage du pare-feu",
+    "acme.renew": "Renouvellement du certificat {{target}}",
+    "acme.create": "Création du certificat {{target}}",
+    "haproxy.server.toggle": "Activation/désactivation du serveur HAProxy {{target}}",
+    "haproxy.publish": "Publication HAProxy de {{target}}",
+    "nginx.upsert": "Configuration nginx de {{target}}"
   }
 }

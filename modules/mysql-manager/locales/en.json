@@ -264,5 +264,28 @@
     "min": "min",
     "sec": "s",
     "ms": "ms"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "connections-high": [
+      "{{usedPct}}% (threshold {{thresholdPct}}%)"
+    ],
+    "locks-blocking": [
+      "{{blocked}} blocked session(s) on {{db}}",
+      "{{blocked}} blocked session(s)"
+    ],
+    "cache-low-hit-ratio": [
+      "{{hitPct}}% (threshold {{thresholdPct}}%)"
+    ]
+  },
+  "eventActions": {
+    "process.kill-query": "Killed query {{target}}",
+    "process.kill-connection": "Killed connection {{target}}",
+    "kill-query": "Killed query {{target}}",
+    "kill-connection": "Killed connection {{target}}",
+    "table.analyze": "Analyzed table {{target}}",
+    "table.optimize": "Optimized table {{target}}",
+    "query.write": "Write query on {{target}}",
+    "dump": "Database dump {{target}}"
   }
 }

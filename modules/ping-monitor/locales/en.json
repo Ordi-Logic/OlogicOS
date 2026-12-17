@@ -59,5 +59,12 @@
   "events": {
     "down": "Target down",
     "recovered": "Target recovered"
+  },
+  "eventDetails": {
+    "down": [
+      "{{host}} ({{reason}})",
+      "{{host}}"
+    ],
+    "recovered": "{{host}}"
   }
 }

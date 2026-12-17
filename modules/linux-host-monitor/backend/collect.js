@@ -1,6 +1,7 @@
 // Collecte de télémétrie : UNE session SSH par cycle, script sh POSIX sans dépendance externe.
 // Sections `@@nom` ; les débits (CPU, réseau, I/O) sont des deltas contre l'échantillon précédent (1er cycle : null).
 import { run } from './remote.js';
+import { serviceLogs } from './actions.js';
 import { normConfig } from './validate.js';
 import { stateOf, pushSample, persistSnapshot, loadLatest } from './state.js';
 
@@ -202,8 +203,38 @@ export function buildSnapshot(out, st, now) {
   };
 }
 
+const LOG_UNITS_MAX = 5;
+const LOG_LINES = 20;
+const LOG_TIMEOUT_MS = 8_000;
+const LOG_CHARS_MAX = 4096;
+const SECRET_PATTERNS = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[REDACTED]'],
+  [/(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[REDACTED]'],
+  [/(:\/\/[^\s/:@]+:)[^\s/@]+(@)/g, '$1[REDACTED]$2'],
+  [/((?:pass(?:word|wd)?|pwd|secret|token|api[-_]?key|apikey|authorization|credential)s?["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi, '$1[REDACTED]'],
+];
+
+/** Extrait de journal prêt à émettre : l'événement est persisté et diffusé tel quel, l'expurgation se fait donc ici. */
+export function cleanLog(text) {
+  let out = String(text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ');
+  for (const [re, rep] of SECRET_PATTERNS) out = out.replace(re, rep);
+  return out.trim().slice(-LOG_CHARS_MAX); // la fin du journal porte la cause
+}
+
+/** Dernières lignes de journal d'une unité ; null si indisponibles (l'alerte part quand même). */
+async function failureLog(ctx, cfg, unit) {
+  let timer;
+  try {
+    const r = await Promise.race([
+      serviceLogs(ctx, cfg, unit, LOG_LINES, { timeoutMs: LOG_TIMEOUT_MS, maxBytes: 64 * 1024 }),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(null), LOG_TIMEOUT_MS); }),
+    ]);
+    return r ? cleanLog(r.text) || null : null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
 /** Alertes sur transitions uniquement (aucun secret dans les payloads). */
-export function transitions(snap, st, ctx, instance) {
+export async function transitions(snap, st, ctx, instance, cfg) {
   const emit = (type, payload, o) => ctx.events.emit(`${EV}.${type}`, payload, { instanceId: instance.id, ...o });
   if (snap.rebootRequired && !st.rebootRequired) emit('reboot-required', { kernel: snap.kernel }, { severity: 'warning', persist: true });
   else if (!snap.rebootRequired && st.rebootRequired) emit('reboot-cleared', {}, { severity: 'info', persist: true });
@@ -216,7 +247,11 @@ export function transitions(snap, st, ctx, instance) {
   for (const m of st.diskHigh) if (!high.has(m)) emit('disk-recovered', { mount: m }, { severity: 'info', persist: true });
   st.diskHigh = high;
   const failed = new Set(snap.failedServices.map((f) => f.unit));
-  for (const f of snap.failedServices) if (!st.failedUnits.has(f.unit)) emit('service-failed', { unit: f.unit }, { severity: 'warning', persist: true });
+  const fresh = snap.failedServices.filter((f) => !st.failedUnits.has(f.unit));
+  const logs = await Promise.all(fresh.map((f, i) => (cfg && i < LOG_UNITS_MAX ? failureLog(ctx, cfg, f.unit) : null)));
+  fresh.forEach((f, i) => emit('service-failed', {
+    unit: f.unit, ...(f.description ? { summary: cleanLog(f.description) } : {}), ...(logs[i] ? { rawOutput: logs[i] } : {}),
+  }, { severity: 'warning', persist: true }));
   for (const u of st.failedUnits) if (!failed.has(u)) emit('service-recovered', { unit: u }, { severity: 'info', persist: true });
   st.failedUnits = failed;
 }
@@ -257,7 +292,7 @@ async function go(instance, ctx, cfg, st, now, signal) {
   try { snap = buildSnapshot(out, st, now); } catch (e) { return fail(instance, ctx, st, e.code ?? 'PROTOCOL', now); }
   st.failures = 0;
   if (st.prevStatus === 'down') ctx.events.emit(`${EV}.recovered`, {}, { instanceId: instance.id, severity: 'info', persist: true });
-  transitions(snap, st, ctx, instance);
+  await transitions(snap, st, ctx, instance, cfg);
   st.prevStatus = snap.status;
   st.snapshot = snap;
   const main = snap.disks[0];

@@ -76,5 +76,5 @@ export async function loadUpdates(ctx, id) {
 /** Journal d'audit (30 j) + événement persisté. `target` ne contient jamais de secret. */
 export async function audit(ctx, instance, action, target, result, userId) {
   try { await col(ctx, instance.id, 'actions')?.insertOne({ ts: new Date(), user: userId ?? null, action, target, result }); } catch { /* l'événement persisté reste */ }
-  ctx.events.emit('linux-host-monitor.action', { action, target, result }, { instanceId: instance.id, severity: 'info', persist: true });
+  ctx.events.emit('linux-host-monitor.action', { action, target, result, by: userId ?? null }, { instanceId: instance.id, severity: 'info', persist: true });
 }

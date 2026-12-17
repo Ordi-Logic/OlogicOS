@@ -295,5 +295,49 @@
       "title": "Update {{node}}?",
       "warning": "apt-get dist-upgrade will install the updates on {{node}} ({{count}} package(s) listed). Proxmox services may restart. The node will not be rebooted automatically. Once started, the install cannot be cancelled from here."
     }
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "node-offline": "{{node}}",
+    "node-recovered": "{{node}}",
+    "vm-stopped-unexpectedly": [
+      "{{name}} ({{vmid}}) on {{node}}",
+      "{{vmid}} on {{node}}"
+    ],
+    "storage-high-usage": [
+      "{{storage}} at {{pct}}%",
+      "{{storage}}"
+    ],
+    "storage-recovered": "{{storage}}",
+    "task-failed": [
+      "{{type}} (VM {{vmid}}) on {{node}}: {{status}}",
+      "{{type}} on {{node}}: {{status}}"
+    ],
+    "updates-available": "{{count}} on {{node}}",
+    "updates-cleared": "{{node}}",
+    "update-finished": "{{node}}",
+    "update-failed": [
+      "{{node}} (code {{exitCode}})",
+      "{{node}}"
+    ],
+    "update-recovered": "{{node}}"
+  },
+  "eventActions": {
+    "power:start": "Started {{target}}",
+    "power:stop": "Stopped {{target}}",
+    "power:shutdown": "Shut down {{target}}",
+    "power:reboot": "Rebooted {{target}}",
+    "power:reset": "Reset {{target}}",
+    "power:suspend": "Suspended {{target}}",
+    "power:resume": "Resumed {{target}}",
+    "power": "Power action on {{target}}",
+    "snapshot.create": "Snapshot created for {{target}}",
+    "snapshot.rollback": "Snapshot rollback for {{target}}",
+    "snapshot.delete": "Snapshot deleted for {{target}}",
+    "config.update": "Configuration change for {{target}}",
+    "backup": "Backup of {{target}}",
+    "updates.refresh": "Update check on {{target}}",
+    "updates.install": "Update installation on {{target}}",
+    "ssh.forget-host-key": "Forgot SSH host key of {{target}}"
   }
 }

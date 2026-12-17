@@ -325,6 +325,21 @@
     "newInstance": "+ Nouvelle instance…"
   },
   "events": {
+    "sep": " : ",
+    "by": "par {{who}}",
+    "viaMcp": "via MCP / Co-Pilote",
+    "details": "Détails",
+    "technicalType": "Type",
+    "result": {
+      "ok": "réussi",
+      "started": "lancé",
+      "applied": "appliqué",
+      "created": "créé",
+      "enabled": "activé",
+      "disabled": "désactivé",
+      "partial": "partiellement réussi",
+      "failed": "échec ({{code}})"
+    },
     "filter": "Sévérité",
     "all": "Toutes",
     "empty": "Aucun événement.",

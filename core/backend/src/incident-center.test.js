@@ -590,3 +590,40 @@ test('gatekeeper : suppression d\'une instance (core.instance.removed) → obser
   await s.engine.idle();
   assert.equal((await s.engine.observing()).length, 0);
 });
+
+test('classify : unité, pool, AP… identifient l\'entité (un incident par service)', () => {
+  for (const [type, payload, id] of [
+    ['linux-host-monitor.service-failed', { unit: 'nginx.service' }, 'nginx.service'], ['truenas.pool-degraded', { pool: 'tank' }, 'tank'],
+    ['cisco-mobility-express.ap-disjoined', { ap: 'ap-salon', model: 'x' }, 'ap-salon'], ['voip-ms.sip.unregistered', { account: '100_a' }, '100_a'],
+  ]) assert.equal(classify(ev(type, payload)).entityId, id, type);
+  assert.equal(classify(ev('linux-host-monitor.service-recovered', { unit: 'nginx.service' }, { severity: 'info' })).entityId, 'nginx.service');
+});
+
+test('moteur : deux services en échec = deux incidents ; le rétablissement de l\'un ne ferme pas l\'autre', async () => {
+  const docs = new Map();
+  const store = {
+    newId: (() => { let n = 0; return () => `inc${++n}`; })(),
+    saveIncident: async (d) => { docs.set(d._id, structuredClone(d)); },
+    getIncident: async (id) => structuredClone(docs.get(String(id)) ?? null),
+    findActiveByFingerprint: async (fp) => structuredClone([...docs.values()].find((d) => d.fingerprint === fp && d.active) ?? null),
+    listActive: async () => structuredClone([...docs.values()].filter((d) => d.active)),
+    listPolicies: async () => [], listMaintenances: async () => [], getPolicy: async () => null,
+    findResolvedSince: async () => null, getPending: async () => null, listPending: async () => [], deletePending: async () => {}, savePending: async () => {},
+  };
+  const label = { fr: 'Service en échec', en: 'Service failed' };
+  const engine = createEngine({
+    events: { emit() {} }, logger: {},
+    catalog: { listEvents: () => [{ moduleId: 'linux-host-monitor', type: 'linux-host-monitor.service-failed', label }, { moduleId: 'linux-host-monitor', type: 'linux-host-monitor.service-recovered' }] },
+  }, store);
+  for (const unit of ['nginx.service', 'cron.service']) engine.handleEvent(ev('linux-host-monitor.service-failed', { unit }));
+  await engine.idle();
+  let active = await store.listActive();
+  assert.deepEqual(active.map((i) => i.sourceEntityId).sort(), ['cron.service', 'nginx.service']);
+  const nginx = active.find((i) => i.sourceEntityId === 'nginx.service');
+  assert.deepEqual(nginx.title, { fr: 'Service en échec : nginx.service', en: 'Service failed: nginx.service' });
+  assert.equal(nginx.diagnostics.target.entityName, 'nginx.service');
+  engine.handleEvent(ev('linux-host-monitor.service-recovered', { unit: 'nginx.service' }, { severity: 'info' }));
+  await engine.idle();
+  active = await store.listActive();
+  assert.deepEqual(active.map((i) => i.sourceEntityId), ['cron.service']);
+});

@@ -34,6 +34,8 @@ export function classifyIp(n) {
 
 const PING_MAX_BYTES = 8 * 1024;
 const TCP_SEND_MAX_BYTES = 16 * 1024 * 1024;
+const DNS_TYPES = ['A', 'AAAA', 'MX', 'TXT', 'NS', 'CNAME', 'PTR', 'SRV'];
+const TLS_CHAIN_MAX = 8;
 const clean = (s, max) => String(s).replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '.').slice(0, max);
 
 /**
@@ -49,6 +51,7 @@ export function createNetConnector({
   maxConcurrency = 250,
   procArpPath = '/proc/net/arp',
   execFileImpl = execFile,
+  createResolver = (opts) => new dns.Resolver(opts),
 } = {}) {
   let active = 0;
   const waiters = [];
@@ -157,6 +160,83 @@ export function createNetConnector({
     } finally { release(); }
   }
 
+  /**
+   * Inspection TLS d'un service (certificat accepté même expiré ou auto-signé : on le lit, on ne lui fait pas confiance).
+   * → { protocol, cipher, authorized, authorizationError, chain: [{ subject, issuer, altNames, validFrom, validTo, serialNumber, fingerprint256 }] }
+   * Lève INVALID_TARGET | TIMEOUT | TLS.
+   */
+  async function tlsInspect(ip, port, { timeoutMs = 5000, servername } = {}) {
+    assertTarget(ip); assertPortNum(port);
+    const t = Math.min(Math.max(Number(timeoutMs) || 5000, 100), 10_000);
+    const dn = (o) => Object.fromEntries(Object.entries(o ?? {}).slice(0, 16).map(([k, v]) => [clean(k, 64), clean(Array.isArray(v) ? v.join(', ') : v, 256)]));
+    await acquire();
+    try {
+      return await new Promise((resolve, reject) => {
+        const sock = tls.connect({
+          host: ip, port, rejectUnauthorized: false,
+          ...(servername && !net.isIP(servername) ? { servername } : {}),
+        });
+        const fail = (code, msg) => { clearTimeout(timer); sock.destroy(); reject(new ConnectorError(code, msg)); };
+        const timer = setTimeout(() => fail('TIMEOUT', 'TLS : délai dépassé'), t);
+        sock.once('secureConnect', () => {
+          clearTimeout(timer);
+          const chain = [];
+          const seen = new Set();
+          for (let c = sock.getPeerCertificate(true); c?.fingerprint256 && !seen.has(c.fingerprint256) && chain.length < TLS_CHAIN_MAX; c = c.issuerCertificate) {
+            seen.add(c.fingerprint256);
+            chain.push({
+              subject: dn(c.subject), issuer: dn(c.issuer), altNames: clean(c.subjectaltname ?? '', 2048),
+              validFrom: c.valid_from ?? null, validTo: c.valid_to ?? null,
+              serialNumber: clean(c.serialNumber ?? '', 128), fingerprint256: c.fingerprint256,
+            });
+          }
+          const out = {
+            protocol: sock.getProtocol(), cipher: sock.getCipher()?.name ?? null,
+            authorized: sock.authorized, authorizationError: sock.authorizationError ? clean(sock.authorizationError.code ?? sock.authorizationError, 128) : null,
+            chain,
+          };
+          sock.destroy();
+          if (!chain.length) return reject(new ConnectorError('TLS', 'aucun certificat'));
+          resolve(out);
+        });
+        sock.once('error', () => fail('TLS', 'échec TLS'));
+        sock.once('close', () => fail('TLS', 'connexion fermée'));
+      });
+    } finally { release(); }
+  }
+
+  /**
+   * Requête DNS via le résolveur du serveur (aucune connexion vers la cible). Types en liste blanche.
+   * → { records: [...], status: 'ok'|'nodata'|'nxdomain' } ; lève INVALID_TARGET | TIMEOUT | DNS.
+   */
+  async function dnsQuery(name, type, { timeoutMs = 5000 } = {}) {
+    if (!DNS_TYPES.includes(type)) throw new ConnectorError('INVALID_TARGET', 'type DNS invalide');
+    const isIp = type === 'PTR' && typeof name === 'string' && net.isIP(name) > 0;
+    if (!isIp && (typeof name !== 'string' || !/^(?=.{1,253}\.?$)([A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)(\.[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)*\.?$/.test(name))) throw new ConnectorError('INVALID_TARGET', 'nom invalide');
+    const t = Math.min(Math.max(Number(timeoutMs) || 5000, 100), 10_000);
+    const resolver = createResolver({ timeout: t, tries: 1 });
+    let timer;
+    const deadline = new Promise((_, rej) => { timer = setTimeout(() => { resolver.cancel(); rej(new ConnectorError('TIMEOUT', 'DNS : délai dépassé')); }, t); });
+    await acquire();
+    try {
+      const raw = await Promise.race([isIp ? resolver.reverse(name) : resolver.resolve(name, type), deadline]);
+      // TXT : chaque enregistrement arrive en fragments de 255 octets.
+      const records = (Array.isArray(raw) ? raw : [raw]).slice(0, 100).map((r) => {
+        if (type === 'TXT') return clean([].concat(r).join(''), 4096);
+        if (type === 'MX') return { priority: r.priority, exchange: clean(r.exchange, 253) };
+        if (type === 'SRV') return { priority: r.priority, weight: r.weight, port: r.port, name: clean(r.name, 253) };
+        return clean(r, 253);
+      });
+      return { records, status: records.length ? 'ok' : 'nodata' };
+    } catch (e) {
+      if (e instanceof ConnectorError) throw e;
+      if (e?.code === 'ENODATA') return { records: [], status: 'nodata' };
+      if (e?.code === 'ENOTFOUND') return { records: [], status: 'nxdomain' };
+      if (e?.code === 'ETIMEOUT' || e?.code === 'ECANCELLED') throw new ConnectorError('TIMEOUT', 'DNS : délai dépassé');
+      throw new ConnectorError('DNS', 'échec DNS');
+    } finally { clearTimeout(timer); release(); }
+  }
+
   /** Scanne une liste de ports avec un pool borné. → [{ port, state, latencyMs, banner? }] (ordre des ports). */
   async function scanPorts(ip, ports, { concurrency = 50, timeoutMs = 800, signal } = {}) {
     assertTarget(ip);
@@ -225,5 +305,5 @@ export function createNetConnector({
     });
   }
 
-  return { allowPublic, allowLoopback, tcpProbe, tcpSend, tlsCert, scanPorts, reverse, resolve, arp, ping, classify: (ip) => { const n = ipToInt(ip); return n === null ? null : classifyIp(n); }, assertTarget };
+  return { allowPublic, allowLoopback, tcpProbe, tcpSend, tlsCert, tlsInspect, dnsQuery, scanPorts, reverse, resolve, arp, ping, classify: (ip) => { const n = ipToInt(ip); return n === null ? null : classifyIp(n); }, assertTarget };
 }

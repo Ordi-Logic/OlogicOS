@@ -37,7 +37,7 @@ test('bibliothèque → génération dégradée → archive → document → exp
   assert.equal(second.statusCode, 409);
 
   const presets = (await app.inject({ url: U(id, '/presets'), headers: H() })).json();
-  assert.equal(presets.length, 4);
+  assert.equal(presets.length, 5);
   const cloned = await app.inject({ method: 'POST', url: U(id, `/presets/${presets[1].presetId}/clone`), headers: H() });
   assert.equal(cloned.statusCode, 201, cloned.body);
   const tid = cloned.json().id;

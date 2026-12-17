@@ -89,6 +89,7 @@
     "uploading": "Téléversement de {{name}} : {{pct}} %"
   },
   "actions": {
+    "edit": "Ouvrir dans l'éditeur",
     "up": "Dossier parent",
     "mkdir": "Nouveau dossier",
     "create": "Créer",

@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveUnder, validateAbsolutePath } from '../../integrations/net-guard.js';
 import { StorageError, toStorageError } from '../errors.js';
 import { join } from '../paths.js';
+import { keptMode } from './keep-mode.js';
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const inside = (parent, child) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
@@ -43,6 +44,16 @@ export async function create(cfg, deps = {}) {
     type: st.isDirectory() ? 'dir' : st.isFile() ? 'file' : 'link',
     size: st.isFile() ? st.size : null, modifiedAt: st.mtime,
   });
+  /** Propriétaire, groupe et droits du fichier remplacé, posés sur le descripteur (jamais par chemin : pas de lien glissé entre-temps). */
+  const inherit = async (fh, prev) => {
+    const cur = await fh.stat();
+    let groupKept = cur.gid === prev.gid;
+    if (cur.uid !== prev.uid || !groupKept) {
+      // Sans privilège, changer de propriétaire est refusé ; le groupe seul peut encore passer.
+      groupKept = await fh.chown(prev.uid, prev.gid).then(() => true, () => fh.chown(-1, prev.gid).then(() => true, () => groupKept));
+    }
+    await fh.chmod(keptMode(prev.mode, groupKept)).catch(() => {}); // FAT, certains montages : pas de droits Unix
+  };
   const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { throw toStorageError(e); } };
 
   return {
@@ -67,10 +78,21 @@ export async function create(cfg, deps = {}) {
     write: wrap(async (p, stream, { signal } = {}) => {
       const target = await abs(p);
       const tmp = path.join(path.dirname(target), `.ologicos-tmp-${randomBytes(6).toString('hex')}`);
+      let fh = null;
       try {
-        await pipeline(stream, createWriteStream(tmp, { flags: 'wx', mode: 0o640 }), { signal });
+        const prev = await fs.lstat(target).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
+        const keep = prev?.isFile() ? prev : null;
+        // En remplacement, le temporaire naît privé : un fichier 0600 ne doit pas être lisible pendant sa réécriture.
+        fh = await fs.open(tmp, 'wx', keep ? 0o600 : 0o640);
+        if (keep) await inherit(fh, keep);
+        await pipeline(stream, fh.createWriteStream(), { signal }); // le flux ferme le descripteur, succès comme échec
+        fh = null;
         await fs.rename(tmp, target);
-      } catch (e) { await fs.rm(tmp, { force: true }); throw e; }
+      } catch (e) {
+        await fh?.close().catch(() => {});
+        await fs.rm(tmp, { force: true });
+        throw e;
+      }
     }),
     mkdir: wrap(async (p) => { await fs.mkdir(await abs(p)); }),
     rename: wrap(async (from, to) => { const { target } = await lstat(from); await fs.rename(target, await abs(to)); }),

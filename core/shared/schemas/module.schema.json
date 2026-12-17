@@ -292,6 +292,17 @@
           }
         },
         "workspace": { "type": "object" },
+        "fileOpener": {
+          "type": "object",
+          "description": "Le Workspace du module sait ouvrir des fichiers de `ctx.storage` : les autres modules le trouvent par `useFileOpener()` du SDK et reçoivent `file` dans le handoff. `extensions` sans point et `filenames` en minuscules.",
+          "required": ["extensions"],
+          "additionalProperties": false,
+          "properties": {
+            "maxBytes": { "type": "integer", "minimum": 1 },
+            "extensions": { "type": "array", "maxItems": 300, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_+-]{0,31}$" } },
+            "filenames": { "type": "array", "maxItems": 300, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9._+-]{1,128}$" } }
+          }
+        },
         "settings": { "type": "object" },
         "pocket": {
           "type": "object",

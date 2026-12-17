@@ -23,16 +23,29 @@
       "basePrefix": "Root prefix",
       "mongoUri": "MongoDB URI",
       "dbName": "Database",
-      "bucketName": "GridFS bucket name"
+      "bucketName": "GridFS bucket name",
+      "tlsMode": "Encryption",
+      "allowSelfSigned": "Accept a self-signed certificate",
+      "share": "Share name",
+      "domain": "Domain or workgroup"
     },
-    "options": {}
+    "options": {
+      "tlsMode": {
+        "explicit": "Explicit FTPS (recommended)",
+        "implicit": "Implicit FTPS",
+        "none": "None (password sent in clear)"
+      }
+    }
   },
   "types": {
     "local": "Local folder",
     "sftp": "SFTP",
     "s3": "S3",
     "gridfs": "GridFS",
-    "google-drive": "Google Drive"
+    "google-drive": "Google Drive",
+    "ftp": "FTP / FTPS",
+    "smb": "SMB (Windows share)",
+    "webdav": "WebDAV"
   },
   "cancel": "Cancel",
   "close": "Close",
@@ -142,7 +155,10 @@
       "local": "Folder on the OlogicOS server (or a volume mounted in the container). Application and key folders are refused.",
       "sftp": "Password or private key. Pin the host key to protect against impersonation.",
       "s3": "AWS S3, MinIO, R2, B2. Leave the endpoint empty for AWS.",
-      "gridfs": "Files stored in a MongoDB database, in GridFS format."
+      "gridfs": "Files stored in a MongoDB database, in GridFS format.",
+      "ftp": "FTP server, with or without TLS. Without a start folder, the account’s own is used.",
+      "smb": "Windows, Samba or NAS share. Requires smbclient on the OlogicOS server. Names containing ; \" * ? < > | : \\ cannot be accessed.",
+      "webdav": "Nextcloud, ownCloud, a NAS or any WebDAV server. Enter the full URL of the root folder."
     }
   },
   "errors": {

@@ -229,6 +229,16 @@ ensure_node() {
   fi
 }
 
+# ---------------------------------------------------------------- smbclient (facultatif)
+# Seuls les stockages SMB du gestionnaire de fichiers en ont besoin : son absence n'arrête jamais l'installation.
+ensure_smbclient() {
+  have smbclient && return 0
+  if [[ $DRY_RUN -eq 0 && $EUID -eq 0 ]] && have apt-get; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq smbclient </dev/null >/dev/null 2>&1 && { ok "smbclient installé"; return 0; }
+  fi
+  warn "smbclient absent : les stockages SMB du gestionnaire de fichiers resteront indisponibles (paquet smbclient)."
+}
+
 # ---------------------------------------------------------------- MongoDB
 install_mongo() {
   local id="" codename="" distro arch
@@ -527,6 +537,7 @@ main() {
     ensure_node
     if [[ $MODE == pm2 ]]; then ensure_pm2; fi
     ensure_mongo
+    ensure_smbclient
   fi
 
   if [[ $DRY_RUN -eq 1 ]]; then

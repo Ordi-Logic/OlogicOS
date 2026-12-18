@@ -127,7 +127,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -348,7 +348,12 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           }
           if (perms.has('storage:access') && (storage || bridges?.storage)) {
             /** Interface de fichiers standard : list / open / test / transfer + politiques. Droits appliqués par le cœur selon l'appelant ({ role } ou { role, ai: true }). */
-            ctx.storage = bridges?.storage ?? storage; // satellite : `test()` seulement (les sources sont servies par le maître)
+            const bridged = bridges?.storage; // satellite : `test()` + publication locale (`serve`) ; les autres sources sont servies par le maître
+            ctx.storage = typeof bridged === 'function' ? bridged(manifest.id) : bridged ?? storage;
+          }
+          if (perms.has('net:listen') && listeners) {
+            /** Sites HTTP(S) : le cœur possède les sockets (ports bornés, SNI/Host partagés), le module fournit hôtes, certificat et handler. */
+            ctx.listeners = listeners.forModule(manifest.id);
           }
           if (perms.has('realtime:session') && clientMessages) {
             ctx.realtime ??= {};

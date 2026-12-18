@@ -8,7 +8,7 @@ export interface Target {
   id: string; sourceModule: string; sourceInstanceId: string; name: string; host: string; port: number; username: string;
   osType: OsType; group: string | null; environment: Env | null;
 }
-export interface AdhocCreds { host: string; port: number; username: string; password?: string; privateKey?: string; hostKeySha256: string; osType: OsType }
+export interface AdhocCreds { host: string; port: number; username: string; password?: string; privateKey?: string; hostKeySha256: string; osType: OsType; /** Instance ssh-bastion (sur un satellite) dont le site ouvre la connexion ; absent = console maître. */ fromInstanceId?: string }
 /** Ce qu'une session demande d'ouvrir ; `adhoc` n'est jamais persisté (mémoire du composant uniquement). */
 export interface OpenSpec { targetId?: string; adhoc?: AdhocCreds }
 export interface Snippet { id: string; env: string; title: string; command: string; runDirect: boolean; builtin?: boolean }

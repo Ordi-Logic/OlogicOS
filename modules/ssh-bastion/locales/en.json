@@ -60,6 +60,8 @@
     "auth": "Authentication",
     "password": "Password",
     "privateKey": "Private key",
+    "from": "Run from",
+    "fromMaster": "Master console",
     "os": "System type",
     "fetchFp": "Check host key",
     "confirmFp": "Host key fingerprint: verify it before trusting this machine.",
@@ -137,6 +139,8 @@
     "shutdown": "Server shutting down."
   },
   "errors": {
+    "no_instance_on_satellite": "No SSH target or ssh-bastion instance is assigned to this target's satellite",
+    "satellite_offline": "Satellite offline",
     "AUTH": "Authentication refused",
     "TIMEOUT": "Timed out",
     "CONNECT": "Connection failed",

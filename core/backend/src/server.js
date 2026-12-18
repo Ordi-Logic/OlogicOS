@@ -29,6 +29,8 @@ import { createConnectors } from './connectors/index.js';
 import { createTrapReceiver } from './connectors/snmp.js';
 import { createSatellitesService } from './satellites/service.js';
 import { createDbGateway } from './satellites/db-gateway.js';
+import { createRealtimeRouter } from './module-loader/realtime-router.js';
+import { createServiceGateway } from './satellites/service-gateway.js';
 import { createSatelliteHub } from './satellites/hub.js';
 import { satelliteRoutes } from './satellites/routes.js';
 import { readProductVersion } from './satellite/version.js';
@@ -273,10 +275,14 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       storage = createStorageService({
         registry, instances: service, integrations: integrations?.service ?? null,
         ssh: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
-        accessRepo: repos.storageAccess, deps: { db: injectedDb, dataDir: setup?.dataDir ?? resolveDataDir() }, log: app.log,
+        accessRepo: repos.storageAccess, remoteLink: () => satelliteHub?.storage ?? null, deps: { db: injectedDb, dataDir: setup?.dataDir ?? resolveDataDir() }, log: app.log,
       });
     }
     const clientMessages = { handlers: new Map(), disconnect: new Set() };
+    // Messages temps réel dont l'instance visée tourne sur un satellite : routés vers lui (satellites/ + module-loader/realtime-router.js).
+    const realtimeRouter = createRealtimeRouter({ registry, getRemote: () => satelliteHub, instancesService: service, getInstance: service.getDecrypted });
+    clientMessages.disconnect.add({ moduleId: '*', fn: (c) => realtimeRouter.socketGone(c) });
+    bus.on('core.satellite.offline', (ev) => realtimeRouter.satelliteDown(ev.payload?.satelliteId));
     // Mises à jour GitHub Releases : progression diffusée aux administrateurs (salle Socket.io `system:updater`).
     if (settings) {
       updater = createUpdater({
@@ -293,7 +299,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (vault && repos.vaultAudit) installTestConnectionHook(app, { vault, registry, audit: repos.vaultAudit });
     await loadModules({
       app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
-      toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
+      toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getRemote: () => satelliteHub, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
@@ -371,8 +377,9 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
 
     // Satellites : canal sortant des agents distants (espace de noms /satellite) + administration (enterprise).
     if (gateway && satService && license) {
-      dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances });
-      satelliteHub = createSatelliteHub({ io: gateway.io, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway });
+      dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
+      satelliteHub = createSatelliteHub({ io: gateway.io, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
+        serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
       await app.register(satelliteRoutes, { service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
       app.addHook('onClose', async () => satelliteHub.close());
     }

@@ -2,9 +2,10 @@ import Fastify from 'fastify';
 import { createConnectors } from '../connectors/index.js';
 import { createLimiter, protocolOf, targetKeyOf } from '../events/limiter.js';
 import { loadModules } from '../module-loader/index.js';
-import { dec } from '../satellites/wire.js';
+import { dec, enc } from '../satellites/wire.js';
 import { createRemoteDb } from './remote-db.js';
 import { createSpool } from './spool.js';
+import { createStorageHost } from './storage-host.js';
 
 const MODULE_ID = /^[a-z][a-z0-9-]{0,60}$/;
 const MAX_RELAY_BYTES = 6 * 1024 * 1024;
@@ -15,7 +16,7 @@ const unavailable = () => { throw new Error('UNAVAILABLE_ON_SATELLITE'); };
  * distante, un bus qui relaie au maître et les vrais connecteurs locaux du site) et exécute leurs jobs.
  * Aucun secret au repos : les instances déchiffrées n'existent qu'en mémoire, envoyées par le maître à chaque exécution.
  */
-export function createModuleHost({ modulesDir, send, call, log = console, env = process.env, spoolFile = null }) {
+export function createModuleHost({ modulesDir, send, call, log = console, env = process.env, spoolFile = null, dataDir = null }) {
   const registry = new Map();
   const instances = new Map(); // id -> instance déchiffrée (mémoire uniquement)
   const loading = new Map(); // moduleId -> Promise
@@ -35,6 +36,35 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
     return i;
   };
 
+  // Ponts vers les services du cœur (canal `svc`, cf. satellites/service-gateway.js) : même forme d'API que sur le maître.
+  const svc = async (service, op, moduleId, args = {}) => {
+    const r = await call('svc', { service, op, moduleId, args: enc(args) });
+    if (!r?.ok) throw Object.assign(new Error(r?.code ?? 'SVC_ERROR'), { code: r?.code ?? 'SVC_ERROR' });
+    return dec(r.value);
+  };
+  // `installedModules()` est synchrone dans le cœur : instantané rafraîchi (au chargement, puis au plus toutes les 30 s).
+  let installed = []; let installedAt = 0;
+  const refreshInstalled = async (moduleId) => { installed = await svc('instancesIndex', 'installedModules', moduleId); installedAt = Date.now(); };
+  const clientMessages = { handlers: new Map(), disconnect: new Set() }; // `ctx.realtime.onClientMessage` : messages routés par le maître
+  const liveSockets = new Map(); // socketId -> utilisateur : pour libérer flux et sessions si le lien est coupé
+  const storage = createStorageHost({ dataDir, send });
+  const bridges = {
+    storage: storage.service,
+    realtime: { emit: (moduleId, userId, type, payload) => send('rt', { moduleId, userId, type, payload }) },
+    federation: (moduleId) => ({ list: () => svc('federation', 'list', moduleId), resolve: (id) => svc('federation', 'resolve', moduleId, { id }) }),
+    instancesIndex: (moduleId) => ({
+      installedModules: () => { if (Date.now() - installedAt > 30_000) refreshInstalled(moduleId).catch(() => {}); return installed; },
+      list: ({ moduleId: only } = {}) => svc('instancesIndex', 'list', moduleId, { moduleId: only }),
+    }),
+  };
+  // `toolRuntime` réduit à ce que `ctx.mcp` utilise : le principal est recalculé (et plafonné) par le maître, qui applique toutes ses règles.
+  const toolRuntime = {
+    describeTools: (p) => svc('mcp', 'listTools', p.name.split(':')[0], { opts: opts(p) }),
+    callTool: (p, name, args) => svc('mcp', 'callTool', p.name.split(':')[0], { name, args, opts: opts(p) }),
+    precheck: (p, name, args) => svc('mcp', 'precheck', p.name.split(':')[0], { name, args, opts: opts(p) }),
+  };
+  const opts = (p) => ({ actor: p.name.split(':').slice(1).join(':'), readOnly: p.readOnly, role: p.role, modules: p.modules });
+
   function ensure(moduleId) {
     if (!MODULE_ID.test(moduleId)) return Promise.reject(new Error('BAD_MODULE'));
     if (!loading.has(moduleId)) {
@@ -50,7 +80,8 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
           const h = req.headers['x-ologicos-user'];
           if (typeof h === 'string') { try { req.currentUser = JSON.parse(Buffer.from(h, 'base64').toString('utf8')); } catch { /* anonyme */ } }
         });
-        await loadModules({ app, modulesDir, registry, bus, crypto, db, getInstance, connectors, include: [moduleId] });
+        await refreshInstalled(moduleId).catch(() => {}); // amorce l'index (modules sans `instances:read` : refusé, ignoré)
+        await loadModules({ app, modulesDir, registry, bus, crypto, db, getInstance, connectors, include: [moduleId], toolRuntime, bridges, clientMessages });
         const entry = registry.get(moduleId);
         if (entry?.status !== 'loaded') throw new Error('MODULE_UNAVAILABLE');
         return entry;
@@ -62,6 +93,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
   return {
     registry,
     spool,
+    storage,
     /** Rejoue les écritures mises de côté pendant une coupure (appelé à chaque (re)connexion au maître). */
     drainSpool: () => spool?.drain(async (e) => {
       try {
@@ -96,9 +128,11 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
       const entry = await ensure(moduleId);
       const fn = entry.handlers.mcp[handler];
       if (typeof fn !== 'function') throw new Error('HANDLER_NOT_FOUND');
-      const inst = dec(instance);
-      if (inst.moduleId !== moduleId) throw new Error('BAD_INSTANCE');
-      instances.set(String(inst._id ?? inst.id), inst);
+      const inst = instance == null ? null : dec(instance); // `null` : outil `noInstance` (cible en arguments)
+      if (inst) {
+        if (inst.moduleId !== moduleId) throw new Error('BAD_INSTANCE');
+        instances.set(String(inst._id ?? inst.id), inst);
+      }
       const ac = new AbortController();
       let timer;
       try {
@@ -112,9 +146,11 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
     async httpRelay({ moduleId, method, url, body, user, instance }) {
       await ensure(moduleId);
       if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || typeof url !== 'string' || !url.startsWith(`/api/modules/${moduleId}/`) || url.includes('..')) throw new Error('BAD_REQUEST');
-      const inst = dec(instance);
-      if (inst.moduleId !== moduleId) throw new Error('BAD_INSTANCE');
-      instances.set(String(inst._id ?? inst.id), inst);
+      const inst = instance == null ? null : dec(instance); // `null` : module hébergé par ses cibles (aucune instance propre sur ce site)
+      if (inst) {
+        if (inst.moduleId !== moduleId) throw new Error('BAD_INSTANCE');
+        instances.set(String(inst._id ?? inst.id), inst);
+      }
       const res = await apps.get(moduleId).inject({
         method, url, ...(body === undefined ? {} : { payload: body }),
         headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'x-ologicos-user': Buffer.from(JSON.stringify(user ?? {})).toString('base64') },
@@ -124,6 +160,22 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
       for (const k of ['content-type', 'content-disposition', 'cache-control']) if (typeof res.headers[k] === 'string') headers[k] = res.headers[k];
       return { ok: true, status: res.statusCode, headers, body: res.rawPayload.toString('base64') };
     },
+    /** Message temps réel d'un utilisateur (déjà authentifié et autorisé par le maître) : exécuté par le handler du module. */
+    async clientMessage({ moduleId, type, payload, user, socketId, instance }) {
+      await ensure(moduleId);
+      if (instance) { const inst = dec(instance); if (inst.moduleId === moduleId) instances.set(String(inst._id ?? inst.id), inst); }
+      const h = clientMessages.handlers.get(`${moduleId}\u0000${type}`);
+      if (typeof h !== 'function') throw Object.assign(new Error('unknown_message'), { code: 'unknown_message' });
+      if (typeof socketId === 'string' && user) liveSockets.set(socketId, user);
+      return await h({ user, socketId }, payload ?? {});
+    },
+    /** Socket navigateur fermé (ou lien coupé) : les modules ferment ce qu'ils avaient ouvert pour lui. */
+    socketGone({ socketId, user }) {
+      liveSockets.delete(socketId);
+      for (const d of clientMessages.disconnect) { try { d.fn({ user, socketId }); } catch { /* module défaillant */ } }
+    },
+    /** Lien avec le maître coupé : plus personne ne peut recevoir les flux, on les ferme tous. */
+    linkDown() { storage.linkDown(); for (const [socketId, user] of [...liveSockets]) this.socketGone({ socketId, user }); },
     /** Désactivation / suppression / déplacement d'une instance : libère ses ressources en mémoire. */
     async instanceGone({ moduleId, instanceId, kind }) {
       const entry = registry.get(moduleId);
@@ -134,6 +186,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
     },
     async close() {
       await Promise.all([...apps.values()].map((a) => a.close().catch(() => {})));
+      await storage.close();
       await connectors.close();
     },
   };

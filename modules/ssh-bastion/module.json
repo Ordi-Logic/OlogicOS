@@ -23,8 +23,10 @@
   "connectors": [
     "ssh"
   ],
+  "satellite": { "followsTargets": "ssh", "bodyInstanceRoutes": ["/hostkey"], "realtime": { "instanceKeys": ["adhoc.fromInstanceId"], "refKeys": ["targetId"], "sessionKey": "sessionId" }, "writeOnlyCollections": [{ "name": "audit", "key": "sessionId" }], "userCollections": [{ "name": "favorites", "key": "userId" }] },
   "permissions": [
     "ssh:federate",
+    "satellites:fanout",
     "realtime:user",
     "realtime:session"
   ],
@@ -197,6 +199,7 @@
         "handler": "execCommand",
         "destructive": true,
         "noInstance": true,
+        "satelliteRoute": { "refArg": "targetId" },
         "inputSchema": {
           "type": "object",
           "required": [
@@ -229,12 +232,14 @@
         "handler": "getHostKey",
         "readOnly": true,
         "noInstance": true,
+        "satelliteRoute": { "instanceArg": "fromInstanceId" },
         "inputSchema": {
           "type": "object",
           "required": ["host"],
           "properties": {
             "host": { "type": "string", "maxLength": 253 },
-            "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 22 }
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 22 },
+            "fromInstanceId": { "type": "string", "maxLength": 64, "description": "Facultatif : instance ssh-bastion (voir ologicos_list_instances) dont le satellite exécute la lecture, pour une machine joignable seulement depuis ce site. Absent = depuis la console maître." }
           },
           "additionalProperties": false
         }
@@ -245,7 +250,8 @@
         "handler": "execAdhoc",
         "destructive": true,
         "noInstance": true,
-        "approvalSecrets": { "fields": ["password"], "bind": ["host", "port", "username", "hostKeySha256"] },
+        "satelliteRoute": { "instanceArg": "fromInstanceId" },
+        "approvalSecrets": { "fields": ["password"], "bind": ["host", "port", "username", "hostKeySha256", "fromInstanceId"] },
         "inputSchema": {
           "type": "object",
           "required": ["host", "username", "hostKeySha256", "command"],
@@ -255,6 +261,7 @@
             "username": { "type": "string", "maxLength": 64 },
             "password": { "type": "string", "maxLength": 1024 },
             "hostKeySha256": { "type": "string", "minLength": 16, "maxLength": 128 },
+            "fromInstanceId": { "type": "string", "maxLength": 64, "description": "Facultatif : instance ssh-bastion (voir ologicos_list_instances) dont le satellite exécute la commande, pour une machine joignable seulement depuis ce site. Absent = depuis la console maître. À utiliser avec la même valeur pour ssh_bastion_get_host_key." },
             "command": { "type": "string", "minLength": 1, "maxLength": 4096 },
             "timeoutSec": { "type": "integer", "minimum": 1, "maximum": 120, "default": 30 }
           },

@@ -60,6 +60,8 @@
     "auth": "Authentification",
     "password": "Mot de passe",
     "privateKey": "Clé privée",
+    "from": "Exécuter depuis",
+    "fromMaster": "Console maître",
     "os": "Type de système",
     "fetchFp": "Vérifier la clé d'hôte",
     "confirmFp": "Empreinte de la clé d'hôte : vérifiez-la avant de faire confiance à cette machine.",
@@ -137,6 +139,8 @@
     "shutdown": "Arrêt du serveur."
   },
   "errors": {
+    "no_instance_on_satellite": "Aucune cible SSH ni instance ssh-bastion n'est assignée au satellite de cette cible",
+    "satellite_offline": "Satellite hors ligne",
     "AUTH": "Authentification refusée",
     "TIMEOUT": "Délai dépassé",
     "CONNECT": "Connexion impossible",

@@ -10,7 +10,8 @@ const guard = async (fn) => { try { return await fn(); } catch (e) { throw new E
 export const listAvailableTargets = (_a, ctx) => guard(async () => ({ targets: await listTargets(ctx) }));
 
 export const getActiveSessions = (args, ctx) => guard(async () => ({
-  active: (getManager()?.list({}) ?? []).map(({ sessionId, username, userId, targetName, targetHost, sourceModule, startedAt }) => ({ sessionId, userId, username, targetName, targetHost, sourceModule, startedAt })),
+  // Sessions du maître + celles des satellites (lecture seule : vue d'administration, comme `list({})`).
+  active: [...(getManager()?.list({}) ?? []), ...(ctx.satellites ? (await ctx.satellites.fanout({ user: { id: 'mcp', role: 'admin' }, path: '/sessions' })).flatMap((r) => r.body?.sessions ?? []) : [])].map(({ sessionId, username, userId, targetName, targetHost, sourceModule, startedAt }) => ({ sessionId, userId, username, targetName, targetHost, sourceModule, startedAt })),
   recent: (await auditList(ctx, { limit: args.limit ?? 20 })).map((d) => ({ sessionId: d.sessionId, userId: d.userId, targetName: d.targetName, targetHost: d.targetHost, sourceModule: d.sourceModule, startedAt: d.startedAt, endedAt: d.endedAt, durationSec: d.durationSec, closeReason: d.closeReason ?? null })),
 }));
 

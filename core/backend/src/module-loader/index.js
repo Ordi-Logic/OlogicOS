@@ -9,6 +9,7 @@ import { ensureCollectionIndexes } from './indexes.js';
 import { runWithOrigin } from '../events/causality.js';
 import { createMetrics } from './metrics.js';
 import { slotErrors } from '../vault/slots.js';
+import { createFanout } from './fanout.js';
 import { createSshFederation } from './ssh-federation.js';
 
 export const SUPPORTED_API_VERSION = 1;
@@ -44,6 +45,14 @@ export function semanticErrors(manifest, dirName) {
       if ([...t.approvalSecrets.fields, ...t.approvalSecrets.bind].some((k) => !props.includes(k))) errs.push(`outil MCP "${t.name}" : approvalSecrets référence un argument absent de inputSchema`);
       if (t.approvalSecrets.fields.some((k) => (t.inputSchema?.required ?? []).includes(k))) errs.push(`outil MCP "${t.name}" : un champ approvalSecrets ne peut pas être requis dans inputSchema`);
     }
+  }
+  for (const t of manifest.mcp?.tools ?? []) {
+    const r = t.satelliteRoute; if (!r) continue;
+    const props = Object.keys(t.inputSchema?.properties ?? {});
+    if (!t.noInstance) errs.push(`outil MCP "${t.name}" : satelliteRoute exige noInstance`);
+    if (!!r.refArg === !!r.instanceArg) errs.push(`outil MCP "${t.name}" : satelliteRoute exige exactement un de refArg / instanceArg`);
+    for (const k of [r.refArg, r.instanceArg]) if (k && !props.includes(k)) errs.push(`outil MCP "${t.name}" : satelliteRoute référence un argument absent de inputSchema`);
+    if (r.instanceArg && (t.inputSchema?.required ?? []).includes(r.instanceArg)) errs.push(`outil MCP "${t.name}" : l'argument satelliteRoute.instanceArg doit être facultatif`);
   }
   for (const r of manifest.mcp?.resources ?? []) {
     if (!r.uriTemplate.startsWith(`${manifest.id}://`)) errs.push(`ressource MCP "${r.uriTemplate}" doit commencer par "${manifest.id}://"`);
@@ -116,7 +125,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, include = null, getRemote = () => null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -165,12 +174,16 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           scope.addHook('onRoute', (opts) => {
             const full = String(opts.url ?? ''); const pre = `/api/modules/${manifest.id}`;
             const url = full.startsWith(pre) ? full.slice(pre.length) : full; // `opts.url` inclut le préfixe du module
-            const byParam = /^\/instances\/:id(\/|$)/.test(url);
-            if (!byParam && !(opts.method === 'POST' && url === '/test-connection')) return;
+            // Routes d'instance : `/instances/:id/…` ou `/:instanceId/…` (convention de windows, printers…).
+            const paramName = /^\/(?:instances\/)?:(id|instanceId)(?:\/|$)/.exec(url)?.[1] ?? null;
+            const byParam = paramName !== null;
+            // POST dont l'instance est dans le corps (`instanceId`) : `/test-connection` et les routes déclarées `satellite.bodyInstanceRoutes`.
+            const bodyRoute = opts.method === 'POST' && (url === '/test-connection' || (manifest.satellite?.bodyInstanceRoutes ?? []).includes(url));
+            if (!byParam && !bodyRoute) return;
             const relay = async (req, reply) => {
               const hub = getRemote();
               if (!hub || !instancesService) return;
-              const iid = byParam ? req.params?.id : (typeof req.body?.instanceId === 'string' ? req.body.instanceId : null);
+              const iid = byParam ? req.params?.[paramName] : (typeof req.body?.instanceId === 'string' ? req.body.instanceId : null);
               if (!iid) return;
               let pub; try { pub = await instancesService.get(iid); } catch { return; } // introuvable : la route répond elle-même 404
               if (pub.moduleId !== manifest.id || !pub.satelliteId) return;
@@ -179,6 +192,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
               if (req.body !== undefined && req.body !== null && !/^application\/json/i.test(ct)) return reply.code(415).send({ error: 'SATELLITE_UNSUPPORTED', message: 'SATELLITE_UNSUPPORTED' });
               const u = req.currentUser ?? {};
               try {
+                if (u.id || u._id) hub.noteUser?.(pub.satelliteId, String(u._id ?? u.id)); // avant le relais : le module peut émettre en cours de requête
                 const r = await hub.httpRelay(pub.satelliteId, {
                   moduleId: manifest.id, method: req.method, url: req.raw.url,
                   body: req.body === undefined || req.body === null ? undefined : JSON.stringify(req.body),
@@ -249,9 +263,9 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             /** Politique d'alerte effective d'une instance (lecture seule, sans secret) : null si l'alerte n'est pas déclarée. */
             ctx.alerts = { resolve: (moduleId, instanceId, eventType) => alerts.resolve(moduleId, instanceId, eventType) };
           }
-          if (perms.has('instances:read') && listInstances) {
-            /** Index lecture seule des cibles (hôte + ports) des instances de tous les modules chargés : sans config ni secret. */
-            ctx.instancesIndex = createInstancesIndex({ registry, listInstances, getInstanceAny });
+          if (perms.has('instances:read') && (listInstances || bridges?.instancesIndex)) {
+            /** Index lecture seule des cibles (hôte + ports) des instances de tous les modules chargés : sans config ni secret. Sur un satellite : pont vers le maître. */
+            ctx.instancesIndex = bridges?.instancesIndex ? bridges.instancesIndex(manifest.id) : createInstancesIndex({ registry, listInstances, getInstanceAny });
           }
           if (perms.has('users:resolve') && users) {
             /** Droits courants d'un compte (lecture seule), pour un module qui agit plus tard au nom d'un utilisateur. Ni hash ni secret 2FA. */
@@ -308,23 +322,28 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
               /** Émet vers les sockets d'UN utilisateur (jamais le bus : rien n'est persisté ni diffusé au module). */
               emitToUser(userId, type, payload = {}) {
                 if (!declaredEvents.has(type)) throw new Error(`Événement non déclaré dans module.json : ${type}`);
+                if (bridges?.realtime) return bridges.realtime.emit(manifest.id, String(userId), type, payload); // satellite : relayé par le maître
                 getIo()?.to(`user:${userId}`).emit('user-event', { type, moduleId: manifest.id, ts: Date.now(), payload });
               },
             };
           }
-          if (perms.has('ssh:federate') && listInstances && getInstanceAny) {
-            ctx.federation = createSshFederation({ registry, listInstances, getInstanceAny });
+          if (perms.has('satellites:fanout') && instancesService) {
+            /** Vues globales : rejoue une route du module sur les satellites qui l'hébergent. Absent sur un satellite (la requête arrive déjà « locale »). */
+            ctx.satellites = createFanout({ moduleId: manifest.id, registry, instancesService, getInstance: (id) => getInstance(id, manifest.id), getRemote });
           }
-          if (perms.has('storage:access') && storage) {
+          if (perms.has('ssh:federate') && (bridges?.federation || (listInstances && getInstanceAny))) {
+            ctx.federation = bridges?.federation ? bridges.federation(manifest.id) : createSshFederation({ registry, listInstances, getInstanceAny });
+          }
+          if (perms.has('storage:access') && (storage || bridges?.storage)) {
             /** Interface de fichiers standard : list / open / test / transfer + politiques. Droits appliqués par le cœur selon l'appelant ({ role } ou { role, ai: true }). */
-            ctx.storage = storage;
+            ctx.storage = bridges?.storage ?? storage; // satellite : `test()` seulement (les sources sont servies par le maître)
           }
           if (perms.has('realtime:session') && clientMessages) {
             ctx.realtime ??= {};
             /** Messages Socket.io client→serveur `module-message` { moduleId, type, payload } ; `type` déclaré dans events. handler({ user, socketId }, payload) → réponse d'ack. */
             ctx.realtime.onClientMessage = (type, handler) => {
               if (!declaredEvents.has(type)) throw new Error(`Événement non déclaré dans module.json : ${type}`);
-              clientMessages.handlers.set(`${manifest.id}\u0000${type}`, handler);
+              clientMessages.handlers.set(`${manifest.id}\u0000${type}`, realtimeRouter ? realtimeRouter.wrap(manifest.id, type, handler) : handler);
             };
             /** Appelé quand un socket se déconnecte (pour fermer ses ressources). */
             ctx.realtime.onSocketDisconnect = (fn) => clientMessages.disconnect.add({ moduleId: manifest.id, fn });

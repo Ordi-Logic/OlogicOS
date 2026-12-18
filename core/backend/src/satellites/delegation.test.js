@@ -3,7 +3,7 @@ import { overridePublicKeyForTests } from '../licensing/publicKey.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, cpSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ObjectId } from 'mongodb';
@@ -13,7 +13,9 @@ import { createCrypto } from '../crypto/index.js';
 import { hashPassword } from '../auth/password.js';
 import { memoryRepos } from '../test-helpers.js';
 import { KEY_PREFIX, b64urlEncode, signingInput } from '../licensing/format.js';
+import { randomBytes } from 'node:crypto';
 import { createSatellite } from '../satellite/runtime.js';
+import { io as ioClient } from 'socket.io-client';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 overridePublicKeyForTests(publicKey.export({ type: 'spki', format: 'pem' }));
@@ -38,7 +40,7 @@ function fakeDb() {
       countDocuments: async (f) => match(f).length,
       insertOne: async (d) => { const doc = { _id: new ObjectId(), ...d }; rows.push(doc); return { acknowledged: true, insertedId: doc._id }; },
       insertMany: async (ds) => { for (const d of ds) rows.push({ _id: new ObjectId(), ...d }); return { acknowledged: true, insertedCount: ds.length }; },
-      updateOne: async (f, u) => { const r = match(f)[0]; if (r) Object.assign(r, u.$set ?? {}); return { matchedCount: r ? 1 : 0 }; },
+      updateOne: async (f, u, o) => { const r = match(f)[0]; if (r) Object.assign(r, u.$set ?? {}); else if (o?.upsert) rows.push({ _id: new ObjectId(), ...f, ...(u.$set ?? {}) }); return { matchedCount: r ? 1 : 0 }; },
       updateMany: async () => ({}), deleteOne: async () => ({}), deleteMany: async (f) => { for (const r of match(f)) rows.splice(rows.indexOf(r), 1); return {}; },
       createIndex: async () => null,
     };
@@ -67,6 +69,8 @@ export async function register(ctx) {
     const i = req.body.instanceId ? await ctx.getInstance(req.body.instanceId) : null;
     return { ok: true, where: i?.satelliteId ? 'satellite' : 'local', host: req.body.host };
   });
+  ctx.router.post('/probe', async (req) => { const i = req.body.instanceId ? await ctx.getInstance(req.body.instanceId) : null; return { where: i ? (i.satelliteId ? 'satellite' : 'local') : 'local', host: req.body.host }; });
+  ctx.router.get('/:instanceId/short', async (req) => ({ where: (await ctx.getInstance(req.params.instanceId)).satelliteId ? 'satellite' : 'local' }));
   ctx.router.get('/instances/:id/missing', async (req, reply) => reply.code(404).send({ error: 'nope' }));
   return { mcp: {
     probe: async (args, c) => ({ host: c.instance.config.host, echo: args.msg, token: c.instance.config.token === 's3cret', role: c.principal?.role ?? null, at: new Date(), where: c.instance.satelliteId ? 'satellite' : 'local' }),
@@ -85,13 +89,108 @@ function addModule(dir, id, extra) {
   writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(demoManifest(id, extra)));
   writeFileSync(path.join(dir, id, 'backend', 'index.js'), demoBackend(id));
 }
+/** Module « pont » : exerce `ctx.instancesIndex` et `ctx.mcp` (permissions pontées vers le maître). */
+function addBridgeModule(dir, id) {
+  mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
+  const m = demoManifest(id, { permissions: ['instances:read', 'mcp:invoke'] });
+  m.mcp.tools = [{ name: `${id.replaceAll('-', '_')}_bridge`, description: 'pont', readOnly: true, handler: 'bridge', inputSchema: { type: 'object' } }];
+  m.jobs = []; m.collections = [];
+  writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(m));
+  writeFileSync(path.join(dir, id, 'backend', 'index.js'), `export async function register(ctx) { return { mcp: { bridge: async (args, c) => {
+    const index = await c.instancesIndex.list();
+    const tools = await c.mcp.listTools({ role: 'admin' });
+    const ok = await c.mcp.callTool('ologicos_list_instances', {}, { readOnly: true, role: 'admin' });
+    const denied = await c.mcp.callTool('core_trigger_system_update', {}, { role: 'admin' });
+    const unknown = await c.mcp.callTool('bad name!', {}, {}).catch((e) => ({ error: e.code }));
+    return { index, modules: c.instancesIndex.installedModules().map((x) => x.moduleId), tools: tools.map((t) => t.name), ok: ok.found && !ok.isError, denied: denied.isError, unknown };
+  } } }; }`);
+}
+/** Module « temps réel » : handlers `realtime:session`, émission `realtime:user`, fédération SSH (clé ssh). */
+function addRealtimeModule(dir, id) {
+  mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
+  const m = demoManifest(id, {
+    permissions: ['realtime:user', 'realtime:session', 'ssh:federate'],
+    events: [`${id}.sample`, `${id}.pong`, `${id}.echo`, `${id}.next`, `${id}.where`, `${id}.bye`],
+    satellite: { followsTargets: 'ssh', realtime: { instanceKeys: ['instanceId', 'adhoc.fromInstanceId'], refKeys: ['targetId'], sessionKey: 'sessionId' }, writeOnlyCollections: [{ name: 'audit', key: 'sessionId' }], userCollections: [{ name: 'prefs', key: 'userId' }] },
+    federation: { ssh: { hostKey: 'host', portKey: 'port', usernameKey: 'username', passwordKey: 'token', osType: 'linux' } },
+  });
+  m.instanceConfig.schema.push({ key: 'username', type: 'string' });
+  m.jobs = []; m.mcp = { tools: [{ name: `${id.replaceAll('-', '_')}_fed`, description: 'fédération', readOnly: true, handler: 'fed', inputSchema: { type: 'object' } },
+    { name: `${id.replaceAll('-', '_')}_audit`, description: 'audit', readOnly: true, handler: 'audit', inputSchema: { type: 'object' } }] };
+  writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(m));
+  writeFileSync(path.join(dir, id, 'backend', 'index.js'), `export async function register(ctx) {
+  const where = () => { try { ctx.crypto.encrypt('x'); } catch (e) { if (e.message === 'UNAVAILABLE_ON_SATELLITE') return 'satellite'; } return 'local'; };
+  ctx.realtime.onClientMessage('${id}.echo', async ({ user, socketId }, p) => {
+    const inst = await ctx.getInstance(p.instanceId);
+    ctx.realtime.emitToUser(user.id, '${id}.pong', { host: inst.config.host, socketId });
+    return { sessionId: 'sess-' + p.instanceId, role: user.role, where: where(), uid: user.id };
+  });
+  ctx.realtime.onClientMessage('${id}.where', async () => ({ where: where() }));
+  ctx.realtime.onClientMessage('${id}.next', async ({ user }, p) => ({ got: p.sessionId, user: user.id, where: where() }));
+  ctx.realtime.onSocketDisconnect(({ socketId }) => ctx.events.emit('${id}.bye', { socketId }, { severity: 'warning' }));
+  return { mcp: {
+    fed: async () => ({ list: await ctx.federation.list(), resolved: await ctx.federation.resolve(process.env.TEST_TARGET).then((t) => t.host, (e) => e.code ?? e.message) }),
+    audit: async (a) => { const c = ctx.db.collection('audit'); await c.insertOne({ sessionId: 's1', n: 1 }); await c.updateOne({ sessionId: 's1' }, { $set: { n: 2 } }); return { read: await c.findOne({ sessionId: 's1' }).then(() => 'ok', (e) => e.code) }; },
+  } };
+}`);
+}
+/** Module « sessions » : état en mémoire par site, vue globale via ctx.satellites.fanout (maître seulement). */
+function addFanoutModule(dir, id) {
+  mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
+  const m = demoManifest(id, { permissions: ['satellites:fanout'], satellite: { followsTargets: 'ssh' } });
+  m.jobs = []; m.mcp = { tools: [] }; m.collections = [];
+  writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(m));
+  writeFileSync(path.join(dir, id, 'backend', 'index.js'), `export async function register(ctx) {
+  const onSatellite = () => { try { ctx.crypto.encrypt('x'); } catch (e) { if (e.message === 'UNAVAILABLE_ON_SATELLITE') return true; } return false; };
+  const sessions = new Map(onSatellite() ? [['s-sat', { sessionId: 's-sat', userId: 'u-other' }], ['s-adm', { sessionId: 's-adm', userId: 'u-other' }]] : [['s-local', { sessionId: 's-local', userId: 'u-other' }]]);
+  const me = (req) => ({ id: String(req.currentUser._id ?? req.currentUser.id), role: req.currentUser.role });
+  const act = { preHandler: ctx.router.requireRole('admin', 'operator') };
+  ctx.router.get('/sessions', act, async (req) => {
+    const u = me(req);
+    const local = [...sessions.values()].filter((s) => u.role === 'admin' || s.userId === u.id);
+    const remote = ctx.satellites ? await ctx.satellites.fanout({ user: req.currentUser, path: '/sessions' }) : [];
+    return { sessions: [...local, ...remote.flatMap((r) => (r.body?.sessions ?? []).map((x) => ({ ...x, satelliteId: r.satelliteId })))], ...(remote.some((r) => !r.ok) ? { partial: true } : {}) };
+  });
+  ctx.router.post('/sessions/:id/close', act, async (req, reply) => {
+    const u = me(req); const s = sessions.get(req.params.id);
+    if (!s && ctx.satellites) {
+      const rs = await ctx.satellites.fanout({ user: req.currentUser, method: 'POST', path: '/sessions/' + encodeURIComponent(req.params.id) + '/close', body: {} });
+      if (rs.some((r) => r.ok)) return { ok: true };
+    }
+    if (!s || (s.userId !== u.id && u.role !== 'admin')) return reply.code(404).send({ error: 'session_not_found' });
+    sessions.delete(s.sessionId); return { ok: true };
+  });
+  return {};
+}`);
+}
+/** Module « route » : outils `noInstance` exécutés sur le satellite de leur cible (satelliteRoute). */
+function addRouteModule(dir, id) {
+  mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
+  const m = demoManifest(id, { satellite: { followsTargets: 'ssh' } });
+  m.jobs = []; m.collections = []; m.events = [`${id}.sample`];
+  m.mcp = { tools: [
+    { name: `${id.replaceAll('-', '_')}_by_ref`, description: 'par cible', readOnly: true, noInstance: true, handler: 'where', satelliteRoute: { refArg: 'targetId' }, inputSchema: { type: 'object', required: ['targetId'], additionalProperties: false, properties: { targetId: { type: 'string', maxLength: 128 } } } },
+    { name: `${id.replaceAll('-', '_')}_from`, description: 'depuis une instance', readOnly: true, noInstance: true, handler: 'where', satelliteRoute: { instanceArg: 'fromInstanceId' }, inputSchema: { type: 'object', additionalProperties: false, properties: { fromInstanceId: { type: 'string', maxLength: 64 } } } },
+  ] };
+  writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(m));
+  writeFileSync(path.join(dir, id, 'backend', 'index.js'), `export async function register(ctx) {
+  const where = () => { try { ctx.crypto.encrypt('x'); } catch (e) { if (e.message === 'UNAVAILABLE_ON_SATELLITE') return 'satellite'; } return 'local'; };
+  return { mcp: { where: async (a, c) => ({ where: where(), instance: c.instance }) } };
+}`);
+}
 const until = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
 
-async function setup() {
+async function setup({ real = [] } = {}) {
   const dirs = [mkdtempSync(path.join(os.tmpdir(), 'mods-')), mkdtempSync(path.join(os.tmpdir(), 'sat-'))];
   const [modulesDir, dataDir] = dirs;
-  addModule(modulesDir, 'demo-sat');
+  addModule(modulesDir, 'demo-sat', { satellite: { bodyInstanceRoutes: ['/probe'] } });
+  addModule(modulesDir, 'demo-ssh', { federation: { ssh: { hostKey: 'host', portKey: 'port', usernameKey: 'username', passwordKey: 'token', osType: 'linux' } }, instanceConfig: { schema: [{ key: 'host', type: 'string', required: true }, { key: 'username', type: 'string' }, { key: 'token', type: 'secret', encrypted: true, required: true }] } });
   addModule(modulesDir, 'demo-gated', { permissions: ['events:subscribe'] });
+  addBridgeModule(modulesDir, 'demo-bridge');
+  addRealtimeModule(modulesDir, 'demo-rt');
+  addFanoutModule(modulesDir, 'demo-fan');
+  addRouteModule(modulesDir, 'demo-route');
+  for (const m of real) cpSync(path.resolve(import.meta.dirname, `../../../../modules/${m}`), path.join(modulesDir, m), { recursive: true });
   const repos = memoryRepos();
   await repos.users.create({ email: 'admin@x.io', passwordHash: await hashPassword('correct-horse'), role: 'admin' });
   const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: modulesDir });
@@ -99,6 +198,7 @@ async function setup() {
   const app = await buildServer({ withDb: false, repos, config, db, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
   const token = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'admin@x.io', password: 'correct-horse' } })).json().accessToken;
   const call = (method, url, payload) => app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
+  call.auth = `Bearer ${token}`;
   await app.listen({ host: '127.0.0.1', port: 0 });
   const url = `http://127.0.0.1:${app.server.address().port}`;
   const cleanup = () => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); };
@@ -232,10 +332,16 @@ test('routes HTTP d\'une instance déléguée : relayées après les contrôles 
   assert.equal(r.statusCode, 200, r.body);
   assert.deepEqual(r.json(), { host: 'h1', token: true, role: 'admin', where: 'satellite', q: 'a b' });
   assert.equal((await call('GET', `${base}/instances/${local.id}/where`)).json().where, 'local');
+  assert.equal((await call('GET', `${base}/${remote.id}/short`)).json().where, 'satellite', 'convention /:instanceId relayée aussi');
+  assert.equal((await call('GET', `${base}/${local.id}/short`)).json().where, 'local');
 
   r = await call('POST', `${base}/test-connection`, { instanceId: remote.id, host: 'nouvel-hote' });
   assert.deepEqual(r.json(), { ok: true, where: 'satellite', host: 'nouvel-hote' });
   assert.equal((await call('POST', `${base}/test-connection`, { host: 'x' })).json().where, 'local'); // sans instance : maître
+  // Route POST déclarée `bodyInstanceRoutes` (ex. scan ad hoc) : exécutée sur le satellite de l'instance du corps.
+  assert.deepEqual((await call('POST', `${base}/probe`, { instanceId: remote.id, host: 'h' })).json(), { where: 'satellite', host: 'h' });
+  assert.equal((await call('POST', `${base}/probe`, { instanceId: local.id, host: 'h' })).json().where, 'local');
+  assert.equal((await call('POST', `${base}/probe`, { host: 'h' })).json().where, 'local');
 
   // Les contrôles du maître passent AVANT le relais : un opérateur ne peut pas lancer un test réservé à l'admin.
   const opCall = (m, u, b) => app.inject({ method: m, url: u, payload: b, headers: { authorization: `Bearer ${opToken}` } });
@@ -247,4 +353,258 @@ test('routes HTTP d\'une instance déléguée : relayées après les contrôles 
   r = await call('GET', `${base}/instances/${remote.id}/missing`);
   assert.deepEqual([r.statusCode, r.json().error], [404, 'nope']);
   assert.equal((await call('GET', `${base}/instances/000000000000000000000000/where`)).statusCode, 404);
+});
+
+test('services pontés (instances:read, mcp:invoke) : module délégable, droits plafonnés par le maître', async (t) => {
+  const { app, call, url, modulesDir, dataDir, cleanup } = await setup(); t.after(() => { app.close(); cleanup(); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
+  const other = (await call('POST', '/api/instances', { moduleId: 'demo-sat', name: 'autre', config })).json();
+  const b = await call('POST', '/api/instances', { moduleId: 'demo-bridge', name: 'pont', config, satelliteId: satellite.id });
+  assert.equal(b.statusCode, 201, b.body);
+  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => sat.stop()); sat.agent.start();
+  assert.ok(await until(() => sat.agent.status.connected));
+
+  const who = { type: 'internal', name: 'test', modules: ['*'], readOnly: false, role: 'admin' };
+  const r = await app.modules.toolRuntime.callTool(who, 'demo_bridge_bridge', { instanceId: b.json().id });
+  assert.equal(r.isError, false, r.message);
+  assert.ok(r.value.index.some((i) => i.instanceId === other.id), 'index des instances du maître');
+  assert.ok(r.value.modules.includes('demo-sat'));
+  assert.ok(r.value.ok, 'outil en lecture seule appelé via le maître');
+  assert.ok(r.value.denied, 'rôle plafonné : jamais d\'outil cœur d\'administration pour un satellite');
+  assert.ok(!r.value.tools.includes('core_trigger_system_update'));
+  assert.equal(r.value.unknown.error, 'BAD_REQUEST');
+
+  // Un satellite ne peut pas parler au nom d'un module qu'il n'héberge pas, ni d'un module sans la permission.
+  assert.equal((await sat.agent.call('svc', { service: 'mcp', op: 'listTools', moduleId: 'demo-sat', args: '{}' })).code, 'FORBIDDEN');
+  assert.equal((await sat.agent.call('svc', { service: 'instancesIndex', op: 'list', moduleId: 'demo-gated', args: '{}' })).code, 'FORBIDDEN');
+});
+
+test('temps réel pontés : messages routés vers le satellite, émissions utilisateur bornées, fédération et audit limités', async (t) => {
+  const { app, call, url, db, repos, modulesDir, dataDir, cleanup } = await setup(); t.after(() => { app.close(); cleanup(); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
+  const remote = (await call('POST', '/api/instances', { moduleId: 'demo-rt', name: 'distante', config: { ...config, username: 'root' }, satelliteId: satellite.id })).json();
+  assert.ok(remote.id, JSON.stringify(remote) + JSON.stringify([...app.modules.registry.values()].filter((e) => e.moduleId === 'demo-rt').map((e) => e.error)));
+  const local = (await call('POST', '/api/instances', { moduleId: 'demo-rt', name: 'locale', config: { host: 'hl', token: 'x', username: 'root' } })).json();
+  process.env.TEST_TARGET = remote.id; t.after(() => { delete process.env.TEST_TARGET; });
+  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => sat.stop()); sat.agent.start();
+  assert.ok(await until(() => sat.agent.status.connected));
+
+  const login = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'admin@x.io', password: 'correct-horse' } })).json().accessToken;
+  const sock = ioClient(url, { path: '/socket.io', auth: { token: login }, transports: ['websocket'] });
+  t.after(() => sock.close());
+  const events = []; sock.on('user-event', (e) => events.push(e));
+  await new Promise((res, rej) => { sock.on('connect', res); sock.on('connect_error', rej); });
+  const send = (type, payload) => sock.timeout(5000).emitWithAck('module-message', { moduleId: 'demo-rt', type, payload });
+
+  // Instance sur le satellite : handler exécuté là-bas ; l'émission traverse le maître jusqu'au socket de l'utilisateur.
+  let r = await send('demo-rt.echo', { instanceId: remote.id });
+  assert.deepEqual([r.ok, r.where, r.role, r.sessionId], [true, 'satellite', 'admin', `sess-${remote.id}`]);
+  const adminId = r.uid;
+  assert.ok(await until(() => events.some((e) => e.type === 'demo-rt.pong' && e.payload.host === 'h1')), 'événement utilisateur relayé');
+  // Message suivant : routé par l'id de session appris à l'ouverture.
+  r = await send('demo-rt.next', { sessionId: `sess-${remote.id}` });
+  assert.deepEqual([r.ok, r.where], [true, 'satellite']);
+  // Connexion « ad hoc » (sans instance cible) : le site est choisi par `adhoc.fromInstanceId`, qui doit être une instance DU module.
+  r = await send('demo-rt.where', { adhoc: { host: 'h', fromInstanceId: remote.id } });
+  assert.deepEqual([r.ok, r.where], [true, 'satellite']);
+  r = await send('demo-rt.where', { adhoc: { host: 'h', fromInstanceId: local.id } });
+  assert.deepEqual([r.ok, r.where], [true, 'local']);
+  const foreign = (await call('POST', '/api/instances', { moduleId: 'demo-sat', name: 'etrangere', config, satelliteId: satellite.id })).json().id;
+  r = await send('demo-rt.where', { adhoc: { host: 'h', fromInstanceId: foreign } });
+  assert.deepEqual([r.ok, r.where], [true, 'local'], 'instance d\'un autre module : n\'oriente pas l\'exécution');
+  // Cible d'un site qui n'héberge aucune instance du module : refusé, jamais d'exécution de secours.
+  const other = (await call('POST', '/api/system/satellites', { name: 'B' })).json();
+  const onB = (await call('POST', '/api/instances', { moduleId: 'demo-sat', name: 'surB', config, satelliteId: other.satellite.id })).json().id;
+  r = await send('demo-rt.where', { targetId: `demo-sat:${onB}` });
+  assert.deepEqual([r.ok, r.error], [false, 'no_instance_on_satellite']);
+  // Une cible SSH d'un site SANS instance du module : le satellite héberge le module par ses cibles (satellite.followsTargets).
+  const sshOnB = (await call('POST', '/api/instances', { moduleId: 'demo-ssh', name: 'machine', config: { host: 'hb', username: 'root', token: 'x' }, satelliteId: other.satellite.id })).json().id;
+  const dirB = mkdtempSync(path.join(os.tmpdir(), 'sat-b-')); t.after(() => rmSync(dirB, { recursive: true, force: true }));
+  const satB = createSatellite({ masterUrl: url, enrollToken: other.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => satB.stop()); satB.agent.start();
+  assert.ok(await until(() => satB.agent.status.connected));
+  r = await send('demo-rt.where', { targetId: `demo-ssh:${sshOnB}` });
+  assert.deepEqual([r.ok, r.where], [true, 'satellite']);
+  const fedB = await satB.agent.call('svc', { service: 'federation', op: 'list', moduleId: 'demo-rt', args: '{}' });
+  assert.equal(fedB.ok, true); assert.deepEqual(JSON.parse(fedB.value).map((x) => x.sourceInstanceId), [sshOnB], 'cibles de CE site seulement');
+  assert.equal((await satB.agent.call('svc', { service: 'federation', op: 'list', moduleId: 'demo-sat', args: '{}' })).code, 'FORBIDDEN', 'un module sans followsTargets n\'est pas hébergé par ses cibles');
+  // Instance locale : handler local, inchangé.
+  r = await send('demo-rt.echo', { instanceId: local.id });
+  assert.deepEqual([r.ok, r.where], [true, 'local']);
+  r = await send('demo-rt.next', { sessionId: 'inconnue' });
+  assert.deepEqual([r.ok, r.where], [true, 'local']);
+
+  // Fermeture du socket navigateur : le satellite libère ce qu'il avait ouvert pour lui.
+  sock.close();
+  assert.ok(await until(() => repos.events._all.some((e) => e.type === 'demo-rt.bye')), 'disconnect propagé au satellite');
+
+  // Satellite : fédération limitée à ses instances, audit en écriture seule.
+  const who = { type: 'internal', name: 'test', modules: ['*'], readOnly: false, role: 'admin' };
+  const f = await app.modules.toolRuntime.callTool(who, 'demo_rt_fed', { instanceId: remote.id });
+  assert.equal(f.isError, false, f.message);
+  assert.deepEqual(f.value.list.map((x) => x.sourceInstanceId), [remote.id], 'seules les cibles de ce satellite');
+  assert.equal(f.value.resolved, 'h1');
+  const a = await app.modules.toolRuntime.callTool(who, 'demo_rt_audit', { instanceId: remote.id });
+  assert.equal(a.value.read, 'FORBIDDEN', 'lecture refusée sur une collection en écriture seule');
+  assert.equal(Number(db.collection('mod_demo_rt_audit')._rows[0]?.n?.value ?? db.collection('mod_demo_rt_audit')._rows[0]?.n), 2);
+  // resolve d'une instance qui n'appartient pas au satellite : refusé.
+  assert.equal((await sat.agent.call('svc', { service: 'federation', op: 'resolve', moduleId: 'demo-rt', args: JSON.stringify({ id: local.id }) })).code, 'FORBIDDEN');
+  // Données par utilisateur (favoris/récents) : seulement pour un utilisateur servi par ce satellite, un document à la fois.
+  const dbq = (op, args) => sat.agent.call('db', { collection: 'mod_demo_rt_prefs', op, args: JSON.stringify(args) });
+  const J = JSON.stringify;
+  assert.equal((await dbq('updateOne', [{ userId: adminId }, { $set: { userId: adminId, recents: ['a:1'] } }, { upsert: true }])).ok, true);
+  assert.deepEqual(JSON.parse((await dbq('findOne', [{ userId: adminId }])).value).recents, ['a:1']);
+  assert.equal(db.collection('mod_demo_rt_prefs')._rows.length, 1, 'écrit sur le maître');
+  assert.equal((await dbq('findOne', [{ userId: 'autre-utilisateur' }])).code, 'FORBIDDEN', 'utilisateur non servi par ce satellite');
+  assert.equal((await dbq('findOne', [{}])).code, 'FORBIDDEN', 'pas de balayage');
+  assert.equal((await dbq('findOne', [{ userId: { $ne: adminId } }])).code, 'FORBIDDEN');
+  assert.equal((await dbq('updateOne', [{ userId: adminId }, { $set: { userId: 'autre' } }, { upsert: true }])).code, 'FORBIDDEN', 'pas de déplacement vers un autre utilisateur');
+  assert.equal((await dbq('deleteMany', [{ userId: adminId }])).code, 'FORBIDDEN');
+  void J;
+
+  const before = events.length; sat.agent.send('rt', { moduleId: 'demo-rt', userId: 'inconnu', type: 'demo-rt.pong', payload: {} });
+  await new Promise((r2) => setTimeout(r2, 100)); assert.equal(events.length, before);
+});
+
+test('file-manager : stockage d\'une instance déléguée servi par le satellite (flux, transferts, hors ligne)', async (t) => {
+  const { app, call, url, modulesDir, dataDir, cleanup } = await setup({ real: ['file-manager'] }); t.after(() => { app.close(); cleanup(); });
+  const satDir = mkdtempSync(path.join(os.tmpdir(), 'fm-sat-')); const masterDir = mkdtempSync(path.join(os.tmpdir(), 'fm-master-'));
+  t.after(() => { rmSync(satDir, { recursive: true, force: true }); rmSync(masterDir, { recursive: true, force: true }); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
+  const mk = async (name, basePath, satelliteId) => {
+    const r = await call('POST', '/api/instances', { moduleId: 'file-manager', name, config: { transport: 'local', basePath, operatorAccess: 'write', aiAccess: 'none' }, ...(satelliteId ? { satelliteId } : {}) });
+    assert.equal(r.statusCode, 201, r.body); return `file-manager:${r.json().id}`;
+  };
+  const remote = await mk('site', satDir, satellite.id); const local = await mk('maître', masterDir);
+  const fm = '/api/modules/file-manager';
+  const q = (o) => new URLSearchParams(o).toString();
+  assert.deepEqual((await call('GET', `${fm}/storages`)).json().storages.map((x) => x.ref).sort(), [remote, local].sort());
+
+  // Hors ligne : jamais de repli sur le disque du maître.
+  let r = await call('GET', `${fm}/fs/list?${q({ storage: remote })}`);
+  assert.notEqual(r.statusCode, 200, 'satellite hors ligne');
+
+  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => sat.stop()); sat.agent.start();
+  assert.ok(await until(() => sat.agent.status.connected));
+
+  r = await call('GET', `${fm}/fs/list?${q({ storage: remote })}`);
+  assert.equal(r.statusCode, 200, r.body); assert.deepEqual(r.json().entries, []);
+  // Écriture en flux (3 Mo : plusieurs messages, contrôle de flux) puis relecture octet pour octet.
+  const big = randomBytes(3 * 1024 * 1024 + 123);
+  const put = (storage, p, body, extra = {}) => app.inject({ method: 'POST', url: `${fm}/fs/upload?${q({ storage, path: p, ...extra })}`, payload: body, headers: { authorization: call.auth, 'content-type': 'application/octet-stream' } });
+  r = await put(remote, 'gros.bin', big);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.ok(readFileSync(path.join(satDir, 'gros.bin')).equals(big), 'fichier écrit sur le site');
+  assert.equal((await put(remote, 'gros.bin', big)).statusCode, 409, 'EXISTS propagé');
+  r = await call('POST', `${fm}/fs/download-ticket`, { storage: remote, path: 'gros.bin' });
+  assert.equal(r.statusCode, 200, r.body);
+  const dl = await app.inject({ method: 'GET', url: r.json().url });
+  assert.equal(dl.statusCode, 200); assert.ok(dl.rawPayload.equals(big), 'téléchargement identique');
+  assert.equal((await call('POST', `${fm}/fs/mkdir`, { storage: remote, path: 'docs' })).statusCode, 200);
+  assert.equal((await call('POST', `${fm}/fs/rename`, { storage: remote, from: 'gros.bin', to: 'docs/gros.bin' })).statusCode, 200);
+  assert.deepEqual((await call('GET', `${fm}/fs/list?${q({ storage: remote, path: 'docs' })}`)).json().entries.map((e) => e.name), ['gros.bin']);
+  assert.equal((await call('GET', `${fm}/fs/list?${q({ storage: remote, path: '../..' })}`)).statusCode >= 400, true, 'évasion de chemin refusée');
+
+  // Transfert site → maître (flux du satellite vers le disque du maître), puis suppression côté site.
+  assert.equal((await call('POST', `${fm}/fs/mkdir`, { storage: local, path: 'copie' })).statusCode, 200);
+  r = await call('POST', `${fm}/transfers`, { from: { storage: remote, paths: ['docs'] }, to: { storage: local, path: 'copie' }, move: false, conflict: 'error' });
+  assert.equal(r.statusCode, 202, r.body);
+  assert.ok(await until(async () => (await call('GET', `${fm}/transfers`)).json().transfers.every((x) => x.status === 'done' || x.status === 'failed')));
+  assert.equal((await call('GET', `${fm}/transfers`)).json().transfers[0].status, 'done', JSON.stringify((await call('GET', `${fm}/transfers`)).json().transfers[0]));
+  assert.ok(readFileSync(path.join(masterDir, 'copie', 'docs', 'gros.bin')).equals(big));
+  assert.equal((await call('POST', `${fm}/fs/delete`, { storage: remote, paths: ['docs'] })).statusCode, 200);
+  assert.deepEqual(readdirSync(satDir), []);
+
+  // test-connection d'une instance déléguée : exécuté sur le satellite (ctx.storage.test).
+  r = await call('POST', `${fm}/test-connection`, { instanceId: remote.split(':')[1], config: { transport: 'local', basePath: satDir } });
+  assert.deepEqual([r.statusCode, r.json().ok], [200, true]);
+  assert.equal((await call('POST', `${fm}/test-connection`, { instanceId: remote.split(':')[1], config: { transport: 'local', basePath: path.join(satDir, 'absent') } })).json().ok, false);
+});
+
+test('vue globale (satellites:fanout) : sessions des satellites listées et fermées depuis le maître, droits réappliqués', async (t) => {
+  const { app, call, url, repos, modulesDir, dataDir, cleanup } = await setup(); t.after(() => { app.close(); cleanup(); });
+  await repos.users.create({ email: 'op@x.io', passwordHash: await hashPassword('correct-horse'), role: 'operator' });
+  const opToken = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'op@x.io', password: 'correct-horse' } })).json().accessToken;
+  const op = (m, u, b) => app.inject({ method: m, url: u, payload: b, headers: { authorization: `Bearer ${opToken}` } });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
+  assert.equal((await call('POST', '/api/instances', { moduleId: 'demo-fan', name: 'site', config, satelliteId: satellite.id })).statusCode, 201);
+  const base = '/api/modules/demo-fan';
+  const ids = async (c) => { const r = (await c('GET', `${base}/sessions`)).json(); return { ids: r.sessions.map((x) => x.sessionId).sort(), partial: r.partial === true, sat: r.sessions.find((x) => x.sessionId === 's-sat')?.satelliteId }; };
+
+  // Satellite hors ligne : liste du maître seulement, signalée incomplète.
+  assert.deepEqual(await ids(call), { ids: ['s-local'], partial: true, sat: undefined });
+
+  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => sat.stop()); sat.agent.start();
+  assert.ok(await until(() => sat.agent.status.connected));
+
+  assert.deepEqual(await ids(call), { ids: ['s-adm', 's-local', 's-sat'], partial: false, sat: satellite.id });
+  assert.deepEqual((await ids(op)).ids, [], 'un opérateur ne voit que ses propres sessions, sur chaque site');
+  // Fermeture d'une session distante : refusée à un tiers (droits réappliqués sur le satellite), permise à l'admin.
+  assert.equal((await op('POST', `${base}/sessions/s-sat/close`)).statusCode, 404);
+  assert.equal((await call('POST', `${base}/sessions/s-sat/close`)).statusCode, 200);
+  assert.deepEqual((await ids(call)).ids, ['s-adm', 's-local']);
+  assert.equal((await call('POST', `${base}/sessions/inconnue/close`)).statusCode, 404);
+  // Satellite B : aucune instance du module, mais une cible SSH → il est atteint aussi (instance nulle), ses sessions apparaissent.
+  const other = (await call('POST', '/api/system/satellites', { name: 'B' })).json();
+  await call('POST', '/api/instances', { moduleId: 'demo-ssh', name: 'machine', config: { host: 'hb', username: 'root', token: 'x' }, satelliteId: other.satellite.id });
+  const dirB = mkdtempSync(path.join(os.tmpdir(), 'sat-b-')); t.after(() => rmSync(dirB, { recursive: true, force: true }));
+  const satB = createSatellite({ masterUrl: url, enrollToken: other.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => satB.stop()); satB.agent.start();
+  assert.ok(await until(() => satB.agent.status.connected));
+  assert.equal((await ids(call)).ids.filter((x) => x === 's-adm').length, 2, 'sessions de A et de B');
+  // Chemin hors module ou invalide : jamais relayé.
+  const rs = await app.modules.registry.get('demo-fan').ctx.satellites.fanout({ user: { id: 'x', role: 'admin' }, path: '/../../api/system/users' });
+  assert.deepEqual(rs, []);
+});
+
+test('outil noInstance routé (satelliteRoute) : exécuté sur le satellite de la cible, jamais sur un site sans instance du module', async (t) => {
+  const { app, call, url, modulesDir, dataDir, cleanup } = await setup(); t.after(() => { app.close(); cleanup(); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const a = (await call('POST', '/api/system/satellites', { name: 'A' })).json();
+  const b = (await call('POST', '/api/system/satellites', { name: 'B' })).json();
+  const mk = async (moduleId, name, satelliteId) => (await call('POST', '/api/instances', { moduleId, name, config: moduleId === 'demo-ssh' ? { host: 'hb', username: 'root', token: 'x' } : config, ...(satelliteId ? { satelliteId } : {}) })).json().id;
+  const routeOnA = await mk('demo-route', 'ra', a.satellite.id); const routeLocal = await mk('demo-route', 'rl');
+  const targetA = await mk('demo-sat', 'ta', a.satellite.id); const targetB = await mk('demo-sat', 'tb', b.satellite.id); const targetLocal = await mk('demo-sat', 'tl');
+  const rt = app.modules.toolRuntime;
+  const who = { type: 'internal', name: 'test', modules: ['*'], readOnly: false, role: 'admin' };
+  const run = (name, args) => rt.callTool(who, name, args);
+
+  let r = await run('demo_route_by_ref', { targetId: `demo-sat:${targetA}` });
+  assert.equal(r.isError, true); assert.match(r.message, /satellite hors ligne/); // jamais de repli sur le maître
+
+  const sat = createSatellite({ masterUrl: url, enrollToken: a.enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => sat.stop()); sat.agent.start();
+  assert.ok(await until(() => sat.agent.status.connected));
+
+  r = await run('demo_route_by_ref', { targetId: `demo-sat:${targetA}` });
+  assert.deepEqual([r.isError, r.value?.where, r.value?.instance], [false, 'satellite', null], r.message);
+  assert.equal((await run('demo_route_by_ref', { targetId: `demo-sat:${targetLocal}` })).value.where, 'local');
+  assert.equal((await run('demo_route_by_ref', { targetId: 'demo-sat:inconnue' })).value.where, 'local');
+  assert.equal((await run('demo_route_from', { fromInstanceId: routeOnA })).value.where, 'satellite');
+  assert.equal((await run('demo_route_from', { fromInstanceId: routeLocal })).value.where, 'local');
+  assert.equal((await run('demo_route_from', {})).value.where, 'local');
+  // Cible SSH d'un site sans instance du module (followsTargets) : exécuté sur ce site.
+  const sshOnB = await mk('demo-ssh', 'machine', b.satellite.id);
+  const dirB = mkdtempSync(path.join(os.tmpdir(), 'sat-b-')); t.after(() => rmSync(dirB, { recursive: true, force: true }));
+  const satB = createSatellite({ masterUrl: url, enrollToken: b.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => satB.stop()); satB.agent.start();
+  assert.ok(await until(() => satB.agent.status.connected));
+  assert.equal((await run('demo_route_by_ref', { targetId: `demo-ssh:${sshOnB}` })).value?.where, 'satellite');
+  // Cible d'un site qui n'héberge aucune instance du module : refusé (pas d'exécution sur le maître).
+  const c = (await call('POST', '/api/system/satellites', { name: 'C' })).json(); // aucun module SSH sur ce site
+  const targetC = await mk('demo-sat', 'tc', c.satellite.id);
+  r = await run('demo_route_by_ref', { targetId: `demo-sat:${targetC}` });
+  assert.equal(r.isError, true); assert.match(r.message, /aucune instance du module demo-route/);
+  assert.equal((await run('demo_route_by_ref', { targetId: `demo-sat:${targetB}` })).value?.where, 'satellite'); // B héberge le module par ses cibles
+  // `fromInstanceId` doit désigner une instance DU module.
+  r = await run('demo_route_from', { fromInstanceId: targetA });
+  assert.equal(r.isError, true); assert.match(r.message, /instance introuvable/);
 });

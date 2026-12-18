@@ -19,7 +19,8 @@ const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new
 describe('RunOnPicker', () => {
   it('modules délégables : sans permission, non singleton', () => {
     expect(isDelegable(manifest())).toBe(true);
-    expect(isDelegable(manifest({ permissions: ['mcp:invoke'] }))).toBe(false);
+    expect(isDelegable(manifest({ permissions: ['mcp:invoke', 'realtime:user', 'storage:access'] }))).toBe(true); // pontées
+    expect(isDelegable(manifest({ permissions: ['integrations:use'] }))).toBe(false);
     expect(isDelegable(manifest({ singleton: true }))).toBe(false);
     expect(isDelegable(manifest({ satellite: { supported: false } }))).toBe(false);
   });

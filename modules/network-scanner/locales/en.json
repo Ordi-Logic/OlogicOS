@@ -174,6 +174,8 @@
     "hint": "Scans a single private target (IP or hostname) without creating an instance. Result is not saved.",
     "target": "IP or hostname",
     "ports": "Ports",
+    "from": "Run from",
+    "fromMaster": "Master console",
     "run": "Scan",
     "running": "Scanning…",
     "down": "No response from {{ip}}.",

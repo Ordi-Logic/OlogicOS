@@ -28,7 +28,7 @@ export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, ver
   let socket = null; let timer = null; let state = readState(dataDir);
   if (state && state.masterUrl !== origin) state = null; // le jeton de session ne vaut que pour le maître qui l'a émis
 
-  const onHello = [];
+  const onHello = []; const onBye = [];
   const handlers = new Map(); // événements maître → satellite (ack) : runJob, instanceGone…
   const status = { connected: false, enrolled: Boolean(state?.token), lastError: null };
 
@@ -47,12 +47,12 @@ export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, ver
     for (const [name, fn] of handlers) {
       socket.on(name, async (msg, ack) => {
         let out;
-        try { out = await fn(msg); } catch (e) { out = { ok: false, error: String(e?.message ?? 'ERROR').slice(0, 300) }; }
+        try { out = await fn(msg); } catch (e) { out = { ok: false, error: String(e?.message ?? 'ERROR').slice(0, 300), ...(typeof e?.code === 'string' && /^[A-Za-z_]{1,40}$/.test(e.code) ? { code: e.code } : {}) }; }
         if (typeof ack === 'function') ack(out);
       });
     }
     socket.on('hello', () => { status.connected = true; status.lastError = null; log.info?.('Connecté au maître.'); beat(); for (const fn of onHello) Promise.resolve(fn()).catch(() => {}); });
-    socket.on('disconnect', () => { status.connected = false; });
+    socket.on('disconnect', () => { status.connected = false; for (const fn of onBye) Promise.resolve(fn()).catch(() => {}); });
     socket.on('connect_error', (e) => {
       status.connected = false; status.lastError = e?.message === 'unauthorized' ? 'unauthorized' : 'unreachable';
       // Jeton de session refusé (révoqué) : inutile d'insister avec un jeton mort ; on garde l'état pour diagnostic.
@@ -70,6 +70,6 @@ export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, ver
   };
   /** Message sans accusé vers le maître (événements) ; ignoré si le lien est coupé. */
   const send = (event, payload) => { if (socket?.connected) socket.emit(event, payload); };
-  const api = { onConnected: (fn) => onHello.push(fn), handle: (name, fn) => handlers.set(name, fn), call, send, start, stop, status, get socket() { return socket; }, hasState: () => existsSync(stateFile(dataDir)) };
+  const api = { onConnected: (fn) => onHello.push(fn), onDisconnected: (fn) => onBye.push(fn), handle: (name, fn) => handlers.set(name, fn), call, send, start, stop, status, get socket() { return socket; }, hasState: () => existsSync(stateFile(dataDir)) };
   return api;
 }

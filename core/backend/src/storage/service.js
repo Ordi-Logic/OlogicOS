@@ -3,6 +3,7 @@ import { pipeline } from 'node:stream/promises';
 import { levelFor, LEVELS } from './access.js';
 import { DRIVER_LOADERS } from './drivers/index.js';
 import { StorageError, toStorageError } from './errors.js';
+import { createRemoteDriver } from './remote-driver.js';
 import { normalizePath, checkName, join, basename, dirname, isWithin } from './paths.js';
 
 const SYSTEM_DRIVERS = { 'local-fs': 'local', sftp: 'sftp', s3: 's3', gridfs: 'gridfs', 'google-drive': 'google-drive' };
@@ -18,7 +19,7 @@ export const CONFLICTS = ['error', 'skip', 'overwrite', 'rename'];
  *   `ssh:<instanceId>`         machines SSH fédérées (`federation.ssh`), en SFTP
  * Les droits sont vérifiés ici, à l'ouverture ; la configuration déchiffrée ne sort jamais du cœur.
  */
-export function createStorageService({ registry, instances, integrations = null, ssh = null, accessRepo, deps = {}, loaders = DRIVER_LOADERS, log = console }) {
+export function createStorageService({ registry, instances, integrations = null, ssh = null, accessRepo, deps = {}, loaders = DRIVER_LOADERS, log = console, remoteLink = () => null }) {
   const providers = () => [...registry.values()].filter((e) => e.status === 'loaded' && e.manifest.federation?.files);
 
   /** Toutes les sources, avec leur politique : usage interne (contient `resolve`). */
@@ -32,8 +33,9 @@ export function createStorageService({ registry, instances, integrations = null,
           ref: `${e.moduleId}:${inst.id}`, kind: 'module', name: inst.name, type: String(inst.config?.[m.protocolKey] ?? ''),
           policy: { operator: inst.config?.[m.operatorAccessKey], ai: inst.config?.[m.aiAccessKey] },
           resolve: async () => {
-            const { config } = await instances.getDecrypted(inst.id, e.moduleId);
-            return { type: String(config[m.protocolKey]), config, scope: null };
+            const { config, satelliteId } = await instances.getDecrypted(inst.id, e.moduleId);
+            // Instance déléguée à un satellite : les opérations s'exécutent sur le site (le disque ou le partage n'est pas joignable d'ici).
+            return { type: String(config[m.protocolKey]), config, scope: null, ...(satelliteId ? { remote: { satelliteId: String(satelliteId), instanceId: String(inst.id) } } : {}) };
           },
         });
       }
@@ -73,6 +75,12 @@ export function createStorageService({ registry, instances, integrations = null,
     } catch (e) { throw toStorageError(e); }
   }
 
+  /** gridfs (base du maître) et les connecteurs du hub ne se délèguent pas : le satellite n'a ni MongoDB ni configuration du maître. */
+  async function createRemote({ type, config, remote }) {
+    if (type === 'gridfs' || !Object.hasOwn(loaders, type)) throw new StorageError('UNSUPPORTED');
+    try { return await createRemoteDriver({ link: remoteLink(), ...remote, type, config }); } catch (e) { throw toStorageError(e); }
+  }
+
   async function list(caller) {
     return (await sources())
       .map((s) => ({ ref: s.ref, kind: s.kind, name: s.name, type: s.type, access: levelFor(caller, s.policy) }))
@@ -88,7 +96,7 @@ export function createStorageService({ registry, instances, integrations = null,
     if (write && access !== 'write') throw new StorageError('READ_ONLY');
     let resolved;
     try { resolved = await src.resolve(); } catch (e) { log.warn?.({ ref, code: e?.code }, 'Stockage : configuration illisible'); throw new StorageError('NOT_CONFIGURED'); }
-    return makeHandle({ ref, name: src.name, kind: src.kind, type: resolved.type, access }, await createDriver(resolved.type, resolved.config, resolved.scope));
+    return makeHandle({ ref, name: src.name, kind: src.kind, type: resolved.type, access }, resolved.remote ? await createRemote(resolved) : await createDriver(resolved.type, resolved.config, resolved.scope));
   }
 
   /** Test d'une configuration non enregistrée : connexion + listage de la racine. Ne lève jamais. */

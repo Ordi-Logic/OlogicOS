@@ -283,10 +283,10 @@ test('MCP : lecture, recherche de service, clés lecture seule, audit', async ()
   assert.equal(f2.count, 1); assert.equal(f2.hosts[0].instanceId, a.id);
   assert.equal(out(await c.callTool({ name: 'network_scanner_find_service', arguments: { instanceId: a.id, port: sshP } })).count, 1);
   assert.equal((await c.callTool({ name: 'network_scanner_find_service', arguments: { instanceId: a.id } })).isError, true);
-  // clé lecture seule : trigger_scan masqué
+  // clé lecture seule : trigger_scan (readOnly) visible, discover_services (scan audité) masqué
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const roNames = (await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('network_scanner_')).sort();
-  assert.deepEqual(roNames, ['network_scanner_find_service', 'network_scanner_get_host_details', 'network_scanner_get_topology_facts', 'network_scanner_list_hosts', 'network_scanner_list_services']);
+  assert.deepEqual(roNames, ['network_scanner_find_service', 'network_scanner_get_host_details', 'network_scanner_get_topology_facts', 'network_scanner_list_hosts', 'network_scanner_list_services', 'network_scanner_trigger_scan']);
   const aud = repos.events._all.filter((e) => e.type === 'core.mcp.audit' || e.type === 'network-scanner.action');
   assert.ok(Array.isArray(aud));
 });

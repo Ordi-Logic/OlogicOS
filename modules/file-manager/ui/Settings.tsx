@@ -32,6 +32,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   ));
   const [operatorAccess, setOperatorAccess] = useState(String(c.operatorAccess ?? 'none'));
   const [aiAccess, setAiAccess] = useState(String(c.aiAccess ?? 'none'));
+  const [serveAccess, setServeAccess] = useState(String(c.serveAccess ?? 'none'));
   const [test, setTest] = useState<{ state: 'idle' | 'running' } | { state: 'done'; ok: boolean; code?: string }>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -44,7 +45,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const invalid = !name.trim() || fields.some(missing);
 
   const config = () => {
-    const out: Record<string, unknown> = { transport, operatorAccess, aiAccess };
+    const out: Record<string, unknown> = { transport, operatorAccess, aiAccess, serveAccess };
     for (const f of fields) {
       const v = valueOf(f);
       if (f.kind === 'boolean') { out[f.key] = v === true; continue; }
@@ -91,10 +92,10 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       </label>
     );
   };
-  const level = (value: string, onChange: (v: string) => void, key: string) => (
+  const level = (value: string, onChange: (v: string) => void, key: string, levels: string[] = LEVELS) => (
     <label className="flex flex-col gap-1 text-sm">{t(`module.fields.${key}`)}
       <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value)} data-testid={`fm-field-${key}`}>
-        {LEVELS.map((l) => <option key={l} value={l}>{t(`access.levels.${l}`)}</option>)}
+        {levels.map((l) => <option key={l} value={l}>{t(`access.levels.${l}`)}</option>)}
       </select>
     </label>
   );
@@ -116,6 +117,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
         <legend className="hud-label px-1">{t('settings.access')}</legend>
         {level(operatorAccess, setOperatorAccess, 'operatorAccess')}
         {level(aiAccess, setAiAccess, 'aiAccess')}
+        {level(serveAccess, setServeAccess, 'serveAccess', ['none', 'read'])}
         <p className="col-span-2 text-xs text-hud-muted">{t('access.hint')}</p>
       </fieldset>
       <div className="flex items-center gap-2">

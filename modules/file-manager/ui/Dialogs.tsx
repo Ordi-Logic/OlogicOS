@@ -105,7 +105,7 @@ export function TransferDialog({ move, count, storages, initial, onSubmit, onClo
   );
 }
 
-interface Policy { ref: string; kind: string; name: string; type: string; operator: Access; ai: Access }
+interface Policy { ref: string; kind: string; name: string; type: string; operator: Access; ai: Access; serve: 'none' | 'read' }
 const LEVELS: Access[] = ['none', 'read', 'write'];
 
 /** Droits opérateur / IA des sources qui n'appartiennent pas au module (connecteurs système, machines SSH). Admin uniquement. */
@@ -120,12 +120,12 @@ export function AccessDialog({ onClose }: { onClose: () => void }) {
   const save = (row: Policy, patch: Partial<Policy>) => {
     const next = { ...row, ...patch };
     setRows((cur) => cur?.map((r) => (r.ref === row.ref ? next : r)) ?? null);
-    apiFetch('/api/system/storage/access', { method: 'PUT', json: { ref: row.ref, operator: next.operator, ai: next.ai } })
+    apiFetch('/api/system/storage/access', { method: 'PUT', json: { ref: row.ref, operator: next.operator, ai: next.ai, serve: next.serve } })
       .catch((e) => { setError(e instanceof ApiError ? e.message : 'FAILED'); load(); });
   };
-  const select = (row: Policy, key: 'operator' | 'ai') => (
+  const select = (row: Policy, key: 'operator' | 'ai' | 'serve') => (
     <select className={inputClass} aria-label={`${row.name} — ${t(`access.${key}`)}`} value={row[key]} onChange={(e) => save(row, { [key]: e.target.value as Access })}>
-      {LEVELS.map((l) => <option key={l} value={l}>{t(`access.levels.${l}`)}</option>)}
+      {(key === 'serve' ? LEVELS.filter((l) => l !== 'write') : LEVELS).map((l) => <option key={l} value={l}>{t(`access.levels.${l}`)}</option>)}
     </select>
   );
   return (
@@ -136,9 +136,10 @@ export function AccessDialog({ onClose }: { onClose: () => void }) {
         {rows?.map((row) => (
           <fieldset key={row.ref} className="rounded-md border border-hud-border p-2">
             <legend className="px-1 text-sm">{row.name} <span className="text-hud-muted">({t(`types.${row.type}`)})</span></legend>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-3 gap-2 text-xs">
               <label className="flex flex-col gap-1">{t('access.operator')}{select(row, 'operator')}</label>
               <label className="flex flex-col gap-1">{t('access.ai')}{select(row, 'ai')}</label>
+              <label className="flex flex-col gap-1">{t('access.serve')}{select(row, 'serve')}</label>
             </div>
           </fieldset>
         ))}

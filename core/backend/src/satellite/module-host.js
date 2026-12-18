@@ -3,6 +3,9 @@ import Fastify from 'fastify';
 import { createConnectors } from '../connectors/index.js';
 import { createLimiter, protocolOf, targetKeyOf } from '../events/limiter.js';
 import { loadModules } from '../module-loader/index.js';
+import { createListenerManager } from '../listeners/index.js';
+import { createLocalServeStorage } from './storage-local.js';
+import { portRange } from '../config/env.js';
 import { dec, enc } from '../satellites/wire.js';
 import { createRemoteDb } from './remote-db.js';
 import { createSpool } from './spool.js';
@@ -56,8 +59,11 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
   const clientMessages = { handlers: new Map(), disconnect: new Set() }; // `ctx.realtime.onClientMessage` : messages routés par le maître
   const liveSockets = new Map(); // socketId -> utilisateur : pour libérer flux et sessions si le lien est coupé
   const storage = createStorageHost({ dataDir, send });
+  // Sites HTTP(S) hébergés par le satellite : sockets locales au site, plage de ports propre à l'agent (OLOGICOS_SERVER_PORT_RANGE).
+  const range = portRange(env.OLOGICOS_SERVER_PORT_RANGE);
+  const listeners = createListenerManager({ log, policy: { minPort: range.min, maxPort: range.max, denyPorts: [27017, 27018, 5432, 3306] } });
   const bridges = {
-    storage: storage.service,
+    storage: createLocalServeStorage({ svc, base: storage.service, dataDir }),
     realtime: { emit: (moduleId, userId, type, payload) => send('rt', { moduleId, userId, type, payload }) },
     federation: (moduleId) => ({ list: () => svc('federation', 'list', moduleId), resolve: (id) => svc('federation', 'resolve', moduleId, { id }) }),
     instancesIndex: (moduleId) => ({
@@ -92,7 +98,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
           if (typeof h === 'string') { try { req.currentUser = JSON.parse(Buffer.from(h, 'base64').toString('utf8')); } catch { /* anonyme */ } }
         });
         await refreshInstalled(moduleId).catch(() => {}); // amorce l'index (modules sans `instances:read` : refusé, ignoré)
-        await loadModules({ app, modulesDir, registry, bus, crypto, db, getInstance, connectors, include: [moduleId], toolRuntime, bridges, clientMessages });
+        await loadModules({ app, modulesDir, registry, bus, crypto, db, getInstance, connectors, include: [moduleId], toolRuntime, bridges, clientMessages, listeners });
         const entry = registry.get(moduleId);
         if (entry?.status !== 'loaded') throw new Error('MODULE_UNAVAILABLE');
         return entry;
@@ -216,6 +222,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
     async close() {
       for (const id of [...big.keys()]) dropBig(id);
       await Promise.all([...apps.values()].map((a) => a.close().catch(() => {})));
+      await listeners.closeAll().catch(() => {});
       await storage.close();
       await connectors.close();
     },

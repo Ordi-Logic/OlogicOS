@@ -108,7 +108,7 @@ function makeTree(version, { breakBuild = false } = {}) {
   return readFileSync(tgz);
 }
 
-async function harness(t, { breakBuild = false, healthy = true, current = '0.2.0', published = ['release.tar.gz', 'SHA256SUMS'] } = {}) {
+async function harness(t, { breakBuild = false, healthy = true, current = '0.2.0', published = ['release.tar.gz', 'SHA256SUMS'], offline = false } = {}) {
   const base = mkdtempSync(path.join(tmpdir(), 'upd-env-'));
   const rootDir = path.join(base, 'app');
   mkdirSync(path.join(rootDir, 'core/backend/src'), { recursive: true }); mkdirSync(path.join(rootDir, 'modules/local-mod'), { recursive: true });
@@ -129,7 +129,7 @@ async function harness(t, { breakBuild = false, healthy = true, current = '0.2.0
   let exited = 0;
   const history = createHistory(); const state = createState();
   const mk = () => createUpdater({
-    settings, bus, config: { ...config, updaterRootDir: `${rootDir}/`, /* comme DEFAULT_ROOT en production */ updaterHealthUrl: `http://127.0.0.1:${health.address().port}/api/health`, updaterStartDelayMs: 200, updaterHealthTimeoutS: 3 },
+    settings, bus, config: { ...config, updaterRootDir: `${rootDir}/`, /* comme DEFAULT_ROOT en production */ updaterHealthUrl: `http://127.0.0.1:${health.address().port}/api/health`, updaterStartDelayMs: 200, updaterHealthTimeoutS: 3, updaterOfflineSwap: offline },
     log: { warn() {}, error() {}, info() {} }, emitProgress: (p) => progress.push(p), githubBase: gh.base, allowAnyHost: true, exit: () => { exited++; }, timers: false, history, state,
   });
   const updater = mk();
@@ -260,4 +260,49 @@ test('downloadFile : hôtes de redirection GitHub autorisés, tout autre hôte r
   for (const u of ['https://raw.githubusercontent.com/x', 'https://release-assets.githubusercontent.com.evil.test/x', 'http://release-assets.githubusercontent.com/x']) {
     await assert.rejects(downloadFile({ url, dest, fetchImpl: via(u) }), { code: 'URL_FORBIDDEN' });
   }
+});
+
+// Windows : le dossier en service ne peut pas être renommé par le serveur lui-même ; le chien de garde bascule serveur arrêté.
+test('bascule hors ligne (Windows) : le chien de garde échange les dossiers, lève le « hold » et le résultat est « completed »', async (t) => {
+  const h = await harness(t, { offline: true });
+  await h.updater.init(); await h.updater.check();
+  await h.updater.apply({ targetTag: 'v0.2.1' });
+  await waitFor(() => h.exited() > 0);
+  await waitFor(() => existsSync(`${h.rootDir}.updater/result.json`), 30_000);
+  assert.equal(h.version(), '0.2.1');
+  assert.equal(JSON.parse(readFileSync(`${h.rootDir}.updater/result.json`, 'utf8')).status, 'ok');
+  assert.ok(!existsSync(`${h.rootDir}.updater/hold`));
+  assert.ok(!existsSync(`${h.rootDir}.staging`)); // basculé par le chien de garde, pas par le serveur
+  assert.ok(existsSync(`${h.rootDir}.previous/package.json`));
+  assert.equal(readFileSync(path.join(h.rootDir, '.env'), 'utf8'), 'SECRET=1\n');
+});
+
+test('bascule hors ligne + healthcheck KO : retour arrière, « hold » levé', async (t) => {
+  const h = await harness(t, { offline: true, healthy: false });
+  await h.updater.init(); await h.updater.check();
+  await h.updater.apply({ targetTag: 'v0.2.1' });
+  await waitFor(() => h.exited() > 0);
+  await waitFor(() => existsSync(`${h.rootDir}.updater/result.json`), 30_000);
+  assert.equal(JSON.parse(readFileSync(`${h.rootDir}.updater/result.json`, 'utf8')).status, 'rolled_back');
+  assert.equal(h.version(), '0.2.0');
+  assert.ok(!existsSync(`${h.rootDir}.updater/hold`));
+});
+
+test('lanceur Windows : run.cmd absent ou sans marqueur « hold » → WINDOWS_RUNNER_OUTDATED', async () => {
+  const { checkWindowsRunner } = await import('./strategies/standalone.js');
+  const base = mkdtempSync(path.join(tmpdir(), 'upd-run-')); const root = path.join(base, 'app'); mkdirSync(root);
+  await assert.rejects(checkWindowsRunner({ rootDir: root }), (e) => e.code === 'WINDOWS_RUNNER_OUTDATED');
+  writeFileSync(path.join(base, 'run.cmd'), '@echo off\r\n:loop\r\ngoto loop\r\n');
+  await assert.rejects(checkWindowsRunner({ rootDir: root }), (e) => e.code === 'WINDOWS_RUNNER_OUTDATED');
+  writeFileSync(path.join(base, 'run.cmd'), '@echo off\r\nrem ologicos-hold\r\n');
+  await checkWindowsRunner({ rootDir: root });
+});
+
+test('baseEnv : aucun secret applicatif transmis à npm / au chien de garde', async () => {
+  const { baseEnv } = await import('./strategies/platform.js');
+  process.env.JWT_SECRET = 'secret-test';
+  const env = baseEnv({ CI: '1' });
+  delete process.env.JWT_SECRET;
+  assert.equal(env.CI, '1'); assert.ok(!('JWT_SECRET' in env));
+  assert.ok(Object.values(env).every((v) => v !== undefined));
 });

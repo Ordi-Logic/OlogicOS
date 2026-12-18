@@ -43,3 +43,7 @@
 - Module OPNSense : Onglet Services & Sytèmes, section journaux pourrait prendre plus de place / Services & Démons pourrait en prendre moins.
 - Module : API Builder
 - Mettre l'icone de Buy me a coffe dans la version communautaire en bas à gauche.
+- Module Report Builder : Il faudrais ajouter des Tableau de module pour Cloudflare et Web server
+- Support de Duo Mobile
+- Identification facial avec NIP (Roulette controler à la main)
+- Mises à jour automatiques sous Windows : à valider sur une VM Windows réelle (verrous de dossiers, tar.exe, npm.cmd, run.cmd jamais exécutés) ; limites connues : les installations faites avec l'ancien run.cmd sont refusées (WINDOWS_RUNNER_OUTDATED), PM2 sous Windows non pris en charge

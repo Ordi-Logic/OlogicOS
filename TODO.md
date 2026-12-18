@@ -11,18 +11,22 @@
 - Amélioration du module de rapport. Actuellement je ne semble pas capable de faire un rapport des mises à jour disponible dans mes environnements. Possiblement qu'une meilleur exposition des données permettrait de produire de meilleurs rapport. Par exemple si chaque module expose un schema de données l'outils de rapport pourrais nous données de meilleur information à la construction.
 - Remplacement du Bastion SSH par un module de remote (RDP, Telnet, SSH, VNC)
 - Mauvaise détection de KB dans Windows : Mise à jour de la sélection disjointe pour Microsoft Defender Antivirus – 2267602 Ko (version 1.467.28.0) – Canal actuel (large) (2267602 n'est pas un KB)
-- Amélioration du journal des évenements pour plus de clareté.
 - Amélioration du module Home-Assistant pour vérifier les mises à jour et l'état des applications (Ajouter la notification de mise à joru au widget)
 - Amélioration du module Home-Assistant et possiblement d'autre module qui doivent mettre à jour leur Widget si je change une configuration.
-- Ajout d'un module de navigation dans les dépôts de fichier configuré.
 - Ajout d'un module de suivi des mains comme souris
 - Amélioration du module de scan réseau pour identifier les fabriquants 
 - Amélioration module Appareil réseau : Rendre les modèle d'appareil sous forme de template importable.
 - Amélioration module Docker : Rendre les template disponible éditable (ajout de nouveau modèle)
-- Amélioration des outils MCP - Permettre de modifier le type lecture seul ou destructif (possiblement changé le terme destructif pour modification)
+- Amélioration des outils MCP - Permettre de modifier le type lecture seul ou destructif (possiblement changé le terme destructif pour modification) (read, write, destructive)
 - Amélioration du copilot pour éviter qu'il n'invente des instanceId
-- Création d'un shell d'installation avec options
-- Module serveur FTP, TFTP basé sur les dépôts de fichier configuré.
+- Module serveur FTP, TFTP, HTTP(S) basé sur les dépôts de fichier configuré. (Peut fonctionné sur satellite)
 - Module Linux host : Correction : Liste des services a une hauteur fix au lieu de prendre l'espace disponible
 - Module Windows : Amélioration : Amélioration de la détection de présence car actuellement il indique dégradé alors de la machine est injoignable car elle est éteinte.
 - Module Wordpress
+- Module Git
+- Amélioration copilot : Lors d'un erreur avec un outils prendre en note le pourquoi si c'est une erreur de la part de l'IA dans une mémoire IA
+- Satellites : mise à jour d'un satellite pilotée depuis la console maître (aujourd'hui : relancer la commande de déploiement avec la bonne version)
+- Satellites : planification autonome sur le satellite pendant une coupure du lien (aujourd'hui la collecte est pilotée par le maître, donc en pause hors ligne)
+- Satellites : tester la configuration d'une instance pas encore créée depuis le site du satellite (aujourd'hui exécuté sur le maître), et relais des corps non JSON et des réponses de plus de 6 Mo (dumps de base)
+- Satellites : auditer côté maître les actions faites par les routes relayées, et rendre délégables les modules qui ne dépendent que de lectures (network-devices, printers, windows)
+- Satellites : plafond du nombre de satellites selon la clé de licence (décision commerciale), et test d'installation réel (VM systemd, Docker) avec coupure réseau

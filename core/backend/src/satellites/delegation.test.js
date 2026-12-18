@@ -132,6 +132,35 @@ function addRealtimeModule(dir, id) {
   } };
 }`);
 }
+/** Module « sessions » : état en mémoire par site, vue globale via ctx.satellites.fanout (maître seulement). */
+function addFanoutModule(dir, id) {
+  mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
+  const m = demoManifest(id, { permissions: ['satellites:fanout'] });
+  m.jobs = []; m.mcp = { tools: [] }; m.collections = [];
+  writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(m));
+  writeFileSync(path.join(dir, id, 'backend', 'index.js'), `export async function register(ctx) {
+  const onSatellite = () => { try { ctx.crypto.encrypt('x'); } catch (e) { if (e.message === 'UNAVAILABLE_ON_SATELLITE') return true; } return false; };
+  const sessions = new Map(onSatellite() ? [['s-sat', { sessionId: 's-sat', userId: 'u-other' }], ['s-adm', { sessionId: 's-adm', userId: 'u-other' }]] : [['s-local', { sessionId: 's-local', userId: 'u-other' }]]);
+  const me = (req) => ({ id: String(req.currentUser._id ?? req.currentUser.id), role: req.currentUser.role });
+  const act = { preHandler: ctx.router.requireRole('admin', 'operator') };
+  ctx.router.get('/sessions', act, async (req) => {
+    const u = me(req);
+    const local = [...sessions.values()].filter((s) => u.role === 'admin' || s.userId === u.id);
+    const remote = ctx.satellites ? await ctx.satellites.fanout({ user: req.currentUser, path: '/sessions' }) : [];
+    return { sessions: [...local, ...remote.flatMap((r) => (r.body?.sessions ?? []).map((x) => ({ ...x, satelliteId: r.satelliteId })))], ...(remote.some((r) => !r.ok) ? { partial: true } : {}) };
+  });
+  ctx.router.post('/sessions/:id/close', act, async (req, reply) => {
+    const u = me(req); const s = sessions.get(req.params.id);
+    if (!s && ctx.satellites) {
+      const rs = await ctx.satellites.fanout({ user: req.currentUser, method: 'POST', path: '/sessions/' + encodeURIComponent(req.params.id) + '/close', body: {} });
+      if (rs.some((r) => r.ok)) return { ok: true };
+    }
+    if (!s || (s.userId !== u.id && u.role !== 'admin')) return reply.code(404).send({ error: 'session_not_found' });
+    sessions.delete(s.sessionId); return { ok: true };
+  });
+  return {};
+}`);
+}
 const until = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
 
 async function setup({ real = [] } = {}) {
@@ -141,6 +170,7 @@ async function setup({ real = [] } = {}) {
   addModule(modulesDir, 'demo-gated', { permissions: ['events:subscribe'] });
   addBridgeModule(modulesDir, 'demo-bridge');
   addRealtimeModule(modulesDir, 'demo-rt');
+  addFanoutModule(modulesDir, 'demo-fan');
   for (const m of real) cpSync(path.resolve(import.meta.dirname, `../../../../modules/${m}`), path.join(modulesDir, m), { recursive: true });
   const repos = memoryRepos();
   await repos.users.create({ email: 'admin@x.io', passwordHash: await hashPassword('correct-horse'), role: 'admin' });
@@ -435,4 +465,34 @@ test('file-manager : stockage d\'une instance déléguée servi par le satellite
   r = await call('POST', `${fm}/test-connection`, { instanceId: remote.split(':')[1], config: { transport: 'local', basePath: satDir } });
   assert.deepEqual([r.statusCode, r.json().ok], [200, true]);
   assert.equal((await call('POST', `${fm}/test-connection`, { instanceId: remote.split(':')[1], config: { transport: 'local', basePath: path.join(satDir, 'absent') } })).json().ok, false);
+});
+
+test('vue globale (satellites:fanout) : sessions des satellites listées et fermées depuis le maître, droits réappliqués', async (t) => {
+  const { app, call, url, repos, modulesDir, dataDir, cleanup } = await setup(); t.after(() => { app.close(); cleanup(); });
+  await repos.users.create({ email: 'op@x.io', passwordHash: await hashPassword('correct-horse'), role: 'operator' });
+  const opToken = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'op@x.io', password: 'correct-horse' } })).json().accessToken;
+  const op = (m, u, b) => app.inject({ method: m, url: u, payload: b, headers: { authorization: `Bearer ${opToken}` } });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
+  assert.equal((await call('POST', '/api/instances', { moduleId: 'demo-fan', name: 'site', config, satelliteId: satellite.id })).statusCode, 201);
+  const base = '/api/modules/demo-fan';
+  const ids = async (c) => { const r = (await c('GET', `${base}/sessions`)).json(); return { ids: r.sessions.map((x) => x.sessionId).sort(), partial: r.partial === true, sat: r.sessions.find((x) => x.sessionId === 's-sat')?.satelliteId }; };
+
+  // Satellite hors ligne : liste du maître seulement, signalée incomplète.
+  assert.deepEqual(await ids(call), { ids: ['s-local'], partial: true, sat: undefined });
+
+  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => sat.stop()); sat.agent.start();
+  assert.ok(await until(() => sat.agent.status.connected));
+
+  assert.deepEqual(await ids(call), { ids: ['s-adm', 's-local', 's-sat'], partial: false, sat: satellite.id });
+  assert.deepEqual((await ids(op)).ids, [], 'un opérateur ne voit que ses propres sessions, sur chaque site');
+  // Fermeture d'une session distante : refusée à un tiers (droits réappliqués sur le satellite), permise à l'admin.
+  assert.equal((await op('POST', `${base}/sessions/s-sat/close`)).statusCode, 404);
+  assert.equal((await call('POST', `${base}/sessions/s-sat/close`)).statusCode, 200);
+  assert.deepEqual((await ids(call)).ids, ['s-adm', 's-local']);
+  assert.equal((await call('POST', `${base}/sessions/inconnue/close`)).statusCode, 404);
+  // Chemin hors module ou invalide : jamais relayé.
+  const rs = await app.modules.registry.get('demo-fan').ctx.satellites.fanout({ user: { id: 'x', role: 'admin' }, path: '/../../api/system/users' });
+  assert.deepEqual(rs, []);
 });

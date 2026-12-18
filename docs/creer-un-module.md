@@ -100,6 +100,7 @@ Ajoutez aussi l'identifiant de l'entité touchée au payload des alertes **et de
 ## 7. Services avancés du cœur (permissions du manifeste)
 Ils ne sont injectés dans `ctx` que si `permissions` les liste :
 - `mcp:invoke` → `ctx.mcp.listTools / callTool` ; `realtime:user` → `ctx.realtime.emitToUser`.
+- `satellites:fanout` → `ctx.satellites.fanout({ user, method, path, body })` : rejoue une route du module sur les satellites qui l'hébergent (vues globales ; absent sur un satellite, voir `docs/satellites.md`).
 - `ssh:federate` → `ctx.federation.list / resolve` (cibles SSH des modules qui déclarent `federation.ssh` ; `resolve` renvoie des secrets : backend uniquement). `realtime:session` → `ctx.realtime.onClientMessage(type, handler)` et `onSocketDisconnect(fn)` (messages `module-message` du navigateur, `sendModuleMessage` côté SDK ; revérifiez rôle et propriété dans le handler). Exemple complet : `modules/ssh-bastion`.
 - `events:subscribe` → `ctx.events.onAny(fn)` (tous les événements du bus, enveloppe complète) et `ctx.causality.run({ runId, depth }, fn)` : tout événement émis dans `fn` (même après des `await`, y compris depuis le handler d'un outil MCP d'un autre module) porte `ev.origin = { runId, depth }` (propriété non énumérable, jamais diffusée ni persistée). Sert à l'anti-boucle.
 - `catalog:read` → `ctx.catalog.listEvents()` : `[{ moduleId|null, type, label? }]` (événements déclarés par les modules chargés + types `core.*` ; `label` `{fr,en}` repris de `alertDefinitions`).

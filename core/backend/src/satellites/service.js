@@ -11,6 +11,8 @@ export const toPublic = (s, { online = false, masterVersion = null } = {}) => ({
   enrolled: Boolean(s.tokenHash), version: s.version ?? null, hostInfo: s.hostInfo ?? null, lastSeenAt: s.lastSeenAt ?? null, createdAt: s.createdAt,
   /** Version différente de celle du maître : à mettre à jour (même release recommandée des deux côtés). */
   outdated: Boolean(s.version && masterVersion && s.version !== masterVersion),
+  /** Dernière mise à jour pilotée depuis la console : `{ step, status, percent, to, code, at }` ou null. */
+  update: s.lastUpdate ?? null,
 });
 
 /** Registre des satellites : création, jetons (enrôlement à usage unique → session), révocation. */

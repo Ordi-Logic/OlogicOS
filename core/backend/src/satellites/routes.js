@@ -64,6 +64,24 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
     return { enrollToken, deploy: deployCommands({ masterUrl, name: s.name, enrollToken, version }) };
   }));
 
+  // Mise à jour pilotée : le satellite passe à la version du maître (release officielle, SHA-256, retour arrière si la reconnexion échoue).
+  app.post('/api/system/satellites/:id/update', { preHandler: [app.requireRole('admin'), feature], schema: idParam }, wrap(async (req, reply) => {
+    const s = await service.get(req.params.id);
+    if (!s || s.status === 'revoked') throw new SatelliteError('NOT_FOUND', 404);
+    if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new SatelliteError('MASTER_VERSION_UNKNOWN', 409);
+    if (s.version === version) throw new SatelliteError('ALREADY_UP_TO_DATE', 409);
+    try {
+      const r = await hub.selfUpdate(req.params.id, `v${version}`);
+      audit(req, 'satellite.update', { target: { type: 'satellite', id: req.params.id }, meta: { to: String(version), from: s.version ?? null } });
+      return reply.code(202).send({ accepted: true, tag: r.tag ?? `v${version}` });
+    } catch (e) {
+      audit(req, 'satellite.update', { target: { type: 'satellite', id: req.params.id }, outcome: 'failure', meta: { reason: String(e.code ?? 'ERROR').slice(0, 40) } });
+      const code = String(e.code ?? 'UPDATE_FAILED');
+      const status = code === 'SATELLITE_OFFLINE' ? 503 : ['UPDATE_IN_PROGRESS', 'MANUAL_REQUIRED', 'DISABLED', 'NOT_FOUND'].includes(code) ? 409 : code === 'SATELLITE_TIMEOUT' ? 504 : 502;
+      return reply.code(status).send({ error: code, message: code });
+    }
+  }));
+
   app.post('/api/system/satellites/:id/revoke', { ...admin, schema: idParam }, wrap(async (req) => {
     const s = await service.revoke(req.params.id);
     hub.disconnect(req.params.id);

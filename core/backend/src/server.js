@@ -56,6 +56,7 @@ import { createIntegrations } from './integrations/index.js';
 import { createIntegrationsRepo } from './integrations/repo.js';
 import { integrationsRoutes } from './integrations/routes.js';
 import { createStorageService } from './storage/service.js';
+import { createListenerManager } from './listeners/index.js';
 import { createMongoAccessRepo } from './storage/access.js';
 import { storageRoutes } from './storage/routes.js';
 import { createSshFederation } from './module-loader/ssh-federation.js';
@@ -297,8 +298,11 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     }
     // Avant les routes des modules : résout les liaisons au coffre dans leurs `test-connection`.
     if (vault && repos.vaultAudit) installTestConnectionHook(app, { vault, registry, audit: repos.vaultAudit });
+    // Service d'écoute (`ctx.listeners`, permission `net:listen`) : ports bornés par OLOGICOS_SERVER_PORT_RANGE, jamais celui du cœur.
+    const listeners = createListenerManager({ log: app.log, policy: { minPort: config.serverPortRange?.min ?? 1024, maxPort: config.serverPortRange?.max ?? 65535, denyPorts: [config.port, config.snmpTrapPort, 27017, 27018, 5432, 3306].filter(Boolean) } });
+    app.addHook('onClose', async () => listeners.closeAll());
     await loadModules({
-      app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
+      listeners, app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
@@ -379,7 +383,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (gateway && satService && license) {
       dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
       satelliteHub = createSatelliteHub({ io: gateway.io, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
-        serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
+        serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
       await app.register(satelliteRoutes, { service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
       app.addHook('onClose', async () => satelliteHub.close());
     }

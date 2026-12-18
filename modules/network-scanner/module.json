@@ -10,6 +10,7 @@
     "net",
     "rest"
   ],
+  "satellite": { "bodyInstanceRoutes": ["/adhoc"] },
   "permissions": [
     "instances:read"
   ],

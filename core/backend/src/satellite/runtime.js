@@ -9,10 +9,19 @@ import { readProductVersion } from './version.js';
 /** Assemble agent + hôte de modules (sans démarrer la connexion) : partagé par le démarrage réel et les tests. */
 export function createSatellite({ masterUrl, enrollToken = '', dataDir, version = null, log = console, insecure = false, modulesDir, env = process.env, heartbeatMs }) {
   const agent = createSatelliteAgent({ masterUrl, enrollToken, dataDir, version, log, insecure, ...(heartbeatMs ? { heartbeatMs } : {}) });
-  const host = createModuleHost({ modulesDir, send: agent.send, call: agent.call, log, env, spoolFile: path.join(dataDir, 'spool', 'db.jsonl') });
+  const host = createModuleHost({ modulesDir, send: agent.send, call: agent.call, log, env, spoolFile: path.join(dataDir, 'spool', 'db.jsonl'), dataDir });
   agent.onConnected(() => host.drainSpool());
   agent.handle('runJob', async (msg) => ({ ok: true, result: enc(await host.runJob(msg)) }));
   agent.handle('callTool', async (msg) => ({ ok: true, result: enc(await host.callTool(msg)) }));
+  agent.handle('clientMessage', async (msg) => ({ ok: true, result: enc(await host.clientMessage(msg) ?? {}) }));
+  agent.handle('socketGone', async (msg) => { host.socketGone(msg); return { ok: true }; });
+  agent.onDisconnected(() => host.linkDown());
+  // Pilotes de fichiers (stockage d'une instance déléguée) : le maître initie, le satellite exécute sur le site.
+  agent.handle('storageOp', (msg) => host.storage.op(msg));
+  agent.handle('storageData', (msg) => host.storage.data(msg));
+  agent.handle('storageEnd', (msg) => host.storage.end(msg));
+  agent.handle('storageCredit', async (msg) => { host.storage.credit(msg); return { ok: true }; });
+  agent.handle('storageAbort', async (msg) => { host.storage.abort(msg); return { ok: true }; });
   agent.handle('httpRelay', (msg) => host.httpRelay(msg));
   agent.handle('instanceGone', async (msg) => { await host.instanceGone(msg); return { ok: true }; });
   return { agent, host, stop: async () => { agent.stop(); await host.close(); } };

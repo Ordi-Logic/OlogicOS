@@ -85,9 +85,11 @@ export async function createRoutes(ctx) {
     return { ok: true, scanId: r.scanId, targets: r.targets };
   }));
 
-  // Scan ciblé hors instance : une seule cible, ports bornés, non persisté, audité. Les garde-fous de plage
+  // Scan ciblé sans instance de plage : une seule cible, ports bornés, non persisté, audité. Les garde-fous de plage
   // (privé uniquement, loopback/link-local interdits) sont ceux du connecteur `net`.
-  router.post('/adhoc', { schema: { body: { type: 'object', required: ['host', 'ports'], additionalProperties: false, properties: { host: { type: 'string', maxLength: 253 }, ports: { type: 'string', maxLength: 2000 }, timeoutMs: { type: 'integer', minimum: 100, maximum: 5000 } } } }, ...act }, async (req) => {
+  router.post('/adhoc', { schema: { body: { type: 'object', required: ['host', 'ports'], additionalProperties: false, properties: { host: { type: 'string', maxLength: 253 }, ports: { type: 'string', maxLength: 2000 }, timeoutMs: { type: 'integer', minimum: 100, maximum: 5000 }, instanceId: { type: 'string', maxLength: 64 } } } }, ...act }, async (req) => {
+    // `instanceId` (facultatif) : instance du module dont le satellite exécute le scan (relayé par le cœur) ; sans lui, depuis la console maître.
+    if (req.body.instanceId) await ctx.getInstance(req.body.instanceId); // 404 si l'instance n'appartient pas au module
     if (adhocBusy || Date.now() - adhocLast < 2000) throw Object.assign(new Error('rate_limited'), { statusCode: 429 });
     adhocBusy = true;
     try {

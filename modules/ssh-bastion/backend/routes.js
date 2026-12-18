@@ -22,7 +22,9 @@ export async function createRoutes(ctx) {
   router.get('/targets', act, async () => ({ targets: await listTargets(ctx) }));
 
   // Empreinte de clé d'hôte (à confirmer par l'utilisateur avant une session ad hoc : épinglage obligatoire).
-  router.post('/hostkey', { ...act, schema: { body: { type: 'object', required: ['host'], additionalProperties: false, properties: { host: str(253), port: { type: 'integer', minimum: 1, maximum: 65535 } } } } }, async (req) => wrap(async () => {
+  router.post('/hostkey', { ...act, schema: { body: { type: 'object', required: ['host'], additionalProperties: false, properties: { host: str(253), port: { type: 'integer', minimum: 1, maximum: 65535 }, instanceId: str(64) } } } }, async (req) => wrap(async () => {
+    // `instanceId` (facultatif) : instance ssh-bastion dont le satellite lit l'empreinte (relayé par le cœur) ; sans lui, depuis la console maître.
+    if (req.body.instanceId) await ctx.getInstance(req.body.instanceId);
     const ep = checkEndpoint({ host: req.body.host, port: req.body.port, username: 'probe' });
     try { return { host: ep.host, port: ep.port, ...(await ctx.connectors.ssh.hostKey({ host: ep.host, port: ep.port })) }; } catch (e) { throw new BastionError(e.code ?? 'CONNECT'); }
   }));
@@ -49,13 +51,24 @@ export async function createRoutes(ctx) {
     return { ok: true, hostKeySha256, pinned: !!c.sshHostKeySha256 };
   }));
 
+  // Sessions du maître + celles des satellites (ctx.satellites.fanout rejoue la route sur chaque site ; absent sur un satellite).
   router.get('/sessions', act, async (req) => {
     const u = me(req);
-    return { sessions: getManager()?.list(u.role === 'admin' ? {} : { userId: u.id }) ?? [] };
+    const local = getManager()?.list(u.role === 'admin' ? {} : { userId: u.id }) ?? [];
+    const remote = ctx.satellites ? await ctx.satellites.fanout({ user: req.currentUser, path: '/sessions' }) : [];
+    return {
+      sessions: [...local, ...remote.flatMap((r) => (r.body?.sessions ?? []).map((s) => ({ ...s, satelliteId: r.satelliteId })))],
+      ...(remote.some((r) => !r.ok) ? { partial: true } : {}), // un site injoignable : la liste est incomplète, pas vide
+    };
   });
   router.post('/sessions/:id/close', { ...act, schema: { params: { type: 'object', required: ['id'], properties: { id: str(64) } } } }, async (req) => {
     const u = me(req); const m = getManager();
     const s = m?.list({}).find((x) => x.sessionId === req.params.id);
+    if (!s && ctx.satellites) {
+      // Pas sur le maître : le satellite qui la porte la ferme (il réapplique propriétaire ou admin, avec l'identité transmise).
+      const rs = await ctx.satellites.fanout({ user: req.currentUser, method: 'POST', path: `/sessions/${encodeURIComponent(req.params.id)}/close`, body: {} });
+      if (rs.some((r) => r.ok)) return { ok: true };
+    }
     if (!s || (s.userId !== u.id && u.role !== 'admin')) throw toHttp(new BastionError('session_not_found'));
     await m.closeById(s.sessionId, s.userId === u.id ? 'closed' : 'closed-by-admin');
     return { ok: true };

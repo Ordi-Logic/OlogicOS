@@ -1,0 +1,562 @@
+{
+  "id": "web-server",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "globe",
+  "category": "server",
+  "permissions": [
+    "net:listen",
+    "storage:access"
+  ],
+  "collections": [
+    {
+      "name": "access",
+      "timeField": "ts",
+      "ttlDays": 14
+    },
+    {
+      "name": "stats",
+      "timeField": "ts",
+      "ttlDays": 30
+    }
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {
+        "id": "tls",
+        "label": {
+          "fr": "Certificat TLS du site",
+          "en": "Site TLS certificate"
+        },
+        "accepts": [
+          {
+            "type": "certificate",
+            "map": {
+              "certificatePem": "certificatePem",
+              "privateKeyPem": "privateKeyPem",
+              "passphrase": "passphrase"
+            },
+            "set": {
+              "tlsSource": "vault"
+            }
+          }
+        ]
+      }
+    ],
+    "schema": [
+      {
+        "key": "hosts",
+        "type": "string",
+        "label": "module.fields.hosts"
+      },
+      {
+        "key": "isDefault",
+        "type": "boolean",
+        "label": "module.fields.isDefault"
+      },
+      {
+        "key": "httpPort",
+        "type": "number",
+        "label": "module.fields.httpPort",
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "httpsPort",
+        "type": "number",
+        "label": "module.fields.httpsPort",
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "bindAddress",
+        "type": "string",
+        "label": "module.fields.bindAddress"
+      },
+      {
+        "key": "trustedProxies",
+        "type": "string",
+        "label": "module.fields.trustedProxies"
+      },
+      {
+        "key": "redirectHttps",
+        "type": "boolean",
+        "label": "module.fields.redirectHttps"
+      },
+      {
+        "key": "hstsSeconds",
+        "type": "number",
+        "label": "module.fields.hstsSeconds",
+        "min": 0,
+        "max": 63072000
+      },
+      {
+        "key": "tlsSource",
+        "type": "select",
+        "label": "module.fields.tlsSource",
+        "options": [
+          "vault",
+          "selfsigned"
+        ],
+        "default": "vault"
+      },
+      {
+        "key": "certificatePem",
+        "type": "string",
+        "label": "module.fields.certificatePem"
+      },
+      {
+        "key": "privateKeyPem",
+        "type": "secret",
+        "label": "module.fields.privateKeyPem",
+        "encrypted": true
+      },
+      {
+        "key": "passphrase",
+        "type": "secret",
+        "label": "module.fields.passphrase",
+        "encrypted": true
+      },
+      {
+        "key": "source",
+        "type": "string",
+        "label": "module.fields.source",
+        "required": true
+      },
+      {
+        "key": "rootPath",
+        "type": "string",
+        "label": "module.fields.rootPath"
+      },
+      {
+        "key": "indexFiles",
+        "type": "string",
+        "label": "module.fields.indexFiles",
+        "default": "index.html,index.htm"
+      },
+      {
+        "key": "defaultPage",
+        "type": "string",
+        "label": "module.fields.defaultPage"
+      },
+      {
+        "key": "directoryListing",
+        "type": "boolean",
+        "label": "module.fields.directoryListing"
+      },
+      {
+        "key": "spaFallback",
+        "type": "boolean",
+        "label": "module.fields.spaFallback"
+      },
+      {
+        "key": "errorPage404",
+        "type": "string",
+        "label": "module.fields.errorPage404"
+      },
+      {
+        "key": "errorPage403",
+        "type": "string",
+        "label": "module.fields.errorPage403"
+      },
+      {
+        "key": "serveDotfiles",
+        "type": "boolean",
+        "label": "module.fields.serveDotfiles"
+      },
+      {
+        "key": "denyGlobs",
+        "type": "string",
+        "label": "module.fields.denyGlobs"
+      },
+      {
+        "key": "compression",
+        "type": "boolean",
+        "label": "module.fields.compression",
+        "default": true
+      },
+      {
+        "key": "defaultCacheSeconds",
+        "type": "number",
+        "label": "module.fields.defaultCacheSeconds",
+        "min": 0,
+        "max": 31536000
+      },
+      {
+        "key": "cacheRules",
+        "type": "string",
+        "label": "module.fields.cacheRules"
+      },
+      {
+        "key": "customHeaders",
+        "type": "string",
+        "label": "module.fields.customHeaders"
+      },
+      {
+        "key": "corsOrigins",
+        "type": "string",
+        "label": "module.fields.corsOrigins"
+      },
+      {
+        "key": "downloadGlobs",
+        "type": "string",
+        "label": "module.fields.downloadGlobs"
+      },
+      {
+        "key": "authBasic",
+        "type": "boolean",
+        "label": "module.fields.authBasic"
+      },
+      {
+        "key": "authToken",
+        "type": "boolean",
+        "label": "module.fields.authToken"
+      },
+      {
+        "key": "authRealm",
+        "type": "string",
+        "label": "module.fields.authRealm"
+      },
+      {
+        "key": "publicGlobs",
+        "type": "string",
+        "label": "module.fields.publicGlobs"
+      },
+      {
+        "key": "ipAllow",
+        "type": "string",
+        "label": "module.fields.ipAllow"
+      },
+      {
+        "key": "ipDeny",
+        "type": "string",
+        "label": "module.fields.ipDeny"
+      },
+      {
+        "key": "rateLimitPerMin",
+        "type": "number",
+        "label": "module.fields.rateLimitPerMin",
+        "min": 0,
+        "max": 100000
+      },
+      {
+        "key": "maxResponseMb",
+        "type": "number",
+        "label": "module.fields.maxResponseMb",
+        "min": 0,
+        "max": 1048576
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "sync",
+      "handler": "sync",
+      "defaultInterval": "10s",
+      "configurable": false
+    }
+  ],
+  "alertDefinitions": [
+    {
+      "eventKey": "web-server.site_down",
+      "label": {
+        "fr": "Site hors service",
+        "en": "Site down"
+      },
+      "description": {
+        "fr": "Le site ne répond plus (ports non ouverts ou configuration invalide).",
+        "en": "The site is not serving (ports not open or invalid configuration)."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "web-server.bind_failed",
+      "label": {
+        "fr": "Port inutilisable",
+        "en": "Port unusable"
+      },
+      "description": {
+        "fr": "Le port ou le nom est refusé (occupé, conflit, interdit).",
+        "en": "The port or name is refused (in use, conflict, not allowed)."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "web-server.source_unreachable",
+      "label": {
+        "fr": "Source de fichiers injoignable",
+        "en": "File source unreachable"
+      },
+      "description": {
+        "fr": "La source de fichiers publiée ne répond pas.",
+        "en": "The published file source is not answering."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "web-server.cert_expiring",
+      "label": {
+        "fr": "Certificat bientôt expiré",
+        "en": "Certificate expiring"
+      },
+      "description": {
+        "fr": "Le certificat TLS expire dans moins de N jours.",
+        "en": "The TLS certificate expires in less than N days."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1,
+      "defaultThreshold": {
+        "value": 14,
+        "unit": "d",
+        "min": 1,
+        "max": 90
+      }
+    },
+    {
+      "eventKey": "web-server.cert_expired",
+      "label": {
+        "fr": "Certificat expiré",
+        "en": "Certificate expired"
+      },
+      "description": {
+        "fr": "Le certificat TLS du site a expiré.",
+        "en": "The site TLS certificate has expired."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "web-server.auth_failures",
+      "label": {
+        "fr": "Rafale d'échecs d'authentification",
+        "en": "Authentication failure burst"
+      },
+      "description": {
+        "fr": "Beaucoup d'échecs de connexion en une minute.",
+        "en": "Many failed sign-ins within one minute."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1,
+      "defaultThreshold": {
+        "value": 20,
+        "unit": "/min",
+        "min": 3,
+        "max": 1000
+      }
+    },
+    {
+      "eventKey": "web-server.error_rate_high",
+      "label": {
+        "fr": "Taux d'erreurs 5xx élevé",
+        "en": "High 5xx rate"
+      },
+      "description": {
+        "fr": "Une part élevée des requêtes échoue côté serveur.",
+        "en": "A high share of requests fails server-side."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1,
+      "defaultThreshold": {
+        "value": 20,
+        "unit": "%",
+        "min": 1,
+        "max": 100
+      }
+    }
+  ],
+  "events": [
+    "web-server.site_down",
+    "web-server.site_recovered",
+    "web-server.bind_failed",
+    "web-server.source_unreachable",
+    "web-server.source_recovered",
+    "web-server.cert_expiring",
+    "web-server.cert_expired",
+    "web-server.auth_failures",
+    "web-server.stats",
+    "web-server.operation",
+    "web-server.error_rate_high",
+    "web-server.error_rate_recovered",
+    "web-server.bind_recovered",
+    "web-server.cert_restored"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "web_server_get_status",
+        "description": "État d'un site web publié : ports à l'écoute, hôtes, certificat (jours restants), source, problèmes détectés.",
+        "handler": "getStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "web_server_get_stats",
+        "description": "Statistiques de trafic d'un site : requêtes, octets, codes HTTP, latence (p50/p95/p99), visiteurs uniques approximatifs, chemins et fichiers les plus demandés.",
+        "handler": "getStats",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "range": {
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "default": "24h"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "web_server_check_config",
+        "description": "Valide la configuration d'un site (hôtes, ports, source, certificat) et indique les ports réellement ouverts.",
+        "handler": "checkConfig",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "web_server_tail_access_log",
+        "description": "Dernières entrées du journal d'accès d'un site (adresses IP masquées, aucun en-tête ni jeton).",
+        "handler": "tailAccessLog",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "web_server_list_api_tokens",
+        "description": "Liste les jetons d'API d'un site (nom, préfixe, expiration) — jamais leur valeur.",
+        "handler": "listApiTokens",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "web_server_reload_site",
+        "description": "Réapplique la configuration d'un site (liaison des ports, certificat) sans attendre le cycle de 10 s.",
+        "handler": "reloadSite",
+        "readOnly": false,
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "web_server_generate_self_signed",
+        "description": "Génère un nouveau certificat auto-signé pour le site (remplace l'actuel ; les navigateurs devront le re-approuver).",
+        "handler": "generateSelfSigned",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  },
+  "copilot": {
+    "recipes": [
+      {
+        "id": "site-health",
+        "description": "Diagnostiquer un site web publié : ports, certificat, source de fichiers et erreurs récentes",
+        "triggers": [
+          "le site web ne répond pas",
+          "mon site est down",
+          "site web inaccessible",
+          "website is down",
+          "web server not responding",
+          "certificat du site",
+          "site certificate"
+        ],
+        "tools": [
+          "ologicos_list_instances",
+          "web_server_get_status",
+          "web_server_check_config",
+          "web_server_tail_access_log"
+        ],
+        "steps": [
+          "Identifier le site avec ologicos_list_instances (module web-server).",
+          "Lire web_server_get_status : ports à l'écoute, problèmes, jours restants du certificat.",
+          "Si un problème de configuration est suspecté, lancer web_server_check_config.",
+          "Consulter web_server_tail_access_log filtré sur les statuts 5xx ou 4xx pour comprendre les erreurs."
+        ]
+      },
+      {
+        "id": "site-traffic",
+        "description": "Résumer le trafic d'un site web : visites, volume, erreurs, pages les plus demandées",
+        "triggers": [
+          "combien de visites",
+          "trafic du site",
+          "statistiques du site",
+          "site traffic",
+          "how many visitors",
+          "most requested pages"
+        ],
+        "tools": [
+          "ologicos_list_instances",
+          "web_server_get_stats"
+        ],
+        "steps": [
+          "Identifier le site avec ologicos_list_instances.",
+          "Appeler web_server_get_stats avec la période demandée (1h, 24h, 7d, 30d).",
+          "Résumer requêtes, visiteurs uniques, volume, taux d'erreurs et top des fichiers."
+        ]
+      }
+    ]
+  }
+}

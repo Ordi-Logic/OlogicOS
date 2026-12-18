@@ -30,3 +30,7 @@
 - Satellites : tester la configuration d'une instance pas encore créée depuis le site du satellite (aujourd'hui exécuté sur le maître), et relais des corps non JSON et des réponses de plus de 6 Mo (dumps de base)
 - Satellites : auditer côté maître les actions faites par les routes relayées, et rendre délégables les modules qui ne dépendent que de lectures (network-devices, printers, windows)
 - Satellites : plafond du nombre de satellites selon la clé de licence (décision commerciale), et test d'installation réel (VM systemd, Docker) avec coupure réseau
+- Satellites : Option à la création de l'instance
+- Satellites : Déploiement à partir d'un host linux ou docker
+- Module docker : Déploiement de Ollama dans les templates
+- Module linux : ajout de déploiement de certain système comme dans docker

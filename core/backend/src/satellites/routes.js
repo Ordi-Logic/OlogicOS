@@ -1,4 +1,5 @@
 import { SatelliteError, toPublic } from './service.js';
+import { DeployError } from './deploy.js';
 
 const INSTALL_URL = 'https://raw.githubusercontent.com/Ordi-Logic/OlogicOS/main/scripts/install.sh';
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -17,7 +18,7 @@ export function deployCommands({ masterUrl, name, enrollToken, version, fingerpr
 const validMasterUrl = (u) => { try { const p = new URL(u); return p.protocol === 'https:' && !p.username && !p.password; } catch { return false; } };
 
 /** Routes d'administration des satellites (admin, auditées, jamais de jeton dans l'audit ni en relecture). */
-export async function satelliteRoutes(app, { service, hub, license, version, listInstances = async () => [], channel = () => ({ port: 0, fingerprint: null, publicHost: '' }) }) {
+export async function satelliteRoutes(app, { service, hub, license, version, listInstances = async () => [], deployer = null, channel = () => ({ port: 0, fingerprint: null, publicHost: '' }) }) {
   const admin = { preHandler: app.requireRole('admin') };
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
   // Garde enterprise (même contrat que app.requireFeature, sans dépendre de l'encapsulation Fastify).
@@ -61,6 +62,29 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
     const { satellite, enrollToken } = await service.create(req.body);
     audit(req, 'satellite.create', { target: { type: 'satellite', id: String(satellite._id) }, meta: { name: satellite.name } });
     return reply.code(201).send({ satellite: view(satellite), enrollToken, deploy: deployCommands({ masterUrl, name: satellite.name, enrollToken, version, fingerprint }) });
+  }));
+
+  // Déploiement poussé : cibles = hôtes Linux (SSH fédéré) et hôtes Docker déjà déclarés (sans secret).
+  app.get('/api/system/satellites/deploy-targets', admin, async () => ({ items: deployer ? await deployer.targets() : [] }));
+
+  app.post('/api/system/satellites/deploy', {
+    preHandler: [app.requireRole('admin'), feature],
+    schema: { body: { type: 'object', required: ['name', 'target', 'confirm'], additionalProperties: false, properties: {
+      name: { type: 'string', maxLength: 60 }, siteLabel: { type: 'string', maxLength: 80 }, masterUrl: { type: 'string', maxLength: 300 }, pin: { type: 'boolean' },
+      mode: { enum: ['systemd', 'pm2', 'docker'] }, confirm: { const: true },
+      target: { type: 'object', required: ['kind', 'instanceId'], additionalProperties: false, properties: { kind: { enum: ['ssh', 'docker'] }, instanceId: { type: 'string', maxLength: 64 } } },
+    } } },
+  }, wrap(async (req, reply) => {
+    if (!deployer) throw new SatelliteError('DEPLOY_UNAVAILABLE', 503);
+    const { masterUrl, fingerprint } = target(req);
+    try {
+      const r = await deployer.start({ ...req.body, masterUrl, fingerprint });
+      audit(req, 'satellite.deploy', { target: { type: 'satellite', id: String(r.satellite._id) }, meta: { name: r.satellite.name, kind: req.body.target.kind, instanceId: req.body.target.instanceId } });
+      return reply.code(202).send({ satellite: view(r.satellite), deploymentId: r.deploymentId });
+    } catch (e) {
+      if (e instanceof DeployError) return reply.code(e.statusCode).send({ error: e.code, message: e.code });
+      throw e;
+    }
   }));
 
   // Nouveau jeton d'enrôlement (ré-enrôlement ou jeton perdu) : renvoyé une seule fois avec les commandes.

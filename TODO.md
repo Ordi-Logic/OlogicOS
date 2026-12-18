@@ -11,9 +11,8 @@
 - Amélioration du module de rapport. Actuellement je ne semble pas capable de faire un rapport des mises à jour disponible dans mes environnements. Possiblement qu'une meilleur exposition des données permettrait de produire de meilleurs rapport. Par exemple si chaque module expose un schema de données l'outils de rapport pourrais nous données de meilleur information à la construction.
 - Remplacement du Bastion SSH par un module de remote (RDP, Telnet, SSH, VNC)
 - Mauvaise détection de KB dans Windows : Mise à jour de la sélection disjointe pour Microsoft Defender Antivirus – 2267602 Ko (version 1.467.28.0) – Canal actuel (large) (2267602 n'est pas un KB)
-- Amélioration du module Home-Assistant pour vérifier les mises à jour et l'état des applications (Ajouter la notification de mise à joru au widget)
+- Amélioration du module Home-Assistant pour vérifier les mises à jour et l'état des applications (Ajouter la notification de mise à jour au widget)
 - Amélioration du module Home-Assistant et possiblement d'autre module qui doivent mettre à jour leur Widget si je change une configuration.
-- Ajout d'un module de suivi des mains comme souris
 - Amélioration du module de scan réseau pour identifier les fabriquants 
 - Amélioration module Appareil réseau : Rendre les modèle d'appareil sous forme de template importable.
 - Amélioration module Docker : Rendre les template disponible éditable (ajout de nouveau modèle)
@@ -28,22 +27,20 @@
 - Amélioration copilot : Lors d'un erreur avec un outils prendre en note le pourquoi si c'est une erreur de la part de l'IA dans une mémoire IA
 - Satellites : planification autonome sur le satellite pendant une coupure du lien (aujourd'hui la collecte est pilotée par le maître, donc en pause hors ligne)
 - Satellites : relais des corps de requête non JSON (les grosses réponses sont déjà tirées par morceaux)
-- Satellites : Déploiement à partir d'un host linux ou docker
-- Satellites : Communication sur un port séparé
+- *Satellites : Communication sur un port séparé
 - Module docker : Déploiement de Ollama dans les templates
 - Module linux : ajout de déploiement de certain système comme dans docker
 - Module linux : le log de mise à jour semble coupé avant la fin.
-- *Copilot indique avoir programmé une tâche pour me revenir dans 5 minutes mais ne le fait pas réelement.
 - Associé les instance à l'utilisateur avec possibilité de rendre public
 - Dashboard par utilisateur
-- *Ajout module Cloudflare
 - Possibilité de désinstaller un satellite à distance
 - Permettre de lancer un instance sur plusieurs satellite, par exemple webserver pourrait offrir de la redondance. Il faut par contre travaillé la source de stockage.
 - Module MongoDB : Afficher les collection en ordre alphabétique / Filtre validation de syntaxe
 - Module OPNSense : Onglet Services & Sytèmes, section journaux pourrait prendre plus de place / Services & Démons pourrait en prendre moins.
 - Module : API Builder
 - Mettre l'icone de Buy me a coffe dans la version communautaire en bas à gauche.
-- Module Report Builder : Il faudrais ajouter des Tableau de module pour Cloudflare et Web server
 - Support de Duo Mobile
 - Identification facial avec NIP (Roulette controler à la main)
 - Mises à jour automatiques sous Windows : à valider sur une VM Windows réelle (verrous de dossiers, tar.exe, npm.cmd, run.cmd jamais exécutés) ; limites connues : les installations faites avec l'ancien run.cmd sont refusées (WINDOWS_RUNNER_OUTDATED), PM2 sous Windows non pris en charge
+- Module Web Server ajouter un option pour mettre un API rataché basé sur les BD du système et ajouter une page de login en modèle et la possibilité de fournir une personnalisé.
+- Module docker : Affichage Console

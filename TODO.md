@@ -27,7 +27,7 @@
 - Amélioration copilot : Lors d'un erreur avec un outils prendre en note le pourquoi si c'est une erreur de la part de l'IA dans une mémoire IA
 - Satellites : mise à jour d'un satellite pilotée depuis la console maître (aujourd'hui : relancer la commande de déploiement avec la bonne version)
 - Satellites : planification autonome sur le satellite pendant une coupure du lien (aujourd'hui la collecte est pilotée par le maître, donc en pause hors ligne)
-- Satellites : relais des corps non JSON et des réponses de plus de 6 Mo (dumps de base)
+- Satellites : relais des corps de requête non JSON (les grosses réponses sont déjà tirées par morceaux)
 - Satellites : auditer côté maître les actions faites par les routes relayées, et rendre délégables les modules qui ne dépendent que de lectures (network-devices, printers, windows)
 - Satellites : plafond du nombre de satellites selon la clé de licence (décision commerciale), et test d'installation réel (VM systemd, Docker) avec coupure réseau
 - Satellites : Option à la création de l'instance
@@ -39,4 +39,5 @@
 - Modules en générale : à côté du sélecteur d'instance il nous faudrait un icon pour édité les paramètres de cette instance.
 - Copilot : network_scanner_trigger_scan doit pas demander d'approbation
 - Copilot indique avoir programmé une tâche pour me revenir dans 5 minutes mais ne le fait pas réelement.
+- Module network scanner, aligné les champs dans la liste des services détectés.
 

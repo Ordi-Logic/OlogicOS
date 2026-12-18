@@ -72,6 +72,7 @@ export async function register(ctx) {
   });
   ctx.router.post('/probe', async (req) => { const i = req.body.instanceId ? await ctx.getInstance(req.body.instanceId) : null; return { where: i ? (i.satelliteId ? 'satellite' : 'local') : 'local', host: req.body.host }; });
   ctx.router.get('/:instanceId/short', async (req) => ({ where: (await ctx.getInstance(req.params.instanceId)).satelliteId ? 'satellite' : 'local' }));
+  ctx.router.get('/instances/:id/big', async (req, reply) => reply.type('application/octet-stream').send(Buffer.alloc(Number(req.query.mb) * 1024 * 1024 + 5).map((_, k) => k % 251)));
   ctx.router.get('/instances/:id/missing', async (req, reply) => reply.code(404).send({ error: 'nope' }));
   return { mcp: {
     probe: async (args, c) => ({ host: c.instance.config.host, echo: args.msg, token: c.instance.config.token === 's3cret', role: c.principal?.role ?? null, at: new Date(), where: c.instance.satelliteId ? 'satellite' : 'local' }),
@@ -358,6 +359,15 @@ test('routes HTTP d\'une instance déléguée : relayées après les contrôles 
   assert.equal((await opCall('POST', `${base}/test-connection`, { instanceId: remote.id, host: 'x' })).statusCode, 403);
   assert.equal((await opCall('GET', `${base}/instances/${remote.id}/where`)).json().role, 'operator');
   assert.equal((await app.inject({ method: 'GET', url: `${base}/instances/${remote.id}/where` })).statusCode, 401);
+
+  // Réponse de plus de 6 Mo : retenue par le satellite, tirée par morceaux par le maître (octets identiques) ; au-delà de 128 Mo : 502.
+  r = await call('GET', `${base}/instances/${remote.id}/big?mb=9`);
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.rawPayload.length, 9 * 1024 * 1024 + 5);
+  assert.ok(r.rawPayload.equals(Buffer.alloc(9 * 1024 * 1024 + 5).map((_, i) => i % 251)), 'contenu identique');
+  assert.equal((await call('GET', `${base}/instances/${remote.id}/big?mb=7`)).rawPayload.length, 7 * 1024 * 1024 + 5);
+  r = await call('GET', `${base}/instances/${remote.id}/big?mb=130`);
+  assert.deepEqual([r.statusCode, r.json().error], [502, 'SATELLITE_RESPONSE_TOO_LARGE']);
 
   // Statut et corps d'erreur du module préservés ; instance inconnue : le maître répond lui-même.
   r = await call('GET', `${base}/instances/${remote.id}/missing`);

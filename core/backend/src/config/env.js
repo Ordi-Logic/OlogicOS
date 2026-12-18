@@ -36,6 +36,12 @@ export function loadConfig(env = process.env) {
     appName: env.APP_NAME ?? 'OlogicOS',
     host: env.HOST ?? '0.0.0.0',
     port: num(env.PORT, 3000),
+    // Canal satellite : port TLS dédié, distinct du port web (l'espace de noms /satellite n'est jamais servi sur `port`).
+    satellitePort: num(env.OLOGICOS_SATELLITE_PORT, 3001),
+    satelliteHost: env.OLOGICOS_SATELLITE_HOST ?? env.HOST ?? '0.0.0.0',
+    satellitePublicHost: (env.OLOGICOS_SATELLITE_PUBLIC_HOST ?? '').trim(),
+    satelliteTlsCert: env.OLOGICOS_SATELLITE_TLS_CERT ?? '',
+    satelliteTlsKey: env.OLOGICOS_SATELLITE_TLS_KEY ?? '',
     serverPortRange: portRange(env.OLOGICOS_SERVER_PORT_RANGE), // ports que les modules « serveur » (`net:listen`) ont le droit d'ouvrir
     logLevel: env.LOG_LEVEL ?? 'info',
     mongoUri: env.MONGO_URI ?? env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017',
@@ -98,6 +104,8 @@ export function checkConfig(cfg) {
   if (weak(cfg.jwtSecret) || cfg.jwtSecret.length < 32) errors.push('JWT_SECRET manquant, d\'exemple ou trop court (32 caractères minimum) → openssl rand -hex 32');
   if (weak(cfg.masterKey) || !HEX64.test(cfg.masterKey)) errors.push('MASTER_ENCRYPTION_KEY manquante ou invalide (64 caractères hexadécimaux) → openssl rand -hex 32 — à sauvegarder à part : sans elle, les secrets en base sont irrécupérables');
   if (!cfg.mongoUri) errors.push('MONGO_URI manquant');
+  if (cfg.satellitePort && cfg.satellitePort === cfg.port) errors.push('OLOGICOS_SATELLITE_PORT doit différer de PORT : le canal satellite ne partage jamais le port web');
+  if (Boolean(cfg.satelliteTlsCert) !== Boolean(cfg.satelliteTlsKey)) errors.push('OLOGICOS_SATELLITE_TLS_CERT et OLOGICOS_SATELLITE_TLS_KEY doivent être définis ensemble');
   if (cfg.mcpApiKey && (weak(cfg.mcpApiKey) || cfg.mcpApiKey.length < 24)) warnings.push('MCP_API_KEY d\'exemple ou < 24 caractères : la clé racine MCP est désactivée (utilisez des clés dédiées depuis l\'application, ou openssl rand -hex 24)');
   return { errors, warnings };
 }

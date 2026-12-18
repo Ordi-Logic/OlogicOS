@@ -1,6 +1,13 @@
 # Satellites (édition Enterprise)
 
-Un **satellite** est un agent OlogicOS léger installé sur un site distant ou une machine dédiée. Il se connecte **en sortie** à la console maître (WebSocket, espace de noms Socket.io `/satellite`) : aucun port à ouvrir sur le site, un seul flux à autoriser vers le maître. Sans MongoDB ni interface web.
+Un **satellite** est un agent OlogicOS léger installé sur un site distant ou une machine dédiée. Il se connecte **en sortie** à la console maître (WebSocket sécurisé, espace de noms Socket.io `/satellite`) sur un **port dédié en TLS** (défaut `3001`, `OLOGICOS_SATELLITE_PORT`) : aucun port à ouvrir sur le site, un seul flux à autoriser vers le maître, et **l'interface web (port 3000) n'a pas besoin d'être exposée** (l'espace de noms `/satellite` n'existe pas sur le port web). Sans MongoDB ni interface web.
+
+## Canal sécurisé (port dédié, TLS épinglé)
+- Le maître ouvre un serveur HTTPS (TLS ≥ 1.2) **séparé** (`satellites/listener.js`) : seul le WebSocket `/socket.io` y répond, le reste est `404`. Variables : `OLOGICOS_SATELLITE_PORT` (3001 ; en Docker, port publié = `OLOGICOS_SATELLITE_PUBLISH_PORT`), `OLOGICOS_SATELLITE_HOST`, `OLOGICOS_SATELLITE_PUBLIC_HOST` (nom DNS/IP vu par les satellites : SAN du certificat et URL de déploiement). Il doit différer de `PORT`.
+- **Certificat** : auto-signé ECDSA P-256 (10 ans) généré au premier démarrage dans `${DATA_DIR}/secrets/satellite-tls.{crt,key}` (0600), renouvelé s'il expire dans moins de 30 jours ou ne couvre plus l'hôte public (l'**empreinte change** : les satellites doivent alors être ré-enrôlés avec la nouvelle). Certificat de votre choix (ex. Let's Encrypt) : `OLOGICOS_SATELLITE_TLS_CERT` + `OLOGICOS_SATELLITE_TLS_KEY` (PEM).
+- **Épinglage** : la console affiche l'empreinte SHA-256 du certificat et l'inclut dans les commandes de déploiement (`--master-fingerprint sha256:…`, `OLOGICOS_MASTER_FINGERPRINT`). L'agent la vérifie pendant la poignée de main TLS, **avant** d'envoyer le moindre jeton ; écart = connexion refusée (`fingerprint_mismatch`). Sans empreinte (certificat d'une autorité reconnue, `pin: false`), la validation standard s'applique. `http://` n'est plus accepté nulle part.
+- Derrière un proxy TLS, passez `masterUrl` (et `pin: false` si le certificat du proxy est public) à la création / au nouveau jeton.
+- **Migration** depuis l'ancien canal (port web, sans TLS) : les satellites existants doivent être ré-enrôlés (*Nouveau jeton* → nouvelle commande avec URL du port dédié et empreinte).
 
 > **État : fonctionnalité complète (phases 1 à 5).** Registre, enrôlement, canal sécurisé, console, installation, exécution des jobs, des outils/ressources MCP et des routes HTTP d'une instance sur un satellite, file d'écritures disque et détection de dérive de version.
 
@@ -12,12 +19,12 @@ Fonctionnalité `satellites`, **réservée à l'édition `enterprise`** : elle e
 2. Copier la commande affichée (jeton d'enrôlement **à usage unique, affiché une seule fois**) et l'exécuter sur la machine cible :
    ```bash
    curl -fsSLO https://raw.githubusercontent.com/Ordi-Logic/OlogicOS/main/scripts/install.sh
-   sudo bash install.sh --mode systemd --role satellite --master-url https://maitre.example.com --enroll-token olenr_… -y
+   sudo bash install.sh --mode systemd --role satellite --master-url https://maitre.example.com:3001 --master-fingerprint sha256:… --enroll-token olenr_… -y
    ```
    Modes : `systemd`, `pm2` ou `docker` (`docker-compose.satellite.yml`). Le script n'installe ni MongoDB ni l'interface, attend l'enrôlement, puis retire le jeton du `.env`.
 3. Le satellite passe « En ligne ». Jeton perdu ou expiré : *Nouveau jeton*.
 
-Variables du satellite : `OLOGICOS_ROLE=satellite`, `OLOGICOS_MASTER_URL`, `OLOGICOS_ENROLL_TOKEN` (première connexion seulement), `OLOGICOS_SATELLITE_INSECURE=1` (autorise `http://` hors réseau privé — déconseillé).
+Variables du satellite : `OLOGICOS_ROLE=satellite`, `OLOGICOS_MASTER_URL`, `OLOGICOS_ENROLL_TOKEN` (première connexion seulement), `OLOGICOS_MASTER_FINGERPRINT` (empreinte `sha256:…` du certificat du maître ; `OLOGICOS_MASTER_URL` est en `https://hôte:3001`, sans repli `http://`).
 
 ## Exécuter une instance sur un satellite
 Modale d'instance → **Exécuter sur** (console maître ou satellite) ; champ `satelliteId` de l'instance (`PATCH /api/instances/:id`). Exige la fonctionnalité `satellites` (402 sinon), un satellite non révoqué et un module **délégable** : non `singleton`, dont les `permissions` sont toutes **pontées** (`instances:read`, `mcp:invoke`, `realtime:user`, `realtime:session`, `ssh:federate`, `storage:access` ; liste `SATELLITE_BRIDGED` de `satellites/delegable.js`), et sans `"satellite": {"supported": false}` dans son manifeste (`satellites/delegable.js`).

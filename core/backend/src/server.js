@@ -32,6 +32,7 @@ import { createDbGateway } from './satellites/db-gateway.js';
 import { createRealtimeRouter } from './module-loader/realtime-router.js';
 import { createServiceGateway } from './satellites/service-gateway.js';
 import { createSatelliteHub } from './satellites/hub.js';
+import { createSatelliteListener } from './satellites/listener.js';
 import { satelliteRoutes } from './satellites/routes.js';
 import { createSatelliteCascade } from './satellites/cascade.js';
 import { readProductVersion } from './satellite/version.js';
@@ -187,7 +188,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const vault = repos.vault ? createVaultService({ repo: repos.vault, crypto, instances: repos.instances, registry, hooks: vaultHooks, log: app.log }) : null;
     // Satellites : registre créé tôt (le service d'instances valide `satelliteId`), hub Socket.io attaché plus bas avec la passerelle.
     const satService = repos.satellites ? createSatellitesService({ repo: repos.satellites }) : null;
-    let satelliteHub = null; let satelliteCascade = null;
+    let satelliteHub = null; let satelliteCascade = null; let satelliteListener = null;
     let dbGateway = null;
     const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService });
     let scheduler = null;
@@ -300,7 +301,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Avant les routes des modules : résout les liaisons au coffre dans leurs `test-connection`.
     if (vault && repos.vaultAudit) installTestConnectionHook(app, { vault, registry, audit: repos.vaultAudit });
     // Service d'écoute (`ctx.listeners`, permission `net:listen`) : ports bornés par OLOGICOS_SERVER_PORT_RANGE, jamais celui du cœur.
-    const listeners = createListenerManager({ log: app.log, policy: { minPort: config.serverPortRange?.min ?? 1024, maxPort: config.serverPortRange?.max ?? 65535, denyPorts: [config.port, config.snmpTrapPort, 27017, 27018, 5432, 3306].filter(Boolean) } });
+    const listeners = createListenerManager({ log: app.log, policy: { minPort: config.serverPortRange?.min ?? 1024, maxPort: config.serverPortRange?.max ?? 65535, denyPorts: [config.port, config.satellitePort, config.snmpTrapPort, 27017, 27018, 5432, 3306].filter(Boolean) } });
     app.addHook('onClose', async () => listeners.closeAll());
     await loadModules({
       listeners, app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
@@ -381,11 +382,16 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (repos.users) gateway = attachGateway({ app, bus, registry, repos, config, clientMessages });
 
     // Satellites : canal sortant des agents distants (espace de noms /satellite) + administration (enterprise).
-    if (gateway && satService && license) {
+    if (repos.users && satService && license) {
+      // Canal dédié : HTTPS sur son propre port (jamais le port web), certificat épinglé par les satellites.
+      satelliteListener = createSatelliteListener({ config, dataDir: setup?.dataDir ?? null, log: app.log });
+      app.decorate('satellite', { get port() { return satelliteListener.port; }, get url() { return `https://127.0.0.1:${satelliteListener.port}`; }, fingerprint: satelliteListener.fingerprint });
+      app.addHook('onReady', async () => { await satelliteListener.listen(); });
+      app.addHook('onClose', async () => satelliteListener.close());
       dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
-      satelliteHub = createSatelliteHub({ io: gateway.io, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
+      satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
         serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
-      await app.register(satelliteRoutes, { service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
+      await app.register(satelliteRoutes, { channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
       app.addHook('onClose', async () => satelliteHub.close());
       // Cascade : après la mise à jour du maître, ses satellites en retard suivent (opt-in `updater.cascadeSatellites`).
       if (settings) {

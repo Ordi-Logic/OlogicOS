@@ -45,13 +45,13 @@ function DeployModal({ deployment, onClose }: { deployment: Deployment; onClose:
 function CreateModal({ pending, error, onSubmit, onClose }: { pending: boolean; error: unknown; onSubmit: (b: { name: string; siteLabel?: string; masterUrl?: string }) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const err = useErr();
-  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [url, setUrl] = useState(window.location.origin);
+  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [url, setUrl] = useState('');
   return (
     <Modal title={t('system.satellites.add')} onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, masterUrl: url.trim() || undefined }); }}>
         <Field label={t('system.satellites.name')}><input required maxLength={60} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label={t('system.satellites.siteLabel')}><input maxLength={80} className={inputClass} value={site} onChange={(e) => setSite(e.target.value)} /></Field>
-        <Field label={t('system.satellites.masterUrl')} hint={t('system.satellites.masterUrlHint')}><input className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
+        <Field label={t('system.satellites.masterUrl')} hint={t('system.satellites.masterUrlHint')}><input className={inputClass} placeholder={t('system.satellites.masterUrlPlaceholder')} value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
         {!!error && <Notice kind="error">{err(error)}</Notice>}
         <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" variant="primary" disabled={pending || !name.trim()}>{t('system.satellites.create')}</Button></div>
       </form>
@@ -72,7 +72,10 @@ export default function SatellitesSection() {
   if (isLoading || !data) return <p className="text-sm text-hud-muted">{t('common.loading')}</p>;
   return (
     <div>
-      <p className="mb-4 text-xs text-hud-muted">{t('system.satellites.intro')}</p>
+      <p className="mb-2 text-xs text-hud-muted">{t('system.satellites.intro')}</p>
+      {data.channel && (
+        <p className="mb-4 break-all text-xs text-hud-muted">{t('system.satellites.channel', { port: data.channel.port })}{data.channel.fingerprint && <> {t('system.satellites.fingerprint')} <span className="font-mono text-hud-primary">{data.channel.fingerprint}</span></>}</p>
+      )}
       {!data.available && <Notice kind="error">{t('system.satellites.locked')}</Notice>}
       {data.items.length === 0 ? <p className="mb-3 text-sm text-hud-muted">{t('system.satellites.empty')}</p> : (
         <ul className="mb-3 flex flex-col gap-2">
@@ -96,7 +99,7 @@ export default function SatellitesSection() {
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {s.status !== 'revoked' && data.available && (
-                  <Button disabled={a.newToken.isPending} onClick={() => a.newToken.mutate({ id: s.id, masterUrl: window.location.origin }, { onSuccess: setDeployment })}>{t('system.satellites.newToken')}</Button>
+                  <Button disabled={a.newToken.isPending} onClick={() => a.newToken.mutate({ id: s.id }, { onSuccess: setDeployment })}>{t('system.satellites.newToken')}</Button>
                 )}
                 {s.outdated && s.status === 'online' && data.available && s.update?.status !== 'running' && (
                   <Button variant="primary" disabled={a.update.isPending} onClick={() => a.update.mutate(s.id)}>{t('system.satellites.update')}</Button>

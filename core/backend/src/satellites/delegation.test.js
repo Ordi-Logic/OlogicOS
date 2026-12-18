@@ -202,16 +202,16 @@ async function setup({ real = [] } = {}) {
   for (const m of real) cpSync(path.resolve(import.meta.dirname, `../../../../modules/${m}`), path.join(modulesDir, m), { recursive: true });
   const repos = memoryRepos();
   await repos.users.create({ email: 'admin@x.io', passwordHash: await hashPassword('correct-horse'), role: 'admin' });
-  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: modulesDir });
+  const config = loadConfig({ OLOGICOS_SATELLITE_PORT: '0', JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: modulesDir });
   const db = fakeDb();
   const app = await buildServer({ withDb: false, repos, config, db, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
   const token = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'admin@x.io', password: 'correct-horse' } })).json().accessToken;
   const call = (method, url, payload) => app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
   call.auth = `Bearer ${token}`;
   await app.listen({ host: '127.0.0.1', port: 0 });
-  const url = `http://127.0.0.1:${app.server.address().port}`;
+  const url = app.satellite.url; const fingerprint = app.satellite.fingerprint;
   const cleanup = () => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); };
-  return { app, token, call, url, repos, db, modulesDir, dataDir, cleanup };
+  return { app, token, call, url, fingerprint, repos, db, modulesDir, dataDir, cleanup };
 }
 const config = { host: 'h1', token: 's3cret' };
 
@@ -245,10 +245,10 @@ test('job exécuté sur le satellite : secrets en mémoire, base par procuration
   assert.equal(paused.status, 'skipped');
   assert.equal(db.collection('mod_demo_sat_samples')._rows.length, 0);
 
-  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, version: '0.5.0', log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, version: '0.5.0', log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => sat.stop());
   sat.agent.start();
-  assert.ok(await until(() => sat.agent.status.connected));
+  assert.ok(await until(() => sat.agent.status.connected), String(sat.agent.status.lastError));
 
   const run = await sched.runNow('demo-sat', 'collect', inst.id);
   assert.equal(run.status, 'ok', run.error);
@@ -275,9 +275,9 @@ test('passerelle base : un satellite ne sort pas de son périmètre', async (t) 
   const b = (await call('POST', '/api/system/satellites', { name: 'B' })).json();
   const ia = (await call('POST', '/api/instances', { moduleId: 'demo-sat', name: 'ia', config, satelliteId: a.satellite.id })).json();
   const ib = (await call('POST', '/api/instances', { moduleId: 'demo-sat', name: 'ib', config, satelliteId: b.satellite.id })).json();
-  const sat = createSatellite({ masterUrl: url, enrollToken: a.enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir });
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken: a.enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir });
   t.after(() => sat.stop()); sat.agent.start();
-  assert.ok(await until(() => sat.agent.status.connected));
+  assert.ok(await until(() => sat.agent.status.connected), String(sat.agent.status.lastError));
   const q = (msg) => sat.agent.call('db', { args: '[{}]', ...msg });
   const enc = (v) => JSON.stringify(v);
   const C = 'mod_demo_sat_samples';
@@ -306,7 +306,7 @@ test('outil MCP d\'une instance déléguée : exécuté sur le satellite, erreur
   let r = await rt.callTool(who, 'demo_sat_probe', { instanceId: remote.id, msg: 'salut' });
   assert.equal(r.isError, true); assert.match(r.message, /satellite hors ligne/); // jamais de repli sur le maître
 
-  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => sat.stop()); sat.agent.start();
   assert.ok(await until(() => sat.agent.status.connected));
 
@@ -333,7 +333,7 @@ test('routes HTTP d\'une instance déléguée : relayées après les contrôles 
   let r = await call('GET', `${base}/instances/${remote.id}/where`);
   assert.deepEqual([r.statusCode, r.json().message], [503, 'SATELLITE_OFFLINE']); // jamais de repli sur le maître
 
-  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => sat.stop()); sat.agent.start();
   assert.ok(await until(() => sat.agent.status.connected));
 
@@ -401,7 +401,7 @@ test('services pontés (instances:read, mcp:invoke) : module délégable, droits
   const other = (await call('POST', '/api/instances', { moduleId: 'demo-sat', name: 'autre', config })).json();
   const b = await call('POST', '/api/instances', { moduleId: 'demo-bridge', name: 'pont', config, satelliteId: satellite.id });
   assert.equal(b.statusCode, 201, b.body);
-  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => sat.stop()); sat.agent.start();
   assert.ok(await until(() => sat.agent.status.connected));
 
@@ -428,12 +428,12 @@ test('temps réel pontés : messages routés vers le satellite, émissions utili
   assert.ok(remote.id, JSON.stringify(remote) + JSON.stringify([...app.modules.registry.values()].filter((e) => e.moduleId === 'demo-rt').map((e) => e.error)));
   const local = (await call('POST', '/api/instances', { moduleId: 'demo-rt', name: 'locale', config: { host: 'hl', token: 'x', username: 'root' } })).json();
   process.env.TEST_TARGET = remote.id; t.after(() => { delete process.env.TEST_TARGET; });
-  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => sat.stop()); sat.agent.start();
   assert.ok(await until(() => sat.agent.status.connected));
 
   const login = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'admin@x.io', password: 'correct-horse' } })).json().accessToken;
-  const sock = ioClient(url, { path: '/socket.io', auth: { token: login }, transports: ['websocket'] });
+  const sock = ioClient(`http://127.0.0.1:${app.server.address().port}`, { path: '/socket.io', auth: { token: login }, transports: ['websocket'] });
   t.after(() => sock.close());
   const events = []; sock.on('user-event', (e) => events.push(e));
   await new Promise((res, rej) => { sock.on('connect', res); sock.on('connect_error', rej); });
@@ -463,7 +463,7 @@ test('temps réel pontés : messages routés vers le satellite, émissions utili
   // Une cible SSH d'un site SANS instance du module : le satellite héberge le module par ses cibles (satellite.followsTargets).
   const sshOnB = (await call('POST', '/api/instances', { moduleId: 'demo-ssh', name: 'machine', config: { host: 'hb', username: 'root', token: 'x' }, satelliteId: other.satellite.id })).json().id;
   const dirB = mkdtempSync(path.join(os.tmpdir(), 'sat-b-')); t.after(() => rmSync(dirB, { recursive: true, force: true }));
-  const satB = createSatellite({ masterUrl: url, enrollToken: other.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const satB = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken: other.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => satB.stop()); satB.agent.start();
   assert.ok(await until(() => satB.agent.status.connected));
   r = await send('demo-rt.where', { targetId: `demo-ssh:${sshOnB}` });
@@ -528,7 +528,7 @@ test('file-manager : stockage d\'une instance déléguée servi par le satellite
   let r = await call('GET', `${fm}/fs/list?${q({ storage: remote })}`);
   assert.notEqual(r.statusCode, 200, 'satellite hors ligne');
 
-  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => sat.stop()); sat.agent.start();
   assert.ok(await until(() => sat.agent.status.connected));
 
@@ -580,7 +580,7 @@ test('vue globale (satellites:fanout) : sessions des satellites listées et ferm
   // Satellite hors ligne : liste du maître seulement, signalée incomplète.
   assert.deepEqual(await ids(call), { ids: ['s-local'], partial: true, sat: undefined });
 
-  const sat = createSatellite({ masterUrl: url, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => sat.stop()); sat.agent.start();
   assert.ok(await until(() => sat.agent.status.connected));
 
@@ -595,7 +595,7 @@ test('vue globale (satellites:fanout) : sessions des satellites listées et ferm
   const other = (await call('POST', '/api/system/satellites', { name: 'B' })).json();
   await call('POST', '/api/instances', { moduleId: 'demo-ssh', name: 'machine', config: { host: 'hb', username: 'root', token: 'x' }, satelliteId: other.satellite.id });
   const dirB = mkdtempSync(path.join(os.tmpdir(), 'sat-b-')); t.after(() => rmSync(dirB, { recursive: true, force: true }));
-  const satB = createSatellite({ masterUrl: url, enrollToken: other.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const satB = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken: other.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => satB.stop()); satB.agent.start();
   assert.ok(await until(() => satB.agent.status.connected));
   assert.equal((await ids(call)).ids.filter((x) => x === 's-adm').length, 2, 'sessions de A et de B');
@@ -619,7 +619,7 @@ test('outil noInstance routé (satelliteRoute) : exécuté sur le satellite de l
   let r = await run('demo_route_by_ref', { targetId: `demo-sat:${targetA}` });
   assert.equal(r.isError, true); assert.match(r.message, /satellite hors ligne/); // jamais de repli sur le maître
 
-  const sat = createSatellite({ masterUrl: url, enrollToken: a.enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken: a.enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => sat.stop()); sat.agent.start();
   assert.ok(await until(() => sat.agent.status.connected));
 
@@ -633,7 +633,7 @@ test('outil noInstance routé (satelliteRoute) : exécuté sur le satellite de l
   // Cible SSH d'un site sans instance du module (followsTargets) : exécuté sur ce site.
   const sshOnB = await mk('demo-ssh', 'machine', b.satellite.id);
   const dirB = mkdtempSync(path.join(os.tmpdir(), 'sat-b-')); t.after(() => rmSync(dirB, { recursive: true, force: true }));
-  const satB = createSatellite({ masterUrl: url, enrollToken: b.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  const satB = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken: b.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => satB.stop()); satB.agent.start();
   assert.ok(await until(() => satB.agent.status.connected));
   assert.equal((await run('demo_route_by_ref', { targetId: `demo-ssh:${sshOnB}` })).value?.where, 'satellite');

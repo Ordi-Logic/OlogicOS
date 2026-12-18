@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     ports:
       - "${OLOGICOS_PORT:-3000}:3000"
+      # Canal des satellites (TLS, séparé de l'interface web) : à ouvrir uniquement vers les sites distants.
+      - "${OLOGICOS_SATELLITE_PUBLISH_PORT:-3001}:3001"
       # Modules « serveur » (web-server) : publiez ici les ports de vos sites, ex. "8080-8090:8080-8090" (plage autorisée : OLOGICOS_SERVER_PORT_RANGE).
     env_file:
       - path: .env
@@ -17,6 +19,7 @@ services:
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017}
       TRUST_PROXY: ${TRUST_PROXY:-}
       MONGO_DB: ${MONGO_DB:-ologicos}
+      OLOGICOS_SATELLITE_PORT: "3001"       # port interne ; le port publié se règle par OLOGICOS_SATELLITE_PUBLISH_PORT
     volumes:
       - ologicos_data:/data/ologicos          # clés générées, configuration runtime : À SAUVEGARDER
       # Module docker-manager en mode « local-socket » uniquement : équivaut à un accès root à l'hôte.

@@ -10,6 +10,7 @@
     "docker"
   ],
   "satellite": { "realtime": { "instanceKeys": ["instanceId"] } },
+  "federation": { "docker": { "connectionTypeKey": "connectionType", "socketPathKey": "socketPath", "hostKey": "host", "portKey": "port", "usernameKey": "username", "passwordKey": "password", "privateKeyKey": "privateKey", "passphraseKey": "passphrase", "hostKeySha256Key": "sshHostKeySha256", "tlsEnabledKey": "tlsEnabled", "tlsCaKey": "tlsCa", "tlsCertKey": "tlsCert", "tlsKeyKey": "tlsKey" } },
   "permissions": [
     "realtime:user",
     "realtime:session"

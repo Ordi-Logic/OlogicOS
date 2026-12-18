@@ -856,7 +856,24 @@
         "CHECKSUM_MISSING": "La release ne publie pas de somme SHA-256.",
         "CHECKSUM_MISMATCH": "Somme SHA-256 de la release invalide.",
         "NOT_WRITABLE": "Dossier d'installation non inscriptible par le service du satellite.",
-        "WATCHDOG_UNAVAILABLE": "Retour arrière automatique impossible sur ce satellite (systemd)."
+        "WATCHDOG_UNAVAILABLE": "Retour arrière automatique impossible sur ce satellite (systemd).",
+        "SSH_AUTH": "Authentification SSH refusée.",
+        "SSH_UNREACHABLE": "Hôte SSH injoignable.",
+        "SUDO_REQUIRED": "Le compte SSH doit être root ou disposer de sudo sans mot de passe.",
+        "DOCKER_MISSING": "Docker n’est pas installé sur l’hôte.",
+        "PREREQUISITES_FAILED": "Prérequis manquants sur l’hôte (Linux, curl).",
+        "INSTALL_FAILED": "L’installation a échoué sur l’hôte.",
+        "DOCKER_UNREACHABLE": "Hôte Docker injoignable.",
+        "ALREADY_DEPLOYED": "Un conteneur « ologicos-satellite » existe déjà sur cet hôte.",
+        "IMAGE_BUILD_FAILED": "Construction de l’image échouée.",
+        "IMAGE_PULL_FAILED": "Téléchargement de l’image échoué.",
+        "ENROLL_TIMEOUT": "Le satellite ne s’est pas enrôlé à temps.",
+        "DEPLOY_IN_PROGRESS": "Un déploiement est déjà en cours sur cet hôte.",
+        "INVALID_TARGET": "Cible invalide.",
+        "INVALID_MODE": "Mode invalide.",
+        "UNSUPPORTED_TARGET": "Cible non prise en charge.",
+        "DEPLOY_UNAVAILABLE": "Déploiement indisponible.",
+        "DEPLOY_FAILED": "Le déploiement a échoué."
       },
       "update": "Mettre à jour",
       "updateState": {
@@ -864,6 +881,34 @@
         "completed": "Mis à jour vers {{to}}",
         "failed": "Échec de la mise à jour ({{code}})",
         "rolled_back": "Mise à jour annulée : version précédente restaurée"
+      },
+      "deployHost": "Déployer sur un hôte",
+      "deployHostTitle": "Déployer un satellite sur un hôte",
+      "deployHostHint": "Le satellite est installé à distance depuis la console, sur une machine déjà déclarée. Aucune commande à copier.",
+      "target": "Hôte cible",
+      "targetNone": "Aucun hôte Linux (SSH) ni Docker déclaré : ajoutez une instance Linux ou Docker d’abord.",
+      "targetSsh": "Linux (SSH)",
+      "targetDocker": "Docker",
+      "installMode": "Mode d’installation",
+      "modeSystemd": "Service systemd",
+      "modePm2": "PM2",
+      "modeDocker": "Docker (compose)",
+      "deployConfirm": "Je confirme l’installation du satellite sur cet hôte (action sur une machine existante).",
+      "deployStart": "Déployer",
+      "deployState": {
+        "running": "Déploiement : {{step}} ({{pct}} %)",
+        "completed": "Déployé et enrôlé",
+        "failed": "Déploiement échoué ({{code}})"
+      },
+      "deploySteps": {
+        "start": "démarrage",
+        "prerequisites": "prérequis",
+        "build": "construction de l’image",
+        "pull": "téléchargement de l’image",
+        "install": "installation",
+        "enroll": "attente de l’enrôlement",
+        "done": "terminé",
+        "failed": "échec"
       }
     },
     "integrations": {

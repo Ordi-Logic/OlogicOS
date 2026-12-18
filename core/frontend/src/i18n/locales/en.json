@@ -339,7 +339,8 @@
     "openWorkspace": "Open workspace",
     "alertWarning": "warning",
     "alertError": "error",
-    "newInstance": "+ New instance…"
+    "newInstance": "+ New instance…",
+    "configureInstance": "Configure instance"
   },
   "events": {
     "sep": ": ",

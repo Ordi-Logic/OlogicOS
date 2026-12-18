@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/session';
 import { useInstances, useModules } from '../sdk/data';
-import { useOpenInstanceCreator } from '../sdk/instanceCreator';
+import { useOpenInstanceCreator, useOpenInstanceEditor } from '../sdk/instanceCreator';
 import { useIsPocket } from '../shell/pocket/context';
-import { inputClass } from './ui';
+import { IconButton, inputClass } from './ui';
 
 interface Props {
   moduleId: string;
@@ -13,6 +13,8 @@ interface Props {
   allowAll?: boolean;
   /** Propose « Nouvelle instance… » en dernière option (admin, vue bureau). À désactiver pour un simple filtre. */
   allowCreate?: boolean;
+  /** Affiche l'icône « Configurer l'instance » à droite du sélecteur (admin, vue bureau, instance choisie). Activée par défaut. */
+  allowConfigure?: boolean;
   className?: string;
   id?: string;
 }
@@ -20,21 +22,24 @@ interface Props {
 const CREATE = '__ologicos_create_instance__';
 
 /** Sélecteur d'instance fourni par le cœur : les Workspaces des modules l'utilisent pour choisir leur cible. */
-export function InstancePicker({ moduleId, value, onChange, allowAll = false, allowCreate = true, className = '', id }: Props) {
+export function InstancePicker({ moduleId, value, onChange, allowAll = false, allowCreate = true, allowConfigure = true, className = '', id }: Props) {
   const { t } = useTranslation();
   const { data = [], isLoading } = useInstances(moduleId);
   const { data: modules = [] } = useModules();
   const isAdmin = useAuth((s) => s.user?.role === 'admin');
   const pocket = useIsPocket();
   const openCreator = useOpenInstanceCreator();
+  const openEditor = useOpenInstanceEditor();
   const singleton = modules.find((m) => m.id === moduleId)?.manifest?.singleton === true;
   // Vue Pocket : pas de fenêtres, donc pas de modale de création à ouvrir.
   const canCreate = allowCreate && isAdmin && !pocket && !isLoading && !(singleton && data.length > 0);
-  return (
+  const selected = value ? data.find((i) => i.id === value) : undefined;
+  const canConfigure = allowConfigure && isAdmin && !pocket && !!selected;
+  const select = (
     <select
       id={id}
       aria-label={t('widgets.instance')}
-      className={`${inputClass} ${className}`}
+      className={`${inputClass} ${canConfigure ? 'min-w-0 flex-1' : ''} ${className}`}
       value={value ?? ''}
       disabled={isLoading}
       onChange={(e) => (e.target.value === CREATE ? openCreator(moduleId) : onChange(e.target.value || undefined))}
@@ -43,5 +48,12 @@ export function InstancePicker({ moduleId, value, onChange, allowAll = false, al
       {data.map((i) => <option key={i.id} value={i.id}>{i.name}{i.enabled ? '' : ' (off)'}</option>)}
       {canCreate && <option value={CREATE}>{t('widgets.newInstance')}</option>}
     </select>
+  );
+  if (!canConfigure) return select;
+  return (
+    <div className="flex items-center gap-1">
+      {select}
+      <IconButton icon="sliders" label={`${t('widgets.configureInstance')} ${selected!.name}`} onClick={() => openEditor(moduleId, selected!.id)} />
+    </div>
   );
 }

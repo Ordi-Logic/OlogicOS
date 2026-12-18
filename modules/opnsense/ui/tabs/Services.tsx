@@ -20,7 +20,7 @@ export default function Services({ instanceId, snapshot: s, canAct, onChanged }:
     <div className="flex flex-col gap-4">
       {act.error && <p role="alert" className="text-sm text-hud-danger">{t('actionError', { code: errText(t, act.error) })}</p>}
       {act.done && <p role="status" className="text-sm text-hud-ok">{t(act.done)}</p>}
-      <HudPanel title={t('service.title')}>
+      <HudPanel title={t('service.title')} collapsible defaultOpen={false}>
         {s.services.length === 0 ? <p className="text-sm text-hud-muted">{t('none')}</p> : (
           <div className="overflow-auto"><table className="w-full text-left text-sm">
             <thead><tr className="hud-label"><th className="py-1 font-normal">{t('service.name')}</th><th className="font-normal">{t('service.description')}</th><th className="font-normal">{t('service.state')}</th><th /></tr></thead>
@@ -37,9 +37,9 @@ export default function Services({ instanceId, snapshot: s, canAct, onChanged }:
               </tr>))}</tbody></table></div>)}
       </HudPanel>
 
-      <FirmwarePanel instanceId={instanceId} canAct={canAct} extraActions={<Button variant="danger" onClick={() => setConfirm(true)}>{t('reboot.button')}</Button>} />
+      <FirmwarePanel collapsible instanceId={instanceId} canAct={canAct} extraActions={<Button variant="danger" onClick={() => setConfirm(true)}>{t('reboot.button')}</Button>} />
 
-      <HudPanel title={t('logs.title')}>
+      <HudPanel title={t('logs.title')} collapsible defaultOpen={false}>
         {logs.error ? <p role="alert" className="text-sm text-hud-danger">{errText(t, logs.error)}</p> : !logs.data || logs.data.length === 0 ? <p className="text-sm text-hud-muted">{logs.loading ? t('loading') : t('none')}</p> : (
           <div className="max-h-72 overflow-auto"><table className="w-full text-left text-xs">
             <thead><tr className="hud-label"><th className="py-1 font-normal">{t('logs.time')}</th><th className="font-normal">{t('logs.process')}</th><th className="font-normal">{t('logs.message')}</th></tr></thead>

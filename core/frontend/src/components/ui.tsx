@@ -4,17 +4,30 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from './Icon';
 import type { InstanceStatus } from '../types';
 
-/** Panneau en verre dépoli avec équerres HUD. */
-export function HudPanel({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string }) {
+/**
+ * Panneau en verre dépoli avec équerres HUD.
+ * `collapsible` : le titre devient un bouton qui replie/déplie le contenu (replié par défaut si `defaultOpen={false}`) ;
+ * le contenu reste monté (état et sondages conservés), seulement masqué.
+ */
+export function HudPanel({ title, actions, children, className = '', collapsible = false, defaultOpen = true }: { title?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string; collapsible?: boolean; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const shown = !collapsible || open;
   return (
     <section className={`hud-glass hud-corners flex min-h-0 flex-col rounded-lg border border-hud-border shadow-hud-glow ${className}`}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-2 border-b border-hud-border px-3 py-2">
-          <h2 className="hud-label !text-hud-primary truncate">{title}</h2>
+        <header className={`flex items-center justify-between gap-2 px-3 py-2 ${shown ? 'border-b border-hud-border' : ''}`}>
+          <h2 className="hud-label !text-hud-primary truncate">
+            {collapsible ? (
+              <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex max-w-full items-center gap-2 uppercase">
+                <span aria-hidden="true" className={`inline-block text-[0.6rem] transition-transform ${open ? 'rotate-90' : ''}`}>▶</span>
+                <span className="truncate">{title}</span>
+              </button>
+            ) : title}
+          </h2>
           <div className="flex items-center gap-1">{actions}</div>
         </header>
       )}
-      <div className="min-h-0 flex-1 overflow-auto p-3">{children}</div>
+      <div className={`min-h-0 flex-1 overflow-auto p-3 ${shown ? '' : 'hidden'}`}>{children}</div>
     </section>
   );
 }

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, ApiError, setRunOnDraft, useAuth } from '../auth/session';
 import { useInstances, useModules } from '../sdk/data';
-import { useInstanceCreator, takePendingCreator, type InstancePrefill } from '../sdk/instanceCreator';
+import { useInstanceCreator, takePendingCreator, useInstanceEditor, takePendingEditor, type InstancePrefill } from '../sdk/instanceCreator';
 import { getModuleUi } from '../registry';
 import { tm } from '../i18n';
 import { SchemaForm, type InstanceDraft } from '../components/SchemaForm';
@@ -102,6 +102,16 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     if (!p || !canWrite) return;
     setSelected(p.moduleId); setDefaults(p.prefill); setFormTab('config'); setDialog({ kind: 'form', instance: null });
   }, [pendingCreator, initialModuleId, canWrite]);
+
+  // Demande d'édition d'une instance (icône d'engrenage de `InstancePicker`) : ouvre directement sa modale de configuration.
+  const pendingEditor = useInstanceEditor((s) => s.pending);
+  useEffect(() => {
+    if (!pendingEditor || (initialModuleId && initialModuleId !== pendingEditor.moduleId) || !canWrite) return;
+    const target = instances.find((x) => x.id === pendingEditor.instanceId && x.moduleId === pendingEditor.moduleId);
+    if (!target) return;
+    takePendingEditor(pendingEditor.moduleId);
+    setSelected(target.moduleId); setDefaults(undefined); setFormTab('config'); setDialog({ kind: 'form', instance: target });
+  }, [pendingEditor, initialModuleId, canWrite, instances]);
 
   // Nouvelle instance : le site choisi accompagne la création et « Tester la connexion » des formulaires propres aux modules.
   const creating = dialog?.kind === 'form' && !dialog.instance;

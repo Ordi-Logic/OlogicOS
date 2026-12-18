@@ -68,7 +68,7 @@
   },
   "widget": { "opsPerSec": "ops/s", "summary": "{{count}} instance(s), {{down}} hors service.", "replicaSet": "RS {{name}} : {{up}}/{{total}} membres UP", "alerts": "{{count}} alerte(s)" },
   "settings": {
-    "required": "Champ obligatoire.", "range": "Entre {{min}} et {{max}}.", "showUri": "Afficher l'URI", "secretUnchanged": "Laisser vide pour conserver l'URI enregistrée", "uriInvalid": "L'URI doit commencer par mongodb:// ou mongodb+srv://.",
+    "required": "Champ obligatoire.", "range": "Entre {{min}} et {{max}}.", "currentUri": "URI enregistrée :", "showUri": "Afficher l'URI", "secretUnchanged": "Laisser vide pour conserver l'URI enregistrée", "uriInvalid": "L'URI doit commencer par mongodb:// ou mongodb+srv://.",
     "test": "Tester la connexion", "testing": "Test en cours…", "testOk": "Connecté — MongoDB {{version}}, moteur {{engine}}, rôle {{role}} ({{ms}} ms)", "testFail": "Échec de la connexion : {{reason}}",
     "saveError": "Enregistrement impossible.", "writeWarning": "Le mode lecture-écriture permet de créer/supprimer des index et d'interrompre des opérations. Utilisez un compte à moindre privilège."
   },

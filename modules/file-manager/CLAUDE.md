@@ -9,3 +9,4 @@
 - **Transferts** (`backend/transfers.js`) : en arrière-plan, propriété d'un utilisateur, historique dans `ctx.db`. L'IA ne suit pas le transfert d'un utilisateur.
 - **Tests** : `npm test -w @ologicos/module-file-manager`, pilotes dans `core/backend/src/storage/*.test.js`, parcours UI + droits IA dans `core/frontend/e2e/file-manager.spec.ts`. FTP, WebDAV et NFS sont testés contre des serveurs en mémoire, SMB contre un faux `smbclient` : à valider sur de vrais serveurs lors d'un changement de pilote.
 - Doc utilisateur et développeur : `docs/gestionnaire-fichiers.md`.
+- **Satellite** : une instance assignée à un satellite est servie par un pilote distant du cœur (`storage/remote-driver.js`) ; le code du module (routes, transferts, MCP) s'exécute toujours sur le maître et n'a rien à savoir de l'emplacement. Pas de `gridfs` sur satellite (`UNSUPPORTED`). Détails : `docs/satellites.md`.

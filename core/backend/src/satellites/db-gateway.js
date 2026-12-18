@@ -50,6 +50,17 @@ export function createDbGateway({ db, registry, instancesRepo, ttlMs = 5000, clo
       const moduleId = [...hosted].find((m) => collection.startsWith(`mod_${m.replaceAll('-', '_')}_`));
       if (!moduleId || !registry.get(moduleId)) throw fail('FORBIDDEN');
       if (!clean(args)) throw fail('BAD_REQUEST');
+      // Collection « en écriture seule » (manifeste `satellite.writeOnlyCollections`, ex. journal d'audit d'un bastion) : insertion libre,
+      // mise à jour par clé exacte (`$set`, sans upsert) ; jamais de lecture ni de suppression. Hors liste : règles par instance ci-dessous.
+      const wo = (registry.get(moduleId).manifest.satellite?.writeOnlyCollections ?? []).find((c) => collection === `mod_${moduleId.replaceAll('-', '_')}_${c.name}`);
+      if (wo) {
+        const f = args[0];
+        if (op === 'insertOne' && f && typeof f === 'object' && typeof f[wo.key] === 'string' && !('instanceId' in f)) return { ok: true, value: enc((await db.collection(collection).insertOne(f)) ?? null) };
+        if (op === 'updateOne' && f && Object.keys(f).length === 1 && typeof f[wo.key] === 'string' && Object.keys(args[1] ?? {}).join() === '$set' && !args[2]?.upsert) {
+          return { ok: true, value: enc((await db.collection(collection).updateOne(f, args[1])) ?? null) };
+        }
+        throw fail('FORBIDDEN');
+      }
       const col = db.collection(collection);
       const filter = args[0] && typeof args[0] === 'object' ? args[0] : {};
 

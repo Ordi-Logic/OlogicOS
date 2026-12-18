@@ -5,15 +5,20 @@
  * Les erreurs de handshake sont génériques (`unauthorized`) : aucun détail sur la raison, aucun jeton journalisé.
  */
 import { dec, enc } from './wire.js';
+import { createStorageLink } from './storage-link.js';
 
 const HEARTBEAT_MS = 10_000;
 const OFFLINE_AFTER_MS = HEARTBEAT_MS * 3;
+const USER_WINDOW_MS = 24 * 3600_000; // un satellite n'émet que vers des utilisateurs qu'il a servis récemment
+const MAX_RT_BYTES = 256 * 1024;
 const MAX_FAILS = 10; // essais d'authentification échoués par adresse et par minute
 
-export function createSatelliteHub({ io, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null }) {
+export function createSatelliteHub({ io, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null, serviceGateway = null }) {
   const nsp = io.of('/satellite');
   const sockets = new Map(); // satelliteId -> socket
   const fails = new Map(); // ip -> { n, reset }
+  const storage = createStorageLink({ getSocket: (sid) => sockets.get(String(sid)) });
+  const served = new Map(); // satelliteId -> Map(userId -> dernier échange)
 
   const throttled = (ip) => {
     const f = fails.get(ip);
@@ -60,6 +65,8 @@ export function createSatelliteHub({ io, service, bus, license, log, version = n
     bus.emit({ type: 'core.satellite.online', severity: 'info', payload: { satelliteId: id, name } });
     log.info?.({ satelliteId: id }, 'Satellite connecté');
 
+    storage.attach(socket, id);
+
     socket.on('heartbeat', (info) => {
       const set = { lastSeenAt: new Date(clock()), status: 'online' };
       if (typeof info?.version === 'string') set.version = info.version.slice(0, 40);
@@ -90,9 +97,30 @@ export function createSatelliteHub({ io, service, bus, license, log, version = n
       ack(dbGateway ? await dbGateway.handle(id, msg) : { ok: false, code: 'UNAVAILABLE' });
     });
 
+    // Services du cœur par procuration (`ctx.instancesIndex`, `ctx.mcp`) : cf. service-gateway.js.
+    socket.on('svc', async (msg, ack) => {
+      if (typeof ack !== 'function') return;
+      ack(serviceGateway ? await serviceGateway.handle(id, msg) : { ok: false, code: 'UNAVAILABLE' });
+    });
+
+    // Temps réel satellite → utilisateur (`ctx.realtime.emitToUser`) : module hébergé, événement déclaré, utilisateur récemment servi par CE satellite.
+    socket.on('rt', async (m) => {
+      try {
+        if (!m || typeof m.moduleId !== 'string' || typeof m.userId !== 'string' || typeof m.type !== 'string') return;
+        const manifest = registry?.get(m.moduleId)?.manifest;
+        if (!manifest?.events?.includes(m.type) || !(manifest.permissions ?? []).includes('realtime:user')) return;
+        if (!((served.get(id)?.get(m.userId) ?? 0) > clock() - USER_WINDOW_MS)) return;
+        if (!(await dbGateway?.hostedModules(id))?.has(m.moduleId)) return;
+        const payload = m.payload && typeof m.payload === 'object' ? m.payload : {};
+        if (JSON.stringify(payload).length > MAX_RT_BYTES) return;
+        io.to(`user:${m.userId}`).emit('user-event', { type: m.type, moduleId: m.moduleId, ts: Date.now(), payload });
+      } catch { /* jamais bloquant */ }
+    });
+
     socket.on('disconnect', () => {
       if (sockets.get(id) !== socket) return; // remplacé par une session plus récente
       sockets.delete(id);
+      storage.detach(id);
       service.touch(id, { status: 'offline' }).catch(() => {});
       bus.emit({ type: 'core.satellite.offline', severity: 'warning', payload: { satelliteId: id, name } });
       log.info?.({ satelliteId: id }, 'Satellite déconnecté');
@@ -101,6 +129,8 @@ export function createSatelliteHub({ io, service, bus, license, log, version = n
 
   return {
     isOnline: (id) => sockets.has(String(id)),
+    /** Pilotes de fichiers exécutés sur le satellite (voir storage-link.js). */
+    storage,
     /** Exécute le handler d'un job de module sur le satellite ; retourne son résultat ou lève une erreur générique. */
     async runJob(satelliteId, { moduleId, jobId, handler, instance, timeoutMs, signal }) {
       const socket = sockets.get(String(satelliteId));
@@ -127,6 +157,23 @@ export function createSatelliteHub({ io, service, bus, license, log, version = n
       if (!res?.ok || !Number.isInteger(res.status) || typeof res.body !== 'string') throw new Error('SATELLITE_ERROR');
       return res;
     },
+    /** Note qu'un utilisateur est servi par ce satellite (autorise ensuite les émissions temps réel vers lui). */
+    noteUser(satelliteId, userId) {
+      const k = String(satelliteId);
+      if (!served.has(k)) served.set(k, new Map());
+      const m = served.get(k); m.set(String(userId), clock());
+      if (m.size > 5000) for (const [u, t] of m) if (t < clock() - USER_WINDOW_MS) m.delete(u);
+    },
+    /** Message Socket.io `module-message` d'un utilisateur, exécuté sur le satellite (rôle et accès au module déjà contrôlés par le maître). */
+    async clientMessage(satelliteId, msg) {
+      const socket = sockets.get(String(satelliteId));
+      if (!socket) throw Object.assign(new Error('satellite_offline'), { code: 'satellite_offline' });
+      const res = await socket.timeout(30_000).emitWithAck('clientMessage', msg).catch(() => { throw Object.assign(new Error('satellite_timeout'), { code: 'satellite_timeout' }); });
+      if (!res?.ok) throw Object.assign(new Error(String(res?.error ?? 'failed').slice(0, 200)), { code: res?.code ?? 'failed' });
+      return res.result === undefined ? {} : dec(res.result);
+    },
+    /** Le socket navigateur d'un utilisateur s'est fermé : le satellite libère ses flux et sessions. */
+    socketGone(satelliteId, msg) { sockets.get(String(satelliteId))?.emit('socketGone', msg); },
     /** Libère les ressources d'une instance côté satellite (désactivation, suppression, déplacement). */
     async instanceGone(satelliteId, { moduleId, instanceId, kind }) {
       const socket = sockets.get(String(satelliteId));

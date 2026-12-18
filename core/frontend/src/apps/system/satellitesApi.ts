@@ -9,7 +9,7 @@ export interface Satellite {
   hostInfo: { hostname: string; platform: string; arch: string; node: string } | null; lastSeenAt: string | null; createdAt: string;
 }
 export interface DeployCommands { script: string; docker: string; compose: string }
-export interface SatelliteList { available: boolean; items: Satellite[] }
+export interface SatelliteList { available: boolean; channel?: { port: number; fingerprint: string | null }; items: Satellite[] }
 export interface Deployment { enrollToken: string; deploy: DeployCommands; satellite?: Satellite }
 
 const QK = ['system-satellites'];

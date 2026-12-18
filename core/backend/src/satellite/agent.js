@@ -1,18 +1,45 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import https from 'node:https';
+import net from 'node:net';
+import tls from 'node:tls';
 import os from 'node:os';
 import path from 'node:path';
 import { io as defaultIo } from 'socket.io-client';
 import { writeSecretFile } from '../bootstrap/autoSecrets.js';
+import { normalizeFingerprint } from '../satellites/tls.js';
 
-const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$|[^.]+$)/;
-
-/** `ws(s)://` exige TLS hors réseau privé : sinon jeton et secrets d'instance circuleraient en clair sur Internet. */
-export function checkMasterUrl(masterUrl, { insecure = false } = {}) {
+/** Le canal satellite est toujours chiffré : `https://` exigé (jetons et secrets d'instance circulent sur ce lien). */
+export function checkMasterUrl(masterUrl) {
   let u;
   try { u = new URL(masterUrl); } catch { throw new Error('OLOGICOS_MASTER_URL invalide'); }
-  if (!['http:', 'https:'].includes(u.protocol)) throw new Error('OLOGICOS_MASTER_URL doit être http(s)://');
-  if (u.protocol === 'http:' && !insecure && !PRIVATE_HOST.test(u.hostname)) throw new Error('OLOGICOS_MASTER_URL doit utiliser https:// hors réseau privé (ou OLOGICOS_SATELLITE_INSECURE=1)');
+  if (u.protocol !== 'https:') throw new Error('OLOGICOS_MASTER_URL doit être https:// (port du canal satellite, 3001 par défaut)');
   return u.origin;
+}
+
+/**
+ * Agent HTTPS qui épingle l'empreinte SHA-256 du certificat du maître. La poignée de main TLS est contrôlée avant tout octet
+ * applicatif : jetons et messages ne partent que dans le tunnel déjà authentifié (les en-têtes d'upgrade ne contiennent aucun secret).
+ * Sans empreinte, la validation standard (CA système) s'applique.
+ */
+export function createPinnedAgent(fingerprint) {
+  const pin = fingerprint ? normalizeFingerprint(fingerprint) : null;
+  if (fingerprint && !pin) throw new Error('OLOGICOS_MASTER_FINGERPRINT invalide (sha256:<64 hexadécimaux>)');
+  if (!pin) return undefined;
+  const agent = new https.Agent({ keepAlive: false });
+  agent.createConnection = (options, cb) => {
+    const sock = tls.connect({ ...options, rejectUnauthorized: false, minVersion: 'TLSv1.2', servername: net.isIP(options.host) ? undefined : options.host });
+    let done = false;
+    sock.once('secureConnect', () => {
+      const raw = sock.getPeerCertificate(false)?.raw;
+      const got = raw ? `sha256:${createHash('sha256').update(raw).digest('hex')}` : '';
+      const ok = got.length === pin.length && timingSafeEqual(Buffer.from(got), Buffer.from(pin));
+      if (!ok) { done = true; const e = new Error('FINGERPRINT_MISMATCH'); e.code = 'FINGERPRINT_MISMATCH'; sock.destroy(e); }
+    });
+    if (cb) sock.once('error', (e) => { if (!done) cb(e); });
+    return sock;
+  };
+  return agent;
 }
 
 const stateFile = (dataDir) => path.join(dataDir, 'secrets', 'satellite.json');
@@ -22,8 +49,9 @@ function readState(dataDir) { try { return JSON.parse(readFileSync(stateFile(dat
  * Agent satellite : connexion SORTANTE vers le maître, enrôlement (jeton à usage unique → jeton de session stocké en 0600),
  * heartbeat, reconnexion automatique. Aucun port d'écoute, aucune base de données.
  */
-export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, version = null, log = console, insecure = false, ioClient = defaultIo, heartbeatMs = 10_000 }) {
-  const origin = checkMasterUrl(masterUrl, { insecure });
+export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, version = null, log = console, masterFingerprint = '', ioClient = defaultIo, heartbeatMs = 10_000 }) {
+  const origin = checkMasterUrl(masterUrl);
+  const pinnedAgent = createPinnedAgent(masterFingerprint);
   const hostInfo = { hostname: os.hostname(), platform: os.platform(), arch: os.arch(), node: process.version };
   let socket = null; let timer = null; let state = readState(dataDir);
   if (state && state.masterUrl !== origin) state = null; // le jeton de session ne vaut que pour le maître qui l'a émis
@@ -35,7 +63,7 @@ export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, ver
   function start() {
     const auth = state?.token ? { token: state.token } : { enrollToken };
     if (!auth.token && !auth.enrollToken) throw new Error('Aucun jeton : définissez OLOGICOS_ENROLL_TOKEN (copié depuis la console maître)');
-    socket = ioClient(`${origin}/satellite`, { path: '/socket.io', auth, reconnection: true, reconnectionDelay: 2000, reconnectionDelayMax: 30_000, transports: ['websocket'] });
+    socket = ioClient(`${origin}/satellite`, { path: '/socket.io', auth, reconnection: true, reconnectionDelay: 2000, reconnectionDelayMax: 30_000, transports: ['websocket'], ...(pinnedAgent ? { agent: pinnedAgent } : {}) });
     socket.on('enrolled', ({ token }) => {
       if (typeof token !== 'string') return;
       state = { masterUrl: origin, token };
@@ -54,7 +82,7 @@ export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, ver
     socket.on('hello', () => { status.connected = true; status.lastError = null; log.info?.('Connecté au maître.'); beat(); for (const fn of onHello) Promise.resolve(fn()).catch(() => {}); });
     socket.on('disconnect', () => { status.connected = false; for (const fn of onBye) Promise.resolve(fn()).catch(() => {}); });
     socket.on('connect_error', (e) => {
-      status.connected = false; status.lastError = e?.message === 'unauthorized' ? 'unauthorized' : 'unreachable';
+      status.connected = false; status.lastError = e?.message === 'unauthorized' ? 'unauthorized' : /FINGERPRINT_MISMATCH/.test(`${e?.message} ${e?.description?.message ?? ''} ${e?.description ?? ''}`) ? 'fingerprint_mismatch' : 'unreachable';
       // Jeton de session refusé (révoqué) : inutile d'insister avec un jeton mort ; on garde l'état pour diagnostic.
       log.warn?.(`Connexion au maître impossible (${status.lastError}).`);
     });

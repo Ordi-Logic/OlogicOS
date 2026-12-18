@@ -1,5 +1,5 @@
 /**
- * Hub maître : espace de noms Socket.io `/satellite`, distinct de la passerelle utilisateur (JWT jamais accepté ici,
+ * Hub maître : espace de noms Socket.io `/satellite` sur un serveur TLS dédié (`io`), distinct de la passerelle utilisateur (`userIo`, vers laquelle seuls les événements `rt` autorisés sont relayés) (JWT jamais accepté ici,
  * jeton de satellite jamais accepté ailleurs). Le satellite se connecte en SORTANT : aucun port à ouvrir sur son site.
  * Handshake : `auth: { enrollToken }` (première connexion, usage unique) ou `auth: { token }` (session).
  * Les erreurs de handshake sont génériques (`unauthorized`) : aucun détail sur la raison, aucun jeton journalisé.
@@ -13,7 +13,7 @@ const USER_WINDOW_MS = 24 * 3600_000; // un satellite n'émet que vers des utili
 const MAX_RT_BYTES = 256 * 1024;
 const MAX_FAILS = 10; // essais d'authentification échoués par adresse et par minute
 
-export function createSatelliteHub({ io, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null, serviceGateway = null }) {
+export function createSatelliteHub({ io, userIo = null, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null, serviceGateway = null }) {
   const nsp = io.of('/satellite');
   const sockets = new Map(); // satelliteId -> socket
   const fails = new Map(); // ip -> { n, reset }
@@ -122,7 +122,7 @@ export function createSatelliteHub({ io, service, bus, license, log, version = n
         if (!(await dbGateway?.hostedModules(id))?.has(m.moduleId)) return;
         const payload = m.payload && typeof m.payload === 'object' ? m.payload : {};
         if (JSON.stringify(payload).length > MAX_RT_BYTES) return;
-        io.to(`user:${m.userId}`).emit('user-event', { type: m.type, moduleId: m.moduleId, ts: Date.now(), payload });
+        userIo?.to(`user:${m.userId}`).emit('user-event', { type: m.type, moduleId: m.moduleId, ts: Date.now(), payload });
       } catch { /* jamais bloquant */ }
     });
 

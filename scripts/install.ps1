@@ -17,7 +17,8 @@
 .PARAMETER Version        Release à installer (défaut : la dernière).
 .PARAMETER MongoUri       URI d'une base MongoDB existante.
 .PARAMETER Role           master (défaut) ou satellite (agent distant : sans MongoDB ni interface, connexion SORTANTE).
-.PARAMETER MasterUrl      Satellite : URL de la console maître (https:// hors réseau privé).
+.PARAMETER MasterUrl      Satellite : URL du canal satellite du maître (https://hôte:3001, TLS obligatoire).
+.PARAMETER MasterFingerprint  Satellite : empreinte SHA-256 du certificat du maître (affichée par la console).
 .PARAMETER EnrollToken    Satellite : jeton d'enrôlement à usage unique (olenr_...).
 .PARAMETER SatelliteName  Satellite : nom informatif.
 .PARAMETER ServiceUser    Compte local qui exécute la tâche (défaut : ologicos, créé avec un mot de passe aléatoire).
@@ -37,6 +38,7 @@ param(
   [string]$MongoUri = '',
   [string]$Role = 'master',
   [string]$MasterUrl = '',
+  [string]$MasterFingerprint = '',
   [string]$EnrollToken = '',
   [string]$SatelliteName = '',
   [string]$ServiceUser = 'ologicos',
@@ -107,13 +109,15 @@ function Test-MongoUri([string]$u) { $u -match '^mongodb(\+srv)?://[^\s''"]+$' }
 function Test-Arguments {
   if ($script:Role -notmatch '^(master|satellite)$') { Die "-Role invalide : $Role (master ou satellite)." }
   if ($Role -eq 'master') {
-    if ($MasterUrl -or $EnrollToken -or $SatelliteName) { Die "-MasterUrl, -EnrollToken et -SatelliteName ne valent qu'avec -Role satellite." }
+    if ($MasterUrl -or $MasterFingerprint -or $EnrollToken -or $SatelliteName) { Die "-MasterUrl, -MasterFingerprint, -EnrollToken et -SatelliteName ne valent qu'avec -Role satellite." }
   } else {
     if ($MongoUri) { Die "Un satellite n'utilise pas MongoDB : retirez -MongoUri." }
-    if ($MasterUrl -notmatch '^https?://[\[\]A-Za-z0-9.:_-]+(/[A-Za-z0-9._~/-]*)?$') { Die '-MasterUrl invalide (http(s)://hôte[:port], sans identifiants).' }
+    if ($MasterUrl -notmatch '^https://[\[\]A-Za-z0-9.:_-]+(/[A-Za-z0-9._~/-]*)?$') { Die '-MasterUrl invalide (https://hôte:port du canal satellite, sans identifiants) : le canal est toujours chiffré.' }
     $script:MasterUrl = $MasterUrl.TrimEnd('/')
-    if ($MasterUrl -like 'http://*' -and $MasterUrl -notmatch '^http://(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|[^./:]+([:/]|$))') {
-      Die '-MasterUrl doit utiliser https:// hors réseau privé : le jeton et les secrets d''instance ne doivent pas circuler en clair.'
+    if ($MasterFingerprint) {
+      $fp = ($MasterFingerprint.ToLower() -replace '^sha256[:=]?', '') -replace '[: -]', ''
+      if ($fp -notmatch '^[0-9a-f]{64}$') { Die '-MasterFingerprint invalide (SHA-256 : 64 caractères hexadécimaux).' }
+      $script:MasterFingerprint = "sha256:$fp"
     }
     if ($EnrollToken -notmatch '^olenr_[A-Za-z0-9]+\.[A-Za-z0-9_-]+$') { Die '-EnrollToken invalide (jeton « olenr_... » copié depuis la console maître).' }
     if ($SatelliteName -and $SatelliteName -notmatch '^[A-Za-z0-9._ -]{1,60}$') { Die '-SatelliteName invalide.' }
@@ -361,6 +365,7 @@ function Write-EnvFile {
   if ($Role -eq 'satellite') {
     $lines += 'OLOGICOS_ROLE=satellite'
     $lines += "OLOGICOS_MASTER_URL='$MasterUrl'"
+    if ($MasterFingerprint) { $lines += "OLOGICOS_MASTER_FINGERPRINT='$MasterFingerprint'" }
     $lines += "OLOGICOS_ENROLL_TOKEN='$EnrollToken'"
     if ($Mode -eq 'docker') { $lines += 'COMPOSE_PROJECT_NAME=ologicos-satellite' } else { $lines += 'NODE_ENV=production' }
   } elseif ($Mode -eq 'docker') {
@@ -464,7 +469,7 @@ function Start-DockerStack {
   Push-Location $App
   try {
     if ($Role -eq 'satellite') {
-      $env:OLOGICOS_MASTER_URL = $MasterUrl; $env:OLOGICOS_ENROLL_TOKEN = $EnrollToken
+      $env:OLOGICOS_MASTER_URL = $MasterUrl; $env:OLOGICOS_MASTER_FINGERPRINT = $MasterFingerprint; $env:OLOGICOS_ENROLL_TOKEN = $EnrollToken
       & docker compose -f docker-compose.satellite.yml up -d --build
       if ($LASTEXITCODE -ne 0) { Die "docker compose a échoué. Après correction : cd $App ; docker compose -f docker-compose.satellite.yml up -d --build" }
     } else {
@@ -472,7 +477,7 @@ function Start-DockerStack {
       if ($LASTEXITCODE -ne 0) { Die "docker compose a échoué. Après correction : cd $App ; docker compose up -d --build" }
     }
   } finally {
-    Remove-Item Env:\OLOGICOS_MASTER_URL, Env:\OLOGICOS_ENROLL_TOKEN -ErrorAction SilentlyContinue
+    Remove-Item Env:\OLOGICOS_MASTER_URL, Env:\OLOGICOS_MASTER_FINGERPRINT, Env:\OLOGICOS_ENROLL_TOKEN -ErrorAction SilentlyContinue
     Pop-Location
   }
   Ok 'Conteneurs démarrés'

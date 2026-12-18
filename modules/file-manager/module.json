@@ -20,7 +20,8 @@
     "files": {
       "protocolKey": "transport",
       "operatorAccessKey": "operatorAccess",
-      "aiAccessKey": "aiAccess"
+      "aiAccessKey": "aiAccess",
+      "serveAccessKey": "serveAccess"
     }
   },
   "instanceConfig": {
@@ -159,6 +160,16 @@
           "none",
           "read",
           "write"
+        ],
+        "default": "none"
+      },
+      {
+        "key": "serveAccess",
+        "type": "select",
+        "label": "module.fields.serveAccess",
+        "options": [
+          "none",
+          "read"
         ],
         "default": "none"
       },

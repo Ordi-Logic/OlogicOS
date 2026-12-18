@@ -6,6 +6,7 @@
       "transport": "Type de stockage",
       "operatorAccess": "Accès des opérateurs",
       "aiAccess": "Accès de l'IA",
+      "serveAccess": "Publication web (serveurs)",
       "basePath": "Dossier racine",
       "host": "Hôte",
       "port": "Port",
@@ -144,6 +145,7 @@
     "empty": "Aucun connecteur de stockage ni machine SSH configurés.",
     "operator": "Opérateurs",
     "ai": "IA",
+    "serve": "Publication web",
     "levels": {
       "none": "Aucun",
       "read": "Lecture",

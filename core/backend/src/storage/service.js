@@ -31,7 +31,8 @@ export function createStorageService({ registry, instances, integrations = null,
         if (inst.enabled === false) continue;
         out.push({
           ref: `${e.moduleId}:${inst.id}`, kind: 'module', name: inst.name, type: String(inst.config?.[m.protocolKey] ?? ''),
-          policy: { operator: inst.config?.[m.operatorAccessKey], ai: inst.config?.[m.aiAccessKey] },
+          policy: { operator: inst.config?.[m.operatorAccessKey], ai: inst.config?.[m.aiAccessKey], serve: m.serveAccessKey ? inst.config?.[m.serveAccessKey] : undefined },
+          node: inst.satelliteId ? String(inst.satelliteId) : null,
           resolve: async () => {
             const { config, satelliteId } = await instances.getDecrypted(inst.id, e.moduleId);
             // Instance déléguée à un satellite : les opérations s'exécutent sur le site (le disque ou le partage n'est pas joignable d'ici).
@@ -45,7 +46,7 @@ export function createStorageService({ registry, instances, integrations = null,
         if (!o.enabled || !SYSTEM_DRIVERS[o.driver]) continue;
         const ref = `system:${o.id}`;
         out.push({
-          ref, kind: 'system', name: o.name, type: SYSTEM_DRIVERS[o.driver], policy: (await accessRepo.get(ref)) ?? {},
+          ref, kind: 'system', name: o.name, type: SYSTEM_DRIVERS[o.driver], policy: (await accessRepo.get(ref)) ?? {}, node: null,
           resolve: async () => ({ type: SYSTEM_DRIVERS[o.driver], config: (await integrations.getDecrypted(o.id)).config, scope: o.id }),
         });
       }
@@ -55,7 +56,7 @@ export function createStorageService({ registry, instances, integrations = null,
         if (!SSH_OS.has(t.osType)) continue;
         const ref = `ssh:${t.sourceInstanceId}`;
         out.push({
-          ref, kind: 'ssh', name: t.name, type: 'sftp', policy: (await accessRepo.get(ref)) ?? {},
+          ref, kind: 'ssh', name: t.name, type: 'sftp', policy: (await accessRepo.get(ref)) ?? {}, node: null,
           resolve: async () => {
             const r = await ssh.resolve(t.sourceInstanceId);
             return { type: 'sftp', config: { host: r.host, port: r.port, username: r.username, password: r.password, privateKey: r.privateKey, hostKeySha256: r.hostKeySha256, basePath: '/' }, scope: null };
@@ -81,15 +82,18 @@ export function createStorageService({ registry, instances, integrations = null,
     try { return await createRemoteDriver({ link: remoteLink(), ...remote, type, config }); } catch (e) { throw toStorageError(e); }
   }
 
+  /** Un site publié ne voit que les sources de SON nœud (maître = `null`, satellite = son id) : jamais de relais entre nœuds. */
+  const sameNode = (caller, s) => caller?.serve !== true || (caller.node ?? null) === s.node;
+
   async function list(caller) {
-    return (await sources())
+    return (await sources()).filter((s) => sameNode(caller, s))
       .map((s) => ({ ref: s.ref, kind: s.kind, name: s.name, type: s.type, access: levelFor(caller, s.policy) }))
       .filter((s) => s.access !== 'none')
       .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
   }
 
   async function open(caller, ref, { write = false } = {}) {
-    const src = (await sources()).find((s) => s.ref === ref);
+    const src = (await sources()).find((s) => s.ref === ref && sameNode(caller, s));
     const access = src ? levelFor(caller, src.policy) : 'none';
     // Une source invisible et une source inexistante sont indiscernables.
     if (access === 'none') throw new StorageError('NOT_FOUND');
@@ -112,21 +116,34 @@ export function createStorageService({ registry, instances, integrations = null,
     } finally { await driver?.close().catch(() => {}); }
   }
 
-  async function setPolicy(ref, { operator, ai }) {
-    if (!LEVELS.includes(operator) || !LEVELS.includes(ai)) throw new StorageError('INVALID_INPUT');
+  async function setPolicy(ref, { operator, ai, serve }) {
+    if (!LEVELS.includes(operator) || !LEVELS.includes(ai) || (serve !== undefined && !['none', 'read'].includes(serve))) throw new StorageError('INVALID_INPUT');
     const src = (await sources()).find((s) => s.ref === ref && s.kind !== 'module');
     if (!src) throw new StorageError('NOT_FOUND');
-    await accessRepo.set(ref, { operator, ai });
-    return { ref, operator, ai };
+    const next = { operator, ai, serve: serve ?? (src.policy.serve === 'read' ? 'read' : 'none') };
+    await accessRepo.set(ref, next);
+    return { ref, ...next };
   }
   const policies = async () => (await sources()).filter((s) => s.kind !== 'module')
-    .map((s) => ({ ref: s.ref, kind: s.kind, name: s.name, type: s.type, operator: s.policy.operator ?? 'none', ai: s.policy.ai ?? 'none' }));
+    .map((s) => ({ ref: s.ref, kind: s.kind, name: s.name, type: s.type, operator: s.policy.operator ?? 'none', ai: s.policy.ai ?? 'none', serve: s.policy.serve === 'read' ? 'read' : 'none' }));
 
-  return { list, open, test, transfer, policies, setPolicy, levelOf: async (caller, ref) => levelFor(caller, (await sources()).find((s) => s.ref === ref)?.policy ?? {}) };
+  /**
+   * Publication depuis un satellite : les sources (instances de module assignées à CE satellite, marquées `serve: read`) que son agent peut
+   * lire LOCALEMENT. La configuration déchiffrée ne sort que vers le satellite qui porte l'instance (`satellites/service-gateway.js`).
+   */
+  const publishable = async (node) => (await sources()).filter((s) => s.kind === 'module' && s.node === String(node) && s.policy.serve === 'read');
+  const serveSources = async (node) => (await publishable(node)).map(({ ref, name, type }) => ({ ref, name, type }));
+  async function serveResolve(node, ref) {
+    const src = (await publishable(node)).find((s) => s.ref === ref);
+    if (!src) throw new StorageError('NOT_FOUND');
+    try { const r = await src.resolve(); return { name: src.name, type: r.type, config: r.config }; } catch { throw new StorageError('NOT_CONFIGURED'); }
+  }
+
+  return { list, open, test, transfer, policies, setPolicy, serveSources, serveResolve, levelOf: async (caller, ref) => levelFor(caller, (await sources()).find((s) => s.ref === ref)?.policy ?? {}) };
 }
 
 /** Handle ouvert sur un stockage : chemins normalisés, droits appliqués, opérations récursives communes à tous les pilotes. */
-function makeHandle(info, driver) {
+export function makeHandle(info, driver) {
   const writable = () => { if (info.access !== 'write') throw new StorageError('READ_ONLY'); };
   const notRoot = (p) => { if (!p) throw new StorageError('INVALID_INPUT'); return p; };
   const statOrNull = (p) => driver.stat(p).catch((e) => { if (e.code === 'NOT_FOUND') return null; throw e; });
@@ -166,7 +183,28 @@ function makeHandle(info, driver) {
       const p = normalizePath(path);
       return p ? driver.stat(p) : { name: '', path: '', type: 'dir', size: null, modifiedAt: null };
     },
-    read: (path, opts = {}) => driver.read(notRoot(normalizePath(path)), opts),
+    /** `opts.range = { start, end }` (octets, `end` inclus) : natif si `capabilities.range`, sinon les octets avant `start` sont lus et jetés. */
+    async read(path, opts = {}) {
+      const p = notRoot(normalizePath(path));
+      const { range, ...rest } = opts;
+      if (!range) return driver.read(p, rest);
+      const start = Number(range.start); const end = Number(range.end);
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) throw new StorageError('INVALID_INPUT');
+      if (driver.capabilities.range) return driver.read(p, { ...rest, range: { start, end } });
+      const r = await driver.read(p, rest);
+      let seen = 0;
+      const cut = new Transform({
+        transform(chunk, _enc, cb) {
+          const from = Math.max(0, start - seen); const to = Math.min(chunk.length, end + 1 - seen);
+          seen += chunk.length;
+          if (to > from) this.push(chunk.subarray(from, to));
+          if (seen > end) { this.push(null); r.stream.destroy(); }
+          cb();
+        },
+      });
+      r.stream.on('error', (e) => cut.destroy(e));
+      return { stream: r.stream.pipe(cut), size: r.size };
+    },
     async write(path, stream, { overwrite = false, size = null, signal } = {}) {
       try {
         writable();

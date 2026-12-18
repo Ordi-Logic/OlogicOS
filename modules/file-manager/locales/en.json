@@ -6,6 +6,7 @@
       "transport": "Storage type",
       "operatorAccess": "Operator access",
       "aiAccess": "AI access",
+      "serveAccess": "Web publishing (servers)",
       "basePath": "Root folder",
       "host": "Host",
       "port": "Port",
@@ -144,6 +145,7 @@
     "empty": "No storage connector or SSH host configured.",
     "operator": "Operators",
     "ai": "AI",
+    "serve": "Web publishing",
     "levels": {
       "none": "None",
       "read": "Read",

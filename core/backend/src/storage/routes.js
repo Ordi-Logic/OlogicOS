@@ -6,11 +6,11 @@ export async function storageRoutes(app, { storage }) {
   app.get('/api/system/storage/access', admin, async () => ({ sources: await storage.policies() }));
   app.put('/api/system/storage/access', {
     ...admin,
-    schema: { body: { type: 'object', required: ['ref', 'operator', 'ai'], additionalProperties: false, properties: { ref: { type: 'string', maxLength: 200 }, operator: { enum: LEVELS }, ai: { enum: LEVELS } } } },
+    schema: { body: { type: 'object', required: ['ref', 'operator', 'ai'], additionalProperties: false, properties: { ref: { type: 'string', maxLength: 200 }, operator: { enum: LEVELS }, ai: { enum: LEVELS }, serve: { enum: ['none', 'read'] } } } },
   }, async (req, reply) => {
     try {
       const r = await storage.setPolicy(req.body.ref, req.body);
-      app.audit?.(req, 'storage.access.update', { target: { type: 'storage', id: r.ref }, meta: { operator: r.operator, ai: r.ai } });
+      app.audit?.(req, 'storage.access.update', { target: { type: 'storage', id: r.ref }, meta: { operator: r.operator, ai: r.ai, serve: r.serve } });
       return r;
     } catch (e) {
       if (e.code !== 'NOT_FOUND') throw e;

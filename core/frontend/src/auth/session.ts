@@ -121,11 +121,17 @@ export async function logout(): Promise<void> {
   setSession(null, null);
 }
 
+/** Site d'exécution choisi dans la modale d'une NOUVELLE instance : joint (en-tête) à sa création et à « Tester la connexion », y compris pour les formulaires propres aux modules. */
+let runOnDraft: string | null = null;
+export function setRunOnDraft(id: string | null): void { runOnDraft = id; }
+const RUN_ON_PATH = /^\/api\/(?:instances|modules\/[a-z][a-z0-9-]*\/test-connection)\/?(?:\?.*)?$/;
+
 /** fetch authentifié : Bearer, JSON, un seul renouvellement + nouvel essai sur 401. */
 export async function apiFetch<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const run = async () => {
     const headers = new Headers(init.headers);
     if (accessToken) headers.set('authorization', `Bearer ${accessToken}`);
+    if (runOnDraft && init.method === 'POST' && RUN_ON_PATH.test(path)) headers.set('x-ologicos-run-on', runOnDraft);
     let body = init.body;
     if (init.json !== undefined) { body = JSON.stringify(init.json); headers.set('content-type', 'application/json'); }
     return fetch(path, { ...init, headers, body, credentials: 'same-origin' });

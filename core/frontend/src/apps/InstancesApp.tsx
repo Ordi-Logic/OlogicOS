@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, useAuth } from '../auth/session';
+import { apiFetch, ApiError, setRunOnDraft, useAuth } from '../auth/session';
 import { useInstances, useModules } from '../sdk/data';
 import { useInstanceCreator, takePendingCreator, type InstancePrefill } from '../sdk/instanceCreator';
 import { getModuleUi } from '../registry';
@@ -103,6 +103,9 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     setSelected(p.moduleId); setDefaults(p.prefill); setFormTab('config'); setDialog({ kind: 'form', instance: null });
   }, [pendingCreator, initialModuleId, canWrite]);
 
+  // Nouvelle instance : le site choisi accompagne la création et « Tester la connexion » des formulaires propres aux modules.
+  const creating = dialog?.kind === 'form' && !dialog.instance;
+  useEffect(() => { setRunOnDraft(creating ? runOn : null); return () => setRunOnDraft(null); }, [creating, runOn]);
   const closeDialog = () => { setFormTab('config'); setDialog(null); setDefaults(undefined); save.reset(); remove.reset(); move.reset(); setRunOn(null); };
   const customSettings = mod?.manifest?.instanceConfig.autoGenerateFromSchema === false && ui?.Settings;
   const Settings = ui?.Settings;
@@ -219,7 +222,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
               ? <AlertPoliciesPanel instanceId={dialog.instance.id} definitions={alertDefs} canWrite={canWrite} />
               : <p className="text-sm text-hud-muted">{t('alerts.saveFirst')}</p>
           )}
-          {canWrite && !(customSettings && !dialog.instance) && (
+          {canWrite && (
             <RunOnPicker manifest={mod.manifest} disabled={move.isPending}
               value={dialog.instance ? (instances.find((x) => x.id === dialog.instance!.id)?.satelliteId ?? null) : runOn}
               onChange={(id) => (dialog.instance ? move.mutate({ id: dialog.instance.id, satelliteId: id }) : setRunOn(id))}

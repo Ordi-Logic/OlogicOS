@@ -67,7 +67,8 @@ export async function register(ctx) {
   });
   ctx.router.post('/test-connection', { preHandler: ctx.router.requireRole('admin') }, async (req) => {
     const i = req.body.instanceId ? await ctx.getInstance(req.body.instanceId) : null;
-    return { ok: true, where: i?.satelliteId ? 'satellite' : 'local', host: req.body.host };
+    let onSat = false; try { ctx.crypto.encrypt('x'); } catch { onSat = true; } // le satellite n'a pas de clé maître
+    return { ok: true, where: i?.satelliteId || onSat ? 'satellite' : 'local', host: req.body.host };
   });
   ctx.router.post('/probe', async (req) => { const i = req.body.instanceId ? await ctx.getInstance(req.body.instanceId) : null; return { where: i ? (i.satelliteId ? 'satellite' : 'local') : 'local', host: req.body.host }; });
   ctx.router.get('/:instanceId/short', async (req) => ({ where: (await ctx.getInstance(req.params.instanceId)).satelliteId ? 'satellite' : 'local' }));
@@ -202,7 +203,7 @@ async function setup({ real = [] } = {}) {
   await app.listen({ host: '127.0.0.1', port: 0 });
   const url = `http://127.0.0.1:${app.server.address().port}`;
   const cleanup = () => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); };
-  return { app, call, url, repos, db, modulesDir, dataDir, cleanup };
+  return { app, token, call, url, repos, db, modulesDir, dataDir, cleanup };
 }
 const config = { host: 'h1', token: 's3cret' };
 
@@ -312,7 +313,7 @@ test('outil MCP d\'une instance déléguée : exécuté sur le satellite, erreur
 });
 
 test('routes HTTP d\'une instance déléguée : relayées après les contrôles du maître', async (t) => {
-  const { app, call, url, repos, modulesDir, dataDir, cleanup } = await setup(); t.after(() => { app.close(); cleanup(); });
+  const { app, token, call, url, repos, modulesDir, dataDir, cleanup } = await setup(); t.after(() => { app.close(); cleanup(); });
   await repos.users.create({ email: 'op@x.io', passwordHash: await hashPassword('correct-horse'), role: 'operator' });
   const opToken = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'op@x.io', password: 'correct-horse' } })).json().accessToken;
   await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
@@ -338,6 +339,15 @@ test('routes HTTP d\'une instance déléguée : relayées après les contrôles 
   r = await call('POST', `${base}/test-connection`, { instanceId: remote.id, host: 'nouvel-hote' });
   assert.deepEqual(r.json(), { ok: true, where: 'satellite', host: 'nouvel-hote' });
   assert.equal((await call('POST', `${base}/test-connection`, { host: 'x' })).json().where, 'local'); // sans instance : maître
+  // Configuration pas encore enregistrée : le site vient de l'en-tête, avec les mêmes contrôles qu'à la création.
+  const withRunOn = (id, b = { host: 'brouillon' }) => app.inject({ method: 'POST', url: `${base}/test-connection`, payload: b, headers: { authorization: `Bearer ${token}`, 'x-ologicos-run-on': id } });
+  assert.deepEqual((await withRunOn(satellite.id)).json(), { ok: true, where: 'satellite', host: 'brouillon' });
+  assert.equal((await withRunOn('000000000000000000000000')).statusCode, 404);
+  assert.equal((await withRunOn(satellite.id)).statusCode, 200);
+  // Création par un formulaire de module (POST /api/instances sans satelliteId dans le corps) : l'en-tête choisit le site.
+  const viaHeader = await app.inject({ method: 'POST', url: '/api/instances', payload: { moduleId: 'demo-sat', name: 'par-entete', config }, headers: { authorization: `Bearer ${token}`, 'x-ologicos-run-on': satellite.id } });
+  assert.equal(viaHeader.statusCode, 201, viaHeader.body);
+  assert.equal(viaHeader.json().satelliteId, satellite.id);
   // Route POST déclarée `bodyInstanceRoutes` (ex. scan ad hoc) : exécutée sur le satellite de l'instance du corps.
   assert.deepEqual((await call('POST', `${base}/probe`, { instanceId: remote.id, host: 'h' })).json(), { where: 'satellite', host: 'h' });
   assert.equal((await call('POST', `${base}/probe`, { instanceId: local.id, host: 'h' })).json().where, 'local');

@@ -164,9 +164,10 @@ test('outils : ologicos_* + outils de modules avec instanceId obligatoire et ann
   const { tools } = await c.listTools();
   const by = Object.fromEntries(tools.map((t) => [t.name, t]));
   for (const n of ['ologicos_list_modules', 'ologicos_list_instances', 'ologicos_get_instance_status', 'ologicos_get_recent_events', 'ops_status', 'ops_restart', 'other_ping']) assert.ok(by[n], n);
-  assert.ok(by.ops_status.inputSchema.required.includes('instanceId'));
+  // instanceId OU instanceIds (lot) : l'exclusivité est contrôlée à l'appel, plus par `required`.
+  assert.ok(by.ops_status.inputSchema.properties.instanceId && by.ops_status.inputSchema.properties.instanceIds.maxItems === 20);
   assert.equal(by.ops_echo.inputSchema.additionalProperties, false);
-  assert.deepEqual(by.ops_echo.inputSchema.required, ['instanceId', 'n']);
+  assert.deepEqual(by.ops_echo.inputSchema.required, ['n']);
   assert.equal(by.ops_status.annotations.readOnlyHint, true);
   assert.equal(by.ops_restart.annotations.readOnlyHint, false);
   assert.equal(by.ops_restart.annotations.destructiveHint, true);
@@ -200,6 +201,26 @@ test('appel d\'outil : le module reçoit l\'instance déchiffrée, jamais renvoy
   assert.equal(r.isError, undefined);
   assert.deepEqual(r.structuredContent, { name: 'Prod', host: 'h1', secretOk: true, hasSignal: true });
   assert.equal(json(await call(c, 'ops_status', { instanceId: ops2.id })).host, 'h2');
+});
+
+test('instanceIds : un appel, plusieurs instances, échecs partiels isolés, exclusif avec instanceId', async () => {
+  const { client, ops1, ops2, oth } = await setup();
+  const c = await client();
+  const r = json(await call(c, 'ops_status', { instanceIds: [ops1.id, 'LAB', ops1.id] }));
+  assert.deepEqual(r.results.map((x) => [x.instanceId, x.ok, x.value?.host]), [[String(ops1.id), true, 'h1'], [String(ops2.id), true, 'h2']], 'doublons fusionnés, noms résolus');
+  assert.deepEqual([r.okCount, r.errorCount], [2, 0]);
+  const partial = json(await call(c, 'ops_echo', { instanceIds: [ops1.id, 'Inconnue', oth.id], n: 3 }));
+  assert.deepEqual([partial.okCount, partial.errorCount], [1, 2], 'inconnue et autre module : erreurs individuelles');
+  assert.equal(partial.results[0].ok, true);
+  assert.match(partial.results[1].error, /introuvable/);
+  const all = await call(c, 'ops_status', { instanceIds: ['x1', 'x2'] });
+  assert.equal(all.isError, true);
+  const both = await call(c, 'ops_status', { instanceId: ops1.id, instanceIds: [ops2.id] });
+  assert.equal(both.isError, true); assert.match(both.content[0].text, /exclusifs/);
+  const tooMany = await call(c, 'ops_status', { instanceIds: Array.from({ length: 21 }, (_, i) => `i${i}`) });
+  assert.equal(tooMany.isError, true);
+  const bad = await call(c, 'ops_echo', { instanceIds: [ops1.id], n: 0 });
+  assert.equal(bad.isError, true, 'arguments invalides rejetés avant tout appel');
 });
 
 test('validation : instanceId manquant/inconnu/désactivé/autre module, arguments invalides', async () => {

@@ -17,7 +17,7 @@ Une instance = un **segment** à surveiller (ex. `VLAN-10-Serveurs`, `10.0.10.0/
 Le **premier scan** d'une instance est la *baseline* : les hôtes et ports déjà présents ne génèrent aucune alerte.
 
 ## Outils MCP
-`network_scanner_list_hosts`, `network_scanner_get_host_details`, `network_scanner_find_service` (lecture seule), `network_scanner_trigger_scan` (audité ; `targetIp` limité aux plages de l'instance).
+`network_scanner_list_hosts`, `network_scanner_get_host_details`, `network_scanner_find_service` (lecture seule), `network_scanner_trigger_scan` (`readOnly`, sans approbation ; `targetIp` limité aux plages de l'instance).
 
 ## Droits & réseau
 * Les scans sont émis par la machine/conteneur du backend. **L'adresse MAC n'est connue que sur le même segment L2** : en Docker, utilisez `network_mode: host` (ou accepte `macAddress: null`).

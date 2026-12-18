@@ -1,7 +1,7 @@
 // Formulaire d'un site. Secrets jamais pré-remplis : un champ vide à l'édition conserve la valeur stockée.
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings, useRunOnDraft } from '@ologicos/sdk';
 import { base } from './api';
 
 type Kind = 'text' | 'number' | 'secret' | 'textarea' | 'boolean' | 'select';
@@ -31,7 +31,8 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const vault = useVaultBindings(instance);
-  const node = instance?.satelliteId ?? '';
+  const draftNode = useRunOnDraft();
+  const node = instance ? (instance.satelliteId ?? '') : (draftNode ?? '');
 
   useEffect(() => {
     apiFetch<{ sources: { ref: string; name: string; type: string }[] }>(`${base}/sources?node=${encodeURIComponent(node)}`).then((r) => setSources(r.sources)).catch(() => setSources([]));

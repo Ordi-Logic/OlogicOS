@@ -48,7 +48,8 @@ export default function Services({ services, modules, rangeNames, canAct, onChan
       {groups.map(([moduleId, list]) => (
         <section key={moduleId} aria-label={tm(moduleId, modules[moduleId], moduleId)} data-testid={`services-group-${moduleId}`}>
           <h3 className="mb-1 text-sm text-hud-primary">{tm(moduleId, modules[moduleId], moduleId)} <span className="text-xs text-hud-muted">({list.length})</span></h3>
-          <table className="w-full text-left text-sm">
+          <table className="w-full table-fixed text-left text-sm">
+            <colgroup><col className="w-[28%]" /><col className="w-[30%]" /><col className="w-[22%]" /><col className="w-[20%]" /></colgroup>
             <thead className="text-xs text-hud-muted">
               <tr>
                 <th className="px-2 py-1 font-normal">{t('services.col.host')}</th><th className="px-2 py-1 font-normal">{t('services.col.service')}</th>
@@ -58,7 +59,7 @@ export default function Services({ services, modules, rangeNames, canAct, onChan
             <tbody>
               {list.map((s) => (
                 <tr key={`${s.instanceId}-${s.ip}-${s.port}`} className="border-t border-hud-border/50" data-testid="service-row">
-                  <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{s.ip}:{s.port}
+                  <td className="break-all px-2 py-1.5 tabular-nums">{s.ip}:{s.port}
                     {(s.hostname || multi) && <span className="block text-xs text-hud-muted">{[s.hostname, multi ? rangeNames[s.instanceId] : null].filter(Boolean).join(' · ')}</span>}
                   </td>
                   <td className="px-2 py-1.5">{s.app}{s.version && <span className="ml-1 text-xs text-hud-muted">{s.version}</span>}
@@ -68,12 +69,12 @@ export default function Services({ services, modules, rangeNames, canAct, onChan
                     <span className={`inline-block rounded border px-2 py-0.5 text-xs ${BADGE[s.status]}`} data-testid={`service-status-${s.status}`}>{t(`services.status.${s.status}`)}</span>
                     {s.managedBy && <span className="block text-xs text-hud-muted">{t('services.managedAs', { name: s.managedBy.name })}</span>}
                   </td>
-                  <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                  <td className="px-2 py-1.5 text-right"><span className="inline-flex flex-wrap justify-end gap-1">
                     {s.status === 'unmanaged' && isAdmin && (
                       <Button variant="primary" onClick={() => openCreator(s.targetModuleId, s.prefill)}>{t('services.configure')}</Button>)}
                     {canAct && s.status !== 'managed' && (
                       <Button disabled={busy !== null} onClick={() => void toggleIgnore(s)}>{s.status === 'ignored' ? t('services.restore') : t('services.ignore')}</Button>)}
-                  </td>
+                  </span></td>
                 </tr>
               ))}
             </tbody>

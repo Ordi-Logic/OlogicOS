@@ -339,7 +339,8 @@
     "openWorkspace": "Ouvrir l'espace de travail",
     "alertWarning": "avertissement",
     "alertError": "erreur",
-    "newInstance": "+ Nouvelle instance…"
+    "newInstance": "+ Nouvelle instance…",
+    "configureInstance": "Configurer l'instance"
   },
   "events": {
     "sep": " : ",

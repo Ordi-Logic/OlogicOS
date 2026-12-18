@@ -131,6 +131,7 @@
       "groups": {
         "infrastructure": "Infrastructure",
         "network": "Réseau",
+        "server": "Serveurs",
         "database": "Bases de données",
         "home": "Domotique & Médias",
         "ops": "Ops & Rapports",

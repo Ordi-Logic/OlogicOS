@@ -7,22 +7,36 @@ import SatellitesSection from './SatellitesSection';
 
 const sat = (o: Record<string, unknown>) => ({ siteLabel: '', enrolled: true, version: '0.5.0', hostInfo: null, lastSeenAt: null, createdAt: '', ...o });
 let available = true;
+let outdated = false;
 const calls: { url: string; method: string; body?: unknown }[] = [];
 
 beforeEach(async () => {
   await i18n.changeLanguage('fr');
-  available = true; calls.length = 0;
+  available = true; outdated = false; calls.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     calls.push({ url: String(url), method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (method === 'POST' && String(url).endsWith('/satellites')) return new Response(JSON.stringify({ satellite: sat({ id: 'n', name: 'Lyon', status: 'pending' }), enrollToken: 'olenr_n.x', deploy: { script: 'bash install.sh --role satellite', docker: 'docker-cmd', compose: 'compose-cmd' } }), { status: 201 });
-    return new Response(JSON.stringify({ available, items: [sat({ id: 'a', name: 'Site Nord', siteLabel: 'Entrepôt', status: 'online' }), sat({ id: 'b', name: 'Site Sud', status: 'revoked' })] }), { status: 200 });
+    if (method === 'POST' && String(url).endsWith('/a/update')) return new Response(JSON.stringify({ accepted: true, tag: 'v0.6.0' }), { status: 202 });
+    return new Response(JSON.stringify({ available, items: [sat({ id: 'a', name: 'Site Nord', siteLabel: 'Entrepôt', status: 'online', outdated, update: outdated ? { step: 'restarting', status: 'running', percent: 90, to: '0.6.0', code: null, at: '' } : null }), sat({ id: 'b', name: 'Site Sud', status: 'revoked' })] }), { status: 200 });
   }));
 });
 afterEach(() => vi.unstubAllGlobals());
 const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SatellitesSection /></QueryClientProvider>);
 
 describe('Satellites', () => {
+  it('satellite en retard sans mise à jour en cours : POST /update', async () => {
+    outdated = true;
+    vi.mocked(fetch).mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'; calls.push({ url: String(url), method });
+      if (method === 'POST') return new Response(JSON.stringify({ accepted: true, tag: 'v0.6.0' }), { status: 202 });
+      return new Response(JSON.stringify({ available: true, items: [sat({ id: 'a', name: 'Site Nord', status: 'online', outdated: true, update: null })] }), { status: 200 });
+    });
+    wrap();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mettre à jour' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/satellites/a/update'))).toBe(true));
+  });
+
   it('liste les satellites avec leur statut', async () => {
     wrap();
     expect(await screen.findByText('Site Nord')).toBeTruthy();
@@ -47,6 +61,14 @@ describe('Satellites', () => {
     expect(await screen.findByText('Commandes de déploiement')).toBeTruthy();
     expect(screen.getByText('bash install.sh --role satellite')).toBeTruthy();
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ name: 'Lyon' }));
+  });
+
+  it('satellite en retard : bouton de mise à jour pilotée (état affiché tant qu\'elle tourne)', async () => {
+    outdated = true;
+    wrap();
+    await screen.findByText('Site Nord');
+    expect(screen.getByTestId('satellite-update-a').textContent).toContain('0.6.0');
+    expect(screen.queryByRole('button', { name: 'Mettre à jour' })).toBeNull(); // déjà en cours
   });
 
   it('textes FR et EN présents pour toutes les clés utilisées', async () => {

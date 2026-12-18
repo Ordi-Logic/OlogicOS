@@ -129,3 +129,46 @@ test('licence enterprise émise avant la fonctionnalité (sans « satellites » 
   assert.ok(st.features.includes('satellites'));
   assert.equal((await call('POST', '/api/system/satellites', { name: 'Lyon' })).statusCode, 201);
 });
+
+test('mise à jour pilotée : demande au satellite (tag de la version du maître), erreurs génériques, état conservé, audit', async (t) => {
+  const { app, call, op, url, dataDir, repos } = await setup(); t.after(() => { app.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
+  const masterVersion = (await import('../satellite/version.js')).readProductVersion();
+  const upd = (token) => call('POST', `/api/system/satellites/${satellite.id}/update`, undefined, token);
+
+  assert.equal((await upd()).statusCode, 503, 'hors ligne');
+  const agent = createSatelliteAgent({ masterUrl: url, enrollToken, dataDir, version: '0.0.1', log: {}, heartbeatMs: 100 });
+  let asked = null; let fail = null;
+  agent.handle('selfUpdate', async (msg) => { asked = msg; if (fail) throw Object.assign(new Error(fail), { code: fail }); return { ok: true, result: { tag: msg.tag, version: masterVersion } }; });
+  agent.start(); t.after(() => agent.stop());
+  assert.ok(await until(async () => (await call('GET', '/api/system/satellites')).json().items[0].version === '0.0.1'));
+
+  assert.equal((await upd(op)).statusCode, 403, 'admin uniquement');
+  const ok = await upd();
+  assert.equal(ok.statusCode, 202, ok.body);
+  assert.deepEqual(asked, { tag: `v${masterVersion}` }, 'le maître ne désigne que sa propre version');
+  fail = 'UPDATE_IN_PROGRESS';
+  const busy = await upd(); assert.deepEqual([busy.statusCode, busy.json().error], [409, 'UPDATE_IN_PROGRESS']);
+  fail = 'CHECKSUM_MISMATCH';
+  const bad = await upd(); assert.deepEqual([bad.statusCode, bad.json().error], [502, 'CHECKSUM_MISMATCH']);
+  assert.ok(!/stack|\n/.test(bad.body));
+
+  // État renvoyé par le satellite (borné) : exposé dans la liste, jamais de texte libre.
+  agent.send('updateStatus', { step: 'restarting', status: 'running', percent: 90, to: masterVersion, message: 'secret détaillé' });
+  assert.ok(await until(async () => (await call('GET', '/api/system/satellites')).json().items[0].update?.percent === 90));
+  const row = (await call('GET', '/api/system/satellites')).json().items[0];
+  assert.deepEqual([row.update.status, row.update.step, row.update.to, row.update.code], ['running', 'restarting', masterVersion, null]);
+  agent.send('updateStatus', { step: 'rolled_back', status: 'rolled_back', percent: 0, to: masterVersion, code: 'HEALTHCHECK_FAILED' });
+  assert.ok(await until(async () => (await call('GET', '/api/system/satellites')).json().items[0].update?.status === 'rolled_back'));
+
+  // Déjà à la version du maître : refusé sans solliciter le satellite.
+  agent.stop(); asked = null;
+  const same = createSatelliteAgent({ masterUrl: url, dataDir, version: masterVersion, log: {}, heartbeatMs: 100 });
+  same.handle('selfUpdate', async (msg) => { asked = msg; return { ok: true, result: {} }; });
+  same.start(); t.after(() => same.stop());
+  assert.ok(await until(async () => (await call('GET', '/api/system/satellites')).json().items[0].version === masterVersion));
+  const same409 = await upd(); assert.deepEqual([same409.statusCode, same409.json().error], [409, 'ALREADY_UP_TO_DATE']);
+  assert.equal(asked, null);
+  assert.deepEqual(repos.audit._all.filter((a) => a.action === 'satellite.update').map((a) => a.outcome), ['failure', 'success', 'failure', 'failure']); // hors ligne, ok, 2 refus du satellite
+});

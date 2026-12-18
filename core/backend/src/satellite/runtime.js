@@ -5,9 +5,10 @@ import { enc } from '../satellites/wire.js';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { readProductVersion } from './version.js';
+import { createSelfUpdater } from './self-update.js';
 
 /** Assemble agent + hôte de modules (sans démarrer la connexion) : partagé par le démarrage réel et les tests. */
-export function createSatellite({ masterUrl, enrollToken = '', dataDir, version = null, log = console, insecure = false, modulesDir, env = process.env, heartbeatMs }) {
+export function createSatellite({ masterUrl, enrollToken = '', dataDir, version = null, log = console, insecure = false, modulesDir, env = process.env, heartbeatMs, selfUpdateOptions = null }) {
   const agent = createSatelliteAgent({ masterUrl, enrollToken, dataDir, version, log, insecure, ...(heartbeatMs ? { heartbeatMs } : {}) });
   const host = createModuleHost({ modulesDir, send: agent.send, call: agent.call, log, env, spoolFile: path.join(dataDir, 'spool', 'db.jsonl'), dataDir });
   agent.onConnected(() => host.drainSpool());
@@ -25,7 +26,11 @@ export function createSatellite({ masterUrl, enrollToken = '', dataDir, version 
   agent.handle('httpRelay', (msg) => host.httpRelay(msg));
   agent.handle('httpChunk', async (msg) => host.httpChunk(msg ?? {}));
   agent.handle('instanceGone', async (msg) => { await host.instanceGone(msg); return { ok: true }; });
-  return { agent, host, stop: async () => { agent.stop(); await host.close(); } };
+  // Mise à jour pilotée par le maître (le maître choisit un tag, le satellite télécharge et vérifie lui-même la release officielle).
+  const updater = createSelfUpdater({ dataDir, env, log, send: agent.send, version, ...(selfUpdateOptions ? { options: selfUpdateOptions } : {}) });
+  agent.handle('selfUpdate', async (msg) => { const r = await updater.apply(msg?.tag); return { ok: true, result: { tag: r.tag, version: r.version } }; });
+  agent.onConnected(() => updater.resend());
+  return { agent, host, updater, stop: async () => { updater.stop(); agent.stop(); await host.close(); } };
 }
 
 /** Démarre le satellite (OLOGICOS_ROLE=satellite) : agent + modules, pas de MongoDB, pas de serveur HTTP. */
@@ -36,6 +41,8 @@ export async function launchSatellite({ env = process.env, log = console } = {})
     insecure: env.OLOGICOS_SATELLITE_INSECURE === '1', env,
     modulesDir: env.MODULES_DIR ?? fileURLToPath(new URL('../../../../modules', import.meta.url)),
   });
+  await sat.updater.init();
+  sat.updater.startHealth(() => sat.agent.status.connected);
   sat.agent.start();
   log.info?.('OlogicOS satellite démarré (connexion sortante vers le maître, aucun port ouvert).');
   const shutdown = () => { sat.stop().finally(() => process.exit(0)); };

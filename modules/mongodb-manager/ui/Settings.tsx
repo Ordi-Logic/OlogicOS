@@ -1,7 +1,7 @@
 // Formulaire d'instance personnalisé (autoGenerateFromSchema = false) : test de connexion inclus.
 // L'URI stockée n'est jamais renvoyée : un champ vide à l'édition la conserve. À la création, une URI sans identifiants
 // peut être proposée (scanner réseau) ; elle est alors affichée en clair pour pouvoir y ajouter utilisateur et options.
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
 
@@ -27,7 +27,14 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const vault = useVaultBindings(instance);
-  const [showUri, setShowUri] = useState(() => !instance && !!defaults?.config?.connectionUri);
+  const [showUri, setShowUri] = useState(true); // l'URI est lisible par défaut (mot de passe masqué côté serveur)
+  const [savedUri, setSavedUri] = useState<string | null>(null);
+  useEffect(() => {
+    if (!instance) return;
+    let alive = true;
+    apiFetch<{ uri: string }>(`/api/modules/${moduleId}/instances/${instance.id}/uri-preview`).then((r) => { if (alive) setSavedUri(r.uri || null); }, () => undefined);
+    return () => { alive = false; };
+  }, [instance, moduleId]);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const bad = (k: NumKey) => { const n = Number(f[k]); return !Number.isFinite(n) || n < RANGES[k][0] || n > RANGES[k][1]; };
@@ -83,11 +90,13 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       <CredentialSourcePicker vault={vault} />
       {!vault.covers('connectionUri') && (
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.connectionUri')}</span>
-        <input className={`${inputClass} font-mono`} type={showUri ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={f.connectionUri} placeholder={instance ? t('settings.secretUnchanged') : 'mongodb://user:pass@host:27017/?authSource=admin'}
+        <input className={`${inputClass} font-mono`} type={showUri ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={f.connectionUri} placeholder={instance ? (savedUri ?? t('settings.secretUnchanged')) : 'mongodb://user:pass@host:27017/?authSource=admin'}
           onChange={(e) => { set('connectionUri', e.target.value); setTest({ state: 'idle' }); }} aria-invalid={errors.connectionUri} />
         {errors.connectionUri && <span className="text-xs text-hud-danger">{f.connectionUri ? t('settings.uriInvalid') : t('settings.required')}</span>}
       </label>
       )}
+      {!vault.covers('connectionUri') && instance && savedUri && (
+        <p className="text-xs text-hud-muted">{t('settings.currentUri')} <code className="break-all font-mono text-hud-text" data-testid="mongo-current-uri">{savedUri}</code> — {t('settings.secretUnchanged')}</p>)}
       {!vault.covers('connectionUri') && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showUri} onChange={(e) => setShowUri(e.target.checked)} />{t('settings.showUri')}</label>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.tlsEnabled} onChange={(e) => set('tlsEnabled', e.target.checked)} />{t('module.fields.tlsEnabled')}</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.allowInvalidCertificates} onChange={(e) => set('allowInvalidCertificates', e.target.checked)} />{t('module.fields.allowInvalidCertificates')}</label>

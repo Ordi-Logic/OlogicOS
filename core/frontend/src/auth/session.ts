@@ -123,7 +123,11 @@ export async function logout(): Promise<void> {
 
 /** Site d'exécution choisi dans la modale d'une NOUVELLE instance : joint (en-tête) à sa création et à « Tester la connexion », y compris pour les formulaires propres aux modules. */
 let runOnDraft: string | null = null;
-export function setRunOnDraft(id: string | null): void { runOnDraft = id; }
+const runOnListeners = new Set<() => void>();
+export function setRunOnDraft(id: string | null): void { if (runOnDraft === id) return; runOnDraft = id; runOnListeners.forEach((l) => l()); }
+/** Abonnement au site d'exécution en cours de choix (création) : pour les formulaires dépendant du site (`useRunOnDraft`). */
+export const subscribeRunOnDraft = (l: () => void): (() => void) => { runOnListeners.add(l); return () => { runOnListeners.delete(l); }; };
+export const getRunOnDraft = (): string | null => runOnDraft;
 const RUN_ON_PATH = /^\/api\/(?:instances|modules\/[a-z][a-z0-9-]*\/test-connection)\/?(?:\?.*)?$/;
 
 /** fetch authentifié : Bearer, JSON, un seul renouvellement + nouvel essai sur 401. */

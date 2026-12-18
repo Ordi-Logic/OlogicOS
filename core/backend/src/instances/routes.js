@@ -39,7 +39,10 @@ export async function coreModuleRoutes(app, { registry, service, onVaultAttach =
     schema: { body: { type: 'object', required: ['moduleId', 'name'], properties: { moduleId: { type: 'string' } } } },
   }, async (req, reply) => {
     try {
-      const created = await service.create(req.body.moduleId, req.body, req.currentUser);
+      // Formulaires de module qui font leur propre POST : le site d'exécution choisi dans la modale voyage en en-tête.
+      const runOn = req.headers['x-ologicos-run-on'];
+      const body = req.body.satelliteId === undefined && typeof runOn === 'string' && runOn ? { ...req.body, satelliteId: runOn } : req.body;
+      const created = await service.create(req.body.moduleId, body, req.currentUser);
       return reply.code(201).send(created);
     } catch (e) { return licenseFail(reply, e) ?? vaultFail(reply, e) ?? Promise.reject(e); }
   });

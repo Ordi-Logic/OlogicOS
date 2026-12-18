@@ -13,6 +13,8 @@ export const isId = (v) => typeof v === 'string' && ID.test(v);
 
 /** Traduit une réponse d'erreur Cloudflare en code borné (jamais de texte distant brut). */
 export function mapError(status, body) {
+  // Code 1034 (HTTP 403) : limite de l'offre. Seul le texte distingue la période de la dimension ; il n'est jamais exposé.
+  if (Number(body?.errors?.[0]?.code) === 1034) return /time period/i.test(String(body.errors[0].message)) ? 'period_limit' : 'plan_limit';
   if (status === 401) return 'AUTH';
   if (status === 403) return 'FORBIDDEN';
   if (status === 404) return 'NOT_FOUND';

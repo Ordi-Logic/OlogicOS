@@ -114,7 +114,10 @@
     "total": "DNS queries",
     "byType": "By record type",
     "byCode": "By response code",
-    "unavailable": "Analytics unavailable (the token needs the “Analytics:Read” permission)."
+    "unavailable": "Analytics unavailable: {{reason}}",
+    "permissionHint": "The token needs “Zone → Analytics → Read” and must include this zone.",
+    "limited": "Your Cloudflare plan limits the period to {{hours}} h: showing the last {{hours}} hours.",
+    "planLocked": "Not available on your Cloudflare plan (higher plans only)."
   },
   "tunnels": {
     "title": "Cloudflare tunnels",
@@ -204,7 +207,9 @@
     "no_records": "No DDNS record configured.",
     "ip_unavailable": "Public IP unavailable.",
     "ddns_problem": "DDNS problem.",
-    "error": "Unexpected error."
+    "error": "Unexpected error.",
+    "period_limit": "Analytics period too long for your Cloudflare plan.",
+    "plan_limit": "Feature not included in your Cloudflare plan."
   },
   "events": {
     "metrics": "Metrics collected",

@@ -113,6 +113,21 @@ describe('Workspace', () => {
   });
 });
 
+describe('Analytics', () => {
+  it('affiche le vrai code d\'erreur renvoyé par le serveur', async () => {
+    const { ApiError } = await import('@ologicos/sdk');
+    apiFetch.mockImplementation(async (url: string) => {
+      if (url.endsWith('/latest')) return { snapshot: snap() };
+      if (url.includes('/analytics')) throw new ApiError(400, 'cf_1004');
+      return { ok: true };
+    });
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace initialInstanceId="a" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Analytics' }));
+    expect(await screen.findByTestId('cf-analytics-error')).toHaveTextContent('cf_1004');
+  });
+});
+
 describe('Settings', () => {
   it('test de connexion : zones détectées ; jeton jamais pré-rempli ni renvoyé masqué', async () => {
     const { default: Settings } = await import('./Settings');

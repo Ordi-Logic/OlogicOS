@@ -11,6 +11,7 @@ import { runWithOrigin } from '../events/causality.js';
 import { createMetrics } from './metrics.js';
 import { slotErrors } from '../vault/slots.js';
 import { createFanout } from './fanout.js';
+import { sanitizeRelayAudits } from '../satellites/relay-audit.js';
 import { createSshFederation } from './ssh-federation.js';
 
 export const SUPPORTED_API_VERSION = 1;
@@ -208,6 +209,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
                   user: { _id: String(u._id ?? u.id ?? ''), id: String(u._id ?? u.id ?? ''), role: u.role ?? null, email: u.email ?? null, allowedModules: u.allowedModules ?? '*' },
                   instance: iid ? await getInstance(iid, manifest.id) : null,
                 });
+                for (const a of sanitizeRelayAudits(manifest.id, r.audits, { satelliteId: pub.satelliteId, instanceId: iid })) app.audit?.(req, a.action, { target: a.target, outcome: a.outcome, meta: a.meta });
                 if (r.stream) return reply.code(r.status).headers(r.headers).send(Readable.from(r.stream)); // grosse réponse : tirée par morceaux
                 return reply.code(r.status).headers(r.headers).send(Buffer.from(r.body, 'base64'));
               } catch (e) {

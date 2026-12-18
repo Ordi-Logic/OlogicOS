@@ -23,6 +23,7 @@ const unavailable = () => { throw new Error('UNAVAILABLE_ON_SATELLITE'); };
  */
 export function createModuleHost({ modulesDir, send, call, log = console, env = process.env, spoolFile = null, dataDir = null }) {
   const registry = new Map();
+  const relayAudits = new Map(); // relayId -> entrées d'audit collectées pendant une requête relayée
   const big = new Map(); // id -> { buf, timer } : grosses réponses en attente d'être tirées par le maître
   const dropBig = (id) => { const e = big.get(id); if (e) { clearTimeout(e.timer); big.delete(id); } };
   const instances = new Map(); // id -> instance déchiffrée (mémoire uniquement)
@@ -81,10 +82,13 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
         // Contrat minimal attendu par les routes de module ; l'identité vient du maître (jamais d'un client : ce serveur n'écoute sur aucun port).
         app.decorateRequest('currentUser', null);
         app.decorate('requireRole', (...roles) => async (req, reply) => { if (!roles.includes(req.currentUser?.role)) return reply.code(403).send({ error: 'forbidden' }); });
-        app.decorate('audit', () => {});
+        // Pas d'auditeur ici : les entrées partent avec la réponse relayée et sont écrites par le maître.
+        app.decorate('audit', (req, action, extra = {}) => { const list = relayAudits.get(req?.relayId); if (list && list.length < 20) list.push({ action, outcome: extra.outcome, target: extra.target, meta: extra.meta }); });
+        app.decorateRequest('relayId', null);
         app.decorate('modulePublicRoutes', new Set());
         app.addHook('onRequest', async (req) => {
           const h = req.headers['x-ologicos-user'];
+          if (typeof req.headers['x-ologicos-relay'] === 'string') req.relayId = req.headers['x-ologicos-relay'];
           if (typeof h === 'string') { try { req.currentUser = JSON.parse(Buffer.from(h, 'base64').toString('utf8')); } catch { /* anonyme */ } }
         });
         await refreshInstalled(moduleId).catch(() => {}); // amorce l'index (modules sans `instances:read` : refusé, ignoré)
@@ -158,20 +162,24 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
         if (inst.moduleId !== moduleId) throw new Error('BAD_INSTANCE');
         instances.set(String(inst._id ?? inst.id), inst);
       }
-      const res = await apps.get(moduleId).inject({
-        method, url, ...(body === undefined ? {} : { payload: body }),
-        headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'x-ologicos-user': Buffer.from(JSON.stringify(user ?? {})).toString('base64') },
-      });
+      const relayId = randomBytes(8).toString('hex'); relayAudits.set(relayId, []);
+      let res; let audits = [];
+      try {
+        res = await apps.get(moduleId).inject({
+          method, url, ...(body === undefined ? {} : { payload: body }),
+          headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'x-ologicos-user': Buffer.from(JSON.stringify(user ?? {})).toString('base64'), 'x-ologicos-relay': relayId },
+        });
+      } finally { audits = relayAudits.get(relayId) ?? []; relayAudits.delete(relayId); }
       const headers = {};
       for (const k of ['content-type', 'content-disposition', 'cache-control']) if (typeof res.headers[k] === 'string') headers[k] = res.headers[k];
       if (res.rawPayload.length > MAX_RELAY_BYTES) {
-        if (res.rawPayload.length > MAX_BIG_BYTES || big.size >= MAX_BIG_PENDING) return { ok: true, status: 502, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"error":"SATELLITE_RESPONSE_TOO_LARGE"}').toString('base64') };
+        if (res.rawPayload.length > MAX_BIG_BYTES || big.size >= MAX_BIG_PENDING) return { ok: true, status: 502, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"error":"SATELLITE_RESPONSE_TOO_LARGE"}').toString('base64'), audits };
         const id = randomBytes(16).toString('hex');
         const timer = setTimeout(() => big.delete(id), BIG_TTL_MS); timer.unref?.();
         big.set(id, { buf: res.rawPayload, timer });
-        return { ok: true, status: res.statusCode, headers, body: '', chunked: { id, chunks: Math.ceil(res.rawPayload.length / BIG_CHUNK) } };
+        return { ok: true, status: res.statusCode, headers, body: '', audits, chunked: { id, chunks: Math.ceil(res.rawPayload.length / BIG_CHUNK) } };
       }
-      return { ok: true, status: res.statusCode, headers, body: res.rawPayload.toString('base64') };
+      return { ok: true, status: res.statusCode, headers, body: res.rawPayload.toString('base64'), audits };
     },
     /** Morceau d'une grosse réponse retenue (tiré par le maître, qui initie toujours) ; `release` libère l'entrée. */
     httpChunk({ id, index, release }) {

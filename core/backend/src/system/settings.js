@@ -41,7 +41,7 @@ const SCHEMA = {
       releaseChannel: { enum: ['stable', 'prerelease'] }, checkIntervalHours: int(1, 168),
       updateMode: { enum: ['manual', 'auto-patch', 'auto-minor', 'auto-all'] },
       maintenanceWindow: { type: 'object', additionalProperties: false, properties: { enabled: { type: 'boolean' }, startHour: int(0, 23), endHour: int(0, 23) } },
-      backupBeforeUpdate: { type: 'boolean' },
+      backupBeforeUpdate: { type: 'boolean' }, cascadeSatellites: { type: 'boolean' },
     } },
   },
 };
@@ -55,7 +55,7 @@ export function defaultsFrom(config) {
     ai: { confirmDestructiveTools: true },
     modules: { hidden: [] },
     notifications: { enabled: false, channel: 'discord', minSeverity: 'critical', voipmsInstanceId: '', smsTo: '' },
-    updater: { enabled: true, githubRepo: 'Ordi-Logic/OlogicOS', releaseChannel: 'stable', checkIntervalHours: 6, updateMode: 'manual', maintenanceWindow: { enabled: true, startHour: 2, endHour: 5 }, backupBeforeUpdate: true },
+    updater: { enabled: true, githubRepo: 'Ordi-Logic/OlogicOS', releaseChannel: 'stable', checkIntervalHours: 6, updateMode: 'manual', maintenanceWindow: { enabled: true, startHour: 2, endHour: 5 }, backupBeforeUpdate: true, cascadeSatellites: false },
   };
 }
 

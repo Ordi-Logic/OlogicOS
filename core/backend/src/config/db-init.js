@@ -133,6 +133,11 @@ COLLECTIONS.api_keys = {
   indexes: [[{ keyHash: 1 }, { unique: true }]],
 };
 
+COLLECTIONS.system_satellites = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['name', 'status', 'createdAt'], properties: { name: { bsonType: 'string' }, status: { enum: ['pending', 'online', 'offline', 'revoked'] } } } },
+  indexes: [[{ name: 1 }, { unique: true }]],
+};
+
 COLLECTIONS.user_desktops = {
   validator: {
     $jsonSchema: {

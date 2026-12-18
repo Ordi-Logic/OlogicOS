@@ -264,6 +264,22 @@
     "secretKeep": "Leave empty to keep the current value",
     "secretSet": "Secret stored",
     "adminOnly": "Only an administrator can modify instances.",
+    "runOn": {
+      "label": "Run on",
+      "master": "Master console",
+      "hint": "An instance running on a satellite is collected from its site; everything stays visible here.",
+      "offline": "offline",
+      "saving": "Applying…",
+      "unavailable": "Satellite unavailable",
+      "badge": "Satellite: {{name}}",
+      "errors": {
+        "LICENSE_FEATURE_REQUIRED": "An Enterprise license is required to run an instance on a satellite.",
+        "MODULE_NEEDS_CORE_SERVICES": "This module depends on master console services and cannot run on a satellite.",
+        "MODULE_NOT_DELEGABLE": "This module cannot run on a satellite.",
+        "MODULE_SINGLETON": "A single-instance module cannot run on a satellite.",
+        "generic": "Could not change where this instance runs."
+      }
+    },
     "count_one": "{{count}} instance",
     "count_other": "{{count}} instances"
   },
@@ -504,6 +520,7 @@
       "integrations": "Connectors & Integrations",
       "updates": "Updates & Versions",
       "license": "License & Edition",
+      "satellites": "Satellites (remote sites)",
       "modules": "Visible modules"
     },
     "errors": {
@@ -780,6 +797,49 @@
         "users_delete": "User deleted",
         "settings_update": "Settings changed",
         "settings_notify_test": "Test notification"
+      }
+    },
+    "satellites": {
+      "intro": "A satellite is a lightweight OlogicOS agent installed on a remote site or a dedicated machine. It connects outbound to this console: no port to open on the site, and everything stays visible here.",
+      "locked": "Satellites are an Enterprise edition feature. Activate an Enterprise license in \"License & Edition\" to create one.",
+      "add": "Add a satellite",
+      "empty": "No satellite configured.",
+      "name": "Name",
+      "siteLabel": "Site / location (optional)",
+      "masterUrl": "URL of this console as seen by the satellite",
+      "masterUrlHint": "Defaults to the address used in your browser. Use https:// whenever the satellite is not on the same private network.",
+      "create": "Create",
+      "status": {
+        "online": "Online",
+        "offline": "Offline",
+        "pending": "Waiting for enrollment",
+        "revoked": "Revoked"
+      },
+      "version": "Version {{v}}",
+      "lastSeen": "Last seen: {{d}}",
+      "never": "never",
+      "deployTitle": "Deployment commands",
+      "deployHint": "The enrollment token is shown once and works once. Copy it now; you can generate a new one later.",
+      "script": "Linux (systemd)",
+      "docker": "Docker",
+      "compose": "Docker Compose (repository already cloned)",
+      "copy": "Copy",
+      "copied": "Copied",
+      "newToken": "New token",
+      "outdated": "Update required",
+      "outdatedHint": "This satellite runs a different version than the console. Re-run the deployment command (New token) with the same version as the master.",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke satellite",
+      "revokeConfirm": "\"{{name}}\" will be disconnected immediately and cannot reconnect. Its instances will no longer be monitored.",
+      "deleteTitle": "Delete satellite",
+      "deleteConfirm": "Permanently delete \"{{name}}\"?",
+      "errors": {
+        "NAME_TAKEN": "This name is already in use.",
+        "INVALID_NAME": "Invalid name (1 to 60 characters).",
+        "INVALID_MASTER_URL": "Invalid console URL (http(s)://…).",
+        "LICENSE_FEATURE_REQUIRED": "Enterprise license required.",
+        "REVOKED": "This satellite is revoked.",
+        "generic": "An error occurred. Please retry."
       }
     },
     "integrations": {
@@ -1079,7 +1139,8 @@
         "report-builder": "Report builder",
         "incident-escalation": "Incident escalation",
         "auto-updater": "Automatic updates",
-        "integrations-pro": "Pro integrations"
+        "integrations-pro": "Pro integrations",
+        "satellites": "Satellites (remote sites)"
       },
       "activateTitle": "Activate a license",
       "activateHint": "Paste the key received from Ordi-Logic (OLOGIC-V1…). It applies immediately, no restart needed.",

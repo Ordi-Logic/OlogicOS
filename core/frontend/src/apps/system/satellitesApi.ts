@@ -1,0 +1,28 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiFetch } from '../../auth/session';
+
+export type SatelliteStatus = 'online' | 'offline' | 'pending' | 'revoked';
+export interface Satellite {
+  id: string; name: string; siteLabel: string; status: SatelliteStatus; enrolled: boolean; version: string | null; outdated: boolean;
+  hostInfo: { hostname: string; platform: string; arch: string; node: string } | null; lastSeenAt: string | null; createdAt: string;
+}
+export interface DeployCommands { script: string; docker: string; compose: string }
+export interface SatelliteList { available: boolean; items: Satellite[] }
+export interface Deployment { enrollToken: string; deploy: DeployCommands; satellite?: Satellite }
+
+const QK = ['system-satellites'];
+const BASE = '/api/system/satellites';
+
+/** Rafraîchi toutes les 10 s : le statut en ligne dépend du heartbeat du satellite. */
+export const useSatellites = (enabled = true) => useQuery({ queryKey: QK, queryFn: () => apiFetch<SatelliteList>(BASE), refetchInterval: 10_000, enabled });
+
+export function useSatelliteActions() {
+  const qc = useQueryClient();
+  const opts = { onSuccess: () => qc.invalidateQueries({ queryKey: QK }) };
+  return {
+    create: useMutation({ mutationFn: (body: { name: string; siteLabel?: string; masterUrl?: string }) => apiFetch<Deployment>(BASE, { method: 'POST', json: body }), ...opts }),
+    newToken: useMutation({ mutationFn: ({ id, masterUrl }: { id: string; masterUrl?: string }) => apiFetch<Deployment>(`${BASE}/${id}/enroll-token`, { method: 'POST', json: masterUrl ? { masterUrl } : {} }), ...opts }),
+    revoke: useMutation({ mutationFn: (id: string) => apiFetch<Satellite>(`${BASE}/${id}/revoke`, { method: 'POST' }), ...opts }),
+    remove: useMutation({ mutationFn: (id: string) => apiFetch<void>(`${BASE}/${id}`, { method: 'DELETE' }), ...opts }),
+  };
+}

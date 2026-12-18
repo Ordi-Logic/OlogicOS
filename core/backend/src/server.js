@@ -27,6 +27,12 @@ import { createJobsRepo } from './repos/jobs.js';
 import { createEventsRepo } from './repos/events.js';
 import { createConnectors } from './connectors/index.js';
 import { createTrapReceiver } from './connectors/snmp.js';
+import { createSatellitesService } from './satellites/service.js';
+import { createDbGateway } from './satellites/db-gateway.js';
+import { createSatelliteHub } from './satellites/hub.js';
+import { satelliteRoutes } from './satellites/routes.js';
+import { readProductVersion } from './satellite/version.js';
+import { createSatellitesRepo } from './repos/satellites.js';
 import { createApiKeysRepo } from './repos/api-keys.js';
 import { createDesktopsRepo } from './repos/desktops.js';
 import { desktopsRoutes } from './desktops/routes.js';
@@ -127,6 +133,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       jobs: createJobsRepo(db),
       events: createEventsRepo(db),
       apiKeys: createApiKeysRepo(db),
+      satellites: createSatellitesRepo(db),
       desktops: createDesktopsRepo(db),
       audit: createAuditRepo(db),
       settings: createSettingsRepo(db),
@@ -174,7 +181,11 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Coffre-fort d'identifiants : résout les liaisons `vaultBindings` des instances au moment du déchiffrement.
     const vaultHooks = {};
     const vault = repos.vault ? createVaultService({ repo: repos.vault, crypto, instances: repos.instances, registry, hooks: vaultHooks, log: app.log }) : null;
-    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault });
+    // Satellites : registre créé tôt (le service d'instances valide `satelliteId`), hub Socket.io attaché plus bas avec la passerelle.
+    const satService = repos.satellites ? createSatellitesService({ repo: repos.satellites }) : null;
+    let satelliteHub = null;
+    let dbGateway = null;
+    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService });
     let scheduler = null;
     // Rotation en cascade : état en mémoire libéré, puis les jobs des instances actives repartent avec le nouveau secret.
     vaultHooks.rotated = async (linked) => {
@@ -210,17 +221,21 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         registry, instancesRepo: repos.instances, jobsRepo: repos.jobs, getInstance: service.getDecrypted,
         bus, log: app.log, jobTimeoutMs: config.jobTimeoutMs,
         maxConcurrentJobs: config.maxConcurrentJobs, maxJobsPerHost: config.maxJobsPerHost, protocolLimits: config.protocolLimits, maxJitterMs: config.jitterMaxMs,
-        failuresBeforeDown: config.breakerFailures, breakerBackoffMs: config.breakerBackoffMs,
+        failuresBeforeDown: config.breakerFailures, breakerBackoffMs: config.breakerBackoffMs, getRemote: () => satelliteHub,
         ...(config.schedulerOptions ?? {}),
       });
-      hooks.changed = (id) => scheduler.syncInstance(id);
+      hooks.changed = (id) => { dbGateway?.invalidate(); return scheduler.syncInstance(id); };
       if (settings) { const sc = settings.get().scheduler; scheduler.applyTuning({ ...sc, failuresBeforeDown: sc.breakerFailures }); }
     }
     const notifyModule = async (hook, moduleId, instanceId) => {
       try { await registry.get(moduleId)?.handlers?.[hook]?.(instanceId); } catch (e) { app.log.warn({ module: moduleId, hook, err: e.message }, 'Hook de cycle de vie en erreur'); }
     };
-    hooks.disabled = (moduleId, instanceId) => notifyModule('onInstanceDisabled', moduleId, instanceId);
-    hooks.removed = async (moduleId, instanceId) => {
+    // Une instance déléguée : le satellite libère aussi ses connexions et son état en mémoire.
+    const relayGone = (kind, moduleId, instanceId, satelliteId) => (satelliteId ? satelliteHub?.instanceGone(satelliteId, { moduleId, instanceId, kind }).catch(() => {}) : undefined);
+    hooks.moved = (moduleId, instanceId, { satelliteId } = {}) => { dbGateway?.invalidate(); return relayGone('removed', moduleId, instanceId, satelliteId); };
+    hooks.disabled = async (moduleId, instanceId, { satelliteId } = {}) => { await notifyModule('onInstanceDisabled', moduleId, instanceId); await relayGone('disabled', moduleId, instanceId, satelliteId); };
+    hooks.removed = async (moduleId, instanceId, { satelliteId } = {}) => {
+      await relayGone('removed', moduleId, instanceId, satelliteId);
       await scheduler?.removeInstance(instanceId);
       await notifyModule('onInstanceRemoved', moduleId, instanceId);
       bus.emit({ type: 'core.instance.removed', severity: 'info', payload: { moduleId, instanceId } }); // nettoie les états dérivés (ex. observations d'alertes)
@@ -246,7 +261,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     let storage = null;
     let updater = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
@@ -281,7 +296,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
-      getInstance: service.getDecrypted, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
+      getInstance: service.getDecrypted, getRemote: () => satelliteHub, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
       integrations: integrations?.service ?? null, alerts, license, instancesService: service, users: repos.users ?? null, storage,
     });
     // Modules à instance unique (manifeste `singleton`) : l'instance est semée au démarrage.
@@ -354,6 +369,14 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Temps réel : seulement si l'auth est active (le handshake exige un JWT).
     if (repos.users) gateway = attachGateway({ app, bus, registry, repos, config, clientMessages });
 
+    // Satellites : canal sortant des agents distants (espace de noms /satellite) + administration (enterprise).
+    if (gateway && satService && license) {
+      dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances });
+      satelliteHub = createSatelliteHub({ io: gateway.io, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway });
+      await app.register(satelliteRoutes, { service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
+      app.addHook('onClose', async () => satelliteHub.close());
+    }
+
     // Récepteur de traps SNMP : uniquement si port ET communautés sont configurés.
     let traps = null;
     if (config.snmpTrapPort) {
@@ -410,7 +433,8 @@ export async function buildSetupServer({ config = defaultConfig, setup } = {}) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    await launch({ buildServer, buildSetupServer, log: console });
+    if (process.env.OLOGICOS_ROLE === 'satellite') await (await import('./satellite/runtime.js')).launchSatellite({ log: console });
+    else await launch({ buildServer, buildSetupServer, log: console });
   } catch (e) {
     console.error(`\nDémarrage impossible : ${e.message}\n`);
     process.exit(1);

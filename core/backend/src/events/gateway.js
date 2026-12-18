@@ -13,6 +13,7 @@ const NOTIFY = new Set(['warning', 'error', 'critical']);
 export function attachGateway({ app, bus, registry, repos, config, clientMessages = null }) {
   const io = new Server(app.server, {
     path: '/socket.io',
+    maxHttpBufferSize: 10 * 1024 * 1024, // réponses de routes relayées par un satellite (≤ 6 Mo + base64) ; les sockets sont authentifiés
     cors: config.corsOrigins?.length ? { origin: config.corsOrigins, credentials: true } : undefined,
   });
 

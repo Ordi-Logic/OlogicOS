@@ -77,6 +77,9 @@ export interface CredentialSlot {
 
 export interface Manifest {
   singleton?: boolean;
+  /** Services du cœur requis : tout module qui en demande un ne peut pas être exécuté sur un satellite. */
+  permissions?: string[];
+  satellite?: { supported?: boolean };
   id: string; version: string; name: string; description?: string; icon?: string; category?: string;
   connectors?: string[];
   instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[]; credentialSlots?: CredentialSlot[] };
@@ -102,6 +105,8 @@ export interface Instance {
   status: InstanceStatus; lastSeenAt: string | null; tags: string[]; createdAt: string; updatedAt: string;
   /** slot → id de l'entrée du coffre-fort liée. */
   vaultBindings?: Record<string, string>;
+  /** Satellite d'exécution ; `null` ou absent = console maître. */
+  satelliteId?: string | null;
 }
 
 export interface SystemEvent {

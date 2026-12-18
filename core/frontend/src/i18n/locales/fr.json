@@ -264,6 +264,22 @@
     "secretKeep": "Laisser vide pour conserver la valeur actuelle",
     "secretSet": "Secret enregistré",
     "adminOnly": "Seul un administrateur peut modifier les instances.",
+    "runOn": {
+      "label": "Exécuter sur",
+      "master": "Console maître",
+      "hint": "Une instance exécutée sur un satellite est collectée depuis son site ; tout reste visible ici.",
+      "offline": "hors ligne",
+      "saving": "Application…",
+      "unavailable": "Satellite indisponible",
+      "badge": "Satellite : {{name}}",
+      "errors": {
+        "LICENSE_FEATURE_REQUIRED": "Licence Enterprise requise pour exécuter une instance sur un satellite.",
+        "MODULE_NEEDS_CORE_SERVICES": "Ce module dépend de services de la console maître et ne peut pas tourner sur un satellite.",
+        "MODULE_NOT_DELEGABLE": "Ce module ne peut pas tourner sur un satellite.",
+        "MODULE_SINGLETON": "Un module à instance unique ne peut pas tourner sur un satellite.",
+        "generic": "Impossible de changer le site d'exécution."
+      }
+    },
     "count_one": "{{count}} instance",
     "count_other": "{{count}} instances"
   },
@@ -504,6 +520,7 @@
       "integrations": "Connecteurs & Intégrations",
       "updates": "Mises à jour & Versions",
       "license": "Licence & Édition",
+      "satellites": "Satellites (sites distants)",
       "modules": "Modules affichés"
     },
     "errors": {
@@ -780,6 +797,49 @@
         "users_delete": "Utilisateur supprimé",
         "settings_update": "Paramètres modifiés",
         "settings_notify_test": "Notification de test"
+      }
+    },
+    "satellites": {
+      "intro": "Un satellite est un agent OlogicOS léger installé sur un site distant ou une machine dédiée. Il se connecte en sortie à cette console : aucun port à ouvrir sur le site, et tout reste visible ici.",
+      "locked": "Les satellites sont réservés à l'édition Enterprise. Activez une licence Enterprise dans « Licence & Édition » pour en créer.",
+      "add": "Ajouter un satellite",
+      "empty": "Aucun satellite configuré.",
+      "name": "Nom",
+      "siteLabel": "Site / emplacement (facultatif)",
+      "masterUrl": "URL de cette console vue par le satellite",
+      "masterUrlHint": "Par défaut l'adresse utilisée dans votre navigateur. Utilisez https:// dès que le satellite n'est pas sur le même réseau privé.",
+      "create": "Créer",
+      "status": {
+        "online": "En ligne",
+        "offline": "Hors ligne",
+        "pending": "En attente d'enrôlement",
+        "revoked": "Révoqué"
+      },
+      "version": "Version {{v}}",
+      "lastSeen": "Dernier contact : {{d}}",
+      "never": "jamais",
+      "deployTitle": "Commandes de déploiement",
+      "deployHint": "Le jeton d'enrôlement est affiché une seule fois et ne sert qu'une fois. Copiez-le maintenant ; vous pourrez en régénérer un.",
+      "script": "Linux (systemd)",
+      "docker": "Docker",
+      "compose": "Docker Compose (dépôt déjà cloné)",
+      "copy": "Copier",
+      "copied": "Copié",
+      "newToken": "Nouveau jeton",
+      "outdated": "Mise à jour requise",
+      "outdatedHint": "La version de ce satellite diffère de celle de la console. Relancez la commande de déploiement (Nouveau jeton) avec la même version que le maître.",
+      "revoke": "Révoquer",
+      "revokeTitle": "Révoquer le satellite",
+      "revokeConfirm": "« {{name}} » sera déconnecté immédiatement et ne pourra plus se reconnecter. Ses instances ne seront plus supervisées.",
+      "deleteTitle": "Supprimer le satellite",
+      "deleteConfirm": "Supprimer définitivement « {{name}} » ?",
+      "errors": {
+        "NAME_TAKEN": "Ce nom est déjà utilisé.",
+        "INVALID_NAME": "Nom invalide (1 à 60 caractères).",
+        "INVALID_MASTER_URL": "URL de la console invalide (http(s)://…).",
+        "LICENSE_FEATURE_REQUIRED": "Licence Enterprise requise.",
+        "REVOKED": "Ce satellite est révoqué.",
+        "generic": "Une erreur est survenue. Réessayez."
       }
     },
     "integrations": {
@@ -1079,7 +1139,8 @@
         "report-builder": "Générateur de rapports",
         "incident-escalation": "Escalade des incidents",
         "auto-updater": "Mises à jour automatiques",
-        "integrations-pro": "Intégrations Pro"
+        "integrations-pro": "Intégrations Pro",
+        "satellites": "Satellites (sites distants)"
       },
       "activateTitle": "Activer une licence",
       "activateHint": "Collez la clé reçue d'Ordi-Logic (OLOGIC-V1…). Elle s'applique immédiatement, sans redémarrage.",

@@ -41,7 +41,7 @@ export function fmtCell(v, type, lang) {
   else s = String(v);
   return s.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
-export const sevTone = (s) => (['ok', 'up', 'running', 'healthy', 'protected', 'valid'].includes(String(s).toLowerCase()) ? 'ok' : ['failed', 'stale', 'down', 'error', 'critical', 'expired'].includes(String(s).toLowerCase()) ? 'danger' : ['warning', 'degraded', 'stopped', 'paused'].includes(String(s).toLowerCase()) ? 'warn' : null);
+export const sevTone = (s) => (['ok', 'up', 'running', 'healthy', 'protected', 'valid', 'active', 'success', 'unchanged'].includes(String(s).toLowerCase()) ? 'ok' : ['failed', 'failure', 'not_found', 'stale', 'down', 'error', 'critical', 'expired'].includes(String(s).toLowerCase()) ? 'danger' : ['warning', 'degraded', 'stopped', 'paused'].includes(String(s).toLowerCase()) ? 'warn' : null);
 
 /** Markdown restreint → blocs { t:'h'|'p'|'ul', … } avec segments inline { text, b, i, c }. Aucun HTML, aucun lien actif. */
 export function parseMarkdown(md) {

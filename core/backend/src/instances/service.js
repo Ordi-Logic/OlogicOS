@@ -302,7 +302,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   }
 
   return {
-    create, validateCreate, update, setVaultBindings, remove, getDecrypted, toPublic,
+    create, validateCreate, checkSatellite, update, setVaultBindings, remove, getDecrypted, toPublic,
     get: async (id) => toPublic(await getRaw(id)),
     list: async (filter = {}) => (await instances.list(filter)).map(toPublic),
   };

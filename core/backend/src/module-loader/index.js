@@ -46,6 +46,14 @@ export function semanticErrors(manifest, dirName) {
       if (t.approvalSecrets.fields.some((k) => (t.inputSchema?.required ?? []).includes(k))) errs.push(`outil MCP "${t.name}" : un champ approvalSecrets ne peut pas être requis dans inputSchema`);
     }
   }
+  for (const t of manifest.mcp?.tools ?? []) {
+    const r = t.satelliteRoute; if (!r) continue;
+    const props = Object.keys(t.inputSchema?.properties ?? {});
+    if (!t.noInstance) errs.push(`outil MCP "${t.name}" : satelliteRoute exige noInstance`);
+    if (!!r.refArg === !!r.instanceArg) errs.push(`outil MCP "${t.name}" : satelliteRoute exige exactement un de refArg / instanceArg`);
+    for (const k of [r.refArg, r.instanceArg]) if (k && !props.includes(k)) errs.push(`outil MCP "${t.name}" : satelliteRoute référence un argument absent de inputSchema`);
+    if (r.instanceArg && (t.inputSchema?.required ?? []).includes(r.instanceArg)) errs.push(`outil MCP "${t.name}" : l'argument satelliteRoute.instanceArg doit être facultatif`);
+  }
   for (const r of manifest.mcp?.resources ?? []) {
     if (!r.uriTemplate.startsWith(`${manifest.id}://`)) errs.push(`ressource MCP "${r.uriTemplate}" doit commencer par "${manifest.id}://"`);
     if (!r.uriTemplate.includes('{instanceId}')) errs.push(`ressource MCP "${r.uriTemplate}" doit contenir {instanceId}`);

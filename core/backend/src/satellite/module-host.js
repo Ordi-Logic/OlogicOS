@@ -128,9 +128,11 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
       const entry = await ensure(moduleId);
       const fn = entry.handlers.mcp[handler];
       if (typeof fn !== 'function') throw new Error('HANDLER_NOT_FOUND');
-      const inst = dec(instance);
-      if (inst.moduleId !== moduleId) throw new Error('BAD_INSTANCE');
-      instances.set(String(inst._id ?? inst.id), inst);
+      const inst = instance == null ? null : dec(instance); // `null` : outil `noInstance` (cible en arguments)
+      if (inst) {
+        if (inst.moduleId !== moduleId) throw new Error('BAD_INSTANCE');
+        instances.set(String(inst._id ?? inst.id), inst);
+      }
       const ac = new AbortController();
       let timer;
       try {

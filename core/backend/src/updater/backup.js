@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdir, writeFile, readdir, rm, chmod } from 'node:fs/promises';
 import path from 'node:path';
+import { tarBin, execOpts } from './strategies/platform.js';
 
 const run = promisify(execFile);
 /** Collections de configuration sauvegardées (secrets déjà chiffrés AES-256-GCM : le dump n'expose aucun clair). */
@@ -17,7 +18,7 @@ export async function createBackup({ rootDir, db, tag, withDb = true, log = () =
   const dir = path.join(rootDir, 'backups', 'updates', `${stamp}_${String(tag).replace(/[^\w.-]/g, '_')}`);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const archive = path.join(dir, 'code.tar.gz');
-  await run('tar', ['-czf', archive, '--exclude=./node_modules', '--exclude=./backups', '--exclude=./data', '--exclude=./core/frontend/node_modules', '--exclude=./.git', '-C', rootDir, '.'], { timeout: 10 * 60_000, maxBuffer: 1 << 20 });
+  await run(tarBin(), ['-czf', archive, '--exclude=./node_modules', '--exclude=./backups', '--exclude=./data', '--exclude=./core/frontend/node_modules', '--exclude=./.git', '-C', rootDir, '.'], execOpts({ timeout: 10 * 60_000, maxBuffer: 1 << 20 }));
   await chmod(archive, 0o600);
   log('archive du code créée');
   if (withDb && db) {

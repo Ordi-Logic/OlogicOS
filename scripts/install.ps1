@@ -414,18 +414,31 @@ function Start-Native {
   New-Item -ItemType Directory -Force -Path $logs | Out-Null
   $log = Join-Path $logs ($(if ($Role -eq 'satellite') { 'ologicos-satellite.log' } else { 'ologicos.log' }))
   # La boucle relance le serveur quel que soit son code de sortie (le Planificateur ne relance que sur code d'erreur).
+  # Mises à jour automatiques : pendant la bascule des dossiers, l'updater crée <app>.updater\hold ; le lanceur attend alors
+  # (max ~10 min) et ne garde AUCUN dossier courant dans l'application (sinon Windows interdit de la renommer).
   $cmd = Join-Path $Dir 'run.cmd'
   $content = @(
     '@echo off',
-    "cd /d `"$App`"",
+    'rem ologicos-hold : lanceur compatible avec les mises a jour automatiques',
+    'cd /d "%~dp0"',
     ':loop',
+    'set n=0',
+    ':hold',
+    "if not exist `"${App}.updater\hold`" goto run",
+    'set /a n+=1',
+    "if %n% GEQ 300 del `"${App}.updater\hold`" 2>nul",
+    'timeout /t 2 /nobreak >nul',
+    'goto hold',
+    ':run',
+    "cd /d `"$App`"",
     "`"$node`" --env-file-if-exists=`"$App\.env`" core\backend\src\server.js >> `"$log`" 2>&1",
+    'cd /d "%~dp0"',
     'timeout /t 3 /nobreak >nul',
     'goto loop'
   ) -join "`r`n"
   [System.IO.File]::WriteAllText($cmd, $content + "`r`n", [System.Text.Encoding]::ASCII)
 
-  $action = New-ScheduledTaskAction -Execute $env:ComSpec -Argument "/c `"$cmd`"" -WorkingDirectory $App
+  $action = New-ScheduledTaskAction -Execute $env:ComSpec -Argument "/c `"$cmd`"" -WorkingDirectory $Dir
   $trigger = New-ScheduledTaskTrigger -AtStartup
   $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable `

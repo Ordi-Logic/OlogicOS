@@ -31,6 +31,17 @@ Variables d'environnement : `DEPLOYMENT_MODE` (`docker`, `standalone`, `git` —
 Exigences : le **dossier parent** de l'application doit être inscriptible par l'utilisateur du service, sinon `NOT_WRITABLE` (ex. : installer dans `/opt/ologicos/app` avec `/opt/ologicos` appartenant à `ologicos`, et non directement dans `/opt/OlogicOS`) ; le service doit être relancé
 automatiquement après `exit 0` — systemd : `Restart=always`, et soit `KillMode=process` soit un service autorisé à utiliser `systemd-run` (sinon la mise à jour est refusée avec `WATCHDOG_UNAVAILABLE`, car le chien de garde serait tué avec le service) ; PM2 : `autorestart` (défaut) ; sinon `UPDATER_RESTART=systemd|pm2` + `UPDATER_RESTART_TARGET`.
 
+### Windows (installateur `install.ps1`)
+
+Windows interdit de renommer un dossier occupé (répertoire courant du serveur, `cmd.exe`, modules `.node` ouverts) : la bascule n'est donc **pas** faite par le serveur mais par le chien de garde, **serveur arrêté** :
+
+1. Après le build, l'updater écrit `<racine>.updater\hold`, lance le chien de garde (cwd = dossier d'état, jamais l'application) et quitte.
+2. `run.cmd` (marqueur `ologicos-hold`) ne relance pas le serveur tant que `hold` existe (garde-fou : levé seul après ~10 min) et ne garde aucun dossier courant dans l'application.
+3. Le chien de garde réessaie `rename` jusqu'à l'arrêt du processus (≤ 90 s), échange les dossiers, lève `hold`, puis sonde `/api/health`. Échec de santé : `hold` posé, nouveau processus tué (pid), dossiers restaurés, `hold` levé. Bascule impossible : instance précédente relancée, statut `rolled_back`.
+
+Outils : `%SystemRoot%\System32\tar.exe` (bsdtar, jamais un GNU tar du PATH), `npm` lancé via le shell (`.cmd`), environnement Windows minimal transmis (jamais de secret). Liens physiques NTFS à la place de `cp -al`.
+Une installation créée avec une ancienne version de `install.ps1` a un `run.cmd` sans marqueur : la mise à jour est refusée (`WINDOWS_RUNNER_OUTDATED`) jusqu'au remplacement de `run.cmd` (réexécuter l'installateur dans un nouveau dossier ou copier le `run.cmd` généré). PM2 sous Windows n'est pas pris en charge pour la mise à jour automatique.
+
 Restauration manuelle : arrêter le service, `mv <racine> <racine>.failed && mv <racine>.previous <racine>`, redémarrer.
 
 ## Mode Docker (`DEPLOYMENT_MODE=docker`)

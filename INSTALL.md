@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Mode docker -Port 8080
 
 Options : `Get-Help .\install.ps1 -Detailed` ; aperçu sans rien modifier : `-DryRun`. Satellite : `-Role satellite -MasterUrl https://… -EnrollToken olenr_… -Yes`.
 
-> **Limites sous Windows :** les mises à jour automatiques de *Paramètres système → Mises à jour* ne sont pas prises en charge (le remplacement du dossier de l'application échoue tant que le processus l'utilise) ; mettez à jour en réinstallant dans un nouveau dossier et en reprenant `data\`. Les journaux sont dans `<dossier>\logs`. La compilation (`npm ci`) s'exécute avec les droits de l'administrateur qui lance le script.
+> **Mises à jour sous Windows :** les mises à jour automatiques (*Paramètres système → Mises à jour*) sont prises en charge avec le lanceur `run.cmd` généré par ce script (bascule des dossiers par le chien de garde, serveur arrêté ; détails : `docs/mise-a-jour.md`). Une installation faite avec une version antérieure du script doit être réinstallée (`WINDOWS_RUNNER_OUTDATED`). Les journaux sont dans `<dossier>\logs`. La compilation (`npm ci`) s'exécute avec les droits de l'administrateur qui lance le script.
 
 Les sections suivantes décrivent l'installation manuelle.
 

@@ -1,4 +1,4 @@
-import { readFile, rm, mkdir } from 'node:fs/promises';
+import { readFile, rm, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listReleases, toRelease, UpdaterError, REPO_RE } from './github.js';
@@ -6,7 +6,8 @@ import { classify, isEligible, pickLatest, inWindow, isValidTag, clean } from '.
 import { createHistory } from './history.js';
 import { createState } from './state.js';
 import { createBackup } from './backup.js';
-import { writePending, readJson, clearState, pendingFile, resultFile, spawnWatchdog, watchdogStrategy } from './watchdog.js';
+import { writePending, readJson, clearState, pendingFile, resultFile, holdFile, spawnWatchdog, watchdogStrategy } from './watchdog.js';
+import { isWin } from './strategies/platform.js';
 import * as standalone from './strategies/standalone.js';
 import { dockerAvailable, triggerWebhook } from './strategies/docker.js';
 
@@ -27,6 +28,7 @@ export function createUpdater({
   rootDir = path.resolve(rootDir); // DEFAULT_ROOT finit par `/` ; utilisé aussi par le chien de garde (`${rootDir}.failed`)
   const mode = config.deploymentMode || 'standalone'; // docker | standalone | git
   const dirs = standalone.dirsFor(rootDir);
+  const offlineSwap = isWin() || config.updaterOfflineSwap === true; // bascule faite par le chien de garde, serveur arrêté
   const healthUrl = config.updaterHealthUrl || `http://127.0.0.1:${config.port ?? 3000}/api/health`;
   let current = '0.0.0';
   let latest = null; let checkedAt = null; let lastError = null;
@@ -169,14 +171,26 @@ export function createUpdater({
     await progress(historyId, 'switching', 'Bascule atomique du répertoire applicatif');
     await mkdir(stateDir, { recursive: true, mode: 0o700 });
     await clearState(stateDir);
-    await standalone.swap({ rootDir, staging, previous });
+    // Windows : le dossier en service ne peut pas être renommé par ce processus ; le chien de garde le fera, serveur arrêté.
+    if (!offlineSwap) await standalone.swap({ rootDir, staging, previous });
     await writePending(stateDir, {
+      ...(offlineSwap ? { offlineSwap: true, stagingDir: staging } : {}),
       from: current, to: rel.version, tag: rel.tagName, historyId, rootDir, previousDir: previous, healthUrl,
       ...(config.updaterHealthFile ? { healthFile: config.updaterHealthFile, expectVersion: rel.version } : {}), // satellite : pas de port, santé = reconnexion au maître
       restart: { mode: config.updaterRestart || 'exit', target: config.updaterRestartTarget || '' },
       startDelayMs: config.updaterStartDelayMs ?? 5000, timeoutMs: (config.updaterHealthTimeoutS ?? 30) * 1000, pid: null, switchedAt: new Date().toISOString(),
     });
-    try { await spawnWatchdog({ stateDir, strategy }); } catch (e) { await log1('Chien de garde non démarré : restauration manuelle requise en cas d\'échec'); log.error?.({ code: e.code }, 'Chien de garde non démarré'); }
+    if (offlineSwap) {
+      try {
+        await writeFile(holdFile(stateDir), '', { mode: 0o600 });
+        await spawnWatchdog({ stateDir, strategy });
+      } catch (e) { // rien n'a été basculé : on libère le lanceur et l'instance en cours reste intacte
+        await rm(holdFile(stateDir), { force: true }).catch(() => {});
+        await rm(staging, { recursive: true, force: true }).catch(() => {});
+        await clearState(stateDir);
+        throw new UpdaterError('WATCHDOG_UNAVAILABLE');
+      }
+    } else try { await spawnWatchdog({ stateDir, strategy }); } catch (e) { await log1('Chien de garde non démarré : restauration manuelle requise en cas d\'échec'); log.error?.({ code: e.code }, 'Chien de garde non démarré'); }
     await progress(historyId, 'restarting', 'Redémarrage du service (surveillance /api/health pendant 30 s)');
     bus?.emit({ type: 'system.update.restarting', severity: 'info', persist: true, payload: { from: current, to: rel.version } });
     exit();

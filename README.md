@@ -127,6 +127,7 @@ OlogicOS ships in three editions. The edition is set by an Ed25519-signed licens
 | **Network Devices** | `network-devices` | Monitoring and administration of L2/L3 switches and routers (Cisco IOS, Cisco Small Business, TP-Link Omada, generic SNMP) driven by hardware profiles. |
 | **Cisco Mobility Express** | `cisco-mobility-express` | Cisco Mobility Express (AireOS) wireless controller: access points, SSIDs and Wi-Fi clients. |
 | **AdGuard Home** | `adguard-home` | DNS, query log, local rewrites and filter lists. |
+| **Cloudflare** | `cloudflare` | DNS zones and records, dynamic DNS, cache, zone security, tunnels, audit log. |
 | **Ping Monitor (Network monitor)** | `ping-monitor` | Availability and latency of HTTP(S), TCP and ICMP targets. |
 | **Network Scanner** | `network-scanner` | Network discovery: host inventory, port scan, service identification and drift detection per network segment. |
 | **Network Topology** | `network-topology` | Interactive topology map (L2/L3 and virtualization) automatically correlated from other modules (singleton). |

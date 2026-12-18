@@ -77,7 +77,7 @@ export interface CredentialSlot {
 
 export interface Manifest {
   singleton?: boolean;
-  /** Services du cœur requis : tout module qui en demande un ne peut pas être exécuté sur un satellite. */
+  /** Services du cœur requis : un module n'est exécutable sur un satellite que si toutes ses permissions sont pontées (voir RunOnPicker). */
   permissions?: string[];
   satellite?: { supported?: boolean };
   id: string; version: string; name: string; description?: string; icon?: string; category?: string;

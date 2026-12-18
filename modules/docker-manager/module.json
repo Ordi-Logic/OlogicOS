@@ -9,6 +9,7 @@
   "connectors": [
     "docker"
   ],
+  "satellite": { "realtime": { "instanceKeys": ["instanceId"] } },
   "permissions": [
     "realtime:user",
     "realtime:session"

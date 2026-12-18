@@ -1,12 +1,18 @@
 /**
- * Un module est « délégable » à un satellite s'il n'a besoin d'aucun service d'état global du cœur (`permissions` : MCP,
- * intégrations, stockage, temps réel utilisateur, licence…) et n'est pas `singleton`. Le manifeste peut aussi se fermer
- * explicitement : `"satellite": { "supported": false }`.
+ * Permissions du manifeste qu'un satellite sait servir par un pont vers le maître (`satellites/service-gateway.js`, `satellite/module-host.js`).
+ * Toute autre permission (`integrations:use`, `users:resolve`, `instances:manage`, `license:read`, `events:subscribe`…) dépend d'un état
+ * global du cœur et ferme la délégation. Une permission n'est ajoutée ici qu'une fois son pont livré ET testé.
+ */
+export const SATELLITE_BRIDGED = new Set(['instances:read', 'mcp:invoke', 'realtime:user', 'realtime:session', 'ssh:federate', 'storage:access']);
+
+/**
+ * Un module est « délégable » à un satellite si toutes ses `permissions` sont pontées et s'il n'est pas `singleton`.
+ * Le manifeste peut aussi se fermer explicitement : `"satellite": { "supported": false }`.
  */
 export function delegable(manifest) {
   if (!manifest) return { ok: false, reason: 'MODULE_UNKNOWN' };
   if (manifest.satellite?.supported === false) return { ok: false, reason: 'MODULE_NOT_DELEGABLE' };
   if (manifest.singleton) return { ok: false, reason: 'MODULE_SINGLETON' };
-  if ((manifest.permissions ?? []).length) return { ok: false, reason: 'MODULE_NEEDS_CORE_SERVICES' };
+  if ((manifest.permissions ?? []).some((p) => !SATELLITE_BRIDGED.has(p))) return { ok: false, reason: 'MODULE_NEEDS_CORE_SERVICES' };
   return { ok: true, reason: null };
 }

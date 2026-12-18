@@ -73,6 +73,13 @@ export async function register(ctx) {
   ctx.router.post('/probe', async (req) => { const i = req.body.instanceId ? await ctx.getInstance(req.body.instanceId) : null; return { where: i ? (i.satelliteId ? 'satellite' : 'local') : 'local', host: req.body.host }; });
   ctx.router.get('/:instanceId/short', async (req) => ({ where: (await ctx.getInstance(req.params.instanceId)).satelliteId ? 'satellite' : 'local' }));
   ctx.router.get('/instances/:id/big', async (req, reply) => reply.type('application/octet-stream').send(Buffer.alloc(Number(req.query.mb) * 1024 * 1024 + 5).map((_, k) => k % 251)));
+  ctx.router.post('/instances/:id/act', async (req) => {
+    const i = await ctx.getInstance(req.params.id);
+    ctx.router.audit?.(req, 'demo-sat.act.run', { target: { type: 'instance', id: i.id }, outcome: 'success', meta: { n: 1 } });
+    ctx.router.audit?.(req, 'autre.module.action', { meta: {} }); // préfixe d'un autre module : refusé par le maître
+    ctx.router.audit?.(req, 'demo-sat.act.other', { target: { type: 'instance', id: 'autre-id' }, meta: { token: 'x'.repeat(5000) } });
+    return { ok: true };
+  });
   ctx.router.get('/instances/:id/missing', async (req, reply) => reply.code(404).send({ error: 'nope' }));
   return { mcp: {
     probe: async (args, c) => ({ host: c.instance.config.host, echo: args.msg, token: c.instance.config.token === 's3cret', role: c.principal?.role ?? null, at: new Date(), where: c.instance.satelliteId ? 'satellite' : 'local' }),
@@ -360,6 +367,18 @@ test('routes HTTP d\'une instance déléguée : relayées après les contrôles 
   assert.equal((await opCall('GET', `${base}/instances/${remote.id}/where`)).json().role, 'operator');
   assert.equal((await app.inject({ method: 'GET', url: `${base}/instances/${remote.id}/where` })).statusCode, 401);
 
+  // Audit d'une route relayée : le satellite n'a pas d'auditeur, le maître écrit les entrées valides avec l'identité de la requête.
+  const act = await call('POST', `${base}/instances/${remote.id}/act`, {});
+  assert.equal(act.statusCode, 200, act.body);
+  await new Promise((r) => setTimeout(r, 50));
+  const rows = repos.audit._all.filter((a) => a.action.startsWith('demo-sat.act.'));
+  assert.deepEqual(rows.map((a) => a.action).sort(), ['demo-sat.act.other', 'demo-sat.act.run']); // préfixe d'un autre module refusé
+  const run = rows.find((a) => a.action === 'demo-sat.act.run');
+  assert.deepEqual([run.actorEmail, run.targetType, run.targetId, run.outcome], ['admin@x.io', 'instance', remote.id, 'success']);
+  assert.equal(run.meta.satelliteId, satellite.id);
+  const other = rows.find((a) => a.action === 'demo-sat.act.other');
+  assert.equal(other.targetId, null, 'cible limitée à l\'instance relayée'); assert.deepEqual(other.meta, { satelliteId: satellite.id }, 'méta trop grosse écartée');
+  assert.equal((await call('POST', `${base}/instances/${local.id}/act`, {})).statusCode, 200);
   // Réponse de plus de 6 Mo : retenue par le satellite, tirée par morceaux par le maître (octets identiques) ; au-delà de 128 Mo : 502.
   r = await call('GET', `${base}/instances/${remote.id}/big?mb=9`);
   assert.equal(r.statusCode, 200);

@@ -1,5 +1,5 @@
 // Journal d'audit (collection audit_logs). Jamais de secret : `meta` est filtré par liste blanche de clés.
-const META_KEYS = new Set(['fields', 'role', 'from', 'to', 'reason', 'section', 'channel', 'username', 'email', 'isActive', 'allowedModules', 'tier', 'state']);
+const META_KEYS = new Set(['fields', 'role', 'from', 'to', 'reason', 'section', 'channel', 'username', 'email', 'isActive', 'allowedModules', 'tier', 'state', 'satelliteId']);
 
 export function sanitizeMeta(meta = {}) {
   const out = {};

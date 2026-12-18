@@ -67,6 +67,15 @@ export function createSatelliteHub({ io, service, bus, license, log, version = n
 
     storage.attach(socket, id);
 
+    // Progression / résultat d'une mise à jour du satellite (il redémarre : l'état est renvoyé à chaque reconnexion). Valeurs bornées, jamais de détail brut.
+    socket.on('updateStatus', (u) => {
+      if (!u || typeof u !== 'object') return;
+      const st = ['running', 'completed', 'failed', 'rolled_back'].includes(u.status) ? u.status : 'running';
+      const lastUpdate = { step: String(u.step ?? '').slice(0, 30), status: st, percent: Math.min(100, Math.max(0, Number(u.percent) || 0)), to: typeof u.to === 'string' ? u.to.slice(0, 40) : null, code: typeof u.code === 'string' && /^[A-Za-z_]{1,40}$/.test(u.code) ? u.code : null, at: new Date(clock()) };
+      service.touch(id, { lastUpdate }).catch(() => {});
+      if (st !== 'running') bus.emit({ type: st === 'completed' ? 'core.satellite.updated' : 'core.satellite.update_failed', severity: st === 'completed' ? 'info' : 'warning', payload: { satelliteId: id, name, to: lastUpdate.to, status: st, code: lastUpdate.code } });
+    });
+
     socket.on('heartbeat', (info) => {
       const set = { lastSeenAt: new Date(clock()), status: 'online' };
       if (typeof info?.version === 'string') set.version = info.version.slice(0, 40);
@@ -148,6 +157,14 @@ export function createSatelliteHub({ io, service, bus, license, log, version = n
       const res = await socket.timeout(timeoutMs + 5000).emitWithAck('callTool', { moduleId, handler, args: enc(args ?? {}), instance: enc(instance), principal, timeoutMs }).catch(() => { throw new Error('SATELLITE_TIMEOUT'); });
       if (!res?.ok) throw new Error(String(res?.error ?? 'SATELLITE_ERROR').slice(0, 300));
       return res.result === undefined ? undefined : dec(res.result);
+    },
+    /** Demande de mise à jour au satellite : il choisit lui-même sa source (dépôt de son environnement) et vérifie l'archive (SHA-256). */
+    async selfUpdate(satelliteId, tag) {
+      const socket = sockets.get(String(satelliteId));
+      if (!socket) throw Object.assign(new Error('SATELLITE_OFFLINE'), { code: 'SATELLITE_OFFLINE' });
+      const res = await socket.timeout(45_000).emitWithAck('selfUpdate', { tag }).catch(() => { throw Object.assign(new Error('SATELLITE_TIMEOUT'), { code: 'SATELLITE_TIMEOUT' }); });
+      if (!res?.ok) throw Object.assign(new Error(String(res?.code ?? 'UPDATE_FAILED')), { code: String(res?.code ?? 'UPDATE_FAILED').slice(0, 40) });
+      return res.result ?? {};
     },
     /** Relaie une requête HTTP de module (déjà authentifiée et autorisée par le maître) vers le satellite qui porte l'instance. */
     async httpRelay(satelliteId, msg, { timeoutMs = 60_000 } = {}) {

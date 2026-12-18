@@ -16,6 +16,10 @@ const resultPath = path.join(path.dirname(pendingPath), 'result.json');
 const write = (r) => writeFile(resultPath, JSON.stringify({ ...r, at: new Date().toISOString(), historyId: p.historyId }), { mode: 0o600 });
 
 async function healthy() {
+  if (p.healthFile) { // satellite : « connecté au maître, en version attendue, écrit il y a moins de 20 s »
+    const h = await readJson(p.healthFile);
+    return h?.connected === true && h.version === p.expectVersion && Date.now() - Date.parse(h.at) < 20_000;
+  }
   try {
     const res = await fetch(p.healthUrl, { signal: AbortSignal.timeout(3000) });
     return res.ok && (await res.json())?.status === 'ok';

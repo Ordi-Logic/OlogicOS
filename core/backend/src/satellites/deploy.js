@@ -14,7 +14,7 @@ export class DeployError extends Error {
 
 export function createSatelliteDeployer({
   service, hub, bus = { emit() {} }, sshFederation, dockerFederation, connectors, version, emitProgress = () => {}, log = console,
-  clock = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), enrollTimeoutMs = 120_000, installTimeoutMs = 600_000, imageOverride = () => '', defaultMaster = () => null,
+  clock = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), enrollTimeoutMs = 120_000, installTimeoutMs = 600_000, imageOverride = () => '', refOverride = () => '', defaultMaster = () => null,
 }) {
   const running = new Set(); // une seule opération par cible
   const cleanVersion = () => { if (!SEMVER.test(String(version ?? ''))) throw new DeployError('MASTER_VERSION_UNKNOWN', 409); return String(version); };
@@ -59,13 +59,16 @@ export function createSatelliteDeployer({
     step('prerequisites', 10);
     const existing = (await d.listContainers({ all: true }).catch(() => [])).some((c) => (c.Names ?? []).some((n) => n === `/${CONTAINER}`));
     if (existing) throw new DeployError('ALREADY_DEPLOYED', 409);
-    const image = imageOverride() || `ologicos-satellite:${v}`;
+    // Réf. git à construire : le tag de la version du maître, sauf surcharge (maître exécuté depuis `main`, en avance sur sa release).
+    const ref = /^[A-Za-z0-9._\-/]{1,100}$/.test(refOverride()) ? refOverride() : `v${v}`;
+    const image = imageOverride() || `ologicos-satellite:${ref.replace(/[^A-Za-z0-9._-]/g, '-')}`;
     if (imageOverride()) { step('pull', 30); try { await d.pullImage(image); } catch { throw new DeployError('IMAGE_PULL_FAILED', 502); } }
-    else { step('build', 30); try { await d.buildImage({ remote: `https://github.com/${REPO}.git#v${v}`, tag: image }); } catch { throw new DeployError('IMAGE_BUILD_FAILED', 502); } }
+    else { step('build', 30); try { await d.buildImage({ remote: `https://github.com/${REPO}.git#${ref}`, tag: image }); } catch { throw new DeployError('IMAGE_BUILD_FAILED', 502); } }
     step('install', 70);
     try {
       const env = ['OLOGICOS_ROLE=satellite', `OLOGICOS_MASTER_URL=${masterUrl}`, `OLOGICOS_ENROLL_TOKEN=${enrollToken}`, ...(fingerprint ? [`OLOGICOS_MASTER_FINGERPRINT=${fingerprint}`] : [])];
-      const { id } = await d.createContainer({ name: CONTAINER, Image: image, Env: env, HostConfig: { RestartPolicy: { Name: 'unless-stopped' }, Binds: ['ologicos_satellite_data:/data/ologicos'] } });
+      const { id } = await d.createContainer({ name: CONTAINER, Image: image, Env: env, Healthcheck: { Test: ['NONE'] }, // l'agent n'écoute aucun port : sans cela le HEALTHCHECK de l'image le marque « unhealthy »
+         HostConfig: { RestartPolicy: { Name: 'unless-stopped' }, Binds: ['ologicos_satellite_data:/data/ologicos'] } });
       await d.start(id);
     } catch { throw new DeployError('INSTALL_FAILED', 502); }
   }

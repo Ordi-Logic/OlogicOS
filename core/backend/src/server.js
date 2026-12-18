@@ -399,6 +399,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         dockerFederation: createDockerFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
         emitProgress: (p) => gateway?.io?.to('system:updater').emit('system.satellite.deploy.progress', p),
         defaultMaster: () => (config.satellitePublicHost ? { masterUrl: `https://${config.satellitePublicHost}:${satelliteListener.port}`, fingerprint: satelliteListener.fingerprint } : null),
+        refOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_REF ?? '').trim(), // ex. `main` : maître plus récent que son dernier tag
         imageOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_IMAGE ?? '').trim(), // registre privé : évite la construction sur l'hôte
       });
       await app.register(satelliteRoutes, { deployer: satelliteDeployer, channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });

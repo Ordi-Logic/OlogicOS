@@ -69,6 +69,7 @@ export async function register(ctx) {
     const i = req.body.instanceId ? await ctx.getInstance(req.body.instanceId) : null;
     return { ok: true, where: i?.satelliteId ? 'satellite' : 'local', host: req.body.host };
   });
+  ctx.router.post('/probe', async (req) => { const i = req.body.instanceId ? await ctx.getInstance(req.body.instanceId) : null; return { where: i ? (i.satelliteId ? 'satellite' : 'local') : 'local', host: req.body.host }; });
   ctx.router.get('/:instanceId/short', async (req) => ({ where: (await ctx.getInstance(req.params.instanceId)).satelliteId ? 'satellite' : 'local' }));
   ctx.router.get('/instances/:id/missing', async (req, reply) => reply.code(404).send({ error: 'nope' }));
   return { mcp: {
@@ -181,7 +182,7 @@ const until = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now()
 async function setup({ real = [] } = {}) {
   const dirs = [mkdtempSync(path.join(os.tmpdir(), 'mods-')), mkdtempSync(path.join(os.tmpdir(), 'sat-'))];
   const [modulesDir, dataDir] = dirs;
-  addModule(modulesDir, 'demo-sat');
+  addModule(modulesDir, 'demo-sat', { satellite: { bodyInstanceRoutes: ['/probe'] } });
   addModule(modulesDir, 'demo-gated', { permissions: ['events:subscribe'] });
   addBridgeModule(modulesDir, 'demo-bridge');
   addRealtimeModule(modulesDir, 'demo-rt');
@@ -335,6 +336,10 @@ test('routes HTTP d\'une instance déléguée : relayées après les contrôles 
   r = await call('POST', `${base}/test-connection`, { instanceId: remote.id, host: 'nouvel-hote' });
   assert.deepEqual(r.json(), { ok: true, where: 'satellite', host: 'nouvel-hote' });
   assert.equal((await call('POST', `${base}/test-connection`, { host: 'x' })).json().where, 'local'); // sans instance : maître
+  // Route POST déclarée `bodyInstanceRoutes` (ex. scan ad hoc) : exécutée sur le satellite de l'instance du corps.
+  assert.deepEqual((await call('POST', `${base}/probe`, { instanceId: remote.id, host: 'h' })).json(), { where: 'satellite', host: 'h' });
+  assert.equal((await call('POST', `${base}/probe`, { instanceId: local.id, host: 'h' })).json().where, 'local');
+  assert.equal((await call('POST', `${base}/probe`, { host: 'h' })).json().where, 'local');
 
   // Les contrôles du maître passent AVANT le relais : un opérateur ne peut pas lancer un test réservé à l'admin.
   const opCall = (m, u, b) => app.inject({ method: m, url: u, payload: b, headers: { authorization: `Bearer ${opToken}` } });

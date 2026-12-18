@@ -177,7 +177,9 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             // Routes d'instance : `/instances/:id/…` ou `/:instanceId/…` (convention de windows, printers…).
             const paramName = /^\/(?:instances\/)?:(id|instanceId)(?:\/|$)/.exec(url)?.[1] ?? null;
             const byParam = paramName !== null;
-            if (!byParam && !(opts.method === 'POST' && url === '/test-connection')) return;
+            // POST dont l'instance est dans le corps (`instanceId`) : `/test-connection` et les routes déclarées `satellite.bodyInstanceRoutes`.
+            const bodyRoute = opts.method === 'POST' && (url === '/test-connection' || (manifest.satellite?.bodyInstanceRoutes ?? []).includes(url));
+            if (!byParam && !bodyRoute) return;
             const relay = async (req, reply) => {
               const hub = getRemote();
               if (!hub || !instancesService) return;

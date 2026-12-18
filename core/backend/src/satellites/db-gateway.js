@@ -20,7 +20,7 @@ const clean = (v, depth = 0) => {
  *  - des documents dont `instanceId` est une instance qui lui est assignée (filtre ou document, selon l'opération).
  * Les opérateurs `$where`/`$function` sont refusés ; lectures bornées (limite, `maxTimeMS`). Erreurs : codes génériques.
  */
-export function createDbGateway({ db, registry, instancesRepo, ttlMs = 5000, clock = Date.now }) {
+export function createDbGateway({ db, registry, instancesRepo, ttlMs = 5000, clock = Date.now, isServed = () => false }) {
   let snap = { at: 0, byId: new Map() };
   async function owners() {
     if (clock() - snap.at < ttlMs) return snap.byId;
@@ -59,6 +59,16 @@ export function createDbGateway({ db, registry, instancesRepo, ttlMs = 5000, clo
         if (op === 'updateOne' && f && Object.keys(f).length === 1 && typeof f[wo.key] === 'string' && Object.keys(args[1] ?? {}).join() === '$set' && !args[2]?.upsert) {
           return { ok: true, value: enc((await db.collection(collection).updateOne(f, args[1])) ?? null) };
         }
+        throw fail('FORBIDDEN');
+      }
+      // Collection « par utilisateur » (manifeste `satellite.userCollections`, ex. favoris/récents) : lecture et écriture d'UN document
+      // `{ <key>: userId }`, seulement pour un utilisateur que CE satellite sert (jamais de balayage, jamais d'autre utilisateur).
+      const uc = (registry.get(moduleId).manifest.satellite?.userCollections ?? []).find((c) => collection === `mod_${moduleId.replaceAll('-', '_')}_${c.name}`);
+      if (uc) {
+        const f = args[0]; const uid = f && typeof f === 'object' ? f[uc.key] : null;
+        if (typeof uid !== 'string' || Object.keys(f).length !== 1 || !isServed(satelliteId, uid)) throw fail('FORBIDDEN');
+        if (op === 'findOne') return { ok: true, value: enc((await db.collection(collection).findOne(f, { maxTimeMS: MAX_TIME_MS })) ?? null) };
+        if (op === 'updateOne' && Object.keys(args[1] ?? {}).join() === '$set' && args[1].$set?.[uc.key] === uid) return { ok: true, value: enc((await db.collection(collection).updateOne(f, args[1], args[2]?.upsert ? { upsert: true } : undefined)) ?? null) };
         throw fail('FORBIDDEN');
       }
       const col = db.collection(collection);

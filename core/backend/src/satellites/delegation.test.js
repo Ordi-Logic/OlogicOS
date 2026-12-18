@@ -40,7 +40,7 @@ function fakeDb() {
       countDocuments: async (f) => match(f).length,
       insertOne: async (d) => { const doc = { _id: new ObjectId(), ...d }; rows.push(doc); return { acknowledged: true, insertedId: doc._id }; },
       insertMany: async (ds) => { for (const d of ds) rows.push({ _id: new ObjectId(), ...d }); return { acknowledged: true, insertedCount: ds.length }; },
-      updateOne: async (f, u) => { const r = match(f)[0]; if (r) Object.assign(r, u.$set ?? {}); return { matchedCount: r ? 1 : 0 }; },
+      updateOne: async (f, u, o) => { const r = match(f)[0]; if (r) Object.assign(r, u.$set ?? {}); else if (o?.upsert) rows.push({ _id: new ObjectId(), ...f, ...(u.$set ?? {}) }); return { matchedCount: r ? 1 : 0 }; },
       updateMany: async () => ({}), deleteOne: async () => ({}), deleteMany: async (f) => { for (const r of match(f)) rows.splice(rows.indexOf(r), 1); return {}; },
       createIndex: async () => null,
     };
@@ -110,7 +110,7 @@ function addRealtimeModule(dir, id) {
   const m = demoManifest(id, {
     permissions: ['realtime:user', 'realtime:session', 'ssh:federate'],
     events: [`${id}.sample`, `${id}.pong`, `${id}.echo`, `${id}.next`, `${id}.bye`],
-    satellite: { realtime: { instanceKeys: ['instanceId'], sessionKey: 'sessionId' }, writeOnlyCollections: [{ name: 'audit', key: 'sessionId' }] },
+    satellite: { realtime: { instanceKeys: ['instanceId'], sessionKey: 'sessionId' }, writeOnlyCollections: [{ name: 'audit', key: 'sessionId' }], userCollections: [{ name: 'prefs', key: 'userId' }] },
     federation: { ssh: { hostKey: 'host', portKey: 'port', usernameKey: 'username', passwordKey: 'token', osType: 'linux' } },
   });
   m.instanceConfig.schema.push({ key: 'username', type: 'string' });
@@ -122,7 +122,7 @@ function addRealtimeModule(dir, id) {
   ctx.realtime.onClientMessage('${id}.echo', async ({ user, socketId }, p) => {
     const inst = await ctx.getInstance(p.instanceId);
     ctx.realtime.emitToUser(user.id, '${id}.pong', { host: inst.config.host, socketId });
-    return { sessionId: 'sess-' + p.instanceId, role: user.role, where: where() };
+    return { sessionId: 'sess-' + p.instanceId, role: user.role, where: where(), uid: user.id };
   });
   ctx.realtime.onClientMessage('${id}.next', async ({ user }, p) => ({ got: p.sessionId, user: user.id, where: where() }));
   ctx.realtime.onSocketDisconnect(({ socketId }) => ctx.events.emit('${id}.bye', { socketId }, { severity: 'warning' }));
@@ -396,6 +396,7 @@ test('temps réel pontés : messages routés vers le satellite, émissions utili
   // Instance sur le satellite : handler exécuté là-bas ; l'émission traverse le maître jusqu'au socket de l'utilisateur.
   let r = await send('demo-rt.echo', { instanceId: remote.id });
   assert.deepEqual([r.ok, r.where, r.role, r.sessionId], [true, 'satellite', 'admin', `sess-${remote.id}`]);
+  const adminId = r.uid;
   assert.ok(await until(() => events.some((e) => e.type === 'demo-rt.pong' && e.payload.host === 'h1')), 'événement utilisateur relayé');
   // Message suivant : routé par l'id de session appris à l'ouverture.
   r = await send('demo-rt.next', { sessionId: `sess-${remote.id}` });
@@ -421,7 +422,19 @@ test('temps réel pontés : messages routés vers le satellite, émissions utili
   assert.equal(Number(db.collection('mod_demo_rt_audit')._rows[0]?.n?.value ?? db.collection('mod_demo_rt_audit')._rows[0]?.n), 2);
   // resolve d'une instance qui n'appartient pas au satellite : refusé.
   assert.equal((await sat.agent.call('svc', { service: 'federation', op: 'resolve', moduleId: 'demo-rt', args: JSON.stringify({ id: local.id }) })).code, 'FORBIDDEN');
-  // Émission vers un utilisateur jamais servi : ignorée.
+  // Données par utilisateur (favoris/récents) : seulement pour un utilisateur servi par ce satellite, un document à la fois.
+  const dbq = (op, args) => sat.agent.call('db', { collection: 'mod_demo_rt_prefs', op, args: JSON.stringify(args) });
+  const J = JSON.stringify;
+  assert.equal((await dbq('updateOne', [{ userId: adminId }, { $set: { userId: adminId, recents: ['a:1'] } }, { upsert: true }])).ok, true);
+  assert.deepEqual(JSON.parse((await dbq('findOne', [{ userId: adminId }])).value).recents, ['a:1']);
+  assert.equal(db.collection('mod_demo_rt_prefs')._rows.length, 1, 'écrit sur le maître');
+  assert.equal((await dbq('findOne', [{ userId: 'autre-utilisateur' }])).code, 'FORBIDDEN', 'utilisateur non servi par ce satellite');
+  assert.equal((await dbq('findOne', [{}])).code, 'FORBIDDEN', 'pas de balayage');
+  assert.equal((await dbq('findOne', [{ userId: { $ne: adminId } }])).code, 'FORBIDDEN');
+  assert.equal((await dbq('updateOne', [{ userId: adminId }, { $set: { userId: 'autre' } }, { upsert: true }])).code, 'FORBIDDEN', 'pas de déplacement vers un autre utilisateur');
+  assert.equal((await dbq('deleteMany', [{ userId: adminId }])).code, 'FORBIDDEN');
+  void J;
+
   const before = events.length; sat.agent.send('rt', { moduleId: 'demo-rt', userId: 'inconnu', type: 'demo-rt.pong', payload: {} });
   await new Promise((r2) => setTimeout(r2, 100)); assert.equal(events.length, before);
 });

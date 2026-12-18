@@ -164,6 +164,8 @@ export function createSatelliteHub({ io, service, bus, license, log, version = n
       const m = served.get(k); m.set(String(userId), clock());
       if (m.size > 5000) for (const [u, t] of m) if (t < clock() - USER_WINDOW_MS) m.delete(u);
     },
+    /** Ce satellite a-t-il servi cet utilisateur récemment ? (borne l'accès aux données « par utilisateur » et le temps réel) */
+    serves: (satelliteId, userId) => (served.get(String(satelliteId))?.get(String(userId)) ?? 0) > clock() - USER_WINDOW_MS,
     /** Message Socket.io `module-message` d'un utilisateur, exécuté sur le satellite (rôle et accès au module déjà contrôlés par le maître). */
     async clientMessage(satelliteId, msg) {
       const socket = sockets.get(String(satelliteId));

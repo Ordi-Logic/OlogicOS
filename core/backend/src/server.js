@@ -377,7 +377,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
 
     // Satellites : canal sortant des agents distants (espace de noms /satellite) + administration (enterprise).
     if (gateway && satService && license) {
-      dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances });
+      dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
       satelliteHub = createSatelliteHub({ io: gateway.io, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
         serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
       await app.register(satelliteRoutes, { service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });

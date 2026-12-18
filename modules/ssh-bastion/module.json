@@ -23,7 +23,7 @@
   "connectors": [
     "ssh"
   ],
-  "satellite": { "realtime": { "refKeys": ["targetId"], "sessionKey": "sessionId" }, "writeOnlyCollections": [{ "name": "audit", "key": "sessionId" }] },
+  "satellite": { "realtime": { "refKeys": ["targetId"], "sessionKey": "sessionId" }, "writeOnlyCollections": [{ "name": "audit", "key": "sessionId" }], "userCollections": [{ "name": "favorites", "key": "userId" }] },
   "permissions": [
     "ssh:federate",
     "satellites:fanout",

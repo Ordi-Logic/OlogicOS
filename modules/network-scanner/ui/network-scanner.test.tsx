@@ -26,7 +26,7 @@ vi.mock('@ologicos/sdk', async (orig) => ({
   useModuleEvents: (_m: string, _i: string | undefined, fn: (e: Ev) => void) => { handlers.add(fn); handler = (e) => handlers.forEach((f) => f(e)); },
   useAuthRole: () => true,
   InstancePicker: () => null,
-  useInstances: () => ({ data: [{ id: 'a', name: 'VLAN-10-Serveurs', enabled: true, status: 'ok', config: {} }, { id: 'b', name: 'VLAN-20-IoT', enabled: true, status: 'ok', config: {} }] }),
+  useInstances: () => ({ data: [{ id: 'a', name: 'VLAN-10-Serveurs', enabled: true, status: 'ok', config: {} }, { id: 'b', name: 'VLAN-20-IoT', enabled: true, status: 'ok', config: {}, satelliteId: 's1' }] }),
 }));
 
 beforeAll(async () => {
@@ -201,6 +201,16 @@ describe('Workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scanner' }));
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/network-scanner/adhoc', { method: 'POST', json: { host: '10.0.10.5', ports: '22,80,443,8006' } }));
     expect(await screen.findByTestId('adhoc-result')).toHaveTextContent('Résultat pour 10.0.10.5');
+  });
+  it('scan ad hoc depuis un satellite : choix de l\'instance dont le site exécute le scan', async () => {
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Scan ad hoc' }));
+    fireEvent.change(screen.getByLabelText('IP ou nom d\'hôte'), { target: { value: '10.0.10.5' } });
+    fireEvent.change(screen.getByLabelText('Exécuter depuis'), { target: { value: 'b' } }); // seules les instances sur un satellite sont proposées
+    expect(within(screen.getByLabelText('Exécuter depuis')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Console maître', 'VLAN-20-IoT']);
+    fireEvent.click(screen.getByRole('button', { name: 'Scanner' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/network-scanner/adhoc', { method: 'POST', json: { host: '10.0.10.5', ports: '22,80,443,8006', instanceId: 'b' } }));
   });
   it('services : regroupés par module, statut Nouveau/Supervisé, Ignorer et Configurer', async () => {
     const { default: Workspace } = await import('./Workspace');

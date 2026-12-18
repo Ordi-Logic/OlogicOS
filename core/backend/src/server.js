@@ -34,6 +34,8 @@ import { createServiceGateway } from './satellites/service-gateway.js';
 import { createSatelliteHub } from './satellites/hub.js';
 import { createSatelliteListener } from './satellites/listener.js';
 import { satelliteRoutes } from './satellites/routes.js';
+import { createSatelliteDeployer } from './satellites/deploy.js';
+import { createDockerFederation } from './satellites/docker-federation.js';
 import { createSatelliteCascade } from './satellites/cascade.js';
 import { readProductVersion } from './satellite/version.js';
 import { createSatellitesRepo } from './repos/satellites.js';
@@ -188,7 +190,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const vault = repos.vault ? createVaultService({ repo: repos.vault, crypto, instances: repos.instances, registry, hooks: vaultHooks, log: app.log }) : null;
     // Satellites : registre créé tôt (le service d'instances valide `satelliteId`), hub Socket.io attaché plus bas avec la passerelle.
     const satService = repos.satellites ? createSatellitesService({ repo: repos.satellites }) : null;
-    let satelliteHub = null; let satelliteCascade = null; let satelliteListener = null;
+    let satelliteHub = null; let satelliteDeployer = null; let satelliteCascade = null; let satelliteListener = null;
     let dbGateway = null;
     const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService });
     let scheduler = null;
@@ -266,7 +268,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     let storage = null;
     let updater = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub, getSatelliteDeployer: () => satelliteDeployer, hasLicenseFeature: (f) => license?.hasFeature(f) === true });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
@@ -391,7 +393,16 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
       satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
         serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
-      await app.register(satelliteRoutes, { channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
+      satelliteDeployer = createSatelliteDeployer({
+        service: satService, hub: satelliteHub, bus, connectors, version: readProductVersion(), log: app.log,
+        sshFederation: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
+        dockerFederation: createDockerFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
+        emitProgress: (p) => gateway?.io?.to('system:updater').emit('system.satellite.deploy.progress', p),
+        defaultMaster: () => (config.satellitePublicHost ? { masterUrl: `https://${config.satellitePublicHost}:${satelliteListener.port}`, fingerprint: satelliteListener.fingerprint } : null),
+        refOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_REF ?? '').trim(), // ex. `main` : maître plus récent que son dernier tag
+        imageOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_IMAGE ?? '').trim(), // registre privé : évite la construction sur l'hôte
+      });
+      await app.register(satelliteRoutes, { deployer: satelliteDeployer, channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
       app.addHook('onClose', async () => satelliteHub.close());
       // Cascade : après la mise à jour du maître, ses satellites en retard suivent (opt-in `updater.cascadeSatellites`).
       if (settings) {

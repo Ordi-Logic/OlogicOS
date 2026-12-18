@@ -62,6 +62,17 @@
             "secondaryPasswordKey": { "type": "string" }, "osTypeKey": { "type": "string" }, "groupKey": { "type": "string" }, "environmentKey": { "type": "string" },
             "osType": { "enum": ["linux", "cisco-ios", "cisco-aireos", "freebsd"] }
           }
+        },
+        "docker": {
+          "type": "object",
+          "description": "Les instances du module sont des hôtes Docker : le cœur peut y déployer un satellite (connecteur `docker`, secrets lus côté backend uniquement). Chaque valeur est une clé de `instanceConfig.schema`.",
+          "required": ["connectionTypeKey"],
+          "additionalProperties": false,
+          "properties": {
+            "connectionTypeKey": { "type": "string" }, "socketPathKey": { "type": "string" }, "hostKey": { "type": "string" }, "portKey": { "type": "string" },
+            "usernameKey": { "type": "string" }, "passwordKey": { "type": "string" }, "privateKeyKey": { "type": "string" }, "passphraseKey": { "type": "string" }, "hostKeySha256Key": { "type": "string" },
+            "tlsEnabledKey": { "type": "string" }, "tlsCaKey": { "type": "string" }, "tlsCertKey": { "type": "string" }, "tlsKeyKey": { "type": "string" }
+          }
         }
       }
     },

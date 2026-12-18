@@ -856,7 +856,24 @@
         "CHECKSUM_MISSING": "The release does not publish a SHA-256 sum.",
         "CHECKSUM_MISMATCH": "Invalid release SHA-256 sum.",
         "NOT_WRITABLE": "Install directory not writable by the satellite service.",
-        "WATCHDOG_UNAVAILABLE": "Automatic rollback is not possible on this satellite (systemd)."
+        "WATCHDOG_UNAVAILABLE": "Automatic rollback is not possible on this satellite (systemd).",
+        "SSH_AUTH": "SSH authentication refused.",
+        "SSH_UNREACHABLE": "SSH host unreachable.",
+        "SUDO_REQUIRED": "The SSH account must be root or have passwordless sudo.",
+        "DOCKER_MISSING": "Docker is not installed on the host.",
+        "PREREQUISITES_FAILED": "Missing prerequisites on the host (Linux, curl).",
+        "INSTALL_FAILED": "Installation failed on the host.",
+        "DOCKER_UNREACHABLE": "Docker host unreachable.",
+        "ALREADY_DEPLOYED": "An \"ologicos-satellite\" container already exists on this host.",
+        "IMAGE_BUILD_FAILED": "Image build failed.",
+        "IMAGE_PULL_FAILED": "Image pull failed.",
+        "ENROLL_TIMEOUT": "The satellite did not enroll in time.",
+        "DEPLOY_IN_PROGRESS": "A deployment is already running on this host.",
+        "INVALID_TARGET": "Invalid target.",
+        "INVALID_MODE": "Invalid mode.",
+        "UNSUPPORTED_TARGET": "Unsupported target.",
+        "DEPLOY_UNAVAILABLE": "Deployment unavailable.",
+        "DEPLOY_FAILED": "Deployment failed."
       },
       "update": "Update",
       "updateState": {
@@ -864,6 +881,34 @@
         "completed": "Updated to {{to}}",
         "failed": "Update failed ({{code}})",
         "rolled_back": "Update cancelled: previous version restored"
+      },
+      "deployHost": "Deploy to a host",
+      "deployHostTitle": "Deploy a satellite to a host",
+      "deployHostHint": "The satellite is installed remotely from the console on an already declared machine. No command to copy.",
+      "target": "Target host",
+      "targetNone": "No Linux (SSH) or Docker host declared: add a Linux or Docker instance first.",
+      "targetSsh": "Linux (SSH)",
+      "targetDocker": "Docker",
+      "installMode": "Install mode",
+      "modeSystemd": "systemd service",
+      "modePm2": "PM2",
+      "modeDocker": "Docker (compose)",
+      "deployConfirm": "I confirm installing the satellite on this host (action on an existing machine).",
+      "deployStart": "Deploy",
+      "deployState": {
+        "running": "Deployment: {{step}} ({{pct}}%)",
+        "completed": "Deployed and enrolled",
+        "failed": "Deployment failed ({{code}})"
+      },
+      "deploySteps": {
+        "start": "starting",
+        "prerequisites": "prerequisites",
+        "build": "building image",
+        "pull": "pulling image",
+        "install": "installing",
+        "enroll": "waiting for enrollment",
+        "done": "done",
+        "failed": "failed"
       }
     },
     "integrations": {

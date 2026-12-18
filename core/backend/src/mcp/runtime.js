@@ -1,3 +1,4 @@
+import { hostedBy } from '../satellites/hosting.js';
 import Ajv from 'ajv';
 import { canAccessModule } from './auth.js';
 import { randomBytes } from 'node:crypto';
@@ -246,7 +247,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (r.instanceArg && (inst.moduleId !== tool.moduleId || !canAccessModule(principal, inst.moduleId))) return { error: `instance introuvable pour le module ${tool.moduleId} : ${id}` };
     if (!inst.satelliteId) return null;
     const satId = String(inst.satelliteId);
-    const hosted = (await service.list({ moduleId: tool.moduleId })).some((i) => i.enabled !== false && String(i.satelliteId ?? '') === satId);
+    const hosted = hostedBy(registry, await service.list({}), satId).has(tool.moduleId);
     return hosted ? { satId } : { error: `aucune instance du module ${tool.moduleId} n'est assignée au satellite de cette cible` };
   }
 

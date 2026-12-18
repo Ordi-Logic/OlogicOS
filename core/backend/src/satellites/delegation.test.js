@@ -111,7 +111,7 @@ function addRealtimeModule(dir, id) {
   const m = demoManifest(id, {
     permissions: ['realtime:user', 'realtime:session', 'ssh:federate'],
     events: [`${id}.sample`, `${id}.pong`, `${id}.echo`, `${id}.next`, `${id}.where`, `${id}.bye`],
-    satellite: { realtime: { instanceKeys: ['instanceId', 'adhoc.fromInstanceId'], refKeys: ['targetId'], sessionKey: 'sessionId' }, writeOnlyCollections: [{ name: 'audit', key: 'sessionId' }], userCollections: [{ name: 'prefs', key: 'userId' }] },
+    satellite: { followsTargets: 'ssh', realtime: { instanceKeys: ['instanceId', 'adhoc.fromInstanceId'], refKeys: ['targetId'], sessionKey: 'sessionId' }, writeOnlyCollections: [{ name: 'audit', key: 'sessionId' }], userCollections: [{ name: 'prefs', key: 'userId' }] },
     federation: { ssh: { hostKey: 'host', portKey: 'port', usernameKey: 'username', passwordKey: 'token', osType: 'linux' } },
   });
   m.instanceConfig.schema.push({ key: 'username', type: 'string' });
@@ -137,7 +137,7 @@ function addRealtimeModule(dir, id) {
 /** Module « sessions » : état en mémoire par site, vue globale via ctx.satellites.fanout (maître seulement). */
 function addFanoutModule(dir, id) {
   mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
-  const m = demoManifest(id, { permissions: ['satellites:fanout'] });
+  const m = demoManifest(id, { permissions: ['satellites:fanout'], satellite: { followsTargets: 'ssh' } });
   m.jobs = []; m.mcp = { tools: [] }; m.collections = [];
   writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(m));
   writeFileSync(path.join(dir, id, 'backend', 'index.js'), `export async function register(ctx) {
@@ -166,7 +166,7 @@ function addFanoutModule(dir, id) {
 /** Module « route » : outils `noInstance` exécutés sur le satellite de leur cible (satelliteRoute). */
 function addRouteModule(dir, id) {
   mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
-  const m = demoManifest(id);
+  const m = demoManifest(id, { satellite: { followsTargets: 'ssh' } });
   m.jobs = []; m.collections = []; m.events = [`${id}.sample`];
   m.mcp = { tools: [
     { name: `${id.replaceAll('-', '_')}_by_ref`, description: 'par cible', readOnly: true, noInstance: true, handler: 'where', satelliteRoute: { refArg: 'targetId' }, inputSchema: { type: 'object', required: ['targetId'], additionalProperties: false, properties: { targetId: { type: 'string', maxLength: 128 } } } },
@@ -184,6 +184,7 @@ async function setup({ real = [] } = {}) {
   const dirs = [mkdtempSync(path.join(os.tmpdir(), 'mods-')), mkdtempSync(path.join(os.tmpdir(), 'sat-'))];
   const [modulesDir, dataDir] = dirs;
   addModule(modulesDir, 'demo-sat', { satellite: { bodyInstanceRoutes: ['/probe'] } });
+  addModule(modulesDir, 'demo-ssh', { federation: { ssh: { hostKey: 'host', portKey: 'port', usernameKey: 'username', passwordKey: 'token', osType: 'linux' } }, instanceConfig: { schema: [{ key: 'host', type: 'string', required: true }, { key: 'username', type: 'string' }, { key: 'token', type: 'secret', encrypted: true, required: true }] } });
   addModule(modulesDir, 'demo-gated', { permissions: ['events:subscribe'] });
   addBridgeModule(modulesDir, 'demo-bridge');
   addRealtimeModule(modulesDir, 'demo-rt');
@@ -420,6 +421,17 @@ test('temps réel pontés : messages routés vers le satellite, émissions utili
   const onB = (await call('POST', '/api/instances', { moduleId: 'demo-sat', name: 'surB', config, satelliteId: other.satellite.id })).json().id;
   r = await send('demo-rt.where', { targetId: `demo-sat:${onB}` });
   assert.deepEqual([r.ok, r.error], [false, 'no_instance_on_satellite']);
+  // Une cible SSH d'un site SANS instance du module : le satellite héberge le module par ses cibles (satellite.followsTargets).
+  const sshOnB = (await call('POST', '/api/instances', { moduleId: 'demo-ssh', name: 'machine', config: { host: 'hb', username: 'root', token: 'x' }, satelliteId: other.satellite.id })).json().id;
+  const dirB = mkdtempSync(path.join(os.tmpdir(), 'sat-b-')); t.after(() => rmSync(dirB, { recursive: true, force: true }));
+  const satB = createSatellite({ masterUrl: url, enrollToken: other.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => satB.stop()); satB.agent.start();
+  assert.ok(await until(() => satB.agent.status.connected));
+  r = await send('demo-rt.where', { targetId: `demo-ssh:${sshOnB}` });
+  assert.deepEqual([r.ok, r.where], [true, 'satellite']);
+  const fedB = await satB.agent.call('svc', { service: 'federation', op: 'list', moduleId: 'demo-rt', args: '{}' });
+  assert.equal(fedB.ok, true); assert.deepEqual(JSON.parse(fedB.value).map((x) => x.sourceInstanceId), [sshOnB], 'cibles de CE site seulement');
+  assert.equal((await satB.agent.call('svc', { service: 'federation', op: 'list', moduleId: 'demo-sat', args: '{}' })).code, 'FORBIDDEN', 'un module sans followsTargets n\'est pas hébergé par ses cibles');
   // Instance locale : handler local, inchangé.
   r = await send('demo-rt.echo', { instanceId: local.id });
   assert.deepEqual([r.ok, r.where], [true, 'local']);
@@ -540,6 +552,14 @@ test('vue globale (satellites:fanout) : sessions des satellites listées et ferm
   assert.equal((await call('POST', `${base}/sessions/s-sat/close`)).statusCode, 200);
   assert.deepEqual((await ids(call)).ids, ['s-adm', 's-local']);
   assert.equal((await call('POST', `${base}/sessions/inconnue/close`)).statusCode, 404);
+  // Satellite B : aucune instance du module, mais une cible SSH → il est atteint aussi (instance nulle), ses sessions apparaissent.
+  const other = (await call('POST', '/api/system/satellites', { name: 'B' })).json();
+  await call('POST', '/api/instances', { moduleId: 'demo-ssh', name: 'machine', config: { host: 'hb', username: 'root', token: 'x' }, satelliteId: other.satellite.id });
+  const dirB = mkdtempSync(path.join(os.tmpdir(), 'sat-b-')); t.after(() => rmSync(dirB, { recursive: true, force: true }));
+  const satB = createSatellite({ masterUrl: url, enrollToken: other.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => satB.stop()); satB.agent.start();
+  assert.ok(await until(() => satB.agent.status.connected));
+  assert.equal((await ids(call)).ids.filter((x) => x === 's-adm').length, 2, 'sessions de A et de B');
   // Chemin hors module ou invalide : jamais relayé.
   const rs = await app.modules.registry.get('demo-fan').ctx.satellites.fanout({ user: { id: 'x', role: 'admin' }, path: '/../../api/system/users' });
   assert.deepEqual(rs, []);
@@ -550,7 +570,7 @@ test('outil noInstance routé (satelliteRoute) : exécuté sur le satellite de l
   await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
   const a = (await call('POST', '/api/system/satellites', { name: 'A' })).json();
   const b = (await call('POST', '/api/system/satellites', { name: 'B' })).json();
-  const mk = async (moduleId, name, satelliteId) => (await call('POST', '/api/instances', { moduleId, name, config, ...(satelliteId ? { satelliteId } : {}) })).json().id;
+  const mk = async (moduleId, name, satelliteId) => (await call('POST', '/api/instances', { moduleId, name, config: moduleId === 'demo-ssh' ? { host: 'hb', username: 'root', token: 'x' } : config, ...(satelliteId ? { satelliteId } : {}) })).json().id;
   const routeOnA = await mk('demo-route', 'ra', a.satellite.id); const routeLocal = await mk('demo-route', 'rl');
   const targetA = await mk('demo-sat', 'ta', a.satellite.id); const targetB = await mk('demo-sat', 'tb', b.satellite.id); const targetLocal = await mk('demo-sat', 'tl');
   const rt = app.modules.toolRuntime;
@@ -571,9 +591,19 @@ test('outil noInstance routé (satelliteRoute) : exécuté sur le satellite de l
   assert.equal((await run('demo_route_from', { fromInstanceId: routeOnA })).value.where, 'satellite');
   assert.equal((await run('demo_route_from', { fromInstanceId: routeLocal })).value.where, 'local');
   assert.equal((await run('demo_route_from', {})).value.where, 'local');
+  // Cible SSH d'un site sans instance du module (followsTargets) : exécuté sur ce site.
+  const sshOnB = await mk('demo-ssh', 'machine', b.satellite.id);
+  const dirB = mkdtempSync(path.join(os.tmpdir(), 'sat-b-')); t.after(() => rmSync(dirB, { recursive: true, force: true }));
+  const satB = createSatellite({ masterUrl: url, enrollToken: b.enrollToken, dataDir: dirB, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => satB.stop()); satB.agent.start();
+  assert.ok(await until(() => satB.agent.status.connected));
+  assert.equal((await run('demo_route_by_ref', { targetId: `demo-ssh:${sshOnB}` })).value?.where, 'satellite');
   // Cible d'un site qui n'héberge aucune instance du module : refusé (pas d'exécution sur le maître).
-  r = await run('demo_route_by_ref', { targetId: `demo-sat:${targetB}` });
+  const c = (await call('POST', '/api/system/satellites', { name: 'C' })).json(); // aucun module SSH sur ce site
+  const targetC = await mk('demo-sat', 'tc', c.satellite.id);
+  r = await run('demo_route_by_ref', { targetId: `demo-sat:${targetC}` });
   assert.equal(r.isError, true); assert.match(r.message, /aucune instance du module demo-route/);
+  assert.equal((await run('demo_route_by_ref', { targetId: `demo-sat:${targetB}` })).value?.where, 'satellite'); // B héberge le module par ses cibles
   // `fromInstanceId` doit désigner une instance DU module.
   r = await run('demo_route_from', { fromInstanceId: targetA });
   assert.equal(r.isError, true); assert.match(r.message, /instance introuvable/);

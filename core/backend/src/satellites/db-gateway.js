@@ -1,3 +1,4 @@
+import { withFollowers } from './hosting.js';
 import { dec, enc } from './wire.js';
 
 const READ = new Set(['find', 'findOne', 'countDocuments']);
@@ -38,7 +39,7 @@ export function createDbGateway({ db, registry, instancesRepo, ttlMs = 5000, clo
     return Boolean(o && o.satelliteId === String(satelliteId) && (!moduleId || o.moduleId === moduleId));
   }
   async function hostedModules(satelliteId) {
-    return new Set([...(await owners()).values()].filter((o) => o.satelliteId === String(satelliteId)).map((o) => o.moduleId));
+    return withFollowers(registry, new Set([...(await owners()).values()].filter((o) => o.satelliteId === String(satelliteId)).map((o) => o.moduleId)));
   }
 
   async function handle(satelliteId, msg) {

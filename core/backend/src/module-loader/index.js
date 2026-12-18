@@ -329,7 +329,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           }
           if (perms.has('satellites:fanout') && instancesService) {
             /** Vues globales : rejoue une route du module sur les satellites qui l'hébergent. Absent sur un satellite (la requête arrive déjà « locale »). */
-            ctx.satellites = createFanout({ moduleId: manifest.id, instancesService, getInstance: (id) => getInstance(id, manifest.id), getRemote });
+            ctx.satellites = createFanout({ moduleId: manifest.id, registry, instancesService, getInstance: (id) => getInstance(id, manifest.id), getRemote });
           }
           if (perms.has('ssh:federate') && (bridges?.federation || (listInstances && getInstanceAny))) {
             ctx.federation = bridges?.federation ? bridges.federation(manifest.id) : createSshFederation({ registry, listInstances, getInstanceAny });

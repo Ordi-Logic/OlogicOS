@@ -139,7 +139,7 @@
     "shutdown": "Arrêt du serveur."
   },
   "errors": {
-    "no_instance_on_satellite": "Aucune instance ssh-bastion n'est assignée au satellite de cette cible",
+    "no_instance_on_satellite": "Aucune cible SSH ni instance ssh-bastion n'est assignée au satellite de cette cible",
     "satellite_offline": "Satellite hors ligne",
     "AUTH": "Authentification refusée",
     "TIMEOUT": "Délai dépassé",

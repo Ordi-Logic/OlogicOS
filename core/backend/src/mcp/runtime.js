@@ -196,7 +196,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         tools.set(t.name, {
           moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true, noInstance, singleton,
           timeoutMs: (t.timeoutSec ?? 0) * 1000,
-          approvalSecrets: t.approvalSecrets ?? null, internal: t.internal === true,
+          approvalSecrets: t.approvalSecrets ?? null, internal: t.internal === true, satelliteRoute: t.satelliteRoute ?? null,
           def: { name: t.name, description: t.description, inputSchema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && t.destructive === true, openWorldHint: true } },
         });
         validators.set(t.name, ajv.compile(inputSchema));
@@ -225,12 +225,29 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
    * Appelle un handler MCP (outil ou ressource) : en local, ou sur le satellite si l'instance lui est déléguée.
    * Hors ligne → erreur générique (jamais d'exécution de secours sur le maître : la cible n'y est pas joignable).
    */
-  async function invoke(entry, handler, args, { instance, signal, principal, timeoutMs = config.mcpToolTimeoutMs }) {
-    const satId = instance?.satelliteId ? String(instance.satelliteId) : null;
+  async function invoke(entry, handler, args, { instance, signal, principal, timeoutMs = config.mcpToolTimeoutMs, satelliteId = null }) {
+    const satId = satelliteId ?? (instance?.satelliteId ? String(instance.satelliteId) : null);
     if (!satId) return entry.handlers.mcp[handler](args, { ...entry.ctx, instance, signal, principal });
     const hub = getRemote();
     if (!hub?.isOnline(satId)) throw new Error('satellite hors ligne');
     return hub.callTool(satId, { moduleId: entry.moduleId, handler, args, instance, principal, timeoutMs, signal });
+  }
+
+  /**
+   * Outil `noInstance` à `satelliteRoute` : le satellite de l'instance désignée exécute l'outil (la cible n'est joignable que de son site).
+   * → { satId } | { error } | null (exécution locale). Le satellite doit déjà héberger une instance activée du module.
+   */
+  async function satelliteOf(principal, tool, args) {
+    const r = tool.satelliteRoute;
+    const raw = String(args?.[r.refArg ?? r.instanceArg] ?? '');
+    const id = r.refArg ? raw.slice(raw.indexOf(':') + 1) : raw;
+    if (!id) return null;
+    let inst; try { inst = await service.get(id); } catch { return null; }
+    if (r.instanceArg && (inst.moduleId !== tool.moduleId || !canAccessModule(principal, inst.moduleId))) return { error: `instance introuvable pour le module ${tool.moduleId} : ${id}` };
+    if (!inst.satelliteId) return null;
+    const satId = String(inst.satelliteId);
+    const hosted = (await service.list({ moduleId: tool.moduleId })).some((i) => i.enabled !== false && String(i.satelliteId ?? '') === satId);
+    return hosted ? { satId } : { error: `aucune instance du module ${tool.moduleId} n'est assignée au satellite de cette cible` };
   }
 
   async function instanceFor(principal, instanceId, moduleId) {
@@ -631,6 +648,12 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       if (!instance.enabled) return err('instance désactivée');
     }
     if (tool.entry.status !== 'loaded') return err('module indisponible');
+    let routedTo = null;
+    if (tool.noInstance && tool.satelliteRoute) {
+      const route = await satelliteOf(principal, tool, rest);
+      if (route?.error) return err(route.error);
+      routedTo = route?.satId ?? null;
+    }
 
     const started = Date.now();
     const ac = new AbortController();
@@ -641,7 +664,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     try {
       if (signal?.aborted) throw new Error('appel annulé');
       result = await Promise.race([
-        invoke(tool.entry, tool.handler, rest, { instance, signal: ac.signal, timeoutMs, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null } }),
+        invoke(tool.entry, tool.handler, rest, { instance, satelliteId: routedTo, signal: ac.signal, timeoutMs, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null } }),
         new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`délai dépassé (${timeoutMs} ms)`)); }, timeoutMs); }),
         new Promise((_, rej) => { signal?.addEventListener('abort', () => rej(new Error('appel annulé')), { once: true }); }),
       ]);

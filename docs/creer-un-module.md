@@ -150,3 +150,5 @@ Chaque module (hors `_template`) déclare au moins une recette : un flux multi-�
 - `triggers` : expressions **précises** (minuscules, ≥ 5 caractères, FR + EN) servant de repli sans modèle de routage ; le plus long déclencheur trouvé l'emporte, et un test refuse tout déclencheur partagé entre deux recettes.
 - `tools` : au moins un outil du module ; outils du cœur ou d'autres modules permis pour les chaînes inter-modules.
 - `steps` : 2 à 12 étapes ordonnées ; toute action `destructive` est précédée d'une annonce du plan et passe par l'approbation humaine ; ne jamais demander ni afficher un secret.
+
+- **Outil `noInstance` exécuté sur un satellite** : clé `satelliteRoute` de l'outil (`{ refArg }` ou `{ instanceArg }`), voir `docs/satellites.md`.

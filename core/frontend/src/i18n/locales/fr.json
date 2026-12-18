@@ -1065,6 +1065,8 @@
       },
       "interval": "Fréquence de vérification (heures)",
       "updateMode": "Mode de mise à jour",
+      "cascadeSatellites": "Mettre à jour aussi les satellites en cascade",
+      "cascadeSatellitesHint": "Une fois le maître à jour, ses satellites en ligne passent à la même version (2 à la fois, mêmes garde-fous : fenêtre de maintenance, retour arrière automatique, aucun nouvel essai après un échec). Édition Enterprise.",
       "updateModeHint": "Compare les versions selon SemVer (MAJEUR.MINEUR.CORRECTIF).",
       "modes": {
         "manual": "Manuel",

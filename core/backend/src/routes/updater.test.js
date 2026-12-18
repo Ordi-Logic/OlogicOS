@@ -44,7 +44,7 @@ test('apply : tag invalide refusé (400) sans appel réseau', async (t) => {
 test('réglages : défauts, jeton GitHub chiffré/masqué, abandonné si le dépôt change, validation du dépôt', async (t) => {
   const { app, repos, call } = await setup(); t.after(() => app.close());
   const v0 = (await call('admin', 'GET', '/api/system/settings')).json().settings.updater;
-  assert.deepEqual({ ...v0, githubToken: '' }, { enabled: true, githubRepo: 'Ordi-Logic/OlogicOS', releaseChannel: 'stable', checkIntervalHours: 6, updateMode: 'manual', maintenanceWindow: { enabled: true, startHour: 2, endHour: 5 }, backupBeforeUpdate: true, githubToken: '' });
+  assert.deepEqual({ ...v0, githubToken: '' }, { enabled: true, githubRepo: 'Ordi-Logic/OlogicOS', releaseChannel: 'stable', checkIntervalHours: 6, updateMode: 'manual', maintenanceWindow: { enabled: true, startHour: 2, endHour: 5 }, backupBeforeUpdate: true, cascadeSatellites: false, githubToken: '' });
 
   const p = await call('admin', 'PATCH', '/api/system/settings', { updater: { githubToken: 'ghp_SECRETVALUE' } });
   assert.equal(p.statusCode, 200);

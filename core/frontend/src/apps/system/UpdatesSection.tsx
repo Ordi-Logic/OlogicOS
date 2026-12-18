@@ -111,6 +111,8 @@ function Policy() {
             <Field label={t('system.updates.windowEnd')}><NumberInput label={t('system.updates.windowEnd')} value={w.endHour} min={0} max={23} onChange={(v) => u.set('maintenanceWindow', { ...w, endHour: v })} /></Field>
           </div>
         </fieldset>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!d.cascadeSatellites} onChange={(e) => u.set('cascadeSatellites', e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.updates.cascadeSatellites')}</label>
+        <p className="-mt-2 text-xs text-hud-muted">{t('system.updates.cascadeSatellitesHint')}</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={d.backupBeforeUpdate} onChange={(e) => u.set('backupBeforeUpdate', e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.updates.backup')}</label>
         <div className="flex items-center justify-end gap-3">
           {save.isError && <Notice kind="error">{errText(t, save.error)}</Notice>}

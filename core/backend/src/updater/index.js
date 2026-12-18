@@ -274,7 +274,7 @@ export function createUpdater({
   const off = settings.onChange?.((_s, before, changed) => { if (changed?.includes('updater')) { schedule(); if (before.updater.githubRepo !== cfg().githubRepo) { latest = null; } } });
 
   return {
-    init, check, status, apply, history: (q) => history.list(q), maybeAuto, currentVersion: () => current, mode,
+    init, check, status, apply, history: (q) => history.list(q), maybeAuto, currentVersion: () => current, mode, isBusy: () => !!running,
     stop() { clearTimeout(timer); clearInterval(autoTimer); clearInterval(pollTimer); off?.(); },
   };
 }

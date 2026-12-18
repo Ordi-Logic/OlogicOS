@@ -1065,6 +1065,8 @@
       },
       "interval": "Check frequency (hours)",
       "updateMode": "Update mode",
+      "cascadeSatellites": "Also update satellites in cascade",
+      "cascadeSatellitesHint": "Once the master is up to date, its online satellites move to the same version (2 at a time, same safeguards: maintenance window, automatic rollback, no retry after a failure). Enterprise edition.",
       "updateModeHint": "Versions are compared with SemVer (MAJOR.MINOR.PATCH).",
       "modes": {
         "manual": "Manual",

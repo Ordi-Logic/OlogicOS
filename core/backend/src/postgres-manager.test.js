@@ -59,7 +59,7 @@ test('loader réel : manifeste valide, 5 outils postgres_manager_*, terminate de
   const c = await mcpClient(url);
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('postgres_manager_'));
   assert.deepEqual(tools.map((t) => t.name).sort(), ['postgres_manager_get_active_queries_and_locks', 'postgres_manager_get_server_health', 'postgres_manager_inspect_schema', 'postgres_manager_run_readonly_query', 'postgres_manager_terminate_session']);
-  for (const t of tools) assert.ok(t.inputSchema.required?.includes('instanceId'), `${t.name} : instanceId injecté par le cœur`);
+  for (const t of tools) assert.ok(t.inputSchema.properties?.instanceId && t.inputSchema.properties?.instanceIds, `${t.name} : instanceId ou instanceIds injecté par le cœur`);
   const ann = Object.fromEntries(tools.map((t) => [t.name, t.annotations ?? {}]));
   assert.equal(ann.postgres_manager_terminate_session.destructiveHint, true);
   assert.equal(ann.postgres_manager_run_readonly_query.readOnlyHint, true);

@@ -6,6 +6,7 @@ import { redactDeep, boundedJson } from './redact.js';
 import { routeIntent, BASE_TOOLS } from './router.js';
 import { resolveSpecialists, specialistOfTool, GENERAL } from './specialists.js';
 import { buildRecipes } from './recipes.js';
+import { promisesLater } from './followups.js';
 import { getSpecialistSettings } from './store.js';
 import { mentionedModules, MAX_MODULES, MAX_MODULE_TOOLS } from './module-scope.js';
 
@@ -22,6 +23,8 @@ const requestToolDef = {
 
 const LIMIT_NOTICE = '\n[SYSTEM NOTICE: the tool-call budget is exhausted. Answer now with what you have, without calling any more tools.]';
 const MAX_HISTORY = 30;
+const SCHEDULERS = ['copilot_schedule_check', 'copilot_wait_for'];
+const NO_SCHEDULE_NOTICE = '[SYSTEM NOTICE: you just told the user you would come back or check later, but no check is scheduled: nothing will happen. Now either call `copilot_schedule_check` (`delaySec` is in SECONDS, minimum 60: 5 minutes = 300) or `copilot_wait_for`, or tell the user plainly that you will NOT check again and what they should do.]';
 
 /** Messages persistés → historique texte pour le LLM (les échanges d'outils des tours précédents sont résumés par la réponse). */
 export function historyOf(messages = []) {
@@ -202,11 +205,29 @@ export async function runAgent({
     const schema = def.inputSchema ?? {};
     const args = tc.args ?? {};
     // Facultatif (module singleton) ou absent (outil `noInstance`) : le cœur s'en charge.
-    const needsInstance = (schema.required ?? []).includes('instanceId') || (!!schema.properties?.instanceId && !!args.instanceId);
+    const batch = Array.isArray(args.instanceIds) && !!schema.properties?.instanceIds;
+    if (batch && args.instanceId) return { error: 'invalid_call', message: 'Use either `instanceId` or `instanceIds`, not both.' };
+    if (batch && def.moduleId) {
+      const refs = args.instanceIds.filter((r) => typeof r === 'string' && r);
+      if (!refs.length || refs.length > 20) return { error: 'invalid_call', message: '`instanceIds` must contain 1 to 20 instance references.' };
+      const resolve = (list) => refs.map((r) => ({ r, found: findInstance(list, r, def.moduleId) }));
+      let hits = resolve(await loadInstances());
+      if (hits.some((h) => !h.found)) hits = resolve(await loadInstances(true));
+      const own = (await loadInstances()).filter((i) => i.moduleId === def.moduleId).map((i) => ({ instanceId: i.instanceId, name: i.name, ...(i.hostname ? { hostname: i.hostname } : {}), enabled: i.enabled }));
+      const unknown = hits.filter((h) => !h.found).map((h) => h.r);
+      if (unknown.length) return { error: 'unknown_instance', message: `instanceIds ${JSON.stringify(unknown)} do not exist for module ${def.moduleId}. Never invent identifiers. Use some of: ${JSON.stringify(own)}.` };
+      const off = hits.filter((h) => h.found.enabled === false).map((h) => h.found.name);
+      if (off.length) return { error: 'instance_disabled', message: `Instance(s) ${JSON.stringify(off)} are disabled: leave them out or ask the user to complete their secrets and enable them.` };
+      args.instanceIds = [...new Set(hits.map((h) => h.found.instanceId))];
+    }
+    const needsInstance = !batch && ((schema.required ?? []).includes('instanceId') || (!!schema.properties?.instanceId && !!args.instanceId));
     const missing = (schema.required ?? []).filter((k) => k !== 'instanceId' && (args[k] === undefined || args[k] === null || args[k] === ''));
     if (missing.length) {
       const props = Object.keys(schema.properties ?? {}).filter((k) => k !== 'instanceId');
       return { error: 'missing_arguments', message: `Missing required argument(s): ${missing.join(', ')}. Accepted arguments: ${props.join(', ')}. Call the tool again with the required arguments.` };
+    }
+    if (!batch && !args.instanceId && !!schema.properties?.instanceIds && !(schema.required ?? []).includes('instanceId')) {
+      return { error: 'missing_arguments', message: 'Missing `instanceId` (one instance) or `instanceIds` (several instances in a single call). Take them from the configured instances.' };
     }
     if (needsInstance && def.moduleId) {
       const wanted = typeof args.instanceId === 'string' ? args.instanceId : '';
@@ -243,6 +264,7 @@ export async function runAgent({
   const maxIter = config.maxToolIterations;
   const usage = { in: 0, out: 0 };
   let iterations = 0; let status = 'done'; let finalText = '';
+  let scheduled = false; let nudged = false; // garde-fou « promesse de retour sans réveil »
 
   /**
    * Définition de l'outil appelé. Un outil autorisé mais non chargé (nom lu dans une recette, un résultat d'outil, l'historique)
@@ -309,6 +331,7 @@ export async function runAgent({
         ctx.logger.warn({ tool: tc.name, code: e.code ?? 'LOCAL_TOOL_ERROR' }, 'Outil local en échec');
         out = { error: 'tool_error', message: 'The tool failed.' };
       }
+      if (!out?.error && SCHEDULERS.includes(tc.name)) scheduled = true;
       return finish(out?.error ? 'error' : 'ok', out, Date.now() - started);
     }
     if (def.virtual) {
@@ -324,16 +347,18 @@ export async function runAgent({
     // d'instance peut, en plus, l'exiger pour tous les outils modificateurs.
     const confirmDestructive = ctx.policy?.get().confirmDestructiveTools !== false;
     const needsApproval = !def.readOnly && (!!secretSpec || (def.destructive && confirmDestructive) || config.requireApprovalForDangerousTools);
-    const instanceId = tc.args?.instanceId ?? null;
+    const instanceIds = Array.isArray(tc.args?.instanceIds) ? tc.args.instanceIds : null;
+    const instanceId = instanceIds ? null : tc.args?.instanceId ?? null;
+    const grantTargets = instanceIds ?? instanceId;
     // Décision prise à l'avance pour un réveil : « me demander au moment » prime sur une autorisation de session.
     const early = needsApproval && !secretSpec && approve && mode !== 'readonly' ? preapproval(tc.name, tc.args ?? {}) : null;
     if (early?.decision === 'preapproved') {
       part.approval = early;
-    } else if (needsApproval && !secretSpec && approve && mode !== 'readonly' && early !== 'ask' && isGranted(tc.name, instanceId)) {
+    } else if (needsApproval && !secretSpec && approve && mode !== 'readonly' && early !== 'ask' && isGranted(tc.name, grantTargets)) {
       part.approval = { decision: 'granted', by: actor.id, at: new Date().toISOString() };
     } else if (needsApproval) {
       if (!approve || mode === 'readonly') return finish('rejected', { error: 'not_permitted', message: 'This action is not permitted in the current mode.' });
-      const decision = await approve({ callId: tc.id, name: tc.name, moduleId: def.moduleId, destructive: def.destructive, args: tc.args, argsMasked, instanceId, instanceName: await nameOf(instanceId), secretSpec });
+      const decision = await approve({ callId: tc.id, name: tc.name, moduleId: def.moduleId, destructive: def.destructive, args: tc.args, argsMasked, instanceId, instanceIds, instanceName: instanceIds ? (await Promise.all(instanceIds.map(nameOf))).filter(Boolean).join(', ') || null : await nameOf(instanceId), secretSpec });
       part.approval = { decision: decision.decision, by: decision.by, at: decision.at };
       if (decision.decision !== 'approved') {
         const why = decision.decision === 'rejected' ? 'rejected_by_admin' : decision.decision === 'expired' ? 'approval_expired' : 'cancelled';
@@ -360,7 +385,7 @@ export async function runAgent({
       try {
         ctx.events.emit('ologicos-copilot.tool-audit', {
           tool: tc.name, moduleId: def.moduleId, userId: actor.id, outcome: r.isError ? 'error' : 'ok', durationMs,
-          approvedBy: part.approval?.by ?? null, argKeys: Object.keys(tc.args ?? {}), ...(part.approval?.decision === 'granted' ? { grant: true } : {}), ...(part.approval?.decision === 'preapproved' ? { preapproved: true } : {}),
+          approvedBy: part.approval?.by ?? null, argKeys: Object.keys(tc.args ?? {}), ...(instanceIds ? { instanceCount: instanceIds.length } : {}), ...(part.approval?.decision === 'granted' ? { grant: true } : {}), ...(part.approval?.decision === 'preapproved' ? { preapproved: true } : {}),
         }, { instanceId: tc.args?.instanceId ?? null, severity: 'warning', persist: true });
       } catch { /* l'audit ne doit jamais casser la boucle */ }
     }
@@ -397,7 +422,16 @@ export async function runAgent({
     }
     if (r.text) { parts.push({ type: 'text', text: r.text }); finalText += (finalText ? '\n\n' : '') + r.text; }
 
-    if (!r.toolCalls.length) { if (iterations >= maxIter) status = 'limit'; break; }
+    if (!r.toolCalls.length) {
+      if (!nudged && !scheduled && allowTools && SCHEDULERS.some((n) => active.has(n)) && promisesLater(r.text)) {
+        nudged = true;
+        messages.push({ role: 'assistant', content: r.text }, { role: 'user', content: NO_SCHEDULE_NOTICE });
+        iterations += 1;
+        continue;
+      }
+      if (iterations >= maxIter) status = 'limit';
+      break;
+    }
     if (!allowTools) { status = 'limit'; break; } // le modèle insiste malgré l'absence d'outils
 
     messages.push({ role: 'assistant', content: r.text, toolCalls: r.toolCalls });

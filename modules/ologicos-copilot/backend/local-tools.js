@@ -75,7 +75,14 @@ export function buildLocalTools(ctx, { actor, conversation, instance, runId, lan
         const pre = await ctx.mcp.precheck?.(a.tool, args, scopeOf(actor));
         if (pre && pre.ok === false) return { problem: fail('invalid_call', `${a.tool}: ${pre.message}. Fix the arguments.`) };
         let instanceName = null;
-        if (typeof args.instanceId === 'string') {
+        if (Array.isArray(args.instanceIds) && args.instanceIds.length <= 20) {
+          instances ??= (await ctx.mcp.callTool('ologicos_list_instances', {}, { ...scopeOf(actor), readOnly: true })).value ?? [];
+          const found = args.instanceIds.map((r) => findInstance(instances, r, def.moduleId));
+          const bad = args.instanceIds.filter((_, i) => !found[i]);
+          if (bad.length) return { problem: fail('unknown_instance', `${a.tool}: instanceIds ${JSON.stringify(bad)} do not exist for module ${def.moduleId}.`) };
+          instanceName = found.map((f) => f.name).join(', ');
+          args = { ...args, instanceIds: [...new Set(found.map((f) => f.instanceId))] }; // au réveil, la comparaison porte sur les ids
+        } else if (typeof args.instanceId === 'string') {
           instances ??= (await ctx.mcp.callTool('ologicos_list_instances', {}, { ...scopeOf(actor), readOnly: true })).value ?? [];
           const found = findInstance(instances, args.instanceId, def.moduleId);
           if (!found) return { problem: fail('unknown_instance', `${a.tool}: instanceId "${args.instanceId}" does not exist for module ${def.moduleId}.`) };
@@ -87,11 +94,11 @@ export function buildLocalTools(ctx, { actor, conversation, instance, runId, lan
       return { list };
     };
     add('copilot_schedule_check', 'Schedule yourself to be woken up in this conversation after a delay (60 seconds to 7 days), even if the user has closed the window. Use it whenever you offer to check something later.',
-      obj({ delaySec: { type: 'integer', minimum: 60, maximum: MAX_DELAY_SEC }, instruction, actions }, ['delaySec', 'instruction']),
+      obj({ delaySec: { type: 'integer', minimum: 60, maximum: MAX_DELAY_SEC, description: 'Delay in SECONDS (not minutes): 5 minutes = 300, 1 hour = 3600.' }, instruction, actions }, ['delaySec', 'instruction']),
       async (args, { allowed } = {}) => {
         const what = text(args.instruction, 2000);
         const delaySec = Number(args.delaySec);
-        if (!what || !Number.isInteger(delaySec) || delaySec < 60 || delaySec > MAX_DELAY_SEC) return fail('invalid_arguments', `\`delaySec\` must be an integer between 60 and ${MAX_DELAY_SEC}, and \`instruction\` is required.`);
+        if (!what || !Number.isInteger(delaySec) || delaySec < 60 || delaySec > MAX_DELAY_SEC) return fail('invalid_arguments', `\`delaySec\` must be an integer number of SECONDS between 60 and ${MAX_DELAY_SEC} (5 minutes = 300), and \`instruction\` is required.`);
         const planned = await plannedActions(args.actions, allowed);
         if (planned.problem) return planned.problem;
         return followups.create({ ...base, kind: 'timer', delaySec, instruction: what, actions: planned.list });

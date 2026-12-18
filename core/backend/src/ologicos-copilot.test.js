@@ -25,6 +25,7 @@ import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
 import { redactDeep, boundedJson } from '../../../modules/ologicos-copilot/backend/redact.js';
+import { promisesLater } from '../../../modules/ologicos-copilot/backend/followups.js';
 import { normalizeConfig, validateMessage, validateBaseUrl } from '../../../modules/ologicos-copilot/backend/validate.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
@@ -1735,4 +1736,71 @@ test('attente : la puce reste affichée pendant une vérification et a disparu q
   status = 'up';
   u.advance(31); await u.f.tick();
   assert.equal(atStart, 'done');
+});
+
+// ── Garde-fou « promesse de retour sans réveil » & appels groupés ─────────────────────────────────────────
+test('promisesLater : promesses de retour FR/EN, pas de faux positifs', () => {
+  for (const t of ['Je reviens dans 5 minutes.', 'Je te recontacte dans quelques minutes.', 'Je vérifierai plus tard.', "I'll check back in 5 minutes.", 'I will get back to you later.']) assert.equal(promisesLater(t), true, t);
+  for (const t of ['Le scan prendra 5 minutes.', 'Prod est revenu.', 'Rien à signaler.', '', null]) assert.equal(promisesLater(t), false, String(t));
+});
+
+test('réveil : une promesse de retour sans réveil programmé déclenche UNE relance, puis le réveil existe vraiment', () => withFastTick(async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    if (/SYSTEM NOTICE/.test(r.lastUser ?? '')) return r.toolResults.length ? { text: 'Réveil programmé dans 5 minutes.' } : { tools: [{ name: 'copilot_schedule_check', args: { delaySec: 300, instruction: 'Vérifier Prod' } }] };
+    return { text: 'Je reviens dans 5 minutes.' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  const { conversationId } = (await w.chat(w.op, inst, 'Surveille Prod')).json();
+  await done(l);
+  assert.equal(followupRows(w).length, 1);
+  const detail = (await w.api(w.op, 'GET', `/conversations/${conversationId}`)).json();
+  assert.equal(detail.followups.length, 1);
+}));
+
+test('réveil : promesse sans outil de réveil appelé qu\'une seule fois (pas de boucle)', () => withFastTick(async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', () => ({ text: 'Je reviens dans 5 minutes.' }));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  await w.chat(w.op, inst, 'Surveille Prod');
+  await done(l);
+  assert.equal(llmSrv.chats().length, 2, 'une seule relance');
+  assert.equal(followupRows(w).length, 0);
+}));
+
+test('instanceIds : un seul appel, une seule carte d\'approbation pour le lot, exécution sur chaque instance', async () => {
+  const w = await setup();
+  const mk = async (name) => (await w.app.inject({ method: 'POST', url: '/api/instances', headers: w.admin, payload: { moduleId: 'ops', name, config: { host: 'h9', token: SECRET } } })).json();
+  const stage = await mk('Stage');
+  const llmSrv = await fakeLlm('ollama', (r) => (r.toolResults.length === 0
+    ? { tools: [{ name: 'ops_restart', args: { instanceIds: [w.prod.id, 'stage'] } }] }
+    : { text: 'Lot terminé.' }));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  await w.chat(w.op, inst, 'Redémarre Prod et Stage');
+  const req = (await until(() => l.of('approval-required')[0])).payload;
+  assert.equal(req.instanceName, 'Prod, Stage'); assert.deepEqual(req.args.instanceIds, [w.prod.id, stage.id]);
+  assert.equal(globalThis.__ops.length, 0);
+  assert.equal((await w.api(w.op, 'POST', `/approvals/${req.approvalId}/approve`)).statusCode, 200);
+  await done(l);
+  assert.equal(l.of('approval-required').length, 1);
+  assert.deepEqual(globalThis.__ops.map((o) => o[1]).sort(), ['Prod', 'Stage']);
+  const out = JSON.parse(l.of('tool-result')[0].payload.result);
+  assert.deepEqual([out.okCount, out.errorCount], [2, 0]);
+});
+
+test('instanceIds : instance inconnue refusée AVANT toute carte d\'approbation ; autorisation de session partielle insuffisante', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => (r.toolResults.length === 0
+    ? { tools: [{ name: 'ops_restart', args: { instanceIds: [w.prod.id, 'Fantome'] } }] }
+    : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  await w.chat(w.op, inst, 'Redémarre');
+  await done(l);
+  assert.equal(l.of('approval-required').length, 0);
+  assert.match(l.of('tool-result')[0].payload.result, /unknown_instance/);
+  assert.equal(globalThis.__ops.length, 0);
 });

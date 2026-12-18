@@ -171,9 +171,44 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (out.isError) return { ...out, message: clean(String(out.message)) };
     try { return { ...out, value: JSON.parse(clean(JSON.stringify(out.value ?? null))) }; } catch { return out; }
   };
+  const MAX_BATCH_INSTANCES = 20;
+  const BATCH_CONCURRENCY = 4;
   const ajv = new Ajv({ allErrors: true, strict: false, useDefaults: true });
   const validators = new Map(); // nom d'outil → fonction de validation
   let table = null;
+
+  /** Appels groupés : `instanceIds` (≤ MAX_BATCH_INSTANCES), chaque instance passe par callTool (droits, quota, satellite, audit). */
+  const batchError = (tool, args) => {
+    if (tool.noInstance || tool.singleton || !args || typeof args !== 'object') return null;
+    const many = args.instanceIds !== undefined;
+    if (many && args.instanceId !== undefined) return 'instanceId et instanceIds sont exclusifs';
+    if (many && (!Array.isArray(args.instanceIds) || !args.instanceIds.length || args.instanceIds.length > MAX_BATCH_INSTANCES || args.instanceIds.some((x) => typeof x !== 'string' || !x))) return `instanceIds doit contenir de 1 à ${MAX_BATCH_INSTANCES} références (chaînes)`;
+    if (!many && (typeof args.instanceId !== 'string' || !args.instanceId)) return 'instanceId (ou instanceIds) requis';
+    return null;
+  };
+  async function callBatch(principal, name, tool, args, opts) {
+    const { instanceIds, ...rest } = args;
+    const targets = new Map(); // id → { instanceId, name } ; références inconnues → erreur individuelle
+    const results = [];
+    const order = [];
+    for (const ref of instanceIds) {
+      const inst = await publicInstanceByRef(principal, ref, tool.moduleId);
+      if (!inst || inst.moduleId !== tool.moduleId) { order.push({ ref, error: `instance introuvable pour le module ${tool.moduleId}` }); continue; }
+      if (!targets.has(String(inst.id))) { targets.set(String(inst.id), { instanceId: String(inst.id), name: inst.name }); order.push({ id: String(inst.id) }); }
+    }
+    const done = new Map();
+    const queue = [...targets.values()];
+    await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, queue.length) }, async () => {
+      for (let t = queue.shift(); t; t = queue.shift()) {
+        const r = await callTool(principal, name, { ...rest, instanceId: t.instanceId }, opts);
+        done.set(t.instanceId, r.isError ? { ...t, ok: false, error: r.message } : { ...t, ok: true, value: r.value });
+      }
+    }));
+    for (const o of order) results.push(o.error ? { instanceId: o.ref, ok: false, error: o.error } : done.get(o.id));
+    const okCount = results.filter((x) => x.ok).length;
+    const value = { results, okCount, errorCount: results.length - okCount };
+    return okCount === 0 ? { found: true, isError: true, message: `échec sur toutes les instances : ${JSON.stringify(value)}`, value } : res(value);
+  }
 
   /** Table des outils/ressources des modules chargés (calculée une fois, le registre ne change pas à chaud). */
   function build() {
@@ -191,8 +226,12 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         const required = (base.required ?? []).filter((r) => r !== 'instanceId');
         const inputSchema = noInstance ? { ...base, type: 'object' } : {
           ...base, type: 'object',
-          properties: { ...(base.properties ?? {}), instanceId: { type: 'string', description: singleton ? 'Facultatif : ce module n\'a qu\'une instance, utilisée par défaut' : 'Identifiant de l\'instance cible, ou son nom exact, ou le hostname de la machine (voir ologicos_list_instances)' } },
-          required: singleton ? required : ['instanceId', ...required],
+          properties: {
+            ...(base.properties ?? {}),
+            instanceId: { type: 'string', description: singleton ? 'Facultatif : ce module n\'a qu\'une instance, utilisée par défaut' : 'Identifiant de l\'instance cible, ou son nom exact, ou le hostname de la machine (voir ologicos_list_instances). Exclusif avec instanceIds.' },
+            ...(singleton ? {} : { instanceIds: { type: 'array', minItems: 1, maxItems: MAX_BATCH_INSTANCES, items: { type: 'string', maxLength: 200 }, description: `Alternative à instanceId : exécute le même outil, avec les mêmes autres arguments, sur plusieurs instances (${MAX_BATCH_INSTANCES} max) en UN seul appel. Résultat : { results: [{ instanceId, name, ok, value | error }] }. Exclusif avec instanceId.` } }),
+          },
+          required,
         };
         tools.set(t.name, {
           moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true, noInstance, singleton,
@@ -371,6 +410,20 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (principal.readOnly && !(core ?? tool).readOnly) return { ok: false, message: 'lecture seule : outil refusé' };
     const validate = core ? ajv.compile(core.inputSchema) : validators.get(name);
     args = argsFor(tool, args);
+    if (tool) {
+      const bErr = batchError(tool, args);
+      if (bErr) return { ok: false, message: bErr };
+      if (Array.isArray(args.instanceIds)) {
+        const unknown = [];
+        for (const ref of args.instanceIds) {
+          const inst = await publicInstanceByRef(principal, ref, tool.moduleId);
+          if (!inst || inst.moduleId !== tool.moduleId) unknown.push(ref);
+        }
+        if (unknown.length) return { ok: false, message: `instances introuvables pour le module ${tool.moduleId} : ${unknown.join(', ')}` };
+        const { instanceIds, ...single } = args;
+        args = { ...single, instanceId: 'x' };
+      }
+    }
     if (!validate(args)) return { ok: false, message: `arguments invalides : ${ajvErrors(validate.errors)}` };
     const rr = resolveRefs(principal, args);
     if (rr.error) return { ok: false, message: rr.error };
@@ -633,6 +686,14 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
 
     const validate = validators.get(name);
     args = argsFor(tool, args);
+    const bErr = batchError(tool, args);
+    if (bErr) return err(bErr);
+    if (Array.isArray(args?.instanceIds)) {
+      // Groupe : forme et jetons validés une fois (sans instance), puis un appel complet par instance.
+      const { instanceIds, ...single } = args;
+      if (!validate({ ...single, instanceId: 'x' })) return err(`arguments invalides : ${ajvErrors(validate.errors)}`);
+      return callBatch(principal, name, tool, args, { signal });
+    }
     if (!validate(args)) return err(`arguments invalides : ${ajvErrors(validate.errors)}`);
     const rr = resolveRefs(principal, args);
     if (rr.error) return err(rr.error);

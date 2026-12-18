@@ -48,6 +48,16 @@ export function conditionMet(cond, result) {
   }
 }
 
+/**
+ * Détecte une promesse de retour différé (« je reviens dans 5 minutes », « I'll check back later ») dans une réponse.
+ * Sert de garde-fou : sans réveil réellement programmé, une telle phrase est un mensonge pour l'utilisateur.
+ */
+const LATER_FR = /\b(je\s+(?:te\s+|vous\s+)?(?:reviens|reviendrai|repasse|repasserai|recontacte|recontacterai|re-?v[ée]rifie|re-?v[ée]rifierai|v[ée]rifierai|surveillerai|ferai\s+un\s+(?:point|suivi)|tiendrai\s+(?:au\s+courant|inform[ée]))|(?:je|on)\s+(?:reg|re)garde(?:rai)?\s+(?:de\s+nouveau|[àa]\s+nouveau)|je\s+reviens\s+vers)/i;
+const LATER_EN = /\b(i(?:'ll|\s+will|\s+shall)\s+(?:be\s+back|come\s+back|get\s+back|check\s+(?:back|again|in)|re-?check|follow\s+up|circle\s+back|report\s+back|keep\s+(?:an\s+eye|you\s+posted))|i(?:'ll|\s+will)\s+(?:verify|monitor|look)\b[^.!?\n]*\b(?:later|again|in\s+\d+\s*(?:min|hour|sec)))/i;
+export function promisesLater(text) {
+  return typeof text === 'string' && text.length > 0 && (LATER_FR.test(text) || LATER_EN.test(text));
+}
+
 const publicOf = (d) => ({
   id: d._id, kind: d.kind, instruction: d.instruction, dueAt: new Date(d.kind === 'wait' ? d.deadline : d.dueAt).toISOString(),
   ...(d.kind === 'wait' ? { tool: d.tool } : {}),

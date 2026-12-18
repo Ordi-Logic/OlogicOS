@@ -1,7 +1,7 @@
 # OlogicOS — SATELLITE (agent distant, sans MongoDB ni interface web).
 # Il se connecte EN SORTANT à la console maître : aucun port à publier ni à ouvrir sur ce site.
 # Les valeurs viennent de la console maître (Paramètres système → Satellites → Commandes de déploiement) :
-#   OLOGICOS_MASTER_URL=https://maitre.example.com OLOGICOS_ENROLL_TOKEN=olenr_… docker compose -f docker-compose.satellite.yml up -d --build
+#   OLOGICOS_MASTER_URL=https://maitre.example.com:3001 OLOGICOS_MASTER_FINGERPRINT=sha256:… OLOGICOS_ENROLL_TOKEN=olenr_… docker compose -f docker-compose.satellite.yml up -d --build
 # Le jeton d'enrôlement est à usage unique ; le jeton de session obtenu est conservé dans le volume (à sauvegarder).
 name: ologicos-satellite
 services:
@@ -11,9 +11,9 @@ services:
     restart: unless-stopped
     environment:
       OLOGICOS_ROLE: satellite
-      OLOGICOS_MASTER_URL: ${OLOGICOS_MASTER_URL:?URL de la console maître requise}
+      OLOGICOS_MASTER_URL: ${OLOGICOS_MASTER_URL:?URL du canal satellite du maître requise (https://hôte:3001)}
       OLOGICOS_ENROLL_TOKEN: ${OLOGICOS_ENROLL_TOKEN:-}
-      OLOGICOS_SATELLITE_INSECURE: ${OLOGICOS_SATELLITE_INSECURE:-}
+      OLOGICOS_MASTER_FINGERPRINT: ${OLOGICOS_MASTER_FINGERPRINT:-}
     healthcheck:
       disable: true   # aucun port HTTP en écoute
     volumes:

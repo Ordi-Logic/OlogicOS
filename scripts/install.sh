@@ -13,6 +13,7 @@ MONGO_URI_OPT=""
 ROLE="master"
 MASTER_URL=""
 ENROLL_TOKEN=""
+MASTER_FP=""
 SAT_NAME=""
 SVC_NAME="ologicos"
 INSTALL_NODE=0
@@ -50,8 +51,10 @@ Sans option, le script pose les questions nécessaires.
   --version <vX.Y.Z>           Release à installer (défaut : la dernière)
   --mongo-uri <uri>            URI d'une base MongoDB existante
   --role <master|satellite>    master (défaut) ou satellite : agent distant sans MongoDB ni interface, qui se connecte
-                               EN SORTANT à la console maître (aucun port à ouvrir)
-  --master-url <url>           Satellite : URL de la console maître (https:// hors réseau privé)
+                               EN SORTANT vers le canal TLS du maître (aucun port à ouvrir sur le site)
+  --master-url <url>           Satellite : URL du canal satellite du maître (https://hôte:3001, TLS obligatoire)
+  --master-fingerprint <sha256:…>  Satellite : empreinte du certificat du maître (affichée par la console ; omettre
+                               seulement si le certificat vient d'une autorité reconnue)
   --enroll-token <jeton>       Satellite : jeton d'enrôlement à usage unique (olenr_…), affiché par la console maître
   --satellite-name <nom>       Satellite : nom du satellite (informatif)
   --install-node               Installe Node.js 22 LTS sans demander, s'il est absent ou trop ancien
@@ -81,7 +84,7 @@ confirm() {
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case $1 in
-      --mode|--dir|--user|--port|--version|--mongo-uri|--role|--master-url|--enroll-token|--satellite-name)
+      --mode|--dir|--user|--port|--version|--mongo-uri|--role|--master-url|--master-fingerprint|--enroll-token|--satellite-name)
         [[ $# -ge 2 && -n $2 ]] || die "L'option $1 attend une valeur."
         case $1 in
           --mode) MODE=$2 ;;
@@ -92,6 +95,7 @@ parse_args() {
           --mongo-uri) MONGO_URI_OPT=$2 ;;
           --role) ROLE=$2 ;;
           --master-url) MASTER_URL=$2 ;;
+          --master-fingerprint) MASTER_FP=$2 ;;
           --enroll-token) ENROLL_TOKEN=$2 ;;
           --satellite-name) SAT_NAME=$2 ;;
         esac
@@ -126,15 +130,17 @@ EOF
 valid_satellite() {
   [[ $ROLE =~ ^(master|satellite)$ ]] || die "--role invalide : $ROLE (master ou satellite)."
   if [[ $ROLE == master ]]; then
-    [[ -z $MASTER_URL && -z $ENROLL_TOKEN && -z $SAT_NAME ]] || die "--master-url, --enroll-token et --satellite-name ne valent qu'avec --role satellite."
+    [[ -z $MASTER_URL && -z $MASTER_FP && -z $ENROLL_TOKEN && -z $SAT_NAME ]] || die "--master-url, --master-fingerprint, --enroll-token et --satellite-name ne valent qu'avec --role satellite."
     return 0
   fi
   [[ -z $MONGO_URI_OPT ]] || die "Un satellite n'utilise pas MongoDB : retirez --mongo-uri."
-  local re='^https?://[][A-Za-z0-9.:_-]+(/[A-Za-z0-9._~/-]*)?$'
-  [[ $MASTER_URL =~ $re ]] || die "--master-url invalide (http(s)://hôte[:port], sans identifiants)."
+  local re='^https://[][A-Za-z0-9.:_-]+(/[A-Za-z0-9._~/-]*)?$'
+  [[ $MASTER_URL =~ $re ]] || die "--master-url invalide (https://hôte:port du canal satellite, sans identifiants) : le canal est toujours chiffré."
   MASTER_URL=${MASTER_URL%/}
-  if [[ $MASTER_URL == http://* ]] && ! [[ $MASTER_URL =~ ^http://(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|[^./:]+([:/]|$)) ]]; then
-    die "--master-url doit utiliser https:// hors réseau privé : le jeton et les secrets d'instance ne doivent pas circuler en clair."
+  if [[ -n $MASTER_FP ]]; then
+    MASTER_FP=$(printf '%s' "$MASTER_FP" | tr 'A-F' 'a-f' | sed -e 's/^sha256[:=]\{0,1\}//' -e 's/[: -]//g')
+    [[ $MASTER_FP =~ ^[0-9a-f]{64}$ ]] || die "--master-fingerprint invalide (SHA-256 : 64 caractères hexadécimaux)."
+    MASTER_FP="sha256:$MASTER_FP"
   fi
   [[ $ENROLL_TOKEN =~ ^olenr_[A-Za-z0-9]+\.[A-Za-z0-9_-]+$ ]] || die "--enroll-token invalide (jeton « olenr_… » copié depuis la console maître)."
   [[ -z $SAT_NAME || $SAT_NAME =~ ^[A-Za-z0-9._\ -]{1,60}$ ]] || die "--satellite-name invalide."
@@ -415,6 +421,7 @@ write_env() {
       if [[ $ROLE == satellite ]]; then
         echo "OLOGICOS_ROLE=satellite"
         printf "OLOGICOS_MASTER_URL='%s'\n" "$MASTER_URL"
+        [[ -z $MASTER_FP ]] || printf "OLOGICOS_MASTER_FINGERPRINT='%s'\n" "$MASTER_FP"
         printf "OLOGICOS_ENROLL_TOKEN='%s'\n" "$ENROLL_TOKEN"
         if [[ $MODE == docker ]]; then echo "COMPOSE_PROJECT_NAME=ologicos-satellite"; else echo "NODE_ENV=production"; fi
         if [[ $MODE == pm2 ]]; then echo "UPDATER_RESTART=pm2"; echo "UPDATER_RESTART_TARGET=$SVC_NAME"; fi
@@ -503,7 +510,7 @@ start_pm2() {
 start_docker() {
   step "Construction et démarrage des conteneurs (quelques minutes)"
   if [[ $ROLE == satellite ]]; then
-    ( cd "$APP"; OLOGICOS_MASTER_URL="$MASTER_URL" OLOGICOS_ENROLL_TOKEN="$ENROLL_TOKEN" docker compose -f docker-compose.satellite.yml up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose -f docker-compose.satellite.yml up -d --build"
+    ( cd "$APP"; OLOGICOS_MASTER_URL="$MASTER_URL" OLOGICOS_MASTER_FINGERPRINT="$MASTER_FP" OLOGICOS_ENROLL_TOKEN="$ENROLL_TOKEN" docker compose -f docker-compose.satellite.yml up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose -f docker-compose.satellite.yml up -d --build"
   else
     ( cd "$APP"; docker compose up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose up -d --build"
   fi

@@ -8,8 +8,8 @@ import { readProductVersion } from './version.js';
 import { createSelfUpdater } from './self-update.js';
 
 /** Assemble agent + hôte de modules (sans démarrer la connexion) : partagé par le démarrage réel et les tests. */
-export function createSatellite({ masterUrl, enrollToken = '', dataDir, version = null, log = console, insecure = false, modulesDir, env = process.env, heartbeatMs, selfUpdateOptions = null }) {
-  const agent = createSatelliteAgent({ masterUrl, enrollToken, dataDir, version, log, insecure, ...(heartbeatMs ? { heartbeatMs } : {}) });
+export function createSatellite({ masterUrl, enrollToken = '', dataDir, version = null, log = console, masterFingerprint = '', modulesDir, env = process.env, heartbeatMs, selfUpdateOptions = null }) {
+  const agent = createSatelliteAgent({ masterUrl, enrollToken, dataDir, version, log, masterFingerprint, ...(heartbeatMs ? { heartbeatMs } : {}) });
   const host = createModuleHost({ modulesDir, send: agent.send, call: agent.call, log, env, spoolFile: path.join(dataDir, 'spool', 'db.jsonl'), dataDir });
   agent.onConnected(() => host.drainSpool());
   agent.handle('runJob', async (msg) => ({ ok: true, result: enc(await host.runJob(msg)) }));
@@ -38,7 +38,7 @@ export async function launchSatellite({ env = process.env, log = console } = {})
   const dataDir = ensureDataDir(resolveDataDir({ env }));
   const sat = createSatellite({
     masterUrl: env.OLOGICOS_MASTER_URL ?? '', enrollToken: env.OLOGICOS_ENROLL_TOKEN ?? '', dataDir, version: readProductVersion(), log,
-    insecure: env.OLOGICOS_SATELLITE_INSECURE === '1', env,
+    masterFingerprint: env.OLOGICOS_MASTER_FINGERPRINT ?? '', env,
     modulesDir: env.MODULES_DIR ?? fileURLToPath(new URL('../../../../modules', import.meta.url)),
   });
   await sat.updater.init();

@@ -802,14 +802,17 @@
       }
     },
     "satellites": {
-      "intro": "A satellite is a lightweight OlogicOS agent installed on a remote site or a dedicated machine. It connects outbound to this console: no port to open on the site, and everything stays visible here.",
+      "intro": "A satellite is a lightweight OlogicOS agent installed on a remote site or a dedicated machine. It connects outbound to this console over a TLS channel on a dedicated port (the web interface does not need to be exposed): everything stays visible here.",
       "locked": "Satellites are an Enterprise edition feature. Activate an Enterprise license in \"License & Edition\" to create one.",
       "add": "Add a satellite",
       "empty": "No satellite configured.",
       "name": "Name",
       "siteLabel": "Site / location (optional)",
-      "masterUrl": "URL of this console as seen by the satellite",
-      "masterUrlHint": "Defaults to the address used in your browser. Use https:// whenever the satellite is not on the same private network.",
+      "channel": "Satellite channel: port {{port}} (TLS, separate from the web interface).",
+      "fingerprint": "Certificate SHA-256 fingerprint, pinned by satellites:",
+      "masterUrl": "Satellite channel URL as seen by the satellite",
+      "masterUrlPlaceholder": "https://master.example.com:3001",
+      "masterUrlHint": "Leave empty for https://<this machine>:<channel port>. Fill it in behind a proxy or another DNS name (https:// required).",
       "create": "Create",
       "status": {
         "online": "Online",

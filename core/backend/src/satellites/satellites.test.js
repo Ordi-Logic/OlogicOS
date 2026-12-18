@@ -27,15 +27,15 @@ async function setup() {
   const repos = memoryRepos();
   await repos.users.create({ email: 'admin@x.io', passwordHash: await hashPassword('correct-horse'), role: 'admin' });
   await repos.users.create({ email: 'op@x.io', passwordHash: await hashPassword('correct-horse'), role: 'operator' });
-  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', SCHEDULER_ENABLED: 'false', MODULES_DIR: '/nonexistent' });
+  const config = loadConfig({ OLOGICOS_SATELLITE_PORT: '0', JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', SCHEDULER_ENABLED: 'false', MODULES_DIR: '/nonexistent' });
   const app = await buildServer({ withDb: false, repos, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
   const login = async (email) => (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'correct-horse' } })).json().accessToken;
   const admin = await login('admin@x.io'); const op = await login('op@x.io');
   const call = (method, url, payload, token = admin) => app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'sat-'));
   await app.listen({ host: '127.0.0.1', port: 0 });
-  const url = `http://127.0.0.1:${app.server.address().port}`;
-  return { app, call, op, url, dataDir, repos };
+  const url = app.satellite.url; const fingerprint = app.satellite.fingerprint;
+  return { app, call, op, url, fingerprint, dataDir, repos };
 }
 const until = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
 
@@ -58,7 +58,13 @@ test('satellites : opérateur interdit ; enterprise crée et obtient les command
   assert.equal(r.statusCode, 201);
   const b = r.json();
   assert.match(b.enrollToken, /^olenr_/);
-  assert.match(b.deploy.script, /install\.sh --mode systemd --role satellite --master-url 'https:\/\/master\.example\.com' --enroll-token 'olenr_/);
+  assert.match(b.deploy.script, /install\.sh --mode systemd --role satellite --master-url 'https:\/\/master\.example\.com' --master-fingerprint 'sha256:[0-9a-f]{64}' --enroll-token 'olenr_/);
+  assert.match(b.deploy.compose, /OLOGICOS_MASTER_FINGERPRINT='sha256:/);
+  // Sans masterUrl : URL du canal dédié (jamais le port web) ; `pin: false` (CA publique) : pas d'empreinte.
+  const d = (await call('POST', `/api/system/satellites/${b.satellite.id}/enroll-token`, {})).json().deploy.script;
+  assert.match(d, new RegExp(`--master-url 'https://[^']+:${app.satellite.port}'`));
+  assert.doesNotMatch((await call('POST', `/api/system/satellites/${b.satellite.id}/enroll-token`, { masterUrl: 'https://m.example.com', pin: false })).json().deploy.script, /--master-fingerprint/);
+  assert.equal((await call('POST', `/api/system/satellites/${b.satellite.id}/enroll-token`, { masterUrl: 'http://m.example.com' })).statusCode, 400);
   assert.match(b.deploy.docker, /--mode docker --role satellite/);
   assert.match(b.deploy.compose, /docker-compose\.satellite\.yml/);
   assert.equal((await call('POST', '/api/system/satellites', { name: 'Lyon' })).statusCode, 409);
@@ -73,7 +79,7 @@ test('satellites : enrôlement à usage unique, session par jeton, reconnexion, 
   await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
   const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
 
-  const agent = createSatelliteAgent({ masterUrl: url, enrollToken, dataDir, version: '0.5.0', log: {}, heartbeatMs: 100 }).start();
+  const agent = createSatelliteAgent({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, version: '0.5.0', log: {}, heartbeatMs: 100 }).start();
   t.after(() => agent.stop());
   assert.ok(await until(() => agent.status.connected && agent.status.enrolled));
   const file = path.join(dataDir, 'secrets', 'satellite.json');
@@ -87,19 +93,19 @@ test('satellites : enrôlement à usage unique, session par jeton, reconnexion, 
 
   // Le jeton d'enrôlement est consommé : un second satellite ne peut pas le rejouer.
   const dir2 = mkdtempSync(path.join(os.tmpdir(), 'sat-')); t.after(() => rmSync(dir2, { recursive: true, force: true }));
-  const replay = createSatelliteAgent({ masterUrl: url, enrollToken, dataDir: dir2, log: {} }).start(); t.after(() => replay.stop());
+  const replay = createSatelliteAgent({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir: dir2, log: {} }).start(); t.after(() => replay.stop());
   assert.ok(await until(() => replay.status.lastError === 'unauthorized'));
   assert.equal(replay.status.connected, false);
 
   // Reconnexion avec le jeton de session seul.
   agent.stop();
-  const again = createSatelliteAgent({ masterUrl: url, dataDir, log: {}, heartbeatMs: 100 }).start(); t.after(() => again.stop());
+  const again = createSatelliteAgent({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, dataDir, log: {}, heartbeatMs: 100 }).start(); t.after(() => again.stop());
   assert.ok(await until(() => again.status.connected));
 
   // Révocation : session coupée et reconnexion refusée.
   assert.equal((await call('POST', `/api/system/satellites/${satellite.id}/revoke`)).json().status, 'revoked');
   assert.ok(await until(() => !again.status.connected));
-  const refused = createSatelliteAgent({ masterUrl: url, dataDir, log: {} }).start(); t.after(() => refused.stop());
+  const refused = createSatelliteAgent({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, dataDir, log: {} }).start(); t.after(() => refused.stop());
   assert.ok(await until(() => refused.status.lastError === 'unauthorized'));
   assert.equal((await call('POST', `/api/system/satellites/${satellite.id}/enroll-token`, {})).statusCode, 409);
   assert.equal((await call('DELETE', `/api/system/satellites/${satellite.id}`)).statusCode, 204);
@@ -107,9 +113,8 @@ test('satellites : enrôlement à usage unique, session par jeton, reconnexion, 
 
 test('agent : TLS exigé hors réseau privé, jeton obligatoire', () => {
   assert.equal(checkMasterUrl('https://ologicos.example.com'), 'https://ologicos.example.com');
-  assert.equal(checkMasterUrl('http://192.168.1.10:3000'), 'http://192.168.1.10:3000');
+  assert.throws(() => checkMasterUrl('http://192.168.1.10:3001'), /https/); // plus de http://, même en réseau privé
   assert.throws(() => checkMasterUrl('http://ologicos.example.com'), /https/);
-  assert.equal(checkMasterUrl('http://ologicos.example.com', { insecure: true }), 'http://ologicos.example.com');
   assert.throws(() => checkMasterUrl('ftp://x'), /http/);
   assert.throws(() => createSatelliteAgent({ masterUrl: 'https://m.example.com', dataDir: os.tmpdir(), log: {} }).start(), /jeton/i);
 });
@@ -138,7 +143,7 @@ test('mise à jour pilotée : demande au satellite (tag de la version du maître
   const upd = (token) => call('POST', `/api/system/satellites/${satellite.id}/update`, undefined, token);
 
   assert.equal((await upd()).statusCode, 503, 'hors ligne');
-  const agent = createSatelliteAgent({ masterUrl: url, enrollToken, dataDir, version: '0.0.1', log: {}, heartbeatMs: 100 });
+  const agent = createSatelliteAgent({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, version: '0.0.1', log: {}, heartbeatMs: 100 });
   let asked = null; let fail = null;
   agent.handle('selfUpdate', async (msg) => { asked = msg; if (fail) throw Object.assign(new Error(fail), { code: fail }); return { ok: true, result: { tag: msg.tag, version: masterVersion } }; });
   agent.start(); t.after(() => agent.stop());
@@ -164,11 +169,41 @@ test('mise à jour pilotée : demande au satellite (tag de la version du maître
 
   // Déjà à la version du maître : refusé sans solliciter le satellite.
   agent.stop(); asked = null;
-  const same = createSatelliteAgent({ masterUrl: url, dataDir, version: masterVersion, log: {}, heartbeatMs: 100 });
+  const same = createSatelliteAgent({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, dataDir, version: masterVersion, log: {}, heartbeatMs: 100 });
   same.handle('selfUpdate', async (msg) => { asked = msg; return { ok: true, result: {} }; });
   same.start(); t.after(() => same.stop());
   assert.ok(await until(async () => (await call('GET', '/api/system/satellites')).json().items[0].version === masterVersion));
   const same409 = await upd(); assert.deepEqual([same409.statusCode, same409.json().error], [409, 'ALREADY_UP_TO_DATE']);
   assert.equal(asked, null);
   assert.deepEqual(repos.audit._all.filter((a) => a.action === 'satellite.update').map((a) => a.outcome), ['failure', 'success', 'failure', 'failure']); // hors ligne, ok, 2 refus du satellite
+});
+
+test('canal satellite : TLS sur port dédié, rien sur le port web, empreinte erronée refusée avant tout jeton', async (t) => {
+  const { app, call, url, fingerprint, dataDir } = await setup(); t.after(() => { app.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site TLS' })).json();
+  assert.notEqual(app.satellite.port, app.server.address().port);
+  // Le port web n'expose pas l'espace de noms /satellite (connexion refusée, jeton jamais traité).
+  const webUrl = `http://127.0.0.1:${app.server.address().port}`;
+  const { io } = await import('socket.io-client');
+  const onWeb = io(`${webUrl}/satellite`, { path: '/socket.io', auth: { enrollToken }, transports: ['websocket'], reconnection: false });
+  t.after(() => onWeb.disconnect());
+  const webErr = await new Promise((res) => { onWeb.on('connect', () => res('connected')); onWeb.on('connect_error', (e) => res(e.message)); });
+  assert.notEqual(webErr, 'connected');
+  // Le port dédié ne sert que le WebSocket : HTTP → 404.
+  const https = await import('node:https');
+  const status = await new Promise((res, rej) => https.get(`${url}/api/health`, { rejectUnauthorized: false }, (r) => { r.resume(); res(r.statusCode); }).on('error', rej));
+  assert.equal(status, 404);
+  // Empreinte erronée : l'agent n'atteint jamais le hub, donc aucun jeton d'enrôlement n'est présenté.
+  const bad = createSatelliteAgent({ masterUrl: url, masterFingerprint: `sha256:${'0'.repeat(64)}`, enrollToken, dataDir, log: {}, heartbeatMs: 100 }).start(); t.after(() => bad.stop());
+  assert.ok(await until(() => bad.status.lastError === 'fingerprint_mismatch'));
+  assert.equal(bad.status.connected, false);
+  assert.equal((await call('GET', '/api/system/satellites')).json().items[0].status, 'pending'); // jeton intact
+  // Sans empreinte, un certificat auto-signé est refusé par la validation standard.
+  const noPin = createSatelliteAgent({ masterUrl: url, enrollToken, dataDir, log: {}, heartbeatMs: 100 }).start(); t.after(() => noPin.stop());
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(noPin.status.connected, false);
+  // Bonne empreinte : connecté.
+  const good = createSatelliteAgent({ masterUrl: url, masterFingerprint: fingerprint, enrollToken, dataDir, log: {}, heartbeatMs: 100 }).start(); t.after(() => good.stop());
+  assert.ok(await until(() => good.status.connected && good.status.enrolled));
 });

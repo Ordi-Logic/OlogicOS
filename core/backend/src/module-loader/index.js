@@ -184,8 +184,16 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
               const hub = getRemote();
               if (!hub || !instancesService) return;
               const iid = byParam ? req.params?.[paramName] : (typeof req.body?.instanceId === 'string' ? req.body.instanceId : null);
-              if (!iid) return;
-              let pub; try { pub = await instancesService.get(iid); } catch { return; } // introuvable : la route répond elle-même 404
+              // Test d'une configuration pas encore enregistrée : le site est choisi par l'en-tête `x-ologicos-run-on` (hors corps, que les
+              // schémas des modules refusent). Mêmes contrôles qu'à la création (licence, module délégable, satellite non révoqué).
+              let draftSat = null;
+              if (!iid && bodyRoute && url === '/test-connection' && typeof req.headers['x-ologicos-run-on'] === 'string' && req.headers['x-ologicos-run-on']) {
+                try { draftSat = await instancesService.checkSatellite(manifest, req.headers['x-ologicos-run-on']); }
+                catch (e) { return reply.code(e.statusCode ?? 400).send({ error: e.code ?? 'SATELLITE_INVALID', message: e.code ?? 'SATELLITE_INVALID' }); }
+              }
+              if (!iid && !draftSat) return;
+              let pub = { moduleId: manifest.id, satelliteId: draftSat };
+              if (iid) { try { pub = await instancesService.get(iid); } catch { return; } } // introuvable : la route répond elle-même 404
               if (pub.moduleId !== manifest.id || !pub.satelliteId) return;
               if (!hub.isOnline(pub.satelliteId)) return reply.code(503).send({ error: 'SATELLITE_OFFLINE', message: 'SATELLITE_OFFLINE' });
               const ct = String(req.headers['content-type'] ?? '');
@@ -197,7 +205,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
                   moduleId: manifest.id, method: req.method, url: req.raw.url,
                   body: req.body === undefined || req.body === null ? undefined : JSON.stringify(req.body),
                   user: { _id: String(u._id ?? u.id ?? ''), id: String(u._id ?? u.id ?? ''), role: u.role ?? null, email: u.email ?? null, allowedModules: u.allowedModules ?? '*' },
-                  instance: await getInstance(iid, manifest.id),
+                  instance: iid ? await getInstance(iid, manifest.id) : null,
                 });
                 return reply.code(r.status).headers(r.headers).send(Buffer.from(r.body, 'base64'));
               } catch (e) {

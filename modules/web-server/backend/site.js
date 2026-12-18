@@ -134,7 +134,7 @@ export function createSiteHandler(deps) {
       try { target = await resolveTarget(h, cfg, rel, trailingSlash, req); } catch (e) { if (!notFoundCode.has(e?.code)) deps.dropSource(); return fail(502); }
 
       if (target.redirect) { const q = url.search ?? ''; return send(301, '', { location: `${encPath(`/${rel}`)}/${q}`, 'content-length': 0 }); }
-      if (target.listing) return await listing(h, cfg, rel, target.listing, send, lang, req);
+      if (target.listing) return await listing(h, cfg, rel, target.dir, send, lang, req);
       if (!target.file) return await notFound(h, cfg, send, req, rec);
       return await serveFile(h, cfg, target.file, target.st, { rel: target.rel ?? rel, req, res, rec, send, base, info, status: 200 });
     } catch (e) {
@@ -158,7 +158,7 @@ export function createSiteHandler(deps) {
         const s = await statOrNull(h, p);
         if (s?.type === 'file') return { file: p, st: s, rel: cfg.defaultPage };
       }
-      if (cfg.directoryListing) return { listing: full };
+      if (cfg.directoryListing) return { listing: true, dir: full }; // `full` vaut '' à la racine : ne jamais le tester comme booléen
       return {};
     }
     if (st?.type === 'file') return { file: full, st };

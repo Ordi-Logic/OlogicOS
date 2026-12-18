@@ -128,7 +128,7 @@ test('page par défaut du site, listage de dossier et repli SPA', async () => {
   assert.equal((await get(port, '/z/')).body, 'zz', "l'index du dossier est prioritaire");
   st = await rt.apply(await instance({ directoryListing: true, httpPort: port }));
   const l = await get(port, '/app/'); assert.equal(l.status, 200); assert.match(l.body, /inner\.txt/); assert.match(l.headers['content-security-policy'], /default-src 'none'/);
-  assert.doesNotMatch((await get(port, '/')).body, /\.secret/);
+  const root = await get(port, '/'); assert.equal(root.status, 200, 'listage de la racine'); assert.match(root.body, /welcome\.html/); assert.doesNotMatch(root.body, /\.secret/);
   st = await rt.apply(await instance({ spaFallback: true, indexFiles: 'spa.html', httpPort: port }));
   assert.equal((await get(port, '/route/profond', { headers: { accept: 'text/html' } })).body, 'spa-shell');
   assert.equal((await get(port, '/missing.js', { headers: { accept: 'text/html' } })).status, 404, "une ressource avec extension n'est pas remplacée par la SPA");

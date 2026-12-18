@@ -155,6 +155,21 @@ export function createSatelliteHub({ io, service, bus, license, log, version = n
       if (!socket) throw new Error('SATELLITE_OFFLINE');
       const res = await socket.timeout(timeoutMs).emitWithAck('httpRelay', { ...msg, instance: enc(msg.instance) }).catch(() => { throw new Error('SATELLITE_TIMEOUT'); });
       if (!res?.ok || !Number.isInteger(res.status) || typeof res.body !== 'string') throw new Error('SATELLITE_ERROR');
+      if (res.chunked !== undefined) {
+        const c = res.chunked;
+        if (!c || typeof c.id !== 'string' || !Number.isInteger(c.chunks) || c.chunks < 1 || c.chunks > 64) throw new Error('SATELLITE_ERROR');
+        // Grosse réponse : le maître tire les morceaux un à un (mémoire bornée) ; le satellite libère l'entrée à la fin ou après 2 min.
+        const pull = (index, release) => socket.timeout(timeoutMs).emitWithAck('httpChunk', { id: c.id, index, release }).catch(() => { throw new Error('SATELLITE_TIMEOUT'); });
+        return { ...res, stream: (async function* () {
+          try {
+            for (let i = 0; i < c.chunks; i++) {
+              const r = await pull(i);
+              if (!r?.ok || typeof r.data !== 'string') throw new Error('SATELLITE_ERROR');
+              yield Buffer.from(r.data, 'base64');
+            }
+          } finally { await pull(0, true).catch(() => {}); }
+        })() };
+      }
       return res;
     },
     /** Note qu'un utilisateur est servi par ce satellite (autorise ensuite les émissions temps réel vers lui). */

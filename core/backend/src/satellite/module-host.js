@@ -146,9 +146,11 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
     async httpRelay({ moduleId, method, url, body, user, instance }) {
       await ensure(moduleId);
       if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || typeof url !== 'string' || !url.startsWith(`/api/modules/${moduleId}/`) || url.includes('..')) throw new Error('BAD_REQUEST');
-      const inst = dec(instance);
-      if (inst.moduleId !== moduleId) throw new Error('BAD_INSTANCE');
-      instances.set(String(inst._id ?? inst.id), inst);
+      const inst = instance == null ? null : dec(instance); // `null` : module hébergé par ses cibles (aucune instance propre sur ce site)
+      if (inst) {
+        if (inst.moduleId !== moduleId) throw new Error('BAD_INSTANCE');
+        instances.set(String(inst._id ?? inst.id), inst);
+      }
       const res = await apps.get(moduleId).inject({
         method, url, ...(body === undefined ? {} : { payload: body }),
         headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'x-ologicos-user': Buffer.from(JSON.stringify(user ?? {})).toString('base64') },

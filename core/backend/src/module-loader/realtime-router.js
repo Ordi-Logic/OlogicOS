@@ -5,6 +5,7 @@
  * `<module>:<instanceId>`) et `sessionKey` (id de session appris à l'ouverture, pour les messages suivants). Aucune instance déléguée
  * visée = handler local, inchangé.
  */
+import { hostedBy } from '../satellites/hosting.js';
 import { enc } from '../satellites/wire.js';
 
 const MAX_SESSIONS = 10_000;
@@ -53,7 +54,7 @@ export function createRealtimeRouter({ registry, getRemote, instancesService, ge
         return out;
       }
       // Cible d'un site : le satellite doit déjà héberger une instance activée du module (fédération, audit et configuration y sont attachés).
-      if (target.id && !(await instancesService.list({ moduleId })).some((i) => i.enabled !== false && String(i.satelliteId ?? '') === satId)) {
+      if (target.id && !hostedBy(registry, await instancesService.list({}), satId).has(moduleId)) {
         throw Object.assign(new Error('no_instance_on_satellite'), { code: 'no_instance_on_satellite' });
       }
       if (!hub.isOnline(satId)) throw Object.assign(new Error('satellite_offline'), { code: 'satellite_offline' });

@@ -32,8 +32,11 @@
 - Satellites : plafond du nombre de satellites selon la clé de licence (décision commerciale), et test d'installation réel (VM systemd, Docker) avec coupure réseau
 - Satellites : Option à la création de l'instance
 - Satellites : Déploiement à partir d'un host linux ou docker
+- Satellites : Communication sur un port séparé
 - Module docker : Déploiement de Ollama dans les templates
 - Module linux : ajout de déploiement de certain système comme dans docker
 - Module linux : le log de mise à jour semble coupé avant la fin.
 - Modules en générale : à côté du sélecteur d'instance il nous faudrait un icon pour édité les paramètres de cette instance.
+- Copilot : network_scanner_trigger_scan doit pas demander d'approbation
+- Copilot indique avoir programmé une tâche pour me revenir dans 5 minutes mais ne le fait pas réelement.
 

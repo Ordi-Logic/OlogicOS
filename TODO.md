@@ -38,4 +38,12 @@
 - Copilot : network_scanner_trigger_scan doit pas demander d'approbation
 - Copilot indique avoir programmé une tâche pour me revenir dans 5 minutes mais ne le fait pas réelement.
 - Module network scanner, aligné les champs dans la liste des services détectés.
-
+- Associé les instance à l'utilisateur avec possibilité de rendre public
+- Dashboard par utilisateur
+- MCP permettre un appel avec plusieurs instanceId de manière à limité le nombre d'appel par l'IA
+- Ajout module Cloudflare
+- Possibilité de désinstaller un satellite à distance
+- Module MongoDB : URI Mongo doit être visible.
+- Permettre de lancer un instance sur plusieurs satellite, par exemple webserver pourrait offrir de la redondance. Il faut par contre travaillé la source de stockage.
+- Module MongoDB : Afficher les collection en ordre alphabétique / Filtre validation de syntaxe
+- Module OPNSense : Onglet Services & Sytèmes, réduire les sections.

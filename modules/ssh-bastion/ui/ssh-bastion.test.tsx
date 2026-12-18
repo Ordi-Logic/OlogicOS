@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { getI18n } from 'react-i18next';
 import fr from '../locales/fr.json';
 import en from '../locales/en.json';
@@ -32,6 +32,7 @@ vi.mock('@ologicos/sdk', async (orig) => ({
   useModuleEvents: () => {},
   useUserEvents: () => {},
   useWorkspaceHandoff: () => {},
+  useInstances: () => ({ data: [{ id: 'i1', name: 'Bastion local', enabled: true }, { id: 'i2', name: 'Bastion site A', enabled: true, satelliteId: 's1' }] }),
 }));
 
 const flat = (o: object, p = ''): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? flat(v as object, `${p}${k}.`) : [`${p}${k.replace(/_(one|other)$/, '')}`]));
@@ -177,5 +178,20 @@ describe('Workspace', () => {
     expect(sendModuleMessage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Faire confiance et se connecter'));
     await waitFor(() => expect(sendModuleMessage).toHaveBeenCalledWith('ssh-bastion', 'ssh-bastion.open', expect.objectContaining({ adhoc: expect.objectContaining({ host: '192.168.1.50', username: 'bob', hostKeySha256: 'SHA256:zzz', password: 'pw' }) })));
+  });
+  it('connexion ad hoc depuis un satellite : empreinte lue et connexion ouverte depuis le site choisi', async () => {
+    apiFetch.mockImplementation(async (url: string) => (url.endsWith('/hostkey') ? { sha256: 'SHA256:zzz' } : url.endsWith('/targets') ? { targets: TARGETS } : url.endsWith('/prefs') ? { favorites: [], recents: [] } : { snippets: [] }));
+    await setup();
+    fireEvent.click(screen.getByTestId('ssh-quick-open'));
+    fireEvent.change(screen.getByLabelText('Destination (utilisateur@hôte:port)'), { target: { value: 'bob@192.168.1.50' } });
+    fireEvent.change(screen.getAllByLabelText('Mot de passe').at(-1)!, { target: { value: 'pw' } });
+    const from = screen.getByLabelText('Exécuter depuis');
+    expect(within(from).getAllByRole('option').map((o) => o.textContent)).toEqual(['Console maître', 'Bastion site A']); // seules les instances sur un satellite
+    fireEvent.change(from, { target: { value: 'i2' } });
+    fireEvent.click(screen.getByText("Vérifier la clé d'hôte"));
+    await screen.findByTestId('ssh-fp');
+    expect(apiFetch).toHaveBeenCalledWith('/api/modules/ssh-bastion/hostkey', { method: 'POST', json: { host: '192.168.1.50', port: 22, instanceId: 'i2' } });
+    fireEvent.click(screen.getByText('Faire confiance et se connecter'));
+    await waitFor(() => expect(sendModuleMessage).toHaveBeenCalledWith('ssh-bastion', 'ssh-bastion.open', expect.objectContaining({ adhoc: expect.objectContaining({ host: '192.168.1.50', fromInstanceId: 'i2' }) })));
   });
 });

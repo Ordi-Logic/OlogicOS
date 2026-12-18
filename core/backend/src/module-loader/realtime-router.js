@@ -23,10 +23,13 @@ export function createRealtimeRouter({ registry, getRemote, instancesService, ge
   };
   const userOf = (u) => ({ id: String(u.id ?? u._id), role: u.role ?? null, email: u.email ?? null, allowedModules: u.allowedModules ?? '*' });
 
+  const pick = (o, key) => key.split('.').reduce((v, k) => (v && typeof v === 'object' ? v[k] : undefined), o); // « adhoc.fromInstanceId » : chemin pointé
+
   async function targetOf(moduleId, payload, user) {
     const rt = registry.get(moduleId)?.manifest?.satellite?.realtime ?? {};
-    for (const k of rt.instanceKeys ?? []) { const s = await satOf(payload?.[k]); if (s) return s; }
-    for (const k of rt.refKeys ?? []) { const v = payload?.[k]; const s = typeof v === 'string' ? await satOf(v.slice(v.indexOf(':') + 1)) : undefined; if (s) return s; }
+    // `instanceKeys` : l'instance doit être DU module (une instance d'un autre module ne choisit pas où il s'exécute).
+    for (const k of rt.instanceKeys ?? []) { const s = await satOf(pick(payload, k)); if (s && s.moduleId === moduleId) return s; }
+    for (const k of rt.refKeys ?? []) { const v = pick(payload, k); const s = typeof v === 'string' ? await satOf(v.slice(v.indexOf(':') + 1)) : undefined; if (s) return s; }
     if (rt.sessionKey && typeof payload?.[rt.sessionKey] === 'string') {
       const e = sessions.get(`${moduleId}\u0000${payload[rt.sessionKey]}`);
       if (e && e.userId === String(user.id ?? user._id)) return { satId: e.satId, id: null, moduleId: null };
@@ -44,10 +47,14 @@ export function createRealtimeRouter({ registry, getRemote, instancesService, ge
         // Aucune cible déléguée identifiable (ex. « tout fermer » d'un socket) : les satellites déjà sollicités par ce socket sont prévenus aussi.
         const out = await local(msgCtx, payload);
         const rt = registry.get(moduleId)?.manifest?.satellite?.realtime;
-        if (hub && rt && !(rt.instanceKeys ?? []).some((k) => payload?.[k]) && !(rt.sessionKey && payload?.[rt.sessionKey])) {
+        if (hub && rt && !(rt.instanceKeys ?? []).some((k) => pick(payload, k)) && !(rt.sessionKey && payload?.[rt.sessionKey])) {
           for (const s of socketSats.get(msgCtx.socketId) ?? []) hub.clientMessage(s, { moduleId, type, payload, user: userOf(user), socketId: msgCtx.socketId }).catch(() => {});
         }
         return out;
+      }
+      // Cible d'un site : le satellite doit déjà héberger une instance activée du module (fédération, audit et configuration y sont attachés).
+      if (target.id && !(await instancesService.list({ moduleId })).some((i) => i.enabled !== false && String(i.satelliteId ?? '') === satId)) {
+        throw Object.assign(new Error('no_instance_on_satellite'), { code: 'no_instance_on_satellite' });
       }
       if (!hub.isOnline(satId)) throw Object.assign(new Error('satellite_offline'), { code: 'satellite_offline' });
       hub.noteUser(satId, user.id ?? user._id);

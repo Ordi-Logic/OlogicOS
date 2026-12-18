@@ -110,8 +110,8 @@ function addRealtimeModule(dir, id) {
   mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
   const m = demoManifest(id, {
     permissions: ['realtime:user', 'realtime:session', 'ssh:federate'],
-    events: [`${id}.sample`, `${id}.pong`, `${id}.echo`, `${id}.next`, `${id}.bye`],
-    satellite: { realtime: { instanceKeys: ['instanceId'], sessionKey: 'sessionId' }, writeOnlyCollections: [{ name: 'audit', key: 'sessionId' }], userCollections: [{ name: 'prefs', key: 'userId' }] },
+    events: [`${id}.sample`, `${id}.pong`, `${id}.echo`, `${id}.next`, `${id}.where`, `${id}.bye`],
+    satellite: { realtime: { instanceKeys: ['instanceId', 'adhoc.fromInstanceId'], refKeys: ['targetId'], sessionKey: 'sessionId' }, writeOnlyCollections: [{ name: 'audit', key: 'sessionId' }], userCollections: [{ name: 'prefs', key: 'userId' }] },
     federation: { ssh: { hostKey: 'host', portKey: 'port', usernameKey: 'username', passwordKey: 'token', osType: 'linux' } },
   });
   m.instanceConfig.schema.push({ key: 'username', type: 'string' });
@@ -125,6 +125,7 @@ function addRealtimeModule(dir, id) {
     ctx.realtime.emitToUser(user.id, '${id}.pong', { host: inst.config.host, socketId });
     return { sessionId: 'sess-' + p.instanceId, role: user.role, where: where(), uid: user.id };
   });
+  ctx.realtime.onClientMessage('${id}.where', async () => ({ where: where() }));
   ctx.realtime.onClientMessage('${id}.next', async ({ user }, p) => ({ got: p.sessionId, user: user.id, where: where() }));
   ctx.realtime.onSocketDisconnect(({ socketId }) => ctx.events.emit('${id}.bye', { socketId }, { severity: 'warning' }));
   return { mcp: {
@@ -406,6 +407,19 @@ test('temps réel pontés : messages routés vers le satellite, émissions utili
   // Message suivant : routé par l'id de session appris à l'ouverture.
   r = await send('demo-rt.next', { sessionId: `sess-${remote.id}` });
   assert.deepEqual([r.ok, r.where], [true, 'satellite']);
+  // Connexion « ad hoc » (sans instance cible) : le site est choisi par `adhoc.fromInstanceId`, qui doit être une instance DU module.
+  r = await send('demo-rt.where', { adhoc: { host: 'h', fromInstanceId: remote.id } });
+  assert.deepEqual([r.ok, r.where], [true, 'satellite']);
+  r = await send('demo-rt.where', { adhoc: { host: 'h', fromInstanceId: local.id } });
+  assert.deepEqual([r.ok, r.where], [true, 'local']);
+  const foreign = (await call('POST', '/api/instances', { moduleId: 'demo-sat', name: 'etrangere', config, satelliteId: satellite.id })).json().id;
+  r = await send('demo-rt.where', { adhoc: { host: 'h', fromInstanceId: foreign } });
+  assert.deepEqual([r.ok, r.where], [true, 'local'], 'instance d\'un autre module : n\'oriente pas l\'exécution');
+  // Cible d'un site qui n'héberge aucune instance du module : refusé, jamais d'exécution de secours.
+  const other = (await call('POST', '/api/system/satellites', { name: 'B' })).json();
+  const onB = (await call('POST', '/api/instances', { moduleId: 'demo-sat', name: 'surB', config, satelliteId: other.satellite.id })).json().id;
+  r = await send('demo-rt.where', { targetId: `demo-sat:${onB}` });
+  assert.deepEqual([r.ok, r.error], [false, 'no_instance_on_satellite']);
   // Instance locale : handler local, inchangé.
   r = await send('demo-rt.echo', { instanceId: local.id });
   assert.deepEqual([r.ok, r.where], [true, 'local']);

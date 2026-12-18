@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import Fastify from 'fastify';
 import { createConnectors } from '../connectors/index.js';
 import { createLimiter, protocolOf, targetKeyOf } from '../events/limiter.js';
@@ -8,7 +9,11 @@ import { createSpool } from './spool.js';
 import { createStorageHost } from './storage-host.js';
 
 const MODULE_ID = /^[a-z][a-z0-9-]{0,60}$/;
-const MAX_RELAY_BYTES = 6 * 1024 * 1024;
+const MAX_RELAY_BYTES = 6 * 1024 * 1024; // au-delà : réponse retenue ici et tirée par morceaux par le maître
+const MAX_BIG_BYTES = 128 * 1024 * 1024;
+const BIG_CHUNK = 4 * 1024 * 1024;
+const BIG_TTL_MS = 2 * 60_000;
+const MAX_BIG_PENDING = 4;
 const unavailable = () => { throw new Error('UNAVAILABLE_ON_SATELLITE'); };
 
 /**
@@ -18,6 +23,8 @@ const unavailable = () => { throw new Error('UNAVAILABLE_ON_SATELLITE'); };
  */
 export function createModuleHost({ modulesDir, send, call, log = console, env = process.env, spoolFile = null, dataDir = null }) {
   const registry = new Map();
+  const big = new Map(); // id -> { buf, timer } : grosses réponses en attente d'être tirées par le maître
+  const dropBig = (id) => { const e = big.get(id); if (e) { clearTimeout(e.timer); big.delete(id); } };
   const instances = new Map(); // id -> instance déchiffrée (mémoire uniquement)
   const loading = new Map(); // moduleId -> Promise
   const apps = new Map(); // moduleId -> Fastify (routes du module, jamais exposé : appelé par app.inject)
@@ -155,10 +162,24 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
         method, url, ...(body === undefined ? {} : { payload: body }),
         headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), 'x-ologicos-user': Buffer.from(JSON.stringify(user ?? {})).toString('base64') },
       });
-      if (res.rawPayload.length > MAX_RELAY_BYTES) return { ok: true, status: 502, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"error":"SATELLITE_RESPONSE_TOO_LARGE"}').toString('base64') };
       const headers = {};
       for (const k of ['content-type', 'content-disposition', 'cache-control']) if (typeof res.headers[k] === 'string') headers[k] = res.headers[k];
+      if (res.rawPayload.length > MAX_RELAY_BYTES) {
+        if (res.rawPayload.length > MAX_BIG_BYTES || big.size >= MAX_BIG_PENDING) return { ok: true, status: 502, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"error":"SATELLITE_RESPONSE_TOO_LARGE"}').toString('base64') };
+        const id = randomBytes(16).toString('hex');
+        const timer = setTimeout(() => big.delete(id), BIG_TTL_MS); timer.unref?.();
+        big.set(id, { buf: res.rawPayload, timer });
+        return { ok: true, status: res.statusCode, headers, body: '', chunked: { id, chunks: Math.ceil(res.rawPayload.length / BIG_CHUNK) } };
+      }
       return { ok: true, status: res.statusCode, headers, body: res.rawPayload.toString('base64') };
+    },
+    /** Morceau d'une grosse réponse retenue (tiré par le maître, qui initie toujours) ; `release` libère l'entrée. */
+    httpChunk({ id, index, release }) {
+      const e = typeof id === 'string' ? big.get(id) : null;
+      if (!e) throw new Error('GONE');
+      if (release === true) { dropBig(id); return { ok: true }; }
+      if (!Number.isInteger(index) || index < 0 || index * BIG_CHUNK >= e.buf.length) throw new Error('BAD_REQUEST');
+      return { ok: true, data: e.buf.subarray(index * BIG_CHUNK, (index + 1) * BIG_CHUNK).toString('base64') };
     },
     /** Message temps réel d'un utilisateur (déjà authentifié et autorisé par le maître) : exécuté par le handler du module. */
     async clientMessage({ moduleId, type, payload, user, socketId, instance }) {
@@ -185,6 +206,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
       } finally { if (kind !== 'disabled') instances.delete(String(instanceId)); }
     },
     async close() {
+      for (const id of [...big.keys()]) dropBig(id);
       await Promise.all([...apps.values()].map((a) => a.close().catch(() => {})));
       await storage.close();
       await connectors.close();

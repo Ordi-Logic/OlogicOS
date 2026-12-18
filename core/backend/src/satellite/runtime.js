@@ -23,6 +23,7 @@ export function createSatellite({ masterUrl, enrollToken = '', dataDir, version 
   agent.handle('storageCredit', async (msg) => { host.storage.credit(msg); return { ok: true }; });
   agent.handle('storageAbort', async (msg) => { host.storage.abort(msg); return { ok: true }; });
   agent.handle('httpRelay', (msg) => host.httpRelay(msg));
+  agent.handle('httpChunk', async (msg) => host.httpChunk(msg ?? {}));
   agent.handle('instanceGone', async (msg) => { await host.instanceGone(msg); return { ok: true }; });
   return { agent, host, stop: async () => { agent.stop(); await host.close(); } };
 }

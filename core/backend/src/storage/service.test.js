@@ -137,3 +137,68 @@ test('transfert : même stockage (renommage natif, copie dans soi-même refusée
   await transfer(a, 'd', a, 'moved', { move: true });
   assert.deepEqual(await names(a), ['moved', 'moved/1.txt', 'moved/sub', 'moved/sub/2.txt']);
 }));
+
+test('publication (serve) : lecture seule, opt-in par source, jamais pour les autres appelants par défaut', () => {
+  const rows = [
+    [{ serve: true }, { serve: 'read' }, 'read'], [{ serve: true }, {}, 'none'], [{ serve: true }, { serve: 'write' }, 'none'],
+    [{ serve: true }, { operator: 'write', ai: 'write' }, 'none'], [{ serve: true, role: 'admin' }, {}, 'none'],
+    [{ role: 'admin' }, { serve: 'read' }, 'write'], [{ role: 'operator' }, { serve: 'read' }, 'none'], [{ role: null, ai: true }, { serve: 'read' }, 'none'],
+  ];
+  for (const [caller, policy, expected] of rows) assert.equal(levelFor(caller, policy), expected, JSON.stringify([caller, policy]));
+});
+
+test('publication : un site ne voit que les sources de son nœud (maître / satellite)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'olo-storage-'));
+  try {
+    const manifest = { federation: { files: { protocolKey: 'protocol', operatorAccessKey: 'operatorAccess', aiAccessKey: 'aiAccess', serveAccessKey: 'serveAccess' } } };
+    const registry = new Map([['test', { moduleId: 'test', status: 'loaded', manifest }]]);
+    const mk = (id, satelliteId, serveAccess) => ({ id, name: `S${id}`, enabled: true, satelliteId, config: { protocol: 'local', basePath: dir, serveAccess } });
+    const all = [mk('m', null, 'read'), mk('m2', null, 'none'), mk('sat', 'sat-1', 'read'), mk('sat2', 'sat-2', 'read')];
+    const instances = { list: async () => all, getDecrypted: async (id) => ({ config: all.find((i) => i.id === id).config, satelliteId: all.find((i) => i.id === id).satelliteId }) };
+    const svc = createStorageService({ registry, instances, accessRepo: createMemoryAccessRepo(), log: {} });
+    assert.deepEqual((await svc.list({ serve: true, node: null })).map((s) => s.ref), ['test:m']);
+    assert.deepEqual((await svc.list({ serve: true, node: 'sat-1' })).map((s) => s.ref), ['test:sat']);
+    await assert.rejects(svc.open({ serve: true, node: null }, 'test:sat'), (e) => e.code === 'NOT_FOUND');
+    await assert.rejects(svc.open({ serve: true, node: 'sat-1' }, 'test:m'), (e) => e.code === 'NOT_FOUND');
+    await assert.rejects(svc.open({ serve: true, node: null }, 'test:m2'), (e) => e.code === 'NOT_FOUND', 'non publiable');
+    const h = await svc.open({ serve: true, node: null }, 'test:m');
+    assert.equal(h.access, 'read');
+    await assert.rejects(h.mkdir('x'), (e) => e.code === 'READ_ONLY');
+    // les humains voient toujours tout, quel que soit le nœud
+    assert.equal((await svc.list({ role: 'admin' })).length, 4);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('publication : politique des connecteurs système et SSH (serve, maître uniquement)', async () => {
+  const repo = createMemoryAccessRepo();
+  const integrations = { options: async () => [{ id: 'nas', name: 'NAS', driver: 'local-fs', enabled: true }], getDecrypted: async () => ({ config: {} }) };
+  const svc = createStorageService({ registry: new Map(), instances: {}, integrations, accessRepo: repo, log: {} });
+  assert.deepEqual(await svc.list({ serve: true, node: null }), []);
+  const r = await svc.setPolicy('system:nas', { operator: 'none', ai: 'none', serve: 'read' });
+  assert.equal(r.serve, 'read');
+  assert.deepEqual((await svc.list({ serve: true, node: null })).map((s) => s.ref), ['system:nas']);
+  assert.deepEqual(await svc.list({ serve: true, node: 'sat-1' }), [], 'un satellite n’utilise pas les connecteurs du maître');
+  assert.equal((await svc.policies())[0].serve, 'read');
+  await svc.setPolicy('system:nas', { operator: 'read', ai: 'none' }); // serve conservé quand omis
+  assert.equal((await svc.policies())[0].serve, 'read');
+  await assert.rejects(svc.setPolicy('system:nas', { operator: 'none', ai: 'none', serve: 'write' }), (e) => e.code === 'INVALID_INPUT');
+});
+
+test('read avec plage : natif (local) et repli générique (pilote sans range)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'olo-storage-'));
+  try {
+    await fs.writeFile(path.join(dir, 'f.txt'), '0123456789');
+    const h = await serviceFor('local', { basePath: dir }).open(admin, 'test:1');
+    const read = async (range) => { const { stream } = await h.read('f.txt', { range }); const c = []; for await (const b of stream) c.push(b); return Buffer.concat(c).toString(); };
+    assert.equal(await read({ start: 2, end: 5 }), '2345');
+    assert.equal(await read({ start: 8, end: 100 }), '89');
+    // repli : même résultat via un pilote qui n'annonce pas `range`
+    const loaders = { local: async () => ({ create: async (cfg) => { const d = await (await import('./drivers/local.js')).create(cfg, {}); return { ...d, capabilities: { ...d.capabilities, range: false }, read: (p) => d.read(p) }; } }) };
+    const registry = new Map([['test', { moduleId: 'test', status: 'loaded', manifest: { federation: { files: { protocolKey: 'protocol', operatorAccessKey: 'o', aiAccessKey: 'a' } } } }]]);
+    const instances = { list: async () => [{ id: '1', name: 'T', enabled: true, config: { protocol: 'local' } }], getDecrypted: async () => ({ config: { protocol: 'local', basePath: dir } }) };
+    const g = await createStorageService({ registry, instances, accessRepo: createMemoryAccessRepo(), loaders, log: {} }).open(admin, 'test:1');
+    const { stream } = await g.read('f.txt', { range: { start: 3, end: 6 } }); const c = []; for await (const b of stream) c.push(b);
+    assert.equal(Buffer.concat(c).toString(), '3456');
+    await assert.rejects(h.read('f.txt', { range: { start: 5, end: 2 } }), (e) => e.code === 'INVALID_INPUT');
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

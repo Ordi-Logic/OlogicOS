@@ -9,6 +9,7 @@ import { ensureCollectionIndexes } from './indexes.js';
 import { runWithOrigin } from '../events/causality.js';
 import { createMetrics } from './metrics.js';
 import { slotErrors } from '../vault/slots.js';
+import { createFanout } from './fanout.js';
 import { createSshFederation } from './ssh-federation.js';
 
 export const SUPPORTED_API_VERSION = 1;
@@ -315,6 +316,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
                 getIo()?.to(`user:${userId}`).emit('user-event', { type, moduleId: manifest.id, ts: Date.now(), payload });
               },
             };
+          }
+          if (perms.has('satellites:fanout') && instancesService) {
+            /** Vues globales : rejoue une route du module sur les satellites qui l'hébergent. Absent sur un satellite (la requête arrive déjà « locale »). */
+            ctx.satellites = createFanout({ moduleId: manifest.id, instancesService, getInstance: (id) => getInstance(id, manifest.id), getRemote });
           }
           if (perms.has('ssh:federate') && (bridges?.federation || (listInstances && getInstanceAny))) {
             ctx.federation = bridges?.federation ? bridges.federation(manifest.id) : createSshFederation({ registry, listInstances, getInstanceAny });

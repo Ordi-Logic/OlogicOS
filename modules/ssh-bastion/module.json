@@ -26,6 +26,7 @@
   "satellite": { "realtime": { "refKeys": ["targetId"], "sessionKey": "sessionId" }, "writeOnlyCollections": [{ "name": "audit", "key": "sessionId" }] },
   "permissions": [
     "ssh:federate",
+    "satellites:fanout",
     "realtime:user",
     "realtime:session"
   ],

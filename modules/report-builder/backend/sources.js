@@ -152,6 +152,73 @@ export const SOURCES = [
       col('needsReboot', 'Redémarrage requis', 'Reboot required', 'bool'), col('majorVersion', 'Version majeure', 'Major version'), col('lastCheck', 'Dernière vérification', 'Last check')],
     kpis: { opnsensePending: { label: L('Paquets OPNsense en attente', 'Pending OPNsense packages'), kind: 'path', path: 'updates', agg: 'sum' } },
   },
+  {
+    id: 'cloudflare-zones', moduleId: 'cloudflare', tool: 'cloudflare_get_status', args: {}, rows: 'zones',
+    label: L('Zones Cloudflare', 'Cloudflare zones'),
+    columns: [col('name', 'Zone', 'Zone'), col('status', 'État', 'Status', 'status'), col('plan', 'Offre', 'Plan'), col('records', 'Enregistrements DNS', 'DNS records', 'number')],
+    kpis: {
+      cfZones: { label: L('Zones Cloudflare', 'Cloudflare zones'), kind: 'count' },
+      cfZonesActive: { label: L('Zones actives', 'Active zones'), kind: 'count', where: { path: 'status', equals: 'active' } },
+      cfRecords: { label: L('Enregistrements DNS', 'DNS records'), kind: 'path', path: 'counts.records', agg: 'sum' },
+    },
+  },
+  {
+    id: 'cloudflare-tunnels', moduleId: 'cloudflare', tool: 'cloudflare_list_tunnels', args: {}, rows: 'tunnels',
+    label: L('Tunnels Cloudflare', 'Cloudflare tunnels'),
+    columns: [col('name', 'Tunnel', 'Tunnel'), col('status', 'État', 'Status', 'status'), col('createdAt', 'Créé le', 'Created', 'date')],
+    kpis: {
+      cfTunnels: { label: L('Tunnels', 'Tunnels'), kind: 'count' },
+      cfTunnelsDown: { label: L('Tunnels hors service', 'Tunnels down'), kind: 'count', where: { path: 'status', equals: 'down' } },
+    },
+  },
+  {
+    id: 'cloudflare-audit', moduleId: 'cloudflare', tool: 'cloudflare_get_audit_log', args: { limit: 50 }, rows: 'entries',
+    label: L('Journal d\'audit Cloudflare', 'Cloudflare audit log'),
+    columns: [col('when', 'Date', 'Date', 'date'), col('action', 'Action', 'Action'), col('result', 'Résultat', 'Result', 'status'), col('actor', 'Acteur', 'Actor'), col('resource', 'Ressource', 'Resource'), col('zone', 'Zone', 'Zone')],
+    kpis: {
+      cfAuditEntries: { label: L('Actions auditées', 'Audited actions'), kind: 'count' },
+      cfAuditFailures: { label: L('Actions en échec', 'Failed actions'), kind: 'count', where: { path: 'result', equals: 'failure' } },
+    },
+  },
+  {
+    id: 'cloudflare-ddns', moduleId: 'cloudflare', tool: 'cloudflare_get_ddns_status', args: {}, rows: 'records',
+    label: L('DNS dynamique Cloudflare', 'Cloudflare dynamic DNS'),
+    columns: [col('name', 'Enregistrement', 'Record'), col('type', 'Type', 'Type'), col('status', 'État', 'Status', 'status'), col('ip', 'Adresse IP', 'IP address')],
+    kpis: { cfDdnsRecords: { label: L('Enregistrements DDNS', 'DDNS records'), kind: 'count' } },
+  },
+  {
+    id: 'web-server-status', moduleId: 'web-server', tool: 'web_server_get_status', args: {}, rows: ROOT_ROW,
+    label: L('Sites web hébergés', 'Hosted web sites'),
+    columns: [col('instance', 'Site', 'Site'), col('state', 'État', 'Status', 'status'), col('hosts', 'Noms d\'hôte', 'Hostnames'), col('tlsDays', 'Jours TLS restants', 'TLS days left', 'number'),
+      col('certNotAfter', 'Expiration du certificat', 'Certificate expiry', 'date'), col('connections', 'Connexions', 'Connections', 'number')],
+    kpis: {
+      webSites: { label: L('Sites web', 'Web sites'), kind: 'count' },
+      webSitesDown: { label: L('Sites hors service', 'Sites down'), kind: 'count', where: { path: 'state', equals: 'down' } },
+    },
+  },
+  {
+    id: 'web-server-top-paths', moduleId: 'web-server', tool: 'web_server_get_stats', args: { range: '24h' }, rows: 'topPaths',
+    label: L('Pages les plus demandées (24 h)', 'Most requested paths (24 h)'),
+    columns: [col('key', 'Chemin', 'Path'), col('n', 'Requêtes', 'Requests', 'number'), col('bytes', 'Octets', 'Bytes', 'number')],
+    kpis: {
+      webRequests: { label: L('Requêtes (24 h)', 'Requests (24 h)'), kind: 'path', path: 'totals.req', agg: 'sum' },
+      webP95: { label: L('Latence p95 (ms)', 'p95 latency (ms)'), kind: 'path', path: 'totals.p95', agg: 'avg', unit: 'ms' },
+      webAuthFail: { label: L('Échecs d\'authentification', 'Auth failures'), kind: 'path', path: 'totals.authFail', agg: 'sum' },
+      webDenied: { label: L('Requêtes refusées', 'Denied requests'), kind: 'path', path: 'totals.denied', agg: 'sum' },
+    },
+  },
+  {
+    id: 'web-server-top-files', moduleId: 'web-server', tool: 'web_server_get_stats', args: { range: '24h' }, rows: 'topFiles',
+    label: L('Fichiers les plus servis (24 h)', 'Most served files (24 h)'),
+    columns: [col('key', 'Fichier', 'File'), col('n', 'Requêtes', 'Requests', 'number'), col('bytes', 'Octets', 'Bytes', 'number')],
+    kpis: { webFiles: { label: L('Fichiers listés', 'Listed files'), kind: 'count' } },
+  },
+  {
+    id: 'web-server-tokens', moduleId: 'web-server', tool: 'web_server_list_api_tokens', args: {}, rows: 'tokens',
+    label: L('Jetons d\'API du serveur web', 'Web server API tokens'),
+    columns: [col('name', 'Nom', 'Name'), col('prefix', 'Préfixe', 'Prefix'), col('createdAt', 'Créé le', 'Created', 'date'), col('expiresAt', 'Expire le', 'Expires', 'date')],
+    kpis: { webTokens: { label: L('Jetons d\'API', 'API tokens'), kind: 'count' } },
+  },
 ];
 
 export const findSource = (id) => SOURCES.find((s) => s.id === id) ?? null;

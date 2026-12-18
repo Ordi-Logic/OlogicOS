@@ -29,6 +29,22 @@ Toutes les options : `bash install.sh --help` ; aperçu sans rien modifier : `--
 
 **Satellite (édition Enterprise)** : pour superviser un site distant sans ouvrir de ports, la console maître (*Paramètres système → Satellites*) fournit la commande prête à l'emploi, du type `sudo bash install.sh --mode systemd --role satellite --master-url https://… --enroll-token olenr_… -y`. Le satellite n'installe ni MongoDB ni interface. Détails : [`docs/satellites.md`](docs/satellites.md).
 
+## Installation automatique (Windows)
+
+Le script [`scripts/install.ps1`](scripts/install.ps1) est l'équivalent de `install.sh` : release GitHub vérifiée en SHA-256, puis installation **locale** (tâche planifiée démarrée avec Windows, compte local dédié `ologicos`) ou **Docker Desktop**. Il propose d'installer Node.js 22 (zip officiel vérifié) et MongoDB 8.0 (MSI à signature Authenticode vérifiée).
+
+```powershell
+# PowerShell « Administrateur » (Windows 10 / Server 2016 ou plus récent)
+Invoke-WebRequest https://raw.githubusercontent.com/Ordi-Logic/OlogicOS/main/scripts/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1                                         # interactif
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Mode native -InstallNode -InstallMongo -OpenFirewall -Yes
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Mode docker -Port 8080
+```
+
+Options : `Get-Help .\install.ps1 -Detailed` ; aperçu sans rien modifier : `-DryRun`. Satellite : `-Role satellite -MasterUrl https://… -EnrollToken olenr_… -Yes`.
+
+> **Limites sous Windows :** les mises à jour automatiques de *Paramètres système → Mises à jour* ne sont pas prises en charge (le remplacement du dossier de l'application échoue tant que le processus l'utilise) ; mettez à jour en réinstallant dans un nouveau dossier et en reprenant `data\`. Les journaux sont dans `<dossier>\logs`. La compilation (`npm ci`) s'exécute avec les droits de l'administrateur qui lance le script.
+
 Les sections suivantes décrivent l'installation manuelle.
 
 ---
@@ -93,7 +109,7 @@ pm2 start node --name ologicos --interpreter none -- --env-file-if-exists=.env c
 pm2 save && pm2 startup      # démarrage automatique
 ```
 `--interpreter none` est nécessaire : `server.js` ne démarre que s'il est le script principal de `node`, ce qui n'est pas le cas dans le conteneur de processus par défaut de PM2.
-Windows : exécutez ces commandes dans PowerShell ; `pm2-windows-startup` (ou le Planificateur de tâches) relance PM2 au démarrage. Le fichier `keys.json` s'appuie sur les droits du profil utilisateur (le mode `0600` n'existe pas sous Windows) : lancez le service avec un compte dédié.
+Windows : préférez le script `install.ps1` ci-dessus, ou exécutez ces commandes dans PowerShell ; `pm2-windows-startup` (ou le Planificateur de tâches) relance PM2 au démarrage. Le fichier `keys.json` s'appuie sur les droits du profil utilisateur (le mode `0600` n'existe pas sous Windows) : lancez le service avec un compte dédié.
 
 ---
 

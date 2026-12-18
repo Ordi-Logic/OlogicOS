@@ -50,7 +50,7 @@
           "description": "Les instances du module sont des stockages de fichiers (`ctx.storage`, référence `<moduleId>:<instanceId>`). Chaque valeur est une clé de `instanceConfig.schema` : type de pilote, accès opérateur, accès IA (`none`|`read`|`write`).",
           "required": ["protocolKey", "operatorAccessKey", "aiAccessKey"],
           "additionalProperties": false,
-          "properties": { "protocolKey": { "type": "string" }, "operatorAccessKey": { "type": "string" }, "aiAccessKey": { "type": "string" } }
+          "properties": { "protocolKey": { "type": "string" }, "operatorAccessKey": { "type": "string" }, "aiAccessKey": { "type": "string" }, "serveAccessKey": { "type": "string", "description": "Optionnel : clé du champ `none`|`read` qui autorise un module serveur (ex. web-server) à publier cette source ; absent = jamais publiable." } }
         },
         "ssh": {
           "type": "object",

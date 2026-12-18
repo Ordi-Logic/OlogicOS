@@ -57,7 +57,7 @@ export async function create(cfg, deps = {}) {
   const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { throw toStorageError(e); } };
 
   return {
-    capabilities: { mkdir: 'native', rename: 'native', serverCopy: false, mtime: true },
+    capabilities: { mkdir: 'native', rename: 'native', serverCopy: false, mtime: true, range: true },
     list: wrap(async (p) => {
       const dir = await abs(p, { allowMissingLeaf: false });
       const names = await fs.readdir(dir);
@@ -69,11 +69,11 @@ export async function create(cfg, deps = {}) {
       return { entries, cursor: null };
     }),
     stat: wrap(async (p) => entry(p, (await lstat(p)).st)),
-    read: wrap(async (p) => {
+    read: wrap(async (p, { range } = {}) => {
       const { target, st } = await lstat(p);
       if (st.isDirectory()) throw new StorageError('IS_DIR');
       if (!st.isFile()) throw new StorageError('UNSUPPORTED');
-      return { stream: createReadStream(target), size: st.size };
+      return { stream: createReadStream(target, range ? { start: range.start, end: range.end } : undefined), size: st.size };
     }),
     write: wrap(async (p, stream, { signal } = {}) => {
       const target = await abs(p);

@@ -1,5 +1,6 @@
 /**
  * Droits sur un stockage. Une politique = { operator, ai }, chacun `none` | `read` | `write`, `none` par défaut.
+ * Publication : `serve` = `none` | `read` (jamais `write`), appelant { serve: true, node } d'un module serveur (cf. `nodeOf`).
  * Appelant : { role } pour un humain, { role, ai: true } pour un outil MCP (role null = clé API sans utilisateur).
  * L'IA agissant pour un utilisateur n'a jamais plus que cet utilisateur.
  */
@@ -9,6 +10,8 @@ const min = (a, b) => (rank(a) <= rank(b) ? (LEVELS.includes(a) ? a : 'none') : 
 
 export function levelFor(caller, policy = {}) {
   if (!caller || typeof caller !== 'object') return 'none';
+  // Service de publication (module « serveur ») : jamais d'écriture, seulement les sources explicitement marquées `serve: 'read'`.
+  if (caller.serve === true) return policy.serve === 'read' ? 'read' : 'none';
   const human = caller.role === 'admin' ? 'write' : caller.role === 'operator' ? min(policy.operator, 'write') : 'none';
   if (caller.ai !== true) return human;
   const ai = min(policy.ai, 'write');

@@ -15,7 +15,7 @@ const cappedRole = (r) => (r === 'viewer' ? 'viewer' : 'operator');
  * à `operator`, `internal` n'est jamais accordé, les erreurs sont génériques. La politique effective (droits, validation, approbation,
  * audit, masquage des secrets) reste celle de `toolRuntime`, côté maître.
  */
-export function createServiceGateway({ registry, toolRuntime, listInstances, getInstanceAny = null, hostedModules, owns }) {
+export function createServiceGateway({ registry, toolRuntime, listInstances, getInstanceAny = null, hostedModules, owns, getStorage = () => null }) {
   const index = createInstancesIndex({ registry, listInstances, getInstanceAny });
   const federation = createSshFederation({ registry, listInstances, getInstanceAny });
 
@@ -42,6 +42,15 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
           const iid = typeof args?.id === 'string' ? args.id : '';
           if (!iid || !(await owns(satelliteId, iid))) throw fail('FORBIDDEN');
           value = await federation.resolve(iid);
+        } else throw fail('BAD_REQUEST');
+      } else if (service === 'storage') {
+        // Publication locale au satellite : uniquement les sources de CE satellite marquées « publiables », en lecture seule.
+        const st = getStorage();
+        if (!perms.includes('storage:access') || !st) throw fail('FORBIDDEN');
+        if (op === 'list') value = await st.serveSources(String(satelliteId));
+        else if (op === 'resolve') {
+          if (typeof args?.ref !== 'string' || args.ref.length > 200) throw fail('BAD_REQUEST');
+          value = await st.serveResolve(String(satelliteId), args.ref);
         } else throw fail('BAD_REQUEST');
       } else if (service === 'mcp') {
         if (!perms.includes('mcp:invoke') || !toolRuntime) throw fail('FORBIDDEN');

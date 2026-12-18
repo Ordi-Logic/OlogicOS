@@ -1,0 +1,294 @@
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import zlib from 'node:zlib';
+import { mimeOf } from './mime.js';
+import { parseBasic, parseBearer, verifyLink, sha256 } from './auth.js';
+
+/**
+ * Gestionnaire HTTP d'un site (lecture seule). Dépendances injectées (`deps`) : `cfg()`, `source()` (handle de fichiers du nœud),
+ * `dropSource()`, `stats`, `log(entry)`, `auth` ({ basic, token, linkSecret }), `lockout`, `limiter`.
+ * Rien ici ne lit le disque ni le réseau directement : tout passe par le handle `ctx.storage` (droit `serve`, lecture seule).
+ * Les erreurs de la source ne sortent jamais telles quelles : 404 / 502 génériques.
+ */
+
+const MAX_URL = 4096;
+const COMPRESS_MIN = 1024;
+const COMPRESS_MAX = 32 * 1024 * 1024;
+const STATUS_TEXT = { 301: 'Moved Permanently', 304: 'Not Modified', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 413: 'Payload Too Large', 416: 'Range Not Satisfiable', 429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable' };
+const L10N = { fr: { index: 'Index de', up: 'Dossier parent', name: 'Nom', size: 'Taille', date: 'Modifié', empty: 'Dossier vide' }, en: { index: 'Index of', up: 'Parent directory', name: 'Name', size: 'Size', date: 'Modified', empty: 'Empty directory' } };
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
+
+/** Chemin d'URL → segments décodés une seule fois. `null` = requête rejetée (400). */
+export function decodePath(pathname) {
+  const segs = [];
+  for (const raw of pathname.split('/')) {
+    if (!raw) continue;
+    let s;
+    try { s = decodeURIComponent(raw); } catch { return null; }
+    if (s === '.' || s === '..' || /[/\\\x00-\x1f\x7f]/.test(s) || Buffer.byteLength(s) > 255) return null; // eslint-disable-line no-control-regex
+    segs.push(s);
+  }
+  return segs;
+}
+
+export function parseRange(header, size) {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header).trim());
+  if (!m || (m[1] === '' && m[2] === '')) return /^bytes=.*,/.test(header) ? null : 'invalid'; // plusieurs plages : réponse complète
+  let start; let end;
+  if (m[1] === '') { const n = Number(m[2]); if (n === 0) return 'invalid'; start = Math.max(0, size - n); end = size - 1; } else { start = Number(m[1]); end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1); }
+  return start >= size || start > end ? 'invalid' : { start, end };
+}
+
+const acceptsEncoding = (header, enc) => new RegExp(`(^|[\\s,])${enc}\\s*(;\\s*q=(?!0(\\.0*)?(,|$)))?`, 'i').test(String(header ?? ''));
+const notFoundCode = new Set(['NOT_FOUND', 'NOT_DIR', 'IS_DIR', 'INVALID_INPUT']);
+
+export function createSiteHandler(deps) {
+  const { stats, log } = deps;
+
+  async function statOrNull(h, path) {
+    try { return await h.stat(path); } catch (e) { if (notFoundCode.has(e?.code)) return null; throw e; }
+  }
+
+  async function handle(req, res, info) {
+    const started = performance.now();
+    const cfg = deps.cfg();
+    const rec = { status: 0, bytes: 0, secure: info.secure, tls: info.secure ? req.socket.getProtocol?.() ?? null : null, path: '', ip: info.clientIp, user: null, file: null };
+    stats.start();
+    let recorded = false;
+    const record = () => {
+      if (recorded) return; recorded = true; stats.end();
+      rec.status = rec.status || res.statusCode; rec.ms = performance.now() - started;
+      stats.record(rec);
+      log?.({ ts: new Date(), ip: rec.ip, method: req.method, path: rec.path, status: rec.status, bytes: rec.bytes, ms: Math.round(rec.ms), user: rec.user, host: info.host, secure: info.secure });
+    };
+    res.once('close', record);
+
+    const base = () => {
+      const h = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
+      if (info.secure && cfg.hstsSeconds) h['strict-transport-security'] = `max-age=${cfg.hstsSeconds}`;
+      for (const [k, v] of cfg.headers) h[k.toLowerCase()] = v;
+      const origin = req.headers.origin;
+      if (cfg.corsOrigins.length && typeof origin === 'string') {
+        if (cfg.corsOrigins.includes('*')) h['access-control-allow-origin'] = '*';
+        else if (cfg.corsOrigins.includes(origin)) { h['access-control-allow-origin'] = origin; h.vary = 'Origin'; }
+      }
+      return h;
+    };
+    const lang = /^fr/i.test(String(req.headers['accept-language'] ?? '')) ? 'fr' : 'en';
+    const send = (status, body, headers = {}) => {
+      const buf = Buffer.isBuffer(body) ? body : Buffer.from(body ?? '');
+      rec.status = status; rec.bytes += req.method === 'HEAD' ? 0 : buf.length;
+      res.writeHead(status, { ...base(), 'content-type': 'text/plain; charset=utf-8', 'content-length': buf.length, ...headers });
+      res.end(req.method === 'HEAD' ? undefined : buf);
+    };
+    const fail = (status, headers = {}) => { rec.denied = status === 403 || status === 429; send(status, STATUS_TEXT[status] ?? 'Error', headers); };
+
+    try {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return fail(405, { allow: 'GET, HEAD, OPTIONS' });
+      if (!req.url || req.url.length > MAX_URL) return fail(400);
+
+      // 1. HTTP → HTTPS
+      if (!info.secure && cfg.redirectHttps && cfg.httpsPort) {
+        const host = String(info.host ?? '').replace(/[^A-Za-z0-9.:\-[\]]/g, '');
+        const port = cfg.httpsPort === 443 ? '' : `:${cfg.httpsPort}`;
+        rec.path = '(redirect)';
+        return send(301, '', { location: `https://${host.includes(':') && !host.startsWith('[') ? `[${host}]` : host}${port}${req.url}`, 'content-length': 0 });
+      }
+      // 2. Filtrage réseau + débit
+      if (cfg.allow.any && !cfg.allow.test(info.clientIp)) return fail(403);
+      if (cfg.deny.any && cfg.deny.test(info.clientIp)) return fail(403);
+      if (!deps.limiter.hit(info.clientIp, cfg.rateLimitPerMin)) return fail(429, { 'retry-after': '60' });
+
+      let url;
+      try { url = new URL(req.url, 'http://x'); } catch { return fail(400); }
+      const segs = decodePath(url.pathname);
+      if (!segs) return fail(400);
+      const rel = segs.join('/');
+      const trailingSlash = url.pathname.endsWith('/');
+      rec.path = `/${rel}${trailingSlash && rel ? '/' : ''}`.slice(0, 512);
+
+      if (req.method === 'OPTIONS') {
+        return send(204, '', { allow: 'GET, HEAD, OPTIONS', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': 'Authorization, Range, Content-Type', 'access-control-max-age': '600', 'content-length': 0 });
+      }
+
+      // 3. Authentification (les globs publics et les liens signés valides en sont exemptés)
+      const isPublic = !cfg.authRequired || cfg.publicRe.some((re) => re.test(rel));
+      if (!isPublic) {
+        const a = await authorize(req, url, rel, cfg, info);
+        if (a.blocked) return fail(429, { 'retry-after': String(a.blocked) });
+        if (!a.ok) { rec.authFail = !!a.attempted; return unauthorized(cfg, send, req, url, a); }
+        rec.user = a.user ?? null;
+      }
+
+      // 4. Règles de chemin (dotfiles, motifs interdits)
+      if (!cfg.serveDotfiles && segs.some((s) => s.startsWith('.') && s !== '.well-known')) return fail(404);
+      if (cfg.denyRe.some((re) => re.test(rel))) return fail(404);
+
+      // 5. Résolution dans la source
+      let h;
+      try { h = await deps.source(); } catch (e) { return fail(e?.code === 'NOT_FOUND' || e?.code === 'NOT_CONFIGURED' ? 503 : 502); }
+      let target;
+      try { target = await resolveTarget(h, cfg, rel, trailingSlash, req); } catch (e) { if (!notFoundCode.has(e?.code)) deps.dropSource(); return fail(502); }
+
+      if (target.redirect) { const q = url.search ?? ''; return send(301, '', { location: `${encPath(`/${rel}`)}/${q}`, 'content-length': 0 }); }
+      if (target.listing) return await listing(h, cfg, rel, target.listing, send, lang, req);
+      if (!target.file) return await notFound(h, cfg, send, req, rec);
+      return await serveFile(h, cfg, target.file, target.st, { rel: target.rel ?? rel, req, res, rec, send, base, info, status: 200 });
+    } catch (e) {
+      if (e?.code && !notFoundCode.has(e.code)) deps.dropSource();
+      if (!res.headersSent) fail(502); else res.destroy();
+    }
+  }
+
+  async function resolveTarget(h, cfg, rel, trailingSlash, req) {
+    const full = [cfg.rootPath, rel].filter(Boolean).join('/');
+    const st = await statOrNull(h, full);
+    if (st?.type === 'dir') {
+      if (!trailingSlash && rel) return { redirect: true };
+      for (const idx of cfg.indexFiles) {
+        const p = [full, idx].filter(Boolean).join('/');
+        const s = await statOrNull(h, p);
+        if (s?.type === 'file') return { file: p, st: s, rel: [rel, idx].filter(Boolean).join('/') };
+      }
+      if (cfg.defaultPage) {
+        const p = [cfg.rootPath, cfg.defaultPage].filter(Boolean).join('/');
+        const s = await statOrNull(h, p);
+        if (s?.type === 'file') return { file: p, st: s, rel: cfg.defaultPage };
+      }
+      if (cfg.directoryListing) return { listing: full };
+      return {};
+    }
+    if (st?.type === 'file') return { file: full, st };
+    if (cfg.spaFallback && req.method !== 'OPTIONS' && /text\/html|\*\/\*/.test(String(req.headers.accept ?? '')) && !/\.[A-Za-z0-9]{1,8}$/.test(rel)) {
+      for (const idx of [...cfg.indexFiles, cfg.defaultPage].filter(Boolean)) {
+        const p = [cfg.rootPath, idx].filter(Boolean).join('/');
+        const s = await statOrNull(h, p);
+        if (s?.type === 'file') return { file: p, st: s, rel: idx };
+      }
+    }
+    return {};
+  }
+
+  async function authorize(req, url, rel, cfg, info) {
+    const ip = info.clientIp;
+    // lien signé
+    const sig = url.searchParams.get('_olsig');
+    if (sig && deps.auth.linkSecret && verifyLink(await deps.auth.linkSecret(), `/${rel}`, sig)) return { ok: true, user: 'link' };
+    const authz = req.headers.authorization;
+    if (cfg.authToken) {
+      const tok = parseBearer(authz);
+      if (tok) {
+        const key = `${ip}|token`; const b = deps.lockout.blockedFor(key); if (b) return { blocked: b };
+        const name = await deps.auth.token(sha256(tok));
+        if (name) { deps.lockout.ok(key); return { ok: true, user: name }; }
+        deps.lockout.fail(key); return { ok: false, attempted: true };
+      }
+    }
+    if (cfg.authBasic) {
+      const b = parseBasic(authz);
+      if (b) {
+        const key = `${ip}|${b.user.toLowerCase()}`; const blocked = deps.lockout.blockedFor(key); if (blocked) return { blocked };
+        const name = await deps.auth.basic(b.user, b.password);
+        if (name) { deps.lockout.ok(key); return { ok: true, user: name }; }
+        deps.lockout.fail(key); return { ok: false, attempted: true };
+      }
+    }
+    return { ok: false };
+  }
+
+  function unauthorized(cfg, send, req, url, a) {
+    const headers = { 'cache-control': 'no-store' };
+    if (cfg.authBasic) headers['www-authenticate'] = `Basic realm="${cfg.authRealm}", charset="UTF-8"`;
+    else if (cfg.authToken) headers['www-authenticate'] = `Bearer realm="${cfg.authRealm}"`;
+    return send(401, STATUS_TEXT[401], headers);
+  }
+
+  async function notFound(h, cfg, send, req, rec) {
+    if (cfg.errorPage404) {
+      const p = [cfg.rootPath, cfg.errorPage404].filter(Boolean).join('/');
+      const st = await statOrNull(h, p).catch(() => null);
+      if (st?.type === 'file' && st.size !== null && st.size <= 1024 * 1024) {
+        const { stream } = await h.read(p);
+        const chunks = []; for await (const c of stream) chunks.push(c);
+        return send(404, Buffer.concat(chunks), { 'content-type': mimeOf(cfg.errorPage404).type });
+      }
+    }
+    rec.status = 404;
+    return send(404, STATUS_TEXT[404]);
+  }
+
+  async function listing(h, cfg, rel, full, send, lang, req) {
+    const L = L10N[lang];
+    const entries = (await h.listAll(full)).filter((e) => e.type !== 'link' && (cfg.serveDotfiles || !e.name.startsWith('.')) && !cfg.denyRe.some((re) => re.test([rel, e.name].filter(Boolean).join('/')))).slice(0, 5000);
+    entries.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1));
+    const fmt = (n) => (n === null || n === undefined ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MiB` : `${(n / 1073741824).toFixed(2)} GiB`);
+    const root = rel ? `/${encPath(rel)}/` : '/';
+    const rows = entries.map((e) => `<tr><td><a href="${root}${encodeURIComponent(e.name)}${e.type === 'dir' ? '/' : ''}">${esc(e.name)}${e.type === 'dir' ? '/' : ''}</a></td><td>${fmt(e.size)}</td><td>${e.modifiedAt ? esc(new Date(e.modifiedAt).toISOString().slice(0, 19).replace('T', ' ')) : ''}</td></tr>`).join('');
+    const up = rel ? `<p><a href="${rel.includes('/') ? `/${encPath(rel.slice(0, rel.lastIndexOf('/')))}/` : '/'}">${L.up}</a></p>` : '';
+    const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${L.index} /${esc(rel)}</title><style>body{font-family:system-ui,sans-serif;margin:2rem;color-scheme:light dark}table{border-collapse:collapse;min-width:min(40rem,100%)}td,th{padding:.3rem .8rem;text-align:left}a{text-decoration:none}</style></head><body><h1>${L.index} /${esc(rel)}</h1>${up}<table><thead><tr><th>${L.name}</th><th>${L.size}</th><th>${L.date}</th></tr></thead><tbody>${rows || `<tr><td colspan="3">${L.empty}</td></tr>`}</tbody></table></body></html>`;
+    return send(200, html, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
+  }
+
+  async function serveFile(h, cfg, full, st, { rel, req, res, rec, send, base, info, status }) {
+    const size = st.size ?? 0;
+    const mtime = st.modifiedAt ? new Date(st.modifiedAt) : null;
+    if (cfg.maxResponseMb && size > cfg.maxResponseMb * 1048576) { rec.denied = true; return send(413, STATUS_TEXT[413]); }
+    const name = full.slice(full.lastIndexOf('/') + 1);
+    const { type, compressible } = mimeOf(name);
+    rec.file = `/${rel}`.slice(0, 512);
+    const etag = `W/"${size.toString(16)}-${mtime ? mtime.getTime().toString(16) : '0'}"`;
+    const rule = cfg.cache.find(([re]) => re.test(rel));
+    const maxAge = rule ? rule[1] : cfg.defaultCacheSeconds;
+    const priv = cfg.authRequired && !cfg.publicRe.some((re) => re.test(rel));
+    const headers = {
+      ...base(), 'content-type': type, 'accept-ranges': 'bytes', etag,
+      'cache-control': `${priv ? 'private' : 'public'}, ${maxAge > 0 ? `max-age=${maxAge}` : 'no-cache'}`,
+    };
+    if (mtime) headers['last-modified'] = mtime.toUTCString();
+    if (cfg.downloadRe.some((re) => re.test(rel))) headers['content-disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(name)}`;
+
+    // Requêtes conditionnelles
+    const inm = req.headers['if-none-match'];
+    const ims = req.headers['if-modified-since'] && Date.parse(req.headers['if-modified-since']);
+    if ((inm && inm.split(',').map((s) => s.trim().replace(/-(br|gzip)"$/, '"')).some((t) => t === etag || t === '*')) || (!inm && ims && mtime && Math.floor(mtime.getTime() / 1000) * 1000 <= ims)) {
+      rec.notModified = true; rec.status = 304;
+      const { 'content-type': _t, ...h304 } = headers; // eslint-disable-line no-unused-vars
+      res.writeHead(304, h304); return res.end();
+    }
+
+    // Plage
+    let range = parseRange(req.headers.range, size);
+    const ifRange = req.headers['if-range'];
+    if (range && ifRange && ifRange !== etag && (!mtime || Date.parse(ifRange) !== Math.floor(mtime.getTime() / 1000) * 1000)) range = null;
+    if (range === 'invalid') { rec.denied = false; return send(416, STATUS_TEXT[416], { 'content-range': `bytes */${size}` }); }
+
+    // Compression à la volée (fichier entier, texte, taille raisonnable)
+    let enc = null;
+    if (!range && cfg.compression && compressible && size >= COMPRESS_MIN && size <= COMPRESS_MAX) {
+      enc = acceptsEncoding(req.headers['accept-encoding'], 'br') ? 'br' : acceptsEncoding(req.headers['accept-encoding'], 'gzip') ? 'gzip' : null;
+    }
+    if (compressible) headers.vary = headers.vary ? `${headers.vary}, Accept-Encoding` : 'Accept-Encoding';
+
+    if (range) { rec.range = true; status = 206; headers['content-range'] = `bytes ${range.start}-${range.end}/${size}`; headers['content-length'] = range.end - range.start + 1; } else if (!enc) headers['content-length'] = size;
+    if (enc) { headers['content-encoding'] = enc; headers.etag = etag.replace(/"$/, `-${enc}"`); }
+
+    if (req.method === 'HEAD') { rec.status = status; res.writeHead(status, headers); return res.end(); }
+
+    const { stream } = await h.read(full, range ? { range } : {});
+    rec.status = status;
+    res.writeHead(status, headers);
+    const meter = new Transform({ transform(chunk, _e, cb) { rec.bytes += chunk.length; cb(null, chunk); } });
+    const parts = [stream];
+    if (enc === 'br') parts.push(zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: size } }));
+    else if (enc === 'gzip') parts.push(zlib.createGzip({ level: 6 }));
+    parts.push(meter, res);
+    const abort = () => stream.destroy();
+    res.once('close', abort);
+    try { await pipeline(parts); } catch { if (!res.writableEnded) res.destroy(); } finally { res.off('close', abort); }
+  }
+
+  return handle;
+}

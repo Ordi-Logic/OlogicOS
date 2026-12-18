@@ -1,8 +1,8 @@
 // Connexion ad hoc : identifiants gardés en mémoire du composant, empreinte de clé d'hôte confirmée par l'utilisateur (épinglage obligatoire).
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass } from '@ologicos/sdk';
-import { base, parseQuick, type AdhocCreds, type OsType } from './api';
+import { apiFetch, ApiError, Button, inputClass, useInstances } from '@ologicos/sdk';
+import { MODULE_ID, base, parseQuick, type AdhocCreds, type OsType } from './api';
 
 export default function QuickConnect({ initial = '', onConnect, onCancel }: { initial?: string; onConnect: (c: AdhocCreds) => void; onCancel: () => void }) {
   const { t } = useTranslation('mod:ssh-bastion');
@@ -13,6 +13,8 @@ export default function QuickConnect({ initial = '', onConnect, onCancel }: { in
   const [fp, setFp] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [from, setFrom] = useState(''); // instance (sur un satellite) dont le site ouvre la connexion ; vide = console maître
+  const sites = (useInstances(MODULE_ID).data ?? []).filter((i) => i.enabled && i.satelliteId);
   const parsed = parseQuick(dest);
   const valid = !!parsed && secret.length > 0;
 
@@ -20,13 +22,13 @@ export default function QuickConnect({ initial = '', onConnect, onCancel }: { in
     e.preventDefault();
     if (!parsed) return;
     setBusy(true); setErr(null); setFp(null);
-    try { setFp((await apiFetch<{ sha256: string }>(`${base}/hostkey`, { method: 'POST', json: { host: parsed.host, port: parsed.port } })).sha256); }
+    try { setFp((await apiFetch<{ sha256: string }>(`${base}/hostkey`, { method: 'POST', json: { host: parsed.host, port: parsed.port, ...(from ? { instanceId: from } : {}) } })).sha256); }
     catch (x) { setErr(x instanceof ApiError ? x.message : 'error'); }
     setBusy(false);
   };
   const go = () => {
     if (!parsed || !fp) return;
-    onConnect({ ...parsed, osType, hostKeySha256: fp, ...(auth === 'password' ? { password: secret } : { privateKey: secret }) });
+    onConnect({ ...parsed, osType, hostKeySha256: fp, ...(from ? { fromInstanceId: from } : {}), ...(auth === 'password' ? { password: secret } : { privateKey: secret }) });
   };
 
   return (
@@ -34,6 +36,11 @@ export default function QuickConnect({ initial = '', onConnect, onCancel }: { in
       <h3 className="text-sm font-medium">{t('quick.title')}</h3>
       <input className={inputClass} aria-label={t('quick.dest')} placeholder="user@host:22" value={dest} onChange={(e) => { setDest(e.target.value); setFp(null); }} autoFocus />
       {dest && !parsed && <p className="text-xs text-hud-danger" role="alert">{t('quick.invalid')}</p>}
+      {sites.length > 0 && (
+        <select className={inputClass} aria-label={t('quick.from')} value={from} onChange={(e) => { setFrom(e.target.value); setFp(null); }}>
+          <option value="">{t('quick.fromMaster')}</option>
+          {sites.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+        </select>)}
       <div className="flex gap-2">
         <select className={inputClass} aria-label={t('quick.auth')} value={auth} onChange={(e) => { setAuth(e.target.value as 'password' | 'privateKey'); setSecret(''); }}>
           <option value="password">{t('quick.password')}</option><option value="privateKey">{t('quick.privateKey')}</option>

@@ -22,7 +22,9 @@ export async function createRoutes(ctx) {
   router.get('/targets', act, async () => ({ targets: await listTargets(ctx) }));
 
   // Empreinte de clé d'hôte (à confirmer par l'utilisateur avant une session ad hoc : épinglage obligatoire).
-  router.post('/hostkey', { ...act, schema: { body: { type: 'object', required: ['host'], additionalProperties: false, properties: { host: str(253), port: { type: 'integer', minimum: 1, maximum: 65535 } } } } }, async (req) => wrap(async () => {
+  router.post('/hostkey', { ...act, schema: { body: { type: 'object', required: ['host'], additionalProperties: false, properties: { host: str(253), port: { type: 'integer', minimum: 1, maximum: 65535 }, instanceId: str(64) } } } }, async (req) => wrap(async () => {
+    // `instanceId` (facultatif) : instance ssh-bastion dont le satellite lit l'empreinte (relayé par le cœur) ; sans lui, depuis la console maître.
+    if (req.body.instanceId) await ctx.getInstance(req.body.instanceId);
     const ep = checkEndpoint({ host: req.body.host, port: req.body.port, username: 'probe' });
     try { return { host: ep.host, port: ep.port, ...(await ctx.connectors.ssh.hostKey({ host: ep.host, port: ep.port })) }; } catch (e) { throw new BastionError(e.code ?? 'CONNECT'); }
   }));

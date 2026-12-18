@@ -34,3 +34,7 @@
 - Satellites : Déploiement à partir d'un host linux ou docker
 - Module docker : Déploiement de Ollama dans les templates
 - Module linux : ajout de déploiement de certain système comme dans docker
+- Module linux : le log de mise à jour semble coupé avant la fin.
+- Modules en générale : à côté du sélecteur d'instance il nous faudrait un icon pour édité les paramètres de cette instance.
+
+<script data-name="BMC-Widget" data-cfasync="false" src="https://cdnjs.buymeacoffee.com/1.0.0/widget.prod.min.js" data-id="ordilogicW" data-description="Support me on Buy me a coffee!" data-message="" data-color="#FF813F" data-position="Right" data-x_margin="18" data-y_margin="18"></script>

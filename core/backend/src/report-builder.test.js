@@ -393,3 +393,14 @@ test('report_builder_print_archive : archive existante, un seul des deux identif
   const viaTpl = await mcp.printArchiveTool({ templateId: saved.id, printerInstanceId: 'prn-1' }, ctx);
   assert.equal(viaTpl.ok, true); assert.notEqual(viaTpl.archiveId, g.id);
 });
+
+test('sources Cloudflare / Web Server : outils existants et readOnly dans leur manifeste', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const mod of ['cloudflare', 'web-server']) {
+    const manifest = JSON.parse(readFileSync(new URL(`../../../modules/${mod}/module.json`, import.meta.url), 'utf8'));
+    const tools = new Map(manifest.mcp.tools.map((t) => [t.name, t]));
+    const sources = SOURCES.filter((s) => s.moduleId === mod);
+    assert.ok(sources.length >= 4);
+    for (const s of sources) assert.equal(tools.get(s.tool)?.readOnly, true, `${s.id} → ${s.tool}`);
+  }
+});

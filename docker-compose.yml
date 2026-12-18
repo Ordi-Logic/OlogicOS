@@ -9,6 +9,7 @@ services:
     restart: unless-stopped
     ports:
       - "${OLOGICOS_PORT:-3000}:3000"
+      # Modules « serveur » (web-server) : publiez ici les ports de vos sites, ex. "8080-8090:8080-8090" (plage autorisée : OLOGICOS_SERVER_PORT_RANGE).
     env_file:
       - path: .env
         required: false

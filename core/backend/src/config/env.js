@@ -24,11 +24,19 @@ function parseProtocolLimits(raw) {
   return out;
 }
 
+/** `OLOGICOS_SERVER_PORT_RANGE` = « min-max » (défaut 1024-65535). Valeur invalide → défaut. */
+export function portRange(v) {
+  const m = /^\s*(\d{1,5})\s*-\s*(\d{1,5})\s*$/.exec(String(v ?? ''));
+  const [a, b] = m ? [Number(m[1]), Number(m[2])] : [1024, 65535];
+  return a >= 1 && b <= 65535 && a <= b ? { min: a, max: b } : { min: 1024, max: 65535 };
+}
+
 export function loadConfig(env = process.env) {
   return Object.freeze({
     appName: env.APP_NAME ?? 'OlogicOS',
     host: env.HOST ?? '0.0.0.0',
     port: num(env.PORT, 3000),
+    serverPortRange: portRange(env.OLOGICOS_SERVER_PORT_RANGE), // ports que les modules « serveur » (`net:listen`) ont le droit d'ouvrir
     logLevel: env.LOG_LEVEL ?? 'info',
     mongoUri: env.MONGO_URI ?? env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017',
     mongoDb: env.MONGO_DB ?? 'ologicos',

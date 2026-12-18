@@ -2,6 +2,7 @@ import { createInstancesIndex } from './instances-index.js';
 import { readdir, readFile, access } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import Ajv from 'ajv';
 import { createScopedDb } from './scoped-db.js';
 import { createWriteBuffer } from './write-buffer.js';
@@ -207,6 +208,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
                   user: { _id: String(u._id ?? u.id ?? ''), id: String(u._id ?? u.id ?? ''), role: u.role ?? null, email: u.email ?? null, allowedModules: u.allowedModules ?? '*' },
                   instance: iid ? await getInstance(iid, manifest.id) : null,
                 });
+                if (r.stream) return reply.code(r.status).headers(r.headers).send(Readable.from(r.stream)); // grosse réponse : tirée par morceaux
                 return reply.code(r.status).headers(r.headers).send(Buffer.from(r.body, 'base64'));
               } catch (e) {
                 const timeout = e.message === 'SATELLITE_TIMEOUT';

@@ -72,7 +72,7 @@ test('loader réel : manifeste valide, 5 outils mysql_manager_*, kill destructif
   const c = await mcpClient(url);
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('mysql_manager_'));
   assert.deepEqual(tools.map((t) => t.name).sort(), ['mysql_manager_get_active_processes_and_locks', 'mysql_manager_get_server_health', 'mysql_manager_inspect_schema', 'mysql_manager_kill_process', 'mysql_manager_run_readonly_query']);
-  for (const t of tools) assert.ok(t.inputSchema.required?.includes('instanceId'), `${t.name} : instanceId injecté par le cœur`);
+  for (const t of tools) assert.ok(t.inputSchema.properties?.instanceId && t.inputSchema.properties?.instanceIds, `${t.name} : instanceId ou instanceIds injecté par le cœur`);
   const ann = Object.fromEntries(tools.map((t) => [t.name, t.annotations ?? {}]));
   assert.equal(ann.mysql_manager_kill_process.destructiveHint, true);
   assert.equal(ann.mysql_manager_run_readonly_query.readOnlyHint, true);

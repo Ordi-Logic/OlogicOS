@@ -49,7 +49,7 @@ test('loader réel : manifeste valide, outils MCP sqlserver_manager_* (un seul d
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('sqlserver_manager_'));
   assert.deepEqual(tools.map((t) => t.name).sort(), ['sqlserver_manager_check_blocking_sessions', 'sqlserver_manager_get_failed_jobs', 'sqlserver_manager_get_index_fragmentation', 'sqlserver_manager_get_instance_health', 'sqlserver_manager_kill_session', 'sqlserver_manager_run_readonly_select']);
   assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name), ['sqlserver_manager_kill_session']);
-  for (const t of tools) assert.ok(t.inputSchema.required?.includes('instanceId'), `${t.name} : instanceId injecté par le cœur`);
+  for (const t of tools) assert.ok(t.inputSchema.properties?.instanceId && t.inputSchema.properties?.instanceIds, `${t.name} : instanceId ou instanceIds injecté par le cœur`);
 
   const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'sqlserver-manager', name: 'SQL-Lab', config: CFG } });
   assert.equal(mk.statusCode, 201, mk.body);

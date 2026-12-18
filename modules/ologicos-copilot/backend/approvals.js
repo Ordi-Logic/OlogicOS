@@ -24,8 +24,9 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
     const key = grantKey(p.userId, p.conversationId, p.name);
     const prev = grantOf(key)?.instances;
     // Sans instance (outil du cœur, `noInstance`), la seule portée possible est l'outil lui-même.
-    const all = scope === 'all' || !p.instanceId || prev === '*';
-    grants.set(key, { instances: all ? '*' : new Set([...(prev ?? []), p.instanceId]), exp: Date.now() + GRANT_TTL_MS });
+    const targets = p.instanceIds?.length ? p.instanceIds : p.instanceId ? [p.instanceId] : [];
+    const all = scope === 'all' || !targets.length || prev === '*';
+    grants.set(key, { instances: all ? '*' : new Set([...(prev ?? []), ...targets]), exp: Date.now() + GRANT_TTL_MS });
   }
   const remembered = new Map(); // clé (utilisateur, conversation, outil, cible) → { values, exp } ; mémoire uniquement
   const recall = (key) => {
@@ -47,7 +48,7 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
 
   return {
     /** → Promise<{ decision: 'approved'|'rejected'|'expired'|'cancelled', by, at }> */
-    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceName, secretSpec = null, emit, ttlMs: requestTtlMs = ttlMs }) {
+    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceIds = null, instanceName, secretSpec = null, emit, ttlMs: requestTtlMs = ttlMs }) {
       const id = randomUUID();
       const fields = secretSpec?.fields ?? [];
       const key = fields.length ? JSON.stringify([userId, conversationId, name, secretSpec.bind.map((k) => args?.[k] ?? null)]) : null;
@@ -57,7 +58,7 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
         const timer = setTimeout(() => settle(id, 'expired', null), requestTtlMs);
         timer.unref?.();
         const event = { approvalId: id, callId, name, moduleId, destructive, args: argsMasked, instanceId: instanceId ?? null, instanceName: instanceName ?? null, expiresAt: expiresAt.toISOString(), grantable: !fields.length, ...(fields.length ? { secretFields: fields } : {}) };
-        pending.set(id, { resolve, timer, userId, conversationId, name, instanceId: instanceId ?? null, runId, emit, fields, key, event });
+        pending.set(id, { resolve, timer, userId, conversationId, name, instanceId: instanceId ?? null, instanceIds, runId, emit, fields, key, event });
         emit('approval-required', { ...event, ...(fields.length ? { secretsCached: !!recall(key) } : {}) });
       });
     },
@@ -90,7 +91,10 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
       .map((p) => ({ ...p.event, ...(p.fields.length ? { secretsCached: !!recall(p.key) } : {}) })),
     isGranted(userId, conversationId, name, instanceId) {
       const g = grantOf(grantKey(userId, conversationId, name));
-      return !!g && (g.instances === '*' || (!!instanceId && g.instances.has(instanceId)));
+      if (!g) return false;
+      if (g.instances === '*') return true;
+      const wanted = Array.isArray(instanceId) ? instanceId : instanceId ? [instanceId] : [];
+      return wanted.length > 0 && wanted.every((id) => g.instances.has(id)); // un lot n'est couvert que si TOUTES ses instances le sont
     },
     grantsFor(userId, conversationId) {
       const out = [];

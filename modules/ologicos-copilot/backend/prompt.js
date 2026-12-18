@@ -30,6 +30,7 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
     '',
     'Method:',
     '- A module tool whose schema requires `instanceId` acts on ONE configured instance: copy its identifier from the configured instances listed above; call `ologicos_list_instances` if the instance is not listed (e.g. just created). Never invent an instanceId, tool or value. Tools without a required `instanceId` are called directly (e.g. probing or running a command on a host that is not configured).',
+    '- To run the SAME tool with the same arguments on several instances of a module (e.g. updating several servers), make ONE call with `instanceIds` (up to 20) instead of one call per instance; the result lists success or error per instance. Use `instanceId` for a single instance; never both.',
     '- Never ask the user to type a password or token in the chat: tools that need one get it from the user on the approval card.',
     '- Gather facts with read-only tools before concluding; call several tools when the question spans several services, then give a synthesis with the concrete findings and next steps.',
     '- If a tool fails, say so and try another approach; do not pretend it succeeded.',

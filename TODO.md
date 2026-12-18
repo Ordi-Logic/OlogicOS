@@ -33,14 +33,15 @@
 - Module docker : Déploiement de Ollama dans les templates
 - Module linux : ajout de déploiement de certain système comme dans docker
 - Module linux : le log de mise à jour semble coupé avant la fin.
-- Copilot : network_scanner_trigger_scan doit pas demander d'approbation
-- Copilot indique avoir programmé une tâche pour me revenir dans 5 minutes mais ne le fait pas réelement.
+- *Copilot : network_scanner_trigger_scan doit pas demander d'approbation
+- *Copilot indique avoir programmé une tâche pour me revenir dans 5 minutes mais ne le fait pas réelement.
 - Associé les instance à l'utilisateur avec possibilité de rendre public
 - Dashboard par utilisateur
-- MCP permettre un appel avec plusieurs instanceId de manière à limité le nombre d'appel par l'IA
+- *MCP permettre un appel avec plusieurs instanceId de manière à limité le nombre d'appel par l'IA
 - Ajout module Cloudflare
 - Possibilité de désinstaller un satellite à distance
 - Permettre de lancer un instance sur plusieurs satellite, par exemple webserver pourrait offrir de la redondance. Il faut par contre travaillé la source de stockage.
 - Module MongoDB : Afficher les collection en ordre alphabétique / Filtre validation de syntaxe
 - Module OPNSense : Onglet Services & Sytèmes, section journaux pourrait prendre plus de place / Services & Démons pourrait en prendre moins.
-
+- Module : API Builder
+- Mettre l'icone de Buy me a coffe dans la version communautaire en bas à gauche.

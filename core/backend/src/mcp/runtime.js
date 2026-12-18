@@ -46,6 +46,11 @@ export const CORE_TOOLS = [
   }),
   coreTool('vault_list_references', 'Références publiques des identifiants du coffre-fort OlogicOS : id, label, type, dossier, aperçu du nom d\'utilisateur, nombre d\'instances liées, date d\'expiration. Aucun mot de passe, jeton ni clé privée. Sert à retrouver l\'id à passer dans `vaultBindings` de core_create_instance.', {}),
   coreTool('core_get_license', 'Édition OlogicOS active (community/pro/enterprise), titulaire, état (active/grace_period/expired), jours restants, utilisation des instances et fonctionnalités débloquées. Lecture seule : ne révèle jamais la clé.', {}),
+  coreTool('core_list_satellite_deploy_targets', 'Hôtes sur lesquels un satellite OlogicOS peut être déployé depuis la console : machines Linux joignables en SSH et hôtes Docker déjà déclarés (kind, instanceId, nom, hôte). Aucun secret. Admin.', {}),
+  coreTool('core_deploy_satellite', 'Installe un satellite OlogicOS (agent distant Enterprise) sur un hôte Linux (SSH) ou Docker déjà déclaré, puis suit son enrôlement. Crée le satellite, exécute l\'installation à distance sur la machine cible (action sur la production : validation humaine obligatoire). Le résultat est asynchrone : suivre l\'état dans la console (Paramètres système → Satellites).', {
+    name: { type: 'string', minLength: 1, maxLength: 60 }, kind: { type: 'string', enum: ['ssh', 'docker'] }, targetInstanceId: { type: 'string', minLength: 1, maxLength: 64, description: 'instanceId renvoyé par core_list_satellite_deploy_targets' },
+    mode: { type: 'string', enum: ['systemd', 'pm2', 'docker'], description: 'SSH seulement (défaut systemd)' }, siteLabel: { type: 'string', maxLength: 80 },
+  }, ['name', 'kind', 'targetInstanceId'], { readOnly: false, destructive: true }),
   coreTool('core_check_system_updates', 'Vérifie (ou retourne l\'état mis en cache) les mises à jour d\'OlogicOS sur GitHub Releases : version actuelle, dernière release éligible, type (patch/minor/major) et résumé des nouveautés.', {
     refresh: { type: 'boolean', default: false, description: 'true = interroge GitHub maintenant' },
   }),
@@ -87,7 +92,7 @@ export const CORE_TOOLS = [
 
 // Outils cœur dont l'équivalent REST exige `admin` : refusés à un principal agissant pour un utilisateur non admin.
 // Un principal sans `role` (clé API, service interne) reste borné par sa portée `modules` / `readOnly`.
-const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance']);
+const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance', 'core_list_satellite_deploy_targets', 'core_deploy_satellite']);
 // Outils réservés aux administrateurs et aux opérateurs (comme `/api/vault`).
 const STAFF_ONLY_TOOLS = new Set(['vault_list_references']);
 const roleAllows = (principal, t) => !principal.role || principal.role === 'admin'
@@ -127,7 +132,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null, getRemote = () => null }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null, getRemote = () => null, getSatelliteDeployer = () => null, hasLicenseFeature = () => false }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const secrets = new Map(); // id → { value, owner, exp }
   const sweepSecrets = () => { const now = Date.now(); for (const [k, v] of secrets) if (v.exp < now) secrets.delete(k); };
@@ -497,6 +502,21 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         await lic.refreshCount().catch(() => {});
         const { licenseId: _id, ...st } = lic.getStatus();
         return res(st);
+      }
+      case 'core_list_satellite_deploy_targets': {
+        const dep = getSatelliteDeployer(); if (!dep) return err('satellites indisponibles');
+        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
+        return res(await dep.targets());
+      }
+      case 'core_deploy_satellite': {
+        const dep = getSatelliteDeployer(); if (!dep) return err('satellites indisponibles');
+        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
+        if (!hasLicenseFeature('satellites')) return err('fonctionnalité réservée à l\'édition Enterprise');
+        const master = dep.defaultMaster(); if (!master) return err('OLOGICOS_SATELLITE_PUBLIC_HOST requis pour déployer depuis un outil MCP');
+        try {
+          const r = await dep.start({ name: args.name, siteLabel: args.siteLabel, target: { kind: args.kind, instanceId: args.targetInstanceId }, mode: args.mode, ...master });
+          return res({ started: true, satelliteId: r.deploymentId });
+        } catch (e) { return err(`déploiement impossible (${e.code ?? 'ERROR'})`); }
       }
       case 'core_check_system_updates': {
         const up = getUpdater(); if (!up) return err('module de mise à jour indisponible');

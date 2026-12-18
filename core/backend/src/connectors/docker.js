@@ -234,6 +234,21 @@ export function createDockerConnector({
           });
         });
       })),
+      /**
+       * Construit une image depuis un dépôt git que LE DÉMON clone lui-même (`remote` = URL https `….git#<tag>`), sans contexte transmis.
+       * onProgress(texte) par ligne de sortie ; échec du build = erreur `BUILD`. Pas de repli sur un contexte local.
+       */
+      buildImage: ({ remote, tag, onProgress = () => {}, signal } = {}) => use((d) => new Promise((resolve, reject) => {
+        assertImage(tag);
+        if (!/^https:\/\/[A-Za-z0-9.\-_/]{1,200}\.git#[A-Za-z0-9._\-/]{1,100}$/.test(String(remote ?? ''))) return reject(new ConnectorError('INVALID_TARGET', 'dépôt de build invalide'));
+        d.buildImage(null, { remote, t: tag, rm: true, ...(signal ? { abortSignal: signal } : {}) }, (err, stream) => {
+          if (err) return reject(err);
+          d.modem.followProgress(stream, (e, out) => {
+            const failed = (out ?? []).find((o) => o?.error);
+            return e || failed ? reject(new ConnectorError('BUILD', 'construction de l\'image échouée')) : resolve({ ok: true });
+          }, (ev) => { if (ev?.stream) { try { onProgress(String(ev.stream).trim().slice(0, 200)); } catch { /* rappel défaillant */ } } });
+        });
+      })),
       createContainer: (spec) => use(async (d) => { const c = await d.createContainer(spec); return { id: c.id }; }),
       createNetwork: (spec) => use(async (d) => { const n = await d.createNetwork(spec); return { id: n.id }; }),
       createVolume: (spec) => use((d) => d.createVolume(spec)),

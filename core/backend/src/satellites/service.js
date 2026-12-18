@@ -13,6 +13,8 @@ export const toPublic = (s, { online = false, masterVersion = null } = {}) => ({
   outdated: Boolean(s.version && masterVersion && s.version !== masterVersion),
   /** Dernière mise à jour pilotée depuis la console : `{ step, status, percent, to, code, at }` ou null. */
   update: s.lastUpdate ?? null,
+  /** Dernier déploiement poussé depuis la console : `{ step, status, percent, kind, target, code, at }` ou null. */
+  deploy: s.deploy ?? null,
 });
 
 /** Registre des satellites : création, jetons (enrôlement à usage unique → session), révocation. */

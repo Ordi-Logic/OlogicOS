@@ -172,6 +172,7 @@ export function createUpdater({
     await standalone.swap({ rootDir, staging, previous });
     await writePending(stateDir, {
       from: current, to: rel.version, tag: rel.tagName, historyId, rootDir, previousDir: previous, healthUrl,
+      ...(config.updaterHealthFile ? { healthFile: config.updaterHealthFile, expectVersion: rel.version } : {}), // satellite : pas de port, santé = reconnexion au maître
       restart: { mode: config.updaterRestart || 'exit', target: config.updaterRestartTarget || '' },
       startDelayMs: config.updaterStartDelayMs ?? 5000, timeoutMs: (config.updaterHealthTimeoutS ?? 30) * 1000, pid: null, switchedAt: new Date().toISOString(),
     });

@@ -86,12 +86,20 @@ export default function SatellitesSection() {
               <div className="mt-1 text-xs text-hud-muted">
                 {s.version && <span className="mr-3">{t('system.satellites.version', { v: s.version })}</span>}
                 {s.outdated && <span className="mr-3 text-hud-warn" title={t('system.satellites.outdatedHint')}>{t('system.satellites.outdated')}</span>}
+                {s.update && (
+                  <span className={`mr-3 ${s.update.status === 'completed' ? 'text-hud-ok' : s.update.status === 'running' ? 'text-hud-accent' : 'text-hud-danger'}`} data-testid={`satellite-update-${s.id}`}>
+                    {t(`system.satellites.updateState.${s.update.status}`, { to: s.update.to ?? '', pct: s.update.percent, code: s.update.code ?? '' })}
+                  </span>
+                )}
                 {s.hostInfo && <span className="mr-3">{s.hostInfo.hostname} · {s.hostInfo.platform}/{s.hostInfo.arch}</span>}
                 <span>{t('system.satellites.lastSeen', { d: fmt(s.lastSeenAt) })}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {s.status !== 'revoked' && data.available && (
                   <Button disabled={a.newToken.isPending} onClick={() => a.newToken.mutate({ id: s.id, masterUrl: window.location.origin }, { onSuccess: setDeployment })}>{t('system.satellites.newToken')}</Button>
+                )}
+                {s.outdated && s.status === 'online' && data.available && s.update?.status !== 'running' && (
+                  <Button variant="primary" disabled={a.update.isPending} onClick={() => a.update.mutate(s.id)}>{t('system.satellites.update')}</Button>
                 )}
                 {s.status !== 'revoked' && <Button onClick={() => setMode({ kind: 'revoke', item: s })}>{t('system.satellites.revoke')}</Button>}
                 <IconButton icon="trash" label={`${t('common.delete')} ${s.name}`} onClick={() => setMode({ kind: 'delete', item: s })} className="hover:!text-hud-danger" />
@@ -100,6 +108,7 @@ export default function SatellitesSection() {
           ))}
         </ul>
       )}
+      {a.update.isError && <Notice kind="error">{err(a.update.error)}</Notice>}
       {a.newToken.isError && <Notice kind="error">{err(a.newToken.error)}</Notice>}
       <Button variant="primary" disabled={!data.available} onClick={() => setMode({ kind: 'create' })}>{t('system.satellites.add')}</Button>
 

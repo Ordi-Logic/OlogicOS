@@ -827,7 +827,7 @@
       "copied": "Copié",
       "newToken": "Nouveau jeton",
       "outdated": "Mise à jour requise",
-      "outdatedHint": "La version de ce satellite diffère de celle de la console. Relancez la commande de déploiement (Nouveau jeton) avec la même version que le maître.",
+      "outdatedHint": "La version de ce satellite diffère de celle de la console. Le bouton « Mettre à jour » installe la release officielle correspondante (SHA-256 vérifié, retour arrière si le satellite ne se reconnecte pas).",
       "revoke": "Révoquer",
       "revokeTitle": "Révoquer le satellite",
       "revokeConfirm": "« {{name}} » sera déconnecté immédiatement et ne pourra plus se reconnecter. Ses instances ne seront plus supervisées.",
@@ -839,7 +839,26 @@
         "INVALID_MASTER_URL": "URL de la console invalide (http(s)://…).",
         "LICENSE_FEATURE_REQUIRED": "Licence Enterprise requise.",
         "REVOKED": "Ce satellite est révoqué.",
-        "generic": "Une erreur est survenue. Réessayez."
+        "generic": "Une erreur est survenue. Réessayez.",
+        "SATELLITE_OFFLINE": "Le satellite est hors ligne.",
+        "SATELLITE_TIMEOUT": "Le satellite n'a pas répondu à temps.",
+        "ALREADY_UP_TO_DATE": "Ce satellite est déjà à la version de la console.",
+        "MASTER_VERSION_UNKNOWN": "Version de la console inconnue.",
+        "UPDATE_IN_PROGRESS": "Une mise à jour est déjà en cours sur ce satellite.",
+        "MANUAL_REQUIRED": "Satellite Docker sans webhook (UPDATER_DOCKER_WEBHOOK_URL) : mise à jour manuelle.",
+        "DISABLED": "La mise à jour automatique est désactivée sur ce satellite.",
+        "NOT_FOUND": "Release introuvable pour ce satellite (version non publiée ou déjà à jour).",
+        "CHECKSUM_MISSING": "La release ne publie pas de somme SHA-256.",
+        "CHECKSUM_MISMATCH": "Somme SHA-256 de la release invalide.",
+        "NOT_WRITABLE": "Dossier d'installation non inscriptible par le service du satellite.",
+        "WATCHDOG_UNAVAILABLE": "Retour arrière automatique impossible sur ce satellite (systemd)."
+      },
+      "update": "Mettre à jour",
+      "updateState": {
+        "running": "Mise à jour vers {{to}} en cours ({{pct}} %)",
+        "completed": "Mis à jour vers {{to}}",
+        "failed": "Échec de la mise à jour ({{code}})",
+        "rolled_back": "Mise à jour annulée : version précédente restaurée"
       }
     },
     "integrations": {

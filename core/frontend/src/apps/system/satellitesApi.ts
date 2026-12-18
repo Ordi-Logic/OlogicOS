@@ -4,6 +4,8 @@ import { apiFetch } from '../../auth/session';
 export type SatelliteStatus = 'online' | 'offline' | 'pending' | 'revoked';
 export interface Satellite {
   id: string; name: string; siteLabel: string; status: SatelliteStatus; enrolled: boolean; version: string | null; outdated: boolean;
+  /** Dernière mise à jour pilotée depuis la console. */
+  update?: { step: string; status: 'running' | 'completed' | 'failed' | 'rolled_back'; percent: number; to: string | null; code: string | null; at: string } | null;
   hostInfo: { hostname: string; platform: string; arch: string; node: string } | null; lastSeenAt: string | null; createdAt: string;
 }
 export interface DeployCommands { script: string; docker: string; compose: string }
@@ -22,6 +24,7 @@ export function useSatelliteActions() {
   return {
     create: useMutation({ mutationFn: (body: { name: string; siteLabel?: string; masterUrl?: string }) => apiFetch<Deployment>(BASE, { method: 'POST', json: body }), ...opts }),
     newToken: useMutation({ mutationFn: ({ id, masterUrl }: { id: string; masterUrl?: string }) => apiFetch<Deployment>(`${BASE}/${id}/enroll-token`, { method: 'POST', json: masterUrl ? { masterUrl } : {} }), ...opts }),
+    update: useMutation({ mutationFn: (id: string) => apiFetch<{ accepted: boolean; tag: string }>(`${BASE}/${id}/update`, { method: 'POST' }), ...opts }),
     revoke: useMutation({ mutationFn: (id: string) => apiFetch<Satellite>(`${BASE}/${id}/revoke`, { method: 'POST' }), ...opts }),
     remove: useMutation({ mutationFn: (id: string) => apiFetch<void>(`${BASE}/${id}`, { method: 'DELETE' }), ...opts }),
   };

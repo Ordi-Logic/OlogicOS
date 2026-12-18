@@ -46,15 +46,23 @@ export async function purgeCache(api, zone, { everything, urls, hosts, tags } = 
   return { scope: files ? 'urls' : h ? 'hosts' : 'tags', count: (files ?? h ?? t).length };
 }
 
-/** Analytics DNS : total, par type d'enregistrement et par code de réponse sur `hours` heures. */
+/** Analytics DNS : total, par type d'enregistrement et par code de réponse sur `hours` heures.
+ *  L'offre gratuite limite la période à 6 h (code 1034) : on retente avec 6 h et on le signale (`limited`). */
 export async function dnsAnalytics(api, zone, hours = 24) {
-  const h = Math.min(Math.max(Number(hours) || 24, 1), 168);
-  const since = new Date(Date.now() - h * 3_600_000).toISOString();
-  const until = new Date().toISOString();
-  const rep = (dimensions) => api.call('GET', `zones/${zone.id}/dns_analytics/report`, { query: { metrics: 'queryCount', dimensions, since, until, limit: 20, sort: '-queryCount' } });
-  const rows = (r) => (Array.isArray(r.result?.data) ? r.result.data : []).map((d) => ({ key: String(d.dimensions?.[0] ?? ''), count: Number(d.metrics?.[0]) || 0 }));
-  const [types, codes] = await Promise.all([rep('queryType'), rep('responseCode')]);
-  const byType = rows(types);
-  const total = Number(types.result?.totals?.queryCount ?? types.result?.totals?.[0]) || byType.reduce((a, r) => a + r.count, 0);
-  return { zone: zone.name, hours: h, total, byType, byResponseCode: rows(codes) };
+  const asked = Math.min(Math.max(Number(hours) || 24, 1), 168);
+  const fetchFor = async (h) => {
+    const since = new Date(Date.now() - h * 3_600_000).toISOString();
+    const until = new Date().toISOString();
+    const rep = (dimensions) => api.call('GET', `zones/${zone.id}/dns_analytics/report`, { query: { metrics: 'queryCount', ...(dimensions ? { dimensions, limit: 20, sort: '-queryCount' } : {}), since, until } });
+    // Une dimension non incluse dans l'offre (plan_limit) est signalée (null) sans bloquer le reste.
+    const optional = async (dimensions) => { try { return rows(await rep(dimensions)); } catch (e) { if (e.code === 'plan_limit') return null; throw e; } };
+    const rows = (r) => (Array.isArray(r.result?.data) ? r.result.data : []).map((d) => ({ key: String(d.dimensions?.[0] ?? ''), count: Number(d.metrics?.[0]) || 0 }));
+    const sum = await rep(undefined);
+    const total = Number(sum.result?.totals?.queryCount ?? sum.result?.totals?.[0] ?? sum.result?.data?.[0]?.metrics?.[0]) || 0;
+    return { zone: zone.name, hours: h, total, byType: await optional('queryType'), byResponseCode: await optional('responseCode') };
+  };
+  try { return { ...(await fetchFor(asked)), limited: false }; } catch (e) {
+    if (e.code !== 'period_limit' || asked <= 6) throw e;
+    return { ...(await fetchFor(6)), limited: true, requestedHours: asked };
+  }
 }

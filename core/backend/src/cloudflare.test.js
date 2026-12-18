@@ -85,6 +85,10 @@ function fakeRest(world) {
       if ((x = /^zones\/(\w+)\/settings\/(\w+)$/.exec(p))) { if (m === 'PATCH') { world.settings[x[2]] = opts.json.value; return ok({ value: opts.json.value }); } return ok({ value: world.settings[x[2]] }); }
       if (/\/dnssec$/.test(p)) return ok({ status: 'disabled' });
       if (/\/purge_cache$/.test(p)) { world.purged.push(opts.json); return ok({ id: ZID }); }
+      if (/dns_analytics\/report$/.test(p)) {
+        if (world.freePlan && opts.query.dimensions === 'queryType') return { status: 403, ok: false, body: { success: false, errors: [{ code: 1034, message: 'Query Type is not available for your plan.' }], result: null } };
+        if (world.freePlan && Date.parse(opts.query.until) - Date.parse(opts.query.since) > 6 * 3_600_000 + 1000) return { status: 403, ok: false, body: { success: false, errors: [{ code: 1034, message: 'Maximum queryable time period for the free plan is 6h0m0s.' }], result: null } };
+      }
       if (/dns_analytics\/report$/.test(p)) return ok({ totals: { queryCount: 42 }, data: [{ dimensions: ['A'], metrics: [30] }, { dimensions: ['AAAA'], metrics: [12] }] });
       if (/cfd_tunnel$/.test(p)) return page(world.tunnels);
       if (/rulesets$/.test(p)) return page([]);
@@ -143,7 +147,7 @@ test('validation des enregistrements, erreurs bornées, noms DDNS', () => {
     { type: 'TXT', name: 'x', content: 'a', proxied: true }, { type: 'ZZZ', name: 'x', content: 'a' }, { type: 'A', name: 'bad name', content: '1.2.3.4' }, { type: 'TXT', name: 'x', content: 'a\nb' }]) {
     assert.throws(() => D.buildBody(bad, 'example.com'), (e) => /^(invalid|not)_/.test(e.code), JSON.stringify(bad));
   }
-  assert.equal(mapError(401, null), 'AUTH'); assert.equal(mapError(403, null), 'FORBIDDEN'); assert.equal(mapError(429, null), 'RATE_LIMIT');
+  assert.equal(mapError(401, null), 'AUTH'); assert.equal(mapError(403, null), 'FORBIDDEN'); assert.equal(mapError(429, null), 'RATE_LIMIT'); assert.equal(mapError(403, { errors: [{ code: 1034, message: 'Maximum queryable time period for the free plan is 6h' }] }), 'period_limit'); assert.equal(mapError(403, { errors: [{ code: 1034, message: 'Query Type is not available for your plan' }] }), 'plan_limit');
   assert.equal(mapError(400, { errors: [{ code: 81057 }] }), 'duplicate_record'); assert.equal(mapError(400, { errors: [{ code: 1004, message: 'leak' }] }), 'cf_1004');
   assert.deepEqual(parseNames('Home.Example.com, nas.example.com\nbad name,home.example.com.'), ['home.example.com', 'nas.example.com']);
   assert.throws(() => Z.SETTINGS && (() => { throw Object.assign(new Error('x'), { code: 'ok' }); })(), { code: 'ok' });
@@ -205,7 +209,12 @@ test('réglages, cache, analytics, tunnels, sécurité', async () => {
   assert.equal((await call(inst, 'POST', '/zones/example.com/purge', undefined, { everything: true, urls: ['https://a.b/c'] })).statusCode, 400);
   assert.equal((await call(inst, 'POST', '/zones/example.com/purge', undefined, { urls: ['javascript:1'] })).statusCode, 400);
   const an = (await call(inst, 'GET', '/zones/example.com/analytics')).json();
-  assert.equal(an.total, 42); assert.deepEqual(an.byType[0], { key: 'A', count: 30 });
+  assert.equal(an.total, 42); assert.deepEqual(an.byType[0], { key: 'A', count: 30 }); assert.equal(an.limited, false);
+  world.freePlan = true; // offre gratuite : 24 h refusées (403 / 1034) → repli automatique sur 6 h
+  const lim = (await call(inst, 'GET', '/zones/example.com/analytics?hours=24')).json();
+  assert.deepEqual([lim.limited, lim.hours, lim.requestedHours, lim.total], [true, 6, 24, 42]);
+  assert.equal(lim.byType, null); assert.ok(Array.isArray(lim.byResponseCode)); // dimension payante signalée, le reste s'affiche
+  assert.equal((await call(inst, 'GET', '/zones/example.com/analytics?hours=6')).json().limited, false);
   assert.equal((await call(inst, 'GET', '/tunnels')).json().tunnels[0].status, 'healthy');
   assert.equal((await call(inst, 'GET', '/zones/example.com/firewall')).json().accessRules[0].value, '192.0.2.1');
   assert.equal((await call(inst, 'GET', '/audit-log')).json().entries[0].actor, 'me@x.io');

@@ -63,16 +63,17 @@ export const del = <T,>(url: string) => apiFetch<T>(url, { method: 'DELETE' });
 /** Charge une ressource GET de l'instance ; `null` pendant le chargement, `undefined` en erreur. */
 export function useResource<T>(url: string | null, deps: unknown[] = []) {
   const [data, setData] = useState<T | null | undefined>(null);
+  const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let alive = true;
-    setData(null);
+    setData(null); setError(null);
     if (!url) return undefined;
-    apiFetch<T>(url).then((d) => { if (alive) setData(d); }).catch(() => { if (alive) setData(undefined); });
+    apiFetch<T>(url).then((d) => { if (alive) setData(d); }).catch((e) => { if (alive) { setData(undefined); setError(e instanceof ApiError ? e.message : 'error'); } });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, nonce, ...deps]);
-  return { data, reload: () => setNonce((n) => n + 1) };
+  return { data, error, reload: () => setNonce((n) => n + 1) };
 }
 
 export const fmtInt = (n: number | null | undefined, lang: string) => (n === null || n === undefined ? '—' : n.toLocaleString(lang));

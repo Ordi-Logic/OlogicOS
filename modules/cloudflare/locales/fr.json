@@ -114,7 +114,10 @@
     "total": "Requêtes DNS",
     "byType": "Par type d'enregistrement",
     "byCode": "Par code de réponse",
-    "unavailable": "Analytics indisponibles (le jeton doit avoir la permission « Analytics:Read »)."
+    "unavailable": "Analytics indisponibles : {{reason}}",
+    "permissionHint": "Le jeton doit avoir « Zone → Analytics → Read » et inclure cette zone.",
+    "limited": "Votre offre Cloudflare limite la période à {{hours}} h : affichage des {{hours}} dernières heures.",
+    "planLocked": "Non disponible avec votre offre Cloudflare (réservé aux offres supérieures)."
   },
   "tunnels": {
     "title": "Tunnels Cloudflare",
@@ -204,7 +207,9 @@
     "no_records": "Aucun enregistrement DDNS configuré.",
     "ip_unavailable": "IP publique indisponible.",
     "ddns_problem": "Problème DDNS.",
-    "error": "Erreur inattendue."
+    "error": "Erreur inattendue.",
+    "period_limit": "Période d'analytics trop longue pour votre offre Cloudflare.",
+    "plan_limit": "Fonction non incluse dans votre offre Cloudflare."
   },
   "events": {
     "metrics": "Métriques collectées",

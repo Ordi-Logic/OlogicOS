@@ -75,3 +75,7 @@ Pour exposer les instances d'un autre module comme sources de fichiers, déclare
 1. Écrire le pilote dans `core/backend/src/storage/drivers/` et l'enregistrer dans `drivers/index.js`. Il n'implémente que les primitives (`list`, `stat`, `read`, `write`, `mkdir`, `rename`, `remove` d'un fichier ou d'un dossier vide, `close`) ; récursion, droits, conflits et recherche sont dans le service.
 2. Le faire passer la suite commune `storage/conformance.js`.
 3. Ajouter le type au manifeste du module, à `TRANSPORTS` dans `ui/Settings.tsx` et aux locales FR/EN.
+
+## Publication web
+
+Chaque source peut être marquée **« Publication web »** (`serveAccess: read`, champ de l'instance ; colonne dédiée pour les connecteurs système et machines SSH). Seules ces sources sont visibles du module `web-server`, en lecture seule, et uniquement depuis leur propre nœud (maître ou satellite). Voir `docs/serveurs-web.md`.

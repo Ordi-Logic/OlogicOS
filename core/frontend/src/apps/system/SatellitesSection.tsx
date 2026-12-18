@@ -1,0 +1,119 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button, IconButton, inputClass, Modal } from '../../components/ui';
+import { ApiError } from '../../auth/session';
+import { Field, Notice } from './shared';
+import { useSatelliteActions, useSatellites, type Deployment, type Satellite, type SatelliteStatus } from './satellitesApi';
+
+const DOT: Record<SatelliteStatus, string> = { online: 'bg-hud-ok', offline: 'bg-hud-danger', pending: 'bg-hud-warn', revoked: 'bg-hud-muted' };
+type Mode = { kind: 'create' } | { kind: 'revoke' | 'delete'; item: Satellite } | null;
+
+/** Message traduit d'une erreur serveur (codes génériques uniquement). */
+function useErr() {
+  const { t } = useTranslation();
+  return (e: unknown) => {
+    const code = e instanceof ApiError ? (e.code ?? e.message) : 'generic';
+    return t(`system.satellites.errors.${code}`, { defaultValue: t('system.satellites.errors.generic') });
+  };
+}
+
+function Command({ label, text }: { label: string; text: string }) {
+  const { t } = useTranslation();
+  const [done, setDone] = useState(false);
+  const copy = async () => { try { await navigator.clipboard.writeText(text); setDone(true); } catch { /* presse-papiers indisponible */ } };
+  return (
+    <div className="mb-3">
+      <div className="mb-1 flex items-center gap-2"><span className="hud-label">{label}</span><Button onClick={() => void copy()}>{done ? t('system.satellites.copied') : t('system.satellites.copy')}</Button></div>
+      <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-hud-border bg-hud-bg/40 p-2 text-xs">{text}</pre>
+    </div>
+  );
+}
+
+function DeployModal({ deployment, onClose }: { deployment: Deployment; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Modal wide title={t('system.satellites.deployTitle')} onClose={onClose}>
+      <p className="mb-3 text-xs text-hud-muted">{t('system.satellites.deployHint')}</p>
+      <Command label={t('system.satellites.script')} text={deployment.deploy.script} />
+      <Command label={t('system.satellites.docker')} text={deployment.deploy.docker} />
+      <Command label={t('system.satellites.compose')} text={deployment.deploy.compose} />
+      <div className="mt-2 flex justify-end"><Button onClick={onClose}>{t('common.close')}</Button></div>
+    </Modal>
+  );
+}
+
+function CreateModal({ pending, error, onSubmit, onClose }: { pending: boolean; error: unknown; onSubmit: (b: { name: string; siteLabel?: string; masterUrl?: string }) => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const err = useErr();
+  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [url, setUrl] = useState(window.location.origin);
+  return (
+    <Modal title={t('system.satellites.add')} onClose={onClose}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, masterUrl: url.trim() || undefined }); }}>
+        <Field label={t('system.satellites.name')}><input required maxLength={60} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label={t('system.satellites.siteLabel')}><input maxLength={80} className={inputClass} value={site} onChange={(e) => setSite(e.target.value)} /></Field>
+        <Field label={t('system.satellites.masterUrl')} hint={t('system.satellites.masterUrlHint')}><input className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
+        {!!error && <Notice kind="error">{err(error)}</Notice>}
+        <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" variant="primary" disabled={pending || !name.trim()}>{t('system.satellites.create')}</Button></div>
+      </form>
+    </Modal>
+  );
+}
+
+export default function SatellitesSection() {
+  const { t, i18n } = useTranslation();
+  const err = useErr();
+  const { data, isLoading } = useSatellites();
+  const a = useSatelliteActions();
+  const [mode, setMode] = useState<Mode>(null);
+  const [deployment, setDeployment] = useState<Deployment | null>(null);
+  const close = () => { setMode(null); a.create.reset(); };
+  const fmt = (d: string | null) => (d ? new Date(d).toLocaleString(i18n.language) : t('system.satellites.never'));
+
+  if (isLoading || !data) return <p className="text-sm text-hud-muted">{t('common.loading')}</p>;
+  return (
+    <div>
+      <p className="mb-4 text-xs text-hud-muted">{t('system.satellites.intro')}</p>
+      {!data.available && <Notice kind="error">{t('system.satellites.locked')}</Notice>}
+      {data.items.length === 0 ? <p className="mb-3 text-sm text-hud-muted">{t('system.satellites.empty')}</p> : (
+        <ul className="mb-3 flex flex-col gap-2">
+          {data.items.map((s) => (
+            <li key={s.id} data-testid={`satellite-${s.id}`} className="rounded-md border border-hud-border/70 bg-hud-surface/40 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span aria-hidden className={`h-2 w-2 rounded-full ${DOT[s.status]}`} />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.name}{s.siteLabel && <span className="ml-2 text-xs font-normal text-hud-muted">{s.siteLabel}</span>}</span>
+                <span className="text-xs">{t(`system.satellites.status.${s.status}`)}</span>
+              </div>
+              <div className="mt-1 text-xs text-hud-muted">
+                {s.version && <span className="mr-3">{t('system.satellites.version', { v: s.version })}</span>}
+                {s.outdated && <span className="mr-3 text-hud-warn" title={t('system.satellites.outdatedHint')}>{t('system.satellites.outdated')}</span>}
+                {s.hostInfo && <span className="mr-3">{s.hostInfo.hostname} · {s.hostInfo.platform}/{s.hostInfo.arch}</span>}
+                <span>{t('system.satellites.lastSeen', { d: fmt(s.lastSeenAt) })}</span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {s.status !== 'revoked' && data.available && (
+                  <Button disabled={a.newToken.isPending} onClick={() => a.newToken.mutate({ id: s.id, masterUrl: window.location.origin }, { onSuccess: setDeployment })}>{t('system.satellites.newToken')}</Button>
+                )}
+                {s.status !== 'revoked' && <Button onClick={() => setMode({ kind: 'revoke', item: s })}>{t('system.satellites.revoke')}</Button>}
+                <IconButton icon="trash" label={`${t('common.delete')} ${s.name}`} onClick={() => setMode({ kind: 'delete', item: s })} className="hover:!text-hud-danger" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {a.newToken.isError && <Notice kind="error">{err(a.newToken.error)}</Notice>}
+      <Button variant="primary" disabled={!data.available} onClick={() => setMode({ kind: 'create' })}>{t('system.satellites.add')}</Button>
+
+      {mode?.kind === 'create' && <CreateModal pending={a.create.isPending} error={a.create.error} onClose={close} onSubmit={(b) => a.create.mutate(b, { onSuccess: (d) => { close(); setDeployment(d); } })} />}
+      {(mode?.kind === 'revoke' || mode?.kind === 'delete') && (
+        <Modal title={t(mode.kind === 'revoke' ? 'system.satellites.revokeTitle' : 'system.satellites.deleteTitle')} onClose={close}>
+          <p className="text-sm">{t(mode.kind === 'revoke' ? 'system.satellites.revokeConfirm' : 'system.satellites.deleteConfirm', { name: mode.item.name })}</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button onClick={close}>{t('common.cancel')}</Button>
+            <Button variant="danger" onClick={() => (mode.kind === 'revoke' ? a.revoke : a.remove).mutate(mode.item.id, { onSuccess: close })}>{t(mode.kind === 'revoke' ? 'system.satellites.revoke' : 'common.delete')}</Button>
+          </div>
+        </Modal>
+      )}
+      {deployment && <DeployModal deployment={deployment} onClose={() => setDeployment(null)} />}
+    </div>
+  );
+}

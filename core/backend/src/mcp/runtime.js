@@ -126,7 +126,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null, getRemote = () => null }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const secrets = new Map(); // id → { value, owner, exp }
   const sweepSecrets = () => { const now = Date.now(); for (const [k, v] of secrets) if (v.exp < now) secrets.delete(k); };
@@ -220,6 +220,18 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   const audit = (principal, type, severity, e, payload) => bus.emit({ type, severity, persist: true, moduleId: e.moduleId ?? null, instanceId: e.instanceId ?? null, payload: { key: principal.name, ...payload } });
   const res = (value) => ({ found: true, isError: false, value });
   const err = (message) => ({ found: true, isError: true, message: String(message).slice(0, 500) });
+
+  /**
+   * Appelle un handler MCP (outil ou ressource) : en local, ou sur le satellite si l'instance lui est déléguée.
+   * Hors ligne → erreur générique (jamais d'exécution de secours sur le maître : la cible n'y est pas joignable).
+   */
+  async function invoke(entry, handler, args, { instance, signal, principal, timeoutMs = config.mcpToolTimeoutMs }) {
+    const satId = instance?.satelliteId ? String(instance.satelliteId) : null;
+    if (!satId) return entry.handlers.mcp[handler](args, { ...entry.ctx, instance, signal, principal });
+    const hub = getRemote();
+    if (!hub?.isOnline(satId)) throw new Error('satellite hors ligne');
+    return hub.callTool(satId, { moduleId: entry.moduleId, handler, args, instance, principal, timeoutMs, signal });
+  }
 
   async function instanceFor(principal, instanceId, moduleId) {
     let inst;
@@ -629,7 +641,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     try {
       if (signal?.aborted) throw new Error('appel annulé');
       result = await Promise.race([
-        tool.entry.handlers.mcp[tool.handler](rest, { ...tool.entry.ctx, instance, signal: ac.signal, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null } }),
+        invoke(tool.entry, tool.handler, rest, { instance, signal: ac.signal, timeoutMs, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null } }),
         new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`délai dépassé (${timeoutMs} ms)`)); }, timeoutMs); }),
         new Promise((_, rej) => { signal?.addEventListener('abort', () => rej(new Error('appel annulé')), { once: true }); }),
       ]);
@@ -651,7 +663,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   }
 
   return {
-    listTools, describeTools, callTool, precheck, instanceFor, audit,
+    listTools, describeTools, callTool, precheck, instanceFor, audit, invoke,
     resources: () => T().resources,
     visibleResources: (principal) => T().resources.filter((r) => canAccessModule(principal, r.moduleId)),
   };

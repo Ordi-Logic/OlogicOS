@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rm, rename, cp, copyFile, chmod, readFile, readdir, stat, access, constants } from 'node:fs/promises';
+import { isWin, tarBin, baseEnv, execOpts, linkTree } from './platform.js';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
@@ -13,7 +14,7 @@ const run = promisify(execFile);
 const MAX_ARCHIVE = 300 * 1024 * 1024;
 const HOSTS = new Set(['api.github.com', 'codeload.github.com', 'github.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com', 'release-assets.githubusercontent.com']);
 /** Variables transmises à npm : pas de secret de l'application (JWT, clé maître, jeton GitHub…). */
-const buildEnv = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'development', CI: '1', npm_config_audit: 'false', npm_config_fund: 'false' });
+const buildEnv = () => baseEnv({ NODE_ENV: 'development', CI: '1', npm_config_audit: 'false', npm_config_fund: 'false' });
 const tail = (s, n = 800) => String(s ?? '').slice(-n);
 
 /** Dossiers frères de la racine. `resolve` retire le `/` final (sinon ils seraient créés DANS la racine : `rename` → EINVAL). */
@@ -23,7 +24,16 @@ export const dirsFor = (rootDir) => { const r = path.resolve(rootDir); return { 
 export async function preflight({ rootDir, mode }) {
   await access(path.dirname(rootDir), constants.W_OK).catch(() => { throw new UpdaterError('NOT_WRITABLE'); });
   await access(path.join(rootDir, 'package.json'), constants.R_OK).catch(() => { throw new UpdaterError('ROOT_INVALID'); });
-  for (const bin of mode === 'git' ? ['git', 'tar'] : ['tar']) await run(bin, ['--version'], { timeout: 5000 }).catch(() => { throw new UpdaterError(`MISSING_${bin.toUpperCase()}`); });
+  for (const bin of mode === 'git' ? ['git', 'tar'] : ['tar']) await run(bin === 'tar' ? tarBin() : bin, ['--version'], execOpts({ timeout: 5000 })).catch(() => { throw new UpdaterError(`MISSING_${bin.toUpperCase()}`); });
+  if (isWin()) await checkWindowsRunner({ rootDir });
+}
+
+/** Marqueur du lanceur `run.cmd` (installateur Windows) qui sait se mettre en pause pendant la bascule (fichier `hold`). */
+export const RUNNER_MARKER = 'ologicos-hold';
+/** Sous Windows, le dossier courant ne peut pas être renommé tant que le serveur ou `cmd.exe` l'occupe : la bascule est faite par le chien de garde, serveur arrêté, lanceur en pause. */
+export async function checkWindowsRunner({ rootDir }) {
+  const txt = await readFile(path.join(path.dirname(rootDir), 'run.cmd'), 'utf8').catch(() => null);
+  if (!txt || !txt.includes(RUNNER_MARKER)) throw new UpdaterError('WINDOWS_RUNNER_OUTDATED');
 }
 
 const hostOk = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && HOSTS.has(x.hostname); } catch { return false; } };
@@ -55,18 +65,19 @@ export function expectedChecksum(text, fileName) {
 
 /** Extraction vers `dest` après contrôle du listing (aucun chemin absolu ni `..`). */
 export async function extractArchive({ archive, dest }) {
-  const { stdout } = await run('tar', ['-tzf', archive], { maxBuffer: 64 << 20, timeout: 120_000 });
-  for (const n of stdout.split('\n')) if (n && (n.startsWith('/') || n.split('/').includes('..'))) throw new UpdaterError('ARCHIVE_UNSAFE');
+  const { stdout } = await run(tarBin(), ['-tzf', archive], execOpts({ maxBuffer: 64 << 20, timeout: 120_000 }));
+  for (const n of stdout.split(/\r?\n/)) if (n && (n.startsWith('/') || /^[A-Za-z]:/.test(n) || n.split(/[/\\]/).includes('..'))) throw new UpdaterError('ARCHIVE_UNSAFE');
   await mkdir(dest, { recursive: true });
-  await run('tar', ['-xzf', archive, '-C', dest, '--strip-components=1', '--no-same-owner'], { timeout: 300_000 });
+  await run(tarBin(), ['-xzf', archive, '-C', dest, '--strip-components=1', '--no-same-owner'], execOpts({ timeout: 300_000 }));
 }
 
 /** Mode git : copie des métadonnées `.git` (hard links) puis `git fetch --tags` et `checkout -f <tag>` dans le staging. */
 export async function checkoutTag({ rootDir, staging, tag }) {
   if (!isValidTag(tag)) throw new UpdaterError('TAG_INVALID');
   await mkdir(staging, { recursive: true });
-  await run('cp', ['-al', path.join(rootDir, '.git'), path.join(staging, '.git')], { timeout: 120_000 }).catch(() => run('cp', ['-a', path.join(rootDir, '.git'), path.join(staging, '.git')], { timeout: 300_000 }));
-  const git = (args) => run('git', ['-C', staging, ...args], { timeout: 300_000, env: { PATH: process.env.PATH, HOME: process.env.HOME, GIT_TERMINAL_PROMPT: '0' } });
+  if (isWin()) await linkTree(path.join(rootDir, '.git'), path.join(staging, '.git'));
+  else await run('cp', ['-al', path.join(rootDir, '.git'), path.join(staging, '.git')], { timeout: 120_000 }).catch(() => run('cp', ['-a', path.join(rootDir, '.git'), path.join(staging, '.git')], { timeout: 300_000 }));
+  const git = (args) => run('git', ['-C', staging, ...args], execOpts({ timeout: 300_000, env: baseEnv({ GIT_TERMINAL_PROMPT: '0' }) }));
   await git(['fetch', '--tags', '--force', 'origin']);
   await git(['rev-parse', '--verify', `refs/tags/${tag}`]);
   await git(['checkout', '--force', '--detach', `refs/tags/${tag}`]);
@@ -76,14 +87,14 @@ export async function checkoutTag({ rootDir, staging, tag }) {
 export async function buildStaging({ staging, onLog }) {
   for (const [cmd, args, to] of [['npm', ['ci'], 15 * 60_000], ['npm', ['run', 'build'], 15 * 60_000]]) {
     try {
-      const { stdout } = await run(cmd, args, { cwd: staging, env: buildEnv(), timeout: to, maxBuffer: 32 << 20 });
+      const { stdout } = await run(cmd, args, execOpts({ cwd: staging, env: buildEnv(), timeout: to, maxBuffer: 32 << 20 }, { shell: true }));
       onLog?.(`${cmd} ${args.join(' ')} : OK — ${tail(stdout, 200).replace(/\s+/g, ' ')}`);
     } catch (e) {
       onLog?.(`${cmd} ${args.join(' ')} : ÉCHEC — ${tail(e.stderr || e.stdout || e.message)}`);
       throw new UpdaterError('BUILD_FAILED');
     }
   }
-  await run('npm', ['prune', '--omit=dev'], { cwd: staging, env: buildEnv(), timeout: 5 * 60_000 }).catch(() => onLog?.('npm prune ignoré'));
+  await run('npm', ['prune', '--omit=dev'], execOpts({ cwd: staging, env: buildEnv(), timeout: 5 * 60_000 }, { shell: true })).catch(() => onLog?.('npm prune ignoré'));
 }
 
 /** Contrôle de cohérence du staging avant bascule : manifeste, backend et frontend compilé présents. */
@@ -97,7 +108,8 @@ export async function carryOver({ rootDir, staging }) {
   await copyFile(path.join(rootDir, '.env'), path.join(staging, '.env')).then(() => chmod(path.join(staging, '.env'), 0o600)).catch(() => {});
   // Hard links (aucun espace supplémentaire) : l'arbre précédent conserve ses sauvegardes en cas de restauration.
   await mkdir(path.join(staging, 'backups'), { recursive: true });
-  await run('cp', ['-al', '--no-target-directory', path.join(rootDir, 'backups'), path.join(staging, 'backups')]).catch(() => run('cp', ['-a', '--no-target-directory', path.join(rootDir, 'backups'), path.join(staging, 'backups')])).catch(() => {});
+  if (isWin()) await linkTree(path.join(rootDir, 'backups'), path.join(staging, 'backups')).catch(() => {});
+  else await run('cp', ['-al', '--no-target-directory', path.join(rootDir, 'backups'), path.join(staging, 'backups')]).catch(() => run('cp', ['-a', '--no-target-directory', path.join(rootDir, 'backups'), path.join(staging, 'backups')])).catch(() => {});
   // Données locales (clés générées, configuration runtime, jeton d'installation) : jamais perdues par une mise à jour.
   await cp(path.join(rootDir, 'data'), path.join(staging, 'data'), { recursive: true, preserveTimestamps: true }).catch(() => {});
   const local = await readdir(path.join(rootDir, 'modules')).catch(() => []);

@@ -55,7 +55,7 @@ function useProgress(instanceId: string, active: boolean, onFinished: () => void
   return { phase, log };
 }
 
-export default function FirmwarePanel({ instanceId, canAct, extraActions }: { instanceId: string; canAct: boolean; extraActions?: ReactNode }) {
+export default function FirmwarePanel({ instanceId, canAct, extraActions, collapsible = false }: { instanceId: string; canAct: boolean; extraActions?: ReactNode; collapsible?: boolean }) {
   const { t } = useTranslation('mod:opnsense');
   const { data, error, reload } = useLive<Firmware>(instanceId, '/firmware');
   const act = useAction();
@@ -80,7 +80,7 @@ export default function FirmwarePanel({ instanceId, canAct, extraActions }: { in
   const locked = act.busy || tracking;
 
   return (
-    <HudPanel title={t('firmware.title')} actions={canAct && (
+    <HudPanel title={t('firmware.title')} collapsible={collapsible} defaultOpen={!collapsible} actions={canAct && (
       <span className="flex gap-2">
         <Button disabled={locked} onClick={check}>{t('firmware.check')}</Button>
         {data?.state === 'updates' && <Button variant="primary" disabled={locked} onClick={() => setConfirm(true)}>{t('firmware.install')}</Button>}

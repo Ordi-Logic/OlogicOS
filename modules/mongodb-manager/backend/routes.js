@@ -22,6 +22,25 @@ export function assertWritable(inst) {
   if (inst.config?.readOnlyMode !== false) throw new MongoErr('read_only');
 }
 
+/**
+ * URI affichable : le mot de passe (et les paramètres de requête sensibles) sont remplacés par `********`.
+ * Le nom d'utilisateur, les hôtes, la base et les options restent visibles.
+ */
+export function redactUri(uri) {
+  if (typeof uri !== 'string') return '';
+  const m = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)([^]*)$/i.exec(uri.trim());
+  if (!m) return '';
+  const [, scheme, authority, rest] = m;
+  const at = authority.lastIndexOf('@');
+  let auth = authority;
+  if (at >= 0) {
+    const cred = authority.slice(0, at), colon = cred.indexOf(':');
+    auth = `${colon >= 0 ? `${cred.slice(0, colon)}:${MASK}` : cred}@${authority.slice(at + 1)}`;
+  }
+  const out = rest.replace(/([?&])([^=&#]*)=([^&#]*)/g, (all, sep, k, v) => (/pass|secret|token|key|authMechanismProperties/i.test(k) ? `${sep}${k}=${MASK}` : all));
+  return `${scheme}${auth}${out}`;
+}
+
 export async function createRoutes(ctx) {
   const { router, getInstance } = ctx;
   const act = { preHandler: router.requireRole('admin', 'operator') };
@@ -39,6 +58,12 @@ export async function createRoutes(ctx) {
       await audit(ctx, inst, name, target(req), 'ok', userOf(req));
       return r;
     } catch (e) { await audit(ctx, inst, name, target(req), e.code ?? 'error', userOf(req)); throw e; }
+  });
+
+  // URI enregistrée, mot de passe masqué : pour que le formulaire de configuration l'affiche (jamais le secret en clair).
+  router.get('/instances/:id/uri-preview', { schema: { params }, preHandler: router.requireRole('admin') }, async (req) => {
+    const inst = await getInstance(req.params.id);
+    return { uri: redactUri(inst.config?.connectionUri) };
   });
 
   // ── Instantané & historique (aucun appel MongoDB) ───────────────────────────────────────────

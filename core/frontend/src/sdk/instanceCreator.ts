@@ -27,3 +27,23 @@ export function useOpenInstanceCreator() {
     open({ appId: 'settings', moduleId });
   };
 }
+
+export interface PendingEditor { moduleId: string; instanceId: string; nonce: number }
+export const useInstanceEditor = create<{ pending: PendingEditor | null }>(() => ({ pending: null }));
+
+/** Consomme (une seule fois) la demande d'édition en attente pour ce module. */
+export function takePendingEditor(moduleId: string): PendingEditor | null {
+  const cur = useInstanceEditor.getState().pending;
+  if (!cur || cur.moduleId !== moduleId) return null;
+  useInstanceEditor.setState({ pending: null });
+  return cur;
+}
+
+/** Ouvre la fenêtre de configuration du module directement sur la modale d'édition d'une instance existante (admin ; le serveur reste juge). */
+export function useOpenInstanceEditor() {
+  const open = useWindows((s) => s.open);
+  return (moduleId: string, instanceId: string) => {
+    useInstanceEditor.setState({ pending: { moduleId, instanceId, nonce: ++nonce } });
+    open({ appId: 'settings', moduleId });
+  };
+}

@@ -28,22 +28,19 @@
 - Amélioration copilot : Lors d'un erreur avec un outils prendre en note le pourquoi si c'est une erreur de la part de l'IA dans une mémoire IA
 - Satellites : planification autonome sur le satellite pendant une coupure du lien (aujourd'hui la collecte est pilotée par le maître, donc en pause hors ligne)
 - Satellites : relais des corps de requête non JSON (les grosses réponses sont déjà tirées par morceaux)
-- Satellites : Option à la création de l'instance
 - Satellites : Déploiement à partir d'un host linux ou docker
 - Satellites : Communication sur un port séparé
 - Module docker : Déploiement de Ollama dans les templates
 - Module linux : ajout de déploiement de certain système comme dans docker
 - Module linux : le log de mise à jour semble coupé avant la fin.
-- Modules en générale : à côté du sélecteur d'instance il nous faudrait un icon pour édité les paramètres de cette instance.
 - Copilot : network_scanner_trigger_scan doit pas demander d'approbation
 - Copilot indique avoir programmé une tâche pour me revenir dans 5 minutes mais ne le fait pas réelement.
-- Module network scanner, aligné les champs dans la liste des services détectés.
 - Associé les instance à l'utilisateur avec possibilité de rendre public
 - Dashboard par utilisateur
 - MCP permettre un appel avec plusieurs instanceId de manière à limité le nombre d'appel par l'IA
 - Ajout module Cloudflare
 - Possibilité de désinstaller un satellite à distance
-- Module MongoDB : URI Mongo doit être visible.
 - Permettre de lancer un instance sur plusieurs satellite, par exemple webserver pourrait offrir de la redondance. Il faut par contre travaillé la source de stockage.
 - Module MongoDB : Afficher les collection en ordre alphabétique / Filtre validation de syntaxe
-- Module OPNSense : Onglet Services & Sytèmes, réduire les sections.
+- Module OPNSense : Onglet Services & Sytèmes, section journaux pourrait prendre plus de place / Services & Démons pourrait en prendre moins.
+

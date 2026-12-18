@@ -9,7 +9,11 @@ export { useOpenWorkspace, useWorkspaceHandoff, useWorkspaceCloseGuard } from '.
 export type { WorkspaceHandoff, FileRef } from './workspace';
 export { useFileOpener } from './fileOpener';
 export type { FileOpener } from './fileOpener';
-export { useOpenInstanceCreator } from './instanceCreator';
+import { useSyncExternalStore } from 'react';
+import { getRunOnDraft, subscribeRunOnDraft } from '../auth/session';
+/** Satellite choisi dans la modale d'une NOUVELLE instance (`null` = console maître) ; réactif. */
+export const useRunOnDraft = (): string | null => useSyncExternalStore(subscribeRunOnDraft, getRunOnDraft);
+export { useOpenInstanceCreator, useOpenInstanceEditor } from './instanceCreator';
 export type { InstancePrefill } from './instanceCreator';
 export { Markdown } from '../components/Markdown';
 export { useInstances, useModules } from './data';

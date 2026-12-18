@@ -4,12 +4,15 @@ import { writeFile, readFile, rm, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UpdaterError } from './github.js';
+import { baseEnv } from './strategies/platform.js';
 
 const execRun = (bin, args) => promisify(execFile)(bin, args, { timeout: 15_000 });
 
 export const WATCHDOG_SCRIPT = fileURLToPath(new URL('../../scripts/updater-watchdog.mjs', import.meta.url));
 export const pendingFile = (stateDir) => path.join(stateDir, 'pending.json');
 export const resultFile = (stateDir) => path.join(stateDir, 'result.json');
+/** Windows : tant que ce fichier existe, `run.cmd` ne relance pas le serveur (bascule des dossiers en cours). */
+export const holdFile = (stateDir) => path.join(stateDir, 'hold');
 
 export async function writePending(stateDir, data) {
   await mkdir(stateDir, { recursive: true, mode: 0o700 });
@@ -47,7 +50,8 @@ export async function spawnWatchdog({ stateDir, script = WATCHDOG_SCRIPT, strate
     await execRun('systemd-run', ['--collect', '--quiet', `--unit=ologicos-update-watchdog-${Date.now()}`, `--setenv=PATH=${process.env.PATH}`, '--', process.execPath, copy, pendingFile(stateDir)]);
     return null;
   }
-  const child = spawn(process.execPath, [copy, pendingFile(stateDir)], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, HOME: process.env.HOME } });
+  // cwd = dossier d'état : sinon le chien de garde hérite (et verrouille sous Windows) le dossier applicatif qu'il doit renommer.
+  const child = spawn(process.execPath, [copy, pendingFile(stateDir)], { detached: true, stdio: 'ignore', windowsHide: true, cwd: stateDir, env: baseEnv() });
   child.unref();
   return child.pid;
 }

@@ -84,5 +84,24 @@ export const PRESETS = [
     ],
     schedule: { ...base.schedule, frequency: 'weekly', periodDays: 7 },
   },
+  {
+    presetId: 'web-exposure-dns', ...base, category: 'security-network',
+    name: L('Exposition web & DNS', 'Web exposure & DNS'),
+    description: 'Zones et tunnels Cloudflare, DNS dynamique, sites web hébergés, trafic, jetons d\'API et journal d\'audit.',
+    branding: brand('Exposition web & DNS', 'Web exposure & DNS', 'Services exposés et résolution de noms', 'Exposed services and name resolution'),
+    sections: [
+      sec('summary', 'executive-summary', { markdown: '', ai: true }, L('Synthèse', 'Executive summary')),
+      sec('kpis', 'kpi-grid', { items: [{ sourceId: 'cloudflare-zones', kpi: 'cfZonesActive' }, { sourceId: 'cloudflare-zones', kpi: 'cfRecords' }, { sourceId: 'cloudflare-tunnels', kpi: 'cfTunnelsDown' }, { sourceId: 'web-server-status', kpi: 'webSitesDown' }, { sourceId: 'web-server-top-paths', kpi: 'webRequests' }, { sourceId: 'web-server-top-paths', kpi: 'webAuthFail' }] }, L('Indicateurs clés', 'Key indicators')),
+      sec('zones', 'module-table', { sourceId: 'cloudflare-zones', columns: ['name', 'status', 'plan', 'records'], limit: 100 }, L('Zones Cloudflare', 'Cloudflare zones')),
+      sec('tunnels', 'module-table', { sourceId: 'cloudflare-tunnels', columns: ['name', 'status', 'createdAt'], limit: 100 }, L('Tunnels Cloudflare', 'Cloudflare tunnels')),
+      sec('ddns', 'module-table', { sourceId: 'cloudflare-ddns', columns: ['name', 'type', 'status', 'ip'], limit: 100 }, L('DNS dynamique', 'Dynamic DNS')),
+      sec('sites', 'module-table', { sourceId: 'web-server-status', columns: ['instance', 'state', 'hosts', 'tlsDays', 'certNotAfter', 'connections'], limit: 100 }, L('Sites web hébergés', 'Hosted web sites')),
+      sec('paths', 'module-table', { sourceId: 'web-server-top-paths', columns: ['key', 'n', 'bytes'], limit: 20 }, L('Pages les plus demandées', 'Most requested paths')),
+      sec('tokens', 'module-table', { sourceId: 'web-server-tokens', columns: ['name', 'prefix', 'createdAt', 'expiresAt'], limit: 100 }, L('Jetons d\'API', 'API tokens')),
+      sec('audit', 'module-table', { sourceId: 'cloudflare-audit', columns: ['when', 'action', 'result', 'actor', 'resource', 'zone'], limit: 50 }, L('Journal d\'audit Cloudflare', 'Cloudflare audit log')),
+      sec('notes', 'text-notes', { markdown: '' }, L('Notes et recommandations', 'Notes and recommendations')),
+    ],
+    schedule: { ...base.schedule, frequency: 'weekly', periodDays: 7 },
+  },
 ];
 export const findPreset = (id) => PRESETS.find((p) => p.presetId === id) ?? null;

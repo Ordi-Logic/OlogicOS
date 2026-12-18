@@ -33,6 +33,7 @@ import { createRealtimeRouter } from './module-loader/realtime-router.js';
 import { createServiceGateway } from './satellites/service-gateway.js';
 import { createSatelliteHub } from './satellites/hub.js';
 import { satelliteRoutes } from './satellites/routes.js';
+import { createSatelliteCascade } from './satellites/cascade.js';
 import { readProductVersion } from './satellite/version.js';
 import { createSatellitesRepo } from './repos/satellites.js';
 import { createApiKeysRepo } from './repos/api-keys.js';
@@ -186,7 +187,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const vault = repos.vault ? createVaultService({ repo: repos.vault, crypto, instances: repos.instances, registry, hooks: vaultHooks, log: app.log }) : null;
     // Satellites : registre créé tôt (le service d'instances valide `satelliteId`), hub Socket.io attaché plus bas avec la passerelle.
     const satService = repos.satellites ? createSatellitesService({ repo: repos.satellites }) : null;
-    let satelliteHub = null;
+    let satelliteHub = null; let satelliteCascade = null;
     let dbGateway = null;
     const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService });
     let scheduler = null;
@@ -386,6 +387,12 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
       await app.register(satelliteRoutes, { service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
       app.addHook('onClose', async () => satelliteHub.close());
+      // Cascade : après la mise à jour du maître, ses satellites en retard suivent (opt-in `updater.cascadeSatellites`).
+      if (settings) {
+        satelliteCascade = createSatelliteCascade({ service: satService, hub: satelliteHub, settings, license, updater, bus, log: app.log, version: readProductVersion(), autoAllowed: () => license.hasFeature('auto-updater'), timers: config.updaterOptions?.timers !== false });
+        satelliteCascade.start();
+        app.addHook('onClose', async () => satelliteCascade.stop());
+      }
     }
 
     // Récepteur de traps SNMP : uniquement si port ET communautés sont configurés.

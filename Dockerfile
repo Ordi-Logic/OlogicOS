@@ -29,7 +29,7 @@ COPY --from=builder /app/core/frontend/dist ./core/frontend/dist
 RUN chown -R ologicos:ologicos /app
 USER ologicos
 VOLUME ["/data/ologicos"]
-EXPOSE 3000
+EXPOSE 3000 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD curl -fsS http://127.0.0.1:3000/api/health >/dev/null || exit 1
 CMD ["node", "core/backend/src/server.js"]

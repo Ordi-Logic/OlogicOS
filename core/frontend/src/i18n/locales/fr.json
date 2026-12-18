@@ -802,14 +802,17 @@
       }
     },
     "satellites": {
-      "intro": "Un satellite est un agent OlogicOS léger installé sur un site distant ou une machine dédiée. Il se connecte en sortie à cette console : aucun port à ouvrir sur le site, et tout reste visible ici.",
+      "intro": "Un satellite est un agent OlogicOS léger installé sur un site distant ou une machine dédiée. Il se connecte en sortie à cette console, par un canal TLS sur un port dédié (l'interface web n'a pas besoin d'être exposée) : tout reste visible ici.",
       "locked": "Les satellites sont réservés à l'édition Enterprise. Activez une licence Enterprise dans « Licence & Édition » pour en créer.",
       "add": "Ajouter un satellite",
       "empty": "Aucun satellite configuré.",
       "name": "Nom",
       "siteLabel": "Site / emplacement (facultatif)",
-      "masterUrl": "URL de cette console vue par le satellite",
-      "masterUrlHint": "Par défaut l'adresse utilisée dans votre navigateur. Utilisez https:// dès que le satellite n'est pas sur le même réseau privé.",
+      "channel": "Canal satellite : port {{port}} (TLS, séparé de l'interface web).",
+      "fingerprint": "Empreinte SHA-256 du certificat, épinglée par les satellites :",
+      "masterUrl": "URL du canal satellite vue par le satellite",
+      "masterUrlPlaceholder": "https://maitre.example.com:3001",
+      "masterUrlHint": "Laissez vide : https://<cette machine>:<port du canal>. Renseignez-la derrière un proxy ou un autre nom DNS (https:// obligatoire).",
       "create": "Créer",
       "status": {
         "online": "En ligne",

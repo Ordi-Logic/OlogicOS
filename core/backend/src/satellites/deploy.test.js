@@ -87,6 +87,7 @@ test('Docker : construit depuis le dépôt au tag de la version puis démarre le
   const spec = calls.docker.find((c) => c[0] === 'create')[1];
   assert.equal(spec.HostConfig.PortBindings, undefined);
   assert.ok(spec.Env.includes('OLOGICOS_ROLE=satellite'));
+  assert.deepEqual(spec.Healthcheck, { Test: ['NONE'] });
 });
 
 test('Docker : conteneur existant → ALREADY_DEPLOYED, hôte hors ligne → DOCKER_UNREACHABLE, build raté → IMAGE_BUILD_FAILED', async () => {

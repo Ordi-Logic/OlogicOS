@@ -31,7 +31,7 @@ export function createRuntime() {
     st.handler = createSiteHandler({
       cfg: () => st.cfg, stats: st.stats, lockout: st.lockout, limiter: st.limiter,
       source: () => source(st), dropSource: () => dropSource(st),
-      log: (e) => { db(id).collection('access').insertOne(e).catch(() => {}); },
+      log: (e) => { try { db(id).collection('access').insertOne(e).catch(() => {}); } catch { /* journal indisponible : jamais fatal pour une requête */ } },
       auth: {
         basic: (user, pw) => verifyBasic(st, user, pw), token: (hash) => verifyToken(st, hash),
         linkSecret: () => linkSecret(st),

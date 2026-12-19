@@ -14,6 +14,7 @@ const DEFAULT_SOCKETS = ['/var/run/docker.sock', '/run/docker.sock', '//./pipe/d
 const USER_SOCKET = /^\/run\/user\/\d{1,10}\/docker\.sock$/;
 
 const assertId = (id) => { if (typeof id !== 'string' || !ID.test(id)) throw new ConnectorError('INVALID_TARGET', 'identifiant de conteneur invalide'); return id; };
+const BUILD_MAX_MS = 30 * 60_000; // plafond global d'une construction
 const assertImage = (id) => { if (typeof id !== 'string' || !IMAGE_ID.test(id)) throw new ConnectorError('INVALID_TARGET', 'identifiant d\'image invalide'); return id; };
 
 /** Chemin de socket autorisé : absolu, sans `..`, dans la liste blanche (env DOCKER_SOCKET_ALLOWED, séparée par des virgules). */
@@ -241,14 +242,14 @@ export function createDockerConnector({
       buildImage: ({ remote, tag, onProgress = () => {}, signal } = {}) => use((d) => new Promise((resolve, reject) => {
         assertImage(tag);
         if (!/^https:\/\/[A-Za-z0-9.\-_/]{1,200}\.git#[A-Za-z0-9._\-/]{1,100}$/.test(String(remote ?? ''))) return reject(new ConnectorError('INVALID_TARGET', 'dépôt de build invalide'));
-        d.buildImage(null, { remote, t: tag, rm: true, ...(signal ? { abortSignal: signal } : {}) }, (err, stream) => {
+        d.buildImage(null, { remote, t: tag, rm: true, abortSignal: signal ?? AbortSignal.timeout(BUILD_MAX_MS) }, (err, stream) => {
           if (err) return reject(err);
           d.modem.followProgress(stream, (e, out) => {
             const failed = (out ?? []).find((o) => o?.error);
             return e || failed ? reject(new ConnectorError('BUILD', 'construction de l\'image échouée')) : resolve({ ok: true });
           }, (ev) => { if (ev?.stream) { try { onProgress(String(ev.stream).trim().slice(0, 200)); } catch { /* rappel défaillant */ } } });
         });
-      })),
+      }), { docker: entry.streamDocker }), // client SANS délai d'inactivité : une étape de build (chown -R, npm ci) peut rester muette plus de 30 s
       createContainer: (spec) => use(async (d) => { const c = await d.createContainer(spec); return { id: c.id }; }),
       createNetwork: (spec) => use(async (d) => { const n = await d.createNetwork(spec); return { id: n.id }; }),
       createVolume: (spec) => use((d) => d.createVolume(spec)),

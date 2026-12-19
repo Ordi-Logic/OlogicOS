@@ -44,6 +44,15 @@ Une installation créée avec une ancienne version de `install.ps1` a un `run.cm
 
 Restauration manuelle : arrêter le service, `mv <racine> <racine>.failed && mv <racine>.previous <racine>`, redémarrer.
 
+## Publier une release (assets obligatoires)
+
+Les releases GitHub du dépôt sont **immuables** : aucun asset ne peut être ajouté après publication. Une release sans archive ni `SHA256SUMS` est donc définitivement inutilisable par l'updater (`CHECKSUM_MISSING`) et impose une nouvelle version.
+
+1. Fusionner le bump de version, puis créer et pousser le tag `v<version>`.
+2. `npm run release:assets` (ou `-- <version> --out <dossier>`) : produit `release-assets/OlogicOS-<version>.tar.gz` (`git archive`, préfixe `OlogicOS-<version>/`) et `SHA256SUMS`.
+3. Créer la release **en brouillon avec les assets**, puis la publier :
+   `gh release create v<version> --draft --verify-tag --notes-file notes.md release-assets/*` puis `gh release edit v<version> --draft=false --latest`.
+
 ## Mode Docker (`DEPLOYMENT_MODE=docker`)
 
 Une image est immuable et le conteneur n'a pas (et ne doit pas avoir) le socket Docker : OlogicOS **n'écrase pas** son propre conteneur.

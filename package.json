@@ -21,6 +21,7 @@
     "crypto:rotate": "npm run crypto:rotate -w @ologicos/backend --",
     "bench:scheduler": "node scripts/bench-scheduler.mjs",
     "new-module": "node scripts/new-module.js",
+    "release:assets": "node scripts/release-assets.mjs",
     "license:generate": "node scripts/generate-license.js"
   },
   "license": "ISC",

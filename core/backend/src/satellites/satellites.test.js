@@ -3,7 +3,7 @@ import { overridePublicKeyForTests } from '../licensing/publicKey.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { buildServer } from '../server.js';
@@ -72,6 +72,20 @@ test('satellites : opérateur interdit ; enterprise crée et obtient les command
   const list = (await call('GET', '/api/system/satellites')).json();
   assert.equal(list.items[0].status, 'pending');
   assert.ok(!JSON.stringify(list).includes('olenr_') && !JSON.stringify(list).includes('Hash'));
+});
+
+test('satellites : état obsolète d\'une installation précédente → repli sur le jeton d\'enrôlement', async (t) => {
+  const { app, call, url, dataDir } = await setup(); t.after(() => { app.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site B' })).json();
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sat-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(path.join(dir, 'secrets'), { recursive: true });
+  writeFileSync(path.join(dir, 'secrets', 'satellite.json'), JSON.stringify({ masterUrl: new URL(url).origin, token: 'olsat_mort.invalide' }));
+  const agent = createSatelliteAgent({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir: dir, log: {}, heartbeatMs: 100 }).start();
+  t.after(() => agent.stop());
+  assert.ok(await until(() => agent.status.connected && agent.status.enrolled));
+  assert.match(JSON.parse(readFileSync(path.join(dir, 'secrets', 'satellite.json'), 'utf8')).token, /^olsat_[^.]+\./);
+  assert.notEqual(JSON.parse(readFileSync(path.join(dir, 'secrets', 'satellite.json'), 'utf8')).token, 'olsat_mort.invalide');
 });
 
 test('satellites : enrôlement à usage unique, session par jeton, reconnexion, révocation', async (t) => {

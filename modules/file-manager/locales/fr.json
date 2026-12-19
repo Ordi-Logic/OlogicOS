@@ -65,7 +65,11 @@
     "empty": "Aucun stockage ne vous est ouvert. Demandez l'accès à un administrateur.",
     "emptyAdmin": "Aucun stockage. Ajoutez-en un ci-dessous.",
     "add": "Ajouter un stockage",
-    "access": "Accès"
+    "access": "Accès",
+    "hide": "Masquer la liste des stockages",
+    "show": "Afficher la liste des stockages",
+    "resize": "Redimensionner la liste des stockages",
+    "settings": "Paramètres de {{name}}"
   },
   "split": {
     "open": "Ouvrir un second panneau",

@@ -35,13 +35,14 @@
       { "key": "intentTemperature", "type": "number", "label": "module.fields.intentTemperature", "min": 0, "max": 0.1, "default": 0 },
       { "key": "intentTimeoutSec", "type": "number", "label": "module.fields.intentTimeoutSec", "min": 3, "max": 30, "default": 10 },
       { "key": "ignoreSslErrors", "type": "boolean", "label": "module.fields.ignoreSslErrors", "default": false },
-      { "key": "showPipelineDefault", "type": "boolean", "label": "module.fields.showPipelineDefault", "default": false }
+      { "key": "showPipelineDefault", "type": "boolean", "label": "module.fields.showPipelineDefault", "default": false },
+      { "key": "workflowId", "type": "string", "label": "module.fields.workflowId" }
     ]
   },
   "events": [
     "ologicos-copilot.stream-chunk", "ologicos-copilot.stream-done", "ologicos-copilot.tool-executing", "ologicos-copilot.tool-result",
     "ologicos-copilot.approval-required", "ologicos-copilot.approval-resolved", "ologicos-copilot.error", "ologicos-copilot.tool-audit", "ologicos-copilot.pipeline-step",
-    "ologicos-copilot.run-started", "ologicos-copilot.question-required", "ologicos-copilot.question-resolved", "ologicos-copilot.tasks-updated", "ologicos-copilot.followups-changed"
+    "ologicos-copilot.run-started", "ologicos-copilot.question-required", "ologicos-copilot.question-resolved", "ologicos-copilot.tasks-updated", "ologicos-copilot.followups-changed", "ologicos-copilot.workflow-saved"
   ],
   "mcp": {
     "tools": [

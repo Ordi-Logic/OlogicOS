@@ -41,7 +41,7 @@ export function reduceLive(s: Live, a: Act): Live {
 
 /** Conversation courante + flux temps réel (événements privés `ologicos-copilot.*`). */
 export function useChat(onListChanged: () => void) {
-  const [conv, setConv] = useState<{ id: string | null; messages: Msg[] }>({ id: null, messages: [] });
+  const [conv, setConv] = useState<{ id: string | null; messages: Msg[]; workflowId?: string | null }>({ id: null, messages: [] });
   const [live, dispatch] = useReducer(reduceLive, EMPTY);
   const convId = useRef<string | null>(null);
   convId.current = conv.id;
@@ -55,7 +55,7 @@ export function useChat(onListChanged: () => void) {
     const seq = ++metaSeq.current;
     const d: ConvDetail = await api.conversation(id);
     if (convId.current !== id) return; // l'utilisateur a changé de conversation entre-temps
-    setConv({ id: d.id, messages: d.messages });
+    setConv({ id: d.id, messages: d.messages, workflowId: d.workflowId ?? null });
     if (seq === metaSeq.current) setMeta(metaOf(d));
   }, []);
   const refreshMeta = useCallback(() => {
@@ -109,10 +109,10 @@ export function useChat(onListChanged: () => void) {
     const seq = ++metaSeq.current;
     if (!id) { convId.current = null; setConv({ id: null, messages: [] }); return; }
     convId.current = id;
-    setConv({ id, messages: [] });
+    setConv({ id, messages: [], workflowId: undefined });
     const d = await api.conversation(id);
     if (convId.current !== id) return;
-    setConv({ id: d.id, messages: d.messages });
+    setConv({ id: d.id, messages: d.messages, workflowId: d.workflowId ?? null });
     if (seq === metaSeq.current) setMeta(metaOf(d));
     if (d.running) {
       dispatch({ t: 'start', runId: d.runId ?? '' });
@@ -121,13 +121,13 @@ export function useChat(onListChanged: () => void) {
     }
   }, []);
 
-  const send = useCallback(async (instanceId: string, text: string, language: string, disabledModules: string[]) => {
+  const send = useCallback(async (instanceId: string, text: string, language: string, disabledModules: string[], workflowId?: string) => {
     setSendError(null); sending.current = true;
     try {
       dispatch({ t: 'reset' });
-      const r = await api.chat(instanceId, { message: text, conversationId: convId.current ?? undefined, language: langOf(language), disabledModules });
+      const r = await api.chat(instanceId, { message: text, conversationId: convId.current ?? undefined, language: langOf(language), disabledModules, ...(workflowId !== undefined ? { workflowId } : {}) });
       convId.current = r.conversationId;
-      setConv((c) => ({ id: r.conversationId, messages: [...c.messages, { role: 'user', content: text }] }));
+      setConv((c) => ({ id: r.conversationId, messages: [...c.messages, { role: 'user', content: text }], workflowId: workflowId === undefined ? c.workflowId : workflowId || null }));
       dispatch({ t: 'start', runId: r.runId });
       onListChanged();
     } catch (e) {

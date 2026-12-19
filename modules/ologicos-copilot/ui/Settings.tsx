@@ -3,14 +3,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, ApiError, Button, inputClass, useAuthRole, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
-import { api, type Specialist } from './api';
+import { api, type Specialist, type WorkflowSummary } from './api';
 
 type Provider = 'ollama' | 'openai-compatible' | 'anthropic';
 interface Form {
   instanceName: string; providerType: Provider; baseUrl: string; apiKey: string; modelName: string; temperature: string; maxToolIterations: string;
   requireApprovalForDangerousTools: boolean; systemPromptOverride: string; ignoreSslErrors: boolean;
   routingEnabled: boolean; intentSameAsMain: boolean; intentProviderType: Provider; intentBaseUrl: string; intentApiKey: string; intentModelName: string;
-  intentTemperature: string; intentTimeoutSec: string; showPipelineDefault: boolean;
+  intentTemperature: string; intentTimeoutSec: string; showPipelineDefault: boolean; workflowId: string;
 }
 const SPECIALIST_IDS = ['general', 'network', 'infra', 'database', 'ops', 'media-home'] as const;
 interface TestResult { jsonOutput?: boolean | null; ok: boolean; reachable: boolean; modelFound: boolean | null; toolCalling: boolean | null; latencyMs: number | null; code: string | null; models: string[]; warnings: string[] }
@@ -26,8 +26,10 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
     systemPromptOverride: String(c.systemPromptOverride ?? ''), ignoreSslErrors: c.ignoreSslErrors === true,
     routingEnabled: c.routingEnabled !== false, intentSameAsMain: c.intentSameAsMain !== false, intentProviderType: (c.intentProviderType as Provider) ?? 'ollama',
     intentBaseUrl: String(c.intentBaseUrl ?? ''), intentApiKey: '', intentModelName: String(c.intentModelName ?? ''),
-    intentTemperature: String(c.intentTemperature ?? 0), intentTimeoutSec: String(c.intentTimeoutSec ?? 10), showPipelineDefault: c.showPipelineDefault === true,
+    intentTemperature: String(c.intentTemperature ?? 0), intentTimeoutSec: String(c.intentTimeoutSec ?? 10), showPipelineDefault: c.showPipelineDefault === true, workflowId: String(c.workflowId ?? ''),
   });
+  const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
+  useEffect(() => { void api.workflows().then((r) => setWorkflows(r.workflows.filter((w) => !w.builtin && w.published))).catch(() => {}); }, []);
   const [itest, setItest] = useState<{ state: 'idle' | 'running' } | { state: 'done'; r: TestResult } | { state: 'fail'; reason: string }>({ state: 'idle' });
   const [test, setTest] = useState<{ state: 'idle' | 'running' } | { state: 'done'; r: TestResult } | { state: 'fail'; reason: string }>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
@@ -50,7 +52,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const config = () => ({
     instanceName: f.instanceName.trim(), providerType: f.providerType, baseUrl: f.baseUrl.trim(), modelName: f.modelName.trim(), temperature: temp, maxToolIterations: iters,
     requireApprovalForDangerousTools: f.requireApprovalForDangerousTools, systemPromptOverride: f.systemPromptOverride, ignoreSslErrors: f.ignoreSslErrors,
-    routingEnabled: f.routingEnabled, intentSameAsMain: f.intentSameAsMain, showPipelineDefault: f.showPipelineDefault,
+    routingEnabled: f.routingEnabled, intentSameAsMain: f.intentSameAsMain, showPipelineDefault: f.showPipelineDefault, workflowId: f.workflowId,
     intentProviderType: f.intentProviderType, intentBaseUrl: f.intentBaseUrl.trim(), intentModelName: f.intentModelName.trim(),
     intentTemperature: Number(f.intentTemperature), intentTimeoutSec: Number(f.intentTimeoutSec),
     ...(f.apiKey ? { apiKey: f.apiKey } : {}), ...(f.intentApiKey ? { intentApiKey: f.intentApiKey } : {}),
@@ -173,6 +175,13 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
           </>
         )}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.showPipelineDefault} onChange={(e) => set('showPipelineDefault', e.target.checked)} />{t('module.fields.showPipelineDefault')}</label>
+        <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.workflowId')}</span>
+          <select className={inputClass} value={f.workflowId} onChange={(e) => set('workflowId', e.target.value)} data-testid="workflow-select">
+            <option value="">{t('settings.workflow.builtin')}</option>
+            {workflows.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            {f.workflowId && !workflows.some((w) => w.id === f.workflowId) && <option value={f.workflowId}>{f.workflowId}</option>}
+          </select>
+          <span className="text-xs text-hud-muted">{t('settings.workflow.help')}</span></label>
       </fieldset>
       <SpecialistsPanel />
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}

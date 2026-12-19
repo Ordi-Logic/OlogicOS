@@ -129,7 +129,7 @@ function createSshTransport(t, { connectTimeoutMs, log }) {
  */
 export function createDockerConnector({
   idleMs = 60_000, connectTimeoutMs = 10_000, requestTimeoutMs = 30_000, maxClients = 50, maxFollow = 100,
-  maxLogBytes = 2 * 1024 * 1024, log = { warn() {} }, dockerFactory = (o) => new Docker(o), allowedSockets,
+  maxLogBytes = 2 * 1024 * 1024, buildMaxMs = BUILD_MAX_MS, log = { warn() {} }, dockerFactory = (o) => new Docker(o), allowedSockets,
 } = {}) {
   const pool = new Map();
   let closed = false;
@@ -242,9 +242,14 @@ export function createDockerConnector({
       buildImage: ({ remote, tag, onProgress = () => {}, signal } = {}) => use((d) => new Promise((resolve, reject) => {
         assertImage(tag);
         if (!/^https:\/\/[A-Za-z0-9.\-_/]{1,200}\.git#[A-Za-z0-9._\-/]{1,100}$/.test(String(remote ?? ''))) return reject(new ConnectorError('INVALID_TARGET', 'dépôt de build invalide'));
-        d.buildImage(null, { remote, t: tag, rm: true, abortSignal: signal ?? AbortSignal.timeout(BUILD_MAX_MS) }, (err, stream) => {
+        d.buildImage(null, { remote, t: tag, rm: true, abortSignal: signal }, (err, stream) => {
           if (err) return reject(err);
+          // docker-modem n'applique abortSignal qu'à l'envoi de la requête, pas à la réponse en flux : on coupe nous-mêmes.
+          const stop = () => stream.destroy(new Error('BUILD_TIMEOUT'));
+          const timer = setTimeout(stop, buildMaxMs); timer.unref?.();
+          signal?.addEventListener?.('abort', stop, { once: true });
           d.modem.followProgress(stream, (e, out) => {
+            clearTimeout(timer); signal?.removeEventListener?.('abort', stop);
             const failed = (out ?? []).find((o) => o?.error);
             return e || failed ? reject(new ConnectorError('BUILD', `construction de l'image échouée${e ? ` (${String(e.code ?? e.message ?? 'erreur').slice(0, 80)})` : ''}`)) : resolve({ ok: true });
           }, (ev) => { if (ev?.stream) { try { onProgress(String(ev.stream).trim().slice(0, 200)); } catch { /* rappel défaillant */ } } });

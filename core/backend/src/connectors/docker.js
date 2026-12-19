@@ -217,6 +217,8 @@ export function createDockerConnector({
       listImages: (o = {}) => use((d) => d.listImages({ all: false, ...o })),
       removeImage: (id, { force = false } = {}) => use((d) => d.getImage(assertImage(id)).remove({ force: !!force })),
       listVolumes: () => use((d) => d.listVolumes()),
+      /** Supprime un volume nommé ; Docker refuse (409) s'il est utilisé par un conteneur et `force` n'y change rien. */
+      removeVolume: (name, { force = false } = {}) => use((d) => d.getVolume(assertId(name)).remove({ force: !!force })),
       listNetworks: () => use((d) => d.listNetworks()),
       pruneImages: ({ all = false } = {}) => use((d) => d.pruneImages({ filters: { dangling: [all ? 'false' : 'true'] } })),
       pruneVolumes: () => use((d) => d.pruneVolumes()),

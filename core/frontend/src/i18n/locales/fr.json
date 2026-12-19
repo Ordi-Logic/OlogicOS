@@ -314,6 +314,8 @@
       "apply": "Appliquer le placement",
       "needTwo": "Choisissez au moins deux nœuds.",
       "localDiskWarning": "Un stockage sur disque local n'est pas synchronisé entre les nœuds : préférez un stockage réseau partagé (SFTP, SMB, NFS, S3…) ou synchronisez les fichiers vous-même.",
+      "summaryFailover": "Actif : {{active}} · bascule après {{grace}} s",
+      "summaryFailback": "retour auto",
       "badge": "{{mode}} · {{count}} nœuds"
     }
   },

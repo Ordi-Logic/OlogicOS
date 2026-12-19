@@ -1,12 +1,39 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HudPanel, InstancePicker, Meter, Sparkline, StatusDot, useInstances, type WorkspaceProps } from '@ologicos/sdk';
+import { HudPanel, InstancePicker, Meter, Sparkline, StatusDot, useInstances, type InstanceStatus, type WorkspaceProps } from '@ologicos/sdk';
 import { duration, gib, useMetrics } from './useMetrics';
+
+type Placed = { id: string; moduleId: string; name: string; enabled: boolean; status: string; satelliteId?: string | null; placement?: { nodes: Array<string | null> } };
+/** Nœuds d'exécution d'une instance : placement multi-nœuds si présent, sinon son satellite (`null` = console maître). */
+const nodesOf = (i: Placed): Array<string | null> => (i.placement?.nodes?.length ? i.placement.nodes : [i.satelliteId ?? null]);
+
+/** Instances (tous modules) exécutées sur le même nœud que l'instance de santé sélectionnée. */
+function NodeInstances({ node }: { node: string | null }) {
+  const { t } = useTranslation('mod:system-health');
+  const { data = [] } = useInstances();
+  const items = (data as Placed[]).filter((i) => nodesOf(i).includes(node)).sort((a, b) => a.moduleId.localeCompare(b.moduleId) || a.name.localeCompare(b.name));
+  return (
+    <HudPanel title={t('nodeInstances.title', { count: items.length })}>
+      {items.length === 0 ? <p className="text-sm text-hud-muted">{t('nodeInstances.none')}</p> : (
+        <ul className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3" data-testid="sh-node-instances">
+          {items.map((i) => (
+            <li key={i.id} className="flex items-center gap-2 rounded border border-hud-border px-2 py-1 text-sm">
+              <StatusDot status={i.enabled ? (i.status as InstanceStatus) : 'unknown'} />
+              <span className="min-w-0 flex-1 truncate">{i.name}</span>
+              <span className="text-xs text-hud-muted">{i.moduleId}{i.enabled ? '' : ` · ${t('nodeInstances.disabled')}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </HudPanel>
+  );
+}
 
 function Detail({ instanceId }: { instanceId: string }) {
   const { t, i18n } = useTranslation('mod:system-health');
   const { data = [] } = useInstances('system-health');
-  const w = data.find((i) => i.id === instanceId)?.config ?? {};
+  const self = data.find((i) => i.id === instanceId);
+  const w = self?.config ?? {};
   const { metrics: m, points, status, error } = useMetrics(instanceId);
   if (error) return <p role="alert" className="text-sm text-hud-danger">{t('loadError')}</p>;
   if (!m) return <p className="text-sm text-hud-muted">{t('waiting')}</p>;
@@ -29,6 +56,7 @@ function Detail({ instanceId }: { instanceId: string }) {
           <div><dt className="hud-label">{t('host')}</dt><dd className="truncate">{m.host}</dd></div>
         </dl>
       </HudPanel>
+      <NodeInstances node={self?.satelliteId ?? null} />
     </div>
   );
 }

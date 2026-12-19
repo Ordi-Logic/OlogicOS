@@ -17,3 +17,6 @@ data/
 # Licences OlogicOS : clé privée éditeur — ne jamais versionner
 secrets/
 *.pem
+
+# Assets de release générés (npm run release:assets)
+release-assets/

@@ -88,7 +88,7 @@ export default function Library({ instanceId, templates, lang, onEdit, onNew, on
   const usesAi = (x: { sections: { type: string; config: { ai?: boolean } }[] }) => x.sections.some((s) => s.type === 'executive-summary' && s.config.ai);
 
   return (
-    <div className="flex flex-col gap-3 overflow-auto">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-auto">
       {msg && <p className={msg.kind === 'error' ? 'text-hud-danger' : 'text-hud-ok'} role="alert">{msg.text}</p>}
       <HudPanel title={t('library.templates')} actions={canWrite && <Button variant="primary" onClick={onNew}>{t('library.new')}</Button>}>
         {!templates.length && <p className="text-sm text-hud-muted" data-testid="rb-no-templates">{t('library.empty')}</p>}

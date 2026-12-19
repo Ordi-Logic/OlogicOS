@@ -418,7 +418,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         refOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_REF ?? '').trim(),
         imageOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_IMAGE ?? '').trim(),
       });
-      await app.register(satelliteRoutes, { masterUpdate: satelliteMasterUpdate, deployer: satelliteDeployer, channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
+      await app.register(satelliteRoutes, { masterUpdate: satelliteMasterUpdate, deployer: satelliteDeployer, channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}), detachInstances: (id) => service.detachSatellite(id) });
       app.addHook('onClose', async () => satelliteHub.close());
       // Cascade : après la mise à jour du maître, ses satellites en retard suivent (opt-in `updater.cascadeSatellites`).
       if (settings) {

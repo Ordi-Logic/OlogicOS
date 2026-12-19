@@ -272,6 +272,8 @@
       "offline": "offline",
       "saving": "Applying…",
       "unavailable": "Satellite unavailable",
+      "summaryFailover": "Active: {{active}} · failover after {{grace}} s",
+      "summaryFailback": "auto failback",
       "badge": "Satellite: {{name}}",
       "errors": {
         "LICENSE_FEATURE_REQUIRED": "An Enterprise license is required to run an instance on a satellite.",
@@ -871,7 +873,9 @@
       "revokeConfirm": "\"{{name}}\" will be disconnected immediately and cannot reconnect. Its instances will no longer be monitored.",
       "deleteTitle": "Delete satellite",
       "deleteConfirm": "Permanently delete \"{{name}}\"?",
+      "deleteDetach": "Delete and detach instances",
       "errors": {
+        "SATELLITE_IN_USE": "Instances are still attached to this satellite. “Delete and detach” moves them back to the master console (or removes this node from their placement).",
         "NAME_TAKEN": "This name is already in use.",
         "INVALID_NAME": "Invalid name (1 to 60 characters).",
         "INVALID_MASTER_URL": "Invalid console URL (http(s)://…).",

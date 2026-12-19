@@ -62,6 +62,15 @@ export async function removeImage(ctx, inst, id, { force = false, confirm } = {}
   return { ok: true };
 }
 
+/** Suppression d'un volume nommé : son nom exact doit être retapé (`confirm`) ; les données sont détruites. */
+export async function removeVolume(ctx, inst, name, { confirm } = {}) {
+  if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(name)) throw new DmError('invalid_volume_name');
+  if (confirm !== name) throw new DmError('confirmation_required');
+  await clientOf(ctx, inst.config).removeVolume(name);
+  await refresh(ctx, inst);
+  return { ok: true, name };
+}
+
 const sumSize = (l) => l.reduce((a, x) => a + (x.size ?? 0), 0);
 
 /** Estimation de l'espace récupérable (aucune suppression). Les tailles d'images partageant des couches sont une borne haute. */

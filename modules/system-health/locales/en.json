@@ -37,5 +37,10 @@
   },
   "eventDetails": {
     "threshold": "{{breaches}}"
+  },
+  "nodeInstances": {
+    "title": "Instances on this node ({{count}})",
+    "none": "No instance on this node.",
+    "disabled": "disabled"
   }
 }

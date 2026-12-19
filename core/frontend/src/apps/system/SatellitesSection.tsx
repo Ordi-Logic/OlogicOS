@@ -126,7 +126,7 @@ export default function SatellitesSection() {
   const a = useSatelliteActions();
   const [mode, setMode] = useState<Mode>(null);
   const [deployment, setDeployment] = useState<Deployment | null>(null);
-  const close = () => { setMode(null); a.create.reset(); a.deploy.reset(); a.linkDockerHost.reset(); };
+  const close = () => { setMode(null); a.create.reset(); a.deploy.reset(); a.linkDockerHost.reset(); a.remove.reset(); };
   const { data: hosts } = useDeployTargets(!!data?.available);
   const hostName = (id?: string | null) => (id ? (hosts?.items.find((x) => x.kind === 'docker' && x.instanceId === id)?.name ?? t('system.satellites.dockerHostUnknown')) : null);
   const fmt = (d: string | null) => (d ? new Date(d).toLocaleString(i18n.language) : t('system.satellites.never'));
@@ -199,9 +199,14 @@ export default function SatellitesSection() {
       {(mode?.kind === 'revoke' || mode?.kind === 'delete') && (
         <Modal title={t(mode.kind === 'revoke' ? 'system.satellites.revokeTitle' : 'system.satellites.deleteTitle')} onClose={close}>
           <p className="text-sm">{t(mode.kind === 'revoke' ? 'system.satellites.revokeConfirm' : 'system.satellites.deleteConfirm', { name: mode.item.name })}</p>
+          {mode.kind === 'delete' && a.remove.isError && <Notice kind="error">{err(a.remove.error)}</Notice>}
           <div className="mt-4 flex justify-end gap-2">
             <Button onClick={close}>{t('common.cancel')}</Button>
-            <Button variant="danger" onClick={() => (mode.kind === 'revoke' ? a.revoke : a.remove).mutate(mode.item.id, { onSuccess: close })}>{t(mode.kind === 'revoke' ? 'system.satellites.revoke' : 'common.delete')}</Button>
+            {mode.kind === 'delete' && a.remove.error instanceof ApiError && a.remove.error.code === 'SATELLITE_IN_USE' ? (
+              <Button variant="danger" disabled={a.remove.isPending} onClick={() => a.remove.mutate({ id: mode.item.id, detach: true }, { onSuccess: close })}>{t('system.satellites.deleteDetach')}</Button>
+            ) : (
+              <Button variant="danger" onClick={() => (mode.kind === 'revoke' ? a.revoke.mutate(mode.item.id, { onSuccess: close }) : a.remove.mutate({ id: mode.item.id }, { onSuccess: close }))}>{t(mode.kind === 'revoke' ? 'system.satellites.revoke' : 'common.delete')}</Button>
+            )}
           </div>
         </Modal>
       )}

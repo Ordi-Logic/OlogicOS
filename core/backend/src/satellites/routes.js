@@ -19,7 +19,7 @@ export function deployCommands({ masterUrl, name, enrollToken, version, fingerpr
 const validMasterUrl = (u) => { try { const p = new URL(u); return p.protocol === 'https:' && !p.username && !p.password; } catch { return false; } };
 
 /** Routes d'administration des satellites (admin, auditées, jamais de jeton dans l'audit ni en relecture). */
-export async function satelliteRoutes(app, { service, hub, license, version, listInstances = async () => [], deployer = null, masterUpdate = null, channel = () => ({ port: 0, fingerprint: null, publicHost: '' }) }) {
+export async function satelliteRoutes(app, { service, hub, license, version, listInstances = async () => [], detachInstances = null, deployer = null, masterUpdate = null, channel = () => ({ port: 0, fingerprint: null, publicHost: '' }) }) {
   const admin = { preHandler: app.requireRole('admin') };
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
   // Garde enterprise (même contrat que app.requireFeature, sans dépendre de l'encapsulation Fastify).
@@ -142,11 +142,17 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
     return view(s);
   }));
 
-  app.delete('/api/system/satellites/:id', { ...admin, schema: idParam }, wrap(async (req, reply) => {
-    if ((await listInstances()).some((i) => i.satelliteId === req.params.id || satelliteNodesOf(i).includes(req.params.id))) throw new SatelliteError('SATELLITE_IN_USE', 409); // réassigner ou supprimer ses instances d'abord
+  // `?detach=true` : les instances rattachées reviennent sur le maître (ou perdent ce nœud) au lieu de bloquer la suppression.
+  app.delete('/api/system/satellites/:id', { ...admin, schema: { ...idParam, querystring: { type: 'object', properties: { detach: { type: 'boolean' } } } } }, wrap(async (req, reply) => {
+    const used = (await listInstances()).filter((i) => i.satelliteId === req.params.id || satelliteNodesOf(i).includes(req.params.id));
+    let detached = 0;
+    if (used.length) {
+      if (!req.query?.detach || !detachInstances) throw Object.assign(new SatelliteError('SATELLITE_IN_USE', 409), { count: used.length });
+      detached = await detachInstances(req.params.id);
+    }
     await service.remove(req.params.id);
     hub.disconnect(req.params.id);
-    audit(req, 'satellite.delete', { target: { type: 'satellite', id: req.params.id } });
+    audit(req, 'satellite.delete', { target: { type: 'satellite', id: req.params.id }, meta: detached ? { detachedInstances: detached } : undefined });
     return reply.code(204).send();
   }));
 }

@@ -190,9 +190,11 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                     {list.map((i) => (
                       <tr key={i.id} className="border-t border-hud-border/60">
                         <td className="py-2 pr-2 font-medium">
-                          {i.name}
-                          {i.placement && i.placement.mode !== 'single' && <span className="ml-2 rounded border border-hud-accent px-1.5 py-0.5 text-[11px] font-normal text-hud-primary" title={t('instances.placement.label')}>{t('instances.placement.badge', { mode: t(`instances.placement.modes.${i.placement.mode}`), count: i.placement.nodes.length })}</span>}
-                          {i.satelliteId && (!i.placement || i.placement.mode === 'single') && <span className="ml-2 rounded border border-hud-border px-1.5 py-0.5 text-[11px] font-normal text-hud-muted" title={t('instances.runOn.label')}>{t('instances.runOn.badge', { name: satName(i.satelliteId) ?? '…' })}</span>}
+                          <div className="break-words">{i.name}</div>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                          {i.placement && i.placement.mode !== 'single' && <span className="rounded border border-hud-accent px-1.5 py-0.5 text-[11px] font-normal text-hud-primary" title={t('instances.placement.label')}>{t('instances.placement.badge', { mode: t(`instances.placement.modes.${i.placement.mode}`), count: i.placement.nodes.length })}</span>}
+                          {i.satelliteId && (!i.placement || i.placement.mode === 'single') && <span className="rounded border border-hud-border px-1.5 py-0.5 text-[11px] font-normal text-hud-muted" title={t('instances.runOn.label')}>{t('instances.runOn.badge', { name: satName(i.satelliteId) ?? '…' })}</span>}
+                          </div>
                         </td>
                         <td className="px-2"><StatusDot status={i.status} /></td>
                         <td className="px-2">

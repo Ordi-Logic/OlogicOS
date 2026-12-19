@@ -155,7 +155,10 @@
     "unused": "Inutilisée",
     "internal": "interne",
     "deleteImage": "Supprimer l'image « {{name}} » ?",
-    "deleteWarning": "L'image sera retirée de l'hôte."
+    "deleteWarning": "L'image sera retirée de l'hôte.",
+    "deleteVolume": "Supprimer le volume « {{name}} » ?",
+    "deleteVolumeWarning": "Les données du volume seront détruites définitivement. Docker refuse la suppression si un conteneur l'utilise.",
+    "typeVolumeName": "Retapez le nom du volume ({{name}}) pour confirmer"
   },
   "prune": {
     "title": "Nettoyer les images",
@@ -240,7 +243,8 @@
     "edit_has_dependents": "D'autres conteneurs partagent le réseau de celui-ci : modification impossible.",
     "update_rolled_back": "La modification a échoué. Le conteneur d'origine a été rétabli.",
     "rollback_failed": "La modification a échoué et le conteneur d'origine n'a pas pu être rétabli automatiquement. Vérifiez l'hôte.",
-    "not_running": "Le conteneur a été créé mais ne reste pas démarré. Consultez ses logs."
+    "not_running": "Le conteneur a été créé mais ne reste pas démarré. Consultez ses logs.",
+    "invalid_volume_name": "Nom de volume invalide"
   },
   "events": {
     "metrics": "Métriques collectées",

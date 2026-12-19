@@ -231,6 +231,9 @@ test('instance déléguée : licence Enterprise, module délégable, satellite v
   assert.equal((await call('GET', `/api/instances/${r.json().id}`)).json().config.token, '********');
   // Suppression d'un satellite encore utilisé : refusée.
   assert.equal((await call('DELETE', `/api/system/satellites/${sat.id}`)).statusCode, 409);
+  // Avec `detach=true` : les instances reviennent sur le maître, puis le satellite est supprimé.
+  assert.equal((await call('DELETE', `/api/system/satellites/${sat.id}?detach=true`)).statusCode, 204);
+  assert.equal((await call('GET', `/api/instances/${r.json().id}`)).json().satelliteId, null);
 });
 
 test('job exécuté sur le satellite : secrets en mémoire, base par procuration, événement relayé, hors ligne = pause', async (t) => {

@@ -314,6 +314,8 @@
       "apply": "Appliquer le placement",
       "needTwo": "Choisissez au moins deux nœuds.",
       "localDiskWarning": "Un stockage sur disque local n'est pas synchronisé entre les nœuds : préférez un stockage réseau partagé (SFTP, SMB, NFS, S3…) ou synchronisez les fichiers vous-même.",
+      "summaryFailover": "Actif : {{active}} · bascule après {{grace}} s",
+      "summaryFailback": "retour auto",
       "badge": "{{mode}} · {{count}} nœuds"
     }
   },
@@ -871,7 +873,9 @@
       "revokeConfirm": "« {{name}} » sera déconnecté immédiatement et ne pourra plus se reconnecter. Ses instances ne seront plus supervisées.",
       "deleteTitle": "Supprimer le satellite",
       "deleteConfirm": "Supprimer définitivement « {{name}} » ?",
+      "deleteDetach": "Supprimer et détacher les instances",
       "errors": {
+        "SATELLITE_IN_USE": "Des instances sont encore rattachées à ce satellite. « Supprimer et détacher » les ramène sur la console maître (ou retire ce nœud de leur placement).",
         "NAME_TAKEN": "Ce nom est déjà utilisé.",
         "INVALID_NAME": "Nom invalide (1 à 60 caractères).",
         "INVALID_MASTER_URL": "URL de la console invalide (http(s)://…).",

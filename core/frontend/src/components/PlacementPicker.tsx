@@ -28,6 +28,7 @@ export function PlacementPicker({ manifest, instance, disabled = false, error = 
   const [nodes, setNodes] = useState<string[]>(cur.nodes.map(key));
   const [failback, setFailback] = useState(cur.failback);
   const [grace, setGrace] = useState(cur.graceSeconds);
+  const [open, setOpen] = useState(false); // section repliée par défaut
   useEffect(() => { setMode(cur.mode); setNodes(cur.nodes.map(key)); setFailback(cur.failback); setGrace(cur.graceSeconds); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const sats = useMemo(() => (data?.items ?? []).filter((s) => s.status !== 'revoked' || nodes.includes(s.id)), [data, nodes]);
   if (modes.length === 0 || !data || (!data.available && nodes.length <= 1 && cur.mode === 'single' && !instance.satelliteId)) return null;
@@ -49,9 +50,24 @@ export function PlacementPicker({ manifest, instance, disabled = false, error = 
   const dirty = JSON.stringify({ mode, nodes: nodes.map(fromKey), failback: mode === 'failover' && failback, graceSeconds: grace }) !== JSON.stringify({ mode: cur.mode, nodes: cur.nodes, failback: cur.failback, graceSeconds: cur.graceSeconds });
   const storage = Boolean(manifest?.federation?.files);
 
+  const summaryNodes = cur.nodes.map((n) => nameOf(key(n))).join(', ');
+  const summary = `${t(`instances.placement.modes.${cur.mode}`)} · ${summaryNodes}`;
+
   return (
     <fieldset className="mb-3 flex flex-col gap-2 rounded-md border border-hud-border p-3" disabled={disabled}>
-      <legend className="hud-label px-1">{t('instances.placement.label')}</legend>
+      <legend className="px-1">
+        <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="hud-label flex items-center gap-1 hover:text-hud-primary">
+          <span aria-hidden>{open ? '▾' : '▸'}</span>{t('instances.placement.label')}
+        </button>
+      </legend>
+      {!open && (
+        <button type="button" aria-expanded={false} onClick={() => setOpen(true)} data-testid="placement-summary"
+          className="-m-3 flex flex-col gap-0.5 rounded-md p-3 text-left text-sm hover:bg-hud-accent/10">
+          <span className="min-w-0 break-words">{summary}</span>
+          {cur.mode === 'failover' && <span className="text-xs text-hud-muted">{t('instances.placement.summaryFailover', { active: nameOf(active), grace: cur.graceSeconds })}{cur.failback ? ` · ${t('instances.placement.summaryFailback')}` : ''}</span>}
+        </button>
+      )}
+      {open && <>
       <label className="flex flex-col gap-1">
         <span className="text-xs text-hud-muted">{t('instances.placement.mode')}</span>
         <select value={mode} onChange={(e) => changeMode(e.target.value as PlacementMode)}
@@ -97,6 +113,7 @@ export function PlacementPicker({ manifest, instance, disabled = false, error = 
         <button type="button" disabled={!valid || !dirty || disabled} onClick={() => onApply({ mode, nodes: nodes.map(fromKey), failback: mode === 'failover' && failback, graceSeconds: grace })}
           className="rounded-md border border-hud-accent bg-hud-accent/15 px-3 py-1 text-sm text-hud-primary disabled:opacity-40">{disabled ? t('instances.runOn.saving') : t('instances.placement.apply')}</button>
       </div>
+      </>}
       {error && <p role="alert" className="text-xs text-hud-danger">{error}</p>}
     </fieldset>
   );

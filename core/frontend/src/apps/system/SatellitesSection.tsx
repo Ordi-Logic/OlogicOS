@@ -63,15 +63,16 @@ function HostModal({ pending, error, onSubmit, onClose }: { pending: boolean; er
   const { t } = useTranslation();
   const err = useErr();
   const targets = useDeployTargets(true);
-  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [sel, setSel] = useState(''); const [mode, setMode] = useState<'systemd' | 'pm2' | 'docker'>('systemd'); const [ok, setOk] = useState(false);
+  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [url, setUrl] = useState(''); const [sel, setSel] = useState(''); const [mode, setMode] = useState<'systemd' | 'pm2' | 'docker'>('systemd'); const [ok, setOk] = useState(false);
   const items = targets.data?.items ?? [];
   const target = items.find((x) => `${x.kind}:${x.instanceId}` === sel);
   return (
     <Modal title={t('system.satellites.deployHostTitle')} onClose={onClose}>
-      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (target) onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, mode: target.kind === 'ssh' ? mode : undefined, confirm: true, target: { kind: target.kind, instanceId: target.instanceId } }); }}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (target) onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, masterUrl: url.trim() || undefined, mode: target.kind === 'ssh' ? mode : undefined, confirm: true, target: { kind: target.kind, instanceId: target.instanceId } }); }}>
         <p className="text-xs text-hud-muted">{t('system.satellites.deployHostHint')}</p>
         <Field label={t('system.satellites.name')}><input required maxLength={60} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label={t('system.satellites.siteLabel')}><input maxLength={80} className={inputClass} value={site} onChange={(e) => setSite(e.target.value)} /></Field>
+        <Field label={t('system.satellites.masterUrl')} hint={t('system.satellites.masterUrlHint')}><input className={inputClass} placeholder={t('system.satellites.masterUrlPlaceholder')} value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
         <Field label={t('system.satellites.target')}>
           {targets.isSuccess && items.length === 0 ? <p className="text-xs text-hud-warn">{t('system.satellites.targetNone')}</p> : (
             <select required className={inputClass} value={sel} onChange={(e) => setSel(e.target.value)}>
@@ -126,7 +127,7 @@ export default function SatellitesSection() {
   const a = useSatelliteActions();
   const [mode, setMode] = useState<Mode>(null);
   const [deployment, setDeployment] = useState<Deployment | null>(null);
-  const close = () => { setMode(null); a.create.reset(); a.deploy.reset(); a.linkDockerHost.reset(); };
+  const close = () => { setMode(null); a.create.reset(); a.deploy.reset(); a.linkDockerHost.reset(); a.remove.reset(); };
   const { data: hosts } = useDeployTargets(!!data?.available);
   const hostName = (id?: string | null) => (id ? (hosts?.items.find((x) => x.kind === 'docker' && x.instanceId === id)?.name ?? t('system.satellites.dockerHostUnknown')) : null);
   const fmt = (d: string | null) => (d ? new Date(d).toLocaleString(i18n.language) : t('system.satellites.never'));
@@ -199,9 +200,14 @@ export default function SatellitesSection() {
       {(mode?.kind === 'revoke' || mode?.kind === 'delete') && (
         <Modal title={t(mode.kind === 'revoke' ? 'system.satellites.revokeTitle' : 'system.satellites.deleteTitle')} onClose={close}>
           <p className="text-sm">{t(mode.kind === 'revoke' ? 'system.satellites.revokeConfirm' : 'system.satellites.deleteConfirm', { name: mode.item.name })}</p>
+          {mode.kind === 'delete' && a.remove.isError && <Notice kind="error">{err(a.remove.error)}</Notice>}
           <div className="mt-4 flex justify-end gap-2">
             <Button onClick={close}>{t('common.cancel')}</Button>
-            <Button variant="danger" onClick={() => (mode.kind === 'revoke' ? a.revoke : a.remove).mutate(mode.item.id, { onSuccess: close })}>{t(mode.kind === 'revoke' ? 'system.satellites.revoke' : 'common.delete')}</Button>
+            {mode.kind === 'delete' && a.remove.error instanceof ApiError && a.remove.error.code === 'SATELLITE_IN_USE' ? (
+              <Button variant="danger" disabled={a.remove.isPending} onClick={() => a.remove.mutate({ id: mode.item.id, detach: true }, { onSuccess: close })}>{t('system.satellites.deleteDetach')}</Button>
+            ) : (
+              <Button variant="danger" onClick={() => (mode.kind === 'revoke' ? a.revoke.mutate(mode.item.id, { onSuccess: close }) : a.remove.mutate({ id: mode.item.id }, { onSuccess: close }))}>{t(mode.kind === 'revoke' ? 'system.satellites.revoke' : 'common.delete')}</Button>
+            )}
           </div>
         </Modal>
       )}

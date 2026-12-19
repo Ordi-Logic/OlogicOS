@@ -21,7 +21,7 @@
       "intentApiKey": "Routing model API key",
       "intentModelName": "Fast routing model (e.g. qwen2.5:7b)",
       "intentTemperature": "Routing temperature (0–0.1)",
-      "intentTimeoutSec": "Routing timeout in seconds (3–30)",
+      "intentTimeoutSec": "Routing timeout in seconds (3–120)",
       "showPipelineDefault": "Show the pipeline path by default",
       "workflowId": "Reasoning workflow (identifier, empty = built-in workflow)"
     }
@@ -75,6 +75,8 @@
     "empty": "No conversations",
     "delete": "Delete conversation",
     "toggle": "Conversation history",
+    "collapse": "Collapse history",
+    "expand": "Show history",
     "attention": "Waiting for your input"
   },
   "chat": {
@@ -276,6 +278,7 @@
     "alwaysHelp": "Comma-separated names (8 max). They are only loaded if allowed for the user.",
     "alwaysInvalid": "Invalid or too many tool names.",
     "test": {
+      "outputs": "Output of each block",
       "title": "Test",
       "instance": "Copilot instance",
       "noInstance": "No enabled instance",
@@ -395,13 +398,12 @@
     "multiHelp": "Each case has its own output; \"default\" is followed when no case matches. Removing a case deletes its link.",
     "routerPromptHint": "Added to the router prompt; it cannot change the output format or the security rules",
     "executorPromptHint": "Added to this branch's executor prompt; it cannot weaken the security rules",
-    "problems": "Some links cross a block, go backwards, or blocks overlap (dashed links). Move the blocks or use Auto-arrange.",
+    "problems": "Some links go backwards or blocks overlap (dashed links). Move the blocks or use Auto-arrange.",
     "hints": {
-      "move": "Move cancelled: the block cannot be placed there (it would cross a link, overlap another block or break an existing link).",
+      "move": "Move cancelled: the block cannot be placed there (it would overlap another block or make a link go backwards).",
       "link": {
         "rank": "Link refused: blocks chain in order (input → router → switch/specialist/tools → executor → guard → output).",
-        "backward": "Link refused: it would go backwards. Place the target block to the right of the source block.",
-        "crossing": "Link refused: it would pass under a block. Move the block or use Auto-arrange."
+        "backward": "Link refused: it would go backwards. Place the target block to the right of the source block."
       }
     },
     "chat": {

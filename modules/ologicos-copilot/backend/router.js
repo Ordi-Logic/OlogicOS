@@ -10,6 +10,8 @@ const DESC_MAX = 90;
 const HISTORY_TURNS = 4;
 const ASSISTANT_MAX = 400;
 const USER_MAX = 300;
+const RAW_MAX = 600; // extrait de la réponse brute du routeur, réservé à l'exécution à blanc d'un administrateur
+const ROUTER_MAX_TOKENS = 1000; // 400 tronquait la réponse JSON des modèles bavards ou à raisonnement
 
 const short = (s) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -100,18 +102,20 @@ export async function routeIntent({ ctx, config, userText, history = [], tools, 
   const loaded = sessionTools.filter((n) => tools.has(n) && !BASE_TOOLS.includes(n));
   // Repli : la recette en cours (session) ou détectée par mots-clés reste active, même sans modèle de routage.
   const keywordRecipe = detectRecipe(userText, recipes);
-  const fallback = (reason) => ({ ...base, specialistId: keywordRecipe ? recipes[keywordRecipe].specialist : sticky, recipeId: keywordRecipe ?? previousRecipeId, toolNames: [], reasoning: '', confidence: 0, fallback: true, reason, durationMs: Date.now() - started });
+  let raw = null;
+  const fallback = (reason) => ({ ...base, raw, specialistId: keywordRecipe ? recipes[keywordRecipe].specialist : sticky, recipeId: keywordRecipe ?? previousRecipeId, toolNames: [], reasoning: '', confidence: 0, fallback: true, reason, durationMs: Date.now() - started });
 
   const timeout = AbortSignal.timeout(intent.timeoutMs);
   const sig = signal ? AbortSignal.any([signal, timeout]) : timeout;
   try {
     const r = await providerOf(intent.providerType).chat({
-      ctx, config: intent, system: SYSTEM(catalog.text, MAX_ROUTED_TOOLS, loaded, extraPrompt), tools: [], maxTokens: 400, signal: sig,
-      messages: [{ role: 'user', content: [contextText(history), `User request: ${userText}`].filter(Boolean).join('\n') }],
+      ctx, config: intent, system: SYSTEM(catalog.text, MAX_ROUTED_TOOLS, loaded, extraPrompt), tools: [], maxTokens: ROUTER_MAX_TOKENS, signal: sig,
+      messages: [{ role: 'user', content: [contextText(history), `User request: ${userText}`, 'Answer with the single JSON object only (no text before or after it).'].filter(Boolean).join('\n') }],
     });
+    raw = clip(r.text, RAW_MAX);
     const v = validateRouting(parseRoutingJson(r.text), { tools, specialists, minConfidence: config.routingMinConfidence, hasSession: loaded.length > 0, userText, recipes });
     if (v.error) return fallback(v.error);
-    return { ...base, ...v, recipeId: v.recipeId ?? previousRecipeId, fallback: false, reason: null, durationMs: Date.now() - started, usage: r.usage };
+    return { ...base, raw, ...v, recipeId: v.recipeId ?? previousRecipeId, fallback: false, reason: null, durationMs: Date.now() - started, usage: r.usage };
   } catch (e) {
     if (signal?.aborted) throw e;
     if (timeout.aborted) return fallback('INTENT_TIMEOUT');

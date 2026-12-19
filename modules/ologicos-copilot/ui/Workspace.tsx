@@ -25,6 +25,10 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const pocket = useIsPocket();
   const [drawer, setDrawer] = useState(false);
   const [history, setHistory] = useState(false);
+  // Historique repliable (préférence locale) ; toujours masqué dans l'éditeur de workflows.
+  const [sideOpen, setSideOpen] = useState(() => { try { return localStorage.getItem('ologicos-copilot.sidebar') !== '0'; } catch { return true; } });
+  const toggleSide = () => { const v = !sideOpen; setSideOpen(v); try { localStorage.setItem('ologicos-copilot.sidebar', v ? '1' : '0'); } catch { /* stockage indisponible */ } };
+  const editorOpen = editing && isAdmin;
   const [memory, setMemory] = useState(false);
   const [disabledModules, setDisabledModules] = useState<string[]>([]);
   // Cheminement (pipeline) : défaut de l'instance, surchargé par la bascule locale de l'utilisateur.
@@ -58,7 +62,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
 
   return (
     <div className="relative flex h-full min-h-0 text-hud-text" data-testid="copilot-workspace">
-      {(!pocket || history) && (
+      {(pocket ? history : sideOpen && !editorOpen) && (
         <div className={pocket ? 'absolute inset-y-0 left-0 z-20 flex w-72 max-w-[85%] bg-hud-surface-strong shadow-hud-glow' : 'flex'}>
           <Sidebar
             conversations={list} currentId={chat.conv.id} instanceId={instanceId} onInstance={setInstanceId}
@@ -69,7 +73,8 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between border-b border-hud-border px-2 py-1">
-          {pocket ? <IconButton icon="list" label={t('sidebar.toggle')} className="!h-11 !w-11" aria-pressed={history} onClick={() => setHistory((h) => !h)} /> : <span />}
+          {pocket ? <IconButton icon="list" label={t('sidebar.toggle')} className="!h-11 !w-11" aria-pressed={history} onClick={() => setHistory((h) => !h)} />
+            : editorOpen ? <span /> : <IconButton icon="list" label={sideOpen ? t('sidebar.collapse') : t('sidebar.expand')} aria-pressed={sideOpen} onClick={toggleSide} />}
           <div className="flex items-center gap-1">
             {canAct && !pocket && <WorkflowPicker value={workflowChoice} onChange={setWorkflowChoice} disabled={chat.live.running} />}
             <IconButton icon="database" label={t('memory.toggle')} aria-pressed={memory} onClick={() => setMemory((m) => !m)} />
@@ -78,7 +83,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
             <IconButton icon="sliders" label={t('inspector.toggle')} aria-pressed={drawer} onClick={() => setDrawer((d) => !d)} />
           </div>
         </div>
-        {editing && isAdmin ? <WorkflowEditor onClose={() => setEditing(false)} /> : <ChatFlow
+        {editorOpen ? <WorkflowEditor onClose={() => setEditing(false)} /> : <ChatFlow
           messages={chat.conv.messages} live={chat.live} running={chat.live.running} error={chat.live.error} sendError={chat.sendError}
           conversationId={chat.conv.id} meta={chat.meta} onMetaChanged={chat.refreshMeta}
           disabled={!instanceId} readOnlyMode={!canAct} showPipeline={showPipeline}

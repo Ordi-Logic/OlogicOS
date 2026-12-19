@@ -20,7 +20,7 @@ function setup({ ssh = {}, docker = {}, online = true, version = '1.2.3' } = {})
     docker: { client: () => ({
       ping: async () => { if (docker.down) throw new Error('x'); },
       listContainers: async () => docker.containers ?? [],
-      buildImage: async (o) => { calls.docker.push(['build', o]); if (docker.buildFail) throw new Error('boom'); },
+      buildImage: async (o) => { calls.docker.push(['build', o]); if (docker.slow) await new Promise((r) => setTimeout(r, docker.slow)); if (docker.buildFail) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }); },
       pullImage: async (i) => calls.docker.push(['pull', i]),
       createContainer: async (spec) => { calls.docker.push(['create', spec]); return { id: 'c1' }; },
       start: async () => calls.docker.push(['start']),
@@ -29,7 +29,7 @@ function setup({ ssh = {}, docker = {}, online = true, version = '1.2.3' } = {})
   };
   const handlers = {};
   const d = createSatelliteDeployer({ service, hub: { isOnline: () => online }, bus: { emit: (e) => calls.events.push(e), on: (t, f) => { handlers[t] = f; } }, sshFederation, dockerFederation, connectors, version,
-    emitProgress: (p) => calls.progress.push(p), sleep: async () => {}, enrollTimeoutMs: online ? 1000 : -1, log: {} });
+    emitProgress: (p) => calls.progress.push(p), heartbeatMs: docker.heartbeatMs ?? 30_000, sleep: async () => {}, enrollTimeoutMs: online ? 1000 : -1, log: {} });
   return { d, repo, calls, handlers };
 }
 const base = { name: 'site-a', masterUrl: 'https://m:3001', fingerprint: 'sha256:ab' };
@@ -168,4 +168,14 @@ test('déploiement jugé échoué puis satellite en ligne : le statut passe à �
   const s = await repo.findById(deploymentId);
   assert.equal(s.deploy.status, 'completed'); assert.equal(s.deploy.code, null); assert.equal(s.deploy.percent, 100);
   assert.match(s.deploy.log.at(-1), /finalement enrôlé/);
+});
+
+test('Docker : message de vie pendant un build muet, et cause réelle de l\'échec dans le journal', async () => {
+  const { d, repo } = setup({ docker: { slow: 60, heartbeatMs: 10, buildFail: true } });
+  const { deploymentId } = await d.start({ ...base, target: { kind: 'docker', instanceId: 'd1' } });
+  const res = await settle(repo, deploymentId);
+  assert.equal(res.code, 'IMAGE_BUILD_FAILED');
+  const log = res.log.join('\n');
+  assert.match(log, /construction en cours depuis/);
+  assert.match(log, /ECONNRESET/);
 });

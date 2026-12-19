@@ -41,7 +41,7 @@ export class DeployError extends Error {
 
 export function createSatelliteDeployer({
   service, hub, bus = { emit() {} }, sshFederation, dockerFederation, connectors, version, emitProgress = () => {}, log = console,
-  clock = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), enrollTimeoutMs = 120_000, installTimeoutMs = 600_000, imageOverride = () => '', refOverride = () => '', defaultMaster = () => null,
+  clock = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), enrollTimeoutMs = 120_000, installTimeoutMs = 600_000, imageOverride = () => '', heartbeatMs = 30_000, refOverride = () => '', defaultMaster = () => null,
 }) {
   const running = new Set(); // une seule opération par cible
   const cleanVersion = () => { if (!SEMVER.test(String(version ?? ''))) throw new DeployError('MASTER_VERSION_UNKNOWN', 409); return String(version); };
@@ -94,7 +94,15 @@ export function createSatelliteDeployer({
     const ref = /^[A-Za-z0-9._\-/]{1,100}$/.test(refOverride()) ? refOverride() : `v${v}`;
     const image = imageOverride() || `ologicos-satellite:${ref.replace(/[^A-Za-z0-9._-]/g, '-')}`;
     if (imageOverride()) { step('pull', 30); try { await d.pullImage(image); } catch { throw new DeployError('IMAGE_PULL_FAILED', 502); } }
-    else { step('build', 30); try { jlog.add(`build ${image} depuis ${REPO}@${ref}\n`); await d.buildImage({ remote: `https://github.com/${REPO}.git#${ref}`, tag: image, onProgress: (l) => jlog.add(`${l}\n`) }); } catch { throw new DeployError('IMAGE_BUILD_FAILED', 502); } }
+    else {
+      step('build', 30);
+      // Message de vie : certaines étapes (npm ci, couches volumineuses) restent muettes plusieurs minutes.
+      const t0 = Date.now();
+      const alive = setInterval(() => jlog.add(`… construction en cours depuis ${Math.round((Date.now() - t0) / 60_000 * 10) / 10} min\n`), heartbeatMs); alive.unref?.();
+      try { jlog.add(`build ${image} depuis ${REPO}@${ref}\n`); await d.buildImage({ remote: `https://github.com/${REPO}.git#${ref}`, tag: image, onProgress: (l) => jlog.add(`${l}\n`) }); }
+      catch (e) { jlog.add(`erreur de construction : ${String(e?.code ?? 'ERROR')} ${String(e?.message ?? '').slice(0, 160)}\n`); throw new DeployError('IMAGE_BUILD_FAILED', 502); }
+      finally { clearInterval(alive); }
+    }
     step('install', 70);
     try {
       const env = ['OLOGICOS_ROLE=satellite', `OLOGICOS_MASTER_URL=${masterUrl}`, `OLOGICOS_ENROLL_TOKEN=${enrollToken}`, ...(fingerprint ? [`OLOGICOS_MASTER_FINGERPRINT=${fingerprint}`] : [])];

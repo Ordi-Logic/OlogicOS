@@ -51,6 +51,8 @@ import { createLoadSimulator } from './system/load-sim.js';
 import { createHealthProvider } from './system/health.js';
 import { systemRoutes } from './system/routes.js';
 import { usersRoutes } from './system/users-routes.js';
+import { createSsoService } from './sso/service.js';
+import { ssoRoutes } from './sso/routes.js';
 import { createAuditRepo } from './repos/audit.js';
 import { createAuditor } from './system/audit.js';
 import { createSettingsRepo } from './repos/settings.js';
@@ -315,14 +317,17 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Service d'écoute (`ctx.listeners`, permission `net:listen`) : ports bornés par OLOGICOS_SERVER_PORT_RANGE, jamais celui du cœur.
     const listeners = createListenerManager({ log: app.log, policy: { minPort: config.serverPortRange?.min ?? 1024, maxPort: config.serverPortRange?.max ?? 65535, denyPorts: [config.port, config.satellitePort, config.snmpTrapPort, 27017, 27018, 5432, 3306].filter(Boolean) } });
     app.addHook('onClose', async () => listeners.closeAll());
+    // Identification par compte du portail (`ctx.sso`, permission `sso:portal`) : tickets à usage unique en base.
+    const sso = repos.users && injectedDb ? createSsoService({ db: injectedDb, users: repos.users }) : null;
     await loadModules({
       listeners, app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getRemote: () => satelliteHub, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
-      integrations: integrations?.service ?? null, alerts, license, instancesService: service, users: repos.users ?? null, storage,
+      integrations: integrations?.service ?? null, alerts, license, instancesService: service, users: repos.users ?? null, storage, sso,
     });
+    if (sso) await app.register(ssoRoutes, { sso, registry });
     // Modules à instance unique (manifeste `singleton`) : l'instance est semée au démarrage.
     for (const e of registry.values()) {
       if (e.status === 'loaded' && e.manifest.singleton && !(await repos.instances.list({ moduleId: e.moduleId })).length) {

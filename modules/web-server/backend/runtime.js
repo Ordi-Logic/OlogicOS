@@ -2,7 +2,9 @@ import { randomBytes, X509Certificate } from 'node:crypto';
 import { readConfig, networkSignature } from './config.js';
 import { createSiteHandler } from './site.js';
 import { createStats, aggregate } from './stats.js';
-import { createLockout, createRateLimiter, verifyPassword, sha256 } from './auth.js';
+import { createLockout, createRateLimiter, verifyPassword, sha256, verifyState } from './auth.js';
+import { ssoAllowed } from './site.js';
+import { SSO_CALLBACK_PATH } from './login-templates.js';
 import { generateSelfSigned } from './selfsigned.js';
 
 const MOD = 'web-server';
@@ -26,15 +28,16 @@ export function createRuntime() {
       id, cfg: null, errors: [], node: null, name: '', sig: null, listen: null, bindError: null, certNotAfter: null,
       src: null, srcAt: 0, srcP: null, srcKey: '', health: { status: 'unknown', source: null, tlsDays: null }, lastHealthAt: 0, flags: new Set(),
       stats: createStats({ salt: randomBytes(8).toString('hex') }), lockout: createLockout(), limiter: createRateLimiter(),
-      okCache: new Map(), tokenCache: new Map(), linkSecret: null, logBuf: 0, handler: null,
+      okCache: new Map(), activeCache: new Map(), tokenCache: new Map(), linkSecret: null, logBuf: 0, handler: null,
     };
     st.handler = createSiteHandler({
+      instanceId: id, sso: ctx.sso ? { redeem: (a) => ctx.sso.redeem(a) } : null,
       cfg: () => st.cfg, stats: st.stats, lockout: st.lockout, limiter: st.limiter,
       source: () => source(st), dropSource: () => dropSource(st),
       log: (e) => { try { db(id).collection('access').insertOne({ ...e, node: st.node ?? 'master' }).catch(() => {}); } catch { /* journal indisponible : jamais fatal pour une requête */ } },
       auth: {
         basic: (user, pw) => verifyBasic(st, user, pw), token: (hash) => verifyToken(st, hash),
-        linkSecret: () => linkSecret(st),
+        linkSecret: () => linkSecret(st), active: (user) => userActive(st, user),
       },
     });
     return st;
@@ -72,6 +75,22 @@ export function createRuntime() {
     st.okCache.set(ck, { name: rec.name, exp: Date.now() + 60_000 });
     return rec.name;
   }
+  /** Un compte supprimé ou désactivé perd sa session (vérifié au plus toutes les 30 s par compte). */
+  async function userActive(st, user) {
+    const hit = st.activeCache.get(user);
+    if (hit && hit.exp > Date.now()) return hit.ok;
+    let ok;
+    if (String(user).startsWith('portal:')) { // compte du portail : toujours actif ET toujours admis par la liste du site
+      let who = null; try { who = ctx.sso ? await ctx.sso.resolve(String(user).slice(7)) : null; } catch { who = null; }
+      ok = st.cfg?.authSso === true && ssoAllowed(st.cfg, who);
+    } else {
+      const rec = await db(st.id).collection('users').findOne({ name: String(user).toLowerCase() });
+      ok = !!rec && rec.enabled !== false;
+    }
+    if (st.activeCache.size > 1000) st.activeCache.clear();
+    st.activeCache.set(user, { ok, exp: Date.now() + 30_000 });
+    return ok;
+  }
   async function verifyToken(st, hash) {
     const hit = st.tokenCache.get(hash);
     if (hit && hit.exp > Date.now()) return hit.name;
@@ -91,6 +110,14 @@ export function createRuntime() {
       try { await col.updateOne({ key: 'linkSecret' }, { $set: { payload: ctx.crypto.encrypt(st.linkSecret, `link:${st.id}`) } }, { upsert: true }); } catch { /* satellite : secret volatil, les liens émis expirent au redémarrage */ }
     }
     return st.linkSecret;
+  }
+
+  /** Fournisseur de l'identification par le portail : l'URL de retour vient de l'état signé par CE site (jamais d'une valeur libre). */
+  async function ssoCallback(instanceId, state) {
+    const st = sites.get(String(instanceId));
+    if (!st?.cfg?.authSso) return null;
+    const o = verifyState(await linkSecret(st), state);
+    return o && o.i === st.id ? { url: `${o.o}${SSO_CALLBACK_PATH}` } : null;
   }
 
   // --- certificat auto-signé -------------------------------------------------------------------------------------
@@ -128,6 +155,7 @@ export function createRuntime() {
       const c = await loadSelfSigned({ ...st, cfg }, { regenerate: regenerateCert });
       cfg.certificatePem = c.certificatePem; cfg.privateKeyPem = c.privateKeyPem; certStamp = c.stamp;
     } else if (cfg.httpsPort && cfg.tlsSource === 'selfsigned') errors.push('CERT_PENDING'); // config invalide par ailleurs : pas de génération
+    if (cfg.authSso && !ctx.sso) errors.push('SSO_UNAVAILABLE'); // satellite : le service d'identité du portail n'y est pas disponible
     const fatal = errors.filter((e) => e !== 'CERT_PENDING');
     st.cfg = cfg; st.errors = [...new Set([...errors.filter((e) => e !== 'CERT_MISSING' || cfg.tlsSource === 'vault')])];
     if (fatal.length) { await ctx.listeners.unbind(id).catch(() => {}); st.sig = null; st.listen = null; st.bindError = 'INVALID_CONFIG'; return st; }
@@ -207,7 +235,7 @@ export function createRuntime() {
   }
 
   return {
-    init(c) { ctx = c; },
+    init(c) { ctx = c; ctx.sso?.register({ callback: ssoCallback }); },
     sites,
     apply,
     /** Job : applique la configuration, vide les statistiques, évalue la santé et émet les transitions. */

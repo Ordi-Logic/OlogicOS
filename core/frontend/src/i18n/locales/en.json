@@ -909,7 +909,8 @@
         "enroll": "waiting for enrollment",
         "done": "done",
         "failed": "failed"
-      }
+      },
+      "deployLog": "Deployment log ({{n}} lines)"
     },
     "integrations": {
       "intro": "Named connector instances (notifications, email, storage) usable by every module. Secrets are encrypted (AES-256-GCM) and never shown again.",

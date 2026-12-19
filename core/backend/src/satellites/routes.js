@@ -19,7 +19,7 @@ export function deployCommands({ masterUrl, name, enrollToken, version, fingerpr
 const validMasterUrl = (u) => { try { const p = new URL(u); return p.protocol === 'https:' && !p.username && !p.password; } catch { return false; } };
 
 /** Routes d'administration des satellites (admin, auditées, jamais de jeton dans l'audit ni en relecture). */
-export async function satelliteRoutes(app, { service, hub, license, version, listInstances = async () => [], deployer = null, channel = () => ({ port: 0, fingerprint: null, publicHost: '' }) }) {
+export async function satelliteRoutes(app, { service, hub, license, version, listInstances = async () => [], deployer = null, masterUpdate = null, channel = () => ({ port: 0, fingerprint: null, publicHost: '' }) }) {
   const admin = { preHandler: app.requireRole('admin') };
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
   // Garde enterprise (même contrat que app.requireFeature, sans dépendre de l'encapsulation Fastify).
@@ -105,15 +105,34 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
     if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new SatelliteError('MASTER_VERSION_UNKNOWN', 409);
     if (s.version === version) throw new SatelliteError('ALREADY_UP_TO_DATE', 409);
     try {
-      const r = await hub.selfUpdate(req.params.id, `v${version}`);
+      let r;
+      try { r = await hub.selfUpdate(req.params.id, `v${version}`); }
+      catch (e) {
+        if (e?.code !== 'MANUAL_REQUIRED' || !masterUpdate) throw e;
+        r = await masterUpdate.start(req.params.id, `v${version}`); // repli : le maître remplace le conteneur Docker
+      }
       audit(req, 'satellite.update', { target: { type: 'satellite', id: req.params.id }, meta: { to: String(version), from: s.version ?? null } });
       return reply.code(202).send({ accepted: true, tag: r.tag ?? `v${version}` });
     } catch (e) {
       audit(req, 'satellite.update', { target: { type: 'satellite', id: req.params.id }, outcome: 'failure', meta: { reason: String(e.code ?? 'ERROR').slice(0, 40) } });
-      const code = String(e.code ?? 'UPDATE_FAILED');
-      const status = code === 'SATELLITE_OFFLINE' ? 503 : ['UPDATE_IN_PROGRESS', 'MANUAL_REQUIRED', 'DISABLED', 'NOT_FOUND'].includes(code) ? 409 : code === 'SATELLITE_TIMEOUT' ? 504 : 502;
+      const code = String(e.code ?? 'UPDATE_FAILED').slice(0, 40);
+      const status = code === 'SATELLITE_OFFLINE' ? 503 : ['UPDATE_IN_PROGRESS', 'MANUAL_REQUIRED', 'DISABLED', 'NOT_FOUND', 'TAG_INVALID'].includes(code) ? 409 : code === 'SATELLITE_TIMEOUT' ? 504 : 502;
       return reply.code(status).send({ error: code, message: code });
     }
+  }));
+
+  // Lien satellite → hôte Docker déclaré (instance `federation.docker`) : permet la mise à jour pilotée par le maître. `dockerHostId: null` retire le lien.
+  app.put('/api/system/satellites/:id/docker-host', {
+    preHandler: [app.requireRole('admin'), feature],
+    schema: { ...idParam, body: { type: 'object', required: ['dockerHostId'], additionalProperties: false, properties: { dockerHostId: { type: ['string', 'null'], maxLength: 64 } } } },
+  }, wrap(async (req) => {
+    const s = await service.get(req.params.id);
+    if (!s || s.status === 'revoked') throw new SatelliteError('NOT_FOUND', 404);
+    const hostId = req.body.dockerHostId;
+    if (hostId !== null && !(await deployer?.targets?.() ?? []).some((t) => t.kind === 'docker' && t.instanceId === hostId)) throw new SatelliteError('INVALID_DOCKER_HOST');
+    const row = await service.touch(req.params.id, { dockerHostId: hostId });
+    audit(req, 'satellite.docker_host', { target: { type: 'satellite', id: req.params.id }, meta: { linked: hostId !== null } });
+    return view(row);
   }));
 
   app.post('/api/system/satellites/:id/revoke', { ...admin, schema: idParam }, wrap(async (req) => {

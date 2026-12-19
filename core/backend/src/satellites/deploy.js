@@ -125,6 +125,7 @@ export function createSatelliteDeployer({
     if (running.has(key)) throw new DeployError('DEPLOY_IN_PROGRESS', 409);
     const { satellite, enrollToken } = await service.create({ name, siteLabel });
     const id = String(satellite._id);
+    if (target.kind === 'docker') await service.touch(id, { dockerHostId: target.instanceId }).catch(() => {}); // lien utilisé par la mise à jour pilotée par le maître
     running.add(key);
     const jlog = createDeployLog();
     let cur = { step: 'start', status: 'running', percent: 0, code: null };

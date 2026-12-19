@@ -202,3 +202,24 @@ test('read avec plage : natif (local) et repli générique (pilote sans range)',
     await assert.rejects(h.read('f.txt', { range: { start: 5, end: 2 } }), (e) => e.code === 'INVALID_INPUT');
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test('publication multi-nœuds : une source déclarée sur plusieurs nœuds est publiable depuis chacun, et lue localement par le maître', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'olo-storage-'));
+  try {
+    const manifest = { federation: { files: { protocolKey: 'protocol', operatorAccessKey: 'operatorAccess', aiAccessKey: 'aiAccess', serveAccessKey: 'serveAccess' } } };
+    const registry = new Map([['test', { moduleId: 'test', status: 'loaded', manifest }]]);
+    // Source répliquée sur le maître et deux satellites ; satelliteId = nœud de référence (ici un satellite).
+    const all = [{ id: 'r', name: 'Rep', enabled: true, satelliteId: 'sat-1', placement: { mode: 'replicated', nodes: [null, 'sat-1', 'sat-2'] }, config: { protocol: 'local', basePath: dir, serveAccess: 'read' } },
+      { id: 'o', name: 'Seul', enabled: true, satelliteId: 'sat-3', config: { protocol: 'local', basePath: dir, serveAccess: 'read' } }];
+    const instances = { list: async () => all, getDecrypted: async (id) => ({ config: all.find((i) => i.id === id).config, satelliteId: all.find((i) => i.id === id).satelliteId }) };
+    const svc = createStorageService({ registry, instances, accessRepo: createMemoryAccessRepo(), log: {} });
+    for (const node of [null, 'sat-1', 'sat-2']) assert.deepEqual((await svc.list({ serve: true, node })).map((s) => s.ref), ['test:r'], String(node));
+    assert.deepEqual((await svc.list({ serve: true, node: 'sat-3' })).map((s) => s.ref), ['test:o']);
+    assert.deepEqual((await svc.serveSources('sat-2')).map((s) => s.ref), ['test:r']);
+    assert.equal((await svc.serveResolve('sat-2', 'test:r')).config.basePath, dir);
+    await assert.rejects(svc.serveResolve('sat-3', 'test:r'), (e) => e.code === 'NOT_FOUND');
+    // Le maître lit la source localement (jamais de relais vers le satellite de référence).
+    const h = await svc.open({ serve: true, node: null }, 'test:r');
+    assert.equal(h.access, 'read');
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

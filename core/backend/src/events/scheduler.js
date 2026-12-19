@@ -1,5 +1,6 @@
 import { parseDuration } from './duration.js';
 import { createLimiter, targetKeyOf, protocolOf } from './limiter.js';
+import { placementOf } from '../cluster/placement.js';
 
 const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const VALID_STATUS = new Set(['ok', 'degraded', 'down']);
@@ -89,12 +90,40 @@ export function createScheduler({
       const instance = await getInstance(doc.instanceId, doc.moduleId);
       const hostKey = targetKeyOf(instance.config, entry.manifest.targetKey);
       const satId = instance.satelliteId ? String(instance.satelliteId) : null;
-      const hub = satId ? getRemote() : null;
+      const place = placementOf(instance);
+      const replicated = place.mode === 'replicated';
+      const hub = satId || replicated ? getRemote() : null;
+      /** Réplication : le job s'exécute sur chaque nœud en ligne (le module voit `satelliteId` = SON nœud) ; résultat agrégé par nœud. */
+      const runReplicated = async (ac) => {
+        const keyOfNode = (n) => n ?? 'master';
+        const online = place.nodes.filter((n) => n === null || hub?.isOnline(n));
+        const settled = await Promise.all(online.map(async (n) => {
+          const inst = { ...instance, satelliteId: n };
+          const t0 = Date.now();
+          try {
+            const r = n === null
+              ? await limiter.run(hostKey, async () => handler(inst, entry.ctx, { signal: ac.signal }), { protocol: protocolOf(entry.manifest.connectors) })
+              : await hub.runJob(n, { moduleId: doc.moduleId, jobId: doc.jobId, handler: manifestJob.handler, instance: inst, timeoutMs: jobTimeoutMs, signal: ac.signal });
+            return { node: keyOfNode(n), ok: true, status: VALID_STATUS.has(r?.status) ? r.status : 'ok', result: r, ms: Date.now() - t0 };
+          } catch (e) { return { node: keyOfNode(n), ok: false, status: 'down', error: String(e.message ?? e).slice(0, 200), ms: Date.now() - t0 }; }
+        }));
+        const now = new Date();
+        const nodeState = {};
+        for (const n of place.nodes) nodeState[keyOfNode(n)] = { status: 'unknown', online: false, lastRunAt: null };
+        for (const r of settled) nodeState[r.node] = { status: r.status, online: true, lastRunAt: now, durationMs: r.ms, ...(r.error ? { error: r.error } : {}) };
+        Promise.resolve().then(() => instancesRepo.update?.(doc.instanceId, { set: { placementState: nodeState }, unset: {} })).catch(() => {});
+        const up = settled.filter((r) => r.ok && r.status !== 'down');
+        if (!settled.length) return null; // aucun nœud en ligne : pause
+        if (!up.length) throw new Error(settled.find((r) => r.error)?.error ?? 'NODES_DOWN');
+        const allGood = up.length === place.nodes.length && up.every((r) => r.status === 'ok');
+        const prev = (up.find((r) => r.status === 'ok') ?? up[0]).result;
+        return { ...(prev && typeof prev === 'object' ? prev : {}), status: allGood ? 'ok' : 'degraded', nodes: nodeState };
+      };
       const body = async () => {
         // Désactivé / supprimé / arrêté pendant l'attente en file : on ne lance rien.
         if (stopped || state.get(keyOf(doc.instanceId, doc.jobId)) !== st || (!manual && !st.doc.enabled)) { skipped = true; return; }
         // Satellite hors ligne : la collecte est en pause (l'équipement n'est pas joignable depuis ici), sans compter d'échec.
-        if (satId && !hub?.isOnline(satId)) {
+        if ((!replicated && satId && !hub?.isOnline(satId)) || (replicated && !place.nodes.some((n) => n === null || hub?.isOnline(n)))) {
           skipped = true; st.queued = false; arm(st, st.doc.intervalMs);
           if (!st.offlineMarked) { st.offlineMarked = true; instancesRepo.setStatus(doc.instanceId, 'unknown').catch(() => {}); }
           return;
@@ -106,7 +135,9 @@ export function createScheduler({
         let timer;
         try {
           result = await Promise.race([
-            satId
+            replicated
+              ? runReplicated(ac)
+              : satId
               ? hub.runJob(satId, { moduleId: doc.moduleId, jobId: doc.jobId, handler: manifestJob.handler, instance, timeoutMs: jobTimeoutMs, signal: ac.signal })
               : handler(instance, entry.ctx, { signal: ac.signal }),
             new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`timeout après ${jobTimeoutMs} ms`)); }, jobTimeoutMs); }),
@@ -117,7 +148,7 @@ export function createScheduler({
         } finally { clearTimeout(timer); }
       };
       // Instance déléguée : le satellite applique ses propres limites de concurrence (hôte, protocole, global) ; le maître n'y consomme aucun slot.
-      if (satId) await body();
+      if (satId || replicated) await body();
       else await limiter.run(hostKey, body, { onStart: (w) => { waited = w; }, protocol: protocolOf(entry.manifest.connectors) });
     } catch (e) {
       error = String(e.message ?? e).slice(0, 500);

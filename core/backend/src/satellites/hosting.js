@@ -1,3 +1,5 @@
+import { executionSatellites } from '../cluster/placement.js';
+
 /**
  * Un satellite « héberge » un module quand il porte une de ses instances. Un module qui sert les cibles d'AUTRES modules
  * (ex. `ssh-bastion` : terminal sur une machine d'un site) déclare `satellite.followsTargets: "<clé de federation>"` : il est alors aussi
@@ -15,4 +17,4 @@ export function withFollowers(registry, moduleIds) {
 
 /** Modules hébergés par `satelliteId` d'après une liste d'instances (publiques) — instances désactivées ignorées. */
 export const hostedBy = (registry, instances, satelliteId) =>
-  withFollowers(registry, new Set(instances.filter((i) => i.enabled !== false && String(i.satelliteId ?? '') === String(satelliteId)).map((i) => i.moduleId)));
+  withFollowers(registry, new Set(instances.filter((i) => i.enabled !== false && executionSatellites(i).includes(String(satelliteId))).map((i) => i.moduleId)));

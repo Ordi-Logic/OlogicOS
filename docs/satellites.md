@@ -63,6 +63,9 @@ Le satellite annonce sa version à chaque heartbeat ; la console affiche « Mise
 - **Prérequis** : ceux du cœur (dossier parent inscriptible, `Restart=always` ; `WATCHDOG_UNAVAILABLE` sous systemd sans `systemd-run`/`KillMode=process`). **Docker** : pas de socket Docker ; renseigner `UPDATER_DOCKER_WEBHOOK_URL` (Watchtower…) sur le satellite, sinon `MANUAL_REQUIRED` (relancer `docker compose pull && up -d`). Dépôt privé : `OLOGICOS_GITHUB_TOKEN` **local** au satellite (jamais envoyé par le maître). Désactivation : `OLOGICOS_SATELLITE_SELF_UPDATE=false` (`DISABLED`).
 - Sans le bouton (satellite injoignable ou ancien) : *Nouveau jeton* puis relancer la commande de déploiement avec `--version vX.Y.Z` ; la liaison au maître est conservée par nom et le jeton de session est remplacé à l'enrôlement.
 
+## Cluster (plusieurs nœuds par instance)
+Une instance peut être placée sur plusieurs nœuds (failover ou réplication) : voir `docs/cluster.md`.
+
 ## Manifeste
 `"satellite": { "supported": false, "reason": "…" }` ferme explicitement un module aux satellites (schéma `module.schema.json`). Sans cette clé, un module est délégable s'il n'est pas `singleton` et que toutes ses `permissions` sont pontées.
 

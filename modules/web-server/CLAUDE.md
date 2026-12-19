@@ -9,3 +9,4 @@
 - **Statistiques** : mémoire d'abord, écriture par minute ; visiteurs uniques = empreintes salées ; top IP réservé à l'admin ; l'IA ne reçoit jamais d'IP brute.
 - **Tests** : `core/backend/src/web-server.test.js` (vrais sockets, vrai pilote local), `satellite-serve.test.js`, `listeners/listeners.test.js`. HTTPS de test : certificats générés par openssl/`@peculiar/x509`.
 - **À ne pas faire** : proposer l'option SSO tant que le service d'identité du cœur n'existe pas ; ajouter un outil MCP qui renvoie ou crée un secret en clair.
+- **Cluster** : en placement multi-nœuds, le job `sync` s'exécute sur chaque nœud avec `instance.satelliteId` = ce nœud (le code reste inchangé : `node = instance.satelliteId ?? null`). Statistiques et journaux d'accès portent `node` ; la route `endpoints` sert un répartiteur externe. `source` est marqué `storageSource` : le cœur vérifie qu'elle est disponible sur tous les nœuds du site.

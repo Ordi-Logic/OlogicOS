@@ -38,6 +38,17 @@ export async function createRoutes(ctx, runtime) {
     return runtime.status(st);
   });
 
+  // Points d'entrée par nœud (placement multi-nœuds) : alimente un répartiteur de charge externe (DNS, HAProxy, keepalived…).
+  router.get('/instances/:id/endpoints', { ...idParams }, async (req, reply) => {
+    const inst = await instanceOf(req.params.id, reply); if (!inst) return;
+    const nodes = inst.placement?.nodes?.length ? inst.placement.nodes : [inst.satelliteId ?? null];
+    const cfg = inst.config ?? {};
+    return {
+      instanceId: String(inst.id), mode: inst.placement?.mode ?? 'single', hosts: String(cfg.hosts ?? ''),
+      nodes: nodes.map((n) => ({ node: n ?? 'master', active: inst.placement?.mode === 'failover' ? (inst.satelliteId ?? null) === n : true, httpPort: cfg.httpPort ?? null, httpsPort: cfg.httpsPort ?? null, bindAddress: cfg.bindAddress || '0.0.0.0', state: inst.placementState?.[n ?? 'master'] ?? null })),
+    };
+  });
+
   router.get('/instances/:id/stats', { ...idParams, schema: { ...idParams, querystring: { type: 'object', properties: { range: { enum: RANGE_KEYS } }, additionalProperties: false } } }, async (req, reply) => {
     const inst = await instanceOf(req.params.id, reply); if (!inst) return;
     return runtime.stats(inst.id, { range: req.query.range ?? '24h', admin: role(req) === 'admin' });

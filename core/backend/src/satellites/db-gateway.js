@@ -1,4 +1,5 @@
 import { withFollowers } from './hosting.js';
+import { executionSatellites } from '../cluster/placement.js';
 import { dec, enc } from './wire.js';
 
 const READ = new Set(['find', 'findOne', 'countDocuments']);
@@ -26,7 +27,7 @@ export function createDbGateway({ db, registry, instancesRepo, ttlMs = 5000, clo
   async function owners() {
     if (clock() - snap.at < ttlMs) return snap.byId;
     const byId = new Map();
-    for (const i of await instancesRepo.list({})) if (i.satelliteId) byId.set(String(i._id), { satelliteId: String(i.satelliteId), moduleId: i.moduleId });
+    for (const i of await instancesRepo.list({})) { const sats = executionSatellites(i); if (sats.length) byId.set(String(i._id), { satellites: new Set(sats), moduleId: i.moduleId }); }
     snap = { at: clock(), byId };
     return byId;
   }
@@ -36,10 +37,10 @@ export function createDbGateway({ db, registry, instancesRepo, ttlMs = 5000, clo
   /** L'instance `instanceId` (du module `moduleId` si fourni) est-elle assignée à ce satellite ? */
   async function owns(satelliteId, instanceId, moduleId = null) {
     const o = (await owners()).get(String(instanceId));
-    return Boolean(o && o.satelliteId === String(satelliteId) && (!moduleId || o.moduleId === moduleId));
+    return Boolean(o && o.satellites.has(String(satelliteId)) && (!moduleId || o.moduleId === moduleId));
   }
   async function hostedModules(satelliteId) {
-    return withFollowers(registry, new Set([...(await owners()).values()].filter((o) => o.satelliteId === String(satelliteId)).map((o) => o.moduleId)));
+    return withFollowers(registry, new Set([...(await owners()).values()].filter((o) => o.satellites.has(String(satelliteId))).map((o) => o.moduleId)));
   }
 
   async function handle(satelliteId, msg) {

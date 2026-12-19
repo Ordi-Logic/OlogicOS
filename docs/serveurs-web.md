@@ -18,6 +18,9 @@ Catégorie de modules **Serveur** : des modules qui *exposent* un service résea
 - Une source n'est visible du serveur web que si elle est marquée **« Publication web »** (`serveAccess: read`) : champ de l'instance `file-manager`, ou colonne dans « Accès aux connecteurs et aux machines SSH » pour les connecteurs système et machines SSH. Défaut : fermé. Lecture seule, jamais d'écriture (appelant `{ serve: true, node }`, `storage/access.js`).
 - **Un site n'utilise que les sources de son nœud.** Site sur le maître : instances sans satellite, connecteurs système, machines SSH. Site sur un satellite : uniquement les instances assignées à CE satellite, lues **localement** par l'agent (`satellite/storage-local.js`, résolution par le canal `svc` du maître qui contrôle propriété, permission et droit `serve`). Aucun relais entre nœuds ; le site satellite continue de servir si le lien maître est coupé (sauf la gestion des comptes, qui vit en base).
 
+## Plusieurs nœuds (cluster)
+Un site peut tourner sur plusieurs nœuds (`failover` ou `replicated`, voir `docs/cluster.md`) : chaque nœud ouvre ses propres ports et lit la source **localement**. La source (instance `file-manager`) doit déclarer ces nœuds dans son propre placement (« Disponible sur les nœuds »), sinon `SOURCE_NOT_ON_NODES`. Les points d'entrée par nœud, pour un répartiteur externe, sont à `GET /api/modules/web-server/instances/:id/endpoints`.
+
 ## Contenu
 
 Document par défaut (liste ordonnée, `index.html,index.htm`) pour `/` et tout dossier ; sinon **page par défaut du site** (fichier précis) ; sinon listage (si activé) ou 404. Redirection `/dossier` → `/dossier/`. Repli SPA, pages 404/403 personnalisées, dotfiles refusés (sauf `.well-known`), motifs interdits (`private/**`), téléchargement forcé, ETag / Last-Modified / 304, **Range**, compression gzip/brotli à la volée, `Cache-Control` par motif, en-têtes personnalisés, CORS, HSTS, redirection HTTP→HTTPS, taille maximale servie.

@@ -278,11 +278,44 @@
         "MODULE_NEEDS_CORE_SERVICES": "This module depends on master console services and cannot run on a satellite.",
         "MODULE_NOT_DELEGABLE": "This module cannot run on a satellite.",
         "MODULE_SINGLETON": "A single-instance module cannot run on a satellite.",
-        "generic": "Could not change where this instance runs."
+        "generic": "Could not change where this instance runs.",
+        "PLACEMENT_INVALID": "Invalid placement.",
+        "PLACEMENT_MODE_UNSUPPORTED": "This module does not support this placement mode.",
+        "PLACEMENT_NODES_INVALID": "Invalid number of nodes for this mode.",
+        "PLACEMENT_NODES_DUPLICATE": "A node can only be picked once.",
+        "SATELLITE_NOT_FOUND": "Satellite not found or revoked.",
+        "SOURCE_NOT_ON_NODES": "The file source is not available on all these nodes: extend its placement first.",
+        "SOURCE_IN_USE_ON_NODES": "This source is used by an instance on nodes you are removing."
       }
     },
     "count_one": "{{count}} instance",
-    "count_other": "{{count}} instances"
+    "count_other": "{{count}} instances",
+    "placement": {
+      "label": "Placement (cluster)",
+      "mode": "Mode",
+      "modes": {
+        "single": "Single node",
+        "failover": "High availability (failover)",
+        "replicated": "Replicated (several active nodes)"
+      },
+      "modeHint": {
+        "single": "The instance runs on a single node.",
+        "failover": "Only one node is active at a time; if the active node stays offline, the next one (order = priority) takes over.",
+        "replicated": "The instance runs on every checked node at the same time; load balancing is done outside (DNS, HAProxy, keepalived…)."
+      },
+      "nodes": "Nodes",
+      "nodesAvailable": "Available on nodes",
+      "online": "online",
+      "active": "active",
+      "up": "Move {{name}} up",
+      "down": "Move {{name}} down",
+      "failback": "Return to the preferred node once it is back",
+      "grace": "Delay before failover (s)",
+      "apply": "Apply placement",
+      "needTwo": "Pick at least two nodes.",
+      "localDiskWarning": "Local disk storage is not synchronized between nodes: prefer shared network storage (SFTP, SMB, NFS, S3…) or synchronize the files yourself.",
+      "badge": "{{mode}} · {{count}} nodes"
+    }
   },
   "form": {
     "required": "Required field",

@@ -38,6 +38,7 @@ import { satelliteRoutes } from './satellites/routes.js';
 import { createSatelliteDeployer } from './satellites/deploy.js';
 import { createDockerFederation } from './satellites/docker-federation.js';
 import { createSatelliteCascade } from './satellites/cascade.js';
+import { createSatelliteMasterUpdater } from './satellites/master-update.js';
 import { readProductVersion } from './satellite/version.js';
 import { createSatellitesRepo } from './repos/satellites.js';
 import { createApiKeysRepo } from './repos/api-keys.js';
@@ -411,11 +412,17 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         refOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_REF ?? '').trim(), // ex. `main` : maître plus récent que son dernier tag
         imageOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_IMAGE ?? '').trim(), // registre privé : évite la construction sur l'hôte
       });
-      await app.register(satelliteRoutes, { deployer: satelliteDeployer, channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
+      const satelliteMasterUpdate = createSatelliteMasterUpdater({
+        service: satService, hub: satelliteHub, bus, connectors, log: app.log,
+        dockerFederation: createDockerFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
+        refOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_REF ?? '').trim(),
+        imageOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_IMAGE ?? '').trim(),
+      });
+      await app.register(satelliteRoutes, { masterUpdate: satelliteMasterUpdate, deployer: satelliteDeployer, channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}) });
       app.addHook('onClose', async () => satelliteHub.close());
       // Cascade : après la mise à jour du maître, ses satellites en retard suivent (opt-in `updater.cascadeSatellites`).
       if (settings) {
-        satelliteCascade = createSatelliteCascade({ service: satService, hub: satelliteHub, settings, license, updater, bus, log: app.log, version: readProductVersion(), autoAllowed: () => license.hasFeature('auto-updater'), timers: config.updaterOptions?.timers !== false });
+        satelliteCascade = createSatelliteCascade({ service: satService, hub: satelliteHub, masterUpdate: satelliteMasterUpdate, settings, license, updater, bus, log: app.log, version: readProductVersion(), autoAllowed: () => license.hasFeature('auto-updater'), timers: config.updaterOptions?.timers !== false });
         satelliteCascade.start();
         app.addHook('onClose', async () => satelliteCascade.stop());
       }

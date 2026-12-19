@@ -77,3 +77,32 @@ describe('Satellites', () => {
     expect(i18n.t('system.sections.satellites')).toBe('Satellites (remote sites)');
   });
 });
+
+describe('Satellites : hôte Docker lié', () => {
+  it('lie un hôte Docker : PUT /docker-host avec l\'id choisi', async () => {
+    vi.mocked(fetch).mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'; calls.push({ url: String(url), method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (method === 'PUT') return new Response(JSON.stringify(sat({ id: 'a', name: 'Site Nord', status: 'online', dockerHostId: 'd1' })), { status: 200 });
+      if (String(url).endsWith('/deploy-targets')) return new Response(JSON.stringify({ items: [{ kind: 'docker', instanceId: 'd1', name: 'dk-lyon', host: '10.0.0.6', module: 'docker-manager' }, { kind: 'ssh', instanceId: 'h1', name: 'srv', host: '10.0.0.5', module: 'linux-host-monitor' }] }), { status: 200 });
+      return new Response(JSON.stringify({ available: true, items: [sat({ id: 'a', name: 'Site Nord', status: 'online', dockerHostId: null, update: null })] }), { status: 200 });
+    });
+    wrap();
+    fireEvent.click(await screen.findByRole('button', { name: 'Lier un hôte Docker' }));
+    const select = await screen.findByLabelText('Hôte Docker');
+    await waitFor(() => expect(screen.getByRole('option', { name: /dk-lyon/ })).toBeTruthy());
+    expect(screen.queryByRole('option', { name: /srv/ })).toBeNull(); // seuls les hôtes Docker
+    fireEvent.change(select, { target: { value: 'd1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/satellites/a/docker-host') && (c.body as { dockerHostId: string }).dockerHostId === 'd1')).toBe(true));
+  });
+
+  it('affiche l\'hôte lié et l\'étape de la mise à jour pilotée par la console', async () => {
+    vi.mocked(fetch).mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('/deploy-targets')) return new Response(JSON.stringify({ items: [{ kind: 'docker', instanceId: 'd1', name: 'dk-lyon', host: null, module: 'docker-manager' }] }), { status: 200 });
+      return new Response(JSON.stringify({ available: true, items: [sat({ id: 'a', name: 'Site Nord', status: 'online', dockerHostId: 'd1', outdated: true, update: { step: 'reconnect', status: 'running', percent: 80, to: '0.6.0', code: null, at: '' } })] }), { status: 200 });
+    });
+    wrap();
+    expect(await screen.findByText('Hôte Docker lié : dk-lyon')).toBeTruthy();
+    expect((await screen.findByTestId('satellite-update-a')).textContent).toContain('attente de la reconnexion');
+  });
+});

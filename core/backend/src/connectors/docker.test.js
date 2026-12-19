@@ -153,3 +153,21 @@ test('SSH réel : dial-stdio, clé privée en mémoire, clé d\'hôte épinglée
     assert.equal(err.code, 'AUTH'); assert.ok(!String(err.message).includes('PRIVATE KEY'));
   } finally { await c.close(); await s.close(); }
 });
+
+test('buildImage : utilise le client sans délai d\'inactivité, dépôt https .git#réf uniquement, erreur de build = BUILD', async () => {
+  const built = [];
+  const { c, docs } = mk({});
+  const cl = c.client(sock);
+  // docs[0] = client à délai (API classique), docs[1] = client de flux (sans délai)
+  const mkBuild = (d, out) => { d.modem = { followProgress: (_s, done, onEv) => { out.forEach((o) => onEv(o)); done(null, out); } }; d.buildImage = (ctx, opts, cb) => { built.push({ d, opts }); cb(null, {}); }; };
+  mkBuild(docs[0], []); mkBuild(docs[1], [{ stream: 'Step 20/25 : RUN chown -R ologicos:ologicos /app\n' }]);
+  const seen = [];
+  await cl.buildImage({ remote: 'https://github.com/Ordi-Logic/OlogicOS.git#v0.10.0', tag: 'ologicos-satellite:v0.10.0', onProgress: (l) => seen.push(l) });
+  assert.equal(built.length, 1); assert.strictEqual(built[0].d, docs[1]);
+  assert.ok(built[0].opts.abortSignal instanceof AbortSignal);
+  assert.match(seen[0], /Step 20/);
+  await assert.rejects(cl.buildImage({ remote: 'http://x/y.git#main', tag: 'a:b' }), (e) => e.code === 'INVALID_TARGET');
+  mkBuild(docs[1], [{ error: 'boom' }]);
+  await assert.rejects(cl.buildImage({ remote: 'https://github.com/Ordi-Logic/OlogicOS.git#main', tag: 'a:b' }), (e) => e.code === 'BUILD');
+  await c.close();
+});

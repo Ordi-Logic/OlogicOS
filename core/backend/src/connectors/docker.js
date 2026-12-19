@@ -246,7 +246,7 @@ export function createDockerConnector({
           if (err) return reject(err);
           d.modem.followProgress(stream, (e, out) => {
             const failed = (out ?? []).find((o) => o?.error);
-            return e || failed ? reject(new ConnectorError('BUILD', 'construction de l\'image échouée')) : resolve({ ok: true });
+            return e || failed ? reject(new ConnectorError('BUILD', `construction de l'image échouée${e ? ` (${String(e.code ?? e.message ?? 'erreur').slice(0, 80)})` : ''}`)) : resolve({ ok: true });
           }, (ev) => { if (ev?.stream) { try { onProgress(String(ev.stream).trim().slice(0, 200)); } catch { /* rappel défaillant */ } } });
         });
       }), { docker: entry.streamDocker }), // client SANS délai d'inactivité : une étape de build (chown -R, npm ci) peut rester muette plus de 30 s

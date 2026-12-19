@@ -23,10 +23,12 @@ COPY core/frontend/package.json core/frontend/
 COPY core/shared/package.json core/shared/
 COPY modules ./modules
 RUN npm ci --omit=dev -w @ologicos/backend -w @ologicos/shared --include-workspace-root
-COPY core/backend ./core/backend
-COPY core/shared ./core/shared
-COPY --from=builder /app/core/frontend/dist ./core/frontend/dist
-RUN chown -R ologicos:ologicos /app
+# Pas de « chown -R /app » : il récrit tout node_modules dans une couche de plus (minutes, aucune sortie). Les fichiers de l'appli sont
+# lisibles par tous ; seuls le dossier racine et les copies qui suivent npm ci appartiennent à l'utilisateur non-root.
+RUN chown ologicos:ologicos /app
+COPY --chown=ologicos:ologicos core/backend ./core/backend
+COPY --chown=ologicos:ologicos core/shared ./core/shared
+COPY --chown=ologicos:ologicos --from=builder /app/core/frontend/dist ./core/frontend/dist
 USER ologicos
 VOLUME ["/data/ologicos"]
 EXPOSE 3000 3001

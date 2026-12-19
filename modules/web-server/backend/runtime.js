@@ -159,7 +159,7 @@ export function createRuntime() {
     else if (st.listen) for (const p of ['http', 'https']) if (st.listen[p] && !st.listen[p].listening) { status = 'down'; issues.push(st.listen[p].code ?? 'BIND_FAILED'); }
     let source = 'ok';
     if (!st.errors.length) {
-      try { const h = await source_(st); await h.stat(st.cfg.rootPath); } catch (e) { source = e?.code === 'NOT_FOUND' || e?.code === 'NOT_CONFIGURED' ? 'NOT_FOUND' : 'UNREACHABLE'; dropSource(st); if (status === 'ok') status = 'degraded'; issues.push(`SOURCE_${source}`); }
+      try { const h = await source_(st); await h.stat(st.cfg.rootPath); } catch (e) { source = e?.code === 'NOT_FOUND' || e?.code === 'NOT_CONFIGURED' ? 'NOT_FOUND' : (['UNSUPPORTED', 'UNAVAILABLE', 'AUTH'].includes(e?.code) ? e.code : 'UNREACHABLE'); dropSource(st); if (status === 'ok') status = 'degraded'; issues.push(`SOURCE_${source}`); }
     } else { status = 'down'; issues.push(...st.errors); }
     let tlsDays = null;
     if (st.certNotAfter) {

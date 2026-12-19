@@ -45,7 +45,7 @@ export function NodeInspector({ nodeId, data, readOnly, specialists, toolNames, 
       {data.type === 'intent' && (
         <>
           <Field label={t('workflow.params.minConfidence')} hint={t('workflow.range', { min: 0, max: 1 })}>{num('minConfidence', 0, 1, 0.05)}</Field>
-          <Field label={t('workflow.params.timeoutSec')} hint={t('workflow.range', { min: 3, max: 30 })}>{num('timeoutSec', 3, 30)}</Field>
+          <Field label={t('workflow.params.timeoutSec')} hint={t('workflow.range', { min: 3, max: 120 })}>{num('timeoutSec', 3, 120)}</Field>
           {prompt('systemPrompt', MAX_INTENT_PROMPT, t('workflow.params.routerPrompt'), t('workflow.routerPromptHint'))}
         </>
       )}

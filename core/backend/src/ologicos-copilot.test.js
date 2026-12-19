@@ -611,9 +611,9 @@ const routeJson = (o) => ({ text: JSON.stringify({ specialist: 'general', tools:
 test('normalizeConfig : routage activé par défaut, modèle de routage = modèle principal, clés isolées', () => {
   const c = normalizeConfig({ baseUrl: 'http://a', modelName: 'big', apiKey: 'K', temperature: 0.8 });
   assert.equal(c.routingEnabled, true); assert.equal(c.intentSameAsMain, true);
-  assert.deepEqual([c.intent.modelName, c.intent.temperature, c.intent.timeoutMs, c.intent.apiKey], ['big', 0.1, 10000, 'K']);
+  assert.deepEqual([c.intent.modelName, c.intent.temperature, c.intent.timeoutMs, c.intent.apiKey], ['big', 0.1, 30000, 'K']);
   const d = normalizeConfig({ baseUrl: 'http://a', modelName: 'big', apiKey: 'K', intentSameAsMain: false, intentBaseUrl: 'http://b', intentModelName: 'small', intentTemperature: 5, intentTimeoutSec: 99 });
-  assert.deepEqual([d.intent.baseUrl, d.intent.modelName, d.intent.temperature, d.intent.timeoutMs], ['http://b', 'small', 0.1, 30000]);
+  assert.deepEqual([d.intent.baseUrl, d.intent.modelName, d.intent.temperature, d.intent.timeoutMs], ['http://b', 'small', 0.1, 99000]);
   assert.equal(d.intent.apiKey, undefined, 'la clé principale ne part jamais vers un autre hôte');
 });
 

@@ -51,6 +51,18 @@ export function TracePanel({ instances, build, result, onResult, labelOf, pathId
       {result && (
         <dl className="mt-2 grid gap-1" data-testid="wf-test-result">
           <Row k={t('workflow.test.path')}>{pathIds.length ? pathIds.map(labelOf).join(' → ') : '—'}</Row>
+          {pathIds.some((id) => result.nodeOutputs?.[id]) && (
+            <Row k={t('workflow.test.outputs')}>
+              <div className="grid gap-1" data-testid="wf-node-outputs">
+                {pathIds.filter((id) => result.nodeOutputs?.[id]).map((id) => (
+                  <details key={id} open={id === pathIds.find((x) => result.nodeOutputs?.[x]?.fallback)}>
+                    <summary className="cursor-pointer">{labelOf(id)}</summary>
+                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-hud-border bg-hud-surface/70 p-1 font-mono">{JSON.stringify(result.nodeOutputs![id], null, 2)}</pre>
+                  </details>
+                ))}
+              </div>
+            </Row>
+          )}
           {!result.routed
             ? <Row k={t('workflow.test.router')}><span className="text-hud-warn">{t('workflow.test.notRouted')}</span></Row>
             : (

@@ -36,7 +36,7 @@ const PARAMS = {
   input: () => ({}),
   output: () => ({}),
   intent: (p) => {
-    const minConfidence = num(p.minConfidence, 0, 1); const timeoutSec = num(p.timeoutSec, 3, 30); const systemPrompt = prompt(p.systemPrompt, MAX_INTENT_PROMPT);
+    const minConfidence = num(p.minConfidence, 0, 1); const timeoutSec = num(p.timeoutSec, 3, 120); const systemPrompt = prompt(p.systemPrompt, MAX_INTENT_PROMPT);
     return Number.isNaN(minConfidence) || Number.isNaN(timeoutSec) || Number.isNaN(systemPrompt) ? null : { minConfidence, timeoutSec, systemPrompt };
   },
   multiswitch: (p) => {

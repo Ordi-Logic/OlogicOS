@@ -47,7 +47,7 @@ export function normalizeConfig(config = {}) {
     temperature: clamp(config.intentTemperature, 0, 0.1, 0),
     ignoreSslErrors: main.ignoreSslErrors,
   };
-  intent.timeoutMs = Math.round(clamp(config.intentTimeoutSec, 3, 30, 10)) * 1000;
+  intent.timeoutMs = Math.round(clamp(config.intentTimeoutSec, 3, 120, 30)) * 1000;
   return {
     ...main,
     maxToolIterations: Math.round(clamp(config.maxToolIterations, 1, 20, 8)),

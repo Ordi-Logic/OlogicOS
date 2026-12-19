@@ -63,15 +63,16 @@ function HostModal({ pending, error, onSubmit, onClose }: { pending: boolean; er
   const { t } = useTranslation();
   const err = useErr();
   const targets = useDeployTargets(true);
-  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [sel, setSel] = useState(''); const [mode, setMode] = useState<'systemd' | 'pm2' | 'docker'>('systemd'); const [ok, setOk] = useState(false);
+  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [url, setUrl] = useState(''); const [sel, setSel] = useState(''); const [mode, setMode] = useState<'systemd' | 'pm2' | 'docker'>('systemd'); const [ok, setOk] = useState(false);
   const items = targets.data?.items ?? [];
   const target = items.find((x) => `${x.kind}:${x.instanceId}` === sel);
   return (
     <Modal title={t('system.satellites.deployHostTitle')} onClose={onClose}>
-      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (target) onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, mode: target.kind === 'ssh' ? mode : undefined, confirm: true, target: { kind: target.kind, instanceId: target.instanceId } }); }}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (target) onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, masterUrl: url.trim() || undefined, mode: target.kind === 'ssh' ? mode : undefined, confirm: true, target: { kind: target.kind, instanceId: target.instanceId } }); }}>
         <p className="text-xs text-hud-muted">{t('system.satellites.deployHostHint')}</p>
         <Field label={t('system.satellites.name')}><input required maxLength={60} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label={t('system.satellites.siteLabel')}><input maxLength={80} className={inputClass} value={site} onChange={(e) => setSite(e.target.value)} /></Field>
+        <Field label={t('system.satellites.masterUrl')} hint={t('system.satellites.masterUrlHint')}><input className={inputClass} placeholder={t('system.satellites.masterUrlPlaceholder')} value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
         <Field label={t('system.satellites.target')}>
           {targets.isSuccess && items.length === 0 ? <p className="text-xs text-hud-warn">{t('system.satellites.targetNone')}</p> : (
             <select required className={inputClass} value={sel} onChange={(e) => setSel(e.target.value)}>

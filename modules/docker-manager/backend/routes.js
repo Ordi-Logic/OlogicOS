@@ -11,7 +11,7 @@ const str = (max = 255) => ({ type: 'string', maxLength: max });
 const P = { instanceId: str(64) };
 const params = (extra = {}) => ({ type: 'object', required: ['instanceId', ...Object.keys(extra)], properties: { ...P, ...extra } });
 
-const BAD = ['invalid_input', 'invalid_target', 'invalid_auth', 'invalid_container', 'invalid_stack', 'invalid_image', 'confirmation_required', 'INVALID_TARGET',
+const BAD = ['invalid_input', 'invalid_target', 'invalid_auth', 'invalid_container', 'invalid_stack', 'invalid_image', 'invalid_volume_name', 'confirmation_required', 'INVALID_TARGET',
   'invalid_name', 'invalid_port', 'invalid_volume', 'invalid_env', 'invalid_limit', 'invalid_compose', 'yaml_syntax', 'missing_services', 'unsupported_feature', 'port_conflict', 'bind_mount_forbidden', 'host_network_forbidden', 'capability_forbidden', 'missing_variable', 'invalid_network', 'edit_self', 'edit_unsupported'];
 const CONFLICT = ['CONFLICT', 'deploy_in_progress', 'edit_in_stack', 'edit_has_dependents'];
 const DENIED = ['FORBIDDEN', 'edit_requires_admin'];
@@ -165,6 +165,10 @@ export async function createRoutes(ctx) {
   router.post('/:instanceId/images/remove', {
     ...act, schema: { params: params(), body: { type: 'object', required: ['id', 'confirm'], additionalProperties: false, properties: { id: str(256), force: { type: 'boolean' }, confirm: { type: 'boolean' } } } },
   }, doAction('image.remove', (r) => r.body.id.slice(0, 80), (i, r) => A.removeImage(ctx, i, r.body.id, r.body)));
+
+  router.post('/:instanceId/volumes/remove', {
+    ...act, schema: { params: params(), body: { type: 'object', required: ['name', 'confirm'], additionalProperties: false, properties: { name: str(128), confirm: str(128) } } },
+  }, doAction('volume.remove', (r) => r.body.name.slice(0, 80), (i, r) => A.removeVolume(ctx, i, r.body.name, r.body)));
 
   // Empreinte de la clé d'hôte SSH (pour l'épingler) : aucune authentification.
   router.post('/host-key', { ...act, schema: { body: { type: 'object', required: ['host'], additionalProperties: false, properties: { host: str(253), port: { type: 'integer', minimum: 1, maximum: 65535 } } } } },

@@ -272,6 +272,8 @@
       "offline": "offline",
       "saving": "Applying…",
       "unavailable": "Satellite unavailable",
+      "summaryFailover": "Active: {{active}} · failover after {{grace}} s",
+      "summaryFailback": "auto failback",
       "badge": "Satellite: {{name}}",
       "errors": {
         "LICENSE_FEATURE_REQUIRED": "An Enterprise license is required to run an instance on a satellite.",

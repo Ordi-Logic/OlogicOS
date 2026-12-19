@@ -51,7 +51,7 @@ function fakeConnector(o = {}) {
       inspect: async (id) => { need(); return INSPECT(id); }, stats: async () => STATS,
       df: async () => ({ Volumes: [{ Name: 'orphan', UsageData: { Size: 1000, RefCount: 0 } }] }),
       start: rec('start'), stop: rec('stop'), restart: rec('restart'), pause: rec('pause'), unpause: rec('unpause'),
-      remove: rec('remove'), removeImage: rec('removeImage'),
+      remove: rec('remove'), removeImage: rec('removeImage'), removeVolume: rec('removeVolume'),
       pruneImages: async (a) => { w.calls.push(['pruneImages', a]); return { ImagesDeleted: [{}, {}], SpaceReclaimed: 57 }; }, pruneVolumes: async () => ({ VolumesDeleted: ['orphan'], SpaceReclaimed: 1000 }), pruneNetworks: async () => ({ NetworksDeleted: ['x'] }),
       logs: async () => ({ lines: w.logsLines, truncated: false }),
       inspectImage: async (ref) => { w.calls.push(['inspectImage', ref]); return {}; },

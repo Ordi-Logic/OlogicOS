@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@ologicos/sdk';
 import ConfirmDialog from '../components/ConfirmDialog';
-import { base, errText, fmtBytes, post, useAction, type Img, type Snapshot } from '../useDocker';
+import { base, errText, fmtBytes, post, useAction, type Img, type Snapshot, type Vol } from '../useDocker';
 
 type Sub = 'images' | 'volumes' | 'networks';
 const SUBS: Sub[] = ['images', 'volumes', 'networks'];
@@ -13,7 +13,13 @@ export default function Resources({ instanceId, snapshot, canAct, onChanged }: {
   const [sub, setSub] = useState<Sub>('images');
   const [del, setDel] = useState<Img | null>(null);
   const [force, setForce] = useState(false);
+  const [delVol, setDelVol] = useState<Vol | null>(null);
+  const [typed, setTyped] = useState('');
   const act = useAction();
+  const removeVol = () => {
+    if (!delVol) return;
+    void act.run(() => post(`${base(instanceId)}/volumes/remove`, { name: delVol.name, confirm: typed })).then((r) => { if (r) { setDelVol(null); onChanged(); } });
+  };
   const remove = () => {
     if (!del) return;
     void act.run(() => post(`${base(instanceId)}/images/remove`, { id: del.id, force, confirm: true })).then((r) => { if (r) { setDel(null); onChanged(); } });
@@ -46,6 +52,7 @@ export default function Resources({ instanceId, snapshot, canAct, onChanged }: {
               <span className="font-medium text-hud-primary">{v.name}</span><span className="text-xs text-hud-muted">{v.driver}</span>
               <span className="truncate font-mono text-xs text-hud-muted">{v.mountpoint ?? ''}</span>
               {v.unused && <span className={`${badge} text-hud-warn`}>{t('resources.unused')}</span>}
+              <Button className="ml-auto px-2 py-0.5 text-xs" variant="danger" data-testid="dm-volume-delete" disabled={!canAct} onClick={() => { act.clear(); setTyped(''); setDelVol(v); }}>{t('actions.remove')}</Button>
             </li>))}
         </ul>)}
       {sub === 'networks' && (
@@ -58,6 +65,13 @@ export default function Resources({ instanceId, snapshot, canAct, onChanged }: {
               <span className="ml-auto font-mono text-xs text-hud-muted">{n.subnets.join(', ') || '—'}</span>
             </li>))}
         </ul>)}
+      {delVol && (
+        <ConfirmDialog title={t('resources.deleteVolume', { name: delVol.name })} warning={t('resources.deleteVolumeWarning')} confirmLabel={t('actions.remove')} busy={act.busy} disabled={typed !== delVol.name}
+          error={act.error ? errText(t, act.error) : undefined} onCancel={() => setDelVol(null)} onConfirm={removeVol}>
+          <label className="mb-3 flex flex-col gap-1 text-sm">{t('resources.typeVolumeName', { name: delVol.name })}
+            <input data-testid="dm-volume-confirm-input" value={typed} onChange={(e) => setTyped(e.target.value)} className="rounded border border-hud-border bg-hud-surface px-2 py-1" autoComplete="off" />
+          </label>
+        </ConfirmDialog>)}
       {del && (
         <ConfirmDialog title={t('resources.deleteImage', { name: del.tags[0] ?? del.shortId })} warning={t('resources.deleteWarning')} confirmLabel={t('actions.remove')} busy={act.busy}
           error={act.error ? errText(t, act.error) : undefined} onCancel={() => setDel(null)} onConfirm={remove}>

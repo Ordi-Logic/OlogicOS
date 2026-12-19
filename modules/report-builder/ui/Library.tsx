@@ -59,6 +59,9 @@ function Logo({ instanceId, canEdit }: { instanceId: string; canEdit: boolean })
   );
 }
 
+/** Zones de la bibliothèque : hauteur naturelle, sans défilement propre (seule la fenêtre défile). */
+const PANEL = 'shrink-0 [&>div]:overflow-visible';
+
 /** Bibliothèque : modèles configurés + modèles prédéfinis ; génération avec choix de période. */
 export default function Library({ instanceId, templates, lang, onEdit, onNew, onGenerated, reload }: {
   instanceId: string; templates: Template[]; lang: Lang; onEdit: (t: Template | null, seed?: TemplateInput) => void; onNew: () => void; onGenerated: (archiveId: string) => void; reload: () => void;
@@ -90,7 +93,7 @@ export default function Library({ instanceId, templates, lang, onEdit, onNew, on
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-auto">
       {msg && <p className={msg.kind === 'error' ? 'text-hud-danger' : 'text-hud-ok'} role="alert">{msg.text}</p>}
-      <HudPanel title={t('library.templates')} actions={canWrite && <Button variant="primary" onClick={onNew}>{t('library.new')}</Button>}>
+      <HudPanel title={t('library.templates')} collapsible className={PANEL} actions={canWrite && <Button variant="primary" onClick={onNew}>{t('library.new')}</Button>}>
         {!templates.length && <p className="text-sm text-hud-muted" data-testid="rb-no-templates">{t('library.empty')}</p>}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {templates.map((x) => (
@@ -112,7 +115,7 @@ export default function Library({ instanceId, templates, lang, onEdit, onNew, on
         </div>
       </HudPanel>
 
-      <HudPanel title={t('library.presets')}>
+      <HudPanel title={t('library.presets')} collapsible defaultOpen={false} className={PANEL}>
         <div className="grid gap-3 sm:grid-cols-2">
           {(presets.data ?? []).map((p) => (
             <div key={p.presetId} className="rounded-md border border-dashed border-hud-border p-3" data-testid="rb-preset-card">
@@ -128,7 +131,7 @@ export default function Library({ instanceId, templates, lang, onEdit, onNew, on
         </div>
       </HudPanel>
 
-      <HudPanel title={t('settings.title')}><Logo instanceId={instanceId} canEdit={canWrite} /></HudPanel>
+      <HudPanel title={t('settings.title')} collapsible defaultOpen={false} className={PANEL}><Logo instanceId={instanceId} canEdit={canWrite} /></HudPanel>
     </div>
   );
 }

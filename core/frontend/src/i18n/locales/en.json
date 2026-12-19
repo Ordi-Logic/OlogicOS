@@ -1674,5 +1674,12 @@
       "VAULT_TOTP_INVALID": "Invalid two-factor code.",
       "VAULT_TOTP_LOCKED": "Too many wrong codes. Try again later."
     }
+  },
+  "sso": {
+    "title": "Sign in to a site",
+    "connecting": "Signing you in to the site…",
+    "failed": "Cannot continue: this site does not accept portal sign-in or the request has expired.",
+    "retry": "Back to the portal",
+    "invalid": "Invalid sign-in request."
   }
 }

@@ -1,4 +1,5 @@
 import net from 'node:net';
+import { TEMPLATE_IDS, validateCustomHtml } from './login-templates.js';
 
 /** Configuration d'un site : lecture tolérante de `instance.config` (champs plats du manifeste) → objet validé. Aucune E/S. */
 
@@ -85,6 +86,16 @@ export function readConfig(config = {}) {
     authBasic: bool(config.authBasic),
     authToken: bool(config.authToken),
     authRealm: String(config.authRealm ?? 'Restricted').replace(/["\\\r\n]/g, '').slice(0, 80) || 'Restricted',
+    authSso: bool(config.authSso),
+    ssoPortalUrl: String(config.ssoPortalUrl ?? '').trim().replace(/\/+$/, ''),
+    ssoUserIds: CSV(config.ssoUserIds),
+    ssoRoles: CSV(config.ssoRoles).filter((r) => ['admin', 'operator', 'viewer'].includes(r)),
+    authMode: config.authMode === 'form' ? 'form' : 'basic',
+    loginTemplate: TEMPLATE_IDS.includes(config.loginTemplate) ? config.loginTemplate : 'minimal',
+    loginTitle: String(config.loginTitle ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 80), // eslint-disable-line no-control-regex
+    loginMessage: String(config.loginMessage ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 200), // eslint-disable-line no-control-regex
+    loginCustomHtml: typeof config.loginCustomHtml === 'string' ? config.loginCustomHtml : '',
+    sessionHours: int(config.sessionHours, 12, 1, 720),
     publicGlobs: LINES(config.publicGlobs),
     ipAllow: CSV(config.ipAllow),
     ipDeny: CSV(config.ipDeny),
@@ -124,7 +135,17 @@ export function readConfig(config = {}) {
   cfg.downloadRe = cfg.downloadGlobs.map(globToRegExp);
   cfg.allow = ipMatcher(cfg.ipAllow);
   cfg.deny = ipMatcher(cfg.ipDeny);
-  cfg.authRequired = cfg.authBasic || cfg.authToken;
+  cfg.authRequired = cfg.authBasic || cfg.authToken || cfg.authSso;
+  cfg.authForm = (cfg.authBasic && cfg.authMode === 'form') || cfg.authSso; // l'identification par le portail passe toujours par la page de connexion
+  cfg.loginLocal = cfg.authBasic; // formulaire identifiant / mot de passe affiché
+  if (cfg.authSso) {
+    let u = null; try { u = new URL(cfg.ssoPortalUrl); } catch { /* invalide */ }
+    if (!u || !['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash) errors.push('SSO_PORTAL_URL'); else cfg.ssoPortalUrl = u.origin + u.pathname.replace(/\/+$/, '');
+    if (!cfg.ssoUserIds.length && !cfg.ssoRoles.length) errors.push('SSO_NO_ACCESS');
+  }
+  if (config.loginTemplate && !TEMPLATE_IDS.includes(config.loginTemplate)) errors.push('LOGIN_TEMPLATE');
+  const loginErr = validateCustomHtml(cfg.loginCustomHtml, { local: cfg.loginLocal, sso: cfg.authSso });
+  if (loginErr) { errors.push(loginErr); cfg.loginCustomHtml = ''; }
   if (cfg.httpsPort && cfg.tlsSource === 'vault' && !(cfg.certificatePem && cfg.privateKeyPem)) errors.push('CERT_MISSING');
   return { cfg, errors: [...new Set(errors)] };
 }

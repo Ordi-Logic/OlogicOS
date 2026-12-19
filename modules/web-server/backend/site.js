@@ -2,7 +2,9 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 import { mimeOf } from './mime.js';
-import { parseBasic, parseBearer, verifyLink, sha256 } from './auth.js';
+import { parseBasic, parseBearer, verifyLink, sha256, signSession, verifySession, csrfToken, verifyCsrf, readCookie, signState, verifyState } from './auth.js';
+import { randomBytes } from 'node:crypto';
+import { LOGIN_PATH, LOGOUT_PATH, SSO_PATH, SSO_CALLBACK_PATH, LOGIN_HEADERS, loginVars, renderLoginPage } from './login-templates.js';
 
 /**
  * Gestionnaire HTTP d'un site (lecture seule). Dépendances injectées (`deps`) : `cfg()`, `source()` (handle de fichiers du nœud),
@@ -14,6 +16,8 @@ import { parseBasic, parseBearer, verifyLink, sha256 } from './auth.js';
 const MAX_URL = 4096;
 const COMPRESS_MIN = 1024;
 const COMPRESS_MAX = 32 * 1024 * 1024;
+const FORM_PREFIX = '_ologicos/';
+const MAX_LOGIN_BODY = 4096;
 const STATUS_TEXT = { 301: 'Moved Permanently', 304: 'Not Modified', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 413: 'Payload Too Large', 416: 'Range Not Satisfiable', 429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable' };
 const L10N = { fr: { index: 'Index de', up: 'Dossier parent', name: 'Nom', size: 'Taille', date: 'Modifié', empty: 'Dossier vide' }, en: { index: 'Index of', up: 'Parent directory', name: 'Name', size: 'Size', date: 'Modified', empty: 'Empty directory' } };
 
@@ -44,6 +48,26 @@ export function parseRange(header, size) {
 
 const acceptsEncoding = (header, enc) => new RegExp(`(^|[\\s,])${enc}\\s*(;\\s*q=(?!0(\\.0*)?(,|$)))?`, 'i').test(String(header ?? ''));
 const notFoundCode = new Set(['NOT_FOUND', 'NOT_DIR', 'IS_DIR', 'INVALID_INPUT']);
+
+/** `next` du formulaire : chemin local uniquement (jamais d'URL absolue, de `//hôte` ni de retour vers les routes réservées). */
+export function safeNext(v) {
+  const s = typeof v === 'string' ? v : '';
+  if (!s.startsWith('/') || s.startsWith('//') || s.length > 1024 || /[\\\x00-\x1f\x7f]/.test(s) || s.startsWith(`/${FORM_PREFIX}`)) return '/'; // eslint-disable-line no-control-regex
+  return s;
+}
+
+/** Lit un corps borné ; `null` si la limite est dépassée (le flux est vidé, jamais détruit : la réponse reste possible). */
+function readBody(req, max) {
+  return new Promise((resolve, reject) => {
+    let n = 0; let over = false; const chunks = [];
+    req.on('data', (d) => { n += d.length; if (n > max) { over = true; return; } chunks.push(d); });
+    req.on('end', () => resolve(over ? null : Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+/** Compte du portail admis sur ce site : identifiant listé ou rôle listé (un compte suspendu n'est jamais retourné par le cœur). */
+export const ssoAllowed = (cfg, who) => !!who && (cfg.ssoUserIds.includes(String(who.id)) || cfg.ssoRoles.includes(who.role));
 
 export function createSiteHandler(deps) {
   const { stats, log } = deps;
@@ -87,8 +111,10 @@ export function createSiteHandler(deps) {
     const fail = (status, headers = {}) => { rec.denied = status === 403 || status === 429; send(status, STATUS_TEXT[status] ?? 'Error', headers); };
 
     try {
-      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return fail(405, { allow: 'GET, HEAD, OPTIONS' });
       if (!req.url || req.url.length > MAX_URL) return fail(400);
+      const rawPath = req.url.split('?')[0];
+      const formPost = req.method === 'POST' && cfg.authForm && (rawPath === LOGIN_PATH || rawPath === LOGOUT_PATH); // seules routes acceptant POST
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !formPost) return fail(405, { allow: 'GET, HEAD, OPTIONS' });
 
       // 1. HTTP → HTTPS
       if (!info.secure && cfg.redirectHttps && cfg.httpsPort) {
@@ -113,6 +139,9 @@ export function createSiteHandler(deps) {
       if (req.method === 'OPTIONS') {
         return send(204, '', { allow: 'GET, HEAD, OPTIONS', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': 'Authorization, Range, Content-Type', 'access-control-max-age': '600', 'content-length': 0 });
       }
+
+      // 2b. Routes réservées du mode formulaire (avant l'authentification ; jamais servies depuis la source)
+      if (cfg.authForm && `${rel}/`.startsWith(FORM_PREFIX)) return await formRoute(req, res, url, rel, cfg, info, send, lang, rec, fail);
 
       // 3. Authentification (les globs publics et les liens signés valides en sont exemptés)
       const isPublic = !cfg.authRequired || cfg.publicRe.some((re) => re.test(rel));
@@ -177,6 +206,10 @@ export function createSiteHandler(deps) {
     // lien signé
     const sig = url.searchParams.get('_olsig');
     if (sig && deps.auth.linkSecret && verifyLink(await deps.auth.linkSecret(), `/${rel}`, sig)) return { ok: true, user: 'link' };
+    if (cfg.authForm) {
+      const user = verifySession(await deps.auth.linkSecret(), readCookie(req.headers.cookie, info.secure ? '__Host-olws' : 'olws'));
+      if (user && (!deps.auth.active || await deps.auth.active(user))) return { ok: true, user };
+    }
     const authz = req.headers.authorization;
     if (cfg.authToken) {
       const tok = parseBearer(authz);
@@ -201,9 +234,101 @@ export function createSiteHandler(deps) {
 
   function unauthorized(cfg, send, req, url, a) {
     const headers = { 'cache-control': 'no-store' };
-    if (cfg.authBasic) headers['www-authenticate'] = `Basic realm="${cfg.authRealm}", charset="UTF-8"`;
+    if (cfg.authForm && !a.attempted && ['GET', 'HEAD'].includes(req.method) && /text\/html/.test(String(req.headers.accept ?? ''))) {
+      const next = safeNext(`${url.pathname}${url.search}`);
+      return send(303, '', { ...headers, location: `${LOGIN_PATH}${next === '/' ? '' : `?next=${encodeURIComponent(next)}`}`, 'content-length': 0 });
+    }
+    if (cfg.authForm) { if (cfg.authToken) headers['www-authenticate'] = `Bearer realm="${cfg.authRealm}"`; } else if (cfg.authBasic) headers['www-authenticate'] = `Basic realm="${cfg.authRealm}", charset="UTF-8"`;
     else if (cfg.authToken) headers['www-authenticate'] = `Bearer realm="${cfg.authRealm}"`;
     return send(401, STATUS_TEXT[401], headers);
+  }
+
+  /** `GET|POST /_ologicos/login`, `POST /_ologicos/logout` ; tout autre chemin réservé : 404. */
+  async function formRoute(req, res, url, rel, cfg, info, send, lang, rec, fail) {
+    const secure = info.secure;
+    const cookieName = secure ? '__Host-olws' : 'olws';
+    const flags = `Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+    const secret = await deps.auth.linkSecret();
+    const page = (status, error, next, extra = {}) => send(status, renderLoginPage(cfg, loginVars({ cfg, lang, next, csrf: csrfToken(secret, info.clientIp), error })), { ...LOGIN_HEADERS, ...extra });
+    const path = `/${rel}`;
+
+    if (path === LOGOUT_PATH && req.method === 'POST') {
+      return send(303, '', { 'set-cookie': `${cookieName}=; ${flags}; Max-Age=0`, location: LOGIN_PATH, 'cache-control': 'no-store', 'content-length': 0 });
+    }
+    if (path === SSO_PATH || path === SSO_CALLBACK_PATH) {
+      if (!cfg.authSso || !deps.sso || !['GET', 'HEAD'].includes(req.method)) return fail(404);
+      return path === SSO_PATH ? ssoStart(req, url, cfg, info, send, secret, flags) : ssoCallback(req, url, cfg, info, send, secret, flags, page, rec, cookieName);
+    }
+    if (path !== LOGIN_PATH) return fail(404);
+    const next = safeNext(url.searchParams.get('next'));
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const user = verifySession(secret, readCookie(req.headers.cookie, cookieName));
+      if (user && (!deps.auth.active || await deps.auth.active(user))) { rec.user = user; return send(303, '', { location: next, 'cache-control': 'no-store', 'content-length': 0 }); }
+      return page(200, '', next);
+    }
+    if (req.method !== 'POST') return fail(405, { allow: 'GET, HEAD, POST' });
+    if (!cfg.loginLocal) return fail(404); // identification par le portail seulement : pas de formulaire local
+    if (!/^application\/x-www-form-urlencoded\b/i.test(String(req.headers['content-type'] ?? ''))) return fail(415);
+    const raw = await readBody(req, MAX_LOGIN_BODY);
+    if (raw === null) return fail(413);
+    const form = new URLSearchParams(raw);
+    const fnext = safeNext(form.get('next'));
+    const user = String(form.get('username') ?? ''); const password = String(form.get('password') ?? '');
+    if (!verifyCsrf(secret, info.clientIp, form.get('csrf'))) return page(403, 'CSRF', fnext);
+    if (!user || user.length > 128 || password.length > 512) return page(401, 'AUTH', fnext);
+    const key = `${info.clientIp}|${user.toLowerCase()}`;
+    const blocked = deps.lockout.blockedFor(key);
+    if (blocked) { rec.denied = true; return page(429, 'BLOCKED', fnext, { 'retry-after': String(blocked) }); }
+    const name = await deps.auth.basic(user, password);
+    if (!name) { deps.lockout.fail(key); rec.authFail = true; return page(401, 'AUTH', fnext); }
+    deps.lockout.ok(key);
+    rec.user = name;
+    const ttl = cfg.sessionHours * 3600;
+    const value = signSession(secret, name, Math.floor(Date.now() / 1000) + ttl);
+    return send(303, '', { 'set-cookie': `${cookieName}=${value}; ${flags}; Max-Age=${ttl}`, location: fnext, 'cache-control': 'no-store', 'content-length': 0 });
+  }
+
+  /** Hôte demandé = l'un des FQDN du site (ou, pour un site par défaut sans FQDN, l'hôte reçu) : base de l'URL de retour. */
+  function originOf(cfg, info, req) {
+    const bare = String(info.host ?? '').toLowerCase();
+    if (!/^[a-z0-9.\-]{1,253}$|^[0-9a-f:]{2,45}$/.test(bare)) return null;
+    const ok = cfg.hosts.some((h) => h === bare || (h.startsWith('*.') && bare.endsWith(h.slice(1)) && bare.length > h.length - 1)) || (cfg.isDefault && !cfg.hosts.length);
+    if (!ok) return null;
+    // `info.host` est sans port : on le reprend de l'en-tête Host (le cœur le retire pour la correspondance des sites).
+    const m = /:(\d{1,5})$/.exec(String(req?.headers?.host ?? '').trim());
+    const port = m && Number(m[1]) >= 1 && Number(m[1]) <= 65535 ? `:${Number(m[1])}` : '';
+    const name = bare.includes(':') ? `[${bare}]` : bare;
+    return `${info.secure ? 'https' : 'http'}://${name}${port}`;
+  }
+
+  /** `GET /_ologicos/sso` : mémorise la demande (état signé + nonce lié au navigateur) puis renvoie vers le portail. */
+  async function ssoStart(req, url, cfg, info, send, secret) {
+    const origin = originOf(cfg, info, req);
+    if (!origin) return send(404, STATUS_TEXT[404]);
+    const nonce = randomBytes(16).toString('base64url');
+    const state = signState(secret, { i: deps.instanceId, o: origin, n: nonce, x: safeNext(url.searchParams.get('next')), e: Math.floor(Date.now() / 1000) + 600 });
+    const target = `${cfg.ssoPortalUrl}/sso?${new URLSearchParams({ moduleId: 'web-server', instanceId: deps.instanceId, state })}`;
+    return send(303, '', { location: target, 'cache-control': 'no-store', 'content-length': 0, 'set-cookie': `olws-sso=${nonce}; Path=${SSO_PATH}; HttpOnly; SameSite=Lax; Max-Age=600${info.secure ? '; Secure' : ''}` });
+  }
+
+  /** `GET /_ologicos/sso/callback?code&state` : échange du ticket, contrôle d'accès du site, ouverture de session. */
+  async function ssoCallback(req, url, cfg, info, send, secret, flags, page, rec, cookieName) {
+    const key = `${info.clientIp}|sso`;
+    const blocked = deps.lockout.blockedFor(key);
+    if (blocked) { rec.denied = true; return page(429, 'BLOCKED', '/', { 'retry-after': String(blocked) }); }
+    const state = String(url.searchParams.get('state') ?? ''); const st = verifyState(secret, state);
+    const nonce = readCookie(req.headers.cookie, 'olws-sso');
+    const clear = `olws-sso=; Path=${SSO_PATH}; HttpOnly; SameSite=Lax; Max-Age=0${info.secure ? '; Secure' : ''}`;
+    if (!st || st.i !== deps.instanceId || !nonce || nonce !== st.n) { deps.lockout.fail(key); rec.authFail = true; return page(401, 'SSO_FAILED', '/', { 'set-cookie': clear }); }
+    let who = null;
+    try { who = await deps.sso.redeem({ code: url.searchParams.get('code'), instanceId: deps.instanceId, state }); } catch { who = null; }
+    if (!who) { deps.lockout.fail(key); rec.authFail = true; return page(401, 'SSO_FAILED', '/', { 'set-cookie': clear }); }
+    if (!ssoAllowed(cfg, who)) { rec.denied = true; rec.authFail = true; return page(403, 'SSO_DENIED', '/', { 'set-cookie': clear }); }
+    deps.lockout.ok(key);
+    rec.user = `portal:${who.id}`;
+    const ttl = cfg.sessionHours * 3600;
+    const value = signSession(secret, `portal:${who.id}`, Math.floor(Date.now() / 1000) + ttl);
+    return send(303, '', { 'set-cookie': [`${cookieName}=${value}; ${flags}; Max-Age=${ttl}`, clear], location: safeNext(st.x), 'cache-control': 'no-store', 'content-length': 0 });
   }
 
   async function notFound(h, cfg, send, req, rec) {

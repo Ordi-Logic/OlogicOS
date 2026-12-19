@@ -31,7 +31,23 @@ Certificat du **coffre-fort** (emplacement `tls`, type `certificate`) ou saisi, 
 
 ## Authentification (cumulable)
 
-IP/CIDR (autoriser / refuser) → limitation de débit par IP → authentification → règles de chemin. **Basic** (comptes du site, `scrypt`, temps constant, verrouillage progressif), **jeton d'API** `Authorization: Bearer owsk_…` (haché SHA-256, affiché une seule fois, expiration), **liens signés temporaires** (`?_olsig=`, HMAC lié au chemin), chemins publics exemptés par motif. L'IP cliente vient de `X-Forwarded-For` uniquement derrière un proxy de confiance déclaré. *Non livré :* connexion par comptes OlogicOS (SSO) — nécessite un service d'identité du cœur, voir TODO.
+IP/CIDR (autoriser / refuser) → limitation de débit par IP → authentification → règles de chemin. **Basic** (comptes du site, `scrypt`, temps constant, verrouillage progressif), **jeton d'API** `Authorization: Bearer owsk_…` (haché SHA-256, affiché une seule fois, expiration), **liens signés temporaires** (`?_olsig=`, HMAC lié au chemin), chemins publics exemptés par motif. L'IP cliente vient de `X-Forwarded-For` uniquement derrière un proxy de confiance déclaré. **Compte du portail OlogicOS** (`authSso`, option supplémentaire) : voir ci-dessous.
+
+### Page de connexion (mode formulaire)
+
+`authMode: form` (avec `authBasic`) remplace la boîte Basic du navigateur par une **page de connexion** : 4 modèles intégrés (`minimal`, `card`, `split`, `dark`, FR/EN selon `Accept-Language`, clair/sombre automatique) ou **votre propre page**. Titre, message d'accueil et durée de session (`sessionHours`, 1–720 h, défaut 12) se règlent par site.
+
+- Routes réservées `/_ologicos/login` (GET/POST) et `/_ologicos/logout` (POST), traitées avant l'authentification et jamais servies depuis la source. Un navigateur (`Accept: text/html`) non connecté est redirigé (303) vers `/_ologicos/login?next=…` ; un client API reçoit `401` (sans `WWW-Authenticate: Basic`). Jeton Bearer, lien signé et en-tête Basic restent acceptés.
+- Session : cookie `HttpOnly`, `SameSite=Lax` (`__Host-olws` + `Secure` en HTTPS) signé HMAC, **sans état** (fonctionne sur satellite) ; un compte supprimé ou désactivé perd sa session en ≤ 30 s. Jeton CSRF lié à l'IP, `next` limité aux chemins locaux, verrouillage progressif et alerte `auth_failures` identiques au mode Basic.
+- **Page personnalisée** : onglet Paramètres → *Accès* → **Télécharger le modèle**, modifiez-le, puis **Téléverser ma page** (≤ 256 Kio) ; **Aperçu** avant d'enregistrer. Variables (échappées HTML) : `{{title}} {{message}} {{error}} {{action}} {{next}} {{csrf}} {{realm}} {{lang}} {{label.username}} {{label.password}} {{label.submit}}`. Obligatoire : `<form method="post" action="{{action}}">` avec les champs `username`, `password` et `csrf` (`{{csrf}}`) ; `next` facultatif. CSP stricte imposée : pas de JavaScript ni de ressource externe (images en `data:`, styles en ligne). Une page invalide met le site en erreur de configuration (`LOGIN_HTML_INVALID`, `LOGIN_HTML_TOO_LARGE`) ; « Vérifier la configuration » la signale avant l'enregistrement.
+
+### Compte du portail OlogicOS (SSO par redirection)
+
+Permission `sso:portal` (`ctx.sso`, service `core/backend/src/sso/`). Le visiteur clique « Se connecter avec OlogicOS » sur la page de connexion du site ; il est renvoyé vers `<portail>/sso` où il s'identifie normalement (**2FA incluse**) ; son mot de passe n'est **jamais** saisi sur le site. Le portail renvoie alors vers `/_ologicos/sso/callback` avec un **ticket à usage unique** (60 s, lié au module, à l'instance et à l'état de la demande) que le site échange contre l'identité du compte.
+
+- Réglages du site : `authSso`, `ssoPortalUrl` (adresse du portail joignable par les visiteurs, préremplie avec l'adresse courante), **comptes** (`ssoUserIds`) et/ou **rôles** (`ssoRoles`) autorisés — au moins un des deux. Un compte suspendu n'entre jamais ; retiré de la liste, suspendu ou supprimé, il perd sa session en ≤ 30 s. Peut être combiné avec les comptes locaux (la page propose alors les deux) ; sans compte local, il n'y a pas de formulaire et `POST /_ologicos/login` répond 404.
+- Sécurité : l'état de la demande est signé par le site (origine = l'un de ses FQDN, expiration 10 min) et lié au navigateur par un cookie `olws-sso` (un ticket intercepté est inutilisable ailleurs) ; l'URL de retour vient de cet état signé, jamais d'un paramètre libre ; essais invalides comptés par le verrouillage progressif ; événement d'audit `sso.ticket` côté cœur.
+- **Maître seulement** : `ctx.sso` n'existe pas sur un satellite ; un site satellite avec `authSso` est en erreur de configuration `SSO_UNAVAILABLE`. Une page personnalisée doit contenir `{{ssoUrl}}` (lien) ; `{{#local}}…{{/local}}`, `{{#sso}}…{{/sso}}` et `{{#both}}…{{/both}}` affichent un bloc selon les méthodes actives.
 
 ## Statistiques
 

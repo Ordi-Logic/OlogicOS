@@ -323,3 +323,180 @@ test('événements : bind_failed puis bind_recovered quand le conflit disparaît
   assert.ok(events.some((e) => e.type === 'web-server.bind_recovered'), 'rétablissement signalé');
   assert.equal((await get(port, '/', { host: 'a.test' })).status, 200);
 });
+
+// --- mode d'authentification « formulaire » (pages de connexion) ---------------------------------------------------
+const send = (port, p, { method = 'GET', body, headers = {} } = {}) => new Promise((resolve, reject) => {
+  const data = body === undefined ? null : Buffer.from(body);
+  const r = http.request({ host: '127.0.0.1', port, path: p, method, headers: { host: 'site.test', ...(data ? { 'content-type': 'application/x-www-form-urlencoded', 'content-length': data.length } : {}), ...headers }, agent: false }, (res) => {
+    const chunks = []; res.on('data', (c) => chunks.push(c)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }));
+  });
+  r.on('error', reject); r.end(data);
+});
+const formBody = (o) => new URLSearchParams(o).toString();
+const HTML = { accept: 'text/html' };
+const csrfOf = (html) => /name="csrf" value="([^"]+)"/.exec(html)[1];
+
+async function formSite(extra = {}) {
+  const s = await setup({ files: { ...SITE, 'public/open.txt': 'open' } });
+  const st = await s.rt.apply(await s.instance({ authBasic: true, authMode: 'form', publicGlobs: 'public/**', ...extra }));
+  const { salt, hash } = await hashPassword('s3cret-pass');
+  await s.ctx.db.forInstance('s1').collection('users').updateOne({ name: 'alice' }, { $set: { name: 'alice', salt, hash, enabled: true } }, { upsert: true });
+  return { ...s, st, port: st.cfg.httpPort };
+}
+const login = async (port, user, pw, next = '/a.txt') => {
+  const page = await send(port, `/_ologicos/login?next=${encodeURIComponent(next)}`);
+  return send(port, '/_ologicos/login', { method: 'POST', body: formBody({ username: user, password: pw, csrf: csrfOf(page.body), next }) });
+};
+
+test('formulaire : redirection navigateur vs 401 API, connexion, session, déconnexion', async () => {
+  const { port, st } = await formSite({ authToken: true });
+  const nav = await send(port, '/a.txt?x=1', { headers: HTML });
+  assert.equal(nav.status, 303); assert.equal(nav.headers.location, `/_ologicos/login?next=${encodeURIComponent('/a.txt?x=1')}`);
+  const api = await send(port, '/a.txt'); assert.equal(api.status, 401); assert.doesNotMatch(String(api.headers['www-authenticate']), /Basic/);
+  assert.equal((await send(port, '/public/open.txt')).body, 'open');
+  const page = await send(port, '/_ologicos/login');
+  assert.equal(page.status, 200); assert.match(page.headers['content-security-policy'], /form-action 'self'/); assert.equal(page.headers['cache-control'], 'no-store');
+  assert.match(page.body, /name="username"/);
+  const ok = await login(port, 'alice', 's3cret-pass');
+  assert.equal(ok.status, 303); assert.equal(ok.headers.location, '/a.txt');
+  const cookie = ok.headers['set-cookie'][0]; assert.match(cookie, /^olws=.*HttpOnly.*SameSite=Lax/); assert.doesNotMatch(cookie, /Secure/);
+  const jar = { cookie: cookie.split(';')[0] };
+  assert.equal((await send(port, '/a.txt', { headers: jar })).body, 'hello world');
+  assert.equal((await send(port, '/_ologicos/login', { headers: jar })).status, 303, 'déjà connecté');
+  const forged = jar.cookie.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
+  assert.equal((await send(port, '/a.txt', { headers: { cookie: forged } })).status, 401);
+  const out = await send(port, '/_ologicos/logout', { method: 'POST', body: '' });
+  assert.match(out.headers['set-cookie'][0], /Max-Age=0/);
+  assert.ok(st.stats.current().authFail === undefined || st.stats.current().authFail === 0);
+});
+
+test('formulaire : mauvais mot de passe, verrouillage, CSRF, next hostile, compte supprimé', async () => {
+  const { port, st, ctx, rt } = await formSite();
+  const bad = await login(port, 'alice', 'mauvais'); assert.equal(bad.status, 401); assert.match(bad.body, /role="alert">[^<]+/);
+  assert.ok(st.stats.current().authFail >= 1);
+  const noCsrf = await send(port, '/_ologicos/login', { method: 'POST', body: formBody({ username: 'alice', password: 's3cret-pass', csrf: 'x', next: '/' }) });
+  assert.equal(noCsrf.status, 403); assert.equal(noCsrf.headers['set-cookie'], undefined);
+  for (const evil of ['//evil.test/x', 'https://evil.test/', '/\\evil', '/_ologicos/login']) {
+    const r = await login(port, 'alice', 's3cret-pass', evil); assert.equal(r.headers.location, '/', evil);
+  }
+  const wrongType = await send(port, '/_ologicos/login', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } }); assert.equal(wrongType.status, 415);
+  const big = await send(port, '/_ologicos/login', { method: 'POST', body: 'x='.padEnd(9000, 'y') }); assert.equal(big.status, 413);
+  assert.equal((await send(port, '/_ologicos/autre')).status, 404);
+  assert.equal((await send(port, '/a.txt', { method: 'POST', body: 'a=b' })).status, 405);
+  // session révoquée quand le compte disparaît
+  const ok = await login(port, 'alice', 's3cret-pass'); const jar = { cookie: ok.headers['set-cookie'][0].split(';')[0] };
+  assert.equal((await send(port, '/a.txt', { headers: jar })).status, 200);
+  await ctx.db.forInstance('s1').collection('users').deleteOne({ name: 'alice' }); rt.get('s1').activeCache.clear();
+  assert.equal((await send(port, '/a.txt', { headers: jar })).status, 401);
+  // verrouillage progressif sur le formulaire
+  let last; for (let i = 0; i < 7; i++) last = await login(port, 'bob', `x${i}`);
+  assert.equal(last.status, 429); assert.ok(Number(last.headers['retry-after']) > 0);
+});
+
+test('formulaire : Bearer et lien signé restent valides ; mode basic inchangé', async () => {
+  const { port, ctx, rt } = await formSite({ authToken: true });
+  const { newToken } = await import('../../../modules/web-server/backend/auth.js');
+  const t = newToken();
+  await ctx.db.forInstance('s1').collection('tokens').insertOne({ tid: 'x', name: 'ci', hash: t.hash, prefix: t.prefix, expiresAt: null });
+  assert.equal((await send(port, '/a.txt', { headers: { authorization: `Bearer ${t.token}` } })).body, 'hello world');
+  const sig = signLink(await rt.linkSecret(rt.get('s1')), '/a.txt', Math.floor(Date.now() / 1000) + 60);
+  assert.equal((await send(port, `/a.txt?_olsig=${sig}`)).body, 'hello world');
+  const b = await setup({ files: SITE });
+  const bst = await b.rt.apply(await b.instance({ authBasic: true }, 'b1'));
+  const r = await send(bst.cfg.httpPort, '/a.txt', { headers: HTML }); assert.equal(r.status, 401); assert.match(r.headers['www-authenticate'], /^Basic/);
+  assert.equal((await send(bst.cfg.httpPort, '/_ologicos/login')).status, 401, 'pas de page de connexion en mode basic');
+});
+
+test('formulaire : modèles, page personnalisée, échappement et validation', async () => {
+  const tpl = await import('../../../modules/web-server/backend/login-templates.js');
+  for (const id of tpl.TEMPLATE_IDS) {
+    assert.equal(tpl.validateCustomHtml(tpl.downloadableTemplate(id)), null, id);
+    assert.doesNotMatch(tpl.templateSource(id), /#[0-9a-f]{3,8}\b|<script|https?:\/\//i, `${id} : ni hex, ni script, ni ressource externe`);
+  }
+  const custom = '<!doctype html><title>{{title}}</title><form method="post" action="{{action}}"><input type="hidden" name="csrf" value="{{csrf}}"><input name="username"><input name="password" type="password"></form><p>{{message}}</p>';
+  const { port } = await formSite({ loginCustomHtml: custom, loginTitle: '<script>x</script>', loginMessage: 'Bienvenue "ici"' });
+  const page = await send(port, '/_ologicos/login');
+  assert.match(page.body, /<title>&lt;script&gt;x&lt;\/script&gt;<\/title>/); assert.doesNotMatch(page.body, /<script>x/); assert.match(page.body, /&quot;ici&quot;/);
+  assert.equal(tpl.validateCustomHtml('<p>rien</p>'), 'LOGIN_HTML_INVALID');
+  assert.equal(tpl.validateCustomHtml(`${custom}${'x'.repeat(300 * 1024)}`), 'LOGIN_HTML_TOO_LARGE');
+  assert.ok(readConfig({ source: 'a:b', httpPort: 80, authBasic: true, loginCustomHtml: '<p>x</p>' }).errors.includes('LOGIN_HTML_INVALID'));
+  assert.ok(readConfig({ source: 'a:b', httpPort: 80, loginTemplate: 'nope' }).errors.includes('LOGIN_TEMPLATE'));
+  assert.equal(readConfig({ source: 'a:b', httpPort: 80, sessionHours: 99999 }).cfg.sessionHours, 12);
+});
+
+// --- identification par compte du portail (SSO par redirection) ----------------------------------------------------
+async function ssoSite(extra = {}, { withSso = true } = {}) {
+  const { createSsoService } = await import('./sso/service.js');
+  const s = await setup({ files: SITE });
+  const accounts = { u1: { _id: 'u1', email: 'a@x.test', role: 'operator', isActive: true }, u2: { _id: 'u2', email: 'b@x.test', role: 'viewer', isActive: true }, u3: { _id: 'u3', email: 'c@x.test', role: 'admin', isActive: true } };
+  const rows = [];
+  const svc = createSsoService({ db: { collection: () => ({ insertOne: async (d) => { rows.push(d); return {}; }, findOne: async (f) => rows.find((r) => r.hash === f.hash) ?? null, deleteOne: async (f) => { const i = rows.findIndex((r) => r.hash === f.hash); if (i >= 0) rows.splice(i, 1); return { deletedCount: i >= 0 ? 1 : 0 }; } }) }, users: { findById: async (id) => accounts[id] ?? null } });
+  if (withSso) { s.ctx.sso = svc.forModule('web-server'); s.rt.init(s.ctx); }
+  const st = await s.rt.apply(await s.instance({ authSso: true, ssoPortalUrl: 'http://portal.test:3000/', ssoUserIds: 'u1', ssoRoles: 'admin', ...extra }));
+  /** Parcours complet : site → portail (simulé) → site. */
+  const signIn = async (userId, { cookie = true } = {}) => {
+    const port = st.cfg.httpPort;
+    const start = await send(port, '/_ologicos/sso?next=%2Fa.txt');
+    assert.equal(start.status, 303);
+    const to = new URL(start.headers.location);
+    assert.equal(to.origin, 'http://portal.test:3000'); assert.equal(to.pathname, '/sso'); assert.equal(to.searchParams.get('moduleId'), 'web-server'); assert.equal(to.searchParams.get('instanceId'), 's1');
+    const jar = start.headers['set-cookie'][0].split(';')[0];
+    const back = await svc.issue({ user: { id: userId }, moduleId: 'web-server', instanceId: 's1', state: to.searchParams.get('state') });
+    const cb = new URL(back.redirect);
+    const res = await send(port, `${cb.pathname}${cb.search}`, { headers: cookie ? { cookie: jar } : {} });
+    return { res, cb, jar, state: to.searchParams.get('state') };
+  };
+  return { ...s, st, port: st.cfg.httpPort, svc, accounts, signIn };
+}
+
+test('SSO portail : parcours complet, session, liste d\'accès par compte ou rôle, révocation', async () => {
+  const { port, signIn, accounts, rt, svc } = await ssoSite();
+  const nav = await send(port, '/a.txt', { headers: HTML });
+  assert.equal(nav.status, 303);
+  const page = await send(port, nav.headers.location);
+  assert.match(page.body, /class="sso" href="\/_ologicos\/sso/); assert.doesNotMatch(page.body, /name="password"/, 'SSO seul : pas de formulaire local');
+  assert.equal((await send(port, '/_ologicos/login', { method: 'POST', body: 'a=b' })).status, 404);
+
+  const ok = await signIn('u1');
+  assert.equal(ok.res.status, 303); assert.equal(ok.res.headers.location, '/a.txt');
+  const cookies = ok.res.headers['set-cookie']; const sess = cookies.find((c) => c.startsWith('olws=')).split(';')[0];
+  assert.match(cookies.join('\n'), /olws-sso=; .*Max-Age=0/);
+  assert.equal((await send(port, '/a.txt', { headers: { cookie: sess } })).body, 'hello world');
+  // ticket rejoué
+  const replay = await send(port, `${ok.cb.pathname}${ok.cb.search}`, { headers: { cookie: ok.jar } });
+  assert.equal(replay.status, 401);
+  // sans le cookie du navigateur qui a démarré la demande
+  assert.equal((await signIn('u1', { cookie: false })).res.status, 401);
+  // liste d'accès : u2 (viewer) refusé, u3 (rôle admin) admis
+  assert.equal((await signIn('u2')).res.status, 403);
+  assert.equal((await signIn('u3')).res.status, 303);
+  // état falsifié
+  const forged = await send(port, `/_ologicos/sso/callback?code=${'a'.repeat(43)}&state=${'b'.repeat(60)}`, { headers: { cookie: 'olws-sso=zzz' } });
+  assert.equal(forged.status, 401);
+  // compte suspendu ou retiré de la liste : la session tombe
+  accounts.u1.isActive = false; rt.get('s1').activeCache.clear();
+  assert.equal((await send(port, '/a.txt', { headers: { cookie: sess } })).status, 401);
+  accounts.u1.isActive = true; rt.get('s1').activeCache.clear();
+  assert.equal((await send(port, '/a.txt', { headers: { cookie: sess } })).status, 200);
+  rt.get('s1').cfg.ssoUserIds = []; rt.get('s1').activeCache.clear();
+  assert.equal((await send(port, '/a.txt', { headers: { cookie: sess } })).status, 401);
+  assert.ok(svc);
+});
+
+test('SSO portail : avec comptes locaux, hôte inconnu, configuration invalide, satellite', async () => {
+  const both = await ssoSite({ authBasic: true });
+  const page = await send(both.port, '/_ologicos/login');
+  assert.match(page.body, /name="password"/); assert.match(page.body, /class="sso"/); assert.match(page.body, /class="or"/);
+  assert.equal((await send(both.port, '/_ologicos/sso', { headers: { host: 'evil.test' } })).status, 404, 'hôte hors FQDN du site');
+  // le port de l'en-tête Host doit survivre dans l'URL de retour (état signé)
+  const started = await send(both.port, '/_ologicos/sso', { headers: { host: 'site.test:8080' } });
+  assert.equal(started.status, 303, 'redirection vers le portail');
+  const st = new URL(started.headers.location).searchParams.get('state');
+  assert.ok(st, 'état présent');
+  assert.ok(Buffer.from(st.split('.')[0], 'base64url').toString().includes('site.test:8080'), 'port conservé dans l\'origine signée');
+  assert.ok(readConfig({ source: 'a:b', httpPort: 80, authSso: true, ssoPortalUrl: 'javascript:x', ssoRoles: 'admin' }).errors.includes('SSO_PORTAL_URL'));
+  assert.ok(readConfig({ source: 'a:b', httpPort: 80, authSso: true, ssoPortalUrl: 'http://p.test' }).errors.includes('SSO_NO_ACCESS'));
+  assert.deepEqual(readConfig({ source: 'a:b', httpPort: 80, authSso: true, ssoPortalUrl: 'https://p.test/', ssoRoles: 'admin,root' }).cfg.ssoRoles, ['admin']);
+  const sat = await ssoSite({}, { withSso: false });
+  assert.ok(sat.st.errors.includes('SSO_UNAVAILABLE'), 'pas de ctx.sso (satellite) : erreur de configuration explicite');
+});

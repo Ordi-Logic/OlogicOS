@@ -1674,5 +1674,12 @@
       "VAULT_TOTP_INVALID": "Code de double authentification invalide.",
       "VAULT_TOTP_LOCKED": "Trop de codes erronés. Réessayez plus tard."
     }
+  },
+  "sso": {
+    "title": "Connexion à un site",
+    "connecting": "Connexion au site en cours…",
+    "failed": "Impossible de continuer : ce site n'accepte pas l'identification par le portail ou la demande a expiré.",
+    "retry": "Revenir au portail",
+    "invalid": "Demande de connexion invalide."
   }
 }

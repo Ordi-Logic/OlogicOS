@@ -1,5 +1,4 @@
 - Module Linux host - Ajout de la détection des services géré par d'autre module ex: Docker
-- Module de bloc note (avec synthase json, xml, text, yaml, javascript, html). Ouverture de fichier à partir des dépôt configuré.
 - Amélioration du module de graphique pour utilisé les données des base de données
 - Amélioration des modules de base de données pour permettre d'avantage de chose. 
 - Correctif dans le module de création graphique la sauvegarde n'indique pas avoir réussi et le message de non sauvegarde reste en place.
@@ -7,6 +6,7 @@
 - Voir a créé un système de licence online avec renouvellement automatique
 - Ajouter des tools dans l'engin d'automatisation pour permettre à l'IA de planifier des tâches.
 - Amélioré l'engin d'automatisation pour facilité la préparation de tâche. Par exemple formulaire pour CRON, meilleur accompagnement pour l'étape d'Action. Par exemple si je demande la production d'un rapport je devrait pouvoir le sélectionné.
+- Module automatisation : Version avancé style node-red
 - mauvais tools utilisé pour les mise à jour (a utilisé sécurité au lieu de all)
 - Amélioration du module de rapport. Actuellement je ne semble pas capable de faire un rapport des mises à jour disponible dans mes environnements. Possiblement qu'une meilleur exposition des données permettrait de produire de meilleurs rapport. Par exemple si chaque module expose un schema de données l'outils de rapport pourrais nous données de meilleur information à la construction.
 - Remplacement du Bastion SSH par un module de remote (RDP, Telnet, SSH, VNC)
@@ -19,22 +19,19 @@
 - Amélioration des outils MCP - Permettre de modifier le type lecture seul ou destructif (possiblement changé le terme destructif pour modification) (read, write, destructive)
 - Amélioration du copilot pour éviter qu'il n'invente des instanceId
 - Module serveur FTP, TFTP basé sur les dépôts de fichier configuré (HTTP(S) livré : `web-server`, voir `docs/serveurs-web.md`). Peut fonctionné sur satellite.
-- Module web-server : connexion par comptes OlogicOS (SSO) — nécessite un service d'identité du cœur (mot de passe + 2FA + rôles) ; ACME/Let's Encrypt ; reverse-proxy ; HTTP/2.
-- Module Linux host : Correction : Liste des services a une hauteur fix au lieu de prendre l'espace disponible
+- Module web-server : ACME/Let's Encrypt ; reverse-proxy ; HTTP/2.
 - Module Windows : Amélioration : Amélioration de la détection de présence car actuellement il indique dégradé alors de la machine est injoignable car elle est éteinte.
 - Module Wordpress
 - Module Git
 - Amélioration copilot : Lors d'un erreur avec un outils prendre en note le pourquoi si c'est une erreur de la part de l'IA dans une mémoire IA
 - Satellites : planification autonome sur le satellite pendant une coupure du lien (aujourd'hui la collecte est pilotée par le maître, donc en pause hors ligne)
 - Satellites : relais des corps de requête non JSON (les grosses réponses sont déjà tirées par morceaux)
-- *Satellites : Communication sur un port séparé
 - Module docker : Déploiement de Ollama dans les templates
 - Module linux : ajout de déploiement de certain système comme dans docker
 - Module linux : le log de mise à jour semble coupé avant la fin.
 - Associé les instance à l'utilisateur avec possibilité de rendre public
 - Dashboard par utilisateur
 - Possibilité de désinstaller un satellite à distance
-- Permettre de lancer un instance sur plusieurs satellite, par exemple webserver pourrait offrir de la redondance. Il faut par contre travaillé la source de stockage.
 - Module MongoDB : Afficher les collection en ordre alphabétique / Filtre validation de syntaxe
 - Module OPNSense : Onglet Services & Sytèmes, section journaux pourrait prendre plus de place / Services & Démons pourrait en prendre moins.
 - Module : API Builder
@@ -42,8 +39,13 @@
 - Support de Duo Mobile
 - Identification facial avec NIP (Roulette controler à la main)
 - Mises à jour automatiques sous Windows : à valider sur une VM Windows réelle (verrous de dossiers, tar.exe, npm.cmd, run.cmd jamais exécutés) ; limites connues : les installations faites avec l'ancien run.cmd sont refusées (WINDOWS_RUNNER_OUTDATED), PM2 sous Windows non pris en charge
-- Module Web Server ajouter un option pour mettre un API rataché basé sur les BD du système et ajouter une page de login en modèle et la possibilité de fournir une personnalisé.
+- Module Web Server : Ajouter un option pour mettre un API rataché basé sur les BD du système 
 - Module docker : Affichage Console
-- Report builder nouveau modèle pour les sites Web et pour Cloudflare
-- File manager : Permettre de masqué Mes stockages
-- Module Docker : Possibilité de supprimer les volumes
+- Meilleur implantation des satellite en erreur
+- sUITE À UNE MISE ÀJOUR DU MAITRE FAIRE UN REFRESH DE L'INTERFACE
+- Déploiement Satellite : Attention si volume existe déjà dans docker.
+- NEED TEST : Error sat docker : {"level":50,"time":1797661105460,"pid":1,"hostname":"c93ffcdf4177","module":"web-server","err":"Cannot find package '@peculiar/x509' imported from /app/modules/web-server/backend/selfsigned.js","msg":"Module ignoré"}
+- Docker : Suppression des images orpheline fini avec Hote injoignable
+- Module : Web Editor
+- Module : NodeJs
+- À ÉTUDIER : Module Gestionnaire de Fichier : Ajout de Git comme source.

@@ -6,7 +6,7 @@ import { Field, Notice } from './shared';
 import { useDeployTargets, useSatelliteActions, useSatellites, type DeployBody, type Deployment, type Satellite, type SatelliteStatus } from './satellitesApi';
 
 const DOT: Record<SatelliteStatus, string> = { online: 'bg-hud-ok', offline: 'bg-hud-danger', pending: 'bg-hud-warn', revoked: 'bg-hud-muted' };
-type Mode = { kind: 'create' | 'host' } | { kind: 'revoke' | 'delete'; item: Satellite } | null;
+type Mode = { kind: 'create' | 'host' } | { kind: 'revoke' | 'delete' | 'dockerHost'; item: Satellite } | null;
 
 /** Message traduit d'une erreur serveur (codes génériques uniquement). */
 function useErr() {
@@ -95,6 +95,30 @@ function HostModal({ pending, error, onSubmit, onClose }: { pending: boolean; er
   );
 }
 
+function DockerHostModal({ item, pending, error, onSubmit, onClose }: { item: Satellite; pending: boolean; error: unknown; onSubmit: (dockerHostId: string | null) => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const err = useErr();
+  const targets = useDeployTargets(true);
+  const [sel, setSel] = useState(item.dockerHostId ?? '');
+  const items = (targets.data?.items ?? []).filter((x) => x.kind === 'docker');
+  return (
+    <Modal title={t('system.satellites.dockerHostTitle')} onClose={onClose}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); onSubmit(sel || null); }}>
+        <p className="text-xs text-hud-muted">{t('system.satellites.dockerHostHint')}</p>
+        <Field label={t('system.satellites.dockerHostSelect')}>
+          <select className={inputClass} value={sel} onChange={(e) => setSel(e.target.value)}>
+            <option value="">{t('system.satellites.dockerHostUnlink')}</option>
+            {items.map((x) => <option key={x.instanceId} value={x.instanceId}>{x.name}{x.host ? ` — ${x.host}` : ''}</option>)}
+          </select>
+        </Field>
+        {targets.isSuccess && items.length === 0 && <p className="text-xs text-hud-warn">{t('system.satellites.targetNone')}</p>}
+        {!!error && <Notice kind="error">{err(error)}</Notice>}
+        <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" variant="primary" disabled={pending}>{t('system.satellites.save')}</Button></div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function SatellitesSection() {
   const { t, i18n } = useTranslation();
   const err = useErr();
@@ -102,7 +126,9 @@ export default function SatellitesSection() {
   const a = useSatelliteActions();
   const [mode, setMode] = useState<Mode>(null);
   const [deployment, setDeployment] = useState<Deployment | null>(null);
-  const close = () => { setMode(null); a.create.reset(); a.deploy.reset(); };
+  const close = () => { setMode(null); a.create.reset(); a.deploy.reset(); a.linkDockerHost.reset(); };
+  const { data: hosts } = useDeployTargets(!!data?.available);
+  const hostName = (id?: string | null) => (id ? (hosts?.items.find((x) => x.kind === 'docker' && x.instanceId === id)?.name ?? t('system.satellites.dockerHostUnknown')) : null);
   const fmt = (d: string | null) => (d ? new Date(d).toLocaleString(i18n.language) : t('system.satellites.never'));
 
   if (isLoading || !data) return <p className="text-sm text-hud-muted">{t('common.loading')}</p>;
@@ -127,7 +153,7 @@ export default function SatellitesSection() {
                 {s.outdated && <span className="mr-3 text-hud-warn" title={t('system.satellites.outdatedHint')}>{t('system.satellites.outdated')}</span>}
                 {s.update && (
                   <span className={`mr-3 ${s.update.status === 'completed' ? 'text-hud-ok' : s.update.status === 'running' ? 'text-hud-accent' : 'text-hud-danger'}`} data-testid={`satellite-update-${s.id}`}>
-                    {t(`system.satellites.updateState.${s.update.status}`, { to: s.update.to ?? '', pct: s.update.percent, code: s.update.code ?? '' })}
+                    {t(`system.satellites.updateState.${s.update.status}`, { to: s.update.to ?? '', pct: s.update.percent, step: t(`system.satellites.updateSteps.${s.update.step}`, { defaultValue: s.update.step }), code: s.update.code ? t(`system.satellites.errors.${s.update.code}`, { defaultValue: s.update.code }) : '' })}
                   </span>
                 )}
                 {s.deploy && (
@@ -141,12 +167,16 @@ export default function SatellitesSection() {
                     <pre data-testid={`satellite-deploy-log-${s.id}`} className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border border-hud-border bg-hud-bg/40 p-2 text-xs">{s.deploy.log.join('\n')}</pre>
                   </details>
                 )}
+                {s.status !== 'revoked' && <span className="mr-3" data-testid={`satellite-dockerhost-${s.id}`}>{s.dockerHostId ? t('system.satellites.dockerHost', { name: hostName(s.dockerHostId) }) : t('system.satellites.dockerHostNone')}</span>}
                 {s.hostInfo && <span className="mr-3">{s.hostInfo.hostname} · {s.hostInfo.platform}/{s.hostInfo.arch}</span>}
                 <span>{t('system.satellites.lastSeen', { d: fmt(s.lastSeenAt) })}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {s.status !== 'revoked' && data.available && (
                   <Button disabled={a.newToken.isPending} onClick={() => a.newToken.mutate({ id: s.id }, { onSuccess: setDeployment })}>{t('system.satellites.newToken')}</Button>
+                )}
+                {s.status !== 'revoked' && data.available && (
+                  <Button onClick={() => setMode({ kind: 'dockerHost', item: s })}>{t('system.satellites.dockerHostLink')}</Button>
                 )}
                 {s.outdated && s.status === 'online' && data.available && s.update?.status !== 'running' && (
                   <Button variant="primary" disabled={a.update.isPending} onClick={() => a.update.mutate(s.id)}>{t('system.satellites.update')}</Button>
@@ -165,6 +195,7 @@ export default function SatellitesSection() {
 
       {mode?.kind === 'host' && <HostModal pending={a.deploy.isPending} error={a.deploy.error} onClose={close} onSubmit={(b) => a.deploy.mutate(b, { onSuccess: close })} />}
       {mode?.kind === 'create' && <CreateModal pending={a.create.isPending} error={a.create.error} onClose={close} onSubmit={(b) => a.create.mutate(b, { onSuccess: (d) => { close(); setDeployment(d); } })} />}
+      {mode?.kind === 'dockerHost' && <DockerHostModal item={mode.item} pending={a.linkDockerHost.isPending} error={a.linkDockerHost.error} onClose={close} onSubmit={(dockerHostId) => a.linkDockerHost.mutate({ id: mode.item.id, dockerHostId }, { onSuccess: close })} />}
       {(mode?.kind === 'revoke' || mode?.kind === 'delete') && (
         <Modal title={t(mode.kind === 'revoke' ? 'system.satellites.revokeTitle' : 'system.satellites.deleteTitle')} onClose={close}>
           <p className="text-sm">{t(mode.kind === 'revoke' ? 'system.satellites.revokeConfirm' : 'system.satellites.deleteConfirm', { name: mode.item.name })}</p>

@@ -207,3 +207,22 @@ test('canal satellite : TLS sur port dédié, rien sur le port web, empreinte er
   const good = createSatelliteAgent({ masterUrl: url, masterFingerprint: fingerprint, enrollToken, dataDir, log: {}, heartbeatMs: 100 }).start(); t.after(() => good.stop());
   assert.ok(await until(() => good.status.connected && good.status.enrolled));
 });
+
+test('hôte Docker lié : admin seulement, hôte inconnu refusé, retrait permis ; MANUAL_REQUIRED sans lien reste 409', async (t) => {
+  const { app, call, op, url, dataDir } = await setup(); t.after(() => { app.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site D' })).json();
+  const link = (body, token) => call('PUT', `/api/system/satellites/${satellite.id}/docker-host`, body, token);
+  assert.equal((await link({ dockerHostId: null }, op)).statusCode, 403);
+  const unknown = await link({ dockerHostId: 'nope' });
+  assert.deepEqual([unknown.statusCode, unknown.json().error], [400, 'INVALID_DOCKER_HOST']);
+  const cleared = await link({ dockerHostId: null });
+  assert.equal(cleared.statusCode, 200); assert.equal(cleared.json().dockerHostId, null);
+
+  const agent = createSatelliteAgent({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, version: '0.0.1', log: {}, heartbeatMs: 100 });
+  agent.handle('selfUpdate', async () => { throw Object.assign(new Error('MANUAL_REQUIRED'), { code: 'MANUAL_REQUIRED' }); });
+  agent.start(); t.after(() => agent.stop());
+  assert.ok(await until(async () => (await call('GET', '/api/system/satellites')).json().items[0].version === '0.0.1'));
+  const r = await call('POST', `/api/system/satellites/${satellite.id}/update`);
+  assert.deepEqual([r.statusCode, r.json().error], [409, 'MANUAL_REQUIRED'], 'non lié : pas de repli');
+});

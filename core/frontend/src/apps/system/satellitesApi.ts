@@ -8,6 +8,8 @@ export interface Satellite {
   update?: { step: string; status: 'running' | 'completed' | 'failed' | 'rolled_back'; percent: number; to: string | null; code: string | null; at: string } | null;
   /** Dernier déploiement poussé depuis la console. */
   deploy?: { step: string; status: 'running' | 'completed' | 'failed'; percent: number; kind: 'ssh' | 'docker'; target: string; code: string | null; at: string; log?: string[] } | null;
+  /** Instance Docker déclarée liée : la console remplace le conteneur lors d'une mise à jour (repli sans webhook). */
+  dockerHostId?: string | null;
   hostInfo: { hostname: string; platform: string; arch: string; node: string } | null; lastSeenAt: string | null; createdAt: string;
 }
 export interface DeployCommands { script: string; docker: string; compose: string }
@@ -32,6 +34,7 @@ export function useSatelliteActions() {
     newToken: useMutation({ mutationFn: ({ id, masterUrl }: { id: string; masterUrl?: string }) => apiFetch<Deployment>(`${BASE}/${id}/enroll-token`, { method: 'POST', json: masterUrl ? { masterUrl } : {} }), ...opts }),
     deploy: useMutation({ mutationFn: (body: DeployBody) => apiFetch<{ satellite: Satellite; deploymentId: string }>(`${BASE}/deploy`, { method: 'POST', json: body }), ...opts }),
     update: useMutation({ mutationFn: (id: string) => apiFetch<{ accepted: boolean; tag: string }>(`${BASE}/${id}/update`, { method: 'POST' }), ...opts }),
+    linkDockerHost: useMutation({ mutationFn: ({ id, dockerHostId }: { id: string; dockerHostId: string | null }) => apiFetch<Satellite>(`${BASE}/${id}/docker-host`, { method: 'PUT', json: { dockerHostId } }), ...opts }),
     revoke: useMutation({ mutationFn: (id: string) => apiFetch<Satellite>(`${BASE}/${id}/revoke`, { method: 'POST' }), ...opts }),
     remove: useMutation({ mutationFn: (id: string) => apiFetch<void>(`${BASE}/${id}`, { method: 'DELETE' }), ...opts }),
   };

@@ -53,7 +53,7 @@ export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, ver
   const origin = checkMasterUrl(masterUrl);
   const pinnedAgent = createPinnedAgent(masterFingerprint);
   const hostInfo = { hostname: os.hostname(), platform: os.platform(), arch: os.arch(), node: process.version };
-  let socket = null; let timer = null; let state = readState(dataDir);
+  let socket = null; let timer = null; let fellBack = false; let state = readState(dataDir);
   if (state && state.masterUrl !== origin) state = null; // le jeton de session ne vaut que pour le maître qui l'a émis
 
   const onHello = []; const onBye = [];
@@ -83,8 +83,18 @@ export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, ver
     socket.on('disconnect', () => { status.connected = false; for (const fn of onBye) Promise.resolve(fn()).catch(() => {}); });
     socket.on('connect_error', (e) => {
       status.connected = false; status.lastError = e?.message === 'unauthorized' ? 'unauthorized' : /FINGERPRINT_MISMATCH/.test(`${e?.message} ${e?.description?.message ?? ''} ${e?.description ?? ''}`) ? 'fingerprint_mismatch' : 'unreachable';
-      // Jeton de session refusé (révoqué) : inutile d'insister avec un jeton mort ; on garde l'état pour diagnostic.
       log.warn?.(`Connexion au maître impossible (${status.lastError}).`);
+      if (status.lastError !== 'unauthorized' || !socket) return;
+      // Repli (une seule fois) : jeton de session refusé (état obsolète d'une installation précédente, satellite recréé) alors qu'un
+      // jeton d'enrôlement est fourni → on tente l'enrôlement. S'il échoue aussi (déjà consommé), on revient au jeton de session.
+      if (socket.auth?.token && enrollToken && !fellBack) {
+        fellBack = true;
+        socket.auth = { enrollToken };
+        setTimeout(() => socket?.connect(), 500).unref?.(); // un refus de middleware ne déclenche pas la reconnexion automatique
+        log.warn?.('Jeton de session refusé : tentative d\'enrôlement avec OLOGICOS_ENROLL_TOKEN.');
+      } else if (socket.auth?.enrollToken && state?.token) {
+        socket.auth = { token: state.token };
+      }
     });
     timer = setInterval(beat, heartbeatMs); timer.unref?.();
     return api;

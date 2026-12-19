@@ -72,3 +72,15 @@ test('agent : lecture locale en lecture seule, uniquement pour un appelant « se
     assert.deepEqual(await storage.test?.(), { ok: true });
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test('agent : gridfs lu par le satellite seulement avec une MongoDB externe (mongoUri)', async () => {
+  const configs = { ext: { type: 'gridfs', config: { mongoUri: 'mongodb://externe:27017', dbName: 'site' } }, internal: { type: 'gridfs', config: {} }, drive: { type: 'google-drive', config: {} } };
+  const svc = async (_s, _o, _m, { ref }) => ({ name: ref, ...configs[ref] });
+  const created = [];
+  const loaders = { gridfs: async () => ({ create: async (cfg) => { created.push(cfg); return { capabilities: {}, stat: async () => ({ type: 'dir', path: '' }) }; } }), 'google-drive': async () => ({ create: async () => ({}) }) };
+  const storage = createLocalServeStorage({ svc, base: {}, loaders })('web-server');
+  await storage.open({ serve: true }, 'ext');
+  assert.equal(created[0].mongoUri, 'mongodb://externe:27017');
+  await assert.rejects(storage.open({ serve: true }, 'internal'), (e) => e.code === 'UNSUPPORTED', 'GridFS interne : base du maître');
+  await assert.rejects(storage.open({ serve: true }, 'drive'), (e) => e.code === 'UNSUPPORTED');
+});

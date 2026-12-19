@@ -8,7 +8,8 @@
   "category": "server",
   "permissions": [
     "net:listen",
-    "storage:access"
+    "storage:access",
+    "sso:portal"
   ],
   "collections": [
     {
@@ -220,6 +221,68 @@
         "key": "authRealm",
         "type": "string",
         "label": "module.fields.authRealm"
+      },
+      {
+        "key": "authSso",
+        "type": "boolean",
+        "label": "module.fields.authSso"
+      },
+      {
+        "key": "ssoPortalUrl",
+        "type": "string",
+        "label": "module.fields.ssoPortalUrl"
+      },
+      {
+        "key": "ssoUserIds",
+        "type": "string",
+        "label": "module.fields.ssoUserIds"
+      },
+      {
+        "key": "ssoRoles",
+        "type": "string",
+        "label": "module.fields.ssoRoles"
+      },
+      {
+        "key": "authMode",
+        "type": "select",
+        "label": "module.fields.authMode",
+        "options": [
+          "basic",
+          "form"
+        ],
+        "default": "basic"
+      },
+      {
+        "key": "loginTemplate",
+        "type": "select",
+        "label": "module.fields.loginTemplate",
+        "options": [
+          "minimal",
+          "card",
+          "split",
+          "dark"
+        ],
+        "default": "minimal"
+      },
+      {
+        "key": "loginTitle",
+        "type": "string",
+        "label": "module.fields.loginTitle"
+      },
+      {
+        "key": "loginMessage",
+        "type": "string",
+        "label": "module.fields.loginMessage"
+      },
+      {
+        "key": "loginCustomHtml",
+        "type": "string",
+        "label": "module.fields.loginCustomHtml"
+      },
+      {
+        "key": "sessionHours",
+        "type": "number",
+        "label": "module.fields.sessionHours"
       },
       {
         "key": "publicGlobs",

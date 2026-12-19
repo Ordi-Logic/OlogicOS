@@ -3,6 +3,7 @@ import { readConfig } from './config.js';
 import { hashPassword, newToken, signLink } from './auth.js';
 import { generateSelfSigned } from './selfsigned.js';
 import { RANGE_KEYS } from './runtime.js';
+import { TEMPLATE_IDS, listTemplates, downloadableTemplate, previewPage, LOGIN_HEADERS } from './login-templates.js';
 
 // Routes montées sous /api/modules/web-server (JWT exigé par le cœur). Mutations : admin/operator + instance du module (404 sinon).
 const NAME = /^[A-Za-z0-9._@-]{1,64}$/;
@@ -90,14 +91,14 @@ export async function createRoutes(ctx, runtime) {
     const name = req.params.name.toLowerCase();
     const { salt, hash } = await hashPassword(req.body.password);
     await db(inst.id).collection('users').updateOne({ name }, { $set: { name, salt, hash, enabled: req.body.enabled !== false, updatedAt: new Date() }, $setOnInsert: { createdAt: new Date() } }, { upsert: true });
-    runtime.get(inst.id)?.okCache.clear();
+    { const r = runtime.get(inst.id); r?.okCache.clear(); r?.activeCache.clear(); }
     router.audit?.(req, 'web-server.user.set', { target: { type: 'web-server-user', id: name } });
     return { ok: true };
   });
   router.delete('/instances/:id/users/:name', { ...admin, schema: { params: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string', maxLength: 64 }, name: { type: 'string', maxLength: 64 } } } } }, async (req, reply) => {
     const inst = await instanceOf(req.params.id, reply); if (!inst) return;
     await db(inst.id).collection('users').deleteOne({ name: req.params.name.toLowerCase() });
-    runtime.get(inst.id)?.okCache.clear();
+    { const r = runtime.get(inst.id); r?.okCache.clear(); r?.activeCache.clear(); }
     router.audit?.(req, 'web-server.user.delete', { target: { type: 'web-server-user', id: req.params.name.toLowerCase() } });
     return { ok: true };
   });
@@ -138,6 +139,25 @@ export async function createRoutes(ctx, runtime) {
     const port = secure ? c.httpsPort : c.httpPort; const defPort = secure ? 443 : 80;
     const q = `_olsig=${sig}`;
     return { url: `${secure ? 'https' : 'http'}://${host}${port === defPort ? '' : `:${port}`}${path.split('/').map(encodeURIComponent).join('/')}?${q}`, expiresAt: new Date(Number(sig.split('.')[0]) * 1000) };
+  });
+
+  // --- pages de connexion (mode formulaire) -----------------------------------------------------------------------
+  router.get('/login-templates', act, async () => ({ templates: listTemplates() }));
+  router.get('/login-templates/:tid/download', {
+    ...act, schema: { params: { type: 'object', required: ['tid'], properties: { tid: { type: 'string', enum: TEMPLATE_IDS } } } },
+  }, async (req, reply) => {
+    const html = downloadableTemplate(req.params.tid);
+    if (!html) return reply.code(404).send({ error: 'NOT_FOUND' });
+    return reply.header('content-type', 'text/html; charset=utf-8').header('content-disposition', `attachment; filename="login-${req.params.tid}.html"`).header('x-content-type-options', 'nosniff').send(html);
+  });
+  // Aperçu d'une configuration non enregistrée : la page est rendue côté serveur avec des valeurs fictives (CSP stricte, affichée en iframe sandbox).
+  router.post('/login-preview', {
+    ...act, schema: { body: { type: 'object', additionalProperties: false, properties: { template: { type: 'string', maxLength: 16 }, html: { type: 'string', maxLength: 262144 }, title: { type: 'string', maxLength: 80 }, message: { type: 'string', maxLength: 200 }, lang: { type: 'string', enum: ['fr', 'en'] } } } },
+  }, async (req, reply) => {
+    const { cfg, errors } = readConfig({ source: 'x:x', httpPort: 1, authBasic: true, authMode: 'form', loginTemplate: req.body.template, loginCustomHtml: req.body.html, loginTitle: req.body.title, loginMessage: req.body.message });
+    const bad = errors.find((e) => e.startsWith('LOGIN_'));
+    if (bad) return reply.code(400).send({ error: 'INVALID_INPUT', details: [bad] });
+    return reply.headers({ ...LOGIN_HEADERS }).send(previewPage(cfg, req.body.lang ?? 'fr'));
   });
 
   // --- validation d'une configuration non enregistrée -------------------------------------------------------------

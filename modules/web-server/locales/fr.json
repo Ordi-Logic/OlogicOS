@@ -38,12 +38,32 @@
       "publicGlobs": "Chemins publics sans authentification (un par ligne)",
       "ipAllow": "Adresses autorisées (IP/CIDR)",
       "ipDeny": "Adresses refusées (IP/CIDR)",
-      "rateLimitPerMin": "Limite de requêtes par IP et par minute (0 = aucune)"
+      "rateLimitPerMin": "Limite de requêtes par IP et par minute (0 = aucune)",
+      "authMode": "Méthode de connexion (comptes du site)",
+      "loginTemplate": "Modèle de page de connexion",
+      "loginTitle": "Titre de la page de connexion",
+      "loginMessage": "Message d'accueil",
+      "loginCustomHtml": "Page de connexion personnalisée (HTML)",
+      "sessionHours": "Durée de la session (heures)",
+      "authSso": "Compte du portail OlogicOS (identification supplémentaire)",
+      "ssoPortalUrl": "Adresse publique du portail OlogicOS",
+      "ssoUserIds": "Comptes du portail autorisés",
+      "ssoRoles": "Rôles du portail autorisés"
     },
     "options": {
       "tlsSource": {
         "vault": "Coffre-fort / saisie",
         "selfsigned": "Auto-signé (généré)"
+      },
+      "authMode": {
+        "basic": "Boîte du navigateur (Basic)",
+        "form": "Page de connexion (formulaire)"
+      },
+      "loginTemplate": {
+        "minimal": "Minimal",
+        "card": "Carte",
+        "split": "Deux colonnes",
+        "dark": "Sombre"
       }
     }
   },
@@ -174,6 +194,31 @@
       "corsOrigins": "https://app.exemple.com",
       "downloadGlobs": "**.iso\n**.zip",
       "certificatePem": "-----BEGIN CERTIFICATE-----"
+    },
+    "login": {
+      "title": "Page de connexion",
+      "hint": "Utilisée quand la méthode de connexion est « formulaire » (comptes du site). Les clients API (jeton Bearer, liens signés) ne sont pas concernés.",
+      "download": "Télécharger le modèle",
+      "upload": "Téléverser ma page",
+      "remove": "Retirer ma page",
+      "preview": "Aperçu",
+      "custom": "Page personnalisée active ({{size}})",
+      "tooLarge": "Fichier trop volumineux (256 Kio maximum).",
+      "vars": "Variables : {{vars}}. Formulaire POST vers {{action}} avec les champs username, password, csrf. Sans JavaScript ni ressource externe (images en data:).",
+      "previewFailed": "Aperçu impossible."
+    },
+    "sso": {
+      "title": "Compte du portail OlogicOS",
+      "hint": "Le visiteur est renvoyé vers le portail pour s'y connecter (2FA incluse) ; son mot de passe n'est jamais saisi sur ce site. Maître seulement, pas sur un satellite. L'adresse du portail doit être joignable par les visiteurs.",
+      "users": "Comptes autorisés",
+      "roles": "Rôles autorisés",
+      "noUsers": "Liste des comptes indisponible.",
+      "portalHere": "Utiliser l'adresse actuelle du portail",
+      "roleNames": {
+        "admin": "Administrateur",
+        "operator": "Opérateur",
+        "viewer": "Lecteur"
+      }
     }
   },
   "errors": {
@@ -213,7 +258,13 @@
     "PORT_IN_USE": "Ce port est déjà utilisé par un autre programme.",
     "BIND_FAILED": "Impossible d'ouvrir le port.",
     "INVALID_CONFIG": "Configuration invalide.",
-    "INVALID": "Configuration invalide."
+    "INVALID": "Configuration invalide.",
+    "LOGIN_TEMPLATE": "Modèle de page de connexion inconnu.",
+    "LOGIN_HTML_TOO_LARGE": "La page de connexion dépasse 256 Kio.",
+    "LOGIN_HTML_INVALID": "Page de connexion invalide : il faut un formulaire POST avec les champs username, password et csrf.",
+    "SSO_PORTAL_URL": "Adresse du portail invalide (http:// ou https:// requis).",
+    "SSO_NO_ACCESS": "Choisissez au moins un compte ou un rôle du portail autorisé.",
+    "SSO_UNAVAILABLE": "L'identification par le portail n'est pas disponible sur ce nœud (satellite)."
   },
   "events": {
     "site_down": "Site hors service",

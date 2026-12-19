@@ -44,3 +44,4 @@
 - Mises à jour automatiques sous Windows : à valider sur une VM Windows réelle (verrous de dossiers, tar.exe, npm.cmd, run.cmd jamais exécutés) ; limites connues : les installations faites avec l'ancien run.cmd sont refusées (WINDOWS_RUNNER_OUTDATED), PM2 sous Windows non pris en charge
 - Module Web Server ajouter un option pour mettre un API rataché basé sur les BD du système et ajouter une page de login en modèle et la possibilité de fournir une personnalisé.
 - Module docker : Affichage Console
+- Report builder nouveau modèle pour les sites Web et pour Cloudflare

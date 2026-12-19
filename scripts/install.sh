@@ -492,7 +492,9 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
-  systemctl enable --now "$SVC_NAME"
+  # restart (et non « enable --now ») : un processus déjà actif ou relancé par une installation précédente ne relit pas le nouveau .env.
+  systemctl enable "$SVC_NAME"
+  systemctl restart "$SVC_NAME"
   ok "Service $SVC_NAME activé"
 }
 

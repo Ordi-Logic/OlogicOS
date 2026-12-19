@@ -909,7 +909,8 @@
         "enroll": "attente de l’enrôlement",
         "done": "terminé",
         "failed": "échec"
-      }
+      },
+      "deployLog": "Journal du déploiement ({{n}} lignes)"
     },
     "integrations": {
       "intro": "Instances nommées de connecteurs (notifications, courriel, stockage), utilisables par tous les modules. Les secrets sont chiffrés (AES-256-GCM) et jamais réaffichés.",

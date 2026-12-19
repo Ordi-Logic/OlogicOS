@@ -135,6 +135,12 @@ export default function SatellitesSection() {
                     {t(`system.satellites.deployState.${s.deploy.status}`, { step: t(`system.satellites.deploySteps.${s.deploy.step}`, { defaultValue: s.deploy.step }), pct: s.deploy.percent, code: s.deploy.code ? t(`system.satellites.errors.${s.deploy.code}`, { defaultValue: s.deploy.code }) : '' })}
                   </span>
                 )}
+                {!!s.deploy?.log?.length && (
+                  <details className="mt-1 w-full" open={s.deploy.status === 'failed'}>
+                    <summary className="cursor-pointer text-hud-muted">{t('system.satellites.deployLog', { n: s.deploy.log.length })}</summary>
+                    <pre data-testid={`satellite-deploy-log-${s.id}`} className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border border-hud-border bg-hud-bg/40 p-2 text-xs">{s.deploy.log.join('\n')}</pre>
+                  </details>
+                )}
                 {s.hostInfo && <span className="mr-3">{s.hostInfo.hostname} · {s.hostInfo.platform}/{s.hostInfo.arch}</span>}
                 <span>{t('system.satellites.lastSeen', { d: fmt(s.lastSeenAt) })}</span>
               </div>

@@ -7,7 +7,7 @@ export interface Satellite {
   /** Dernière mise à jour pilotée depuis la console. */
   update?: { step: string; status: 'running' | 'completed' | 'failed' | 'rolled_back'; percent: number; to: string | null; code: string | null; at: string } | null;
   /** Dernier déploiement poussé depuis la console. */
-  deploy?: { step: string; status: 'running' | 'completed' | 'failed'; percent: number; kind: 'ssh' | 'docker'; target: string; code: string | null; at: string } | null;
+  deploy?: { step: string; status: 'running' | 'completed' | 'failed'; percent: number; kind: 'ssh' | 'docker'; target: string; code: string | null; at: string; log?: string[] } | null;
   hostInfo: { hostname: string; platform: string; arch: string; node: string } | null; lastSeenAt: string | null; createdAt: string;
 }
 export interface DeployCommands { script: string; docker: string; compose: string }

@@ -3,6 +3,7 @@ import { validateConfig, isSecretField } from './validate.js';
 import { fieldsOfSlot, slotFor } from '../vault/slots.js';
 import { vaultError } from '../vault/errors.js';
 import { delegable } from '../satellites/delegable.js';
+import { executionNodes, missingNodes, normalizePlacement, pickActive, nodesOf, placementOf } from '../cluster/placement.js';
 
 const httpError = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
 // Champs qui désignent la cible à laquelle les secrets sont envoyés : hôte, port ou URL.
@@ -17,7 +18,7 @@ const aadFor = (moduleId, instanceId, key) => `${moduleId}:${instanceId}:${key}`
  * Logique métier des ModuleInstances : validation contre le manifeste,
  * chiffrement des secrets au repos, masquage dans toute réponse publique.
  */
-export function createInstancesService({ instances, crypto, registry, hooks = {}, license = null, vault = null, satellites = null }) {
+export function createInstancesService({ instances, crypto, registry, hooks = {}, license = null, vault = null, satellites = null, isNodeOnline = () => false }) {
   const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   /** `vaultBindings` reçu d'un client : objet { slotId: credentialId | null }. */
   function bindingsInput(value) {
@@ -74,6 +75,55 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     return String(sat._id);
   }
 
+  /**
+   * Placement multi-nœuds (cluster). Retourne `{ placement, satelliteId }` à écrire : `placement` null = mono-nœud historique.
+   * `single` retombe sur `checkSatellite` (licence `satellites`) ; failover/réplication exigent en plus la licence `cluster`
+   * et un mode déclaré par le module (`satellite.placement.modes`).
+   */
+  async function checkPlacement(manifest, input) {
+    const { placement, error } = await normalizePlacement(input, {
+      modes: ['single', ...(manifest.satellite?.placement?.modes ?? [])],
+      resolveNode: async (id) => { const sat = await satellites?.get(id).catch(() => null); return Boolean(sat && sat.status !== 'revoked'); },
+    });
+    if (error) throw httpError(error === 'SATELLITE_NOT_FOUND' ? 404 : 400, error);
+    if (!placement) return { placement: null, satelliteId: null };
+    if (placement.mode === 'single') return { placement: null, satelliteId: await checkSatellite(manifest, placement.nodes[0]) };
+    if (!license?.hasFeature('cluster')) {
+      throw Object.assign(new Error('LICENSE_FEATURE_REQUIRED'), { statusCode: 402, code: 'LICENSE_FEATURE_REQUIRED', license: { feature: 'cluster', edition: license?.getStatus().edition ?? 'community' } });
+    }
+    for (const n of placement.nodes) if (n !== null) await checkSatellite(manifest, n); // licence « satellites », module délégable, satellite non révoqué
+    return { placement, satelliteId: pickActive(placement.nodes, isNodeOnline) };
+  }
+
+  /**
+   * Cohérence source de fichiers / nœuds : une instance en placement multi-nœuds dont un champ `storageSource` désigne une source
+   * (`<module>:<instanceId>`) exige que la source soit disponible (son propre placement) sur TOUS ses nœuds. Mono-nœud : inchangé.
+   */
+  async function assertSourceOnNodes(manifest, config, nodes) {
+    for (const f of manifest.instanceConfig.schema.filter((x) => x.storageSource)) {
+      const ref = String(config?.[f.key] ?? '');
+      const at = ref.indexOf(':');
+      if (at < 1) continue;
+      const src = await instances.findById(ref.slice(at + 1)).catch(() => null);
+      if (!src || src.moduleId !== ref.slice(0, at)) continue; // source inconnue / non gérée ici (système, SSH) : vérifiée à l'exécution
+      const missing = missingNodes(nodes, placementOf(src).nodes);
+      if (missing.length) throw httpError(400, 'SOURCE_NOT_ON_NODES', { field: f.key, nodes: missing.map((n) => n ?? 'master') });
+    }
+  }
+  /** Réduire les nœuds d'une source ne doit pas laisser un consommateur multi-nœuds sans accès. */
+  async function assertConsumersCovered(inst, nextNodes) {
+    const ref = `${inst.moduleId}:${String(inst._id)}`;
+    for (const c of await instances.list({})) {
+      const cm = registry.get(c.moduleId)?.manifest;
+      if (!cm || placementOf(c).mode === 'single') continue;
+      for (const f of cm.instanceConfig.schema.filter((x) => x.storageSource)) {
+        if (c.config?.[f.key] !== ref) continue;
+        const missing = missingNodes(placementOf(c).nodes, nextNodes);
+        if (missing.length) throw httpError(409, 'SOURCE_IN_USE_ON_NODES', { instance: c.name, nodes: missing.map((n) => n ?? 'master') });
+      }
+    }
+  }
+
   const manifestOf = (moduleId, { requireLoaded = true } = {}) => {
     const entry = registry.get(moduleId);
     if (!entry) throw httpError(404, `Module inconnu : ${moduleId}`);
@@ -95,6 +145,8 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       lastSeenAt: inst.lastSeenAt,
       tags: inst.tags,
       satelliteId: inst.satelliteId ?? null,
+      placement: placementOf(inst),
+      placementState: inst.placementState ?? {},
       vaultBindings: inst.vaultBindings ?? {},
       alertPolicies: inst.alertPolicies ?? {},
       createdAt: inst.createdAt,
@@ -134,9 +186,10 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     assertFeatures(manifest, config);
     if (await instances.findByName(moduleId, name)) throw httpError(409, `Une instance « ${name} » existe déjà pour ${moduleId}`);
     checkTags(body.tags);
-    const satelliteId = await checkSatellite(manifest, body.satelliteId);
+    const { placement, satelliteId } = body.placement !== undefined ? await checkPlacement(manifest, body.placement) : { placement: null, satelliteId: await checkSatellite(manifest, body.satelliteId) };
+    if (placement && placement.mode !== 'single') await assertSourceOnNodes(manifest, config, placement.nodes);
     if (license && !manifest.singleton) await assertQuota();
-    return { manifest, name, config, secrets, vaultBindings, satelliteId };
+    return { manifest, name, config, secrets, vaultBindings, satelliteId, placement };
   }
 
   function create(moduleId, body = {}, user, opts = {}) {
@@ -144,7 +197,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   }
 
   async function createLocked(moduleId, body, user, { draft = false } = {}) {
-    const { manifest, name, config, secrets, vaultBindings, satelliteId } = await validateCreate(moduleId, body, { draft });
+    const { manifest, name, config, secrets, vaultBindings, satelliteId, placement } = await validateCreate(moduleId, body, { draft });
 
     return withQuota(manifest, async () => {
     const _id = instances.newId();
@@ -154,6 +207,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       enabled: draft ? false : body.enabled !== false,
       config,
       satelliteId,
+      ...(placement ? { placement } : {}),
       secrets: encryptSecrets(moduleId, String(_id), secrets),
       ...(Object.keys(vaultBindings).length ? { vaultBindings } : {}),
       status: 'unknown', lastSeenAt: null,
@@ -200,9 +254,16 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     }
     if (patch.tags !== undefined) set.tags = checkTags(patch.tags);
     let movedTo; // nouveau satellite (ou null = maître) si l'exécution change de site
-    if (patch.satelliteId !== undefined) {
-      const next = await checkSatellite(manifest, patch.satelliteId);
-      if ((inst.satelliteId ?? null) !== next) { set.satelliteId = next; movedTo = next; }
+    let leftNodes = []; // nœuds qui ne portent plus l'instance : libèrent connexions et état
+    if (patch.placement !== undefined || patch.satelliteId !== undefined) {
+      const before = new Set(placementOf(inst).nodes);
+      // `satelliteId` seul (API historique) = placement mono-nœud ; `placement` prime.
+      const next = patch.placement !== undefined ? await checkPlacement(manifest, patch.placement) : { placement: null, satelliteId: await checkSatellite(manifest, patch.satelliteId) };
+      if (next.placement) set.placement = next.placement; else if (inst.placement) unset.placement = '';
+      const after = new Set(next.placement ? next.placement.nodes : [next.satelliteId]);
+      leftNodes = [...before].filter((n) => n !== null && !after.has(n));
+      if ((inst.satelliteId ?? null) !== next.satelliteId) { set.satelliteId = next.satelliteId; movedTo = next.satelliteId; }
+      if (inst.placementState && !next.placement) unset.placementState = '';
     }
 
     if (patch.config !== undefined || rebinding) {
@@ -245,11 +306,23 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       for (const [k, v] of Object.entries(encryptSecrets(inst.moduleId, String(inst._id), secrets))) set[`secrets.${k}`] = v;
       for (const k of clearSecrets) unset[`secrets.${k}`] = '';
     }
+    if (patch.placement !== undefined || patch.satelliteId !== undefined || patch.config !== undefined) {
+      const cfg = { ...inst.config };
+      for (const [k, v] of Object.entries(set)) if (k.startsWith('config.')) cfg[k.slice(7)] = v;
+      const nextPlacement = set.placement ?? (unset.placement !== undefined ? null : inst.placement);
+      const nextNodes = nextPlacement?.nodes ?? [set.satelliteId !== undefined ? set.satelliteId : (inst.satelliteId ?? null)];
+      if (nextPlacement && nextPlacement.mode !== 'single') await assertSourceOnNodes(manifest, cfg, nextNodes);
+      if (patch.placement !== undefined || patch.satelliteId !== undefined) await assertConsumersCovered(inst, nextNodes);
+    }
     const disabling = patch.enabled === false && inst.enabled !== false; // lu avant l'écriture
     const updated = await instances.update(inst._id, { set, unset });
     await hooks.changed?.(String(inst._id));
-    if (disabling) await hooks.disabled?.(inst.moduleId, String(inst._id), { satelliteId: inst.satelliteId ?? null });
-    if (movedTo !== undefined && inst.satelliteId) await hooks.moved?.(inst.moduleId, String(inst._id), { satelliteId: inst.satelliteId });
+    if (disabling) {
+      for (const n of nodesOf(inst)) await hooks.disabled?.(inst.moduleId, String(inst._id), { satelliteId: n });
+    }
+    const released = new Set(leftNodes);
+    if (movedTo !== undefined && inst.satelliteId && !executionNodes(updated).includes(String(inst.satelliteId))) released.add(String(inst.satelliteId));
+    for (const n of released) await hooks.moved?.(inst.moduleId, String(inst._id), { satelliteId: n });
     return toPublic(updated);
   }
 
@@ -277,7 +350,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     const inst = await getRaw(id);
     if (registry.get(inst.moduleId)?.manifest?.singleton) throw httpError(409, `Le module ${inst.moduleId} est à instance unique : suppression interdite`);
     await instances.delete(inst._id);
-    await hooks.removed?.(inst.moduleId, String(inst._id), { satelliteId: inst.satelliteId ?? null });
+    for (const n of nodesOf(inst)) await hooks.removed?.(inst.moduleId, String(inst._id), { satelliteId: n }); // chaque nœud libère son état ; le nettoyage du cœur est idempotent
     return { ok: true, moduleId: inst.moduleId, instanceId: String(inst._id) };
   }
 

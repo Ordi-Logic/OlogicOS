@@ -1,4 +1,5 @@
 import { Transform, PassThrough } from 'node:stream';
+import { placementOf } from '../cluster/placement.js';
 import { pipeline } from 'node:stream/promises';
 import { levelFor, LEVELS } from './access.js';
 import { DRIVER_LOADERS } from './drivers/index.js';
@@ -33,10 +34,12 @@ export function createStorageService({ registry, instances, integrations = null,
           ref: `${e.moduleId}:${inst.id}`, kind: 'module', name: inst.name, type: String(inst.config?.[m.protocolKey] ?? ''),
           policy: { operator: inst.config?.[m.operatorAccessKey], ai: inst.config?.[m.aiAccessKey], serve: m.serveAccessKey ? inst.config?.[m.serveAccessKey] : undefined },
           node: inst.satelliteId ? String(inst.satelliteId) : null,
-          resolve: async () => {
+          // Nœuds depuis lesquels la source est accessible (placement multi-nœuds du gestionnaire de fichiers ; null = maître).
+          nodes: placementOf(inst).nodes,
+          resolve: async ({ local = false } = {}) => {
             const { config, satelliteId } = await instances.getDecrypted(inst.id, e.moduleId);
             // Instance déléguée à un satellite : les opérations s'exécutent sur le site (le disque ou le partage n'est pas joignable d'ici).
-            return { type: String(config[m.protocolKey]), config, scope: null, ...(satelliteId ? { remote: { satelliteId: String(satelliteId), instanceId: String(inst.id) } } : {}) };
+            return { type: String(config[m.protocolKey]), config, scope: null, ...(satelliteId && !local ? { remote: { satelliteId: String(satelliteId), instanceId: String(inst.id) } } : {}) };
           },
         });
       }
@@ -83,7 +86,7 @@ export function createStorageService({ registry, instances, integrations = null,
   }
 
   /** Un site publié ne voit que les sources de SON nœud (maître = `null`, satellite = son id) : jamais de relais entre nœuds. */
-  const sameNode = (caller, s) => caller?.serve !== true || (caller.node ?? null) === s.node;
+  const sameNode = (caller, s) => caller?.serve !== true || (s.nodes ?? [s.node]).includes(caller.node ?? null);
 
   async function list(caller) {
     return (await sources()).filter((s) => sameNode(caller, s))
@@ -99,7 +102,7 @@ export function createStorageService({ registry, instances, integrations = null,
     if (access === 'none') throw new StorageError('NOT_FOUND');
     if (write && access !== 'write') throw new StorageError('READ_ONLY');
     let resolved;
-    try { resolved = await src.resolve(); } catch (e) { log.warn?.({ ref, code: e?.code }, 'Stockage : configuration illisible'); throw new StorageError('NOT_CONFIGURED'); }
+    try { resolved = await src.resolve({ local: caller?.serve === true }); } catch (e) { log.warn?.({ ref, code: e?.code }, 'Stockage : configuration illisible'); throw new StorageError('NOT_CONFIGURED'); }
     return makeHandle({ ref, name: src.name, kind: src.kind, type: resolved.type, access }, resolved.remote ? await createRemote(resolved) : await createDriver(resolved.type, resolved.config, resolved.scope));
   }
 
@@ -131,12 +134,12 @@ export function createStorageService({ registry, instances, integrations = null,
    * Publication depuis un satellite : les sources (instances de module assignées à CE satellite, marquées `serve: read`) que son agent peut
    * lire LOCALEMENT. La configuration déchiffrée ne sort que vers le satellite qui porte l'instance (`satellites/service-gateway.js`).
    */
-  const publishable = async (node) => (await sources()).filter((s) => s.kind === 'module' && s.node === String(node) && s.policy.serve === 'read');
+  const publishable = async (node) => (await sources()).filter((s) => s.kind === 'module' && (s.nodes ?? [s.node]).includes(String(node)) && s.policy.serve === 'read');
   const serveSources = async (node) => (await publishable(node)).map(({ ref, name, type }) => ({ ref, name, type }));
   async function serveResolve(node, ref) {
     const src = (await publishable(node)).find((s) => s.ref === ref);
     if (!src) throw new StorageError('NOT_FOUND');
-    try { const r = await src.resolve(); return { name: src.name, type: r.type, config: r.config }; } catch { throw new StorageError('NOT_CONFIGURED'); }
+    try { const r = await src.resolve({ local: true }); return { name: src.name, type: r.type, config: r.config }; } catch { throw new StorageError('NOT_CONFIGURED'); }
   }
 
   return { list, open, test, transfer, policies, setPolicy, serveSources, serveResolve, levelOf: async (caller, ref) => levelFor(caller, (await sources()).find((s) => s.ref === ref)?.policy ?? {}) };

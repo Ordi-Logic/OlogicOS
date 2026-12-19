@@ -21,7 +21,7 @@ const QK = ['system-satellites'];
 const BASE = '/api/system/satellites';
 
 /** Rafraîchi toutes les 10 s : le statut en ligne dépend du heartbeat du satellite. */
-export const useSatellites = (enabled = true) => useQuery({ queryKey: QK, queryFn: () => apiFetch<SatelliteList>(BASE), refetchInterval: (q) => (q.state.data?.items.some((x) => x.deploy?.status === 'running') ? 3_000 : 10_000), enabled })
+export const useSatellites = (enabled = true) => useQuery({ queryKey: QK, queryFn: () => apiFetch<SatelliteList>(BASE), refetchInterval: (q) => (q.state.data?.items?.some((x) => x.deploy?.status === 'running') ? 3_000 : 10_000), enabled })
 export const useDeployTargets = (enabled: boolean) => useQuery({ queryKey: [...QK, 'deploy-targets'], queryFn: () => apiFetch<{ items: DeployTarget[] }>(`${BASE}/deploy-targets`), enabled });
 
 export function useSatelliteActions() {

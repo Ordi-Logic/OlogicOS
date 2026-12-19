@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { createClusterCoordinator } from './cluster/coordinator.js';
 import helmet from '@fastify/helmet';
 import { config as defaultConfig } from './config/env.js';
 import { connectDb, getDb, pingDb, closeDb } from './config/db.js';
@@ -191,8 +192,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Satellites : registre créé tôt (le service d'instances valide `satelliteId`), hub Socket.io attaché plus bas avec la passerelle.
     const satService = repos.satellites ? createSatellitesService({ repo: repos.satellites }) : null;
     let satelliteHub = null; let satelliteDeployer = null; let satelliteCascade = null; let satelliteListener = null;
-    let dbGateway = null;
-    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService });
+    let dbGateway = null; let clusterCoordinator = null;
+    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService, isNodeOnline: (id) => satelliteHub?.isOnline(id) === true });
     let scheduler = null;
     // Rotation en cascade : état en mémoire libéré, puis les jobs des instances actives repartent avec le nouveau secret.
     vaultHooks.rotated = async (linked) => {
@@ -268,7 +269,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     let storage = null;
     let updater = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub, getSatelliteDeployer: () => satelliteDeployer, hasLicenseFeature: (f) => license?.hasFeature(f) === true });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub, getSatelliteDeployer: () => satelliteDeployer, getCluster: () => clusterCoordinator, hasLicenseFeature: (f) => license?.hasFeature(f) === true });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
@@ -288,6 +289,14 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const realtimeRouter = createRealtimeRouter({ registry, getRemote: () => satelliteHub, instancesService: service, getInstance: service.getDecrypted });
     clientMessages.disconnect.add({ moduleId: '*', fn: (c) => realtimeRouter.socketGone(c) });
     bus.on('core.satellite.offline', (ev) => realtimeRouter.satelliteDown(ev.payload?.satelliteId));
+    // Cluster : failover / réplication des instances placées sur plusieurs nœuds (le maître est le coordinateur).
+    clusterCoordinator = createClusterCoordinator({
+      instancesRepo: repos.instances, isOnline: (id) => satelliteHub?.isOnline(id) === true, bus, hooks, log: app.log,
+      names: async () => Object.fromEntries((await satService?.list?.().catch(() => []) ?? []).map((x) => [String(x._id), x.name])),
+      ...(config.clusterOptions ?? {}),
+    });
+    app.get('/api/system/cluster', { preHandler: app.requireRole('admin') }, async () => ({ instances: await clusterCoordinator.status() }));
+    if (config.schedulerEnabled !== false) { app.addHook('onReady', async () => clusterCoordinator.start()); app.addHook('onClose', async () => clusterCoordinator.stop()); }
     // Mises à jour GitHub Releases : progression diffusée aux administrateurs (salle Socket.io `system:updater`).
     if (settings) {
       updater = createUpdater({

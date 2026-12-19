@@ -1,4 +1,5 @@
 import { SatelliteError, toPublic } from './service.js';
+import { satelliteNodesOf } from '../cluster/placement.js';
 import { DeployError } from './deploy.js';
 
 const INSTALL_URL = 'https://raw.githubusercontent.com/Ordi-Logic/OlogicOS/main/scripts/install.sh';
@@ -123,7 +124,7 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
   }));
 
   app.delete('/api/system/satellites/:id', { ...admin, schema: idParam }, wrap(async (req, reply) => {
-    if ((await listInstances()).some((i) => i.satelliteId === req.params.id)) throw new SatelliteError('SATELLITE_IN_USE', 409); // réassigner ou supprimer ses instances d'abord
+    if ((await listInstances()).some((i) => i.satelliteId === req.params.id || satelliteNodesOf(i).includes(req.params.id))) throw new SatelliteError('SATELLITE_IN_USE', 409); // réassigner ou supprimer ses instances d'abord
     await service.remove(req.params.id);
     hub.disconnect(req.params.id);
     audit(req, 'satellite.delete', { target: { type: 'satellite', id: req.params.id } });

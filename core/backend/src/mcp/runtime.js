@@ -57,6 +57,14 @@ export const CORE_TOOLS = [
   coreTool('core_trigger_system_update', 'Déclenche la mise à jour d\'OlogicOS vers la dernière release (ou `targetTag`) : sauvegarde, build en staging, bascule puis REDÉMARRAGE du service avec repli automatique si /api/health échoue. Action critique : validation humaine obligatoire.', {
     targetTag: { type: 'string', maxLength: 60, description: 'Tag de la release (ex. v0.3.0) ; omis = dernière release éligible' },
   }, [], { readOnly: false, destructive: true }),
+  coreTool('core_get_cluster_status', 'État du cluster : instances placées sur plusieurs nœuds (mode failover ou replicated), nœud actif, état en ligne de chaque nœud (maître = « master », satellites par identifiant) et dernier résultat par nœud. Lecture seule, aucun secret. Admin.', {}),
+  coreTool('core_set_instance_placement', 'Place une instance sur un ou plusieurs nœuds (maître = « master », satellites par identifiant). mode « single » : un seul nœud ; « failover » : un nœud actif, basculement automatique vers le suivant (ordre = priorité) après `graceSeconds` hors ligne ; « replicated » : exécutée sur tous les nœuds (répartition de charge externe). Le module doit déclarer le mode (satellite.placement) et la licence Enterprise est requise. Déplace une charge de production : validation humaine obligatoire.', {
+    instanceId: { type: 'string', minLength: 1, maxLength: 100 },
+    mode: { type: 'string', enum: ['single', 'failover', 'replicated'] },
+    nodes: { type: 'array', minItems: 1, maxItems: 10, items: { type: 'string', minLength: 1, maxLength: 64 }, description: '« master » ou identifiants de satellites, par ordre de priorité' },
+    failback: { type: 'boolean', description: 'failover : revenir au nœud prioritaire dès qu\'il est stable' },
+    graceSeconds: { type: 'integer', minimum: 5, maximum: 3600, description: 'Délai hors ligne avant bascule (défaut 30)' },
+  }, ['instanceId', 'mode', 'nodes'], { readOnly: false, destructive: true }),
   coreTool('core_list_instance_alerts', 'Liste les règles d\'alerte d\'une instance : eventKey, libellé, activation, répétitions avant incident, cooldown, sévérité, seuil effectif (défauts du module + surcharges). Sert à découvrir les eventKey avant core_configure_instance_alerts.', {
     instanceId: { type: 'string', minLength: 1, maxLength: 100 },
   }, ['instanceId']),
@@ -92,7 +100,7 @@ export const CORE_TOOLS = [
 
 // Outils cœur dont l'équivalent REST exige `admin` : refusés à un principal agissant pour un utilisateur non admin.
 // Un principal sans `role` (clé API, service interne) reste borné par sa portée `modules` / `readOnly`.
-const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance', 'core_list_satellite_deploy_targets', 'core_deploy_satellite']);
+const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance', 'core_list_satellite_deploy_targets', 'core_deploy_satellite', 'core_get_cluster_status', 'core_set_instance_placement']);
 // Outils réservés aux administrateurs et aux opérateurs (comme `/api/vault`).
 const STAFF_ONLY_TOOLS = new Set(['vault_list_references']);
 const roleAllows = (principal, t) => !principal.role || principal.role === 'admin'
@@ -132,7 +140,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null, getRemote = () => null, getSatelliteDeployer = () => null, hasLicenseFeature = () => false }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null, getRemote = () => null, getSatelliteDeployer = () => null, getCluster = () => null, hasLicenseFeature = () => false }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const secrets = new Map(); // id → { value, owner, exp }
   const sweepSecrets = () => { const now = Date.now(); for (const [k, v] of secrets) if (v.exp < now) secrets.delete(k); };
@@ -460,8 +468,9 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         const list = await service.list({ moduleId: args.moduleId });
         const visibleList = list.filter((i) => canAccessModule(principal, i.moduleId));
         const hostnames = await Promise.all(visibleList.map((i) => hostnameOf(i.moduleId, i.id)));
-        return res(visibleList.map(({ id, moduleId, name: n, enabled, status, lastSeenAt, tags, config }, k) => ({
+        return res(visibleList.map(({ id, moduleId, name: n, enabled, status, lastSeenAt, tags, config, placement }, k) => ({
           instanceId: id, moduleId, name: n, ...(hostnames[k] ? { hostname: hostnames[k] } : {}), enabled, status, lastSeenAt, tags,
+          ...(placement && placement.mode !== 'single' ? { placement: { mode: placement.mode, nodes: placement.nodes.map((x) => x ?? 'master') } } : {}),
           // Cible réseau non secrète (hôte + ports) : sert par ex. à relier une base déployée sur un hôte Docker à son module.
           target: { host: targetKeyOf(config, registry.get(moduleId)?.manifest?.targetKey), ports: portsOf(config) },
         })));
@@ -502,6 +511,20 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         await lic.refreshCount().catch(() => {});
         const { licenseId: _id, ...st } = lic.getStatus();
         return res(st);
+      }
+      case 'core_get_cluster_status': {
+        const cl = getCluster(); if (!cl) return err('cluster indisponible');
+        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
+        return res(await cl.status());
+      }
+      case 'core_set_instance_placement': {
+        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
+        const inst = await publicInstanceByRef(principal, args.instanceId);
+        if (!inst) return err('instance introuvable');
+        try {
+          const updated = await service.update(inst.id, { placement: { mode: args.mode, nodes: args.nodes.map((n) => (n === 'master' ? null : n)), ...(args.failback !== undefined ? { failback: args.failback } : {}), ...(args.graceSeconds !== undefined ? { graceSeconds: args.graceSeconds } : {}) } });
+          return res({ instanceId: updated.id, placement: updated.placement, active: updated.satelliteId ?? 'master' });
+        } catch (e) { return err(`placement refusé (${String(e.code ?? e.message).slice(0, 60)})`); }
       }
       case 'core_list_satellite_deploy_targets': {
         const dep = getSatelliteDeployer(); if (!dep) return err('satellites indisponibles');

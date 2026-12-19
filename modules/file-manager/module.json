@@ -723,5 +723,13 @@
         ]
       }
     ]
+  },
+  "satellite": {
+    "placement": {
+      "modes": [
+        "failover",
+        "replicated"
+      ]
+    }
   }
 }

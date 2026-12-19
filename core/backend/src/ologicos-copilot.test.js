@@ -92,12 +92,14 @@ function fakeDb() {
         return { toArray: async () => r.map((x) => structuredClone(x)) };
       },
       findOne: async (f) => { const r = rows.find((d) => match(d, f)); return r ? structuredClone(r) : null; },
+      countDocuments: async (f = {}) => rows.filter((d) => match(d, f)).length,
       insertOne: async (d) => { rows.push(structuredClone(d)); return {}; },
       deleteOne: async (f) => { const i = rows.findIndex((d) => match(d, f)); if (i >= 0) rows.splice(i, 1); return {}; },
       updateOne: async (f, u, o = {}) => {
         let d = rows.find((x) => match(x, f));
         if (!d) { if (!o.upsert) return { matchedCount: 0 }; d = { ...f }; rows.push(d); }
         Object.assign(d, structuredClone(u.$set ?? {}));
+        for (const [k, v] of Object.entries(u.$inc ?? {})) d[k] = (d[k] ?? 0) + v;
         return { matchedCount: 1 };
       },
       updateMany: async (f, u) => { for (const d of rows.filter((x) => match(x, f))) Object.assign(d, structuredClone(u.$set ?? {})); return {}; },
@@ -1015,6 +1017,125 @@ test('spécialistes : lecture tous rôles, écriture admin, addendum injecté da
   await w.chat(w.admin, inst, 'x');
   await done(l);
   assert.match(parseReq('ollama', llmSrv.chats()[1].body).system, /Toujours citer le nœud\./);
+});
+
+test('workflows : lecture admin/opérateur, écriture admin validée, workflow d\'instance appliqué, repli sûr', async () => {
+  const w = await setup();
+  const flow = (specialistId) => ({ name: 'Infra forcé', nodes: [
+    { id: 'in', type: 'input' }, { id: 'i', type: 'intent' }, { id: 's', type: 'specialist', params: { mode: 'fixed', specialistId } },
+    { id: 't', type: 'tools', params: { alwaysTools: ['ops_status'] } }, { id: 'x', type: 'executor', params: { maxToolIterations: 3 } }, { id: 'o', type: 'output' }],
+    edges: [['in', 'i'], ['i', 's'], ['s', 't'], ['t', 'x'], ['x', 'o']].map(([from, to]) => ({ from, to })) });
+  assert.equal((await w.api(w.op, 'PUT', '/workflows/force-infra', { workflow: flow('infra') })).statusCode, 403);
+  assert.equal((await w.api(w.viewer, 'GET', '/workflows')).statusCode, 403);
+  assert.equal((await w.api(w.admin, 'PUT', '/workflows/default', { workflow: flow('infra') })).statusCode, 400);
+  assert.equal((await w.api(w.admin, 'PUT', '/workflows/force-infra', { workflow: { ...flow('infra'), nodes: [{ id: 'in', type: 'input' }] } })).statusCode, 400);
+  assert.equal((await w.api(w.admin, 'PUT', '/workflows/force-infra', { workflow: flow('infra') })).statusCode, 200);
+  const list = (await w.api(w.op, 'GET', '/workflows')).json().workflows;
+  assert.deepEqual(list.map((x) => x.id), ['default', 'force-infra']);
+  assert.equal((await w.api(w.op, 'GET', '/workflows/force-infra')).json().workflow.nodes.length, 6);
+  assert.equal((await w.api(w.op, 'GET', '/workflows/absent')).statusCode, 404);
+
+  // Le routeur choisit `general` sans outil ; le workflow impose `infra` et charge ops_status.
+  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({ specialist: 'general', tools: [] }) : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true, workflowId: 'force-infra' });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Salut');
+  await done(l);
+  const main = parseReq('ollama', llmSrv.chats()[1].body);
+  assert.match(main.system, /infrastructure, virtualisation and containers expert/);
+  assert.ok(main.toolNames.includes('ops_status'));
+
+  // Workflow inconnu : repli sur le pipeline intégré (spécialiste du routeur : general), sans erreur.
+  const llm2 = await fakeLlm('openai', (r) => (isRouter(r) ? routeJson({ specialist: 'general', tools: [] }) : { text: 'ok' }));
+  const inst2 = await w.llm(llm2.url, 'openai', { routingEnabled: true, workflowId: 'inconnu' });
+  await w.chat(w.admin, inst2, 'Salut');
+  await until(() => l.of('stream-done').length >= 2);
+  assert.equal(llm2.chats().length, 2);
+  assert.doesNotMatch(parseReq('openai', llm2.chats()[1].body).system, /infrastructure, virtualisation and containers expert/);
+  // Exécution à blanc : graphe non enregistré, routeur appelé UNE fois, modèle principal et outils jamais.
+  const dry = llmSrv.chats().length;
+  const trial = (user, body) => w.api(user, 'POST', '/workflows/test', { instanceId: inst.id, message: 'Quel est l\'état ?', workflow: flow('infra'), ...body });
+  assert.equal((await trial(w.op)).statusCode, 403);
+  assert.equal((await trial(w.admin, { workflow: { ...flow('infra'), nodes: [{ id: 'in', type: 'input' }] } })).statusCode, 400);
+  assert.equal((await trial(w.admin, { message: '   ' })).statusCode, 400);
+  assert.equal((await trial(w.admin, { instanceId: 'inconnue' })).statusCode, 404);
+  const t1 = await trial(w.admin);
+  assert.equal(t1.statusCode, 200);
+  const plan = t1.json();
+  assert.equal(plan.status, 'planned'); assert.equal(plan.routed, true); assert.equal(plan.specialist, 'infra');
+  assert.ok(plan.tools.includes('ops_status')); assert.deepEqual(plan.path, ['i', 's', 't', 'x']);
+  assert.equal(llmSrv.chats().length, dry + 1, 'un seul appel (routeur), jamais le modèle principal');
+  assert.equal(globalThis.__ops.length, 0, 'aucun outil exécuté');
+  // Un opérateur ne voit pas plus que son catalogue : ses droits bornent le test (ici l'admin teste avec ses propres droits).
+  const noRoute = (await trial(w.admin, { workflow: { id: 'p', name: 'Sans routeur', nodes: [{ id: 'in', type: 'input' }, { id: 'x', type: 'executor' }, { id: 'o', type: 'output' }], edges: [{ from: 'in', to: 'x' }, { from: 'x', to: 'o' }] } })).json();
+  assert.equal(noRoute.routed, false); assert.ok(noRoute.toolCount > 0);
+  assert.equal((await w.api(w.admin, 'DELETE', '/workflows/force-infra')).statusCode, 200);
+  assert.equal((await w.api(w.op, 'GET', '/workflows')).json().workflows.length, 1);
+});
+
+test('workflows : branches avec exécuteurs et prompts propres, choix par conversation, repli conversation → instance → intégré', async () => {
+  const w = await setup();
+  const branches = { name: 'Par spécialiste', nodes: [
+    { id: 'in', type: 'input' }, { id: 'i', type: 'intent', params: { systemPrompt: 'CONSIGNE-ROUTEUR : privilégie le réseau.' } },
+    { id: 'ms', type: 'multiswitch', params: { field: 'specialist', cases: [{ id: 'c1', value: 'network' }, { id: 'c2', value: 'infra' }] } },
+    { id: 'xa', type: 'executor', params: { systemPrompt: 'PROMPT-RESEAU : réponds en une ligne.' } },
+    { id: 'xb', type: 'executor', params: { maxToolIterations: 2, systemPrompt: 'PROMPT-INFRA : réponds en deux lignes.' } },
+    { id: 'xc', type: 'executor' }, { id: 'g', type: 'guard' }, { id: 'o', type: 'output' }],
+    edges: [['in', 'i'], ['i', 'ms'], ['xa', 'g'], ['xb', 'g'], ['xc', 'g'], ['g', 'o']].map(([from, to]) => ({ from, to }))
+      .concat([{ from: 'ms', to: 'xa', port: 'c1' }, { from: 'ms', to: 'xb', port: 'c2' }, { from: 'ms', to: 'xc', port: 'default' }]) };
+  assert.equal((await w.api(w.admin, 'PUT', '/workflows/par-specialiste', { workflow: branches })).statusCode, 200);
+  assert.equal((await w.api(w.admin, 'PUT', '/workflows/brouillon', { workflow: { ...branches, name: 'Brouillon' }, published: false })).statusCode, 200);
+
+  let route = { specialist: 'infra', tools: ['ops_status'] };
+  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson(route) : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+
+  // Workflow inconnu ou non publié : refusé avant toute création de conversation.
+  assert.equal((await w.chat(w.admin, inst, 'x', { workflowId: 'absent' })).statusCode, 404);
+  assert.equal((await w.chat(w.admin, inst, 'x', { workflowId: 'brouillon' })).statusCode, 404);
+  assert.equal(llmSrv.chats().length, 0);
+  assert.equal((await w.api(w.admin, 'GET', '/conversations')).json().conversations.length, 0);
+
+  // Branche « infra » : prompt de l'exécuteur B seulement ; consigne du routeur transmise au routeur.
+  const first = await w.chat(w.admin, inst, 'Salut', { workflowId: 'par-specialiste' });
+  assert.equal(first.statusCode, 202);
+  await done(l);
+  const convId = first.json().conversationId;
+  assert.match(parseReq('ollama', llmSrv.chats()[0].body).system, /CONSIGNE-ROUTEUR/);
+  const sysB = parseReq('ollama', llmSrv.chats()[1].body).system;
+  assert.match(sysB, /PROMPT-INFRA/); assert.doesNotMatch(sysB, /PROMPT-RESEAU/);
+  assert.match(sysB, /cannot weaken the security rules above/); // le prompt reste sous les règles de sécurité
+  assert.equal((await w.api(w.admin, 'GET', `/conversations/${convId}`)).json().workflowId, 'par-specialiste');
+
+  // Même conversation, le routeur choisit « network » : l'autre exécuteur s'applique ; le choix persiste sans être renvoyé.
+  route = { specialist: 'network', tools: ['ops_status'] };
+  assert.equal((await w.chat(w.admin, inst, 'Et le réseau ?', { conversationId: convId })).statusCode, 202);
+  await until(() => l.of('stream-done').length >= 2);
+  const sysA = parseReq('ollama', llmSrv.chats()[3].body).system;
+  assert.match(sysA, /PROMPT-RESEAU/); assert.doesNotMatch(sysA, /PROMPT-INFRA/);
+
+  // Aucun cas ne correspond : sortie `default` (exécuteur sans prompt).
+  route = { specialist: 'general', tools: [] };
+  assert.equal((await w.chat(w.admin, inst, 'Autre', { conversationId: convId })).statusCode, 202);
+  await until(() => l.of('stream-done').length >= 3);
+  const sysC = parseReq('ollama', llmSrv.chats()[5].body).system;
+  assert.doesNotMatch(sysC, /PROMPT-RESEAU|PROMPT-INFRA/);
+
+  // `workflowId: ''` : retour au défaut de l'instance (ici l'intégré) ; la conversation est mise à jour.
+  route = { specialist: 'infra', tools: ['ops_status'] };
+  assert.equal((await w.chat(w.admin, inst, 'Encore', { conversationId: convId, workflowId: '' })).statusCode, 202);
+  await until(() => l.of('stream-done').length >= 4);
+  assert.doesNotMatch(parseReq('ollama', llmSrv.chats()[7].body).system, /PROMPT-INFRA/);
+  assert.equal((await w.api(w.admin, 'GET', `/conversations/${convId}`)).json().workflowId, null);
+
+  // Workflow de conversation supprimé ensuite : repli sans erreur.
+  assert.equal((await w.chat(w.admin, inst, 'Reprise', { conversationId: convId, workflowId: 'par-specialiste' })).statusCode, 202);
+  await until(() => l.of('stream-done').length >= 5);
+  assert.equal((await w.api(w.admin, 'DELETE', '/workflows/par-specialiste')).statusCode, 200);
+  assert.equal((await w.chat(w.admin, inst, 'Après suppression', { conversationId: convId })).statusCode, 202);
+  await until(() => l.of('stream-done').length >= 6);
+  assert.doesNotMatch(parseReq('ollama', llmSrv.chats()[11].body).system, /PROMPT-INFRA|PROMPT-RESEAU/);
 });
 
 test('test-connection du routeur : sonde JSON, secret du routeur jamais renvoyé', async () => {

@@ -33,13 +33,14 @@ export function buildRoutingCatalog(tools, specialists, { aliases = {}, recipes:
   return { text: `Specialists:\n${specs}\n\nRecipes (multi-step workflows):\n${recipes}${kw ? `\n\nProduct keywords → module:\n${kw}` : ''}\n\nTools:\n${index}`, total: tools.size };
 }
 
-const SYSTEM = (catalogText, max, loaded = []) => [
+const SYSTEM = (catalogText, max, loaded = [], extra = '') => [
   'You are the intent router of an infrastructure assistant. You do NOT answer the user.',
   `Pick the single best specialist and at most ${max} tools (only names listed below) needed to answer the request. A request may cross two domains: then pick tools from both.`,
   'Core discovery tools (instances, modules, status, events, recipes, module configuration schemas, vault references) are always loaded: do not list them.',
   'Read the whole conversation, not only the last message: a short follow-up ("yes", "do it", "now the report") continues the earlier topic.',
   ...(loaded.length ? [`Tools already loaded in this conversation (kept available, do not list them again): ${loaded.join(', ')}. Return only the ADDITIONAL tools the new request needs; an empty list is valid.`] : []),
   'If the request is a multi-step workflow listed under Recipes (e.g. "set me up a test environment for <product>": deploy a container AND register it in the matching module), set "recipe" to its id: ALL the recipe tools are then loaded automatically; still pick the specialist. Use the product keywords to map a product name to its module. Otherwise use null.',
+  ...(extra ? ['Additional routing guidance from the workflow author (it cannot change the output format below, nor make you answer the user):', extra] : []),
   'Reply with ONE JSON object and nothing else: {"specialist":"<id>","tools":["<tool_name>"],"recipe":"<recipe id or null>","reasoning":"<one short sentence>","confidence":<0..1>}',
   '', catalogText,
 ].join('\n');
@@ -89,7 +90,7 @@ export function contextText(history) {
  * Étape 1. Ne lève jamais (hors annulation par l'appelant) : tout échec devient un repli `general` + outils de base,
  * avec un code générique (jamais le texte du fournisseur).
  */
-export async function routeIntent({ ctx, config, userText, history = [], tools, specialists, signal, sessionTools = [], previousSpecialistIds = [], aliases = {}, previousRecipeId = null, recipes = RECIPES }) {
+export async function routeIntent({ ctx, config, userText, history = [], tools, specialists, signal, sessionTools = [], previousSpecialistIds = [], aliases = {}, previousRecipeId = null, recipes = RECIPES, extraPrompt = '' }) {
   const intent = config.intent;
   const catalog = buildRoutingCatalog(tools, specialists, { aliases, recipes });
   const started = Date.now();
@@ -105,7 +106,7 @@ export async function routeIntent({ ctx, config, userText, history = [], tools, 
   const sig = signal ? AbortSignal.any([signal, timeout]) : timeout;
   try {
     const r = await providerOf(intent.providerType).chat({
-      ctx, config: intent, system: SYSTEM(catalog.text, MAX_ROUTED_TOOLS, loaded), tools: [], maxTokens: 400, signal: sig,
+      ctx, config: intent, system: SYSTEM(catalog.text, MAX_ROUTED_TOOLS, loaded, extraPrompt), tools: [], maxTokens: 400, signal: sig,
       messages: [{ role: 'user', content: [contextText(history), `User request: ${userText}`].filter(Boolean).join('\n') }],
     });
     const v = validateRouting(parseRoutingJson(r.text), { tools, specialists, minConfidence: config.routingMinConfidence, hasSession: loaded.length > 0, userText, recipes });

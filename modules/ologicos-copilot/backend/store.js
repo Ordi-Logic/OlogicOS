@@ -25,9 +25,9 @@ export async function recoverAfterRestart(ctx) {
   } catch (e) { ctx.logger.warn({ err: e.message }, 'Nettoyage ologicos-copilot ignoré'); }
 }
 
-export async function createConversation(ctx, { userId, instanceId, language, title }) {
+export async function createConversation(ctx, { userId, instanceId, language, title, workflowId = null }) {
   const now = new Date();
-  const doc = { _id: randomUUID(), userId, instanceId, language, title, status: 'idle', messages: [], createdAt: now, updatedAt: now };
+  const doc = { _id: randomUUID(), userId, instanceId, language, title, status: 'idle', messages: [], createdAt: now, updatedAt: now, ...(workflowId ? { workflowId } : {}) };
   await col(ctx, 'conversations').insertOne(doc);
   return doc;
 }
@@ -97,3 +97,12 @@ export async function getSpecialistSettings(ctx) {
 export async function setSpecialistSettings(ctx, { items }) {
   await col(ctx, 'settings').updateOne({ _id: 'specialists' }, { $set: { items, updatedAt: new Date() } }, { upsert: true });
 }
+
+// ── Workflows de raisonnement (graphes JSON validés par workflow/schema.js, gérés par l'admin) ─────────
+export const listWorkflows = (ctx) => col(ctx, 'workflows').find({}, { sort: { updatedAt: -1 }, limit: 50 }).toArray();
+export const getWorkflow = (ctx, id) => col(ctx, 'workflows').findOne({ _id: id });
+export const countWorkflows = (ctx) => col(ctx, 'workflows').countDocuments({});
+export async function putWorkflow(ctx, workflow, { published, userId }) {
+  await col(ctx, 'workflows').updateOne({ _id: workflow.id }, { $set: { workflow, published, updatedAt: new Date(), updatedBy: userId }, $inc: { version: 1 } }, { upsert: true });
+}
+export const deleteWorkflow = (ctx, id) => col(ctx, 'workflows').deleteOne({ _id: id });

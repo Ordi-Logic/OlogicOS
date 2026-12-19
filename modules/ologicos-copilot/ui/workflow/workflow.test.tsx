@@ -1,0 +1,301 @@
+import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { getI18n } from 'react-i18next';
+import fr from '../../locales/fr.json';
+import en from '../../locales/en.json';
+import type { Workflow } from '../api';
+import { freshId, fromFlow, toFlow, defaultParams, tracedOrder, portsOf, freshCaseId, type FlowNode } from './model';
+import { autoLayout, freeSpot, linkProblem, problems } from './geometry';
+
+const apiFetch = vi.fn();
+vi.mock('@ologicos/sdk', async (orig) => ({ ...(await orig<typeof import('@ologicos/sdk')>()), apiFetch: (...a: unknown[]) => apiFetch(...a), useAuthRole: () => true, useInstances: () => ({ data: [{ id: 'llm1', name: 'Ollama-Local', enabled: true }] }) }));
+
+const wf = (): Workflow => ({
+  id: 'default', name: 'Default',
+  nodes: [
+    { id: 'in', type: 'input', params: {}, pos: { x: 0, y: 0 } },
+    { id: 'intent', type: 'intent', params: { minConfidence: null, timeoutSec: null }, pos: { x: 220, y: 0 } },
+    { id: 'sw', type: 'switch', params: { field: 'confidence', op: 'lt', value: 0.5 }, pos: { x: 440, y: 0 } },
+    { id: 'sp', type: 'specialist', params: { mode: 'fixed', specialistId: 'general' }, pos: { x: 660, y: 0 } },
+    { id: 'exec', type: 'executor', params: { maxToolIterations: null }, pos: { x: 880, y: 0 } },
+    { id: 'out', type: 'output', params: {}, pos: { x: 1100, y: 0 } },
+  ],
+  edges: [{ from: 'in', to: 'intent' }, { from: 'intent', to: 'sw' }, { from: 'sw', to: 'sp', port: 'then' }, { from: 'sw', to: 'exec', port: 'else' }, { from: 'sp', to: 'exec' }, { from: 'exec', to: 'out' }],
+});
+
+beforeAll(async () => {
+  await import('@ologicos/sdk');
+  const i18n = getI18n();
+  i18n.addResourceBundle('fr', 'mod:ologicos-copilot', fr, true, true);
+  i18n.addResourceBundle('en', 'mod:ologicos-copilot', en, true, true);
+  await i18n.changeLanguage('fr');
+});
+
+describe('modèle de l\'éditeur', () => {
+  it('toFlow → fromFlow restitue le graphe (ports de l\'aiguillage, positions, paramètres)', () => {
+    const f = toFlow(wf());
+    expect(f.nodes.find((n) => n.id === 'in')?.deletable).toBe(false);
+    expect(f.nodes.find((n) => n.id === 'sw')?.deletable).toBe(true);
+    expect(f.edges.find((e) => e.source === 'sw' && e.target === 'sp')?.sourceHandle).toBe('then');
+    const back = fromFlow({ id: 'default', name: 'Default' }, f.nodes, f.edges);
+    expect(back.nodes).toEqual(wf().nodes);
+    expect(back.edges).toEqual(wf().edges);
+  });
+  it('fromFlow n\'émet un port que pour un aiguillage', () => {
+    const f = toFlow(wf());
+    const edges = f.edges.map((e) => (e.source === 'in' ? { ...e, sourceHandle: 'then' } : e));
+    expect(fromFlow({ id: 'x', name: 'x' }, f.nodes, edges).edges.find((e) => e.from === 'in')).toEqual({ from: 'in', to: 'intent' });
+  });
+  it('linkProblem : phase, retour en arrière, traversée d\'un bloc', () => {
+    const at = (id: string, x: number, y: number) => (n: FlowNode) => (n.id === id ? { ...n, position: { x, y } } : n);
+    const base = toFlow(wf()).nodes.map(at('in', 0, 0)).map(at('intent', 300, 0)).map(at('sw', 600, 0)).map(at('sp', 900, 200)).map(at('exec', 1200, 0)).map(at('out', 1500, 0));
+    expect(linkProblem(base, { source: 'intent', target: 'sw' })).toBeNull();
+    expect(linkProblem(base, { source: 'intent', target: 'sp' })).toBe('crossing'); // sw est sur la trajectoire
+    expect(linkProblem(base, { source: 'exec', target: 'sp' })).toBe('rank');
+    expect(linkProblem(base, { source: 'intent', target: 'in' })).toBe('rank');
+    expect(linkProblem(base, { source: 'out', target: 'exec' })).toBe('rank');
+    expect(linkProblem(base, { source: 'sw', target: 'sw' })).toBe('rank');
+    expect(linkProblem(base, { source: 'sw', target: 'nope' })).toBe('rank');
+    expect(linkProblem(base, { source: 'sw', target: 'exec', sourceHandle: 'else' })).toBeNull(); // sp est plus bas : le lien passe au-dessus
+    // Cible à gauche de la source : retour en arrière.
+    expect(linkProblem(base.map(at('sp', 300, 200)), { source: 'sw', target: 'sp', sourceHandle: 'then' })).toBe('backward');
+    // Un bloc sur la trajectoire du lien : traversée refusée.
+    expect(linkProblem(base.map(at('sp', 900, 0)), { source: 'sw', target: 'exec', sourceHandle: 'else' })).toBe('crossing');
+  });
+  it('problems : liens fautifs et chevauchements détectés ; autoLayout les résout', () => {
+    const f = toFlow(wf()); // le fixture aligne tout sur une rangée : le lien « sinon » traverse le spécialiste
+    expect(problems(f.nodes, f.edges).edges.size).toBeGreaterThan(0);
+    const laid = autoLayout(f.nodes, f.edges);
+    const p = problems(laid, f.edges);
+    expect(p.edges.size).toBe(0); expect(p.overlaps.size).toBe(0);
+    const x = (id: string) => laid.find((n) => n.id === id)!.position.x;
+    expect(x('in')).toBeLessThan(x('intent')); expect(x('intent')).toBeLessThan(x('sw')); expect(x('sw')).toBeLessThan(x('sp')); expect(x('sp')).toBeLessThan(x('exec')); expect(x('exec')).toBeLessThan(x('out'));
+    // Deux blocs superposés sont signalés puis écartés.
+    const stacked = f.nodes.map((n) => (n.id === 'sp' ? { ...n, position: { ...f.nodes.find((m) => m.id === 'sw')!.position } } : n));
+    expect(problems(stacked, f.edges).overlaps.has('sp')).toBe(true);
+    expect(problems(autoLayout(stacked, f.edges), f.edges).overlaps.size).toBe(0);
+  });
+  it('autoLayout : la chaîne par défaut reste sur une rangée', () => {
+    const chain = toFlow({ ...wf(), nodes: wf().nodes.filter((n) => n.id !== 'sw' && n.id !== 'sp'), edges: [{ from: 'in', to: 'intent' }, { from: 'intent', to: 'exec' }, { from: 'exec', to: 'out' }] });
+    const laid = autoLayout(chain.nodes, chain.edges);
+    expect(new Set(laid.map((n) => n.position.y)).size).toBe(1);
+  });
+  it('freeSpot : évite les blocs et les liens existants', () => {
+    const { nodes, edges } = toFlow(wf()); const laid = autoLayout(nodes, edges);
+    const onNode = laid.find((n) => n.id === 'intent')!.position;
+    const spot = freeSpot(laid, edges, { ...onNode }, 52);
+    const withNew = [...laid, { id: 'n', type: 'step', position: spot, data: { type: 'tools', params: defaultParams('tools') } } as FlowNode];
+    expect(problems(withNew, edges).overlaps.has('n')).toBe(false);
+    expect(problems(withNew, edges).edges.size).toBe(0);
+  });
+  it('aiguillage multiple : ports = cas + default, identifiants de cas libres, ports dans fromFlow', () => {
+    expect(portsOf('multiswitch', { cases: [{ id: 'c1', value: 'a' }, { id: 'c2', value: 'b' }] })).toEqual(['c1', 'c2', 'default']);
+    expect(portsOf('switch', {})).toEqual(['then', 'else']); expect(portsOf('executor', {})).toBeNull();
+    expect(freshCaseId([{ id: 'c1', value: 'a' }, { id: 'c3', value: 'c' }])).toBe('c2');
+    const g: Workflow = { id: 'm', name: 'M', nodes: [
+      { id: 'in', type: 'input', params: {} }, { id: 'i', type: 'intent', params: defaultParams('intent') },
+      { id: 'ms', type: 'multiswitch', params: { field: 'specialist', cases: [{ id: 'c1', value: 'infra' }] } },
+      { id: 'xa', type: 'executor', params: defaultParams('executor') }, { id: 'xb', type: 'executor', params: defaultParams('executor') }, { id: 'o', type: 'output', params: {} }],
+      edges: [{ from: 'in', to: 'i' }, { from: 'i', to: 'ms' }, { from: 'ms', to: 'xa', port: 'c1' }, { from: 'ms', to: 'xb', port: 'default' }, { from: 'xa', to: 'o' }, { from: 'xb', to: 'o' }] };
+    const f = toFlow(g);
+    const back = fromFlow({ id: 'm', name: 'M' }, f.nodes, f.edges);
+    expect(back.edges.filter((e) => e.from === 'ms').map((e) => e.port).sort()).toEqual(['c1', 'default']);
+    expect(back.edges.find((e) => e.from === 'xa')).toEqual({ from: 'xa', to: 'o' });
+  });
+  it('freshId et paramètres par défaut', () => {
+    expect(freshId('tools', ['tools-1', 'tools-2'])).toBe('tools-3');
+    expect(defaultParams('guard')).toEqual({ promiseGuard: true });
+    expect(defaultParams('executor')).toEqual({ maxToolIterations: null, systemPrompt: null });
+    expect(defaultParams('input')).toEqual({});
+  });
+});
+
+describe('exécution à blanc', () => {
+  it('tracedOrder : entrée, parcours du serveur, puis suite unique jusqu\'à la sortie ; la branche non prise est exclue', () => {
+    const { nodes, edges } = toFlow(wf());
+    const order = tracedOrder(nodes, edges, ['intent', 'sw', 'sp', 'exec']);
+    expect(order).toEqual(['in', 'intent', 'sw', 'sp', 'exec', 'out']);
+  });
+});
+
+describe('éditeur', () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+    apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => {
+      if (opts?.method === 'PUT') return { ok: true, workflow: { ...wf(), id: 'x', name: 'Copie' } };
+      if (url.endsWith('/workflows')) return { workflows: [{ id: 'default', name: 'Default', description: '', published: true, builtin: true, nodeCount: 6 }] };
+      if (url.endsWith('/workflows/default')) return { workflow: wf(), published: true, builtin: true };
+      if (url.endsWith('/specialists')) return { specialists: [{ id: 'general', icon: 'layers', enabled: true, moduleIds: [] }, { id: 'infra', icon: 'server', enabled: true, moduleIds: [] }] };
+      if (url.endsWith('/tools')) return { tools: [{ name: 'ops_status' }] };
+      return {};
+    });
+  });
+
+  it('workflow intégré : affiché en lecture seule (pas de palette ni d\'enregistrement)', async () => {
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    expect(await screen.findByTestId('wf-builtin-note')).toBeTruthy();
+    expect(await screen.findByTestId('wf-node-intent')).toBeTruthy();
+    expect(screen.queryByTestId('wf-add-switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: fr.workflow.save })).toBeNull();
+    expect(screen.getByRole('button', { name: fr.workflow.duplicate })).toBeTruthy();
+  });
+
+  it('dupliquer → palette, ajout d\'un bloc, enregistrement (PUT avec le graphe complet)', async () => {
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    await screen.findByTestId('wf-node-intent');
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.duplicate }));
+    // L'aiguillage est le seul bloc ajoutable à plusieurs exemplaires ; le routeur existe déjà (singleton).
+    expect((screen.getByTestId('wf-add-intent') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('wf-add-tools'));
+    expect(await screen.findByTestId('wf-inspector')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.save }));
+    await waitFor(() => expect(apiFetch.mock.calls.some((c) => c[1]?.method === 'PUT')).toBe(true));
+    const put = apiFetch.mock.calls.find((c) => c[1]?.method === 'PUT')!;
+    expect(String(put[0])).toMatch(/\/workflows\/flow-/);
+    expect(put[1].json.workflow.nodes).toHaveLength(7);
+    expect(put[1].json.workflow.nodes.some((n: { id: string; type: string }) => n.type === 'tools' && n.id === 'tools-1')).toBe(true);
+    expect(put[1].json.published).toBe(true);
+    expect(await screen.findByText(fr.workflow.saved)).toBeTruthy();
+  });
+
+  it('glisser-déposer depuis la palette : le bloc est créé et sélectionné ; bloc interdit ignoré', async () => {
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    await screen.findByTestId('wf-node-intent');
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.duplicate }));
+    const mime = 'application/x-ologicos-workflow-node';
+    const drop = (type: string) => fireEvent.drop(screen.getByTestId('wf-canvas'), { clientX: 300, clientY: 200, dataTransfer: { types: [mime], getData: (k: string) => (k === mime ? type : '') } });
+    expect(screen.getByTestId('wf-add-multiswitch').getAttribute('draggable')).toBe('true');
+    drop('multiswitch');
+    expect(await screen.findByTestId('wf-node-multiswitch-1')).toBeTruthy();
+    expect(screen.getByTestId('wf-port-multiswitch-1-default')).toBeTruthy();
+    drop('intent'); // déjà présent : refusé
+    drop('input'); // hors palette : ignoré
+    drop('nimporte');
+    expect(document.querySelectorAll('[data-testid^="wf-node-"]').length).toBe(7);
+  });
+
+  it('plusieurs exécuteurs et prompt système : saisi dans le panneau, enregistré dans le graphe', async () => {
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    await screen.findByTestId('wf-node-exec');
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.duplicate }));
+    fireEvent.click(screen.getByTestId('wf-add-executor'));
+    expect(await screen.findByTestId('wf-node-executor-1')).toBeTruthy();
+    fireEvent.change(await screen.findByTestId('wf-systemPrompt'), { target: { value: 'Réponds en une ligne.' } });
+    expect(screen.getByTestId('wf-node-executor-1').textContent).toContain(fr.workflow.promptSet);
+    fireEvent.click(screen.getByTestId('wf-node-intent'));
+    fireEvent.change(await screen.findByTestId('wf-systemPrompt'), { target: { value: 'Préfère le réseau.' } });
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.save }));
+    await waitFor(() => expect(apiFetch.mock.calls.some((c) => c[1]?.method === 'PUT')).toBe(true));
+    const nodes = apiFetch.mock.calls.find((c) => c[1]?.method === 'PUT')![1].json.workflow.nodes as { id: string; type: string; params: Record<string, unknown> }[];
+    expect(nodes.filter((n) => n.type === 'executor')).toHaveLength(2);
+    expect(nodes.find((n) => n.id === 'executor-1')!.params.systemPrompt).toBe('Réponds en une ligne.');
+    expect(nodes.find((n) => n.id === 'intent')!.params.systemPrompt).toBe('Préfère le réseau.');
+  });
+
+  it('aiguillage multiple : ajouter/retirer un cas crée/supprime la sortie correspondante', async () => {
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    await screen.findByTestId('wf-node-intent');
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.duplicate }));
+    fireEvent.click(screen.getByTestId('wf-add-multiswitch'));
+    const cases = await screen.findByTestId('wf-cases');
+    expect(screen.queryByTestId('wf-port-multiswitch-1-c2')).toBeNull();
+    fireEvent.click(cases.querySelector('button:not([aria-label])')!); // « Ajouter un cas »
+    expect(await screen.findByTestId('wf-port-multiswitch-1-c2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.removeCase.replace('{{n}}', '2') }));
+    await waitFor(() => expect(screen.queryByTestId('wf-port-multiswitch-1-c2')).toBeNull());
+    expect(screen.getByTestId('wf-port-multiswitch-1-c1')).toBeTruthy();
+  });
+
+  it('erreur du serveur : message traduit par code', async () => {
+    const { ApiError } = await import('@ologicos/sdk');
+    apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => {
+      if (opts?.method === 'PUT') throw new ApiError(400, 'executor_bypassed');
+      if (url.endsWith('/workflows')) return { workflows: [{ id: 'default', name: 'Default', description: '', published: true, builtin: true, nodeCount: 6 }] };
+      if (url.endsWith('/workflows/default')) return { workflow: wf(), published: true, builtin: true };
+      return url.endsWith('/specialists') ? { specialists: [] } : { tools: [] };
+    });
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    await screen.findByTestId('wf-node-intent');
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.duplicate }));
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.save }));
+    expect((await screen.findByRole('alert')).textContent).toBe(fr.workflow.errors.executor_bypassed);
+  });
+
+  it('inspecteur : un bloc sélectionné expose ses paramètres', async () => {
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    fireEvent.click(await screen.findByTestId('wf-node-sw'));
+    const panel = await screen.findByTestId('wf-inspector');
+    expect(panel.textContent).toContain(fr.workflow.nodes.switch.name);
+    expect(panel.querySelectorAll('select').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('test à blanc : envoie le graphe affiché, colore le parcours, affiche le routeur et les outils chargés', async () => {
+    const trace = { status: 'planned', routed: true, workflowId: 'w', specialist: 'infra', recipe: null, toolCount: 9, tools: ['ops_status'], allowedCount: 40, durationMs: 420, path: ['intent', 'sw', 'sp', 'exec'],
+      steps: [{ step: 'intent', status: 'ok', ts: '', confidence: 0.82, reasoning: 'Question d\'état.' }] };
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => (url.endsWith('/workflows/test') ? trace : base(url, opts)));
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    await screen.findByTestId('wf-node-intent');
+    fireEvent.change(screen.getByLabelText(fr.workflow.test.message), { target: { value: 'état du pare-feu ?' } });
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.test.run }));
+    const result = await screen.findByTestId('wf-test-result');
+    expect(result.textContent).toContain('82');
+    expect(result.textContent).toContain('ops_status');
+    expect(result.textContent).toContain(`${fr.workflow.nodes.input.name} → ${fr.workflow.nodes.intent.name}`);
+    const call = apiFetch.mock.calls.find((c) => String(c[0]).endsWith('/workflows/test'))!;
+    expect(call[1].json).toMatchObject({ instanceId: 'llm1', message: 'état du pare-feu ?' });
+    expect(call[1].json.workflow.nodes).toHaveLength(6);
+    expect(screen.getByTestId('wf-node-sw').getAttribute('data-trace')).toBe('visited');
+    expect(screen.getByTestId('wf-node-out').getAttribute('data-trace')).toBe('visited');
+  });
+
+  it('test à blanc : erreur serveur traduite, aucun résultat affiché', async () => {
+    const { ApiError } = await import('@ologicos/sdk');
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => { if (url.endsWith('/workflows/test')) throw new ApiError(400, 'cycle'); return base(url, opts); });
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    await screen.findByTestId('wf-node-intent');
+    fireEvent.change(screen.getByLabelText(fr.workflow.test.message), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.test.run }));
+    expect((await screen.findByRole('alert')).textContent).toBe(fr.workflow.errors.cycle);
+    expect(screen.queryByTestId('wf-test-result')).toBeNull();
+  });
+});
+
+describe('sélecteur de workflow du chat', () => {
+  const lists = (items: { id: string; name: string; builtin: boolean; published: boolean }[]) => apiFetch.mockImplementation(async () => ({ workflows: items.map((w) => ({ ...w, description: '', nodeCount: 6 })) }));
+  it('propose l\'intégré et les workflows publiés ; remonte le choix', async () => {
+    lists([{ id: 'default', name: 'Default', builtin: true, published: true }, { id: 'a', name: 'Alpha', builtin: false, published: true }, { id: 'b', name: 'Brouillon', builtin: false, published: false }]);
+    const { WorkflowPicker } = await import('../components/WorkflowPicker');
+    const onChange = vi.fn();
+    render(<WorkflowPicker value="" onChange={onChange} />);
+    const select = await screen.findByTestId('chat-workflow') as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(3)); // défaut de l'instance, intégré, Alpha (le brouillon est exclu)
+    expect([...select.options].map((o) => o.textContent)).toEqual([fr.workflow.chat.inherit, fr.workflow.builtinName, 'Alpha']);
+    fireEvent.change(select, { target: { value: 'a' } });
+    expect(onChange).toHaveBeenCalledWith('a');
+  });
+  it('masqué quand aucun workflow personnalisé n\'existe et qu\'aucun n\'est choisi', async () => {
+    lists([{ id: 'default', name: 'Default', builtin: true, published: true }]);
+    const { WorkflowPicker } = await import('../components/WorkflowPicker');
+    const { container } = render(<WorkflowPicker value="" onChange={() => {}} />);
+    await waitFor(() => expect(apiFetch).toHaveBeenCalled());
+    expect(container.querySelector('[data-testid="chat-workflow"]')).toBeNull();
+  });
+  it('conserve un choix devenu introuvable (workflow supprimé) au lieu de le perdre', async () => {
+    lists([{ id: 'default', name: 'Default', builtin: true, published: true }]);
+    const { WorkflowPicker } = await import('../components/WorkflowPicker');
+    render(<WorkflowPicker value="supprime" onChange={() => {}} />);
+    const select = await screen.findByTestId('chat-workflow') as HTMLSelectElement;
+    expect(select.value).toBe('supprime');
+  });
+});

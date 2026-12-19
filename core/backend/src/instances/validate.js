@@ -70,7 +70,8 @@ export function validateConfig(manifest, input = {}, { partial = false, existing
     }
 
     if (!provided || isEmpty(v)) {
-      if (provided && partial && f.required) errors.push(`${f.key}: requis`);
+      if (provided && partial && f.required && f.default === undefined) errors.push(`${f.key}: requis`);
+      else if (provided && partial) config[f.key] = f.default !== undefined ? f.default : ''; // champ optionnel vidé : l'ancienne valeur ne doit pas survivre
       else if (!partial) {
         if (f.default !== undefined) config[f.key] = f.default;
         else if (f.required) errors.push(`${f.key}: requis`);

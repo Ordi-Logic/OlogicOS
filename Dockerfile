@@ -22,7 +22,10 @@ COPY core/backend/package.json core/backend/
 COPY core/frontend/package.json core/frontend/
 COPY core/shared/package.json core/shared/
 COPY modules ./modules
-RUN npm ci --omit=dev -w @ologicos/backend -w @ologicos/shared --include-workspace-root
+# Les modules déclarent leurs propres dépendances (@peculiar/x509, pdfkit, bson…) : leurs workspaces doivent aussi être installés,
+# sinon le module est ignoré au démarrage (« Cannot find package »). Le frontend reste exclu (compilé dans le builder).
+RUN set -e; W=""; for f in modules/*/package.json; do W="$W -w $(dirname "$f")"; done; \
+    npm ci --omit=dev -w @ologicos/backend -w @ologicos/shared $W --include-workspace-root
 # Pas de « chown -R /app » : il récrit tout node_modules dans une couche de plus (minutes, aucune sortie). Les fichiers de l'appli sont
 # lisibles par tous ; seuls le dossier racine et les copies qui suivent npm ci appartiennent à l'utilisateur non-root.
 RUN chown ologicos:ologicos /app

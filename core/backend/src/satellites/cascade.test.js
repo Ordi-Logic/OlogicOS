@@ -52,3 +52,15 @@ test('cascade : refus durable (MANUAL_REQUIRED) signalé une fois puis non reten
   await r.c.tick(); await r.c.tick();
   assert.equal(r.calls.length, 2);
 });
+
+test('cascade : repli sur la mise à jour pilotée par le maître quand le satellite répond MANUAL_REQUIRED', async () => {
+  const started = [];
+  const mk = (masterUpdate) => {
+    const cfg = { updater: { enabled: true, cascadeSatellites: true, maintenanceWindow: { enabled: false } }, general: { timezone: 'UTC' } };
+    return createSatelliteCascade({ service: { list: async () => [sat('1', '0.9.0')] }, hub: { isOnline: () => true, selfUpdate: async () => { throw Object.assign(new Error('x'), { code: 'MANUAL_REQUIRED' }); } },
+      masterUpdate, settings: { get: () => cfg }, license: { hasFeature: () => true }, bus: { emit() {} }, log: { warn() {} }, version: '0.10.0', timers: false });
+  };
+  assert.deepEqual(await mk({ start: async (id, tag) => { started.push([id, tag]); } }).tick(), ['1']);
+  assert.deepEqual(started, [['1', 'v0.10.0']]);
+  assert.deepEqual(await mk(null).tick(), []); // sans repli : refus durable comme avant
+});

@@ -11,7 +11,7 @@ const MAX_PARALLEL = 2; // satellites en cours de mise à jour simultanément (�
  * Opt-in (`updater.cascadeSatellites`), mêmes garde-fous que l'auto-update du maître (licence `auto-updater`, fenêtre de maintenance).
  * Un échec n'est jamais retenté pour la même version cible : la console l'affiche, l'admin décide.
  */
-export function createSatelliteCascade({ service, hub, settings, license, updater = null, bus, log = console, version, autoAllowed = () => true, clock = () => Date.now(), timers = true }) {
+export function createSatelliteCascade({ service, hub, masterUpdate = null, settings, license, updater = null, bus, log = console, version, autoAllowed = () => true, clock = () => Date.now(), timers = true }) {
   let timer = null;
   let ticking = false;
   const refused = new Map(); // satelliteId -> version cible refusée par le satellite (MANUAL_REQUIRED, DISABLED…)
@@ -47,7 +47,12 @@ export function createSatelliteCascade({ service, hub, settings, license, update
         if (slots <= 0) break;
         const id = String(s._id);
         try {
-          await hub.selfUpdate(id, `v${target}`);
+          try { await hub.selfUpdate(id, `v${target}`); }
+          catch (e) {
+            // Satellite Docker sans webhook : le maître remplace lui-même le conteneur via l'hôte Docker déclaré (si lié).
+            if (e?.code !== 'MANUAL_REQUIRED' || !masterUpdate) throw e;
+            await masterUpdate.start(id, `v${target}`);
+          }
           slots--;
           started.push(id);
           bus?.emit({ type: 'core.satellite.update_requested', severity: 'info', payload: { satelliteId: id, name: s.name, from: s.version ?? null, to: target, mode: 'auto' } });

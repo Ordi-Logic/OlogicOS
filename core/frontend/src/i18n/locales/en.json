@@ -272,8 +272,6 @@
       "offline": "offline",
       "saving": "Applying…",
       "unavailable": "Satellite unavailable",
-      "summaryFailover": "Active: {{active}} · failover after {{grace}} s",
-      "summaryFailback": "auto failback",
       "badge": "Satellite: {{name}}",
       "errors": {
         "LICENSE_FEATURE_REQUIRED": "An Enterprise license is required to run an instance on a satellite.",
@@ -316,6 +314,8 @@
       "apply": "Apply placement",
       "needTwo": "Pick at least two nodes.",
       "localDiskWarning": "Local disk storage is not synchronized between nodes: prefer shared network storage (SFTP, SMB, NFS, S3…) or synchronize the files yourself.",
+      "summaryFailover": "Active: {{active}} · failover after {{grace}} s",
+      "summaryFailback": "auto failback",
       "badge": "{{mode}} · {{count}} nodes"
     }
   },

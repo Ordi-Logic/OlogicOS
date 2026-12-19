@@ -26,7 +26,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
     systemPromptOverride: String(c.systemPromptOverride ?? ''), ignoreSslErrors: c.ignoreSslErrors === true,
     routingEnabled: c.routingEnabled !== false, intentSameAsMain: c.intentSameAsMain !== false, intentProviderType: (c.intentProviderType as Provider) ?? 'ollama',
     intentBaseUrl: String(c.intentBaseUrl ?? ''), intentApiKey: '', intentModelName: String(c.intentModelName ?? ''),
-    intentTemperature: String(c.intentTemperature ?? 0), intentTimeoutSec: String(c.intentTimeoutSec ?? 10), showPipelineDefault: c.showPipelineDefault === true, workflowId: String(c.workflowId ?? ''),
+    intentTemperature: String(c.intentTemperature ?? 0), intentTimeoutSec: String(c.intentTimeoutSec ?? 30), showPipelineDefault: c.showPipelineDefault === true, workflowId: String(c.workflowId ?? ''),
   });
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   useEffect(() => { void api.workflows().then((r) => setWorkflows(r.workflows.filter((w) => !w.builtin && w.published))).catch(() => {}); }, []);
@@ -46,7 +46,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const intentErrors = {
     baseUrl: separate && !validUrl(f.intentBaseUrl), model: separate && !f.intentModelName.trim(),
     temp: separate && !(Number(f.intentTemperature) >= 0 && Number(f.intentTemperature) <= 0.1),
-    timeout: separate && !(Number.isInteger(Number(f.intentTimeoutSec)) && Number(f.intentTimeoutSec) >= 3 && Number(f.intentTimeoutSec) <= 30),
+    timeout: separate && !(Number.isInteger(Number(f.intentTimeoutSec)) && Number(f.intentTimeoutSec) >= 3 && Number(f.intentTimeoutSec) <= 120),
   };
   const invalid = Object.values(errors).some(Boolean) || Object.values(intentErrors).some(Boolean);
   const config = () => ({

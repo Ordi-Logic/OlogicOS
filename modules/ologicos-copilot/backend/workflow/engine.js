@@ -48,16 +48,27 @@ export function evalRule({ field, op, value }, ctx) {
 export async function planRouting(wf, { facts = {}, runIntent }) {
   const byId = new Map(wf.nodes.map((n) => [n.id, n]));
   const next = (id, port) => byId.get(wf.edges.find((e) => e.from === id && (port === undefined || e.port === port))?.to);
-  const plan = { route: null, specialistId: null, keepSession: true, alwaysTools: [], executor: null, path: [] };
+  const plan = { route: null, specialistId: null, keepSession: true, alwaysTools: [], executor: null, path: [], outputs: {} };
   let node = next(wf.nodes.find((n) => n.type === 'input').id);
   for (let i = 0; node && i < MAX_NODES; i += 1) {
     plan.path.push(node.id);
-    if (node.type === 'executor') { plan.executor = node.params; return plan; }
-    if (node.type === 'intent') plan.route = await runIntent(node.params);
-    else if (node.type === 'specialist' && node.params.mode === 'fixed') plan.specialistId = node.params.specialistId;
-    else if (node.type === 'tools') { plan.keepSession = node.params.keepSession; plan.alwaysTools = [...new Set([...plan.alwaysTools, ...node.params.alwaysTools])]; }
+    if (node.type === 'executor') { plan.executor = node.params; plan.outputs[node.id] = { maxToolIterations: node.params.maxToolIterations ?? null }; return plan; }
     const at = { route: plan.route, facts };
-    node = next(node.id, node.type === 'switch' ? (evalRule(node.params, at) ? 'then' : 'else') : node.type === 'multiswitch' ? evalCases(node.params, at) : undefined);
+    if (node.type === 'intent') {
+      plan.route = await runIntent(node.params);
+      const r = plan.route ?? {};
+      plan.outputs[node.id] = { fallback: !!r.fallback, reason: r.reason ?? null, specialist: r.specialistId ?? null, confidence: r.confidence ?? 0, recipe: r.recipeId ?? null, tools: (r.toolNames ?? []).slice(0, 20), reasoning: r.reasoning ?? '', raw: r.raw ?? null, durationMs: r.durationMs ?? null };
+    } else if (node.type === 'specialist') {
+      if (node.params.mode === 'fixed') plan.specialistId = node.params.specialistId;
+      plan.outputs[node.id] = { mode: node.params.mode, specialist: node.params.mode === 'fixed' ? node.params.specialistId : (plan.route?.specialistId ?? null) };
+    } else if (node.type === 'tools') {
+      plan.keepSession = node.params.keepSession; plan.alwaysTools = [...new Set([...plan.alwaysTools, ...node.params.alwaysTools])];
+      plan.outputs[node.id] = { keepSession: plan.keepSession, alwaysTools: plan.alwaysTools };
+    }
+    let port;
+    if (node.type === 'switch') { port = evalRule(node.params, at) ? 'then' : 'else'; plan.outputs[node.id] = { field: node.params.field, tested: factOf(node.params.field, at), port }; }
+    else if (node.type === 'multiswitch') { port = evalCases(node.params, at); plan.outputs[node.id] = { field: node.params.field, tested: factOf(node.params.field, at), port }; }
+    node = next(node.id, port);
   }
   return plan;
 }

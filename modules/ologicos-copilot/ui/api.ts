@@ -30,6 +30,8 @@ export interface WorkflowSummary { id: string; name: string; description: string
 export interface WorkflowTrace {
   status: 'planned'; routed: boolean; workflowId: string; specialist: string | null; recipe: string | null;
   toolCount: number; tools: string[]; allowedCount: number; steps: PipelineStep[]; durationMs: number; path: string[];
+  /** Sortie de chaque bloc parcouru (clé = id du bloc). */
+  nodeOutputs?: Record<string, Record<string, unknown>>;
 }
 export interface QuickPrompt { label: string; text: string }
 export interface Msg { role: 'user' | 'assistant'; content: string; parts?: Part[]; status?: string; errorCode?: string; origin?: 'followup' }

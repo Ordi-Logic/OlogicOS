@@ -12,11 +12,13 @@ import { autoLayout, freeSpot, linkProblem, NODE_W, problemKeys, problems } from
 import { portLabel, WorkflowNodeView } from './WorkflowNode';
 import { NodeInspector } from './NodeInspector';
 import { TracePanel } from './TracePanel';
+import { RoutedEdge } from './RoutedEdge';
 
 const nodeTypes = { step: WorkflowNodeView };
+const edgeTypes = { routed: RoutedEdge };
 const DND_MIME = 'application/x-ologicos-workflow-node';
 const arrow = (color: string) => ({ type: MarkerType.ArrowClosed, color });
-const EDGE_STYLE = { style: { stroke: 'var(--hud-accent)' }, markerEnd: arrow('var(--hud-accent)') } as const;
+const EDGE_STYLE = { type: 'routed', style: { stroke: 'var(--hud-accent)' }, markerEnd: arrow('var(--hud-accent)') } as const;
 const SPECIALISTS_FALLBACK = ['general'];
 /** Position du canevas utilisable (le projeté d'un écran sans dimensions peut être NaN/Infinity). */
 const finite = (p: { x: number; y: number }): p is { x: number; y: number } => Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -49,9 +51,8 @@ function Canvas({ onClose }: { onClose: () => void }) {
     if (!r) { setErrCode('workflow_not_found'); setState('error'); return; }
     const f = toFlow(r.workflow);
     const es = f.edges.map((e) => ({ ...e, ...EDGE_STYLE }));
-    // Un graphe sans positions ou dont des liens traversent un bloc est réorganisé à l'ouverture (affichage seulement : rien n'est enregistré).
-    const p = problems(f.nodes, es);
-    setNodes(p.edges.size || p.overlaps.size ? autoLayout(f.nodes, es) : f.nodes); setEdges(es);
+    // Les positions enregistrées sont respectées : seul un graphe sans positions (blocs empilés) est rangé à l'ouverture (affichage seulement).
+    setNodes(problems(f.nodes, es).overlaps.size ? autoLayout(f.nodes, es) : f.nodes); setEdges(es);
     setCurrent({ id: r.workflow.id, name: r.workflow.name, description: r.workflow.description, builtin: r.builtin });
     setPublished(r.published); setTrace(null); setSelected(null); setDirty(false); setState('idle'); setErrCode(null); setHint(null); setConfirmDelete(false);
     setTimeout(() => { try { void rf.fitView({ padding: 0.15 }); } catch { /* canevas non monté */ } }, 50);
@@ -220,7 +221,7 @@ function Canvas({ onClose }: { onClose: () => void }) {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div ref={canvasRef} className="min-h-0 flex-1" data-testid="wf-canvas" onDragOver={onDragOver} onDrop={onDrop}>
             <ReactFlow
-              nodes={shownNodes} edges={shownEdges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={1.5} proOptions={{ hideAttribution: true }}
+              nodes={shownNodes} edges={shownEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.2} maxZoom={1.5} proOptions={{ hideAttribution: true }}
               nodesConnectable={!readOnly} nodesDraggable={!readOnly} edgesFocusable={!readOnly} deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
               onNodesChange={(c) => { onNodesChange(c); if (!readOnly && [...c].some((x) => x.type === 'remove')) touch(); }}
               onEdgesChange={(c) => { onEdgesChange(c); if (!readOnly && [...c].some((x) => x.type === 'remove')) touch(); }}

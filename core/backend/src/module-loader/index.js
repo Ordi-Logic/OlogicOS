@@ -29,6 +29,10 @@ export function semanticErrors(manifest, dirName) {
   if (manifest.id !== dirName) errs.push(`id "${manifest.id}" différent du nom de dossier "${dirName}"`);
   if (manifest.apiVersion > SUPPORTED_API_VERSION) errs.push(`apiVersion ${manifest.apiVersion} non supportée (max ${SUPPORTED_API_VERSION})`);
   const dup = (arr, what) => arr.length !== new Set(arr).size && errs.push(`${what} en double`);
+  if (manifest.satellite?.placement?.modes?.length) {
+    if (manifest.singleton) errs.push('satellite.placement : incompatible avec un module singleton');
+    if (manifest.satellite.supported === false) errs.push('satellite.placement : incompatible avec satellite.supported = false');
+  }
   dup(manifest.instanceConfig.schema.map((f) => f.key), 'clés de configuration');
   dup((manifest.jobs ?? []).map((j) => j.id), 'ids de jobs');
   dup((manifest.mcp?.tools ?? []).map((t) => t.name), 'noms d\'outils MCP');

@@ -1,4 +1,5 @@
 import { hostedBy } from '../satellites/hosting.js';
+import { executionSatellites } from '../cluster/placement.js';
 
 const PATH = /^\/[A-Za-z0-9/_.-]{0,200}(\?[A-Za-z0-9=&_.%-]{0,200})?$/;
 const TIMEOUT_MS = 10_000;
@@ -18,8 +19,8 @@ export function createFanout({ moduleId, registry, instancesService, getInstance
       // satelliteId -> une instance du module hébergée là-bas (porte la configuration), ou null si le satellite n'héberge le module que par ses cibles.
       const all = await instancesService.list({});
       const hosts = new Map();
-      for (const sid of new Set(all.filter((i) => i.satelliteId && i.enabled !== false).map((i) => String(i.satelliteId)))) {
-        if (hostedBy(registry, all, sid).has(moduleId)) hosts.set(sid, all.find((i) => i.moduleId === moduleId && i.enabled !== false && String(i.satelliteId ?? '') === sid) ?? null);
+      for (const sid of new Set(all.filter((i) => i.enabled !== false).flatMap((i) => executionSatellites(i)))) {
+        if (hostedBy(registry, all, sid).has(moduleId)) hosts.set(sid, all.find((i) => i.moduleId === moduleId && i.enabled !== false && executionSatellites(i).includes(sid)) ?? null);
       }
       const uid = String(user?._id ?? user?.id ?? '');
       return Promise.all([...hosts].map(async ([satelliteId, inst]) => {

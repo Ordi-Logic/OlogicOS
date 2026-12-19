@@ -124,7 +124,8 @@
         "key": "source",
         "type": "string",
         "label": "module.fields.source",
-        "required": true
+        "required": true,
+        "storageSource": true
       },
       {
         "key": "rootPath",
@@ -558,5 +559,13 @@
         ]
       }
     ]
+  },
+  "satellite": {
+    "placement": {
+      "modes": [
+        "failover",
+        "replicated"
+      ]
+    }
   }
 }

@@ -44,7 +44,11 @@ export function buildConfig(fields: FieldDef[], values: Record<string, Raw>): Re
   for (const f of fields) {
     const v = values[f.key];
     if (f.type === 'boolean') { out[f.key] = v === true; continue; }
-    if (v === undefined || v === '') continue;
+    if (v === undefined || v === '') {
+      // Champ vidé : envoyé tel quel (le serveur applique le défaut ou efface) ; sinon l'ancienne valeur survivrait à la modification.
+      if (!isSecret(f)) out[f.key] = '';
+      continue;
+    }
     out[f.key] = f.type === 'number' ? Number(v) : String(v);
   }
   return out;

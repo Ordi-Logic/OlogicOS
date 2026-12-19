@@ -73,6 +73,7 @@
     "logoError": "Logo refusé (format, signature ou taille invalide)."
   },
   "archives": {
+    "resize": "Redimensionner la liste des rapports",
     "title": "Rapports générés",
     "filterTemplate": "Filtrer par modèle",
     "allTemplates": "Tous les modèles",

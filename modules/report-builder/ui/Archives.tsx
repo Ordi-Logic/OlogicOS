@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, HudPanel, inputClass, useAuthRole } from '@ologicos/sdk';
 import { api, downloadExport, useLoad } from './api';
@@ -6,6 +6,8 @@ import { Paper, PrintPortal } from './Paper';
 import PrinterFields, { DEFAULT_PRINT, usePrinterOptions } from './PrinterFields';
 import type { ArchiveSummary, Doc, Lang, PrintDelivery, Template } from './types';
 
+const W_MIN = 200, W_MAX = 640, W_KEY = 'rb-archives-list-width';
+const clampW = (w: number) => Math.min(W_MAX, Math.max(W_MIN, Math.round(w)));
 const name = (n: { fr: string; en: string } | undefined, lang: Lang) => (n ? n[lang] ?? n.en : '');
 
 /** Archives & historique : liste filtrable + visionneuse fidèle au rendu papier + barre d'outils d'export. */
@@ -20,6 +22,9 @@ export default function Archives({ instanceId, templates, selectedId, onSelect }
   const [printMsg, setPrintMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [templateId, setTemplateId] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const list = useLoad(instanceId, (i) => api.archives(i, { templateId, from: from ? new Date(from).toISOString() : '', to: to ? new Date(`${to}T23:59:59`).toISOString() : '' }), [templateId, from, to]);
+  const [listW, setListW] = useState(() => { const v = Number(window.localStorage.getItem(W_KEY)); return v ? clampW(v) : 288; });
+  const dragRef = useRef<{ x: number; w: number } | null>(null);
+  const resize = (w: number) => { const n = clampW(w); setListW(n); window.localStorage.setItem(W_KEY, String(n)); };
   const [doc, setDoc] = useState<Doc | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -62,16 +67,17 @@ export default function Archives({ instanceId, templates, selectedId, onSelect }
   const tplName = (a: ArchiveSummary) => name(a.templateSnapshot?.name ?? templates.find((x) => x.id === a.templateId)?.name, lang) || a.templateId;
 
   return (
-    <div className="grid h-full min-h-0 gap-3 md:grid-cols-[18rem_1fr]">
-      <HudPanel title={t('archives.title')} className="min-h-0 overflow-auto">
-        <div className="flex flex-col gap-2 text-sm">
-          <select className={inputClass} value={templateId} onChange={(e) => setTemplateId(e.target.value)} aria-label={t('archives.filterTemplate')}>
+    <div className="grid h-full min-h-0 gap-3 md:grid-cols-[var(--rb-list-w)_1fr]" style={{ '--rb-list-w': `${listW}px` } as React.CSSProperties}>
+      <div className="relative flex min-h-0 flex-col">
+      <HudPanel title={t('archives.title')} className="min-h-0 flex-1 overflow-hidden [&>div]:overflow-x-hidden">
+        <div className="flex min-w-0 flex-col gap-2 text-sm">
+          <select className={`${inputClass} min-w-0`} value={templateId} onChange={(e) => setTemplateId(e.target.value)} aria-label={t('archives.filterTemplate')}>
             <option value="">{t('archives.allTemplates')}</option>
             {templates.map((x) => <option key={x.id} value={x.id}>{name(x.name, lang)}</option>)}
           </select>
-          <div className="flex gap-2">
-            <input type="date" className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} aria-label={t('archives.from')} />
-            <input type="date" className={inputClass} value={to} onChange={(e) => setTo(e.target.value)} aria-label={t('archives.to')} />
+          <div className="flex flex-wrap gap-2">
+            <input type="date" className={`${inputClass} min-w-[9rem] flex-1`} value={from} onChange={(e) => setFrom(e.target.value)} aria-label={t('archives.from')} />
+            <input type="date" className={`${inputClass} min-w-[9rem] flex-1`} value={to} onChange={(e) => setTo(e.target.value)} aria-label={t('archives.to')} />
           </div>
           {list.error && <p className="text-hud-danger">{t('loadError')}</p>}
           {!list.error && list.data && !rows.length && <p className="text-hud-muted" data-testid="rb-no-archives">{t('archives.empty')}</p>}
@@ -94,6 +100,14 @@ export default function Archives({ instanceId, templates, selectedId, onSelect }
           </ul>
         </div>
       </HudPanel>
+      <div role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('archives.resize')} aria-valuemin={W_MIN} aria-valuemax={W_MAX} aria-valuenow={listW} data-testid="rb-list-resizer"
+        className="absolute -right-2 top-0 hidden h-full w-2 cursor-col-resize touch-none rounded hover:bg-hud-accent focus-visible:bg-hud-accent md:block"
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragRef.current = { x: e.clientX, w: listW }; }}
+        onPointerMove={(e) => { if (dragRef.current) resize(dragRef.current.w + e.clientX - dragRef.current.x); }}
+        onPointerUp={() => { dragRef.current = null; }}
+        onDoubleClick={() => resize(288)}
+        onKeyDown={(e) => { if (e.key === 'ArrowLeft') { e.preventDefault(); resize(listW - 16); } else if (e.key === 'ArrowRight') { e.preventDefault(); resize(listW + 16); } }} />
+      </div>
 
       <HudPanel title={t('archives.viewer')} className="min-h-0 overflow-hidden"
         actions={selectedId && (

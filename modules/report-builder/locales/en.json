@@ -73,6 +73,7 @@
     "logoError": "Logo rejected (invalid format, signature or size)."
   },
   "archives": {
+    "resize": "Resize the report list",
     "title": "Generated reports",
     "filterTemplate": "Filter by template",
     "allTemplates": "All templates",

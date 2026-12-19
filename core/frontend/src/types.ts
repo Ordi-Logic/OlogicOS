@@ -79,7 +79,8 @@ export interface Manifest {
   singleton?: boolean;
   /** Services du cœur requis : un module n'est exécutable sur un satellite que si toutes ses permissions sont pontées (voir RunOnPicker). */
   permissions?: string[];
-  satellite?: { supported?: boolean };
+  satellite?: { supported?: boolean; placement?: { modes?: Array<'failover' | 'replicated'> } };
+  federation?: { files?: unknown } & Record<string, unknown>;
   id: string; version: string; name: string; description?: string; icon?: string; category?: string;
   connectors?: string[];
   instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[]; credentialSlots?: CredentialSlot[] };
@@ -107,7 +108,14 @@ export interface Instance {
   vaultBindings?: Record<string, string>;
   /** Satellite d'exécution ; `null` ou absent = console maître. */
   satelliteId?: string | null;
+  /** Placement multi-nœuds (cluster) ; `null` dans `nodes` = console maître. Absent = mono-nœud d'après `satelliteId`. */
+  placement?: Placement;
+  /** Dernier résultat par nœud (clé `master` ou id de satellite) pour un placement répliqué. */
+  placementState?: Record<string, { status: string; online?: boolean; lastRunAt?: string | null }>;
 }
+
+export type PlacementMode = 'single' | 'failover' | 'replicated';
+export interface Placement { mode: PlacementMode; nodes: Array<string | null>; failback: boolean; graceSeconds: number }
 
 export interface SystemEvent {
   id: string; ts: string; type: string; severity: Severity;

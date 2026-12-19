@@ -278,11 +278,44 @@
         "MODULE_NEEDS_CORE_SERVICES": "Ce module dépend de services de la console maître et ne peut pas tourner sur un satellite.",
         "MODULE_NOT_DELEGABLE": "Ce module ne peut pas tourner sur un satellite.",
         "MODULE_SINGLETON": "Un module à instance unique ne peut pas tourner sur un satellite.",
-        "generic": "Impossible de changer le site d'exécution."
+        "generic": "Impossible de changer le site d'exécution.",
+        "PLACEMENT_INVALID": "Placement invalide.",
+        "PLACEMENT_MODE_UNSUPPORTED": "Ce module ne supporte pas ce mode de placement.",
+        "PLACEMENT_NODES_INVALID": "Nombre de nœuds invalide pour ce mode.",
+        "PLACEMENT_NODES_DUPLICATE": "Un nœud ne peut être choisi qu'une fois.",
+        "SATELLITE_NOT_FOUND": "Satellite introuvable ou révoqué.",
+        "SOURCE_NOT_ON_NODES": "La source de fichiers n'est pas disponible sur tous ces nœuds : étendez d'abord son placement.",
+        "SOURCE_IN_USE_ON_NODES": "Cette source est utilisée par une instance sur des nœuds que vous retirez."
       }
     },
     "count_one": "{{count}} instance",
-    "count_other": "{{count}} instances"
+    "count_other": "{{count}} instances",
+    "placement": {
+      "label": "Placement (cluster)",
+      "mode": "Mode",
+      "modes": {
+        "single": "Un seul nœud",
+        "failover": "Haute disponibilité (basculement)",
+        "replicated": "Répliqué (plusieurs nœuds actifs)"
+      },
+      "modeHint": {
+        "single": "L'instance s'exécute sur un seul nœud.",
+        "failover": "Un seul nœud actif à la fois ; si le nœud actif reste hors ligne, le suivant (ordre = priorité) prend le relais.",
+        "replicated": "L'instance s'exécute en même temps sur tous les nœuds cochés ; la répartition de charge se fait à l'extérieur (DNS, HAProxy, keepalived…)."
+      },
+      "nodes": "Nœuds",
+      "nodesAvailable": "Disponible sur les nœuds",
+      "online": "en ligne",
+      "active": "actif",
+      "up": "Monter {{name}}",
+      "down": "Descendre {{name}}",
+      "failback": "Revenir au nœud prioritaire une fois rétabli",
+      "grace": "Délai avant bascule (s)",
+      "apply": "Appliquer le placement",
+      "needTwo": "Choisissez au moins deux nœuds.",
+      "localDiskWarning": "Un stockage sur disque local n'est pas synchronisé entre les nœuds : préférez un stockage réseau partagé (SFTP, SMB, NFS, S3…) ou synchronisez les fichiers vous-même.",
+      "badge": "{{mode}} · {{count}} nœuds"
+    }
   },
   "form": {
     "required": "Champ obligatoire",

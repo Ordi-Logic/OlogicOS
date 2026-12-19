@@ -13,8 +13,9 @@ import { CredentialSourcePicker } from '../components/credentials/CredentialSour
 import { CredentialSlotsContext, useVaultBindings } from '../components/credentials/useVaultBindings';
 import { Icon } from '../components/Icon';
 import { RunOnPicker, runOnError } from '../components/RunOnPicker';
+import { PlacementPicker, placementModes } from '../components/PlacementPicker';
 import { useSatellites } from './system/satellitesApi';
-import type { Instance, ModuleInfo } from '../types';
+import type { Instance, ModuleInfo, Placement } from '../types';
 
 type Dialog = { kind: 'form'; instance: Instance | null } | { kind: 'delete' | 'credentials'; instance: Instance } | null;
 
@@ -85,7 +86,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   });
   // Changement de site d'exécution d'une instance existante : appliqué tout de suite (fonctionne aussi avec un formulaire de module personnalisé).
   const move = useMutation({
-    mutationFn: ({ id, satelliteId }: { id: string; satelliteId: string | null }) => apiFetch<Instance>(`/api/instances/${id}`, { method: 'PATCH', json: { satelliteId } }),
+    mutationFn: ({ id, satelliteId, placement }: { id: string; satelliteId?: string | null; placement?: Placement }) => apiFetch<Instance>(`/api/instances/${id}`, { method: 'PATCH', json: placement ? { placement } : { satelliteId } }),
     onSuccess: () => void refresh(),
   });
   const toggle = useMutation({
@@ -190,7 +191,8 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                       <tr key={i.id} className="border-t border-hud-border/60">
                         <td className="py-2 pr-2 font-medium">
                           {i.name}
-                          {i.satelliteId && <span className="ml-2 rounded border border-hud-border px-1.5 py-0.5 text-[11px] font-normal text-hud-muted" title={t('instances.runOn.label')}>{t('instances.runOn.badge', { name: satName(i.satelliteId) ?? '…' })}</span>}
+                          {i.placement && i.placement.mode !== 'single' && <span className="ml-2 rounded border border-hud-accent px-1.5 py-0.5 text-[11px] font-normal text-hud-primary" title={t('instances.placement.label')}>{t('instances.placement.badge', { mode: t(`instances.placement.modes.${i.placement.mode}`), count: i.placement.nodes.length })}</span>}
+                          {i.satelliteId && (!i.placement || i.placement.mode === 'single') && <span className="ml-2 rounded border border-hud-border px-1.5 py-0.5 text-[11px] font-normal text-hud-muted" title={t('instances.runOn.label')}>{t('instances.runOn.badge', { name: satName(i.satelliteId) ?? '…' })}</span>}
                         </td>
                         <td className="px-2"><StatusDot status={i.status} /></td>
                         <td className="px-2">
@@ -232,7 +234,11 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
               ? <AlertPoliciesPanel instanceId={dialog.instance.id} definitions={alertDefs} canWrite={canWrite} />
               : <p className="text-sm text-hud-muted">{t('alerts.saveFirst')}</p>
           )}
-          {canWrite && (
+          {canWrite && dialog.instance && placementModes(mod.manifest).length > 0 && (() => {
+            const live = instances.find((x) => x.id === dialog.instance!.id) ?? dialog.instance!;
+            return <PlacementPicker manifest={mod.manifest} instance={live} disabled={move.isPending} onApply={(placement) => move.mutate({ id: live.id, placement })} error={move.error ? runOnError(t, move.error) : null} />;
+          })()}
+          {canWrite && !(dialog.instance && placementModes(mod.manifest).length > 0) && (
             <RunOnPicker manifest={mod.manifest} disabled={move.isPending}
               value={dialog.instance ? (instances.find((x) => x.id === dialog.instance!.id)?.satelliteId ?? null) : runOn}
               onChange={(id) => (dialog.instance ? move.mutate({ id: dialog.instance.id, satelliteId: id }) : setRunOn(id))}

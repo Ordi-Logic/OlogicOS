@@ -31,7 +31,7 @@ export function createRuntime() {
     st.handler = createSiteHandler({
       cfg: () => st.cfg, stats: st.stats, lockout: st.lockout, limiter: st.limiter,
       source: () => source(st), dropSource: () => dropSource(st),
-      log: (e) => { try { db(id).collection('access').insertOne(e).catch(() => {}); } catch { /* journal indisponible : jamais fatal pour une requête */ } },
+      log: (e) => { try { db(id).collection('access').insertOne({ ...e, node: st.node ?? 'master' }).catch(() => {}); } catch { /* journal indisponible : jamais fatal pour une requête */ } },
       auth: {
         basic: (user, pw) => verifyBasic(st, user, pw), token: (hash) => verifyToken(st, hash),
         linkSecret: () => linkSecret(st),
@@ -190,7 +190,7 @@ export function createRuntime() {
   }
 
   async function flush(st, { all = false } = {}) {
-    for (const doc of st.stats.drain({ all })) await db(st.id).collection('stats').insertOne(doc).catch(() => {});
+    for (const doc of st.stats.drain({ all })) await db(st.id).collection('stats').insertOne({ ...doc, node: st.node ?? 'master' }).catch(() => {});
   }
 
   async function checkRates(st) {

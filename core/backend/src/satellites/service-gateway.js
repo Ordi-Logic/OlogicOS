@@ -1,4 +1,5 @@
 import { principalFor } from '../module-loader/index.js';
+import { executionSatellites } from '../cluster/placement.js';
 import { createSshFederation } from '../module-loader/ssh-federation.js';
 import { createInstancesIndex } from '../module-loader/instances-index.js';
 import { dec, enc } from './wire.js';
@@ -36,7 +37,7 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
         // Cibles SSH : uniquement les instances assignées à CE satellite (leurs secrets ne vont jamais à un autre site).
         if (!perms.includes('ssh:federate')) throw fail('FORBIDDEN');
         if (op === 'list') {
-          const mine = new Set((await listInstances({})).filter((i) => i.satelliteId && String(i.satelliteId) === String(satelliteId)).map((i) => String(i.id)));
+          const mine = new Set((await listInstances({})).filter((i) => executionSatellites(i).includes(String(satelliteId))).map((i) => String(i.id)));
           value = (await federation.list()).filter((t) => mine.has(String(t.sourceInstanceId)));
         } else if (op === 'resolve') {
           const iid = typeof args?.id === 'string' ? args.id : '';

@@ -38,12 +38,32 @@
       "publicGlobs": "Public paths without authentication (one per line)",
       "ipAllow": "Allowed addresses (IP/CIDR)",
       "ipDeny": "Denied addresses (IP/CIDR)",
-      "rateLimitPerMin": "Requests per IP per minute (0 = none)"
+      "rateLimitPerMin": "Requests per IP per minute (0 = none)",
+      "authMode": "Sign-in method (site accounts)",
+      "loginTemplate": "Login page template",
+      "loginTitle": "Login page title",
+      "loginMessage": "Welcome message",
+      "loginCustomHtml": "Custom login page (HTML)",
+      "sessionHours": "Session length (hours)",
+      "authSso": "OlogicOS portal account (additional sign-in)",
+      "ssoPortalUrl": "OlogicOS portal public address",
+      "ssoUserIds": "Allowed portal accounts",
+      "ssoRoles": "Allowed portal roles"
     },
     "options": {
       "tlsSource": {
         "vault": "Vault / manual",
         "selfsigned": "Self-signed (generated)"
+      },
+      "authMode": {
+        "basic": "Browser prompt (Basic)",
+        "form": "Login page (form)"
+      },
+      "loginTemplate": {
+        "minimal": "Minimal",
+        "card": "Card",
+        "split": "Two columns",
+        "dark": "Dark"
       }
     }
   },
@@ -174,6 +194,31 @@
       "corsOrigins": "https://app.example.com",
       "downloadGlobs": "**.iso\n**.zip",
       "certificatePem": "-----BEGIN CERTIFICATE-----"
+    },
+    "login": {
+      "title": "Login page",
+      "hint": "Used when the sign-in method is \"form\" (site accounts). API clients (Bearer token, signed links) are not affected.",
+      "download": "Download the template",
+      "upload": "Upload my page",
+      "remove": "Remove my page",
+      "preview": "Preview",
+      "custom": "Custom page active ({{size}})",
+      "tooLarge": "File too large (256 KiB maximum).",
+      "vars": "Variables: {{vars}}. POST form to {{action}} with username, password, csrf fields. No JavaScript or external resource (data: images).",
+      "previewFailed": "Preview unavailable."
+    },
+    "sso": {
+      "title": "OlogicOS portal account",
+      "hint": "Visitors are sent to the portal to sign in (2FA included); their password is never typed on this site. Master only, not on a satellite. The portal address must be reachable by visitors.",
+      "users": "Allowed accounts",
+      "roles": "Allowed roles",
+      "noUsers": "Account list unavailable.",
+      "portalHere": "Use the current portal address",
+      "roleNames": {
+        "admin": "Administrator",
+        "operator": "Operator",
+        "viewer": "Viewer"
+      }
     }
   },
   "errors": {
@@ -213,7 +258,13 @@
     "PORT_IN_USE": "This port is already used by another program.",
     "BIND_FAILED": "Unable to open the port.",
     "INVALID_CONFIG": "Invalid configuration.",
-    "INVALID": "Invalid configuration."
+    "INVALID": "Invalid configuration.",
+    "LOGIN_TEMPLATE": "Unknown login page template.",
+    "LOGIN_HTML_TOO_LARGE": "The login page is larger than 256 KiB.",
+    "LOGIN_HTML_INVALID": "Invalid login page: it needs a POST form with username, password and csrf fields.",
+    "SSO_PORTAL_URL": "Invalid portal address (http:// or https:// required).",
+    "SSO_NO_ACCESS": "Pick at least one allowed portal account or role.",
+    "SSO_UNAVAILABLE": "Portal sign-in is not available on this node (satellite)."
   },
   "events": {
     "site_down": "Site down",

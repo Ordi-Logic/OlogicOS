@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { bootstrap, useAuth } from './auth/session';
 import { LoginScreen } from './auth/LoginScreen';
+import { SsoPage } from './auth/SsoPage';
 import { Desktop } from './shell/Desktop';
 import { useSetupStatus } from './setup/api';
 import { OfflineBanner } from './pwa/OfflineBanner';
@@ -82,6 +83,8 @@ export default function App() {
   if (status === 'loading') return <div className="hud-desktop grid h-full place-items-center text-sm text-hud-muted" role="status">{t('auth.loading')}</div>;
   if (status === 'anon' && setup.isPending) return <div className="hud-desktop grid h-full place-items-center text-sm text-hud-muted" role="status">{t('auth.loading')}</div>;
   if (status === 'anon' && setup.data && !setup.data.isInitialized) return <Suspense fallback={null}><FirstRunWizard status={setup.data} /></Suspense>;
+  // Retour d'un site qui demande l'identification par le portail : connecté → ticket et retour au site ; sinon l'écran de connexion habituel.
+  if (status === 'authed' && window.location.pathname === '/sso') return <SsoPage />;
   return (
     <>
       {status === 'authed' ? (mode === 'pocket' ? <Suspense fallback={null}><PocketShell /></Suspense> : <Desktop />) : <LoginScreen />}

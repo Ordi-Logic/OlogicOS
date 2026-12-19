@@ -22,7 +22,8 @@
       "intentModelName": "Modèle de routage rapide (ex. qwen2.5:7b)",
       "intentTemperature": "Température du routage (0–0,1)",
       "intentTimeoutSec": "Délai du routage en secondes (3–30)",
-      "showPipelineDefault": "Afficher le cheminement (pipeline) par défaut"
+      "showPipelineDefault": "Afficher le cheminement (pipeline) par défaut",
+      "workflowId": "Workflow de raisonnement (identifiant, vide = workflow intégré)"
     }
   },
   "loading": "Chargement…",
@@ -185,6 +186,10 @@
       "test": "Tester le modèle de routage",
       "testJson": "Réponse JSON de routage valide"
     },
+    "workflow": {
+      "builtin": "Intégré (pipeline par défaut)",
+      "help": "Workflows publiés dans l'éditeur (administrateur). Un workflow introuvable ou invalide retombe sur le pipeline intégré."
+    },
     "specialists": {
       "title": "Spécialistes",
       "help": "Activez ou désactivez un spécialiste et ajoutez des instructions personnalisées à son prompt.",
@@ -195,6 +200,9 @@
     }
   },
   "errors": {
+      "empty_message": "Le message d'essai est vide.",
+      "message_too_long": "Le message d'essai est trop long.",
+      "not_found": "Instance introuvable.",
     "error": "Une erreur est survenue.",
     "AUTH": "Authentification refusée par le fournisseur LLM.",
     "TIMEOUT": "Délai dépassé.",
@@ -225,6 +233,182 @@
     "INTENT_TIMEOUT": "Le routeur a dépassé son délai.",
     "INTENT_ERROR": "Le routeur est indisponible.",
     "invalid_specialists": "Réglages de spécialistes invalides."
+  },
+  "workflow": {
+    "toggle": "Éditeur de workflows de raisonnement",
+    "title": "Workflows de raisonnement",
+    "list": "Workflow",
+    "unsaved": "(non enregistré)",
+    "builtinName": "Intégré (par défaut)",
+    "draft": "brouillon",
+    "name": "Nom du workflow",
+    "published": "Publié",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré",
+    "duplicate": "Dupliquer",
+    "delete": "Supprimer",
+    "confirmDelete": "Confirmer la suppression",
+    "close": "Fermer l'éditeur",
+    "discard": "Abandonner les modifications non enregistrées ?",
+    "copyOf": "{{name}} (copie)",
+    "builtinNote": "Le workflow intégré reproduit le pipeline historique et reste en lecture seule : dupliquez-le pour créer le vôtre.",
+    "palette": "Blocs",
+    "properties": "Propriétés du bloc",
+    "selectNode": "Sélectionnez un bloc pour modifier ses paramètres.",
+    "help": "Glissez un bloc sur le canevas (ou cliquez dessus) puis reliez-les de gauche à droite. Suppr. retire le bloc ou le lien sélectionné.",
+    "noParams": "Ce bloc n'a aucun paramètre.",
+    "inherit": "hérité de l'instance",
+    "fromRouter": "Choisi par le routeur",
+    "fixed": "Imposé",
+    "keepSession": "outils de session conservés",
+    "noSession": "session ignorée",
+    "alwaysCount_one": "{{count}} outil fixe",
+    "alwaysCount_other": "{{count}} outils fixes",
+    "maxIterShort_one": "{{count}} tour max",
+    "maxIterShort_other": "{{count}} tours max",
+    "on": "activé",
+    "off": "désactivé",
+    "yes": "oui",
+    "no": "non",
+    "range": "Entre {{min}} et {{max}} ; vide = valeur de l'instance.",
+    "switchHelp": "Si la condition est vraie, le flux suit la sortie « alors », sinon la sortie « sinon ».",
+    "alwaysHelp": "Noms séparés par des virgules (8 max). Ils ne sont chargés que s'ils sont autorisés pour l'utilisateur.",
+    "alwaysInvalid": "Noms d'outils invalides ou trop nombreux.",
+    "test": {
+      "title": "Tester",
+      "instance": "Instance du Co-Pilote",
+      "noInstance": "Aucune instance activée",
+      "message": "Message d'essai",
+      "placeholder": "Message d'essai (ex. : l'état du pare-feu ?)",
+      "run": "Tester",
+      "running": "Test…",
+      "note": "Parcourt le graphe affiché (même non enregistré) avec vos droits : un seul appel au modèle de routage ; le modèle principal et les outils ne sont jamais appelés.",
+      "failed": "Le test a échoué.",
+      "path": "Parcours",
+      "router": "Routeur",
+      "notRouted": "Routage inactif : tous les outils autorisés sont chargés.",
+      "ok": "Routage réussi ({{percent}} % de confiance)"
+    },
+    "ports": {
+      "then": "alors",
+      "else": "sinon",
+      "default": "par défaut"
+    },
+    "fields": {
+      "confidence": "Confiance du routeur",
+      "recipe": "Recette détectée",
+      "specialist": "Spécialiste du routeur",
+      "mode": "Mode",
+      "role": "Rôle de l'utilisateur",
+      "fallback": "Repli du routeur"
+    },
+    "ops": {
+      "lt": "<",
+      "gte": "≥",
+      "eq": "=",
+      "neq": "≠",
+      "exists": "existe"
+    },
+    "params": {
+      "minConfidence": "Confiance minimale (0–1)",
+      "timeoutSec": "Délai du routeur (secondes)",
+      "field": "Donnée testée",
+      "op": "Comparaison",
+      "value": "Valeur",
+      "specialistMode": "Spécialiste",
+      "specialist": "Spécialiste imposé",
+      "keepSession": "Conserver les outils de la session",
+      "alwaysTools": "Outils toujours chargés",
+      "maxToolIterations": "Tours d'outils maximum",
+      "promiseGuard": "Relancer si une promesse de retour n'est pas programmée",
+      "routerPrompt": "Consigne pour le routeur (optionnelle)",
+      "executorPrompt": "Prompt système de l'exécuteur (optionnel)",
+      "cases": "Cas (une sortie chacun)",
+      "caseValue": "Valeur du cas {{n}}"
+    },
+    "nodes": {
+      "input": {
+        "name": "Entrée",
+        "desc": "Point de départ : message, historique et session."
+      },
+      "intent": {
+        "name": "Routeur d'intention",
+        "desc": "Un modèle léger choisit le spécialiste, les outils et la recette, avec une consigne optionnelle. Repli automatique en cas d'échec."
+      },
+      "switch": {
+        "name": "Aiguillage",
+        "desc": "Suit la sortie « alors » ou « sinon » selon une condition sur le résultat du routeur ou le contexte."
+      },
+      "specialist": {
+        "name": "Spécialiste",
+        "desc": "Choisit le rôle et le prompt : celui du routeur, ou un spécialiste imposé."
+      },
+      "tools": {
+        "name": "Outils",
+        "desc": "Fixe la portée des outils : session conservée ou non, outils toujours chargés. Jamais au-delà des droits de l'utilisateur."
+      },
+      "executor": {
+        "name": "Exécuteur",
+        "desc": "Modèle principal et boucle d'outils, avec un prompt système optionnel. Plusieurs exécuteurs possibles (un par branche). Approbations humaines et audit toujours actifs."
+      },
+      "guard": {
+        "name": "Garde-fou",
+        "desc": "Relance une fois le modèle s'il promet de revenir plus tard sans avoir programmé de réveil."
+      },
+      "output": {
+        "name": "Sortie",
+        "desc": "Réponse finale à l'utilisateur."
+      },
+      "multiswitch": {
+        "name": "Aiguillage multiple",
+        "desc": "Une sortie par valeur d'une donnée (ex. : une branche par spécialiste) et une sortie « par défaut »."
+      }
+    },
+    "errors": {
+      "error": "Enregistrement impossible.",
+      "invalid_workflow": "Workflow invalide.",
+      "invalid_id": "Identifiant invalide.",
+      "invalid_name": "Nom manquant ou trop long (80 max).",
+      "too_many_nodes": "Trop de blocs (30 max).",
+      "too_many_edges": "Trop de liens (60 max).",
+      "invalid_node": "Bloc invalide ou identifiant en double.",
+      "unknown_node_type": "Type de bloc inconnu.",
+      "invalid_params": "Un paramètre est invalide ou hors bornes.",
+      "invalid_structure": "Structure invalide : une entrée, un exécuteur et une sortie, le routeur juste après l'entrée.",
+      "requires_intent": "Aiguillage, spécialiste et outils exigent un routeur d'intention.",
+      "invalid_edge": "Lien invalide (pas de retour en arrière ni de lien vers l'entrée).",
+      "invalid_edges": "Chaque bloc doit avoir une sortie (deux pour l'aiguillage : alors et sinon).",
+      "cycle": "Le graphe contient une boucle.",
+      "unreachable_node": "Un bloc n'est pas relié à l'entrée.",
+      "executor_bypassed": "Tous les chemins doivent passer par l'exécuteur.",
+      "too_many_workflows": "Nombre maximal de workflows atteint (20).",
+      "builtin_readonly": "Le workflow intégré est en lecture seule.",
+      "workflow_not_found": "Workflow introuvable."
+    },
+    "autoLayout": "Auto-organiser",
+    "promptSet": "prompt",
+    "casesCount_one": "{{count}} cas",
+    "casesCount_other": "{{count}} cas",
+    "addCase": "Ajouter un cas",
+    "removeCase": "Retirer le cas {{n}}",
+    "multiHelp": "Chaque cas a sa propre sortie ; « par défaut » est suivie quand aucun cas ne correspond. Retirer un cas supprime son lien.",
+    "routerPromptHint": "Ajoutée au prompt du routeur ; ne peut changer ni le format de sortie ni les règles de sécurité",
+    "executorPromptHint": "Ajouté au prompt de l'exécuteur de cette branche ; ne peut pas affaiblir les règles de sécurité",
+    "problems": "Des liens traversent un bloc, reviennent en arrière ou des blocs se chevauchent (liens en pointillés). Déplacez les blocs ou utilisez Auto-organiser.",
+    "hints": {
+      "move": "Déplacement annulé : le bloc ne peut pas être posé là (il traverserait un lien, en chevaucherait un autre ou casserait un lien existant).",
+      "link": {
+        "rank": "Lien refusé : les blocs s'enchaînent dans l'ordre (entrée → routeur → aiguillage/spécialiste/outils → exécuteur → garde-fou → sortie).",
+        "backward": "Lien refusé : il reviendrait en arrière. Placez le bloc cible à droite du bloc source.",
+        "crossing": "Lien refusé : il passerait sous un bloc. Déplacez le bloc ou utilisez Auto-organiser."
+      }
+    },
+    "chat": {
+      "label": "Workflow de raisonnement de cette conversation",
+      "inherit": "Workflow : défaut de l'instance",
+      "help": "Workflow de raisonnement utilisé pour cette conversation (publié par un administrateur). Vos droits ne changent pas."
+    }
   },
   "pocket": {
     "chips": {
@@ -348,7 +532,8 @@
     "askButton": "Me demander au moment"
   },
   "events": {
-    "tool-audit": "Outil exécuté par le Co-Pilote"
+    "tool-audit": "Outil exécuté par le Co-Pilote",
+    "workflow-saved": "Workflow du Co-Pilote enregistré"
   },
   "eventDetails": {
     "tool-audit": [

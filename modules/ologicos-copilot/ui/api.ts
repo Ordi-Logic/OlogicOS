@@ -19,6 +19,18 @@ export interface PipelineStep {
 export interface PipelinePart { type: 'pipeline'; steps: PipelineStep[] }
 export type Part = TextPart | ToolPart | PipelinePart;
 export interface Specialist { id: string; icon: string; enabled: boolean; moduleIds: string[]; addendum?: string }
+export type NodeType = 'input' | 'intent' | 'switch' | 'multiswitch' | 'specialist' | 'tools' | 'executor' | 'guard' | 'output';
+export interface WfNode { id: string; type: NodeType; params: Record<string, unknown>; pos?: { x: number; y: number } }
+/** `port` : `then`/`else` (aiguillage), identifiant d'un cas ou `default` (aiguillage multiple). */
+export interface WfEdge { from: string; to: string; port?: string }
+/** Graphe de raisonnement du Co-Pilote (validé côté serveur : le serveur reste l'autorité). */
+export interface Workflow { id: string; name: string; description?: string; nodes: WfNode[]; edges: WfEdge[] }
+export interface WorkflowSummary { id: string; name: string; description: string; published: boolean; builtin: boolean; nodeCount: number }
+/** Résultat d'une exécution à blanc : routage seul (ni modèle principal, ni outil). */
+export interface WorkflowTrace {
+  status: 'planned'; routed: boolean; workflowId: string; specialist: string | null; recipe: string | null;
+  toolCount: number; tools: string[]; allowedCount: number; steps: PipelineStep[]; durationMs: number; path: string[];
+}
 export interface QuickPrompt { label: string; text: string }
 export interface Msg { role: 'user' | 'assistant'; content: string; parts?: Part[]; status?: string; errorCode?: string; origin?: 'followup' }
 export type Answer = string | number | boolean | string[];
@@ -39,7 +51,7 @@ export interface Approval {
 }
 export interface ConvSummary { id: string; title: string; instanceId: string; status: string; updatedAt: string; attention?: boolean }
 export interface ConvDetail extends Partial<ConvMeta> {
-  id: string; title: string; instanceId: string; status: string; messages: Msg[]; running: boolean; runId?: string | null;
+  id: string; workflowId?: string | null; title: string; instanceId: string; status: string; messages: Msg[]; running: boolean; runId?: string | null;
   pending?: { approvals: Approval[]; questions: Question[] };
 }
 export interface ToolDef {
@@ -55,7 +67,7 @@ export const api = {
   conversations: () => apiFetch<{ conversations: ConvSummary[] }>(`${BASE}/conversations`),
   conversation: (id: string) => apiFetch<ConvDetail>(`${BASE}/conversations/${id}`),
   remove: (id: string) => apiFetch(`${BASE}/conversations/${id}`, { method: 'DELETE' }),
-  chat: (instanceId: string, body: { message: string; conversationId?: string; language: 'fr' | 'en'; disabledModules?: string[] }) =>
+  chat: (instanceId: string, body: { message: string; conversationId?: string; language: 'fr' | 'en'; disabledModules?: string[]; workflowId?: string }) =>
     apiFetch<{ conversationId: string; runId: string; mode: 'full' | 'readonly' }>(`${BASE}/instances/${instanceId}/chat`, { method: 'POST', json: body }),
   cancel: (runId: string) => apiFetch(`${BASE}/runs/${runId}/cancel`, { method: 'POST' }),
   decide: (approvalId: string, verb: 'approve' | 'reject', secrets?: Record<string, string>, grant?: GrantScope) => apiFetch(`${BASE}/approvals/${approvalId}/${verb}`, { method: 'POST', ...(secrets ? { json: { secrets } } : grant ? { json: { grant } } : {}) }),
@@ -70,6 +82,11 @@ export const api = {
   tools: () => apiFetch<ToolCatalog>(`${BASE}/tools`),
   specialists: () => apiFetch<{ specialists: Specialist[] }>(`${BASE}/specialists`),
   setSpecialists: (items: Record<string, { enabled?: boolean; addendum?: string }>) => apiFetch(`${BASE}/specialists`, { method: 'PUT', json: { items } }),
+  workflows: () => apiFetch<{ workflows: WorkflowSummary[] }>(`${BASE}/workflows`),
+  workflow: (id: string) => apiFetch<{ workflow: Workflow; published: boolean; builtin: boolean }>(`${BASE}/workflows/${id}`),
+  saveWorkflow: (id: string, workflow: Workflow, published: boolean) => apiFetch<{ ok: boolean; workflow: Workflow }>(`${BASE}/workflows/${id}`, { method: 'PUT', json: { workflow, published } }),
+  testWorkflow: (body: { instanceId: string; message: string; workflow: Workflow; language: 'fr' | 'en' }) => apiFetch<WorkflowTrace>(`${BASE}/workflows/test`, { method: 'POST', json: body }),
+  removeWorkflow: (id: string) => apiFetch(`${BASE}/workflows/${id}`, { method: 'DELETE' }),
   setPolicy: (p: { deniedModules: string[]; deniedTools: string[] }) => apiFetch(`${BASE}/tools/policy`, { method: 'PUT', json: p }),
   testTool: (name: string, args: Record<string, unknown>, confirm: boolean) =>
     apiFetch<{ isError: boolean; result?: string; message?: string; durationMs: number }>(`${BASE}/tools/${name}/test`, { method: 'POST', json: { args, confirm } }),

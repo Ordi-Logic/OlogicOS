@@ -41,8 +41,10 @@ export function createRuns(ctx, approvals, questions, getFollowups = () => null)
         await saveConversation(ctx, conversation._id, { status: 'running', instanceId: instance.id, messages: capMessages([...base, userMsg]) });
         const localTools = buildLocalTools(ctx, { actor: user, conversation, instance, runId, language, disabledModules, origin, chain, emit, questions, followups: getFollowups() });
         const memories = await listMemories(ctx, user.id);
+        // Le workflow choisi pour la conversation prime ; celui de l'instance reste le repli (`instanceWorkflowId`).
+        const turnConfig = conversation.workflowId ? { ...config, workflowId: conversation.workflowId, instanceWorkflowId: config.workflowId } : config;
         result = await runAgent({
-          ctx, instance, config, history: historyOf(base), userText: text, language, actor: user, mode, disabledModules,
+          ctx, instance, config: turnConfig, history: historyOf(base), userText: text, language, actor: user, mode, disabledModules,
           signal: ac.signal, emit, approve, isGranted, preapproval, localTools, memories, parts, session,
         });
         status = result.status; usage = result.usage;

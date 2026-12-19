@@ -5,7 +5,7 @@ import fr from '../../locales/fr.json';
 import en from '../../locales/en.json';
 import type { Workflow } from '../api';
 import { freshId, fromFlow, toFlow, defaultParams, tracedOrder, portsOf, freshCaseId, type FlowNode } from './model';
-import { autoLayout, freeSpot, linkProblem, problems } from './geometry';
+import { autoLayout, freeSpot, linkProblem, problems, routeLink, sourcePoint, targetPoint } from './geometry';
 
 const apiFetch = vi.fn();
 vi.mock('@ologicos/sdk', async (orig) => ({ ...(await orig<typeof import('@ologicos/sdk')>()), apiFetch: (...a: unknown[]) => apiFetch(...a), useAuthRole: () => true, useInstances: () => ({ data: [{ id: 'llm1', name: 'Ollama-Local', enabled: true }] }) }));
@@ -46,11 +46,11 @@ describe('modèle de l\'éditeur', () => {
     const edges = f.edges.map((e) => (e.source === 'in' ? { ...e, sourceHandle: 'then' } : e));
     expect(fromFlow({ id: 'x', name: 'x' }, f.nodes, edges).edges.find((e) => e.from === 'in')).toEqual({ from: 'in', to: 'intent' });
   });
-  it('linkProblem : phase, retour en arrière, traversée d\'un bloc', () => {
+  it('linkProblem : phase et retour en arrière (une traversée de bloc est contournée, pas refusée)', () => {
     const at = (id: string, x: number, y: number) => (n: FlowNode) => (n.id === id ? { ...n, position: { x, y } } : n);
     const base = toFlow(wf()).nodes.map(at('in', 0, 0)).map(at('intent', 300, 0)).map(at('sw', 600, 0)).map(at('sp', 900, 200)).map(at('exec', 1200, 0)).map(at('out', 1500, 0));
     expect(linkProblem(base, { source: 'intent', target: 'sw' })).toBeNull();
-    expect(linkProblem(base, { source: 'intent', target: 'sp' })).toBe('crossing'); // sw est sur la trajectoire
+    expect(linkProblem(base, { source: 'intent', target: 'sp' })).toBeNull(); // sw est sur la trajectoire : le lien le contourne
     expect(linkProblem(base, { source: 'exec', target: 'sp' })).toBe('rank');
     expect(linkProblem(base, { source: 'intent', target: 'in' })).toBe('rank');
     expect(linkProblem(base, { source: 'out', target: 'exec' })).toBe('rank');
@@ -59,12 +59,18 @@ describe('modèle de l\'éditeur', () => {
     expect(linkProblem(base, { source: 'sw', target: 'exec', sourceHandle: 'else' })).toBeNull(); // sp est plus bas : le lien passe au-dessus
     // Cible à gauche de la source : retour en arrière.
     expect(linkProblem(base.map(at('sp', 300, 200)), { source: 'sw', target: 'sp', sourceHandle: 'then' })).toBe('backward');
-    // Un bloc sur la trajectoire du lien : traversée refusée.
-    expect(linkProblem(base.map(at('sp', 900, 0)), { source: 'sw', target: 'exec', sourceHandle: 'else' })).toBe('crossing');
+    // Un bloc sur la trajectoire du lien : accepté, le trajet le contourne.
+    const blocked = base.map(at('sp', 900, 0));
+    expect(linkProblem(blocked, { source: 'sw', target: 'exec', sourceHandle: 'else' })).toBeNull();
+    const s = blocked.find((n) => n.id === 'sw')!; const t = blocked.find((n) => n.id === 'exec')!;
+    const r = routeLink(blocked, { source: 'sw', target: 'exec' }, sourcePoint(s, 'else'), targetPoint(t));
+    expect(r).not.toBeNull(); expect(r!.path).toMatch(/^M /);
+    // Lien libre : courbe par défaut.
+    expect(routeLink(base, { source: 'intent', target: 'sw' }, sourcePoint(base.find((n) => n.id === 'intent')!), targetPoint(base.find((n) => n.id === 'sw')!))).toBeNull();
   });
-  it('problems : liens fautifs et chevauchements détectés ; autoLayout les résout', () => {
-    const f = toFlow(wf()); // le fixture aligne tout sur une rangée : le lien « sinon » traverse le spécialiste
-    expect(problems(f.nodes, f.edges).edges.size).toBeGreaterThan(0);
+  it('problems : chevauchements et retours en arrière détectés ; autoLayout les résout', () => {
+    const f = toFlow(wf()); // le fixture aligne tout sur une rangée : le lien « sinon » traverse le spécialiste, mais il est contourné
+    expect(problems(f.nodes, f.edges).edges.size).toBe(0);
     const laid = autoLayout(f.nodes, f.edges);
     const p = problems(laid, f.edges);
     expect(p.edges.size).toBe(0); expect(p.overlaps.size).toBe(0);

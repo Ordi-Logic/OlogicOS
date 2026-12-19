@@ -111,11 +111,11 @@ export async function runAgent({
   // Workflow de l'instance (jamais bloquant : repli sur le workflow intégré = pipeline historique).
   const workflow = workflowOverride ?? await resolveWorkflow(ctx, config);
   const wfs = workflowSettings(workflow);
-  let active = allowed; let specialist = null; let routed = false; let otherSpecialists = []; let recipe = null;
+  let active = allowed; let specialist = null; let routed = false; let otherSpecialists = []; let recipe = null; let nodeOutputs = {};
   let exec = wfs.executor; // exécuteur du chemin : connu d'avance sans routeur, sinon fixé par le parcours du graphe
   if (config.routingEnabled && wfs.routing && allowed.size > 0) {
     routed = true;
-    ({ active, specialist, otherSpecialists, recipe, executor: exec } = await routeStep({
+    ({ active, specialist, otherSpecialists, recipe, executor: exec, outputs: nodeOutputs } = await routeStep({
       ctx, config, userText, history, signal, step, allowed, specialists, recipes, aliases, modules,
       session, sessionTools, previousSpecialistIds, loadInstances, moduleTools, expandable, rememberModule, viaModule,
       maxSessionTools: MAX_SESSION_TOOLS, maxSpecialists: MAX_SESSION_SPECIALISTS, requestToolDef,
@@ -124,7 +124,7 @@ export async function runAgent({
   }
   if (planOnly) {
     const names = [...active.values()].filter((t) => !t.virtual).map((t) => t.name);
-    return { status: 'planned', routed, workflowId: workflow.id, specialist: specialist?.id ?? null, recipe: recipe?.id ?? null, toolCount: names.length, tools: names.slice(0, 100), allowedCount: allowed.size, steps };
+    return { status: 'planned', routed, workflowId: workflow.id, specialist: specialist?.id ?? null, recipe: recipe?.id ?? null, toolCount: names.length, tools: names.slice(0, 100), allowedCount: allowed.size, steps, nodeOutputs };
   }
   // Mémorise (chargés + appelés) pour les prochains messages de la conversation.
   const syncSession = () => { if (!routed) return; session.tools = mergeSessionTools(sessionTools, [...active.keys()].filter((n) => !active.get(n)?.virtual && !viaModule.has(n) && !sessionTools.includes(n)).concat(toolsUsed)); };

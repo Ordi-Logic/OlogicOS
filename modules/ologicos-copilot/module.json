@@ -33,7 +33,7 @@
       { "key": "intentApiKey", "type": "secret", "label": "module.fields.intentApiKey", "encrypted": true },
       { "key": "intentModelName", "type": "string", "label": "module.fields.intentModelName" },
       { "key": "intentTemperature", "type": "number", "label": "module.fields.intentTemperature", "min": 0, "max": 0.1, "default": 0 },
-      { "key": "intentTimeoutSec", "type": "number", "label": "module.fields.intentTimeoutSec", "min": 3, "max": 30, "default": 10 },
+      { "key": "intentTimeoutSec", "type": "number", "label": "module.fields.intentTimeoutSec", "min": 3, "max": 120, "default": 30 },
       { "key": "ignoreSslErrors", "type": "boolean", "label": "module.fields.ignoreSslErrors", "default": false },
       { "key": "showPipelineDefault", "type": "boolean", "label": "module.fields.showPipelineDefault", "default": false },
       { "key": "workflowId", "type": "string", "label": "module.fields.workflowId" }

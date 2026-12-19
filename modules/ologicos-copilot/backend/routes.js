@@ -260,7 +260,7 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     const started = Date.now();
     const r = await runAgent({
       ctx, instance: inst, config: normalizeConfig(inst.config), userText: req.body.message.trim(), language: langOf(req.body.language),
-      actor: user, mode: modeOf(user), signal: AbortSignal.timeout(45_000), planOnly: true, workflowOverride: v.workflow,
+      actor: user, mode: modeOf(user), signal: AbortSignal.timeout(130_000), planOnly: true, workflowOverride: v.workflow,
     });
     return { ...r, durationMs: Date.now() - started, path: r.steps.find((s) => s.step === 'intent')?.workflow?.path ?? [] };
   });

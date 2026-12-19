@@ -21,7 +21,7 @@
       "intentApiKey": "Clé d'API du modèle de routage",
       "intentModelName": "Modèle de routage rapide (ex. qwen2.5:7b)",
       "intentTemperature": "Température du routage (0–0,1)",
-      "intentTimeoutSec": "Délai du routage en secondes (3–30)",
+      "intentTimeoutSec": "Délai du routage en secondes (3–120)",
       "showPipelineDefault": "Afficher le cheminement (pipeline) par défaut",
       "workflowId": "Workflow de raisonnement (identifiant, vide = workflow intégré)"
     }
@@ -75,6 +75,8 @@
     "empty": "Aucune conversation",
     "delete": "Supprimer la conversation",
     "toggle": "Historique des conversations",
+    "collapse": "Réduire l'historique",
+    "expand": "Afficher l'historique",
     "attention": "Une réponse de votre part est attendue"
   },
   "chat": {
@@ -276,6 +278,7 @@
     "alwaysHelp": "Noms séparés par des virgules (8 max). Ils ne sont chargés que s'ils sont autorisés pour l'utilisateur.",
     "alwaysInvalid": "Noms d'outils invalides ou trop nombreux.",
     "test": {
+      "outputs": "Sortie de chaque bloc",
       "title": "Tester",
       "instance": "Instance du Co-Pilote",
       "noInstance": "Aucune instance activée",
@@ -395,13 +398,12 @@
     "multiHelp": "Chaque cas a sa propre sortie ; « par défaut » est suivie quand aucun cas ne correspond. Retirer un cas supprime son lien.",
     "routerPromptHint": "Ajoutée au prompt du routeur ; ne peut changer ni le format de sortie ni les règles de sécurité",
     "executorPromptHint": "Ajouté au prompt de l'exécuteur de cette branche ; ne peut pas affaiblir les règles de sécurité",
-    "problems": "Des liens traversent un bloc, reviennent en arrière ou des blocs se chevauchent (liens en pointillés). Déplacez les blocs ou utilisez Auto-organiser.",
+    "problems": "Des liens reviennent en arrière ou des blocs se chevauchent (liens en pointillés). Déplacez les blocs ou utilisez Auto-organiser.",
     "hints": {
-      "move": "Déplacement annulé : le bloc ne peut pas être posé là (il traverserait un lien, en chevaucherait un autre ou casserait un lien existant).",
+      "move": "Déplacement annulé : le bloc ne peut pas être posé là (il en chevaucherait un autre ou ferait revenir un lien en arrière).",
       "link": {
         "rank": "Lien refusé : les blocs s'enchaînent dans l'ordre (entrée → routeur → aiguillage/spécialiste/outils → exécuteur → garde-fou → sortie).",
-        "backward": "Lien refusé : il reviendrait en arrière. Placez le bloc cible à droite du bloc source.",
-        "crossing": "Lien refusé : il passerait sous un bloc. Déplacez le bloc ou utilisez Auto-organiser."
+        "backward": "Lien refusé : il reviendrait en arrière. Placez le bloc cible à droite du bloc source."
       }
     },
     "chat": {

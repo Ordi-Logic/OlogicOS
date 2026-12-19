@@ -35,7 +35,7 @@ export function curvePoints(s: Pt, t: Pt): Pt[] {
 const inside = (p: Pt, r: Rect, m: number) => p.x > r.x - m && p.x < r.x + r.w + m && p.y > r.y - m && p.y < r.y + r.h + m;
 const overlap = (a: Rect, b: Rect, m: number) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 
-export type LinkProblem = 'rank' | 'backward' | 'crossing';
+export type LinkProblem = 'rank' | 'backward';
 interface Link { source: string; target: string; sourceHandle?: string | null }
 
 /** Blocs traversés par la courbe d'un lien (hors source et cible). */
@@ -45,12 +45,11 @@ export function blockers(nodes: FlowNode[], l: Link): FlowNode[] {
   const pts = curvePoints(sourcePoint(s, l.sourceHandle), targetPoint(t));
   return nodes.filter((n) => n.id !== s.id && n.id !== t.id && pts.some((p) => inside(p, rectOf(n), MARGIN)));
 }
-/** Problème d'un lien : ordre des phases, retour en arrière (le bloc cible doit être à droite) ou traversée d'un bloc. */
+/** Problème d'un lien : ordre des phases ou retour en arrière (le bloc cible doit être à droite). Une traversée de bloc n'en est plus un : `routeLink` contourne. */
 export function linkProblem(nodes: FlowNode[], l: Link): LinkProblem | null {
   const s = nodes.find((n) => n.id === l.source); const t = nodes.find((n) => n.id === l.target);
   if (!s || !t || s.id === t.id || RANK[t.data.type] < RANK[s.data.type] || t.data.type === 'input' || s.data.type === 'output') return 'rank';
-  if (sourcePoint(s, l.sourceHandle).x + GAP > targetPoint(t).x) return 'backward';
-  return blockers(nodes, l).length ? 'crossing' : null;
+  return sourcePoint(s, l.sourceHandle).x + GAP > targetPoint(t).x ? 'backward' : null;
 }
 /** Tous les problèmes du graphe : liens fautifs (par id) et blocs qui se chevauchent. */
 export function problems(nodes: FlowNode[], edges: Edge[]): { edges: Map<string, LinkProblem>; overlaps: Set<string> } {
@@ -65,18 +64,14 @@ export function problems(nodes: FlowNode[], edges: Edge[]): { edges: Map<string,
 export const problemKeys = (p: ReturnType<typeof problems>): Set<string> => new Set([...[...p.edges].map(([id, k]) => `e:${id}:${k}`), ...[...p.overlaps].map((id) => `o:${id}`)]);
 
 /**
- * Emplacement libre le plus proche (même colonne, décalé verticalement) : ni chevauchement de bloc, ni lien existant traversé.
+ * Emplacement libre le plus proche (même colonne, décalé verticalement) : pas de chevauchement de bloc (les liens contournent seuls).
  * Retourne `desired` si rien n'est libre (les problèmes restent alors signalés par l'éditeur).
  */
-export function freeSpot(nodes: FlowNode[], edges: Edge[], desired: Pt, height: number): Pt {
+export function freeSpot(nodes: FlowNode[], _edges: Edge[], desired: Pt, height: number): Pt {
   const step = height + SPACING;
   const ok = (p: Pt) => {
     const r: Rect = { x: p.x, y: p.y, w: NODE_W, h: height };
-    if (nodes.some((n) => overlap(r, rectOf(n), 12))) return false;
-    return !edges.some((e) => {
-      const s = nodes.find((n) => n.id === e.source); const t = nodes.find((n) => n.id === e.target);
-      return !!s && !!t && curvePoints(sourcePoint(s, e.sourceHandle), targetPoint(t)).some((q) => inside(q, r, MARGIN));
-    });
+    return !nodes.some((n) => overlap(r, rectOf(n), 12));
   };
   for (let k = 0; k < 20; k += 1) {
     const dy = Math.ceil(k / 2) * step * (k % 2 === 1 ? 1 : -1);
@@ -86,7 +81,7 @@ export function freeSpot(nodes: FlowNode[], edges: Edge[], desired: Pt, height: 
   return desired;
 }
 
-/** Disposition en colonnes (profondeur = plus long chemin depuis l'entrée), lignes triées par barycentre, puis dégagement des blocs traversés. */
+/** Disposition en colonnes (profondeur = plus long chemin depuis l'entrée), lignes triées par barycentre (les liens contournent les blocs à l'affichage). */
 export function autoLayout(nodes: FlowNode[], edges: Edge[]): FlowNode[] {
   const depth = new Map(nodes.map((n) => [n.id, 0]));
   for (let pass = 0; pass < nodes.length; pass += 1) {
@@ -107,23 +102,51 @@ export function autoLayout(nodes: FlowNode[], edges: Edge[]): FlowNode[] {
     let floor = -Infinity;
     for (const { n, y } of sorted) { const at = Math.max(y, floor); pos.set(n.id, { x: c * COL_STEP, y: at }); floor = at + sizeOf(n).h + SPACING; }
   }
-  let out = nodes.map((n) => ({ ...n, position: pos.get(n.id)! }));
-  // Dégage les blocs que traverse un lien « long » : on les pousse sous le lien, puis on re-sépare leur colonne.
-  for (let guard = 0; guard < 40; guard += 1) {
-    const hit = edges.flatMap((e) => blockers(out, e).map((b) => ({ b, e }))).at(0);
-    if (!hit) break;
-    const s = out.find((n) => n.id === hit.e.source)!; const t = out.find((n) => n.id === hit.e.target)!;
-    const lowest = Math.max(sourcePoint(s, hit.e.sourceHandle).y, targetPoint(t).y);
-    const col0 = col(hit.b);
-    out = out.map((n) => (n.id === hit.b.id ? { ...n, position: { ...n.position, y: lowest + SPACING } } : n));
-    let floor = -Infinity;
-    out = out.map((n) => n).sort((a, b) => a.position.y - b.position.y).map((n) => {
-      if (col(n) !== col0) return n;
-      const y = Math.max(n.position.y, floor); floor = y + sizeOf(n).h + SPACING; return y === n.position.y ? n : { ...n, position: { ...n.position, y } };
-    });
-    out = nodes.map((n) => out.find((o) => o.id === n.id)!); // ordre d'origine
-  }
+  const out = nodes.map((n) => ({ ...n, position: pos.get(n.id)! }));
   // Recentre sur y = 0 pour un rendu stable.
   const minY = Math.min(...out.map((n) => n.position.y));
   return out.map((n) => ({ ...n, position: { x: Math.round(n.position.x), y: Math.round(n.position.y - minY) } }));
+}
+
+// ── Routage : un lien qui traverserait un bloc le contourne (par le dessus ou le dessous), la position des blocs n'est jamais contrainte ──
+const LANE = 16; // distance des couloirs verticaux à la sortie / l'entrée
+const RADIUS = 10;
+const hitsRect = (a: Pt, b: Pt, r: Rect): boolean => {
+  const x0 = Math.min(a.x, b.x); const x1 = Math.max(a.x, b.x); const y0 = Math.min(a.y, b.y); const y1 = Math.max(a.y, b.y);
+  return x1 > r.x - MARGIN && x0 < r.x + r.w + MARGIN && y1 > r.y - MARGIN && y0 < r.y + r.h + MARGIN;
+};
+const clear = (pts: Pt[], rects: Rect[]) => pts.every((p, i) => i === 0 || rects.every((r) => !hitsRect(pts[i - 1]!, p, r)));
+const length = (pts: Pt[]) => pts.reduce((sum, p, i) => (i ? sum + Math.abs(p.x - pts[i - 1]!.x) + Math.abs(p.y - pts[i - 1]!.y) : 0), 0);
+
+/** Polyligne orthogonale arrondie (coins de rayon `RADIUS`). */
+export function roundedPath(pts: Pt[]): string {
+  const q = pts.filter((p, i) => i === 0 || p.x !== pts[i - 1]!.x || p.y !== pts[i - 1]!.y);
+  let d = `M ${q[0]!.x} ${q[0]!.y}`;
+  for (let i = 1; i < q.length - 1; i += 1) {
+    const a = q[i - 1]!; const b = q[i]!; const c = q[i + 1]!;
+    const r = Math.min(RADIUS, Math.hypot(b.x - a.x, b.y - a.y) / 2, Math.hypot(c.x - b.x, c.y - b.y) / 2);
+    const ua = { x: Math.sign(a.x - b.x), y: Math.sign(a.y - b.y) }; const uc = { x: Math.sign(c.x - b.x), y: Math.sign(c.y - b.y) };
+    d += ` L ${b.x + ua.x * r} ${b.y + ua.y * r} Q ${b.x} ${b.y} ${b.x + uc.x * r} ${b.y + uc.y * r}`;
+  }
+  return `${d} L ${q.at(-1)!.x} ${q.at(-1)!.y}`;
+}
+
+/**
+ * Trajet d'un lien entre deux points : `null` si la courbe de ReactFlow est libre (affichage par défaut), sinon le plus court
+ * chemin orthogonal (sortie → couloir → rangée libre au-dessus/au-dessous des blocs → couloir → entrée) qui ne traverse aucun bloc.
+ * Si rien n'est libre, `null` (courbe par défaut).
+ */
+export function routeLink(nodes: FlowNode[], l: { source: string; target: string }, s: Pt, t: Pt): { path: string; mid: Pt } | null {
+  const others = nodes.filter((n) => n.id !== l.source && n.id !== l.target).map(rectOf);
+  if (!others.length || !curvePoints(s, t).some((p) => others.some((r) => inside(p, r, MARGIN)))) return null;
+  const lane = Math.min(LANE, Math.max(2, (t.x - s.x) / 2));
+  const x1 = s.x + lane; const x2 = t.x - lane;
+  const rows = [...new Set(others.flatMap((r) => [r.y - 14, r.y + r.h + 14]))];
+  let best: Pt[] | null = null;
+  for (const y of rows) {
+    const pts = [s, { x: x1, y: s.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: t.y }, t];
+    if (clear(pts, others) && (!best || length(pts) < length(best))) best = pts;
+  }
+  if (!best) return null;
+  return { path: roundedPath(best), mid: { x: (best[2]!.x + best[3]!.x) / 2, y: best[2]!.y } };
 }

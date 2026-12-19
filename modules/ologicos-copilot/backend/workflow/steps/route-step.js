@@ -16,7 +16,7 @@ import { planRouting } from '../engine.js';
  *  viaModule (Set, mutable) : outils chargés seulement via leur module
  *  maxSessionTools, maxSpecialists, requestToolDef : constantes et outil virtuel de `agent.js`
  *  workflow (validé), facts { mode, role } : graphe à parcourir et faits disponibles pour les nœuds `switch`
- * @returns {{ active: Map, specialist: object, otherSpecialists: object[], recipe: object|null, executor: object|null }}
+ * @returns {{ active: Map, specialist: object, otherSpecialists: object[], recipe: object|null, executor: object|null, outputs: object }}
  */
 export async function routeStep(env) {
   const {
@@ -71,5 +71,5 @@ export async function routeStep(env) {
   });
   step('specialist', 'ok', { specialistId: specialist.id });
   if (allowed.size > active.size) active.set(requestToolDef.name, requestToolDef);
-  return { active, specialist, otherSpecialists, recipe, executor: plan.executor };
+  return { active, specialist, otherSpecialists, recipe, executor: plan.executor, outputs: plan.outputs };
 }

@@ -2,7 +2,7 @@ import { makeHandle } from '../storage/service.js';
 import { StorageError, toStorageError } from '../storage/errors.js';
 import { DRIVER_LOADERS } from '../storage/drivers/index.js';
 
-const LOCAL_TYPES = ['local', 'sftp', 'ftp', 'smb', 'nfs', 'webdav', 's3']; // `gridfs` et `google-drive` dépendent du maître
+const LOCAL_TYPES = ['local', 'sftp', 'ftp', 'smb', 'nfs', 'webdav', 's3', 'gridfs']; // `google-drive` dépend du maître ; `gridfs` seulement avec un `mongoUri` externe (cf. open)
 
 /**
  * Sources de fichiers PUBLIABLES lues localement par le satellite (module « serveur » hébergé sur le site). Règle « même nœud » :
@@ -22,6 +22,8 @@ export function createLocalServeStorage({ svc, base, dataDir = null, loaders = D
       let r;
       try { r = await svc('storage', 'resolve', moduleId, { ref: String(ref) }); } catch (e) { throw asNotFound(e); }
       if (!LOCAL_TYPES.includes(r.type) || !Object.hasOwn(loaders, r.type)) throw new StorageError('UNSUPPORTED');
+      // GridFS : le satellite n'a pas la base d'OlogicOS ; seule une MongoDB externe (mongoUri) est joignable directement.
+      if (r.type === 'gridfs' && !r.config?.mongoUri) throw new StorageError('UNSUPPORTED');
       try {
         const driver = await (await loaders[r.type]()).create(r.config, { dataDir, scopeInstanceId: null });
         return makeHandle({ ref, name: r.name, kind: 'module', type: r.type, access: 'read' }, driver);

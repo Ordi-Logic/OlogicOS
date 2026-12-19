@@ -65,7 +65,11 @@
     "empty": "No storage is open to you. Ask an administrator for access.",
     "emptyAdmin": "No storage yet. Add one below.",
     "add": "Add storage",
-    "access": "Access"
+    "access": "Access",
+    "hide": "Hide storage list",
+    "show": "Show storage list",
+    "resize": "Resize storage list",
+    "settings": "Settings of {{name}}"
   },
   "split": {
     "open": "Open a second pane",

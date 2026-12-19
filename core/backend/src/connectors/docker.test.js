@@ -164,10 +164,24 @@ test('buildImage : utilise le client sans délai d\'inactivité, dépôt https .
   const seen = [];
   await cl.buildImage({ remote: 'https://github.com/Ordi-Logic/OlogicOS.git#v0.10.0', tag: 'ologicos-satellite:v0.10.0', onProgress: (l) => seen.push(l) });
   assert.equal(built.length, 1); assert.strictEqual(built[0].d, docs[1]);
-  assert.ok(built[0].opts.abortSignal instanceof AbortSignal);
   assert.match(seen[0], /Step 20/);
   await assert.rejects(cl.buildImage({ remote: 'http://x/y.git#main', tag: 'a:b' }), (e) => e.code === 'INVALID_TARGET');
   mkBuild(docs[1], [{ error: 'boom' }]);
   await assert.rejects(cl.buildImage({ remote: 'https://github.com/Ordi-Logic/OlogicOS.git#main', tag: 'a:b' }), (e) => e.code === 'BUILD');
+  await c.close();
+});
+
+test('buildImage : un build muet dépasse le plafond → flux détruit, erreur BUILD (abortSignal ne coupe pas une réponse en flux)', async () => {
+  const docs = [];
+  const c = createDockerConnector({ buildMaxMs: 30, idleMs: 20, dockerFactory: () => { const d = fakeDocker({}); docs.push(d); return d; } });
+  const cl = c.client(sock);
+  let destroyed = false; let fail;
+  const stream = { destroy: (e) => { destroyed = true; fail(e); } };
+  for (const d of docs) {
+    d.modem = { followProgress: (_s, done) => { fail = (e) => done(e, []); } };
+    d.buildImage = (_c, _o, cb) => cb(null, stream);
+  }
+  await assert.rejects(cl.buildImage({ remote: 'https://github.com/Ordi-Logic/OlogicOS.git#main', tag: 'a:b' }), (e) => e.code === 'BUILD');
+  assert.ok(destroyed);
   await c.close();
 });

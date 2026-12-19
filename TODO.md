@@ -45,3 +45,5 @@
 - Module Web Server ajouter un option pour mettre un API rataché basé sur les BD du système et ajouter une page de login en modèle et la possibilité de fournir une personnalisé.
 - Module docker : Affichage Console
 - Report builder nouveau modèle pour les sites Web et pour Cloudflare
+- File manager : Permettre de masqué Mes stockages
+- Module Docker : Possibilité de supprimer les volumes

@@ -3,12 +3,14 @@ import { providerOf } from './providers/index.js';
 import { buildCatalog, scopeOf, toLlmTools } from './tools.js';
 import { buildSystemPrompt } from './prompt.js';
 import { redactDeep, boundedJson } from './redact.js';
-import { routeIntent, BASE_TOOLS } from './router.js';
-import { resolveSpecialists, specialistOfTool, GENERAL } from './specialists.js';
+import { BASE_TOOLS } from './router.js';
+import { routeStep } from './workflow/steps/route-step.js';
+import { resolveWorkflow, workflowSettings } from './workflow/index.js';
+import { resolveSpecialists, specialistOfTool } from './specialists.js';
 import { buildRecipes } from './recipes.js';
 import { promisesLater } from './followups.js';
 import { getSpecialistSettings } from './store.js';
-import { mentionedModules, MAX_MODULES, MAX_MODULE_TOOLS } from './module-scope.js';
+import { MAX_MODULES, MAX_MODULE_TOOLS } from './module-scope.js';
 
 // Outil virtuel : permet au modèle principal de charger des outils du catalogue AUTORISÉ que le routeur n'avait pas retenus.
 export const REQUEST_TOOL = 'copilot_request_tools';
@@ -64,6 +66,7 @@ export async function runAgent({
   preapproval = () => null, // réveil : (outil, args) → { decision:'preapproved', by, at } (consommée) | 'ask' | null
   localTools = null, memories = [], // outils locaux `copilot_*` (conversation interactive uniquement) et notes de l'utilisateur
   session = { tools: [], moduleIds: [], specialistIds: [], recipeId: null }, // mutable : l'appelant le persiste (même si le tour échoue ou est annulé)
+  planOnly = false, workflowOverride = null, // exécution à blanc d'un workflow : s'arrête après le routage (ni modèle principal, ni outil)
 }) {
   const provider = providerOf(config.providerType);
   const scope = scopeOf(actor); // droits de l'utilisateur, appliqués au catalogue, aux contrôles et à l'exécution
@@ -105,43 +108,23 @@ export async function runAgent({
     }
     return instanceList;
   };
+  // Workflow de l'instance (jamais bloquant : repli sur le workflow intégré = pipeline historique).
+  const workflow = workflowOverride ?? await resolveWorkflow(ctx, config);
+  const wfs = workflowSettings(workflow);
   let active = allowed; let specialist = null; let routed = false; let otherSpecialists = []; let recipe = null;
-  if (config.routingEnabled && allowed.size > 0) {
+  let exec = wfs.executor; // exécuteur du chemin : connu d'avance sans routeur, sinon fixé par le parcours du graphe
+  if (config.routingEnabled && wfs.routing && allowed.size > 0) {
     routed = true;
-    step('intent', 'running', { model: config.intent.modelName, total: allowed.size });
-    const route = await routeIntent({ ctx, config, userText, history, tools: allowed, specialists, signal, sessionTools, previousSpecialistIds, aliases, recipes, previousRecipeId: session.recipeId ?? null });
-    // Session d'abord, outils du tour ensuite (priorité en cas de plafond).
-    recipe = route.recipeId && recipes[route.recipeId] ? recipes[route.recipeId] : null;
-    // Seules les recettes « persistantes » (multi-tours, ex. provisionnement) restent actives au tour suivant ; les autres se redéterminent.
-    session.recipeId = recipe?.persistent ? recipe.id : null;
-    // Tous les outils de la recette sont chargés d'office (toujours intersectés avec le catalogue autorisé).
-    const names = [...new Set([...BASE_TOOLS, ...sessionTools, ...(recipe?.tools ?? []), ...route.toolNames])].filter((n) => allowed.has(n));
-    const core = names.filter((n) => BASE_TOOLS.includes(n)); const rest = names.filter((n) => !BASE_TOOLS.includes(n)).slice(-MAX_SESSION_TOOLS);
-    active = new Map([...core, ...rest].map((n) => [n, allowed.get(n)]));
-    // Modules identifiés, du signal le plus fort au plus faible : message, routage, réponse précédente, conversation.
-    const moduleOf = (list) => list.map((n) => allowed.get(n)?.moduleId);
-    const instances = await loadInstances();
-    const lastAnswer = history.filter((m) => m.role === 'assistant').at(-1)?.content;
-    const identified = [...new Set([
-      ...mentionedModules(userText, instances, modules),
-      ...moduleOf([...route.toolNames, ...(recipe?.tools ?? [])]),
-      ...mentionedModules(lastAnswer, instances, modules),
-      ...[...(session.moduleIds ?? [])].reverse(),
-      ...moduleOf([...sessionTools].reverse()),
-    ])].filter(expandable).slice(0, MAX_MODULES);
-    for (const id of [...identified].reverse()) {
-      rememberModule(id);
-      for (const t of moduleTools(id)) if (!active.has(t.name)) { active.set(t.name, t); viaModule.add(t.name); }
-    }
-    specialist = specialists.find((x) => x.id === route.specialistId) ?? specialists.find((x) => x.id === GENERAL);
-    otherSpecialists = previousSpecialistIds.filter((id) => id !== specialist.id && id !== GENERAL).map((id) => specialists.find((x) => x.enabled && x.id === id)).filter(Boolean).slice(-(MAX_SESSION_SPECIALISTS - 1));
-    session.specialistIds = [...new Set([...previousSpecialistIds.filter((id) => id !== specialist.id), specialist.id])].slice(-MAX_SESSION_SPECIALISTS);
-    step('intent', route.fallback ? 'fallback' : 'ok', {
-      model: route.model, durationMs: route.durationMs, specialistId: specialist.id, tools: [...active.keys()], loaded: active.size, total: allowed.size,
-      modules: identified, sessionTools: sessionTools.length, recipe: recipe?.id ?? null, reasoning: route.reasoning, confidence: route.confidence, reason: route.reason,
-    });
-    step('specialist', 'ok', { specialistId: specialist.id });
-    if (allowed.size > active.size) active.set(REQUEST_TOOL, requestToolDef);
+    ({ active, specialist, otherSpecialists, recipe, executor: exec } = await routeStep({
+      ctx, config, userText, history, signal, step, allowed, specialists, recipes, aliases, modules,
+      session, sessionTools, previousSpecialistIds, loadInstances, moduleTools, expandable, rememberModule, viaModule,
+      maxSessionTools: MAX_SESSION_TOOLS, maxSpecialists: MAX_SESSION_SPECIALISTS, requestToolDef,
+      workflow, facts: { mode, role: actor.role },
+    }));
+  }
+  if (planOnly) {
+    const names = [...active.values()].filter((t) => !t.virtual).map((t) => t.name);
+    return { status: 'planned', routed, workflowId: workflow.id, specialist: specialist?.id ?? null, recipe: recipe?.id ?? null, toolCount: names.length, tools: names.slice(0, 100), allowedCount: allowed.size, steps };
   }
   // Mémorise (chargés + appelés) pour les prochains messages de la conversation.
   const syncSession = () => { if (!routed) return; session.tools = mergeSessionTools(sessionTools, [...active.keys()].filter((n) => !active.get(n)?.virtual && !viaModule.has(n) && !sessionTools.includes(n)).concat(toolsUsed)); };
@@ -193,7 +176,7 @@ export async function runAgent({
   // Identifiants donnés d'emblée : l'historique ne conserve pas les résultats d'outils, le modèle les inventerait sinon.
   const toolModules = new Set([...allowed.values()].map((t) => t.moduleId));
   const instances = (await loadInstances().catch(() => [])).filter((i) => toolModules.has(i.moduleId));
-  const system = buildSystemPrompt({ instances, language, modules, now, mode, override: config.systemPromptOverride, toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories });
+  const system = buildSystemPrompt({ instances, language, modules, now, mode, override: config.systemPromptOverride, workflowPrompt: exec?.systemPrompt ?? '', toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories });
 
   const nameOf = async (id) => (id ? (await loadInstances()).find((i) => i.instanceId === id)?.name ?? null : null);
 
@@ -261,7 +244,7 @@ export async function runAgent({
   }
 
   const messages = [...history, { role: 'user', content: userText }];
-  const maxIter = config.maxToolIterations;
+  const maxIter = exec?.maxToolIterations ?? config.maxToolIterations;
   const usage = { in: 0, out: 0 };
   let iterations = 0; let status = 'done'; let finalText = '';
   let scheduled = false; let nudged = false; // garde-fou « promesse de retour sans réveil »
@@ -423,7 +406,7 @@ export async function runAgent({
     if (r.text) { parts.push({ type: 'text', text: r.text }); finalText += (finalText ? '\n\n' : '') + r.text; }
 
     if (!r.toolCalls.length) {
-      if (!nudged && !scheduled && allowTools && SCHEDULERS.some((n) => active.has(n)) && promisesLater(r.text)) {
+      if (wfs.promiseGuard && !nudged && !scheduled && allowTools && SCHEDULERS.some((n) => active.has(n)) && promisesLater(r.text)) {
         nudged = true;
         messages.push({ role: 'assistant', content: r.text }, { role: 'user', content: NO_SCHEDULE_NOTICE });
         iterations += 1;

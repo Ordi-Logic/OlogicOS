@@ -7,12 +7,18 @@ import { Sidebar } from './components/Sidebar';
 import { ChatFlow } from './components/ChatFlow';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { MemoryPanel } from './components/MemoryPanel';
+import { WorkflowEditor } from './workflow/WorkflowEditor';
+import { WorkflowPicker } from './components/WorkflowPicker';
 
 /** OlogicOS Co-Pilot : historique | discussion | inspecteur MCP. */
 export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const { t, i18n } = useTranslation('mod:ologicos-copilot');
   const { data: instances = [] } = useInstances(MODULE_ID);
   const canAct = useAuthRole(['admin', 'operator']);
+  const isAdmin = useAuthRole(['admin']);
+  const [editing, setEditing] = useState(false);
+  // Workflow de la conversation (vide = défaut de l'instance) ; suit la conversation ouverte, et reste le choix courant pour une nouvelle.
+  const [workflowChoice, setWorkflowChoice] = useState('');
   const [instanceId, setInstanceId] = useState<string | undefined>(initialInstanceId);
   const [list, setList] = useState<ConvSummary[]>([]);
   const [catalog, setCatalog] = useState<ToolCatalog | null>(null);
@@ -29,6 +35,8 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const chat = useChat(refreshList);
   useEffect(() => { refreshList(); refreshCatalog(); }, [refreshList, refreshCatalog]);
 
+  useEffect(() => { if (chat.conv.id) setWorkflowChoice(chat.conv.workflowId ?? ''); }, [chat.conv.id, chat.conv.workflowId]);
+
   // Instance par défaut : la première activée.
   useEffect(() => { if (!instanceId) setInstanceId(instances.find((i) => i.enabled)?.id); }, [instances, instanceId]);
 
@@ -41,7 +49,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   useWorkspaceHandoff(MODULE_ID, (h) => {
     const id = h.instanceId ?? instanceId;
     if (h.instanceId) setInstanceId(h.instanceId);
-    if (id && h.prompt) void chat.open(null).then(() => sendRef.current(id, h.prompt!, lang, disabledModules));
+    if (id && h.prompt) void chat.open(null).then(() => sendRef.current(id, h.prompt!, lang, disabledModules, canAct ? workflowChoice : undefined));
   });
 
   const activeCount = catalog ? catalog.tools.filter((x) => x.allowed && !disabledModules.includes(x.moduleId ?? 'core')).length : null;
@@ -63,17 +71,19 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
         <div className="flex items-center justify-between border-b border-hud-border px-2 py-1">
           {pocket ? <IconButton icon="list" label={t('sidebar.toggle')} className="!h-11 !w-11" aria-pressed={history} onClick={() => setHistory((h) => !h)} /> : <span />}
           <div className="flex items-center gap-1">
+            {canAct && !pocket && <WorkflowPicker value={workflowChoice} onChange={setWorkflowChoice} disabled={chat.live.running} />}
             <IconButton icon="database" label={t('memory.toggle')} aria-pressed={memory} onClick={() => setMemory((m) => !m)} />
+            {isAdmin && !pocket && <IconButton icon="layers" label={t('workflow.toggle')} aria-pressed={editing} onClick={() => setEditing((e) => !e)} />}
             <IconButton icon="radar" label={t('pipeline.toggle')} aria-pressed={showPipeline} onClick={togglePipeline} />
             <IconButton icon="sliders" label={t('inspector.toggle')} aria-pressed={drawer} onClick={() => setDrawer((d) => !d)} />
           </div>
         </div>
-        <ChatFlow
+        {editing && isAdmin ? <WorkflowEditor onClose={() => setEditing(false)} /> : <ChatFlow
           messages={chat.conv.messages} live={chat.live} running={chat.live.running} error={chat.live.error} sendError={chat.sendError}
           conversationId={chat.conv.id} meta={chat.meta} onMetaChanged={chat.refreshMeta}
           disabled={!instanceId} readOnlyMode={!canAct} showPipeline={showPipeline}
-          onSend={(text) => instanceId && void chat.send(instanceId, text, lang, disabledModules)} onStop={() => void chat.stop()}
-        />
+          onSend={(text) => instanceId && void chat.send(instanceId, text, lang, disabledModules, canAct ? workflowChoice : undefined)} onStop={() => void chat.stop()}
+        />}
       </div>
       {memory && <MemoryPanel onClose={() => setMemory(false)} />}
       {drawer && <InspectorDrawer catalog={catalog} disabled={disabledModules} onToggleModule={toggleModule} onSetAll={(on) => setDisabledModules(on ? [] : (catalog?.modules.map((m) => m.id) ?? []))} onChanged={refreshCatalog} onClose={() => setDrawer(false)} />}

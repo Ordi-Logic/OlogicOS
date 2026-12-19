@@ -56,6 +56,7 @@ export function normalizeConfig(config = {}) {
     routingEnabled: config.routingEnabled !== false,
     routingMinConfidence: clamp(config.routingMinConfidence, 0, 1, 0.3),
     showPipelineDefault: config.showPipelineDefault === true,
+    workflowId: typeof config.workflowId === 'string' && ID.test(config.workflowId) ? config.workflowId : null,
     intentSameAsMain, intent,
   };
 }

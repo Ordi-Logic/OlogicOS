@@ -5,6 +5,8 @@ import { validateMessage, validateBaseUrl, normalizeConfig, langOf, stringList, 
 import { redactDeep, boundedJson, MASK } from './redact.js';
 import { resolveSpecialists, validateSpecialistSettings } from './specialists.js';
 import { parseRoutingJson } from './router.js';
+import { runAgent } from './agent.js';
+import { DEFAULT_WORKFLOW, BUILTIN_ID, MAX_WORKFLOWS, validateWorkflow } from './workflow/schema.js';
 
 const str = (max = 255) => ({ type: 'string', maxLength: max });
 const httpError = (statusCode, error) => Object.assign(new Error(error), { statusCode });
@@ -30,7 +32,7 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
       params: { type: 'object', required: ['id'], properties: { id: str(64) } },
       body: { type: 'object', required: ['message'], additionalProperties: false, properties: {
         message: { type: 'string' }, conversationId: str(64), language: { enum: ['fr', 'en'] },
-        disabledModules: { type: 'array', maxItems: 100, items: str(40) },
+        disabledModules: { type: 'array', maxItems: 100, items: str(40) }, workflowId: { type: ['string', 'null'], maxLength: 64 },
       } },
     },
   }, async (req, reply) => {
@@ -40,15 +42,25 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     if (bad) throw httpError(400, bad);
     const config = normalizeConfig(inst.config);
     const user = userOf(req);
+    // Workflow de la conversation : `undefined` = inchangé ; vide/null = hériter de l'instance ; sinon intégré ou publié (404 sinon).
+    let wid;
+    if (req.body.workflowId !== undefined) {
+      wid = req.body.workflowId || null;
+      if (wid && wid !== BUILTIN_ID) {
+        const d = ID.test(wid) ? await S.getWorkflow(ctx, wid) : null;
+        if (!d?.workflow || d.published === false) throw httpError(404, 'workflow_not_found');
+      }
+    }
     let conv;
     if (req.body.conversationId) {
       if (!ID.test(req.body.conversationId)) throw httpError(404, 'not_found');
       conv = await S.getConversation(ctx, req.body.conversationId);
       if (!conv || conv.userId !== user.id) throw httpError(404, 'not_found');
       if (runs.isRunning(conv._id)) throw httpError(409, 'run_in_progress');
+      if (wid !== undefined && (wid ?? null) !== (conv.workflowId ?? null)) { await S.saveConversation(ctx, conv._id, { workflowId: wid }); conv.workflowId = wid; }
     } else {
       const title = req.body.message.trim().replace(/\s+/g, ' ').slice(0, 60);
-      conv = await S.createConversation(ctx, { userId: user.id, instanceId: inst.id, language: langOf(req.body.language), title });
+      conv = await S.createConversation(ctx, { userId: user.id, instanceId: inst.id, language: langOf(req.body.language), title, workflowId: wid ?? null });
     }
     const { runId } = runs.start({
       conversation: conv, instance: inst, config, user, mode: modeOf(user), language: langOf(req.body.language),
@@ -83,7 +95,7 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     const user = userOf(req);
     return {
       id: c._id, title: c.title, instanceId: c.instanceId, status: c.status, language: c.language, updatedAt: c.updatedAt, messages: c.messages,
-      sessionTools: c.sessionTools ?? [], specialistIds: c.specialistIds ?? [], running: runs.isRunning(c._id), runId: runs.runningFor(c._id),
+      workflowId: c.workflowId ?? null, sessionTools: c.sessionTools ?? [], specialistIds: c.specialistIds ?? [], running: runs.isRunning(c._id), runId: runs.runningFor(c._id),
       tasks: c.tasks ?? [], followups: followups ? await followups.listFor(c._id) : [], grants: approvals.grantsFor(user.id, c._id),
       // En attente d'une réponse humaine : permet de reprendre la main après un rechargement ou un réveil survenu fenêtre fermée.
       pending: { approvals: approvals.pendingFor(c._id), questions: c.userId === user.id ? questions.pendingFor(c._id) : [] },
@@ -204,6 +216,57 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     if (!v) throw httpError(400, 'invalid_specialists');
     const current = await S.getSpecialistSettings(ctx);
     await S.setSpecialistSettings(ctx, { items: { ...current.items, ...v.items } });
+    return { ok: true };
+  });
+
+  // ── Workflows de raisonnement (lecture : admin/opérateur, qui choisissent celui d'une instance ; écriture : admin) ──────
+  const summary = (w, published = true) => ({ id: w.id, name: w.name, description: w.description, published, builtin: w.id === BUILTIN_ID, nodeCount: w.nodes.length });
+  router.get('/workflows', act, async () => {
+    const docs = await S.listWorkflows(ctx);
+    return { workflows: [summary(DEFAULT_WORKFLOW), ...docs.filter((d) => d.workflow).map((d) => summary(d.workflow, d.published !== false))] };
+  });
+  router.get('/workflows/:workflowId', { schema: { params: idParams('workflowId') }, ...act }, async (req) => {
+    if (req.params.workflowId === BUILTIN_ID) return { workflow: DEFAULT_WORKFLOW, published: true, builtin: true };
+    const doc = await S.getWorkflow(ctx, req.params.workflowId);
+    if (!doc?.workflow) throw httpError(404, 'workflow_not_found');
+    return { workflow: doc.workflow, published: doc.published !== false, builtin: false, version: doc.version ?? 1 };
+  });
+  router.put('/workflows/:workflowId', {
+    schema: { params: idParams('workflowId'), body: { type: 'object', required: ['workflow'], additionalProperties: false, properties: { workflow: { type: 'object' }, published: { type: 'boolean' } } } },
+    ...admin,
+  }, async (req) => {
+    const id = req.params.workflowId;
+    if (id === BUILTIN_ID) throw httpError(400, 'builtin_readonly');
+    const v = validateWorkflow({ ...req.body.workflow, id });
+    if (v.error) throw httpError(400, v.error);
+    if (!await S.getWorkflow(ctx, id) && await S.countWorkflows(ctx) >= MAX_WORKFLOWS) throw httpError(400, 'too_many_workflows');
+    const user = userOf(req);
+    await S.putWorkflow(ctx, v.workflow, { published: req.body.published !== false, userId: user.id });
+    try { ctx.events.emit('ologicos-copilot.workflow-saved', { workflowId: id, userId: user.id, nodeCount: v.workflow.nodes.length }, { instanceId: null, severity: 'info', persist: true }); } catch { /* l'audit ne doit jamais casser la route */ }
+    return { ok: true, workflow: v.workflow };
+  });
+  // Exécution à blanc : le graphe fourni (même non enregistré) est validé puis parcouru jusqu'à l'exécuteur, avec le catalogue
+  // réel de l'administrateur. Un seul appel au modèle de routage ; le modèle principal et les outils ne sont JAMAIS appelés.
+  router.post('/workflows/test', {
+    preHandler: [admin.preHandler, needs('ai-copilot')],
+    schema: { body: { type: 'object', required: ['instanceId', 'message', 'workflow'], additionalProperties: false, properties: { instanceId: str(64), message: { type: 'string' }, workflow: { type: 'object' }, language: { enum: ['fr', 'en'] } } } },
+  }, async (req) => {
+    const bad = validateMessage(req.body.message);
+    if (bad) throw httpError(400, bad);
+    const v = validateWorkflow({ ...req.body.workflow, id: ID.test(String(req.body.workflow?.id ?? '')) ? req.body.workflow.id : 'test' });
+    if (v.error) throw httpError(400, v.error);
+    const inst = await getInstance(req.body.instanceId); // 404 si étrangère au module
+    const user = userOf(req);
+    const started = Date.now();
+    const r = await runAgent({
+      ctx, instance: inst, config: normalizeConfig(inst.config), userText: req.body.message.trim(), language: langOf(req.body.language),
+      actor: user, mode: modeOf(user), signal: AbortSignal.timeout(45_000), planOnly: true, workflowOverride: v.workflow,
+    });
+    return { ...r, durationMs: Date.now() - started, path: r.steps.find((s) => s.step === 'intent')?.workflow?.path ?? [] };
+  });
+  router.delete('/workflows/:workflowId', { schema: { params: idParams('workflowId') }, ...admin }, async (req) => {
+    if (req.params.workflowId === BUILTIN_ID) throw httpError(400, 'builtin_readonly');
+    await S.deleteWorkflow(ctx, req.params.workflowId);
     return { ok: true };
   });
 

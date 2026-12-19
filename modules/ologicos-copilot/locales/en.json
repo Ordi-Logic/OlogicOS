@@ -22,7 +22,8 @@
       "intentModelName": "Fast routing model (e.g. qwen2.5:7b)",
       "intentTemperature": "Routing temperature (0–0.1)",
       "intentTimeoutSec": "Routing timeout in seconds (3–30)",
-      "showPipelineDefault": "Show the pipeline path by default"
+      "showPipelineDefault": "Show the pipeline path by default",
+      "workflowId": "Reasoning workflow (identifier, empty = built-in workflow)"
     }
   },
   "loading": "Loading…",
@@ -185,6 +186,10 @@
       "test": "Test routing model",
       "testJson": "Valid routing JSON reply"
     },
+    "workflow": {
+      "builtin": "Built-in (default pipeline)",
+      "help": "Workflows published in the editor (administrator). A missing or invalid workflow falls back to the built-in pipeline."
+    },
     "specialists": {
       "title": "Specialists",
       "help": "Enable or disable a specialist and add custom instructions to its prompt.",
@@ -195,6 +200,9 @@
     }
   },
   "errors": {
+      "empty_message": "The test message is empty.",
+      "message_too_long": "The test message is too long.",
+      "not_found": "Instance not found.",
     "error": "An error occurred.",
     "AUTH": "Authentication refused by the LLM provider.",
     "TIMEOUT": "Timed out.",
@@ -225,6 +233,182 @@
     "INTENT_TIMEOUT": "The router timed out.",
     "INTENT_ERROR": "The router is unavailable.",
     "invalid_specialists": "Invalid specialist settings."
+  },
+  "workflow": {
+    "toggle": "Reasoning workflow editor",
+    "title": "Reasoning workflows",
+    "list": "Workflow",
+    "unsaved": "(unsaved)",
+    "builtinName": "Built-in (default)",
+    "draft": "draft",
+    "name": "Workflow name",
+    "published": "Published",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "duplicate": "Duplicate",
+    "delete": "Delete",
+    "confirmDelete": "Confirm deletion",
+    "close": "Close the editor",
+    "discard": "Discard unsaved changes?",
+    "copyOf": "{{name}} (copy)",
+    "builtinNote": "The built-in workflow reproduces the historical pipeline and is read-only: duplicate it to create your own.",
+    "palette": "Blocks",
+    "properties": "Block properties",
+    "selectNode": "Select a block to edit its settings.",
+    "help": "Drag a block onto the canvas (or click it), then connect blocks from left to right. Delete removes the selected block or link.",
+    "noParams": "This block has no settings.",
+    "inherit": "inherited from the instance",
+    "fromRouter": "Chosen by the router",
+    "fixed": "Fixed",
+    "keepSession": "session tools kept",
+    "noSession": "session ignored",
+    "alwaysCount_one": "{{count}} fixed tool",
+    "alwaysCount_other": "{{count}} fixed tools",
+    "maxIterShort_one": "{{count}} round max",
+    "maxIterShort_other": "{{count}} rounds max",
+    "on": "on",
+    "off": "off",
+    "yes": "yes",
+    "no": "no",
+    "range": "Between {{min}} and {{max}}; empty = instance value.",
+    "switchHelp": "If the condition is true the flow takes the \"then\" output, otherwise the \"else\" output.",
+    "alwaysHelp": "Comma-separated names (8 max). They are only loaded if allowed for the user.",
+    "alwaysInvalid": "Invalid or too many tool names.",
+    "test": {
+      "title": "Test",
+      "instance": "Copilot instance",
+      "noInstance": "No enabled instance",
+      "message": "Test message",
+      "placeholder": "Test message (e.g. what is the firewall status?)",
+      "run": "Test",
+      "running": "Testing…",
+      "note": "Walks the displayed graph (even unsaved) with your rights: a single call to the routing model; the main model and tools are never called.",
+      "failed": "The test failed.",
+      "path": "Path",
+      "router": "Router",
+      "notRouted": "Routing is off: every allowed tool is loaded.",
+      "ok": "Routing succeeded ({{percent}}% confidence)"
+    },
+    "ports": {
+      "then": "then",
+      "else": "else",
+      "default": "default"
+    },
+    "fields": {
+      "confidence": "Router confidence",
+      "recipe": "Detected recipe",
+      "specialist": "Router specialist",
+      "mode": "Mode",
+      "role": "User role",
+      "fallback": "Router fallback"
+    },
+    "ops": {
+      "lt": "<",
+      "gte": "≥",
+      "eq": "=",
+      "neq": "≠",
+      "exists": "exists"
+    },
+    "params": {
+      "minConfidence": "Minimum confidence (0–1)",
+      "timeoutSec": "Router timeout (seconds)",
+      "field": "Tested value",
+      "op": "Comparison",
+      "value": "Value",
+      "specialistMode": "Specialist",
+      "specialist": "Fixed specialist",
+      "keepSession": "Keep the session's tools",
+      "alwaysTools": "Always-loaded tools",
+      "maxToolIterations": "Maximum tool rounds",
+      "promiseGuard": "Nudge when a promised follow-up is not scheduled",
+      "routerPrompt": "Router guidance (optional)",
+      "executorPrompt": "Executor system prompt (optional)",
+      "cases": "Cases (one output each)",
+      "caseValue": "Value of case {{n}}"
+    },
+    "nodes": {
+      "input": {
+        "name": "Input",
+        "desc": "Starting point: message, history and session."
+      },
+      "intent": {
+        "name": "Intent router",
+        "desc": "A light model picks the specialist, tools and recipe, with optional guidance. Automatic fallback on failure."
+      },
+      "switch": {
+        "name": "Switch",
+        "desc": "Follows the \"then\" or \"else\" output depending on a condition on the router result or context."
+      },
+      "specialist": {
+        "name": "Specialist",
+        "desc": "Chooses the role and prompt: the router's pick, or a fixed specialist."
+      },
+      "tools": {
+        "name": "Tools",
+        "desc": "Sets the tool scope: session kept or not, always-loaded tools. Never beyond the user's rights."
+      },
+      "executor": {
+        "name": "Executor",
+        "desc": "Main model and tool loop, with an optional system prompt. Several executors allowed (one per branch). Human approvals and audit always stay on."
+      },
+      "guard": {
+        "name": "Guard",
+        "desc": "Nudges the model once if it promises to come back later without scheduling a wake-up."
+      },
+      "output": {
+        "name": "Output",
+        "desc": "Final answer to the user."
+      },
+      "multiswitch": {
+        "name": "Multi-way switch",
+        "desc": "One output per value of a field (e.g. one branch per specialist) plus a \"default\" output."
+      }
+    },
+    "errors": {
+      "error": "Could not save.",
+      "invalid_workflow": "Invalid workflow.",
+      "invalid_id": "Invalid identifier.",
+      "invalid_name": "Name missing or too long (80 max).",
+      "too_many_nodes": "Too many blocks (30 max).",
+      "too_many_edges": "Too many links (60 max).",
+      "invalid_node": "Invalid block or duplicate identifier.",
+      "unknown_node_type": "Unknown block type.",
+      "invalid_params": "A setting is invalid or out of range.",
+      "invalid_structure": "Invalid structure: one input, one executor and one output, with the router right after the input.",
+      "requires_intent": "Switch, specialist and tools blocks require an intent router.",
+      "invalid_edge": "Invalid link (no backward link, no link into the input).",
+      "invalid_edges": "Every block needs one output (two for the switch: then and else).",
+      "cycle": "The graph contains a loop.",
+      "unreachable_node": "A block is not connected to the input.",
+      "executor_bypassed": "Every path must go through the executor.",
+      "too_many_workflows": "Maximum number of workflows reached (20).",
+      "builtin_readonly": "The built-in workflow is read-only.",
+      "workflow_not_found": "Workflow not found."
+    },
+    "autoLayout": "Auto-arrange",
+    "promptSet": "prompt",
+    "casesCount_one": "{{count}} case",
+    "casesCount_other": "{{count}} cases",
+    "addCase": "Add a case",
+    "removeCase": "Remove case {{n}}",
+    "multiHelp": "Each case has its own output; \"default\" is followed when no case matches. Removing a case deletes its link.",
+    "routerPromptHint": "Added to the router prompt; it cannot change the output format or the security rules",
+    "executorPromptHint": "Added to this branch's executor prompt; it cannot weaken the security rules",
+    "problems": "Some links cross a block, go backwards, or blocks overlap (dashed links). Move the blocks or use Auto-arrange.",
+    "hints": {
+      "move": "Move cancelled: the block cannot be placed there (it would cross a link, overlap another block or break an existing link).",
+      "link": {
+        "rank": "Link refused: blocks chain in order (input → router → switch/specialist/tools → executor → guard → output).",
+        "backward": "Link refused: it would go backwards. Place the target block to the right of the source block.",
+        "crossing": "Link refused: it would pass under a block. Move the block or use Auto-arrange."
+      }
+    },
+    "chat": {
+      "label": "Reasoning workflow of this conversation",
+      "inherit": "Workflow: instance default",
+      "help": "Reasoning workflow used for this conversation (published by an administrator). Your rights do not change."
+    }
   },
   "pocket": {
     "chips": {
@@ -348,7 +532,8 @@
     "askButton": "Ask me when it runs"
   },
   "events": {
-    "tool-audit": "Tool run by the Copilot"
+    "tool-audit": "Tool run by the Copilot",
+    "workflow-saved": "Copilot workflow saved"
   },
   "eventDetails": {
     "tool-audit": [

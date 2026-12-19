@@ -20,9 +20,19 @@ describe('PlacementPicker', () => {
     expect(placementModes(manifest({ satellite: {} }))).toEqual([]);
   });
 
+  const expand = async () => fireEvent.click(await screen.findByRole('button', { name: /Placement \(cluster\)/ })); // section repliée par défaut
+
+  it('section repliée par défaut', async () => {
+    wrap(<PlacementPicker manifest={manifest()} instance={inst()} onApply={() => {}} />);
+    const toggle = await screen.findByRole('button', { name: /Placement \(cluster\)/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByLabelText('Mode')).toBeNull();
+  });
+
   it('réplication : au moins deux nœuds, le bouton envoie le placement choisi', async () => {
     const onApply = vi.fn();
     wrap(<PlacementPicker manifest={manifest()} instance={inst()} onApply={onApply} />);
+    await expand();
     fireEvent.change(await screen.findByLabelText('Mode'), { target: { value: 'replicated' } });
     const apply = screen.getByRole('button', { name: 'Appliquer le placement' }) as HTMLButtonElement;
     expect(apply.disabled).toBe(true);
@@ -35,6 +45,7 @@ describe('PlacementPicker', () => {
   it('basculement : l\'ordre des nœuds est modifiable ; nœud actif signalé', async () => {
     const onApply = vi.fn();
     wrap(<PlacementPicker manifest={manifest()} instance={inst({ satelliteId: 's1', placement: { mode: 'failover', nodes: ['s1', null], failback: false, graceSeconds: 30 } })} onApply={onApply} />);
+    await expand();
     expect(await screen.findByText('actif')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Descendre Site Nord'));
     fireEvent.click(screen.getByLabelText('Revenir au nœud prioritaire une fois rétabli'));
@@ -44,6 +55,7 @@ describe('PlacementPicker', () => {
 
   it('les nœuds s\'affichent dans leur ordre de priorité, et se réordonnent à l\'écran', async () => {
     wrap(<PlacementPicker manifest={manifest()} instance={inst({ satelliteId: 's1', placement: { mode: 'failover', nodes: ['s1', null], failback: false, graceSeconds: 30 } })} onApply={() => {}} />);
+    await expand();
     await screen.findByText('actif');
     const order = () => screen.getAllByRole('checkbox').slice(0, 3).map((c) => c.getAttribute('aria-label'));
     expect(order()).toEqual(['Site Nord', 'Console maître', 'Site Sud']);

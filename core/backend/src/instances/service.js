@@ -61,9 +61,11 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
    * Satellite d'exécution (`null` = maître). Assigner exige l'édition Enterprise (fonctionnalité `satellites`), un module délégable et
    * un satellite existant non révoqué. Ne jamais bloquer le retour vers le maître ni l'édition d'une instance déjà déléguée.
    */
-  async function checkSatellite(manifest, value) {
+  async function checkSatellite(manifest, value, keep = []) {
     if (value === null || value === undefined || value === '') return null;
     if (typeof value !== 'string') throw httpError(400, 'satelliteId: identifiant attendu');
+    // Un nœud qui porte déjà l'instance (même hors ligne, révoqué ou disparu) ne bloque jamais une modification de placement.
+    if (keep.includes(value)) return value;
     if (!satellites) throw httpError(409, 'SATELLITES_UNAVAILABLE');
     if (!license?.hasFeature('satellites')) {
       throw Object.assign(new Error('LICENSE_FEATURE_REQUIRED'), { statusCode: 402, code: 'LICENSE_FEATURE_REQUIRED', license: { feature: 'satellites', edition: license?.getStatus().edition ?? 'community' } });
@@ -80,18 +82,18 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
    * `single` retombe sur `checkSatellite` (licence `satellites`) ; failover/réplication exigent en plus la licence `cluster`
    * et un mode déclaré par le module (`satellite.placement.modes`).
    */
-  async function checkPlacement(manifest, input) {
+  async function checkPlacement(manifest, input, keep = []) {
     const { placement, error } = await normalizePlacement(input, {
       modes: ['single', ...(manifest.satellite?.placement?.modes ?? [])],
-      resolveNode: async (id) => { const sat = await satellites?.get(id).catch(() => null); return Boolean(sat && sat.status !== 'revoked'); },
+      resolveNode: async (id) => { if (keep.includes(id)) return true; const sat = await satellites?.get(id).catch(() => null); return Boolean(sat && sat.status !== 'revoked'); },
     });
     if (error) throw httpError(error === 'SATELLITE_NOT_FOUND' ? 404 : 400, error);
     if (!placement) return { placement: null, satelliteId: null };
-    if (placement.mode === 'single') return { placement: null, satelliteId: await checkSatellite(manifest, placement.nodes[0]) };
+    if (placement.mode === 'single') return { placement: null, satelliteId: await checkSatellite(manifest, placement.nodes[0], keep) };
     if (!license?.hasFeature('cluster')) {
       throw Object.assign(new Error('LICENSE_FEATURE_REQUIRED'), { statusCode: 402, code: 'LICENSE_FEATURE_REQUIRED', license: { feature: 'cluster', edition: license?.getStatus().edition ?? 'community' } });
     }
-    for (const n of placement.nodes) if (n !== null) await checkSatellite(manifest, n); // licence « satellites », module délégable, satellite non révoqué
+    for (const n of placement.nodes) if (n !== null) await checkSatellite(manifest, n, keep); // licence « satellites », module délégable, satellite non révoqué
     return { placement, satelliteId: pickActive(placement.nodes, isNodeOnline) };
   }
 
@@ -258,7 +260,8 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     if (patch.placement !== undefined || patch.satelliteId !== undefined) {
       const before = new Set(placementOf(inst).nodes);
       // `satelliteId` seul (API historique) = placement mono-nœud ; `placement` prime.
-      const next = patch.placement !== undefined ? await checkPlacement(manifest, patch.placement) : { placement: null, satelliteId: await checkSatellite(manifest, patch.satelliteId) };
+      const keep = [...before].filter((n) => n !== null);
+      const next = patch.placement !== undefined ? await checkPlacement(manifest, patch.placement, keep) : { placement: null, satelliteId: await checkSatellite(manifest, patch.satelliteId, keep) };
       if (next.placement) set.placement = next.placement; else if (inst.placement) unset.placement = '';
       const after = new Set(next.placement ? next.placement.nodes : [next.satelliteId]);
       leftNodes = [...before].filter((n) => n !== null && !after.has(n));
@@ -327,6 +330,26 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   }
 
   /**
+   * Retire un satellite de toutes les instances qui l'utilisent (suppression du satellite) : une instance mono-nœud revient sur le
+   * maître, un placement multi-nœuds perd ce nœud (et redevient mono-nœud s'il n'en reste qu'un). Retourne le nombre d'instances touchées.
+   */
+  async function detachSatellite(satId) {
+    const id = String(satId);
+    let count = 0;
+    for (const inst of await instances.list({})) {
+      if (!nodesOf(inst).includes(id) && String(inst.satelliteId ?? '') !== id) continue;
+      const rest = nodesOf(inst).filter((n) => n !== id);
+      const set = { updatedAt: new Date() }; const unset = {};
+      if (inst.placement && rest.length >= 2) { set.placement = { ...inst.placement, nodes: rest }; set.satelliteId = pickActive(rest, isNodeOnline); }
+      else { unset.placement = ''; unset.placementState = ''; set.satelliteId = rest[0] ?? null; }
+      await instances.update(inst._id, { set, unset });
+      await hooks.changed?.(String(inst._id));
+      count++;
+    }
+    return count;
+  }
+
+  /**
    * Change UNIQUEMENT les liaisons au coffre d'une instance existante, pour `user` (admin ou operator).
    * Un non-admin ne peut ni détacher, ni attacher une entrée hors de ses cibles autorisées.
    */
@@ -375,7 +398,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   }
 
   return {
-    create, validateCreate, checkSatellite, update, setVaultBindings, remove, getDecrypted, toPublic,
+    create, validateCreate, checkSatellite, detachSatellite, update, setVaultBindings, remove, getDecrypted, toPublic,
     get: async (id) => toPublic(await getRaw(id)),
     list: async (filter = {}) => (await instances.list(filter)).map(toPublic),
   };

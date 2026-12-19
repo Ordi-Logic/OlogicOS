@@ -871,7 +871,9 @@
       "revokeConfirm": "« {{name}} » sera déconnecté immédiatement et ne pourra plus se reconnecter. Ses instances ne seront plus supervisées.",
       "deleteTitle": "Supprimer le satellite",
       "deleteConfirm": "Supprimer définitivement « {{name}} » ?",
+      "deleteDetach": "Supprimer et détacher les instances",
       "errors": {
+        "SATELLITE_IN_USE": "Des instances sont encore rattachées à ce satellite. « Supprimer et détacher » les ramène sur la console maître (ou retire ce nœud de leur placement).",
         "NAME_TAKEN": "Ce nom est déjà utilisé.",
         "INVALID_NAME": "Nom invalide (1 à 60 caractères).",
         "INVALID_MASTER_URL": "URL de la console invalide (http(s)://…).",

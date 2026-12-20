@@ -195,6 +195,29 @@ test('comptes OlogicOS : mot de passe de la fiche utilisateur, commun à deux pa
   assert.ok(!JSON.stringify(rt.status(st1)).match(/Alice-Pass|Bob-Pass/));
 });
 
+test('sous-dossier utilisateur : identifiant stable (survit au changement de login), isolation, création à l\'accès, invité exclu', { skip }, async () => {
+  const { rt, instance, dirs, ctx } = await setup({ a: { files: { 'base/.keep': '' }, shareAccess: 'write' } });
+  const { ntHash } = await import('../../../modules/smb-server/backend/smb/crypto.js');
+  let login = 'alice';
+  ctx.users = {
+    resolve: async (id) => ({ id, isActive: true, username: id === 'u1' ? login : 'bob' }),
+    getNtHash: async (id) => ntHash(id === 'u1' ? 'Alice-Pass-1' : 'Bob-Pass-22').toString('hex'),
+  };
+  const mk = () => instance({ authMode: 'ologicos', ologicosUsers: 'u1,u2', mounts: mountsJson({ name: 'HOME', source: 'file-manager:a', access: 'write', rootPath: 'base/deep', userFolder: true }) });
+  assert.equal(parseMounts(mountsJson({ name: 'H', source: 'file-manager:a', access: 'read', userFolder: true })).mounts[0].userFolder, true);
+  assert.ok(readConfig({ authMode: 'guest', mounts: mountsJson({ name: 'H', source: 'file-manager:a', access: 'read', userFolder: true }) }).errors.includes('MOUNT_USERFOLDER_GUEST'));
+  const st = await rt.apply(await mk());
+  const f = path.join(os.tmpdir(), `olo-uf-${process.pid}.txt`); await fs.writeFile(f, 'secret-alice'); cleanups.push(() => fs.rm(f, { force: true }));
+  await client(st.cfg.port, `cd HOME; put ${f} mine.txt`, { user: 'alice', password: 'Alice-Pass-1' });
+  assert.equal(await fs.readFile(path.join(dirs.a, 'base/deep/user-u1/mine.txt'), 'utf8'), 'secret-alice', 'dossier créé (racine comprise) à l\'accès');
+  const bob = await client(st.cfg.port, 'cd HOME; ls', { user: 'bob', password: 'Bob-Pass-22' });
+  assert.doesNotMatch(bob.out, /mine\.txt/, 'isolation entre utilisateurs');
+  await fs.access(path.join(dirs.a, 'base/deep/user-u2'));
+  login = 'alice2'; // le login change, l'identifiant non : mêmes fichiers
+  await rt.apply(await mk());
+  assert.match((await client(st.cfg.port, 'cd HOME; ls', { user: 'alice2', password: 'Alice-Pass-1' })).out, /mine\.txt/);
+});
+
 test('écoute : port occupé = résultat down puis reprise ; changement de port ; libération', { skip }, async () => {
   const { rt, instance, listeners } = await setup({ b: { files: {}, shareAccess: 'read' } });
   const blocker = net.createServer(); await new Promise((r) => blocker.listen(0, '127.0.0.1', r));

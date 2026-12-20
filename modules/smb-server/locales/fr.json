@@ -97,6 +97,8 @@
   "mount": {
     "name": "Nom du dossier (\\NOM)",
     "source": "Source de fichiers",
+    "userFolder": "Sous-dossier par utilisateur",
+    "userFolderHint": "Chaque utilisateur est isolé dans son propre sous-dossier (basé sur son identifiant interne, stable même si son nom change), créé au premier accès en écriture. Invités exclus.",
     "rootPath": "Sous-dossier de la source",
     "access": "Droits",
     "users": "Comptes autorisés (vide = tous)",
@@ -178,6 +180,7 @@
     "MOUNT_SOURCE": "Source de dossier invalide.",
     "MOUNT_ACCESS": "Droit de dossier invalide.",
     "MOUNT_ROOT": "Sous-dossier invalide.",
+    "MOUNT_USERFOLDER_GUEST": "L'option sous-dossier utilisateur exige des comptes (mode invité interdit).",
     "MOUNT_USERS": "Compte de dossier invalide.",
     "MOUNT_USER_UNKNOWN": "Un dossier cite un compte inexistant.",
     "NO_ACCOUNTS": "Le mode protégé exige au moins un compte.",

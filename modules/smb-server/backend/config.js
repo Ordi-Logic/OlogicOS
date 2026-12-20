@@ -77,7 +77,8 @@ export function parseMounts(raw) {
     if (rootPath === null) errors.push('MOUNT_ROOT');
     const users = Array.isArray(m?.users) ? m.users.map((u) => String(u).trim()).filter(Boolean) : [];
     if (users.some((u) => !ACCOUNT_RE.test(u))) errors.push('MOUNT_USERS');
-    mounts.push({ name, source, access: access ?? 'none', rootPath: rootPath ?? '', users });
+    const userFolder = m?.userFolder === true || m?.userFolder === 'true';
+    mounts.push({ name, source, access: access ?? 'none', rootPath: rootPath ?? '', users, userFolder });
   }
   return { mounts, errors: [...new Set(errors)] };
 }
@@ -115,6 +116,7 @@ export function readConfig(config = {}) {
   if (!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,79}$/.test(cfg.shareName) || cfg.shareName.toLowerCase() === 'ipc$') errors.push('SHARE_NAME');
   if (cfg.ipAllow.some((e) => !validIp(e)) || cfg.ipDeny.some((e) => !validIp(e))) errors.push('IP');
   if (cfg.mounts.length === 0 && !errors.includes('MOUNTS_JSON')) errors.push('MOUNTS_EMPTY');
+  if (cfg.authMode === 'guest' && cfg.mounts.some((m) => m.userFolder)) errors.push('MOUNT_USERFOLDER_GUEST');
   if (cfg.authMode === 'ologicos' && cfg.accounts.length + cfg.ologicosUsers.length === 0) errors.push('NO_ACCOUNTS');
   if (cfg.authMode === 'users') {
     if (cfg.accounts.length === 0) errors.push('NO_ACCOUNTS');

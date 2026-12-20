@@ -16,7 +16,7 @@ const SECTIONS: { id: string; fields: Field[] }[] = [
 const ALL = SECTIONS.flatMap((s) => s.fields);
 const PANEL = 'shrink-0 [&>div]:overflow-visible';
 const csv = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
-const blank = (): Mount => ({ name: '', source: '', rootPath: '', access: 'read', users: [] });
+const blank = (): Mount => ({ name: '', source: '', rootPath: '', access: 'read', users: [], userFolder: false });
 
 function parseMounts(raw: unknown): Mount[] {
   try { const a = JSON.parse(String(raw ?? '[]')); return Array.isArray(a) ? a.map((m) => ({ ...blank(), ...m, users: Array.isArray(m?.users) ? m.users : [] })) : []; } catch { return []; }
@@ -257,6 +257,12 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
               {users && (
                 <label className="flex flex-col gap-1 text-sm md:col-span-2">{t('mount.users')}
                   <input className={inputClass} value={m.users.join(', ')} placeholder={t('mount.usersHint')} onChange={(e) => setMount(i, { users: csv(e.target.value) })} />
+                </label>
+              )}
+              {users && (
+                <label className="flex items-start gap-2 text-sm md:col-span-2">
+                  <input type="checkbox" checked={!!m.userFolder} onChange={(e) => setMount(i, { userFolder: e.target.checked })} data-testid={`smb-mount-userfolder-${i}`} />
+                  <span>{t('mount.userFolder')}<span className="block text-xs text-hud-muted">{t('mount.userFolderHint')}</span></span>
                 </label>
               )}
               <div className="md:col-span-2"><Button onClick={() => { setMounts((cur) => cur.filter((_, j) => j !== i)); touch(); }}>{t('mount.remove')}</Button></div>

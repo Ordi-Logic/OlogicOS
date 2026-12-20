@@ -8,9 +8,11 @@ import './i18n';
 import { registerModuleLocales } from './registry';
 import App from './App';
 import { registerPwa } from './pwa/register';
+import { installRegionalFormats } from './i18n/regional';
 
 registerModuleLocales();
 registerPwa();
+installRegionalFormats();
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
 createRoot(document.getElementById('root')!).render(

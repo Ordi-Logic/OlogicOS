@@ -54,9 +54,13 @@
 - Module Ceph
 - Module Proxmox : Permettre la création de LXC et VM et leur modification
 - Module Web Server : Configuration la zone contenu et Identité est ouverte par défaut et devrait être fermer.
-- Analyse de l'utilisation  du module natif Cluster/worker_threads de nodejs.
+- Analyse de l'utilisation du module natif Cluster/worker_threads de nodejs.
 - Module Docker, MongoDB, Mysql : Permettre le déploiement sur un host linux/Windows.
 - Liste des Modules en ordre Alphabétique / Section de catégorie
 - Permettre de repartir un module/instance
 - Google home et Fire TV / Partage, TTS, control
 - Controle des utilisateurs : Permettre des groupes.
+- ~~Ajoute de Mon Profils dans le menu utilisateur~~ (fait : docs/profil-utilisateur.md)
+- Mon profil : appliquer fuseau/format date-heure dans l'interface et brancher les préférences de notifications par utilisateur
+- Module SMB : Option sous-dossier utilisateur
+- Module SMB : Choix des utilisateurs dans une liste plutot que de tous les affichés.

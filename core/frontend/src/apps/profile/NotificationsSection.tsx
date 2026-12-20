@@ -28,7 +28,7 @@ export default function NotificationsSection() {
         <div className="max-w-xs">
           <Field label={t('profile.notifications.minSeverity')}>
             <select className={inputClass} value={n.minSeverity} onChange={(e) => { save.reset(); setN((c) => ({ ...c, minSeverity: e.target.value as N['minSeverity'] })); }}>
-              {(['info', 'warning', 'critical'] as const).map((s) => <option key={s} value={s}>{t(`profile.notifications.severity.${s}`)}</option>)}
+              {(['info', 'warning', 'error', 'critical'] as const).map((s) => <option key={s} value={s}>{t(`profile.notifications.severity.${s}`)}</option>)}
             </select>
           </Field>
         </div>

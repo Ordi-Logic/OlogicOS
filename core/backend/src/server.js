@@ -59,6 +59,7 @@ import { createSettingsRepo } from './repos/settings.js';
 import { createSettingsService } from './system/settings.js';
 import { settingsRoutes } from './system/settings-routes.js';
 import { createNotifier } from './system/notify.js';
+import { createUserAlerts } from './system/user-alerts.js';
 import { applyRetention } from './system/retention.js';
 import { createIntegrations } from './integrations/index.js';
 import { createIntegrationsRepo } from './integrations/repo.js';
@@ -370,6 +371,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (settings && repos.audit && integrations) {
       await migrateLegacyNotifications({ service: integrations.service, settings, log: app.log });
       const notifier = createNotifier({ settings, integrations: integrations.service, bus, log: app.log });
+      const userAlerts = repos.users && repos.instances ? createUserAlerts({ users: repos.users, instances: repos.instances, integrations: integrations.service, settings, bus, log: app.log }) : null;
+      app.decorate('userAlerts', userAlerts);
       await app.register(settingsRoutes, { settings, auditRepo: repos.audit, notifier, db: injectedDb, runtime: toolRuntime, registry });
       if (updater) await app.register(updaterRoutes, { updater });
       // Réglages appliqués à chaud, sans redémarrage ; au démarrage, les surcharges en base sont appliquées une première fois.
@@ -382,7 +385,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       };
       settings.onChange(hot);
       await hot(settings.get());
-      app.addHook('onClose', async () => notifier.stop());
+      app.addHook('onClose', async () => { notifier.stop(); userAlerts?.stop(); });
     }
 
     // Assistant de premier démarrage : service d'initialisation + routes publiques (verrouillées une fois terminé).

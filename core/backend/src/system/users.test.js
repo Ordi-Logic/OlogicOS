@@ -137,3 +137,21 @@ test('RBAC modules : viewer en lecture seule, allowedModules filtre catalogue / 
   assert.equal((await get(a, '/api/modules')).json().length, 2, 'admin : tout');
   await app.close();
 });
+
+test('suppression : instances et identifiants passent à l\'admin, bureaux supprimés, rien ne devient orphelin', async () => {
+  const { app, repos, call } = await setup();
+  const admin = String((await repos.users.findByEmail('admin@x.io'))._id);
+  const op = String((await repos.users.findByEmail('op@x.io'))._id);
+  repos.instances._all.push(
+    { _id: 'i1', moduleId: 'm', name: 'privée', ownerId: op, visibility: 'private' },
+    { _id: 'i2', moduleId: 'm', name: 'partagée', ownerId: op, visibility: 'shared' },
+    { _id: 'i3', moduleId: 'm', name: 'autre', ownerId: admin, visibility: 'shared' },
+  );
+  await repos.vault.insert({ id: 'c1', ownerId: op, visibility: 'private' });
+  await repos.desktops.insert({ userId: op, name: 'perso', icon: 'grid', order: 0, widgets: [], rev: 0 });
+  assert.equal((await call('admin', 'DELETE', `/api/system/users/${op}`)).statusCode, 200);
+  assert.deepEqual(repos.instances._all.map((i) => [i.ownerId, i.visibility]), [[admin, 'private'], [admin, 'shared'], [admin, 'shared']]);
+  assert.equal((await repos.vault.findById('c1')).ownerId, admin);
+  assert.equal(await repos.desktops.count(op), 0);
+  await app.close();
+});

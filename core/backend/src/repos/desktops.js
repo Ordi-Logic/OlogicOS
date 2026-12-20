@@ -36,6 +36,8 @@ export function createDesktopsRepo(db) {
       if (!_id) return false;
       return (await col.deleteOne({ _id, userId: String(userId) })).deletedCount === 1;
     },
+    /** Supprime tous les bureaux d'un utilisateur (suppression du compte). */
+    removeAllForUser: async (userId) => (await col.deleteMany({ userId: String(userId) })).deletedCount,
     async setOrders(userId, ids) {
       const ops = ids.map((id, order) => ({ updateOne: { filter: { _id: oid(id), userId: String(userId) }, update: { $set: { order } } } }));
       if (ops.length) await col.bulkWrite(ops, { ordered: true });
@@ -72,6 +74,7 @@ export function createMemoryDesktopsRepo() {
       docs.splice(i, 1);
       return true;
     },
+    async removeAllForUser(userId) { const n = mine(userId).length; for (let i = docs.length - 1; i >= 0; i--) if (docs[i].userId === String(userId)) docs.splice(i, 1); return n; },
     async setOrders(userId, ids) { ids.forEach((id, order) => { const d = mine(userId).find((x) => x._id === id); if (d) d.order = order; }); },
   };
 }

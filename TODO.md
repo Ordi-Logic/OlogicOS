@@ -17,19 +17,16 @@
 - Amélioration module Docker : Rendre les template disponible éditable (ajout de nouveau modèle)
 - Amélioration des outils MCP - Permettre de modifier le type lecture seul ou destructif (possiblement changé le terme destructif pour modification) (read, write, destructive)
 - Amélioration du copilot pour éviter qu'il n'invente des instanceId
-- Module serveur FTP, TFTP basé sur les dépôts de fichier configuré (HTTP(S) livré : `web-server`, voir `docs/serveurs-web.md`). Peut fonctionné sur satellite.
+- Module serveur NFS, FTP, TFTP basé sur les dépôts de fichier configuré. Peut fonctionné sur satellite.
 - Module web-server : ACME/Let's Encrypt ; reverse-proxy ; HTTP/2.
-- Module Windows : Amélioration : Amélioration de la détection de présence car actuellement il indique dégradé alors de la machine est injoignable car elle est éteinte.
+- Module Windows : Amélioration : Amélioration de la détection de présence car actuellement il indique dégradé alors de la machine est injoignable car elle est éteinte. Les données reste ceux de la dernière lecture dans le Widget.
 - Module Wordpress
 - Module Git
 - Amélioration copilot : Lors d'un erreur avec un outils prendre en note le pourquoi si c'est une erreur de la part de l'IA dans une mémoire IA
 - Satellites : planification autonome sur le satellite pendant une coupure du lien (aujourd'hui la collecte est pilotée par le maître, donc en pause hors ligne)
 - Satellites : relais des corps de requête non JSON (les grosses réponses sont déjà tirées par morceaux)
-- *Module docker : Déploiement de Ollama dans les templates
 - Module linux : ajout de déploiement de certain système comme dans docker
 - Module linux : le log de mise à jour semble coupé avant la fin.
-- Associé les instance à l'utilisateur avec possibilité de rendre public
-- Dashboard par utilisateur
 - Possibilité de désinstaller un satellite à distance
 - Mondule MongoDB : Filtre validation de syntaxe
 - Module OPNSense : Onglet Services & Sytèmes, section journaux pourrait prendre plus de place / Services & Démons pourrait en prendre moins.
@@ -48,5 +45,18 @@
 - À ÉTUDIER : Module Gestionnaire de Fichier : Ajout de Git comme source.
 - Copilot : Éditeur de spécialiste (Onglet Workflow, Onglet spécialiste)
 - Workflow : Noeud outils - Avoir la liste des outils au lieu d'un champs texte.
-- Installation Docker voir à mettre le réseau en bridge ou pas.
+- Installation Docker voir à mettre le réseau en bridge ou pas pour les satellites.
 - Module Docker : Déploiement sur le système au besoin et voir si des sous service pourrais être déployé.
+- Module Copilot : Vocal TTS & STT
+- Module Report Studio : Widget devrait afficher les nom plutot que les ID
+- Documentation disponible à l'utilisateur dans chaque module.
+- Déplacer Script de licensing
+- Module Ceph
+- Module Proxmox : Permettre la création de LXC et VM et leur modification
+- Module Web Server : Configuration la zone contenu et Identité est ouverte par défaut et devrait être fermer.
+- Analyse de l'utilisation  du module natif Cluster/worker_threads de nodejs.
+- Module Docker, MongoDB, Mysql : Permettre le déploiement sur un host linux/Windows.
+- Liste des Modules en ordre Alphabétique / Section de catégorie
+- Permettre de repartir un module/instance
+- Google home et Fire TV / Partage, TTS, control
+- Controle des utilisateurs : Permettre des groupes.

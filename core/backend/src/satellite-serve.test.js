@@ -10,13 +10,13 @@ import { createServiceGateway } from './satellites/service-gateway.js';
 import { createLocalServeStorage } from './satellite/storage-local.js';
 import { dec, enc } from './satellites/wire.js';
 
-const FM = { federation: { files: { protocolKey: 'transport', operatorAccessKey: 'operatorAccess', aiAccessKey: 'aiAccess', serveAccessKey: 'serveAccess' } } };
+const FM = { federation: { files: { protocolKey: 'transport', operatorAccessKey: 'operatorAccess', aiAccessKey: 'aiAccess', serveAccessKey: 'serveAccess', shareAccessKey: 'shareAccess' } } };
 
 async function world() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'olo-sat-'));
   await fs.writeFile(path.join(dir, 'index.html'), 'depuis le satellite');
-  const mk = (id, satelliteId, serveAccess) => ({ id, name: `S-${id}`, enabled: true, satelliteId, config: { transport: 'local', basePath: dir, serveAccess, password: 'secret-config' } });
-  const all = [mk('a', 'sat-1', 'read'), mk('b', 'sat-1', 'none'), mk('c', 'sat-2', 'read'), mk('d', null, 'read')];
+  const mk = (id, satelliteId, serveAccess, shareAccess = 'none') => ({ id, name: `S-${id}`, enabled: true, satelliteId, config: { transport: 'local', basePath: dir, serveAccess, shareAccess, password: 'secret-config' } });
+  const all = [mk('a', 'sat-1', 'read'), mk('b', 'sat-1', 'none'), mk('c', 'sat-2', 'read'), mk('d', null, 'read'), mk('w', 'sat-1', 'none', 'write'), mk('r', 'sat-1', 'none', 'read'), mk('x', 'sat-2', 'none', 'write')];
   const registry = new Map([
     ['file-manager', { moduleId: 'file-manager', status: 'loaded', manifest: FM }],
     ['web-server', { moduleId: 'web-server', status: 'loaded', manifest: { id: 'web-server', permissions: ['net:listen', 'storage:access'] } }],
@@ -83,4 +83,24 @@ test('agent : gridfs lu par le satellite seulement avec une MongoDB externe (mon
   assert.equal(created[0].mongoUri, 'mongodb://externe:27017');
   await assert.rejects(storage.open({ serve: true }, 'internal'), (e) => e.code === 'UNSUPPORTED', 'GridFS interne : base du maître');
   await assert.rejects(storage.open({ serve: true }, 'drive'), (e) => e.code === 'UNSUPPORTED');
+});
+
+test('partage (SMB) : plafond par source, écriture locale au satellite seulement si « write », jamais pour les autres nœuds', async () => {
+  const { dir, storage, gateway } = await world();
+  try {
+    assert.deepEqual((await storage.shareSources('sat-1')).map((s) => [s.ref, s.access]), [['file-manager:w', 'write'], ['file-manager:r', 'read']]);
+    await assert.rejects(storage.shareResolve('sat-1', 'file-manager:x'), (e) => e.code === 'NOT_FOUND', 'source d\'un autre satellite');
+    await assert.rejects(storage.shareResolve('sat-1', 'file-manager:a'), (e) => e.code === 'NOT_FOUND', 'publication web ≠ partage');
+    const svc = async (service, op, moduleId, args = {}) => { const r = await gateway.handle('sat-1', { service, op, moduleId, args: enc(args) }); if (!r.ok) throw Object.assign(new Error(r.code), { code: r.code }); return dec(r.value); };
+    const storageL = createLocalServeStorage({ svc, base: {} })('web-server');
+    assert.deepEqual(await storageL.list({ serve: true }), [{ ...(await storageL.list({ serve: true }))[0] }].filter((s) => s.ref === 'file-manager:a'));
+    assert.deepEqual((await storageL.list({ share: true })).map((s) => [s.ref, s.access]), [['file-manager:w', 'write'], ['file-manager:r', 'read']]);
+    const w = await storageL.open({ share: true }, 'file-manager:w', { write: true });
+    await w.mkdir('dossier');
+    assert.equal(w.access, 'write');
+    const r = await storageL.open({ share: true }, 'file-manager:r');
+    await assert.rejects(r.mkdir('y'), (e) => e.code === 'READ_ONLY');
+    await assert.rejects(storageL.open({ share: true }, 'file-manager:r', { write: true }), (e) => e.code === 'READ_ONLY');
+    await assert.rejects(storageL.open({ serve: true }, 'file-manager:w'), (e) => e.code === 'NOT_FOUND');
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

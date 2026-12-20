@@ -79,3 +79,5 @@ Pour exposer les instances d'un autre module comme sources de fichiers, déclare
 ## Publication web
 
 Chaque source peut être marquée **« Publication web »** (`serveAccess: read`, champ de l'instance ; colonne dédiée pour les connecteurs système et machines SSH). Seules ces sources sont visibles du module `web-server`, en lecture seule, et uniquement depuis leur propre nœud (maître ou satellite). Voir `docs/serveurs-web.md`.
+
+Les stockages ajoutés dans le module (instances `file-manager`) portent aussi un plafond **« Partage de fichiers SMB »** (`shareAccess` : `none` par défaut, `read`, `write`) qui borne les droits que le module `smb-server` peut donner sur cette source, depuis son propre nœud. Ni les connecteurs système ni les machines SSH ne sont partageables. Voir `docs/serveur-smb.md`.

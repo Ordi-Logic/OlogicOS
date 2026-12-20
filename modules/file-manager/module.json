@@ -21,7 +21,8 @@
       "protocolKey": "transport",
       "operatorAccessKey": "operatorAccess",
       "aiAccessKey": "aiAccess",
-      "serveAccessKey": "serveAccess"
+      "serveAccessKey": "serveAccess",
+      "shareAccessKey": "shareAccess"
     }
   },
   "instanceConfig": {
@@ -170,6 +171,17 @@
         "options": [
           "none",
           "read"
+        ],
+        "default": "none"
+      },
+      {
+        "key": "shareAccess",
+        "type": "select",
+        "label": "module.fields.shareAccess",
+        "options": [
+          "none",
+          "read",
+          "write"
         ],
         "default": "none"
       },

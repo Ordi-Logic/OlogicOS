@@ -102,15 +102,24 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
    * Cohérence source de fichiers / nœuds : une instance en placement multi-nœuds dont un champ `storageSource` désigne une source
    * (`<module>:<instanceId>`) exige que la source soit disponible (son propre placement) sur TOUS ses nœuds. Mono-nœud : inchangé.
    */
+  /** Références de sources d'un champ : `storageSource` = une référence ; `storageSources` = liste JSON d'objets portant une clé `source`. */
+  const storageRefs = (f, config) => {
+    const v = config?.[f.key];
+    if (f.storageSource) return [String(v ?? '')];
+    if (!f.storageSources) return [];
+    try { const a = JSON.parse(String(v ?? '[]')); return Array.isArray(a) ? a.map((m) => String(m?.source ?? '')) : []; } catch { return []; }
+  };
+  const isSourceField = (x) => x.storageSource || x.storageSources;
   async function assertSourceOnNodes(manifest, config, nodes) {
-    for (const f of manifest.instanceConfig.schema.filter((x) => x.storageSource)) {
-      const ref = String(config?.[f.key] ?? '');
-      const at = ref.indexOf(':');
-      if (at < 1) continue;
-      const src = await instances.findById(ref.slice(at + 1)).catch(() => null);
-      if (!src || src.moduleId !== ref.slice(0, at)) continue; // source inconnue / non gérée ici (système, SSH) : vérifiée à l'exécution
-      const missing = missingNodes(nodes, placementOf(src).nodes);
-      if (missing.length) throw httpError(400, 'SOURCE_NOT_ON_NODES', { field: f.key, nodes: missing.map((n) => n ?? 'master') });
+    for (const f of manifest.instanceConfig.schema.filter(isSourceField)) {
+      for (const ref of new Set(storageRefs(f, config))) {
+        const at = ref.indexOf(':');
+        if (at < 1) continue;
+        const src = await instances.findById(ref.slice(at + 1)).catch(() => null);
+        if (!src || src.moduleId !== ref.slice(0, at)) continue; // source inconnue / non gérée ici (système, SSH) : vérifiée à l'exécution
+        const missing = missingNodes(nodes, placementOf(src).nodes);
+        if (missing.length) throw httpError(400, 'SOURCE_NOT_ON_NODES', { field: f.key, nodes: missing.map((n) => n ?? 'master') });
+      }
     }
   }
   /** Réduire les nœuds d'une source ne doit pas laisser un consommateur multi-nœuds sans accès. */
@@ -119,8 +128,8 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     for (const c of await instances.list({})) {
       const cm = registry.get(c.moduleId)?.manifest;
       if (!cm || placementOf(c).mode === 'single') continue;
-      for (const f of cm.instanceConfig.schema.filter((x) => x.storageSource)) {
-        if (c.config?.[f.key] !== ref) continue;
+      for (const f of cm.instanceConfig.schema.filter(isSourceField)) {
+        if (!storageRefs(f, c.config).includes(ref)) continue;
         const missing = missingNodes(placementOf(c).nodes, nextNodes);
         if (missing.length) throw httpError(409, 'SOURCE_IN_USE_ON_NODES', { instance: c.name, nodes: missing.map((n) => n ?? 'master') });
       }

@@ -1,0 +1,180 @@
+{
+  "module": {
+    "name": "SMB file server",
+    "description": "Windows file sharing (SMB 2/3) where each folder comes from a file-manager source with its own permissions. Public or protected by accounts.",
+    "fields": {
+      "port": "TCP port (445 = SMB standard)",
+      "bindAddress": "Listen address (default 0.0.0.0)",
+      "shareName": "Share name",
+      "serverName": "Server name (NetBIOS, 15 chars max)",
+      "workgroup": "Workgroup",
+      "authMode": "Access",
+      "allowGuestWrite": "Allow guests to write (not recommended)",
+      "signing": "SMB signing",
+      "accounts": "Accounts (one per line: name:password)",
+      "mounts": "Mount points",
+      "maxConnections": "Maximum concurrent connections",
+      "connectionsPerMin": "Connections per IP per minute (0 = unlimited)",
+      "maxFileMb": "Maximum size of a written file (MB)",
+      "ipAllow": "Allowed addresses (IP/CIDR)",
+      "ipDeny": "Denied addresses (IP/CIDR)"
+    },
+    "options": {
+      "authMode": {
+        "guest": "Public (guest, no password)",
+        "users": "Protected (local accounts)"
+      },
+      "signing": {
+        "required": "Required (recommended)",
+        "enabled": "When the client asks for it"
+      },
+      "access": {
+        "none": "No access",
+        "read": "Read-only",
+        "write": "Read / write"
+      }
+    }
+  },
+  "title": "SMB server",
+  "empty": "No SMB server. Add an instance from “Modules & instances”.",
+  "tabs": {
+    "status": "Status",
+    "traffic": "Activity",
+    "log": "Logins"
+  },
+  "status": {
+    "address": "Address",
+    "portLabel": "Port",
+    "port": "port {{port}}",
+    "listening": "listening",
+    "satellite": "satellite",
+    "auth": "Access",
+    "connections": "Active connections",
+    "mounts": "Mount points"
+  },
+  "actions": {
+    "apply": "Apply now"
+  },
+  "widget": {
+    "connections": "connection(s)",
+    "summary": "read {{read}} · written {{write}} · {{fail}} failure(s) (1 h)",
+    "servers": "{{count}} server(s), {{down}} down"
+  },
+  "chart": {
+    "connections": "Connections",
+    "transfer": "Bytes transferred"
+  },
+  "traffic": {
+    "range": "Period",
+    "ranges": {
+      "1h": "1 hour",
+      "24h": "24 hours",
+      "7d": "7 days",
+      "30d": "30 days"
+    },
+    "connections": "Connections",
+    "peak": "Concurrent peak",
+    "read": "Bytes read",
+    "written": "Bytes written",
+    "authOk": "Successful logins",
+    "authFail": "Refused logins",
+    "guest": "Guest sessions",
+    "ops": "SMB requests"
+  },
+  "log": {
+    "time": "Time",
+    "user": "Account",
+    "result": "Result",
+    "guest": "guest",
+    "ok": "accepted",
+    "refused": "refused",
+    "locked": "locked out",
+    "empty": "No entries."
+  },
+  "mount": {
+    "name": "Folder name (\\NAME)",
+    "source": "File source",
+    "rootPath": "Sub-folder of the source",
+    "access": "Permissions",
+    "users": "Allowed accounts (empty = all)",
+    "usersHint": "alice, bob",
+    "add": "Add a folder",
+    "remove": "Remove"
+  },
+  "settings": {
+    "title": "SMB server",
+    "name": "Name",
+    "pickSource": "— pick a source —",
+    "check": "Check configuration",
+    "checkOk": "Valid configuration: port, accounts, folders and permissions.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "keepSecret": "Leave empty to keep the stored accounts",
+    "guestHint": "Public: anyone on the network can connect without a password, read-only unless guest writing is allowed. Recent Windows clients refuse unsigned guest access by default.",
+    "usersHint": "Protected: NTLMv2 (accounts below); sessions are signed. OlogicOS portal accounts cannot be used (NTLM forbids it).",
+    "accountsHint": "One account per line, password of at least 8 characters. Passwords are encrypted at rest and never shown again.",
+    "accountsExisting": "Stored accounts: {{names}}. To change them, enter the full list.",
+    "mountsHint": "Each folder of the share comes from a source of your choice (only sources marked “SMB file sharing” in the file manager and hosted on the same node are offered). Permissions never exceed the source's ceiling.",
+    "sections": {
+      "server": "Server",
+      "access": "Access and protection",
+      "limits": "Limits",
+      "mounts": "Share folders"
+    },
+    "hints": {
+      "accounts": "alice:password1\nbob:password2",
+      "ipAllow": "192.168.0.0/16",
+      "ipDeny": "203.0.113.0/24",
+      "port": "445"
+    }
+  },
+  "events": {
+    "server_down": "SMB server down",
+    "server_recovered": "SMB server recovered",
+    "bind_failed": "SMB port unusable",
+    "bind_recovered": "SMB port recovered",
+    "source_unreachable": "File source unreachable",
+    "source_recovered": "File source recovered",
+    "auth_failures": "Burst of failed logins",
+    "stats": "SMB statistics"
+  },
+  "errors": {
+    "FAILED": "Operation failed.",
+    "NOT_FOUND": "Not found.",
+    "INVALID_INPUT": "Invalid input.",
+    "PORT": "Invalid port.",
+    "BIND_ADDRESS": "Invalid listen address.",
+    "SERVER_NAME": "Invalid server name (15 chars, letters, digits, hyphen).",
+    "SHARE_NAME": "Invalid share name.",
+    "IP": "Invalid IP address or CIDR.",
+    "MOUNTS_JSON": "Unreadable folder list.",
+    "MOUNTS_EMPTY": "Add at least one folder.",
+    "MOUNTS_TOO_MANY": "Too many folders (64 max).",
+    "MOUNT_NAME": "Invalid folder name.",
+    "MOUNT_DUP": "Two folders share the same name.",
+    "MOUNT_SOURCE": "Invalid folder source.",
+    "MOUNT_ACCESS": "Invalid folder permission.",
+    "MOUNT_ROOT": "Invalid sub-folder.",
+    "MOUNT_USERS": "Invalid folder account.",
+    "MOUNT_USER_UNKNOWN": "A folder names an account that does not exist.",
+    "NO_ACCOUNTS": "Protected mode requires at least one account.",
+    "ACCOUNT_NAME": "Invalid account name.",
+    "ACCOUNT_PASSWORD": "A password of 8 to 256 characters is required.",
+    "ACCOUNT_DUP": "Two accounts share the same name.",
+    "SOURCE_NOT_SHAREABLE": "A source cannot be shared from this node (file manager “SMB file sharing” setting).",
+    "SOURCE_READ_ONLY": "A folder asks for write access on a source capped at read-only.",
+    "SOURCE_NOT_ON_NODES": "A source is not available on every node of the server.",
+    "SOURCE_IN_USE_ON_NODES": "Source still used on this node.",
+    "PORT_IN_USE": "Port already used by another program.",
+    "PORT_DENIED": "Port refused (outside the allowed range or reserved).",
+    "PORT_TAKEN": "Port already used by another OlogicOS server.",
+    "PORT_PROTOCOL_MISMATCH": "Port already used by a web site.",
+    "BIND_FAILED": "Cannot open the port.",
+    "INVALID_CONFIG": "Invalid configuration.",
+    "SOURCE_NOT_FOUND": "Source or sub-folder not found.",
+    "SOURCE_UNREACHABLE": "Source unreachable.",
+    "SOURCE_UNSUPPORTED": "Source cannot be used on this node.",
+    "SOURCE_UNAVAILABLE": "Storage unavailable.",
+    "SOURCE_AUTH": "Source: authentication refused."
+  }
+}

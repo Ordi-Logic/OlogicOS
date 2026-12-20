@@ -33,6 +33,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [operatorAccess, setOperatorAccess] = useState(String(c.operatorAccess ?? 'none'));
   const [aiAccess, setAiAccess] = useState(String(c.aiAccess ?? 'none'));
   const [serveAccess, setServeAccess] = useState(String(c.serveAccess ?? 'none'));
+  const [shareAccess, setShareAccess] = useState(String(c.shareAccess ?? 'none'));
   const [test, setTest] = useState<{ state: 'idle' | 'running' } | { state: 'done'; ok: boolean; code?: string }>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -45,7 +46,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const invalid = !name.trim() || fields.some(missing);
 
   const config = () => {
-    const out: Record<string, unknown> = { transport, operatorAccess, aiAccess, serveAccess };
+    const out: Record<string, unknown> = { transport, operatorAccess, aiAccess, serveAccess, shareAccess };
     for (const f of fields) {
       const v = valueOf(f);
       if (f.kind === 'boolean') { out[f.key] = v === true; continue; }
@@ -118,6 +119,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
         {level(operatorAccess, setOperatorAccess, 'operatorAccess')}
         {level(aiAccess, setAiAccess, 'aiAccess')}
         {level(serveAccess, setServeAccess, 'serveAccess', ['none', 'read'])}
+        {level(shareAccess, setShareAccess, 'shareAccess')}
         <p className="col-span-2 text-xs text-hud-muted">{t('access.hint')}</p>
       </fieldset>
       <div className="flex items-center gap-2">

@@ -7,6 +7,7 @@
       "operatorAccess": "Accès des opérateurs",
       "aiAccess": "Accès de l'IA",
       "serveAccess": "Publication web (serveurs)",
+      "shareAccess": "Partage de fichiers SMB (plafond)",
       "basePath": "Dossier racine",
       "host": "Hôte",
       "port": "Port",

@@ -20,7 +20,7 @@ const DEFAULT_LIMITS = {
   maxHeaderSize: 16 * 1024, headersTimeoutMs: 15_000, requestTimeoutMs: 300_000, keepAliveTimeoutMs: 5_000,
   maxConnections: 2000, maxConnectionsPerIp: 100,
 };
-const DEFAULT_POLICY = { minPort: 1024, maxPort: 65535, denyPorts: [27017, 27018, 5432, 3306] };
+const DEFAULT_POLICY = { minPort: 1, maxPort: 65535, denyPorts: [27017, 27018, 5432, 3306] };
 
 /** Normalise et valide un nom d'hôte (FQDN, joker `*.x`, littéral IP). Retourne `null` si invalide. */
 export function normalizeHost(h) {
@@ -71,6 +71,7 @@ const stripV6 = (ip) => (typeof ip === 'string' && ip.startsWith('::ffff:') ? ip
 export function createListenerManager({ log = console, policy = () => DEFAULT_POLICY, limits = DEFAULT_LIMITS, httpModule = http, httpsModule = https } = {}) {
   const lim = { ...DEFAULT_LIMITS, ...limits };
   const desired = new Map(); // owner -> spec normalisée
+  const tcpDesired = new Map(); // owner -> { port, address, handler } (socket TCP brut, un propriétaire par port)
   const servers = new Map(); // `${proto}:${port}` -> { server, proto, port, address, sites: Map(owner -> site), perIp: Map, state }
   const failures = new Map(); // `${owner}:${proto}` -> code
 
@@ -116,8 +117,29 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
     };
   }
 
+  function normalizeTcp(spec) {
+    if (!spec || typeof spec !== 'object' || typeof spec.handler !== 'function') throw new ListenerError('INVALID_INPUT');
+    const p = pol();
+    const port = spec.port;
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ListenerError('INVALID_PORT');
+    if (port < p.minPort || port > p.maxPort || p.denyPorts.includes(port)) throw new ListenerError('PORT_DENIED');
+    const address = spec.bindAddress ? String(spec.bindAddress) : '0.0.0.0';
+    if (!net.isIP(address)) throw new ListenerError('INVALID_ADDRESS');
+    return { port, address, handler: spec.handler, isTrusted: proxyList(spec.trustedProxies) };
+  }
+
+  /** Un port TCP brut ne se partage pas : un seul propriétaire, et jamais le port d'un site HTTP(S). */
+  function tcpConflictOf(owner, t) {
+    for (const [o, d] of tcpDesired) if (o !== owner && d.port === t.port) return 'PORT_TAKEN';
+    for (const d of desired.values()) if (d.httpPort === t.port || d.httpsPort === t.port) return 'PORT_PROTOCOL_MISMATCH';
+    return null;
+  }
+
   /** Conflits avec les AUTRES propriétaires déjà enregistrés. Retourne un code ou `null`. */
   function conflictOf(owner, n) {
+    for (const [o, t] of tcpDesired) {
+      if (o !== owner && (t.port === n.httpPort || t.port === n.httpsPort)) return 'PORT_PROTOCOL_MISMATCH';
+    }
     for (const [o, d] of desired) {
       if (o === owner) continue;
       for (const [proto, port] of [['http', n.httpPort], ['https', n.httpsPort]]) {
@@ -168,6 +190,21 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
 
   function createEntry(proto, port, address) {
     const entry = { proto, port, address, sites: new Map(), perIp: new Map(), server: null, listening: false };
+    if (proto === 'tcp') {
+      entry.server = net.createServer({ allowHalfOpen: false }, (sock) => {
+        const site = entry.sites.values().next().value;
+        if (!site) { sock.destroy(); return; }
+        sock.on('error', () => {}); // une erreur de socket ne doit jamais remonter au processus
+        const clientIp = stripV6(sock.remoteAddress);
+        Promise.resolve().then(() => site.handler(sock, { clientIp, siteId: site.owner })).catch((e) => {
+          log.warn?.({ owner: site.owner, code: e?.code }, 'Listener : erreur du handler TCP');
+          sock.destroy();
+        });
+      });
+      entry.server.maxConnections = lim.maxConnections;
+      track(entry);
+      return entry;
+    }
     const opts = { maxHeaderSize: lim.maxHeaderSize, requestTimeout: lim.requestTimeoutMs, keepAliveTimeout: lim.keepAliveTimeoutMs };
     const handler = dispatch(entry, proto === 'https');
     if (proto === 'https') {
@@ -213,6 +250,11 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
         want.get(key).sites.set(owner, { ...d, owner });
       }
     }
+    for (const [owner, t] of tcpDesired) {
+      const key = `tcp:${t.port}`;
+      if (!want.has(key)) want.set(key, { proto: 'tcp', port: t.port, address: t.address, sites: new Map() });
+      want.get(key).sites.set(owner, { ...t, owner });
+    }
     for (const [key, entry] of [...servers]) {
       if (!want.has(key)) { servers.delete(key); await close(entry); }
     }
@@ -233,6 +275,8 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
   }
 
   function statusOf(owner) {
+    const t = tcpDesired.get(owner);
+    if (t) return { address: t.address, tcp: { port: t.port, listening: servers.get(`tcp:${t.port}`)?.listening === true, code: failures.get(`${owner}:tcp`) ?? null } };
     const d = desired.get(owner);
     if (!d) return null;
     const one = (proto, port) => (port === null ? null : { port, listening: servers.get(`${proto}:${port}`)?.listening === true, code: failures.get(`${owner}:${proto}`) ?? null });
@@ -254,8 +298,19 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
       return statusOf(owner);
     }),
     unbind: (owner) => serial(async () => { if (desired.delete(owner)) await reconcile(); }),
+    /** Écoute TCP brute (SMB, FTP…) : un seul propriétaire par port, `handler(socket, { clientIp, siteId })`. */
+    validateTcp(owner, spec) { const t = normalizeTcp(spec); const c = tcpConflictOf(owner, t); if (c) throw new ListenerError(c); return { ok: true }; },
+    bindTcp: (owner, spec) => serial(async () => {
+      const t = normalizeTcp(spec);
+      const c = tcpConflictOf(owner, t); if (c) throw new ListenerError(c);
+      if (desired.has(owner)) throw new ListenerError('INVALID_INPUT');
+      tcpDesired.set(owner, t);
+      await reconcile();
+      return statusOf(owner);
+    }),
+    unbindTcp: (owner) => serial(async () => { if (tcpDesired.delete(owner)) await reconcile(); }),
     /** Retente les ports qui ont échoué (job de santé). */
-    retry: (owner) => serial(async () => { if (desired.has(owner)) await reconcile(); return statusOf(owner); }),
+    retry: (owner) => serial(async () => { if (desired.has(owner) || tcpDesired.has(owner)) await reconcile(); return statusOf(owner); }),
     status: statusOf,
     /** Connexions actives d'un site (somme des serveurs qui le portent). */
     connections(owner) {
@@ -263,7 +318,7 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
       for (const e of servers.values()) if (e.sites.has(owner)) for (const c of e.perIp.values()) n += c;
       return n;
     },
-    closeAll: () => serial(async () => { desired.clear(); await reconcile(); }),
+    closeAll: () => serial(async () => { desired.clear(); tcpDesired.clear(); await reconcile(); }),
     /** Ports d'écoute effectivement ouverts (diagnostic admin). */
     listening: () => [...servers.values()].filter((e) => e.listening).map((e) => ({ proto: e.proto, port: e.port, address: e.address, sites: e.sites.size })),
     /** Service limité à un module : les propriétaires sont préfixés, un module ne voit ni ne touche les sites des autres. */
@@ -273,6 +328,9 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
         validate: (id, spec) => self.validate(key(id), spec),
         bind: (id, spec) => self.bind(key(id), spec),
         unbind: (id) => self.unbind(key(id)),
+        validateTcp: (id, spec) => self.validateTcp(key(id), spec),
+        bindTcp: (id, spec) => self.bindTcp(key(id), spec),
+        unbindTcp: (id) => self.unbindTcp(key(id)),
         retry: (id) => self.retry(key(id)),
         status: (id) => self.status(key(id)),
         connections: (id) => self.connections(key(id)),

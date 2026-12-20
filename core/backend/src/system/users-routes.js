@@ -33,7 +33,7 @@ const patchSchema = {
  * Aucune réponse n'expose `passwordHash` ni `tokenVersion`. Anti-verrouillage : on ne supprime / désactive / rétrograde
  * ni son propre compte, ni le dernier administrateur actif.
  */
-export async function usersRoutes(app, { users, refreshTokens, trustedDevices, twoFactorChallenges, registry }) {
+export async function usersRoutes(app, { users, refreshTokens, trustedDevices, twoFactorChallenges, registry, ownership = {} }) {
   const admin = { preHandler: app.requireRole('admin') };
   const policy = () => app.systemSettings?.get().security?.passwordPolicy ?? DEFAULT_PASSWORD_POLICY;
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
@@ -120,7 +120,15 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
     await users.remove(target._id);
     await refreshTokens.deleteAllForUser(target._id);
     await dropDevices(target._id);
-    audit(req, 'users.delete', { target: { type: 'user', id: target._id }, meta: { email: target.email, role: target.role } });
+    // Ressources du compte : instances et entrées du coffre passent à l'admin qui supprime (visibilité conservée, rien ne s'interrompt) ;
+    // les bureaux, personnels, sont supprimés.
+    const heir = req.currentUser._id;
+    const moved = {
+      instances: (await ownership.instances?.reassignOwner(target._id, heir)) ?? 0,
+      credentials: (await ownership.vault?.reassignOwner(target._id, heir)) ?? 0,
+      desktops: (await ownership.desktops?.removeAllForUser(target._id)) ?? 0,
+    };
+    audit(req, 'users.delete', { target: { type: 'user', id: target._id }, meta: { email: target.email, role: target.role, ...moved } });
     return { ok: true };
   });
 }

@@ -51,6 +51,7 @@ export function memoryRepos() {
       },
       replaceSecret: async (id, field, expected, next) => { const i = insts.find((x) => x._id === id); if (!i || i.secrets?.[field]?.ct !== expected.ct) return false; i.secrets[field] = next; return true; },
       delete: async (id) => { const i = insts.findIndex((x) => x._id === id); if (i >= 0) insts.splice(i, 1); },
+      reassignOwner: async (from, to) => { let n = 0; for (const i of insts) if (i.ownerId === String(from)) { i.ownerId = String(to); n++; } return n; },
       setStatus: async (id, status, seen) => { const i = insts.find((x) => x._id === id); if (i) { i.status = status; if (seen) i.lastSeenAt = seen; } },
       _all: insts,
     },

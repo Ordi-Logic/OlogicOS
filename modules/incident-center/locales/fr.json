@@ -17,7 +17,7 @@
   "severity": { "critical": "Critique", "warning": "Avertissement", "info": "Info" },
   "status": { "open": "Ouvert", "acknowledged": "Acquitté", "suppressed": "En sourdine / maintenance", "resolved": "Résolu", "correlated": "Corrélé" },
   "header": { "mttr": "MTTR", "open": "Incidents ouverts", "correlated": "Corrélés", "quickMaintenance": "+ Déclarer une maintenance immédiate" },
-  "widget": { "title": "Incidents", "critical": "Critiques", "warning": "Avertissements", "suppressed": "En maintenance", "none": "Aucun incident ouvert", "correlated": "corrélé", "since": "Depuis {{value}} {{unit}}", "escalating": "Escalade active" },
+  "widget": { "title": "Incidents", "critical": "Critiques", "warning": "Avertissements", "suppressed": "En maintenance", "none": "Aucun incident ouvert", "correlated": "corrélé", "since": "Depuis {{value}} {{unit}}", "escalating": "Escalade active", "open": "Ouvrir l'incident" },
   "actions": {
     "ack": "Acquitter", "resolve": "Marquer résolu", "snooze60": "Sourdine 1 h", "snooze240": "Sourdine 4 h", "snooze1440": "Sourdine 24 h",
     "addNote": "Ajouter la note", "create": "Créer", "delete": "Supprimer", "edit": "Modifier"

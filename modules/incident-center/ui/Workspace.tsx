@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, HudPanel, InstancePicker, inputClass, useAuthRole, useModules, type WorkspaceProps } from '@ologicos/sdk';
+import { Button, HudPanel, InstancePicker, inputClass, useAuthRole, useModules, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
 import { FailureView } from './FailureView';
 import { AiTriageCard, IdentityHeader, ImpactCard, MetricsCard, RawErrorCard, SuggestedActions } from './Forensics';
 import MaintenanceTab from './MaintenanceTab';
@@ -95,12 +95,11 @@ function Observing() {
   );
 }
 
-function Incidents({ summary }: { summary?: Summary }) {
+function Incidents({ summary, selected, setSelected }: { summary?: Summary; selected: string | null; setSelected: (id: string | null) => void }) {
   const { t, i18n } = useTranslation('mod:incident-center');
   const [severity, setSeverity] = useState<'' | Severity>('');
   const [module, setModule] = useState('');
   const [status, setStatus] = useState<StatusFilter>('');
-  const [selected, setSelected] = useState<string | null>(null);
   const query = useMemo(() => {
     const q = new URLSearchParams();
     if (severity) q.set('severity', severity);
@@ -163,6 +162,9 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const canAct = useAuthRole(['admin', 'operator']);
   const [tab, setTab] = useState<Tab>('incidents');
   const [quick, setQuick] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  // Clic sur un incident du widget : le `prompt` du handoff porte l'identifiant de l'incident à afficher.
+  useWorkspaceHandoff('incident-center', (h) => { if (h.prompt) { setTab('incidents'); setSelected(h.prompt); } });
   const { data: summary, reload } = useLoad<Summary>(`${B}/summary`);
   const mttr = summary?.mttrMs != null ? humanDuration(summary.mttrMs) : null;
   const tabs: Tab[] = ['incidents', 'maintenance', 'policies', 'stats'];
@@ -185,7 +187,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
         ))}
       </nav>
       <div className="min-h-0 flex-1 overflow-auto" role="tabpanel">
-        {tab === 'incidents' && <Incidents summary={summary} />}
+        {tab === 'incidents' && <Incidents summary={summary} selected={selected} setSelected={setSelected} />}
         {tab === 'maintenance' && <MaintenanceTab />}
         {tab === 'policies' && <PoliciesTab />}
         {tab === 'stats' && <StatsTab />}

@@ -61,4 +61,3 @@
 - Google home et Fire TV / Partage, TTS, control
 - Controle des utilisateurs : Permettre des groupes.
 - Module SMB : Option sous-dossier utilisateur
-- Module SMB : Choix des utilisateurs dans une liste plutot que de tous les affichés.

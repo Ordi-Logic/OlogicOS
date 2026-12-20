@@ -19,7 +19,7 @@ export default function CollectionPicker({ instanceId, value, onChange }: { inst
   useEffect(() => {
     if (!db) { setColls([]); return undefined; }
     let alive = true;
-    apiFetch<{ collections: Collection[] }>(`${base(instanceId)}/databases/${enc(db)}/collections`).then((r) => { if (alive) setColls(r.collections.filter((c) => c.type !== 'view')); }).catch(() => { if (alive) setColls([]); });
+    apiFetch<{ collections: Collection[] }>(`${base(instanceId)}/databases/${enc(db)}/collections`).then((r) => { if (alive) setColls(r.collections.filter((c) => c.type !== 'view').sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))); }).catch(() => { if (alive) setColls([]); });
     return () => { alive = false; };
   }, [instanceId, db]);
   return (

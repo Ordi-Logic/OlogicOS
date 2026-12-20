@@ -52,6 +52,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const { data: instances = [] } = useInstances();
   const [selected, setSelected] = useState<string | undefined>(initialModuleId);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [showAll, setShowAll] = useState(false); // vue « toutes les instances » (tous modules)
   const [cat, setCat] = useState('all');
   const [query, setQuery] = useState('');
   const [formTab, setFormTab] = useState<'config' | 'alerts'>('config');
@@ -61,7 +62,13 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
 
   useEffect(() => { if (!selected && modules.length) setSelected(modules[0]!.id); }, [modules, selected]);
   const mod = modules.find((m) => m.id === selected);
-  const list = instances.filter((i) => i.moduleId === selected);
+  const shownIds = new Set(modules.filter((m) => {
+    const q = query.trim().toLowerCase();
+    return (cat === 'all' || (m.manifest?.category ?? 'other') === cat) && (!q || `${tm(m.id, m.manifest?.name, m.id)} ${m.id}`.toLowerCase().includes(q));
+  }).map((m) => m.id));
+  const list = showAll
+    ? instances.filter((i) => shownIds.has(i.moduleId)).sort((a, b) => a.name.localeCompare(b.name, i18n.language))
+    : instances.filter((i) => i.moduleId === selected);
   const ui = selected ? getModuleUi(selected) : undefined;
   const refresh = () => qc.invalidateQueries({ queryKey: ['instances'] });
   const modName = (m: ModuleInfo) => tm(m.id, m.manifest?.name, m.id);
@@ -139,6 +146,11 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
             {categories.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}
           </select>
         </div>
+        <button type="button" aria-current={showAll} onClick={() => setShowAll(true)} data-testid="all-instances"
+          className={`mb-1 flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition ${showAll ? 'border-hud-accent bg-hud-accent/15' : 'border-transparent hover:bg-hud-accent/10'}`}>
+          <span className="min-w-0 flex-1">{t('instances.all')}</span>
+          <span className="text-xs text-hud-muted">{instances.length}</span>
+        </button>
         <ul className="flex flex-col gap-1">
           {shownModules.length === 0 && <li className="px-2 py-1 text-xs text-hud-muted">{t('instances.noMatch')}</li>}
           {shownModules.map((m) => {
@@ -146,8 +158,8 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
             return (
               <li key={m.id}>
                 <button
-                  aria-current={m.id === selected} onClick={() => setSelected(m.id)}
-                  className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition ${m.id === selected ? 'border-hud-accent bg-hud-accent/15' : 'border-transparent hover:bg-hud-accent/10'}`}
+                  aria-current={!showAll && m.id === selected} onClick={() => { setShowAll(false); setSelected(m.id); }}
+                  className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition ${!showAll && m.id === selected ? 'border-hud-accent bg-hud-accent/15' : 'border-transparent hover:bg-hud-accent/10'}`}
                 >
                   <Icon name={m.manifest?.icon} size={16} className="text-hud-primary" />
                   <span className="min-w-0 flex-1 break-words" title={modName(m)}>{modName(m)}</span>
@@ -160,8 +172,11 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
       </nav>
 
       <section className="flex min-w-0 flex-1 flex-col p-4">
-        {!mod ? <p className="text-sm text-hud-muted">{t('instances.selectModule')}</p> : (
+        {!showAll && !mod ? <p className="text-sm text-hud-muted">{t('instances.selectModule')}</p> : (
           <>
+            {showAll ? (
+              <header className="mb-3"><h3 className="text-base font-semibold">{t('instances.all')} <span className="text-xs font-normal text-hud-muted">{list.length}</span></h3></header>
+            ) : mod && (
             <header className="mb-3 flex flex-wrap items-center gap-3">
               <div className="min-w-0 flex-1">
                 <h3 className="truncate text-base font-semibold">{modName(mod)} <span className="text-xs font-normal text-hud-muted">v{mod.version ?? '?'}</span></h3>
@@ -169,17 +184,19 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
               </div>
               {canWrite && mod.status === 'loaded' && <Button variant="primary" onClick={() => { setDefaults(undefined); setDialog({ kind: 'form', instance: null }); }}><Icon name="plus" size={15} />{t('instances.add')}</Button>}
             </header>
+            )}
 
-            {mod.status !== 'loaded' && <p role="alert" className="mb-3 rounded-md border border-hud-danger/60 bg-hud-danger/10 p-2 text-xs text-hud-danger">{t('instances.moduleError', { error: mod.error ?? '' })}</p>}
-            {!ui && mod.status === 'loaded' && <p className="mb-3 rounded-md border border-hud-warn/60 bg-hud-warn/10 p-2 text-xs text-hud-warn">{t('instances.uiUnavailable')}</p>}
+            {mod && !showAll && mod.status !== 'loaded' && <p role="alert" className="mb-3 rounded-md border border-hud-danger/60 bg-hud-danger/10 p-2 text-xs text-hud-danger">{t('instances.moduleError', { error: mod.error ?? '' })}</p>}
+            {mod && !showAll && !ui && mod.status === 'loaded' && <p className="mb-3 rounded-md border border-hud-warn/60 bg-hud-warn/10 p-2 text-xs text-hud-warn">{t('instances.uiUnavailable')}</p>}
             {!canWrite && <p className="mb-2 text-xs text-hud-muted">{t('instances.adminOnly')}</p>}
 
-            {list.length === 0 ? <p className="text-sm text-hud-muted">{t('instances.empty')}</p> : (
+            {list.length === 0 ? <p className="text-sm text-hud-muted">{t(showAll ? 'instances.emptyAll' : 'instances.empty')}</p> : (
               <div className="min-h-0 overflow-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="hud-label text-left">
                       <th className="py-1.5 pr-2 font-normal">{t('instances.name')}</th>
+                      {showAll && <th className="px-2 font-normal">{t('instances.type')}</th>}
                       <th className="px-2 font-normal">{t('instances.status')}</th>
                       <th className="px-2 font-normal">{t('instances.enabled')}</th>
                       <th className="px-2 font-normal">{t('instances.lastSeen')}</th>
@@ -196,6 +213,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                           {i.satelliteId && (!i.placement || i.placement.mode === 'single') && <span className="rounded border border-hud-border px-1.5 py-0.5 text-[11px] font-normal text-hud-muted" title={t('instances.runOn.label')}>{t('instances.runOn.badge', { name: satName(i.satelliteId) ?? '…' })}</span>}
                           </div>
                         </td>
+                        {showAll && <td className="px-2 text-xs">{(() => { const m = modules.find((x) => x.id === i.moduleId); return m ? modName(m) : i.moduleId; })()}</td>}
                         <td className="px-2"><StatusDot status={i.status} /></td>
                         <td className="px-2">
                           <input type="checkbox" role="switch" aria-label={`${t('instances.enabled')} — ${i.name}`} checked={i.enabled} disabled={!canWrite || toggle.isPending}
@@ -205,11 +223,11 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                         <td className="pl-2 text-right">
                           {canWrite && (
                             <div className="inline-flex gap-1">
-                              <IconButton icon="edit" label={`${t('common.edit')} ${i.name}`} onClick={() => setDialog({ kind: 'form', instance: i })} />
+                              <IconButton icon="edit" label={`${t('common.edit')} ${i.name}`} onClick={() => { setSelected(i.moduleId); setDefaults(undefined); setDialog({ kind: 'form', instance: i }); }} />
                               <IconButton icon="trash" label={`${t('common.delete')} ${i.name}`} onClick={() => setDialog({ kind: 'delete', instance: i })} className="hover:!text-hud-danger" />
                             </div>
                           )}
-                          {canBind && slots.length > 0 && <IconButton icon="lock" label={`${t('vault.picker.operatorAction')} ${i.name}`} onClick={() => setDialog({ kind: 'credentials', instance: i })} />}
+                          {canBind && (showAll ? (modules.find((x) => x.id === i.moduleId)?.manifest?.instanceConfig.credentialSlots?.length ?? 0) > 0 : slots.length > 0) && <IconButton icon="lock" label={`${t('vault.picker.operatorAction')} ${i.name}`} onClick={() => { setSelected(i.moduleId); setDialog({ kind: 'credentials', instance: i }); }} />}
                         </td>
                       </tr>
                     ))}

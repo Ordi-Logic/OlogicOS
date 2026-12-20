@@ -64,7 +64,11 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const { data: satData } = useSatellites(canWrite);
   const satName = (id?: string | null) => (id ? satData?.items?.find((s) => s.id === id)?.name ?? null : null);
 
-  useEffect(() => { if (!selected && modules.length) setSelected(modules[0]!.id); }, [modules, selected]);
+  // Aucun module présélectionné, sauf ouverture ciblée depuis un autre module : on déplie alors sa catégorie.
+  useEffect(() => {
+    const m = initialModuleId ? modules.find((x) => x.id === initialModuleId) : undefined;
+    if (m) setOpenCats((prev) => new Set(prev).add(m.manifest?.category ?? 'other'));
+  }, [modules, initialModuleId]);
   const mod = modules.find((m) => m.id === selected);
   const shownIds = new Set(modules.filter((m) => {
     const q = query.trim().toLowerCase();

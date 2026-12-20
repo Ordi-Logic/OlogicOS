@@ -68,7 +68,8 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [oloUsers, setOloUsers] = useState<{ id: string; username: string | null; email: string }[] | null>(null);
   const [oloSel, setOloSel] = useState<string[]>(() => String(c.ologicosUsers ?? '').split(',').map((x) => x.trim()).filter(Boolean));
   const [pwSet, setPwSet] = useState<Record<string, boolean>>({});
-  const [pwDraft, setPwDraft] = useState<Record<string, string>>({});
+  const [pick, setPick] = useState('');
+  const [filter, setFilter] = useState('');
   const [sources, setSources] = useState<{ ref: string; name: string; type: string; access: string }[]>([]);
   const [check, setCheck] = useState<{ ok: boolean; problems: string[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -104,14 +105,6 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const mode = String(valueOf(F('authMode')));
   const users = mode === 'users' || mode === 'ologicos';
   const olo = mode === 'ologicos';
-  const setUserPw = async (id: string, password: string) => {
-    setErr(null);
-    try { await apiFetch(`${base}/users/${id}/smb`, { method: 'PUT', json: { password } }); setPwSet((c2) => ({ ...c2, [id]: true })); setPwDraft((c2) => ({ ...c2, [id]: '' })); } catch (e) { setErr(describe(e)); }
-  };
-  const clearUserPw = async (id: string) => {
-    setErr(null);
-    try { await apiFetch(`${base}/users/${id}/smb`, { method: 'DELETE' }); setPwSet((c2) => ({ ...c2, [id]: false })); } catch (e) { setErr(describe(e)); }
-  };
   const toggleOlo = (id: string, on: boolean) => { setOloSel((cur) => (on ? [...new Set([...cur, id])] : cur.filter((x) => x !== id))); touch(); };
   const setMount = (i: number, patch: Partial<Mount>) => { setMounts((cur) => cur.map((m, j) => (j === i ? { ...m, ...patch } : m))); touch(); };
   const invalid = !name.trim() || mounts.length === 0 || mounts.some((m) => !m.name.trim() || !m.source);
@@ -147,29 +140,47 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     } catch (x) { setErr(describe(x)); setSaving(false); }
   };
 
-  const oloBlock = () => (
-    <div key="olo" className="flex flex-col gap-2 rounded-md border border-hud-border p-2 text-sm" data-testid="smb-olo-block">
-      <span className="font-medium">{t('settings.ologicosTitle')}</span>
-      {oloUsers ? oloUsers.map((u) => {
-        const login = u.username ?? u.email; const has = pwSet[u.id];
-        return (
-          <div key={u.id} className="flex flex-wrap items-center gap-2" data-testid={`smb-olo-row-${login}`}>
-            <label className="flex min-w-40 items-center gap-2"><input type="checkbox" checked={oloSel.includes(u.id)} onChange={(e) => toggleOlo(u.id, e.target.checked)} data-testid={`smb-olo-user-${login}`} />{login}</label>
-            <span className={`text-xs ${has ? 'text-hud-ok' : 'text-hud-warn'}`}>{t(has ? 'settings.pwSet' : 'settings.pwUnset')}</span>
-            <input type="password" autoComplete="new-password" className={`${inputClass} w-56`} value={pwDraft[u.id] ?? ''} placeholder={t('settings.ologicosPassword')}
-              onChange={(e) => setPwDraft((cur) => ({ ...cur, [u.id]: e.target.value }))} data-testid={`smb-olo-pass-${login}`} />
-            <Button disabled={(pwDraft[u.id] ?? '').length < 8} onClick={() => void setUserPw(u.id, pwDraft[u.id])}>{t('settings.pwDefine')}</Button>
-            {has && <Button onClick={() => void clearUserPw(u.id)}>{t('settings.removeAccount')}</Button>}
-          </div>
-        );
-      }) : (
-        <label className="flex flex-col gap-1">{t('settings.ologicosManual')}
-          <textarea className={`${inputClass} h-20 font-mono text-xs`} value={oloSel.join('\n')} autoComplete="off" spellCheck={false} onChange={(e) => { setOloSel(e.target.value.split(/[\s,]+/).filter(Boolean)); touch(); }} />
-        </label>
-      )}
-      <span className="text-xs text-hud-muted">{t('settings.ologicosHint')}</span>
-    </div>
-  );
+  const loginOf = (u: { username: string | null; email: string }) => u.username ?? u.email;
+  const oloBlock = () => {
+    const byId = new Map((oloUsers ?? []).map((u) => [u.id, u]));
+    const q = filter.trim().toLowerCase();
+    const available = (oloUsers ?? []).filter((u) => !oloSel.includes(u.id) && (!q || loginOf(u).toLowerCase().includes(q) || u.email.toLowerCase().includes(q)));
+    return (
+      <div key="olo" className="flex flex-col gap-2 rounded-md border border-hud-border p-2 text-sm" data-testid="smb-olo-block">
+        <span className="font-medium">{t('settings.ologicosTitle')}</span>
+        {oloUsers ? (
+          <>
+            <ul className="flex flex-col gap-1" data-testid="smb-olo-selected">
+              {oloSel.length === 0 && <li className="text-xs text-hud-muted">{t('settings.ologicosNone')}</li>}
+              {oloSel.map((id) => {
+                const u = byId.get(id); const login = u ? loginOf(u) : id; const has = pwSet[id];
+                return (
+                  <li key={id} className="flex flex-wrap items-center gap-2" data-testid={`smb-olo-row-${login}`}>
+                    <span className="min-w-40 font-medium">{login}{!u && <span className="ml-1 text-xs text-hud-danger">({t('settings.ologicosMissing')})</span>}</span>
+                    {u && <span className={`text-xs ${has ? 'text-hud-ok' : 'text-hud-warn'}`}>{t(has ? 'settings.pwSet' : 'settings.pwUnset')}</span>}
+                    <Button onClick={() => toggleOlo(id, false)} data-testid={`smb-olo-remove-${login}`}>{t('settings.removeAccount')}</Button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex flex-wrap items-center gap-2">
+              {oloUsers.length - oloSel.length > 8 && <input className={`${inputClass} w-44`} value={filter} placeholder={t('settings.ologicosFilter')} aria-label={t('settings.ologicosFilter')} onChange={(e) => setFilter(e.target.value)} />}
+              <select className={`${inputClass} w-64`} value={pick} aria-label={t('settings.ologicosAdd')} data-testid="smb-olo-picker"
+                onChange={(e) => { if (e.target.value) toggleOlo(e.target.value, true); setPick(''); }}>
+                <option value="">{available.length ? t('settings.ologicosAdd') : t('settings.ologicosNoMore')}</option>
+                {available.map((u) => <option key={u.id} value={u.id}>{loginOf(u)}{u.username ? ` (${u.email})` : ''}{pwSet[u.id] ? '' : ` — ${t('settings.pwUnset')}`}</option>)}
+              </select>
+            </div>
+          </>
+        ) : (
+          <label className="flex flex-col gap-1">{t('settings.ologicosManual')}
+            <textarea className={`${inputClass} h-20 font-mono text-xs`} value={oloSel.join('\n')} autoComplete="off" spellCheck={false} onChange={(e) => { setOloSel(e.target.value.split(/[\s,]+/).filter(Boolean)); touch(); }} />
+          </label>
+        )}
+        <span className="text-xs text-hud-muted">{t('settings.ologicosHint')}</span>
+      </div>
+    );
+  };
 
   const control = (f: Field) => {
     if (f.key === 'allowGuestWrite' && users) return null;

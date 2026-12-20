@@ -42,8 +42,7 @@
   "tabs": {
     "status": "Status",
     "traffic": "Activity",
-    "log": "Logins",
-    "password": "My SMB password"
+    "log": "Logins"
   },
   "status": {
     "address": "Address",
@@ -203,14 +202,5 @@
     "SOURCE_UNAVAILABLE": "Storage unavailable.",
     "SOURCE_AUTH": "Source: authentication refused.",
     "OLOGICOS_ACCOUNT_ID": "Invalid OlogicOS account id."
-  },
-  "password": {
-    "set": "Your SMB password is set.",
-    "unset": "You have no SMB password yet.",
-    "hint": "This single password signs you in to every SMB share where your OlogicOS account is allowed. It is separate from your OlogicOS password and never shown again.",
-    "placeholder": "New SMB password (8 characters min.)",
-    "save": "Save",
-    "saved": "SMB password saved.",
-    "removed": "SMB password removed."
   }
 }

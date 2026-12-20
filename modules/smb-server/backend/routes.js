@@ -1,5 +1,4 @@
 import { readConfig, cleanRel, parseAccounts, SOURCE_RE } from './config.js';
-import { ntHash } from './smb/crypto.js';
 import { RANGE_KEYS } from './runtime.js';
 
 // Routes montées sous /api/modules/smb-server (JWT exigé par le cœur). Mutations : admin/operator + instance du module (404 sinon).
@@ -80,16 +79,7 @@ export async function createRoutes(ctx, runtime) {
   });
 
   // --- mot de passe SMB d'un compte OlogicOS (porté par la fiche de l'utilisateur, commun à tous les partages) -------------
-  const pwBody = { body: { type: 'object', additionalProperties: false, required: ['password'], properties: { password: { type: 'string', minLength: 8, maxLength: 256, pattern: '^[^\\r\\n]+$' } } } };
-  const meId = (req) => String(req.currentUser?.id ?? '');
-  const setFor = async (id, password) => { await ctx.users.setNtHash(id, ntHash(password).toString('hex')); };
-  router.get('/me/smb', async (req) => ({ set: !!(await ctx.users.getNtHash(meId(req))) }));
-  router.put('/me/smb', { schema: pwBody }, async (req, reply) => {
-    if (!meId(req)) return reply.code(401).send({ error: 'AUTH' });
-    await setFor(meId(req), req.body.password); return { set: true };
-  });
-  router.delete('/me/smb', async (req) => { await ctx.users.clearNtHash(meId(req)); return { set: false }; });
-  // Administration : savoir qui a un mot de passe SMB (jamais la valeur). Définir/retirer un mot de passe = affaire de l'utilisateur (« Mon profil » du cœur ou onglet du module).
+  // Administration : savoir qui a un mot de passe SMB (jamais la valeur). Définir/retirer un mot de passe = affaire de l'utilisateur (« Mon profil » du cœur).
   router.post('/users/smb-status', { ...admin, schema: { body: { type: 'object', additionalProperties: false, required: ['ids'], properties: { ids: { type: 'array', maxItems: 500, items: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } } } } } }, async (req) => {
     const out = {};
     for (const id of req.body.ids) out[id] = !!(await ctx.users.getNtHash(id));

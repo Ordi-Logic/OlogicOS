@@ -48,7 +48,7 @@ export default function HostDrawer({ host, canAct, onClose, onSaved }: { host: H
       </div>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
         <dt className="text-hud-muted">{t('host.name')}</dt><dd className="break-all">{displayName(host) || '—'}</dd>
-        <dt className="text-hud-muted">{t('host.mac')}</dt><dd className="break-all">{host.macAddress ? `${host.macAddress}${host.vendor ? ` (${host.vendor})` : ''}` : '—'}</dd>
+        <dt className="text-hud-muted">{t('host.mac')}</dt><dd className="break-all">{host.macAddress ? `${host.macAddress}${host.vendor ? ` (${host.vendor})` : ''}` : host.macReason ? <span title={t(`host.macReasonHint.${host.macReason}`)}>{t(`host.macReason.${host.macReason}`)}</span> : '—'}</dd>
         <dt className="text-hud-muted">{t('host.latency')}</dt><dd>{host.latencyMs === null ? '—' : `${host.latencyMs} ms`}</dd>
         <dt className="text-hud-muted">{t('host.firstSeen')}</dt><dd>{date(host.firstSeenAt)}</dd>
         <dt className="text-hud-muted">{t('host.lastSeen')}</dt><dd>{date(host.lastSeenAt)}</dd>

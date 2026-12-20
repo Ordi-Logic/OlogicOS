@@ -6,7 +6,7 @@ export function viewPort(p) {
 }
 export function viewHost(h) {
   return {
-    instanceId: h.instanceId, ip: h.ip, hostname: h.hostname ?? null, macAddress: h.macAddress ?? null, vendor: h.vendor ?? null,
+    instanceId: h.instanceId, ip: h.ip, hostname: h.hostname ?? null, macAddress: h.macAddress ?? null, macReason: h.macAddress ? null : h.macReason ?? null, vendor: h.vendor ?? null,
     status: h.status, firstSeenAt: iso(h.firstSeenAt), lastSeenAt: iso(h.lastSeenAt), latencyMs: h.latencyMs ?? null,
     isTrusted: h.isTrusted === true, customLabel: h.customLabel ?? '', notes: h.notes ?? '',
     openPorts: (h.openPorts ?? []).map(viewPort),

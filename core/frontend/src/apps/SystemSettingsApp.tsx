@@ -5,7 +5,6 @@ import { Icon } from '../components/Icon';
 import { useSystemNav } from '../store/updater';
 
 const sections = [
-  { id: 'profile', icon: 'user', admin: false, C: lazy(() => import('./system/ProfileSection')) },
   { id: 'users', icon: 'shield', admin: true, C: lazy(() => import('./system/UsersSection')) },
   { id: 'integrations', icon: 'plug', admin: true, C: lazy(() => import('./system/IntegrationsSection')) },
   { id: 'updates', icon: 'download', admin: true, C: lazy(() => import('./system/UpdatesSection')) },
@@ -18,17 +17,18 @@ const sections = [
   { id: 'audit', icon: 'list', admin: true, C: lazy(() => import('./system/AuditSection')) },
 ] as const;
 
-/** Paramètres système : le profil est ouvert à tous ; les autres sections sont réservées à l'admin (et refusées par le serveur). */
+/** Paramètres système : sections réservées à l'admin (et refusées par le serveur). Le profil personnel est dans « Mon profil » (apps/profile). */
 export default function SystemSettingsApp() {
   const { t } = useTranslation();
   const isAdmin = useAuth((s) => s.user?.role === 'admin');
   const visible = sections.filter((s) => !s.admin || isAdmin);
-  const [id, setId] = useState<(typeof sections)[number]['id']>('profile');
+  const [id, setId] = useState<(typeof sections)[number]['id']>('users');
   const requested = useSystemNav((n) => n.section);
   useEffect(() => {
     if (requested && isAdmin) { setId(requested as typeof id); useSystemNav.getState().clear(); }
   }, [requested, isAdmin]);
   const current = visible.find((s) => s.id === id) ?? visible[0];
+  if (!current) return null; // réservé à l'administrateur
   const C = current.C;
   return (
     <div className="flex h-full min-h-0">

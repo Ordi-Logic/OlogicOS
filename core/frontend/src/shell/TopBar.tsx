@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logout, useAuth } from '../auth/session';
+import { Avatar } from '../components/Avatar';
 import { Icon } from '../components/Icon';
 import { useConnection } from '../sdk/socket';
 import { useDesktop } from '../store/desktop';
@@ -131,12 +132,15 @@ export function TopBar() {
         </div>
 
         <div className="relative">
-          <button className={barBtn} aria-label={user.email} aria-expanded={menu === 'user'} onClick={() => toggle('user')}><Icon name="user" size={17} /></button>
+          <button className={barBtn} aria-label={user.email} aria-expanded={menu === 'user'} onClick={() => toggle('user')}>{user.avatar ? <Avatar user={user} size={22} /> : <Icon name="user" size={17} />}</button>
           <Popover open={menu === 'user'} onClose={close} className="w-60">
             <p className="hud-label px-2 pt-1">{t('shell.signedInAs')}</p>
-            <p className="truncate px-2 text-sm">{user.email}</p>
-            <p className="px-2 pb-2 text-xs text-hud-muted">{t(`prefs.roles.${user.role}`)}</p>
-            <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-accent/15" onClick={() => { open({ appId: 'system', w: 880, h: 600 }); close(); }}><Icon name="shield" size={15} />{t('apps.system')}</button>
+            <div className="flex items-center gap-2 px-2 pb-2">
+              <Avatar user={user} size={34} />
+              <div className="min-w-0"><p className="truncate text-sm">{user.displayName ?? user.email}</p><p className="truncate text-xs text-hud-muted">{user.email} · {t(`prefs.roles.${user.role}`)}</p></div>
+            </div>
+            <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-accent/15" onClick={() => { open({ appId: 'profile', w: 880, h: 600 }); close(); }}><Icon name="user" size={15} />{t('shell.myProfile')}</button>
+            {user.role === 'admin' && <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-accent/15" onClick={() => { open({ appId: 'system', w: 880, h: 600 }); close(); }}><Icon name="shield" size={15} />{t('apps.system')}</button>}
             <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-accent/15" onClick={() => { open({ appId: 'preferences', w: 560, h: 520 }); close(); }}><Icon name="sliders" size={15} />{t('apps.preferences')}</button>
             <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-danger/20" onClick={() => void logout()}><Icon name="logout" size={15} />{t('shell.logout')}</button>
           </Popover>

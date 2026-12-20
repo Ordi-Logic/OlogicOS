@@ -275,9 +275,8 @@ export function createNetConnector({
     return ip;
   }
 
-  /** MAC depuis la table ARP locale (même segment L2 uniquement). → 'aa:bb:cc:dd:ee:ff' | null. */
-  async function arp(ip) {
-    assertTarget(ip);
+  /** Une lecture de la table de voisinage : /proc/net/arp puis repli `ip neigh` (états FAILED/INCOMPLETE ignorés). */
+  async function readNeighbour(ip) {
     try {
       const txt = await fs.readFile(procArpPath, 'utf8');
       for (const line of txt.split('\n').slice(1)) {
@@ -287,10 +286,21 @@ export function createNetConnector({
     } catch { /* /proc indisponible (non-Linux) : repli ip neigh */ }
     return new Promise((resolve) => {
       execFileImpl('ip', ['neigh', 'show', ip], { timeout: 2000, maxBuffer: PING_MAX_BYTES }, (err, stdout) => {
-        const m = !err && /lladdr\s+([0-9a-f:]{17})/i.exec(String(stdout));
+        const line = err ? '' : String(stdout).split('\n').find((l) => /lladdr\s/i.test(l) && !/\b(FAILED|INCOMPLETE)\b/.test(l));
+        const m = line && /lladdr\s+([0-9a-f:]{17})/i.exec(line);
         resolve(m ? m[1].toLowerCase() : null);
       });
     });
+  }
+
+  /** MAC depuis la table ARP locale (même segment L2 uniquement). Relit brièvement : le noyau finit parfois la résolution après la sonde. → 'aa:bb:cc:dd:ee:ff' | null. */
+  async function arp(ip, { retries = 2, delayMs = 150 } = {}) {
+    assertTarget(ip);
+    for (let i = 0; ; i++) {
+      const mac = await readNeighbour(ip);
+      if (mac || i >= retries) return mac;
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
   }
 
   /** Ping ICMP (binaire système, sans shell). → { alive, latencyMs? } ; `ping` absent ⇒ alive:false, unavailable:true. */

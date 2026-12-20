@@ -3,9 +3,10 @@ import { resolveTargets, parseRanges, iterate, contains, ipToInt, countIntervals
 import { portsForProfile } from './ports.js';
 import { fingerprintPort } from './fingerprint.js';
 import { lookupVendor } from './oui.js';
-import { nmapScan } from './nmap.js';
+import { nmapScan, nmapAvailableCached, nmapArpLookup } from './nmap.js';
 import { describePort } from './signatures.js';
 import { detectServices, createSemaphore, SERVICE_SIGNATURES } from './serviceFingerprinter.js';
+import { macReasonFor } from './localnet.js';
 import * as S from './state.js';
 
 const EV = (t) => `network-scanner.${t}`;
@@ -30,14 +31,20 @@ export function planFromConfig(cfg, ctx) {
 /** Identité + empreintes d'un hôte déjà jugé vivant. `open` = [{port, latencyMs, banner}] (ports ouverts connus). */
 async function describeHost(ip, open, ctx, { timeoutMs, signal, macHint, vendorHint, svc }) {
   const { net } = ctx.connectors;
-  const [hostname, mac, ports] = await Promise.all([
+  let [hostname, mac, ports] = await Promise.all([
     net.reverse(ip, { timeoutMs: 1500 }).catch(() => null),
     macHint ? Promise.resolve(macHint) : net.arp(ip).catch(() => null),
     Promise.all(open.map((o) => fingerprintPort(ip, o.port, o, ctx.connectors, { timeoutMs: Math.max(timeoutMs, 1000), signal }).catch(() => ({ port: o.port, protocol: 'tcp', ...describePort(o.port), detectedApp: null, banner: null, webUrl: null })))),
   ]);
+  let nmapVendor = null;
+  // Repli : IP du segment local sans MAC dans la table du noyau → ARP ciblé via nmap s'il est installé.
+  if (!mac && macReasonFor(ip) === 'unresolved' && (await nmapAvailableCached().catch(() => null))?.available) {
+    const r = await nmapArpLookup(ip, { signal });
+    if (r) { mac = r.mac; nmapVendor = r.vendor; }
+  }
   const v = mac ? lookupVendor(mac) : { vendor: null };
   const services = svc?.installed?.size ? await detectServices(ip, open, ctx, { installed: svc.installed, scanned: svc.scanned, sem: svc.sem, signal, probeUnscanned: svc.probeUnscanned }).catch(() => []) : [];
-  return { hostname, macAddress: mac ?? null, vendor: vendorHint || v.vendor || null, openPorts: ports.map(compactPort), services: services.map(compactService) };
+  return { hostname, macAddress: mac ?? null, macReason: mac ? null : macReasonFor(ip), vendor: vendorHint || v.vendor || nmapVendor || null, openPorts: ports.map(compactPort), services: services.map(compactService) };
 }
 
 /** Champ stockés d'un port (jamais de corps de page ; texte déjà borné par sanitize). */

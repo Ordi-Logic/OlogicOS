@@ -32,7 +32,7 @@ export function createStorageService({ registry, instances, integrations = null,
         if (inst.enabled === false) continue;
         out.push({
           ref: `${e.moduleId}:${inst.id}`, kind: 'module', name: inst.name, type: String(inst.config?.[m.protocolKey] ?? ''),
-          policy: { operator: inst.config?.[m.operatorAccessKey], ai: inst.config?.[m.aiAccessKey], serve: m.serveAccessKey ? inst.config?.[m.serveAccessKey] : undefined },
+          policy: { operator: inst.config?.[m.operatorAccessKey], ai: inst.config?.[m.aiAccessKey], serve: m.serveAccessKey ? inst.config?.[m.serveAccessKey] : undefined, share: m.shareAccessKey ? inst.config?.[m.shareAccessKey] : undefined },
           node: inst.satelliteId ? String(inst.satelliteId) : null,
           // Nœuds depuis lesquels la source est accessible (placement multi-nœuds du gestionnaire de fichiers ; null = maître).
           nodes: placementOf(inst).nodes,
@@ -86,7 +86,7 @@ export function createStorageService({ registry, instances, integrations = null,
   }
 
   /** Un site publié ne voit que les sources de SON nœud (maître = `null`, satellite = son id) : jamais de relais entre nœuds. */
-  const sameNode = (caller, s) => caller?.serve !== true || (s.nodes ?? [s.node]).includes(caller.node ?? null);
+  const sameNode = (caller, s) => (caller?.serve !== true && caller?.share !== true) || (s.nodes ?? [s.node]).includes(caller.node ?? null);
 
   async function list(caller) {
     return (await sources()).filter((s) => sameNode(caller, s))
@@ -102,7 +102,7 @@ export function createStorageService({ registry, instances, integrations = null,
     if (access === 'none') throw new StorageError('NOT_FOUND');
     if (write && access !== 'write') throw new StorageError('READ_ONLY');
     let resolved;
-    try { resolved = await src.resolve({ local: caller?.serve === true }); } catch (e) { log.warn?.({ ref, code: e?.code }, 'Stockage : configuration illisible'); throw new StorageError('NOT_CONFIGURED'); }
+    try { resolved = await src.resolve({ local: caller?.serve === true || caller?.share === true }); } catch (e) { log.warn?.({ ref, code: e?.code }, 'Stockage : configuration illisible'); throw new StorageError('NOT_CONFIGURED'); }
     return makeHandle({ ref, name: src.name, kind: src.kind, type: resolved.type, access }, resolved.remote ? await createRemote(resolved) : await createDriver(resolved.type, resolved.config, resolved.scope));
   }
 
@@ -136,13 +136,21 @@ export function createStorageService({ registry, instances, integrations = null,
    */
   const publishable = async (node) => (await sources()).filter((s) => s.kind === 'module' && (s.nodes ?? [s.node]).includes(String(node)) && s.policy.serve === 'read');
   const serveSources = async (node) => (await publishable(node)).map(({ ref, name, type }) => ({ ref, name, type }));
+  /** Partage (SMB) : sources de CE nœud dont le plafond `share` n'est pas `none`, avec leur niveau. */
+  const shareable = async (node) => (await sources()).filter((s) => s.kind === 'module' && (s.nodes ?? [s.node]).includes(String(node)) && ['read', 'write'].includes(s.policy.share));
+  const shareSources = async (node) => (await shareable(node)).map(({ ref, name, type, policy }) => ({ ref, name, type, access: policy.share }));
+  async function shareResolve(node, ref) {
+    const src = (await shareable(node)).find((s) => s.ref === ref);
+    if (!src) throw new StorageError('NOT_FOUND');
+    try { const r = await src.resolve({ local: true }); return { name: src.name, type: r.type, config: r.config, access: src.policy.share }; } catch { throw new StorageError('NOT_CONFIGURED'); }
+  }
   async function serveResolve(node, ref) {
     const src = (await publishable(node)).find((s) => s.ref === ref);
     if (!src) throw new StorageError('NOT_FOUND');
     try { const r = await src.resolve({ local: true }); return { name: src.name, type: r.type, config: r.config }; } catch { throw new StorageError('NOT_CONFIGURED'); }
   }
 
-  return { list, open, test, transfer, policies, setPolicy, serveSources, serveResolve, levelOf: async (caller, ref) => levelFor(caller, (await sources()).find((s) => s.ref === ref)?.policy ?? {}) };
+  return { list, open, test, transfer, policies, setPolicy, serveSources, serveResolve, shareSources, shareResolve, levelOf: async (caller, ref) => levelFor(caller, (await sources()).find((s) => s.ref === ref)?.policy ?? {}) };
 }
 
 /** Handle ouvert sur un stockage : chemins normalisés, droits appliqués, opérations récursives communes à tous les pilotes. */

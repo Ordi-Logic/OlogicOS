@@ -223,3 +223,13 @@ test('publication multi-nœuds : une source déclarée sur plusieurs nœuds est 
     assert.equal(h.access, 'read');
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test('levelFor : appelant « share » = plafond de la source ; « serve » reste en lecture seule', async () => {
+  const { levelFor } = await import('./access.js');
+  assert.equal(levelFor({ share: true }, { share: 'write' }), 'write');
+  assert.equal(levelFor({ share: true }, { share: 'read', operator: 'write' }), 'read');
+  assert.equal(levelFor({ share: true }, {}), 'none');
+  assert.equal(levelFor({ share: true }, { share: 'admin' }), 'none');
+  assert.equal(levelFor({ serve: true }, { share: 'write', serve: 'read' }), 'read');
+  assert.equal(levelFor({ role: 'admin' }, { share: 'none' }), 'write');
+});

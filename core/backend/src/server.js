@@ -315,7 +315,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Avant les routes des modules : résout les liaisons au coffre dans leurs `test-connection`.
     if (vault && repos.vaultAudit) installTestConnectionHook(app, { vault, registry, audit: repos.vaultAudit });
     // Service d'écoute (`ctx.listeners`, permission `net:listen`) : ports bornés par OLOGICOS_SERVER_PORT_RANGE, jamais celui du cœur.
-    const listeners = createListenerManager({ log: app.log, policy: { minPort: config.serverPortRange?.min ?? 1024, maxPort: config.serverPortRange?.max ?? 65535, denyPorts: [config.port, config.satellitePort, config.snmpTrapPort, 27017, 27018, 5432, 3306].filter(Boolean) } });
+    const listeners = createListenerManager({ log: app.log, policy: { minPort: config.serverPortRange?.min ?? 1, maxPort: config.serverPortRange?.max ?? 65535, denyPorts: [config.port, config.satellitePort, config.snmpTrapPort, 27017, 27018, 5432, 3306].filter(Boolean) } });
     app.addHook('onClose', async () => listeners.closeAll());
     // Identification par compte du portail (`ctx.sso`, permission `sso:portal`) : tickets à usage unique en base.
     const sso = repos.users && injectedDb ? createSsoService({ db: injectedDb, users: repos.users }) : null;

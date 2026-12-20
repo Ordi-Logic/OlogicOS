@@ -119,6 +119,25 @@ volumes:
 `,
   },
   {
+    id: 'ollama', icon: 'cpu', name: { fr: 'Ollama', en: 'Ollama' },
+    description: { fr: 'Serveur de modèles de langage locaux (LLM), API sur le port 11434. Sans authentification : n\'exposez pas le port hors d\'un réseau de confiance (adresse d\'écoute 127.0.0.1 pour le limiter à cet hôte). Modèles dans un volume persistant (CPU ; GPU NVIDIA : ajouter la réservation de périphérique).', en: 'Local large language model server, API on port 11434. No authentication: do not expose the port outside a trusted network (set the bind address to 127.0.0.1 to limit it to this host). Models are stored in a persistent volume (CPU; NVIDIA GPU: add a device reservation).' },
+    variables: [v('PORT', 'Port', 'Port', '11434'), v('BIND_ADDRESS', 'Adresse d\'écoute', 'Bind address', '0.0.0.0'), v('OLLAMA_VERSION', 'Version', 'Version', 'latest'), v('OLLAMA_KEEP_ALIVE', 'Durée de maintien du modèle en mémoire', 'Model keep-alive', '5m')],
+    composeYaml: `services:
+  ollama:
+    image: ollama/ollama:\${OLLAMA_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: \${OLLAMA_KEEP_ALIVE:-5m}
+    ports:
+      - "\${BIND_ADDRESS:-0.0.0.0}:\${PORT:-11434}:11434"
+    volumes:
+      - models:/root/.ollama
+volumes:
+  models:
+`,
+  },
+  {
     id: 'nginx-proxy-manager', icon: 'globe', name: { fr: 'Nginx Proxy Manager', en: 'Nginx Proxy Manager' },
     description: { fr: 'Reverse proxy avec interface web et certificats Let\'s Encrypt.', en: 'Reverse proxy with web UI and Let\'s Encrypt certificates.' },
     variables: [v('ADMIN_PORT', 'Port d\'administration', 'Admin port', '81')],

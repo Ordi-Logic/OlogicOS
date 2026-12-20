@@ -46,7 +46,7 @@
     "connections-high": "Connection pool at {{pct}} %."
   },
   "explorer": {
-    "databases": "Databases", "database": "Database", "collection": "Collection", "noCollections": "No collections.", "selectColl": "Select a collection in the tree.",
+    "databases": "Databases", "resize": "Resize the side panel", "database": "Database", "collection": "Collection", "noCollections": "No collections.", "selectColl": "Select a collection in the tree.",
     "target": "Target:", "mode": "Query type", "find": "Filter (find)", "aggregate": "Aggregation", "limit": "Limit", "filter": "Filter (JSON)", "projection": "Projection (JSON)",
     "sort": "Sort (JSON)", "pipeline": "Pipeline (JSON array)", "run": "Run", "explain": "Explain Plan", "view": "Display", "table": "Table", "tree": "JSON tree",
     "rows": "{{count}} document(s)", "truncated": "Result truncated", "noResults": "No documents."

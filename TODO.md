@@ -25,13 +25,13 @@
 - Amélioration copilot : Lors d'un erreur avec un outils prendre en note le pourquoi si c'est une erreur de la part de l'IA dans une mémoire IA
 - Satellites : planification autonome sur le satellite pendant une coupure du lien (aujourd'hui la collecte est pilotée par le maître, donc en pause hors ligne)
 - Satellites : relais des corps de requête non JSON (les grosses réponses sont déjà tirées par morceaux)
-- Module docker : Déploiement de Ollama dans les templates
+- *Module docker : Déploiement de Ollama dans les templates
 - Module linux : ajout de déploiement de certain système comme dans docker
 - Module linux : le log de mise à jour semble coupé avant la fin.
 - Associé les instance à l'utilisateur avec possibilité de rendre public
 - Dashboard par utilisateur
 - Possibilité de désinstaller un satellite à distance
-- Module MongoDB : Afficher les collection en ordre alphabétique / Filtre validation de syntaxe
+- Mondule MongoDB : Filtre validation de syntaxe
 - Module OPNSense : Onglet Services & Sytèmes, section journaux pourrait prendre plus de place / Services & Démons pourrait en prendre moins.
 - Module : API Builder
 - Support de Duo Mobile
@@ -46,9 +46,7 @@
 - Module : Web Editor
 - Module : NodeJs
 - À ÉTUDIER : Module Gestionnaire de Fichier : Ajout de Git comme source.
-- Liste complète des instances plutot que par module, avec le type.
 - Copilot : Éditeur de spécialiste (Onglet Workflow, Onglet spécialiste)
 - Workflow : Noeud outils - Avoir la liste des outils au lieu d'un champs texte.
-- Centre d'incident : Widget - Pouvoir cliqué sur les incidents
 - Installation Docker voir à mettre le réseau en bridge ou pas.
 - Module Docker : Déploiement sur le système au besoin et voir si des sous service pourrais être déployé.

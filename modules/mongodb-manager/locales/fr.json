@@ -46,7 +46,7 @@
     "connections-high": "Pool de connexions à {{pct}} %."
   },
   "explorer": {
-    "databases": "Bases de données", "database": "Base", "collection": "Collection", "noCollections": "Aucune collection.", "selectColl": "Sélectionnez une collection dans l'arborescence.",
+    "databases": "Bases de données", "resize": "Redimensionner le panneau latéral", "database": "Base", "collection": "Collection", "noCollections": "Aucune collection.", "selectColl": "Sélectionnez une collection dans l'arborescence.",
     "target": "Cible :", "mode": "Type de requête", "find": "Filtre (find)", "aggregate": "Agrégation", "limit": "Limite", "filter": "Filtre (JSON)", "projection": "Projection (JSON)",
     "sort": "Tri (JSON)", "pipeline": "Pipeline (tableau JSON)", "run": "Exécuter", "explain": "Explain Plan", "view": "Affichage", "table": "Tableau", "tree": "Arbre JSON",
     "rows": "{{count}} document(s)", "truncated": "Résultat tronqué", "noResults": "Aucun document."

@@ -242,6 +242,9 @@
   },
   "instances": {
     "modules": "Modules",
+    "all": "Toutes les instances",
+    "emptyAll": "Aucune instance configurée.",
+    "type": "Type",
     "search": "Rechercher un module…",
     "category": "Catégorie",
     "allCategories": "Toutes les catégories",

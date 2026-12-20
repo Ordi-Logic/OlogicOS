@@ -50,6 +50,11 @@ export interface User {
   displayName?: string; allowedModules?: '*' | string[]; isActive?: boolean;
   customTheme: CustomTheme | null; desktopLayout: WidgetEntry[]; launcherFavorites?: string[];
   twoFactorEnabled?: boolean; mustSetup2fa?: boolean;
+  /** Profil personnel (« Mon profil »). */
+  username?: string | null; firstName?: string; lastName?: string; mobile?: string; phone?: string; jobTitle?: string; organization?: string; avatar?: string;
+  timezone?: string; dateFormat?: 'auto' | 'dmy' | 'mdy' | 'ymd'; timeFormat?: 'auto' | '24h' | '12h';
+  notifications?: { inApp: boolean; email: boolean; sound: boolean; minSeverity: 'info' | 'warning' | 'critical' };
+  smbPasswordSet?: boolean;
 }
 
 export type FieldType = 'string' | 'number' | 'boolean' | 'select' | 'secret' | 'url' | 'duration';

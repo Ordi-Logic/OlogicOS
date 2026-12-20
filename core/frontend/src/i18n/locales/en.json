@@ -178,7 +178,8 @@
     "showDesktop": "Show desktop",
     "restoreWindows": "Restore windows",
     "taskbar": "Open windows",
-    "windowsOf": "{{name}} — {{count}} windows"
+    "windowsOf": "{{name}} — {{count}} windows",
+    "myProfile": "My profile"
   },
   "windows": {
     "settingsTitle": "Settings · {{module}}",
@@ -238,7 +239,8 @@
     "moduleWorkspace": "{{module}}",
     "mcpkeys": "MCP keys",
     "system": "System settings",
-    "vault": "Vault"
+    "vault": "Vault",
+    "profile": "My profile"
   },
   "instances": {
     "modules": "Modules",
@@ -556,7 +558,6 @@
     "nav": "System settings sections",
     "saved": "Settings saved.",
     "sections": {
-      "profile": "My profile & security",
       "users": "Users & roles",
       "general": "General & retention",
       "performance": "Performance & scalability",
@@ -1710,5 +1711,89 @@
     "vaultHint": "A shared credential never exposes its value: others use it without revealing it. A shared instance can use a private credential.",
     "makeShared": "Share {{name}}",
     "makePrivate": "Make {{name}} private"
+  },
+  "profile": {
+    "title": "My profile",
+    "nav": "Profile sections",
+    "save": "Save",
+    "saved": "Changes saved.",
+    "reset": "Cancel",
+    "sections": {
+      "identity": "Identity",
+      "contact": "Contact details",
+      "credentials": "Credentials & passwords",
+      "preferences": "Preferences",
+      "notifications": "Notifications",
+      "security": "Security (2FA)"
+    },
+    "identity": {
+      "hint": "This information is visible to OlogicOS administrators.",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "displayName": "Display name",
+      "displayNameHint": "Leave empty to use “first last”.",
+      "jobTitle": "Job title",
+      "organization": "Organization",
+      "role": "Role",
+      "access": "Accessible modules",
+      "avatar": "Profile picture",
+      "avatarHint": "PNG, JPEG or WebP — resized to 128 px.",
+      "avatarChange": "Choose an image",
+      "avatarRemove": "Remove",
+      "avatarInvalid": "Unreadable or oversized image."
+    },
+    "contact": {
+      "hint": "Your email is your sign-in identifier: changing it requires your current password and signs out your other sessions.",
+      "email": "Email",
+      "mobile": "Mobile",
+      "phone": "Phone",
+      "phoneInvalid": "Invalid number (digits, spaces, + ( ) - . and x only).",
+      "currentPassword": "Current password (required to change email)"
+    },
+    "credentials": {
+      "usernameTitle": "OlogicOS username",
+      "usernameHint": "Short sign-in name (in addition to your email). Letters, digits, . _ - ; 2 to 40 characters.",
+      "username": "Username",
+      "passwordTitle": "OlogicOS password",
+      "smbTitle": "SMB password (Windows shares)",
+      "smbHint": "Used to sign in to SMB Server shares (\\\\host\\share). Separate from your OlogicOS password; it is never displayed or read back.",
+      "smbSet": "An SMB password is set.",
+      "smbUnset": "No SMB password set.",
+      "smbNew": "New SMB password (8 characters minimum)",
+      "smbSave": "Set SMB password",
+      "smbRemove": "Remove",
+      "smbSaved": "SMB password saved.",
+      "smbRemoved": "SMB password removed.",
+      "currentPassword": "Current OlogicOS password (confirmation)"
+    },
+    "preferences": {
+      "hint": "Language and theme apply immediately.",
+      "customTheme": "Custom theme",
+      "timezone": "Time zone",
+      "timezoneAuto": "Automatic (browser)",
+      "dateFormat": "Date format",
+      "timeFormat": "Time format",
+      "formats": {
+        "auto": "Automatic",
+        "dmy": "31/12/2026",
+        "mdy": "12/31/2026",
+        "ymd": "2026-12-31",
+        "h24": "24-hour",
+        "h12": "12-hour (AM/PM)"
+      },
+      "preview": "Preview"
+    },
+    "notifications": {
+      "hint": "Your personal alert delivery preferences.",
+      "inApp": "In-app notifications",
+      "email": "Email alerts",
+      "sound": "Play a sound when an alert arrives",
+      "minSeverity": "Minimum severity",
+      "severity": {
+        "info": "Information",
+        "warning": "Warning",
+        "critical": "Critical"
+      }
+    }
   }
 }

@@ -5,7 +5,7 @@ import { apiFetch, replaceSession, useAuth } from '../../auth/session';
 import { Button, Modal, inputClass } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import type { User } from '../../types';
-import { Field, Notice, Section, errText } from './shared';
+import { Field, Notice, Section, errText } from '../system/shared';
 
 interface SetupData { qrCodeDataUrl: string; manualSecret: string; otpauthUri: string }
 interface Device { id: string; deviceLabel: string; ipAddress: string | null; createdAt: string; lastUsedAt: string; expiresAt: string; current: boolean }

@@ -74,7 +74,7 @@ export async function collect(instance, ctx, { force = false, signal } = {}) {
     const base = { ts: now, name: instance.name, host: cfg.host, location: cfg.location, printEnabled: cfg.printEnabled, enabled: instance.enabled !== false, pollingIntervalSec: cfg.pollingIntervalSec, webUrl: `http://${cfg.host}` };
     let snap;
     if (res.down) {
-      snap = { ...(st.snapshot ?? {}), ...base, status: 'down', error: res.code, state: 'offline', errors: st.snapshot?.errors ?? [] };
+      snap = { supplies: [], trays: [], lcd: [], ...(st.snapshot ?? {}), ...base, status: 'down', error: res.code, state: 'offline', errors: st.snapshot?.errors ?? [] };
     } else {
       const low = await lowThreshold(ctx, instance);
       const s = res.snap;

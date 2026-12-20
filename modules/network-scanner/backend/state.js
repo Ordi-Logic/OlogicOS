@@ -1,4 +1,5 @@
 // État en mémoire (scan en cours) + persistance best-effort (ctx.db). Le diff de dérive est pur : diffHost().
+import { lookupVendor } from './oui.js';
 const running = new Map(); // instanceId → { scanId, startedAt, percent, hostsFound, trigger }
 const lastRun = new Map(); // instanceId → timestamp du dernier scan terminé/lancé (espacement du job)
 export const getRunning = (id) => running.get(id) ?? null;
@@ -102,7 +103,7 @@ export function diffHost(prev, ip, seen, { now = new Date(), offlineAfterMisses 
   return {
     doc: {
       status: 'online', missedScans: 0, lastSeenAt: now, lastScanAt: now, latencyMs: seen.latencyMs ?? null, openPorts,
-      hostname: seen.hostname ?? prev?.hostname ?? null, macAddress: seen.macAddress ?? prev?.macAddress ?? null, vendor: seen.vendor ?? prev?.vendor ?? null,
+      hostname: seen.hostname ?? prev?.hostname ?? null, macAddress: seen.macAddress ?? prev?.macAddress ?? null, vendor: seen.vendor ?? lookupVendor(seen.macAddress ?? prev?.macAddress).vendor ?? prev?.vendor ?? null, // recalculé à chaque scan : suit la base des fabricants
       services: seen.services ?? prev?.services ?? [],
     },
     isNew: !prev,

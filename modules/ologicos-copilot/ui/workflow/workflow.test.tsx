@@ -57,8 +57,11 @@ describe('modèle de l\'éditeur', () => {
     expect(linkProblem(base, { source: 'sw', target: 'sw' })).toBe('rank');
     expect(linkProblem(base, { source: 'sw', target: 'nope' })).toBe('rank');
     expect(linkProblem(base, { source: 'sw', target: 'exec', sourceHandle: 'else' })).toBeNull(); // sp est plus bas : le lien passe au-dessus
-    // Cible à gauche de la source : retour en arrière.
-    expect(linkProblem(base.map(at('sp', 300, 200)), { source: 'sw', target: 'sp', sourceHandle: 'then' })).toBe('backward');
+    // Cible à gauche de la source : plus un problème (la position est libre) ; le lien est routé autour des blocs.
+    const back = base.map(at('sp', 300, 200));
+    expect(linkProblem(back, { source: 'sw', target: 'sp', sourceHandle: 'then' })).toBeNull();
+    const rb = routeLink(back, { source: 'sw', target: 'sp' }, sourcePoint(back.find((n) => n.id === 'sw')!, 'then'), targetPoint(back.find((n) => n.id === 'sp')!));
+    expect(rb).not.toBeNull(); expect(rb!.path).toMatch(/^M /);
     // Un bloc sur la trajectoire du lien : accepté, le trajet le contourne.
     const blocked = base.map(at('sp', 900, 0));
     expect(linkProblem(blocked, { source: 'sw', target: 'exec', sourceHandle: 'else' })).toBeNull();
@@ -261,6 +264,13 @@ describe('éditeur', () => {
     expect(call[1].json.workflow.nodes).toHaveLength(6);
     expect(screen.getByTestId('wf-node-sw').getAttribute('data-trace')).toBe('visited');
     expect(screen.getByTestId('wf-node-out').getAttribute('data-trace')).toBe('visited');
+    // La zone de test se referme : résultat et coloration du canevas disparaissent ; on peut la rouvrir.
+    fireEvent.click(screen.getByTestId('wf-test-close'));
+    expect(screen.queryByTestId('wf-test-result')).toBeNull();
+    expect(screen.queryByLabelText(fr.workflow.test.message)).toBeNull();
+    expect(screen.getByTestId('wf-node-sw').getAttribute('data-trace') ?? '').toBe('');
+    fireEvent.click(screen.getByTestId('wf-test-open'));
+    expect(screen.getByLabelText(fr.workflow.test.message)).toBeInTheDocument();
   });
 
   it('test à blanc : erreur serveur traduite, aucun résultat affiché', async () => {

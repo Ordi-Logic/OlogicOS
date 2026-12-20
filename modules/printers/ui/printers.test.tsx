@@ -78,6 +78,12 @@ describe('Widget', () => {
 });
 
 describe('Workspace', () => {
+  it('première collecte injoignable (instantané sans tableaux) : aucune exception', async () => {
+    SNAP = { ...snap({ status: 'down', state: 'offline' }), supplies: undefined, trays: undefined, lcd: undefined, errors: undefined } as unknown as typeof SNAP;
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace initialInstanceId="p1" />);
+    expect(await screen.findByTestId('pr-state')).toHaveAttribute('data-state', 'offline');
+  });
   it('consommables, bacs, liens, test PDF et file d\'impression', async () => {
     SNAP = snap();
     const { default: Workspace } = await import('./Workspace');

@@ -51,9 +51,10 @@ export const setProtection = (args, ctx) => guard(() => {
   return audited(ctx, 'protection', target, async () => ({ instanceId: ctx.instance.id, ...(await A.setProtection(api(ctx), args, { mcp: true })) }));
 });
 
+export const listDnsRewrites = (_args, ctx) => guard(async () => ({ instanceId: ctx.instance.id, rewrites: await A.listRewrites(api(ctx)) }));
+
 export const manageDnsRewrite = (args, ctx) => guard(async () => {
   const c = api(ctx);
-  if (args.action === 'list') return { instanceId: ctx.instance.id, rewrites: await A.listRewrites(c) };
   if (args.action !== 'add' && args.action !== 'delete') throw invalid();
   if (!args.domain || !args.answer) throw invalid();
   return audited(ctx, `rewrite.${args.action}`, `${String(args.domain).slice(0, 253)}→${String(args.answer).slice(0, 253)}`, async () => {

@@ -5,6 +5,7 @@ import { nmapAvailable } from './nmap.js';
 import { viewHost, viewChange, filterHosts, buildMatrix } from './view.js';
 import { loadServices, viewService, STATUSES } from './services.js';
 import { ignoreKey } from './dedup.js';
+import { loadPersisted, ouiInfo, updateFromIeee } from './oui.js';
 
 // Modules autorisés de l'utilisateur (miroir de la règle du cœur : admin / `allowedModules` absent ou '*' = tout).
 const allowedSet = (u) => (!u || u.role === 'admin' || !Array.isArray(u.allowedModules) ? null : new Set(u.allowedModules));
@@ -21,6 +22,17 @@ export async function createRoutes(ctx) {
   const userOf = (req) => req.currentUser && String(req.currentUser._id ?? req.currentUser.id);
   const withInst = (fn) => async (req) => fn(await getInstance(req.params.id), req);
   let adhocBusy = false; let adhocLast = 0;
+
+  // Base des fabricants (OUI) : état et mise à jour depuis le registre IEEE (opérateur/admin ; une seule mise à jour à la fois).
+  let ouiBusy = false;
+  router.get('/oui', async () => { await loadPersisted(ctx); return ouiInfo(); });
+  router.post('/oui/update', act, async () => {
+    if (ouiBusy) throw toHttp('scan_in_progress');
+    ouiBusy = true;
+    try { await loadPersisted(ctx); return await updateFromIeee(ctx); }
+    catch (e) { throw Object.assign(new Error(e?.code ?? 'UNREACHABLE'), { statusCode: 502 }); }
+    finally { ouiBusy = false; }
+  });
 
   router.get('/instances/:id/hosts', { schema: { params, querystring: { type: 'object', properties: { status: { enum: ['online', 'offline'] }, untrusted: { type: 'boolean' }, risky: { type: 'boolean' }, q: { type: 'string', maxLength: 80 } } } } }, withInst(async (inst, req) => {
     const { status, untrusted, risky, q } = req.query;

@@ -329,5 +329,20 @@
     "service.ignore": "Service ignored: {{target}}",
     "service.unignore": "Service restored: {{target}}",
     "scan.start": "Scan started ({{target}})"
+  },
+  "oui": {
+    "title": "Vendor database",
+    "bundled": "IEEE registry bundled with OlogicOS ({{n}} entries)",
+    "updated": "Updated from IEEE on {{date}} ({{n}} entries)",
+    "update": "Update",
+    "updating": "Updating…",
+    "done": "Vendor database updated.",
+    "errors": {
+      "UNREACHABLE": "IEEE registry unreachable from the server",
+      "TIMEOUT": "The IEEE registry did not answer in time",
+      "INVALID_DATA": "Invalid data received, database unchanged",
+      "scan_in_progress": "An update is already running",
+      "error": "Update failed"
+    }
   }
 }

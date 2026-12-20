@@ -33,7 +33,7 @@ export async function tailAuthLog(args, ctx) {
   const limit = Math.min(Math.max(Number(args?.limit) || 50, 1), 200);
   const rows = await runtime.logs(ctx.instance.id, { limit, ok: typeof args?.ok === 'boolean' ? args.ok : undefined });
   const mask = (ip) => String(ip ?? '').replace(/(\d+\.\d+)\.\d+\.\d+$/, '$1.x.x').replace(/(:[0-9a-f]*){4}$/i, ':x:x:x:x');
-  return { instanceId: String(ctx.instance.id), entries: rows.map((r) => ({ ts: r.ts, ip: mask(r.ip), user: r.user, ok: r.ok, guest: r.guest, locked: r.locked })) };
+  return { instanceId: String(ctx.instance.id), entries: rows.map((r) => ({ ts: r.ts, ip: mask(r.ip), user: r.user, ok: r.ok, guest: r.guest, locked: r.locked, reason: r.reason ?? null })) };
 }
 
 export async function reloadServer(_args, ctx) {

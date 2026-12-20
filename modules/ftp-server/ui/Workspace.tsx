@@ -72,10 +72,11 @@ function Log({ id }: { id: string }) {
     <div className="flex min-h-0 flex-col gap-2 p-3" data-testid="ftp-log">
       {error && <p className="text-sm text-hud-danger" role="alert">{t(`errors.${error}`, { defaultValue: error })}</p>}
       <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-full text-xs"><thead><tr className="text-left text-hud-muted"><th>{t('log.time')}</th><th>IP</th><th>{t('log.user')}</th><th>{t('log.result')}</th></tr></thead>
+        <table className="w-full text-xs"><thead><tr className="text-left text-hud-muted"><th>{t('log.time')}</th><th>IP</th><th>{t('log.user')}</th><th>{t('log.result')}</th><th>{t('log.reason')}</th></tr></thead>
           <tbody>{(data?.logs ?? []).map((l, i) => (
             <tr key={i} className="border-t border-hud-border/40"><td className="whitespace-nowrap">{new Date(l.ts).toLocaleString()}</td><td>{l.ip ?? ''}</td><td>{l.user ?? (l.guest ? t('log.guest') : '')}</td>
-              <td className={l.ok ? 'text-hud-ok' : 'text-hud-danger'}>{l.ok ? t('log.ok') : l.locked ? t('log.locked') : t('log.refused')}</td></tr>
+              <td className={l.ok ? 'text-hud-ok' : 'text-hud-danger'}>{l.ok ? t('log.ok') : l.locked ? t('log.locked') : t('log.refused')}</td>
+              <td className="text-hud-muted">{!l.ok && l.reason ? t(`log.reasons.${l.reason}`, { defaultValue: l.reason }) : ''}</td></tr>
           ))}</tbody></table>
         {data && data.logs.length === 0 && <p className="p-2 text-sm text-hud-muted">{t('log.empty')}</p>}
       </div>

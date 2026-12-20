@@ -119,27 +119,27 @@ export function createRuntime() {
 
   // --- authentification -------------------------------------------------------------------------------------------
   function authenticator(st, ip) {
-    const record = ({ ok, user, guest, locked }) => {
+    const record = ({ ok, user, guest, locked, reason }) => {
       st.stats.auth({ ok, guest });
       if (user && !guest) { if (ok) st.lockout.success(user, ip); else if (!locked) st.lockout.failure(user, ip); }
       // Journal d'authentification : jamais de mot de passe ; l'IP sert à l'enquête (réservée aux admins à la lecture).
-      db(st.id).collection('access').insertOne({ ts: new Date(), ip, user: user ?? null, ok: !!ok, guest: !!guest, locked: !!locked, node: st.node ?? 'master' }).catch(() => {});
+      db(st.id).collection('access').insertOne({ ts: new Date(), ip, user: user ?? null, ok: !!ok, guest: !!guest, locked: !!locked, reason: ok ? null : (reason ?? null), node: st.node ?? 'master' }).catch(() => {});
     };
     return async (user, pass) => {
       const c = st.cfg;
       if (c.authMode === 'guest') { record({ ok: true, guest: true, user: null }); return { ok: true, principal: { user: null, guest: true } }; }
       const key = user.toLowerCase();
-      if (!st.lockout.allowed(key, ip)) { record({ ok: false, user: key, locked: true }); return { ok: false }; }
-      let ok = false; let name = user;
+      if (!st.lockout.allowed(key, ip)) { record({ ok: false, user: key, locked: true, reason: 'LOCKED' }); return { ok: false }; }
+      let ok = false; let name = user; let reason = null;
       const local = st.accounts.get(key);
-      if (local) { ok = timingSafeEqual(sha(pass), local.digest); name = local.name; } else if (st.olo.has(key)) {
+      if (local) { ok = timingSafeEqual(sha(pass), local.digest); name = local.name; if (!ok) reason = 'BAD_PASSWORD'; } else if (st.olo.has(key)) {
         if (verifying < MAX_VERIFY) {
           verifying++;
-          try { ok = (await ctx.users.verifyPassword(st.olo.get(key).id, pass))?.ok === true; } catch { ok = false; } finally { verifying--; }
-        }
+          try { const r = await ctx.users.verifyPassword(st.olo.get(key).id, pass, { allowTwoFactor: c.allowTwoFactor }); ok = r?.ok === true; if (!ok) reason = r?.reason ?? 'BAD_PASSWORD'; } catch { ok = false; reason = 'UNAVAILABLE'; } finally { verifying--; }
+        } else reason = 'BUSY';
         name = st.olo.get(key).login;
-      } else timingSafeEqual(sha(pass), DUMMY); // compte inconnu : même travail qu'un compte connu
-      record({ ok, user: key });
+      } else { timingSafeEqual(sha(pass), DUMMY); reason = 'UNKNOWN_USER'; } // compte inconnu (ou absent de la liste autorisée) : même travail qu'un compte connu
+      record({ ok, user: key, reason });
       if (!ok) { await new Promise((r) => setTimeout(r, 300)); return { ok: false }; }
       return { ok: true, principal: { user: name, guest: false } };
     };

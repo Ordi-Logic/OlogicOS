@@ -20,8 +20,8 @@ Chaque montage a sa **source**, son **sous-dossier** de source, son **droit** (`
 ## Authentification
 
 - **Public** (`guest`) : utilisateur `anonymous` (ou `ftp`), n'importe quel mot de passe.
-- **Protégé** (`users`) : comptes locaux (`nom:motdepasse`, 8 caractères minimum, `anonymous`/`ftp` réservés), chiffrés au repos et jamais réaffichés. Verrouillage progressif par compte et IP (5 échecs → 30 s, doublement jusqu'à 15 min), 5 échecs par connexion, événement `auth_failures`.
-- **Comptes OlogicOS** (`ologicos`) : comptes locaux **et** comptes du portail (liste d'utilisateurs). La connexion utilise le `username` (ou l'email) et le **mot de passe du portail**, vérifié par le cœur (permission `users:verify`). Les comptes avec **2FA activée** ne peuvent pas se connecter en FTP (aucun second facteur possible) ; un compte désactivé est ignoré (appliqué toutes les 10 s).
+- **Protégé** (`users`) : comptes locaux (`nom:motdepasse`, 8 caractères minimum, `anonymous`/`ftp` réservés), chiffrés au repos et jamais réaffichés. Verrouillage progressif par compte et IP (5 échecs → 30 s, doublement jusqu'à 15 min), 5 échecs par connexion, événement `auth_failures`. Le **journal d'authentification** (onglet « Authentifications », outil `ftp_server_tail_auth_log`) indique la **raison** de chaque refus (`UNKNOWN_USER`, `BAD_PASSWORD`, `TWO_FACTOR`, `INACTIVE`, `NO_PASSWORD`, `LOCKED`…) ; le client FTP, lui, ne reçoit toujours qu'un `530` générique.
+- **Comptes OlogicOS** (`ologicos`) : comptes locaux **et** comptes du portail (liste d'utilisateurs). La connexion utilise le `username` (ou l'email) et le **mot de passe du portail**, vérifié par le cœur (permission `users:verify`). Les comptes avec **2FA activée** sont refusés par défaut (le FTP ne peut pas porter de second facteur) ; l'option **« Autoriser les comptes avec 2FA »** (`allowTwoFactor`, décision explicite de l'administrateur, à combiner avec FTPS obligatoire) les accepte sur leur seul mot de passe du portail ; un compte désactivé est ignoré (appliqué toutes les 10 s).
 - **Activez FTPS** : sans lui, FTP transmet le mot de passe en clair (surtout celui du portail).
 
 ## FTPS

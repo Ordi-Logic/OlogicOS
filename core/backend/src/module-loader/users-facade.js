@@ -13,12 +13,18 @@ export function createUsersFacade({ users, crypto }) {
       const u = await users.findById(String(id)).catch(() => null);
       return u ? { id: String(u._id), role: u.role, allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null, username: u.username ?? null, displayName: u.displayName ?? null } : null;
     },
-    /** Mot de passe du portail : compte inactif, inconnu, sans mot de passe ou avec 2FA = refus (temps égalisé). */
-    async verifyPassword(id, password) {
+    /**
+     * Mot de passe du portail → `{ ok, reason? }` (temps égalisé). Refus : compte inconnu, inactif, sans mot de passe, ou avec 2FA.
+     * `reason` (`INVALID`, `UNKNOWN`, `INACTIVE`, `NO_PASSWORD`, `TWO_FACTOR`, `BAD_PASSWORD`) sert au journal d'administration du module appelant,
+     * jamais à la réponse faite au client final. `allowTwoFactor: true` (choix explicite de l'administrateur du module, pour un protocole qui ne
+     * peut pas porter de second facteur, ex. FTP) accepte un compte 2FA sur le seul mot de passe.
+     */
+    async verifyPassword(id, password, { allowTwoFactor = false } = {}) {
       const pw = typeof password === 'string' && password.length > 0 && password.length <= 512 ? password : null;
       const u = pw ? await users.findById(String(id)).catch(() => null) : null;
-      if (!u || !u.passwordHash || u.isActive === false || u.twoFactor?.enabled === true) { await dummyVerify(pw ?? 'x'); return { ok: false }; }
-      return { ok: await verifyPassword(u.passwordHash, pw) };
+      const reason = !pw ? 'INVALID' : !u ? 'UNKNOWN' : u.isActive === false ? 'INACTIVE' : !u.passwordHash ? 'NO_PASSWORD' : (u.twoFactor?.enabled === true && allowTwoFactor !== true) ? 'TWO_FACTOR' : null;
+      if (reason) { await dummyVerify(pw ?? 'x'); return { ok: false, reason }; }
+      return await verifyPassword(u.passwordHash, pw) ? { ok: true } : { ok: false, reason: 'BAD_PASSWORD' };
     },
     /** Hash NT (NTLM) chiffré dans la fiche (AAD `user:<id>:smb`). */
     async setNtHash(id, hex) {

@@ -99,6 +99,7 @@ export function readConfig(config = {}) {
     banner: String(config.banner ?? '').replace(/[\r\n\x00-\x1f]/g, ' ').trim().slice(0, 120) || 'OlogicOS FTP server ready.', // eslint-disable-line no-control-regex
     authMode: config.authMode === 'users' || config.authMode === 'ologicos' ? config.authMode : 'guest',
     allowGuestWrite: bool(config.allowGuestWrite),
+    allowTwoFactor: bool(config.allowTwoFactor),
     tlsMode: config.tlsMode === 'optional' || config.tlsMode === 'required' ? config.tlsMode : 'off',
     tlsSource: config.tlsSource === 'selfsigned' ? 'selfsigned' : 'vault',
     certificatePem: typeof config.certificatePem === 'string' ? config.certificatePem : '',
@@ -136,4 +137,4 @@ export function readConfig(config = {}) {
 /** Empreinte de la partie réseau : un changement relie le port de contrôle et la plage passive. */
 export const networkSignature = (c) => `${c.port}|${c.bindAddress}|${c.passiveMinPort}-${c.passiveMaxPort}`;
 /** Empreinte de ce qui change le comportement des sessions ouvertes (elles sont alors fermées). */
-export const policySignature = (c, extra = []) => JSON.stringify([c.authMode, c.tlsMode, c.tlsSource, c.certificatePem.length, c.certificatePem.slice(-64), c.privateKeyPem.length, c.allowGuestWrite, c.mounts, c.accounts.map((a) => a.name), extra]);
+export const policySignature = (c, extra = []) => JSON.stringify([c.authMode, c.tlsMode, c.allowTwoFactor, c.tlsSource, c.certificatePem.length, c.certificatePem.slice(-64), c.privateKeyPem.length, c.allowGuestWrite, c.mounts, c.accounts.map((a) => a.name), extra]);

@@ -3,7 +3,7 @@
   "$id": "https://ologicos.local/schemas/module.schema.json",
   "title": "OlogicOS module manifest",
   "type": "object",
-  "required": ["id", "version", "apiVersion", "name", "instanceConfig"],
+  "required": ["id", "version", "apiVersion", "name", "category", "instanceConfig"],
   "additionalProperties": false,
   "definitions": {
     "i18nText": { "type": "object", "required": ["fr", "en"], "additionalProperties": false, "properties": { "fr": { "type": "string", "minLength": 1, "maxLength": 300 }, "en": { "type": "string", "minLength": 1, "maxLength": 300 } } }
@@ -15,7 +15,7 @@
     "name": { "type": "string" },
     "description": { "type": "string" },
     "icon": { "type": "string" },
-    "category": { "type": "string" },
+    "category": { "type": "string", "minLength": 1, "maxLength": 40 },
     "connectors": {
       "type": "array",
       "items": { "enum": ["ssh", "telnet", "snmp", "rest", "mongo", "ipmi", "mssql", "pg", "mysql", "net", "docker", "websocket", "winrm"] },

@@ -329,5 +329,20 @@
     "service.ignore": "Service ignoré : {{target}}",
     "service.unignore": "Service réintégré : {{target}}",
     "scan.start": "Lancement d'un scan ({{target}})"
+  },
+  "oui": {
+    "title": "Base des fabricants",
+    "bundled": "Registre IEEE embarqué avec OlogicOS ({{n}} entrées)",
+    "updated": "Mis à jour depuis l'IEEE le {{date}} ({{n}} entrées)",
+    "update": "Mettre à jour",
+    "updating": "Mise à jour…",
+    "done": "Base des fabricants mise à jour.",
+    "errors": {
+      "UNREACHABLE": "Registre IEEE injoignable depuis le serveur",
+      "TIMEOUT": "Le registre IEEE n'a pas répondu à temps",
+      "INVALID_DATA": "Données reçues invalides, base inchangée",
+      "scan_in_progress": "Une mise à jour est déjà en cours",
+      "error": "Échec de la mise à jour"
+    }
   }
 }

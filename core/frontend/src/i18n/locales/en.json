@@ -154,6 +154,8 @@
     }
   },
   "shell": {
+    "support": "Buy me a coffee",
+    "supportHint": "Support OlogicOS development (opens Buy Me a Coffee)",
     "editDesktop": "Arrange desktop",
     "doneEditing": "Done",
     "notifications": "Notifications",

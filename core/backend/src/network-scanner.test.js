@@ -17,7 +17,8 @@ import { parsePortList, portsForProfile } from '../../../modules/network-scanner
 import { identify, extractTitle, sanitize } from '../../../modules/network-scanner/backend/fingerprint.js';
 import { diffHost } from '../../../modules/network-scanner/backend/state.js';
 import { parseNmapXml } from '../../../modules/network-scanner/backend/nmap.js';
-import { lookupVendor } from '../../../modules/network-scanner/backend/oui.js';
+import { lookupVendor, ouiInfo, setUpdatedTable, updateFromIeee } from '../../../modules/network-scanner/backend/oui.js';
+import { parseIeeeCsv } from '../../../modules/network-scanner/backend/oui-parse.js';
 import { PORTS, describePort } from '../../../modules/network-scanner/backend/signatures.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
@@ -172,6 +173,36 @@ test('nmap : parsing XML et OUI', () => {
   assert.deepEqual([h[0].ip, h[0].mac, h[0].latencyMs, h[0].openPorts.map((p) => p.port)], ['10.0.0.5', 'bc:24:11:aa:bb:cc', 3, [22]]);
   assert.equal(lookupVendor('bc:24:11:00:00:01').vendor, 'Proxmox (VM)');
   assert.equal(lookupVendor('zz').vendor, null);
+});
+
+test('OUI : base IEEE embarquée (MA-L, MA-M, MA-S), MAC aléatoire, inconnu', () => {
+  assert.ok(ouiInfo().entries > 40_000); assert.equal(ouiInfo().source, 'bundled');
+  assert.match(lookupVendor('3c:22:fb:00:00:01').vendor, /Apple/);
+  assert.match(lookupVendor('B8-27-EB-11-22-33').vendor, /Raspberry/);
+  assert.match(lookupVendor('00:1B:63:AA:BB:CC').vendor, /Apple/);
+  assert.deepEqual(lookupVendor('02:11:22:33:44:55'), { vendor: null, randomized: true });
+  assert.deepEqual(lookupVendor('not-a-mac'), { vendor: null, randomized: false });
+});
+
+test('OUI : parseur CSV IEEE (guillemets, Private ignoré) et mise à jour à chaud', async () => {
+  const csv = 'Registry,Assignment,Organization Name,Organization Address\nMA-L,AABBCC,"Acme, Inc.","1 rue X"\nMA-L,AABBCD,Private,\nMA-L,zz,Bad,\nMA-L,AABBCE,IEEE Registration Authority,x\n';
+  assert.deepEqual(parseIeeeCsv(csv, 'l'), { aabbcc: 'Acme, Inc.' });
+  setUpdatedTable({ l: { aabbcc: 'Acme, Inc.' }, m: { aabbcd1: 'Mini Corp' }, s: {}, updatedAt: new Date('2026-01-01') });
+  assert.equal(lookupVendor('aa:bb:cc:00:00:01').vendor, 'Acme, Inc.');
+  assert.equal(lookupVendor('aa:bb:cd:10:00:01').vendor, 'Mini Corp');
+  assert.deepEqual(ouiInfo(), { source: 'updated', updatedAt: '2026-01-01T00:00:00.000Z', entries: 2 });
+  setUpdatedTable(null); assert.equal(ouiInfo().source, 'bundled');
+  // Échec réseau : code générique, base inchangée.
+  await assert.rejects(updateFromIeee({ connectors: { rest: { request: async () => { throw Object.assign(new Error('secret détail'), { code: 'TIMEOUT' }); } } } }), (e) => e.code === 'TIMEOUT');
+  // Réponse tronquée : refusée.
+  await assert.rejects(updateFromIeee({ connectors: { rest: { request: async () => ({ ok: true, body: csv }) } } }), (e) => e.code === 'INVALID_DATA');
+  assert.equal(ouiInfo().source, 'bundled');
+});
+
+test('diffHost : le fabricant est recalculé depuis la MAC connue', () => {
+  const prev = { status: 'online', macAddress: '3c:22:fb:00:00:01', vendor: null, openPorts: [] };
+  const r = diffHost(prev, '10.0.0.5', { alive: true, openPorts: [] }, {});
+  assert.match(r.doc.vendor, /Apple/);
 });
 
 // ── Loader réel ─────────────────────────────────────────────────────────────────────────────────────────

@@ -17,6 +17,7 @@ const P: Record<string, string> = {
   plug: 'M9 2v6 M15 2v6 M6 8h12v4a6 6 0 01-12 0V8z M12 18v4',
   logout: 'M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4 M16 17l5-5-5-5 M21 12H9',
   plus: 'M12 5v14 M5 12h14',
+  coffee: 'M4 8h13v6a5 5 0 01-5 5H9a5 5 0 01-5-5V8z M17 10h1.5a2.5 2.5 0 010 5H17 M7 2v3 M11 2v3 M14 2v3',
   x: 'M18 6L6 18 M6 6l12 12',
   minus: 'M5 12h14',
   square: 'M5 5h14v14H5z',

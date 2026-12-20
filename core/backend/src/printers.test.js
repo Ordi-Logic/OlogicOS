@@ -211,6 +211,7 @@ test('collect : injoignable = résultat `down` (pas d\'exception) + événement 
   const { ctx, instance, events } = mkCtx();
   const r = await collect(instance, ctx, { force: true });
   assert.equal(r.status, 'down'); assert.equal(r.snapshot.state, 'offline');
+  for (const k of ['supplies', 'trays', 'lcd', 'errors']) assert.deepEqual(r.snapshot[k], [], k); // première collecte injoignable : l'UI lit `.length`
   assert.ok(events.some((e) => e.type === 'printers.offline' && e.severity === 'warning'));
   const bad = await collect({ ...instance, config: { host: '' } }, ctx, { force: true });
   assert.equal(bad.status, 'down'); forget('p1');

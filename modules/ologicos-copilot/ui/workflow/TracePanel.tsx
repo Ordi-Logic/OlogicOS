@@ -23,17 +23,27 @@ export function TracePanel({ instances, build, result, onResult, labelOf, pathId
   const [message, setMessage] = useState('');
   const [state, setState] = useState<'idle' | 'running' | 'error'>('idle');
   const [code, setCode] = useState<string | null>(null);
+  const [open, setOpen] = useState(true);
   const target = instanceId || usable[0]?.id || '';
 
   const run = async () => {
     const workflow = build();
     if (!workflow || !target || !message.trim()) return;
-    setState('running'); setCode(null); onResult(null);
+    setState('running'); setCode(null); onResult(null); setOpen(true);
     try { onResult(await api.testWorkflow({ instanceId: target, message: message.trim(), workflow, language: langOf(i18n.language) })); setState('idle'); }
     catch (e) { setCode(e instanceof ApiError ? e.message : 'error'); setState('error'); }
   };
 
   const intent = result?.steps.find((s) => s.step === 'intent');
+  const collapse = () => { setOpen(false); onResult(null); setState('idle'); setCode(null); }; // la surcouche du canevas disparaît avec le résultat
+  if (!open) {
+    return (
+      <section className="flex items-center gap-2 border-t border-hud-border px-2 py-1 text-xs" data-testid="wf-test" aria-label={t('workflow.test.title')}>
+        <span className="hud-label">{t('workflow.test.title')}</span>
+        <Button type="button" data-testid="wf-test-open" onClick={() => setOpen(true)}>{t('workflow.test.open')}</Button>
+      </section>
+    );
+  }
   return (
     <section className="border-t border-hud-border p-2 text-xs" data-testid="wf-test" aria-label={t('workflow.test.title')}>
       <div className="flex flex-wrap items-end gap-2">
@@ -45,6 +55,8 @@ export function TracePanel({ instances, build, result, onResult, labelOf, pathId
         <input className={`${inputClass} min-w-0 flex-1`} maxLength={500} aria-label={t('workflow.test.message')} placeholder={t('workflow.test.placeholder')} value={message}
           onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void run(); }} />
         <Button type="button" variant="primary" disabled={state === 'running' || !target || !message.trim()} onClick={() => void run()}>{state === 'running' ? t('workflow.test.running') : t('workflow.test.run')}</Button>
+        {result && <Button type="button" data-testid="wf-test-clear" onClick={() => onResult(null)}>{t('workflow.test.clear')}</Button>}
+        <Button type="button" data-testid="wf-test-close" onClick={collapse}>{t('workflow.test.close')}</Button>
       </div>
       <p className="mt-1 text-hud-muted">{t('workflow.test.note')}</p>
       {state === 'error' && <p role="alert" className="mt-1 text-hud-danger">{t(`workflow.errors.${code}`, { defaultValue: t(`errors.${code}`, { defaultValue: t('workflow.test.failed') }) })}</p>}

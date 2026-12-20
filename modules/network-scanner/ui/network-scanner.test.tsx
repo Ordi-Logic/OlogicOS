@@ -54,6 +54,8 @@ beforeEach(() => {
     if (url.endsWith('/services')) return { services: url.includes('/instances/a/') ? [
       { ip: '10.0.10.30', hostname: null, port: 3306, scheme: 'tcp', app: 'MySQL / MariaDB', version: '8.0.36', category: 'database', targetModuleId: 'mysql-manager', confidence: 'high', suggestedName: 'MySQL (10.0.10.30)', prefill: { name: 'MySQL (10.0.10.30)', config: { host: '10.0.10.30', port: 3306 } }, status: 'unmanaged', managedBy: null },
       { ip: '10.0.10.5', hostname: 'pve1', port: 8006, scheme: 'https', app: 'Proxmox VE', version: null, category: 'virtualization', targetModuleId: 'proxmox-ve', confidence: 'high', suggestedName: 'Proxmox VE (10.0.10.5)', prefill: { name: 'x', config: {} }, status: 'managed', managedBy: { instanceId: 'z', name: 'PVE-R730' } }] : [], modules: { 'mysql-manager': 'module.name', 'proxmox-ve': 'module.name' } };
+    if (url.endsWith('/oui')) return { source: 'bundled', updatedAt: null, entries: 54193 };
+    if (url.endsWith('/oui/update')) return { source: 'updated', updatedAt: '2026-12-19T10:00:00Z', entries: 54200 };
     if (url.endsWith('/scan') && !opts?.method) return { running: null, scans: [] };
     if (url.endsWith('/scan')) return { ok: true, scanId: 'x', targets: 254 };
     if (url.endsWith('/adhoc')) return { ip: '10.0.10.5', alive: true, latencyMs: 2, hostname: 'pve1', openPorts: [port(22)] };
@@ -259,5 +261,30 @@ describe('Settings', () => {
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/^Ports personnalisés/), { target: { value: '22,80' } });
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled();
+  });
+});
+
+describe('Base des fabricants', () => {
+  it('affiche la source puis se met à jour depuis l\'interface ; erreur traduite', async () => {
+    const { default: OuiStatus } = await import('./components/OuiStatus');
+    render(<OuiStatus canAct />);
+    expect(await screen.findByTestId('oui-info')).toHaveTextContent('embarqué');
+    fireEvent.click(screen.getByRole('button', { name: fr.oui.update }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/network-scanner/oui/update', { method: 'POST' }));
+    expect(await screen.findByText(fr.oui.done)).toBeInTheDocument();
+    expect(screen.getByTestId('oui-info')).toHaveTextContent('Mis à jour');
+  });
+  it('viewer : pas de bouton ; échec : message traduit', async () => {
+    const { default: OuiStatus } = await import('./components/OuiStatus');
+    const { unmount } = render(<OuiStatus canAct={false} />);
+    await screen.findByTestId('oui-info');
+    expect(screen.queryByRole('button', { name: fr.oui.update })).toBeNull();
+    unmount();
+    const { ApiError } = await import('@ologicos/sdk');
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => { if (url.endsWith('/oui/update')) throw new ApiError(502, 'UNREACHABLE'); return base(url, opts); });
+    render(<OuiStatus canAct />);
+    fireEvent.click(await screen.findByRole('button', { name: fr.oui.update }));
+    expect((await screen.findByRole('alert')).textContent).toBe(fr.oui.errors.UNREACHABLE);
   });
 });

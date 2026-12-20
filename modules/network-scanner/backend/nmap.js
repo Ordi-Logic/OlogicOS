@@ -32,6 +32,26 @@ export function parseNmapXml(xml) {
   return hosts;
 }
 
+let availability = null;
+/** Disponibilité de nmap, mémorisée (le binaire ne change pas pendant la vie du processus). */
+export const nmapAvailableCached = (bin) => (availability ??= nmapAvailable(bin));
+
+/**
+ * Résolution ARP ciblée d'UNE IP déjà vivante (`nmap -sn -PR`) : repli quand la table de voisinage du noyau n'a pas la MAC.
+ * Exige CAP_NET_RAW (root ou `setcap`) et le même segment L2. → { mac, vendor } | null (jamais d'exception).
+ */
+export function nmapArpLookup(ip, { timeoutMs = 3000, signal, bin = process.env.NMAP_BIN || 'nmap' } = {}) {
+  if (!IPV4.test(ip)) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    execFile(bin, ['-sn', '-PR', '-n', '--privileged', '--max-retries', '1', '--host-timeout', `${Math.max(2, Math.ceil(timeoutMs / 1000))}s`, '-oX', '-', ip],
+      { timeout: timeoutMs + 2000, maxBuffer: 256 * 1024, signal }, (err, stdout) => {
+        if (err) return resolve(null);
+        const h = parseNmapXml(stdout).find((x) => x.ip === ip);
+        resolve(h?.mac ? { mac: h.mac, vendor: h.vendor } : null);
+      });
+  });
+}
+
 /** Scanne des IP par paquets de 256. Lève `nmap_unavailable` / `nmap_failed` (codes, jamais le texte brut). */
 export async function nmapScan(ips, ports, { timeoutMs = 800, signal, bin = process.env.NMAP_BIN || 'nmap', onChunk } = {}) {
   if (!ips.every((i) => IPV4.test(i))) throw Object.assign(new Error('invalid_target'), { code: 'invalid_target' });

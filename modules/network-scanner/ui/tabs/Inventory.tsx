@@ -25,7 +25,7 @@ export default function Inventory({ hosts, rangeNames, onSelect }: { hosts: Host
               {multi && <span className="block text-xs text-hud-muted">{rangeNames[h.instanceId] ?? ''}</span>}
             </td>
             <td className="px-2 py-1.5">{displayName(h) || <span className="text-hud-muted">—</span>}</td>
-            <td className="px-2 py-1.5 text-xs">{h.macAddress ? <>{h.macAddress}{h.vendor && <span className="block text-hud-muted">{h.vendor}</span>}</> : <span className="text-hud-muted">—</span>}</td>
+            <td className="px-2 py-1.5 text-xs">{h.macAddress ? <>{h.macAddress}{h.vendor && <span className="block text-hud-muted">{h.vendor}</span>}</> : <span className="text-hud-muted" title={h.macReason ? t(`host.macReasonHint.${h.macReason}`) : undefined}>{h.macReason ? t(`host.macReason.${h.macReason}`) : '—'}</span>}</td>
             <td className="px-2 py-1.5 tabular-nums">{h.latencyMs === null ? '—' : `${h.latencyMs} ms`}</td>
             <td className="px-2 py-1.5"><span className="flex flex-wrap gap-1">{h.openPorts.length ? h.openPorts.map((p) => <PortBadge key={p.port} p={p} />) : <span className="text-xs text-hud-muted">{t('host.noPorts')}</span>}</span></td>
             <td className="px-2 py-1.5 text-xs">

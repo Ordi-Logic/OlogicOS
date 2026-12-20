@@ -21,6 +21,7 @@ Le **premier scan** d'une instance est la *baseline* : les hôtes et ports déj�
 
 ## Droits & réseau
 * Les scans sont émis par la machine/conteneur du backend. **L'adresse MAC n'est connue que sur le même segment L2** : en Docker, utilisez `network_mode: host` (ou accepte `macAddress: null`).
+* MAC : lecture de la table de voisinage du noyau (`/proc/net/arp`, `ip neigh`, avec relecture), puis repli `nmap -sn -PR` si nmap est installé (CAP_NET_RAW requis). L'UI indique la raison d'une MAC absente : « Hors segment local » ou « Non résolue ». Voir `docs/satellites.md` pour les satellites Docker.
 * `ping` (busybox sur l'image Alpine) est utilisé pour la découverte ; sans lui, seule la détection TCP fonctionne.
 * Installer `nmap` n'est nécessaire que pour le moteur `nmap-cli` (`apk add nmap`).
 

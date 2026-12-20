@@ -94,6 +94,15 @@ test('arp : lit une table /proc injectée', async () => {
   await fs.rm(dir, { recursive: true });
 });
 
+test('arp : ip neigh ignore FAILED et relit avant d\'abandonner', async () => {
+  let calls = 0;
+  const c = createNetConnector({ procArpPath: '/nonexistent', execFileImpl: (cmd, args, o, cb) => { calls++; cb(null, calls < 2 ? '10.0.0.7  FAILED\n' : '10.0.0.7 dev eth0 lladdr AA:BB:CC:00:11:22 REACHABLE\n'); } });
+  assert.equal(await c.arp('10.0.0.7', { delayMs: 5 }), 'aa:bb:cc:00:11:22');
+  assert.equal(calls, 2);
+  const d = createNetConnector({ procArpPath: '/nonexistent', execFileImpl: (cmd, args, o, cb) => cb(null, '10.0.0.8 dev eth0  FAILED\n') });
+  assert.equal(await d.arp('10.0.0.8', { delayMs: 5 }), null);
+});
+
 test('ping : exécution sans shell, ENOENT géré', async () => {
   let seen;
   const c = createNetConnector({ execFileImpl: (cmd, args, o, cb) => { seen = [cmd, args]; cb(Object.assign(new Error('x'), { code: 'ENOENT' })); } });

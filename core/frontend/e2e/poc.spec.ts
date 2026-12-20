@@ -95,11 +95,11 @@ test('modules POC : 3 cibles, widgets, vérification, panne, santé système, MC
   // Espace de travail : « Vérifier maintenant » met à jour l'état en temps réel.
   await openApp(page, 'ping-monitor');
   const ws = page.getByTestId('window-workspace');
-  await ws.getByLabel('Instance').selectOption({ label: 'panne' });
+  await ws.getByLabel('Instance', { exact: true }).selectOption({ label: 'panne' });
   await ws.getByRole('button', { name: 'Vérifier maintenant' }).click();
   await expect(page.getByRole('alert').filter({ hasText: /hors service|panne|ping-monitor/i }).first()).toBeVisible({ timeout: 20_000 });
   await expect(ws.getByText('Hors service')).toBeVisible();
-  await ws.getByLabel('Instance').selectOption({ label: 'site-a' });
+  await ws.getByLabel('Instance', { exact: true }).selectOption({ label: 'site-a' });
   await ws.getByRole('button', { name: 'Vérifier maintenant' }).click();
   await expect(ws.getByText('Opérationnel')).toBeVisible();
   await expect(ws.getByRole('img', { name: 'Latence' })).toBeVisible();

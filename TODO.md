@@ -60,7 +60,6 @@
 - Permettre de repartir un module/instance
 - Google home et Fire TV / Partage, TTS, control
 - Controle des utilisateurs : Permettre des groupes.
-- ~~Ajoute de Mon Profils dans le menu utilisateur~~ (fait : docs/profil-utilisateur.md)
-- Mon profil : appliquer fuseau/format date-heure dans l'interface et brancher les préférences de notifications par utilisateur
+- Mon profil : brancher les préférences de notifications par utilisateur (filtrage/envoi des alertes)
 - Module SMB : Option sous-dossier utilisateur
 - Module SMB : Choix des utilisateurs dans une liste plutot que de tous les affichés.

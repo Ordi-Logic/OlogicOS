@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/session';
 import { LOCALES } from '../../i18n';
 import { changeLocale, changeTheme } from '../../shell/preferences';
 import { HEX } from '../../themes/apply';
+import { formatRegional } from '../../i18n/regional';
 import { Button, inputClass } from '../../components/ui';
 import type { ThemeId, User } from '../../types';
 import { Field, Notice, Section, errText } from '../system/shared';
@@ -16,15 +17,7 @@ const zones = (): string[] => { try { return (Intl as unknown as { supportedValu
 
 /** Aperçu de « maintenant » selon les réglages régionaux choisis. */
 export function formatPreview(locale: string, tz: string, date: User['dateFormat'], time: User['timeFormat']): string {
-  const now = new Date();
-  const timeZone = tz || undefined;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  const d = date === 'dmy' ? `${get('day')}/${get('month')}/${get('year')}` : date === 'mdy' ? `${get('month')}/${get('day')}/${get('year')}` : date === 'ymd' ? `${get('year')}-${get('month')}-${get('day')}` : new Intl.DateTimeFormat(locale, { timeZone, dateStyle: 'short' }).format(now);
-  const h = Number(get('hour'));
-  const tm = time === '24h' ? `${get('hour')}:${get('minute')}` : time === '12h' ? `${h % 12 || 12}:${pad(Number(get('minute')))} ${h < 12 ? 'AM' : 'PM'}` : new Intl.DateTimeFormat(locale, { timeZone, timeStyle: 'short' }).format(now);
-  return `${d} ${tm}`;
+  return formatRegional(new Date(), locale, { timeZone: tz || undefined, dateFormat: date ?? 'auto', timeFormat: time ?? 'auto' });
 }
 
 export default function PreferencesSection() {

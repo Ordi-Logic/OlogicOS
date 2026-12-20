@@ -16,6 +16,8 @@ export function createInstancesRepo(db) {
       return col.findOneAndUpdate({ _id: toId(id) }, upd, { returnDocument: 'after' });
     },
     delete: (id) => col.deleteOne({ _id: toId(id) }),
+    /** Transfère la propriété (suppression d'un utilisateur). Retourne le nombre d'instances touchées. */
+    reassignOwner: async (from, to) => (await col.updateMany({ ownerId: String(from) }, { $set: { ownerId: String(to) } })).modifiedCount,
     /** Remplace un secret seulement s'il n'a pas changé depuis la lecture (compare-and-set sur `ct`). */
     async replaceSecret(id, field, expected, next) {
       const r = await col.updateOne({ _id: toId(id), [`secrets.${field}.ct`]: expected.ct }, { $set: { [`secrets.${field}`]: next } });

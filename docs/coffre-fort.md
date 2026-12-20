@@ -52,6 +52,9 @@ Seul le propriétaire ou un administrateur change la visibilité (audit `VISIBIL
 utilisent l'instance sans voir ni libellé, ni valeur, ni pouvoir le lier à leurs propres instances. Seul le propriétaire de l'instance
 (ou un admin) peut changer son hôte, donc rediriger le secret.
 
+**Suppression d'un utilisateur** : ses entrées du coffre et ses instances passent à l'administrateur qui supprime le compte (visibilité conservée,
+aucune instance interrompue) ; ses bureaux, personnels, sont supprimés. Les nombres sont tracés dans l'audit `users.delete`.
+
 ## Lier une instance
 
 - **Administrateur** : dans le formulaire de l'instance, « Depuis le Coffre-Fort OlogicOS ».

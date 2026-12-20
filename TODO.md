@@ -39,16 +39,13 @@
 - Meilleur implantation des satellite en erreur
 - sUITE À UNE MISE ÀJOUR DU MAITRE FAIRE UN REFRESH DE L'INTERFACE
 - Déploiement Satellite : Attention si volume existe déjà dans docker.
-- Docker : Suppression des images orpheline fini avec Hote injoignable
+- Docker : Suppression des images orpheline fini avec Hote injoignable (Si trop long)
 - Module : Web Editor
 - Module : NodeJs
-- À ÉTUDIER : Module Gestionnaire de Fichier : Ajout de Git comme source.
-- Copilot : Éditeur de spécialiste (Onglet Workflow, Onglet spécialiste)
-- Workflow : Noeud outils - Avoir la liste des outils au lieu d'un champs texte.
+- Copilot : Éditeur de spécialiste (Onglet spécialiste)
 - Installation Docker voir à mettre le réseau en bridge ou pas pour les satellites.
 - Module Docker : Déploiement sur le système au besoin et voir si des sous service pourrais être déployé.
 - Module Copilot : Vocal TTS & STT
-- Module Report Studio : Widget devrait afficher les nom plutot que les ID
 - Documentation disponible à l'utilisateur dans chaque module.
 - Déplacer Script de licensing
 - Module Ceph
@@ -57,4 +54,4 @@
 - Module Docker, MongoDB, Mysql : Permettre le déploiement sur un host linux/Windows.
 - Permettre de repartir un module/instance
 - Google home et Fire TV / Partage, TTS, control
-- Controle des utilisateurs : Permettre des groupes.
+- Controle des utilisateurs : Permettre des groupes. (Voir pour utilisé les groupes pour donner des accès a certain service.)

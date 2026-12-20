@@ -359,6 +359,8 @@
     "allInstances": "All instances",
     "create": "Add to desktop",
     "noModules": "No module provides a widget.",
+    "searchModule": "Search a module…",
+    "noModuleMatch": "No matching module.",
     "remove": "Remove widget",
     "moduleUnavailable": "Module unavailable",
     "loadError": "This widget hit an error.",

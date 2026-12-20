@@ -96,8 +96,15 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const add = useDesktop((s) => s.add);
   const { data: modules = [] } = useModules();
-  const candidates = modules.filter((m) => m.status === 'loaded' && !m.hidden && registry.get(m.id)?.Widget);
-  const [moduleId, setModuleId] = useState(candidates[0]?.id ?? '');
+  const { i18n } = useTranslation();
+  const label = (m: { id: string; manifest?: { name?: string } | null }) => tm(m.id, m.manifest?.name, m.id);
+  const candidates = modules.filter((m) => m.status === 'loaded' && !m.hidden && registry.get(m.id)?.Widget)
+    .sort((a, b) => label(a).localeCompare(label(b), i18n.language, { sensitivity: 'base' }));
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const shown = q ? candidates.filter((m) => label(m).toLowerCase().includes(q) || m.id.toLowerCase().includes(q)) : candidates;
+  const [picked, setModuleId] = useState('');
+  const moduleId = shown.some((m) => m.id === picked) ? picked : shown[0]?.id ?? '';
   const [mode, setMode] = useState<'single' | 'aggregate' | 'multi'>('single');
   const [instanceId, setInstanceId] = useState<string>();
   const [displayMode, setDisplayMode] = useState<DisplayMode>();
@@ -128,8 +135,10 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
         }}>
           <label className="flex flex-col gap-1">
             <span className="hud-label">{t('widgets.module')}</span>
+            <input type="search" className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('widgets.searchModule')} aria-label={t('widgets.searchModule')} />
             <select className={inputClass} value={moduleId} onChange={(e) => { setModuleId(e.target.value); setInstanceId(undefined); setDisplayMode(undefined); setExcluded([]); setMode('single'); }}>
-              {candidates.map((m) => <option key={m.id} value={m.id}>{tm(m.id, m.manifest?.name, m.id)}</option>)}
+              {shown.map((m) => <option key={m.id} value={m.id}>{label(m)}</option>)}
+              {!shown.length && <option value="">{t('widgets.noModuleMatch')}</option>}
             </select>
           </label>
           <label className="flex flex-col gap-1">

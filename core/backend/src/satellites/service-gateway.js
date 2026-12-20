@@ -27,17 +27,18 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
   async function allowedUsers(satelliteId, moduleId) {
     const key = `${satelliteId}|${moduleId}`;
     const hit = allowedCache.get(key);
-    if (hit && now() - hit.at < 5_000) return hit.ids;
-    const ids = new Set();
+    if (hit && now() - hit.at < 5_000) return hit;
+    const ids = new Set(); let twoFactor = false;
     if (getInstanceAny) {
       for (const i of await listInstances({ moduleId })) {
         if (!executionSatellites(i).includes(String(satelliteId))) continue;
         const full = await getInstanceAny(String(i.id)).catch(() => null);
+        if (full?.config?.allowTwoFactor === true || full?.config?.allowTwoFactor === 'true') twoFactor = true;
         for (const u of String(full?.config?.ologicosUsers ?? '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean)) ids.add(u);
       }
     }
-    allowedCache.set(key, { at: now(), ids });
-    return ids;
+    allowedCache.set(key, { at: now(), ids, twoFactor });
+    return { ids, twoFactor };
   }
   // Un satellite compromis ne doit pas pouvoir deviner des mots de passe du portail à travers le maître : 10 échecs / minute / (satellite, compte).
   const failures = new Map();
@@ -85,13 +86,14 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
         const need = { resolve: 'users:resolve', verifyPassword: 'users:verify', getNtHash: 'users:credential' }[op];
         if (!need || !perms.includes(need) || !usersFacade) throw fail('FORBIDDEN');
         const uid = typeof args?.id === 'string' ? args.id : '';
-        if (!USER_ID.test(uid) || !(await allowedUsers(satelliteId, moduleId)).has(uid)) throw fail('FORBIDDEN');
+        if (!USER_ID.test(uid) || !(await allowedUsers(satelliteId, moduleId)).ids.has(uid)) throw fail('FORBIDDEN');
         if (op === 'resolve') value = await usersFacade.resolve(uid);
         else if (op === 'getNtHash') value = await usersFacade.getNtHash(uid);
         else {
           const k = `${satelliteId}|${uid}`;
           if (throttled(k)) throw fail('RATE_LIMITED');
-          value = await usersFacade.verifyPassword(uid, args.password);
+          // Le second facteur n'est ignoré que si une instance de CE module sur CE satellite l'a explicitement autorisé.
+          value = await usersFacade.verifyPassword(uid, args.password, { allowTwoFactor: args.allowTwoFactor === true && (await allowedUsers(satelliteId, moduleId)).twoFactor });
           if (!value?.ok) noteFailure(k);
         }
       } else if (service === 'instances') {

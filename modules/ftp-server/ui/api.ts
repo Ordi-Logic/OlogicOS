@@ -12,7 +12,7 @@ export interface ServerStatus {
 }
 export interface Totals { connections: number; authOk: number; authFail: number; guest: number; readBytes: number; writeBytes: number; ops: number; peak: number }
 export interface Stats { range: string; stepMs: number; totals: Totals; series: { t: number; connections: number; readBytes: number; writeBytes: number; authFail: number }[] }
-export interface AuthLog { ts: string; ip?: string; user: string | null; ok: boolean; guest: boolean; locked: boolean; node: string }
+export interface AuthLog { ts: string; ip?: string; user: string | null; ok: boolean; guest: boolean; locked: boolean; reason?: string | null; node: string }
 export interface Mount { name: string; source: string; rootPath: string; access: 'none' | 'read' | 'write'; users: string[]; userFolder?: boolean }
 
 export const errCode = (e: unknown) => (e instanceof ApiError ? e.message : 'FAILED');

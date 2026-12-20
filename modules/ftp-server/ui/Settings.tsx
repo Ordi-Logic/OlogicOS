@@ -10,7 +10,7 @@ const F = (key: string, kind: Kind = 'text', o: Partial<Field> = {}): Field => (
 
 const SECTIONS: { id: string; fields: Field[] }[] = [
   { id: 'server', fields: [F('port', 'number', { default: 21 }), F('bindAddress'), F('banner')] },
-  { id: 'access', fields: [F('authMode', 'select', { default: 'guest', options: ['guest', 'users', 'ologicos'] }), F('allowGuestWrite', 'boolean'), F('accounts', 'secret'), F('ologicosUsers'), F('ipAllow'), F('ipDeny')] },
+  { id: 'access', fields: [F('authMode', 'select', { default: 'guest', options: ['guest', 'users', 'ologicos'] }), F('allowGuestWrite', 'boolean'), F('allowTwoFactor', 'boolean'), F('accounts', 'secret'), F('ologicosUsers'), F('ipAllow'), F('ipDeny')] },
   { id: 'tls', fields: [F('tlsMode', 'select', { default: 'off', options: ['off', 'optional', 'required'] }), F('tlsSource', 'select', { default: 'vault', options: ['vault', 'selfsigned'] }), F('certificatePem', 'textarea'), F('privateKeyPem', 'secret'), F('passphrase', 'secret')] },
   { id: 'passive', fields: [F('passiveMinPort', 'number', { default: 50000 }), F('passiveMaxPort', 'number', { default: 50100 }), F('publicHost')] },
   { id: 'limits', fields: [F('maxConnections', 'number', { default: 100 }), F('maxPerIp', 'number', { default: 10 }), F('connectionsPerMin', 'number', { default: 120 }), F('idleTimeoutSec', 'number', { default: 300 }), F('maxFileMb', 'number', { default: 4096 })] },
@@ -190,6 +190,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     if (vault.covers(f.key)) return null;
     if (f.key === 'tlsSource' && tlsMode === 'off') return null;
     if (f.key === 'allowGuestWrite' && users) return null;
+    if (f.key === 'allowTwoFactor' && !olo) return null;
     if (['certificatePem', 'privateKeyPem', 'passphrase'].includes(f.key)) return null; // portés par le sélecteur d'identifiants (coffre-fort)
     if (f.key === 'ologicosUsers') return olo ? oloBlock() : null;
     if (f.key === 'accounts') {
@@ -230,6 +231,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
         <HudPanel key={s.id} title={t(`settings.sections.${s.id}`)} collapsible defaultOpen={false} className={PANEL}>
           <div className="flex flex-col gap-2" data-testid={`ftp-section-${s.id}`}>
             {s.id === 'access' && <p className="text-xs text-hud-muted">{t(users ? 'settings.usersHint' : 'settings.guestHint')}</p>}
+            {s.id === 'access' && olo && <p className="text-xs text-hud-muted">{t('settings.twoFactorHint')}</p>}
             {s.id === 'tls' && <p className="text-xs text-hud-muted">{t('settings.tlsHint')}</p>}
             {s.fields.map(control)}
             {s.id === 'tls' && tlsMode !== 'off' && tlsSource === 'vault' && <CredentialSourcePicker vault={vault} />}

@@ -57,3 +57,6 @@
 - Controle des utilisateurs : Permettre des groupes. (Voir pour utilisé les groupes pour donner des accès a certain service.)
 - Module SMB : Dossier racine répliquer de FTP
 - Maitre secondaire  pour redondance du maitre
+- Module FTP : Si aucun instance ajouter un lien vers les instance.
+- Profil utilisateur : Ne pas demander l'ancien mot de passe pour changer de mot de passe.
+- Prévoir un système de récupération de mot de passe.

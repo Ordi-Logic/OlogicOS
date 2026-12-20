@@ -25,7 +25,8 @@
       "maxFileMb": "Taille maximale d'un fichier écrit (Mo)",
       "ipAllow": "Adresses autorisées (IP/CIDR)",
       "ipDeny": "Adresses refusées (IP/CIDR)",
-      "tlsSource": "Certificat FTPS"
+      "tlsSource": "Certificat FTPS",
+      "allowTwoFactor": "Autoriser les comptes avec 2FA (le second facteur est ignoré en FTP)"
     },
     "options": {
       "authMode": {
@@ -111,7 +112,20 @@
     "ok": "accepté",
     "refused": "refusé",
     "locked": "verrouillé",
-    "empty": "Aucune entrée."
+    "empty": "Aucune entrée.",
+    "reason": "Raison",
+    "reasons": {
+      "UNKNOWN_USER": "compte inconnu ou non autorisé",
+      "BAD_PASSWORD": "mot de passe incorrect",
+      "TWO_FACTOR": "compte avec 2FA (non autorisé en FTP)",
+      "INACTIVE": "compte désactivé",
+      "NO_PASSWORD": "compte sans mot de passe",
+      "LOCKED": "verrouillé (trop d'échecs)",
+      "BUSY": "vérifications en cours (réessayer)",
+      "UNAVAILABLE": "vérification indisponible",
+      "INVALID": "mot de passe invalide",
+      "UNKNOWN": "compte introuvable"
+    }
   },
   "mount": {
     "name": "Chemin de montage (vide = racine /)",
@@ -163,7 +177,7 @@
       "port": "21",
       "publicHost": "ftp.example.com"
     },
-    "ologicosHint": "Comptes OlogicOS : connexion avec l'identifiant OlogicOS et le mot de passe du portail (vérifié par le cœur). Les comptes avec double authentification (2FA) ne peuvent pas se connecter en FTP. Un compte désactivé n'a pas accès. Préférez FTPS : le mot de passe du portail circule sinon en clair.",
+    "ologicosHint": "Comptes OlogicOS : connexion avec l'identifiant OlogicOS et le mot de passe du portail (vérifié par le cœur). Les comptes avec 2FA sont refusés sauf si l'option dédiée est cochée. Un compte désactivé n'a pas accès. Préférez FTPS : le mot de passe du portail circule sinon en clair.",
     "ologicosTitle": "Comptes OlogicOS autorisés",
     "ologicosManual": "Liste des utilisateurs indisponible : saisissez un identifiant d'utilisateur par ligne.",
     "removeAccount": "Retirer",
@@ -173,7 +187,8 @@
     "ologicosFilter": "Filtrer les utilisateurs",
     "ologicosAdd": "Ajouter un utilisateur…",
     "ologicosNoMore": "Tous les utilisateurs sont déjà ajoutés",
-    "selfSignedHint": "Certificat auto-signé généré et conservé chiffré par le serveur (valable 825 jours, renouvelé automatiquement 30 jours avant l'échéance ; sur un satellite il reste en mémoire et est régénéré au redémarrage). Les clients affichent un avertissement tant que vous ne l'avez pas approuvé : à réserver aux réseaux de confiance."
+    "selfSignedHint": "Certificat auto-signé généré et conservé chiffré par le serveur (valable 825 jours, renouvelé automatiquement 30 jours avant l'échéance ; sur un satellite il reste en mémoire et est régénéré au redémarrage). Les clients affichent un avertissement tant que vous ne l'avez pas approuvé : à réserver aux réseaux de confiance.",
+    "twoFactorHint": "Le FTP ne peut pas porter de second facteur : si vous cochez cette option, un compte avec 2FA se connecte avec son seul mot de passe du portail. À n'activer qu'en connaissance de cause (de préférence avec FTPS obligatoire)."
   },
   "events": {
     "server_down": "Serveur FTP hors service",

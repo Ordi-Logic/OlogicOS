@@ -130,6 +130,8 @@ function addUsersModule(dir, id) {
       resolve: await t(() => ctx.users.resolve(args.ok)),
       verifyOk: await t(() => ctx.users.verifyPassword(args.ok, args.password)),
       verifyBad: await t(() => ctx.users.verifyPassword(args.ok, 'mauvais')),
+      verifyTfa: await t(() => ctx.users.verifyPassword(args.tfa, args.password)),
+      verifyTfaAllowed: await t(() => ctx.users.verifyPassword(args.tfa, args.password, { allowTwoFactor: true })),
       verifyOther: await t(() => ctx.users.verifyPassword(args.other, args.password)),
       resolveOther: await t(() => ctx.users.resolve(args.other)),
       nt: await t(() => ctx.users.getNtHash(args.ok)),
@@ -683,9 +685,9 @@ test('identification pontée (users:*, instances:manage) : le maître vérifie, 
   await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
   const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
   const mkUser = async (email, extra = {}) => String((await repos.users.create({ email, passwordHash: await hashPassword('portail-secret'), role: 'viewer', ...extra }))._id);
-  const ok = await mkUser('ok@x.io'); const other = await mkUser('other@x.io');
+  const ok = await mkUser('ok@x.io'); const other = await mkUser('other@x.io'); const tfa = await mkUser('tfa@x.io', { twoFactor: { enabled: true } });
   await app.modules.users?.setNtHash?.(ok, '0'.repeat(32));
-  const inst = await call('POST', '/api/instances', { moduleId: 'demo-users', name: 'sat', config: { ...config, ologicosUsers: ok }, satelliteId: satellite.id });
+  const inst = await call('POST', '/api/instances', { moduleId: 'demo-users', name: 'sat', config: { ...config, ologicosUsers: `${ok},${tfa}` }, satelliteId: satellite.id });
   assert.equal(inst.statusCode, 201, inst.body);
   const foreign = (await call('POST', '/api/instances', { moduleId: 'demo-users', name: 'maitre', config: { ...config, ologicosUsers: other } })).json();
   const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
@@ -693,14 +695,16 @@ test('identification pontée (users:*, instances:manage) : le maître vérifie, 
   assert.ok(await until(() => sat.agent.status.connected));
 
   const who = { type: 'internal', name: 'test', modules: ['*'], readOnly: false, role: 'admin' };
-  const r = await app.modules.toolRuntime.callTool(who, 'demo_users_who', { instanceId: inst.json().id, ok, other, password: 'portail-secret', otherInstance: foreign.id });
+  const r = await app.modules.toolRuntime.callTool(who, 'demo_users_who', { instanceId: inst.json().id, ok, tfa, other, password: 'portail-secret', otherInstance: foreign.id });
   assert.equal(r.isError, false, r.message);
   const v = r.value;
   assert.equal(v.where, 'satellite');
   assert.deepEqual(v.keys, ['clearNtHash', 'getNtHash', 'resolve', 'setNtHash', 'verifyPassword']);
   assert.equal(v.resolve.id, ok); assert.equal(v.resolve.email, 'ok@x.io'); assert.ok(!JSON.stringify(v.resolve).includes('passwordHash'));
   assert.deepEqual(v.verifyOk, { ok: true }, 'mot de passe du portail vérifié par le maître');
-  assert.deepEqual(v.verifyBad, { ok: false });
+  assert.deepEqual(v.verifyBad, { ok: false, reason: 'BAD_PASSWORD' });
+  assert.deepEqual(v.verifyTfa, { ok: false, reason: 'TWO_FACTOR' }, 'compte 2FA refusé par défaut, raison transmise au module');
+  assert.deepEqual(v.verifyTfaAllowed, { ok: false, reason: 'TWO_FACTOR' }, 'le satellite ne peut pas lever le 2FA si aucune instance du site ne l\'autorise');
   assert.deepEqual([v.verifyOther.error, v.resolveOther.error, v.ntOther.error], ['FORBIDDEN', 'FORBIDDEN', 'FORBIDDEN'], 'compte non listé dans une instance de CE satellite');
   assert.equal(v.nt, null, 'hash NT relu par le maître (aucun défini ici), sans erreur');
   assert.deepEqual(v.update, { ok: true });

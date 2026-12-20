@@ -227,16 +227,29 @@ test('sous-dossier par utilisateur : racine et sous-montage, identifiant stable,
 test('comptes OlogicOS : mot de passe vérifié par le cœur, comptes 2FA/inactifs absents', async () => {
   const verified = [];
   const users = {
-    resolve: async (id) => ({ u1: { id: 'u1', username: 'carol', isActive: true }, u2: { id: 'u2', username: 'dave', isActive: false } }[id] ?? null),
-    verifyPassword: async (id, pw) => { verified.push(id); return { ok: id === 'u1' && pw === 'portail-secret' }; },
+    resolve: async (id) => ({ u1: { id: 'u1', username: 'carol', isActive: true }, u2: { id: 'u2', username: 'dave', isActive: false }, u3: { id: 'u3', username: 'erin', isActive: true } }[id] ?? null),
+    verifyPassword: async (id, pw, o = {}) => {
+      verified.push(id);
+      if (id === 'u3') return pw !== 'portail-secret' ? { ok: false, reason: 'BAD_PASSWORD' } : o.allowTwoFactor ? { ok: true } : { ok: false, reason: 'TWO_FACTOR' }; // compte avec 2FA
+      return id === 'u1' && pw === 'portail-secret' ? { ok: true } : { ok: false, reason: 'BAD_PASSWORD' };
+    },
   };
   const { rt, instance, dirs } = await setup({ a: { files: {}, shareAccess: 'write' } }, { users });
-  const st = await rt.apply(await instance({ authMode: 'ologicos', ologicosUsers: 'u1,u2', mounts: mountsJson({ name: '', source: 'file-manager:a', access: 'write', userFolder: true }) }));
-  assert.deepEqual(st.errors, []); assert.deepEqual(rt.accountNames(st), ['carol']);
+  const base = await instance({ authMode: 'ologicos', ologicosUsers: 'u1,u2,u3', mounts: mountsJson({ name: '', source: 'file-manager:a', access: 'write', userFolder: true }) });
+  const inst2 = () => base;
+  const st = await rt.apply(await instance({ authMode: 'ologicos', ologicosUsers: 'u1,u2,u3', mounts: mountsJson({ name: '', source: 'file-manager:a', access: 'write', userFolder: true }) }));
+  assert.deepEqual(st.errors, []); assert.deepEqual(rt.accountNames(st), ['carol', 'erin']);
   await assert.rejects(connect(st.cfg.port, { user: 'carol', password: 'faux' }));
   await assert.rejects(connect(st.cfg.port, { user: 'dave', password: 'portail-secret' }), 'compte inactif ignoré');
   await assert.rejects(connect(st.cfg.port, { user: 'inconnu', password: 'portail-secret' }));
   assert.ok(!verified.includes('u2'));
+  await assert.rejects(connect(st.cfg.port, { user: 'erin', password: 'portail-secret' }), 'compte 2FA refusé par défaut');
+  const log = await rt.logs('ftp1', {});
+  const why = (u) => log.filter((l) => l.user === u && !l.ok).map((l) => l.reason);
+  assert.deepEqual(why('erin'), ['TWO_FACTOR']); assert.deepEqual(why('carol'), ['BAD_PASSWORD']); assert.deepEqual(why('dave'), ['UNKNOWN_USER']); assert.deepEqual(why('inconnu'), ['UNKNOWN_USER']);
+  assert.ok(log.every((l) => !JSON.stringify(l).includes('portail-secret')), 'jamais de mot de passe dans le journal');
+  const st2 = await rt.apply({ ...inst2(), config: { ...inst2().config, allowTwoFactor: true } });
+  const erin = await connect(st2.cfg.port, { user: 'erin', password: 'portail-secret' }); await erin.close();
   const c = await connect(st.cfg.port, { user: 'carol', password: 'portail-secret' });
   await put(c, 'x', '/x.txt');
   assert.equal(await fs.readFile(path.join(dirs.a, 'user-u1', 'x.txt'), 'utf8'), 'x', 'dossier = identifiant stable, pas le login');

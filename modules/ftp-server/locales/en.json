@@ -25,7 +25,8 @@
       "maxFileMb": "Maximum written file size (MB)",
       "ipAllow": "Allowed addresses (IP/CIDR)",
       "ipDeny": "Denied addresses (IP/CIDR)",
-      "tlsSource": "FTPS certificate"
+      "tlsSource": "FTPS certificate",
+      "allowTwoFactor": "Allow accounts with 2FA (the second factor is skipped over FTP)"
     },
     "options": {
       "authMode": {
@@ -111,7 +112,20 @@
     "ok": "accepted",
     "refused": "refused",
     "locked": "locked",
-    "empty": "No entries."
+    "empty": "No entries.",
+    "reason": "Reason",
+    "reasons": {
+      "UNKNOWN_USER": "unknown or not allowed account",
+      "BAD_PASSWORD": "wrong password",
+      "TWO_FACTOR": "account with 2FA (not allowed over FTP)",
+      "INACTIVE": "account disabled",
+      "NO_PASSWORD": "account has no password",
+      "LOCKED": "locked (too many failures)",
+      "BUSY": "checks in progress (retry)",
+      "UNAVAILABLE": "verification unavailable",
+      "INVALID": "invalid password",
+      "UNKNOWN": "account not found"
+    }
   },
   "mount": {
     "name": "Mount path (empty = root /)",
@@ -163,7 +177,7 @@
       "port": "21",
       "publicHost": "ftp.example.com"
     },
-    "ologicosHint": "OlogicOS accounts: log in with the OlogicOS user name and portal password (checked by the core). Accounts with two-factor authentication cannot log in over FTP. A disabled account has no access. Prefer FTPS: otherwise the portal password travels in clear.",
+    "ologicosHint": "OlogicOS accounts: log in with the OlogicOS user name and portal password (checked by the core). Accounts with 2FA are refused unless the dedicated option is ticked. A disabled account has no access. Prefer FTPS: otherwise the portal password travels in clear.",
     "ologicosTitle": "Allowed OlogicOS accounts",
     "ologicosManual": "User list unavailable: enter one user id per line.",
     "removeAccount": "Remove",
@@ -173,7 +187,8 @@
     "ologicosFilter": "Filter users",
     "ologicosAdd": "Add a user…",
     "ologicosNoMore": "All users are already added",
-    "selfSignedHint": "Self-signed certificate generated and kept encrypted by the server (valid 825 days, automatically renewed 30 days before expiry; on a satellite it stays in memory and is regenerated on restart). Clients show a warning until you trust it: use on trusted networks only."
+    "selfSignedHint": "Self-signed certificate generated and kept encrypted by the server (valid 825 days, automatically renewed 30 days before expiry; on a satellite it stays in memory and is regenerated on restart). Clients show a warning until you trust it: use on trusted networks only.",
+    "twoFactorHint": "FTP cannot carry a second factor: if you tick this option, an account with 2FA logs in with its portal password alone. Enable knowingly (preferably with FTPS required)."
   },
   "events": {
     "server_down": "FTP server down",

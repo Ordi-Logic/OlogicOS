@@ -85,6 +85,11 @@
         "label": "module.fields.allowGuestWrite"
       },
       {
+        "key": "allowTwoFactor",
+        "type": "boolean",
+        "label": "module.fields.allowTwoFactor"
+      },
+      {
         "key": "accounts",
         "type": "secret",
         "label": "module.fields.accounts"

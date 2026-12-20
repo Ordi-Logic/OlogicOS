@@ -14,19 +14,23 @@ export function createLocalServeStorage({ svc, base, dataDir = null, loaders = D
   return (moduleId) => ({
     ...base,
     async list(caller) {
-      if (caller?.serve !== true) return [];
-      try { return (await svc('storage', 'list', moduleId)).map((s) => ({ ...s, kind: 'module', access: 'read' })); } catch { return []; }
+      if (caller?.serve !== true && caller?.share !== true) return [];
+      try { return (await svc('storage', caller.share === true ? 'listShare' : 'list', moduleId)).map((s) => ({ ...s, kind: 'module', access: caller.share === true ? s.access : 'read' })); } catch { return []; }
     },
     async open(caller, ref, opts = {}) {
-      if (caller?.serve !== true || opts.write) throw new StorageError('NOT_FOUND');
+      const share = caller?.share === true;
+      if (!share && (caller?.serve !== true || opts.write)) throw new StorageError('NOT_FOUND');
       let r;
-      try { r = await svc('storage', 'resolve', moduleId, { ref: String(ref) }); } catch (e) { throw asNotFound(e); }
+      try { r = await svc('storage', share ? 'resolveShare' : 'resolve', moduleId, { ref: String(ref) }); } catch (e) { throw asNotFound(e); }
+      // Partage : le plafond vient du maître (`shareAccess`) ; l'écriture exige `write`. Publication web : toujours lecture seule.
+      const access = share && r.access === 'write' ? 'write' : 'read';
+      if (opts.write && access !== 'write') throw new StorageError('READ_ONLY');
       if (!LOCAL_TYPES.includes(r.type) || !Object.hasOwn(loaders, r.type)) throw new StorageError('UNSUPPORTED');
       // GridFS : le satellite n'a pas la base d'OlogicOS ; seule une MongoDB externe (mongoUri) est joignable directement.
       if (r.type === 'gridfs' && !r.config?.mongoUri) throw new StorageError('UNSUPPORTED');
       try {
         const driver = await (await loaders[r.type]()).create(r.config, { dataDir, scopeInstanceId: null });
-        return makeHandle({ ref, name: r.name, kind: 'module', type: r.type, access: 'read' }, driver);
+        return makeHandle({ ref, name: r.name, kind: 'module', type: r.type, access }, driver);
       } catch (e) { throw toStorageError(e); }
     },
   });

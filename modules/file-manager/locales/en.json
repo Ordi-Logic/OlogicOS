@@ -7,6 +7,7 @@
       "operatorAccess": "Operator access",
       "aiAccess": "AI access",
       "serveAccess": "Web publishing (servers)",
+      "shareAccess": "SMB file sharing (ceiling)",
       "basePath": "Root folder",
       "host": "Host",
       "port": "Port",

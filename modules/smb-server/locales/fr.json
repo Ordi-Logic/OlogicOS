@@ -1,0 +1,180 @@
+{
+  "module": {
+    "name": "Serveur de fichiers SMB",
+    "description": "Partage de fichiers Windows (SMB 2/3) dont chaque dossier provient d'une source du gestionnaire de fichiers, avec ses propres droits. Public ou protégé par comptes.",
+    "fields": {
+      "port": "Port TCP (445 = standard SMB)",
+      "bindAddress": "Adresse d'écoute (défaut 0.0.0.0)",
+      "shareName": "Nom du partage",
+      "serverName": "Nom du serveur (NetBIOS, 15 car. max)",
+      "workgroup": "Groupe de travail",
+      "authMode": "Accès",
+      "allowGuestWrite": "Autoriser l'écriture aux invités (déconseillé)",
+      "signing": "Signature SMB",
+      "accounts": "Comptes (un par ligne : nom:motdepasse)",
+      "mounts": "Points de montage",
+      "maxConnections": "Connexions simultanées maximales",
+      "connectionsPerMin": "Connexions par IP et par minute (0 = illimité)",
+      "maxFileMb": "Taille maximale d'un fichier écrit (Mo)",
+      "ipAllow": "Adresses autorisées (IP/CIDR)",
+      "ipDeny": "Adresses refusées (IP/CIDR)"
+    },
+    "options": {
+      "authMode": {
+        "guest": "Public (invité, sans mot de passe)",
+        "users": "Protégé (comptes locaux)"
+      },
+      "signing": {
+        "required": "Obligatoire (recommandé)",
+        "enabled": "Si le client la demande"
+      },
+      "access": {
+        "none": "Aucun accès",
+        "read": "Lecture seule",
+        "write": "Lecture / écriture"
+      }
+    }
+  },
+  "title": "Serveur SMB",
+  "empty": "Aucun serveur SMB. Ajoutez une instance depuis « Modules & instances ».",
+  "tabs": {
+    "status": "État",
+    "traffic": "Activité",
+    "log": "Authentifications"
+  },
+  "status": {
+    "address": "Adresse",
+    "portLabel": "Port",
+    "port": "port {{port}}",
+    "listening": "à l'écoute",
+    "satellite": "satellite",
+    "auth": "Accès",
+    "connections": "Connexions actives",
+    "mounts": "Points de montage"
+  },
+  "actions": {
+    "apply": "Appliquer maintenant"
+  },
+  "widget": {
+    "connections": "connexion(s)",
+    "summary": "lu {{read}} · écrit {{write}} · {{fail}} échec(s) (1 h)",
+    "servers": "{{count}} serveur(s), {{down}} hors service"
+  },
+  "chart": {
+    "connections": "Connexions",
+    "transfer": "Octets transférés"
+  },
+  "traffic": {
+    "range": "Période",
+    "ranges": {
+      "1h": "1 heure",
+      "24h": "24 heures",
+      "7d": "7 jours",
+      "30d": "30 jours"
+    },
+    "connections": "Connexions",
+    "peak": "Pic simultané",
+    "read": "Octets lus",
+    "written": "Octets écrits",
+    "authOk": "Authentifications réussies",
+    "authFail": "Authentifications refusées",
+    "guest": "Sessions invité",
+    "ops": "Requêtes SMB"
+  },
+  "log": {
+    "time": "Heure",
+    "user": "Compte",
+    "result": "Résultat",
+    "guest": "invité",
+    "ok": "accepté",
+    "refused": "refusé",
+    "locked": "verrouillé",
+    "empty": "Aucune entrée."
+  },
+  "mount": {
+    "name": "Nom du dossier (\\NOM)",
+    "source": "Source de fichiers",
+    "rootPath": "Sous-dossier de la source",
+    "access": "Droits",
+    "users": "Comptes autorisés (vide = tous)",
+    "usersHint": "alice, bob",
+    "add": "Ajouter un dossier",
+    "remove": "Retirer"
+  },
+  "settings": {
+    "title": "Serveur SMB",
+    "name": "Nom",
+    "pickSource": "— choisir une source —",
+    "check": "Vérifier la configuration",
+    "checkOk": "Configuration valide : port, comptes, dossiers et droits.",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "keepSecret": "Laisser vide pour conserver les comptes enregistrés",
+    "guestHint": "Public : n'importe qui sur le réseau peut se connecter sans mot de passe, en lecture seule sauf si l'écriture des invités est autorisée. Les clients Windows récents refusent par défaut les accès invités non signés.",
+    "usersHint": "Protégé : NTLMv2 (comptes ci-dessous) ; les sessions sont signées. Aucun compte du portail OlogicOS n'est utilisable (NTLM l'interdit).",
+    "accountsHint": "Un compte par ligne, mot de passe de 8 caractères minimum. Les mots de passe sont chiffrés au repos et ne sont jamais réaffichés.",
+    "accountsExisting": "Comptes enregistrés : {{names}}. Pour modifier, saisissez la liste complète.",
+    "mountsHint": "Chaque dossier du partage vient d'une source de votre choix (seules les sources marquées « Partage de fichiers SMB » dans le gestionnaire de fichiers, hébergées sur le même nœud, sont proposées). Les droits ne dépassent jamais le plafond de la source.",
+    "sections": {
+      "server": "Serveur",
+      "access": "Accès et protection",
+      "limits": "Limites",
+      "mounts": "Dossiers du partage"
+    },
+    "hints": {
+      "accounts": "alice:motdepasse1\nbob:motdepasse2",
+      "ipAllow": "192.168.0.0/16",
+      "ipDeny": "203.0.113.0/24",
+      "port": "445"
+    }
+  },
+  "events": {
+    "server_down": "Serveur SMB hors service",
+    "server_recovered": "Serveur SMB rétabli",
+    "bind_failed": "Port SMB inutilisable",
+    "bind_recovered": "Port SMB rétabli",
+    "source_unreachable": "Source de fichiers injoignable",
+    "source_recovered": "Source de fichiers rétablie",
+    "auth_failures": "Rafale d'échecs d'authentification",
+    "stats": "Statistiques SMB"
+  },
+  "errors": {
+    "FAILED": "Échec de l'opération.",
+    "NOT_FOUND": "Introuvable.",
+    "INVALID_INPUT": "Entrée invalide.",
+    "PORT": "Port invalide.",
+    "BIND_ADDRESS": "Adresse d'écoute invalide.",
+    "SERVER_NAME": "Nom de serveur invalide (15 caractères, lettres, chiffres, tiret).",
+    "SHARE_NAME": "Nom de partage invalide.",
+    "IP": "Adresse IP ou CIDR invalide.",
+    "MOUNTS_JSON": "Liste de dossiers illisible.",
+    "MOUNTS_EMPTY": "Ajoutez au moins un dossier.",
+    "MOUNTS_TOO_MANY": "Trop de dossiers (64 max).",
+    "MOUNT_NAME": "Nom de dossier invalide.",
+    "MOUNT_DUP": "Deux dossiers portent le même nom.",
+    "MOUNT_SOURCE": "Source de dossier invalide.",
+    "MOUNT_ACCESS": "Droit de dossier invalide.",
+    "MOUNT_ROOT": "Sous-dossier invalide.",
+    "MOUNT_USERS": "Compte de dossier invalide.",
+    "MOUNT_USER_UNKNOWN": "Un dossier cite un compte inexistant.",
+    "NO_ACCOUNTS": "Le mode protégé exige au moins un compte.",
+    "ACCOUNT_NAME": "Nom de compte invalide.",
+    "ACCOUNT_PASSWORD": "Mot de passe de 8 à 256 caractères requis.",
+    "ACCOUNT_DUP": "Deux comptes portent le même nom.",
+    "SOURCE_NOT_SHAREABLE": "Une source n'est pas partageable depuis ce nœud (réglage « Partage de fichiers SMB » du gestionnaire de fichiers).",
+    "SOURCE_READ_ONLY": "Un dossier demande l'écriture sur une source plafonnée en lecture.",
+    "SOURCE_NOT_ON_NODES": "Une source n'est pas disponible sur tous les nœuds du serveur.",
+    "SOURCE_IN_USE_ON_NODES": "Source encore utilisée sur ce nœud.",
+    "PORT_IN_USE": "Port déjà utilisé par un autre programme.",
+    "PORT_DENIED": "Port refusé (hors de la plage autorisée ou réservé).",
+    "PORT_TAKEN": "Port déjà utilisé par un autre serveur OlogicOS.",
+    "PORT_PROTOCOL_MISMATCH": "Port déjà utilisé par un site web.",
+    "BIND_FAILED": "Impossible d'ouvrir le port.",
+    "INVALID_CONFIG": "Configuration invalide.",
+    "SOURCE_NOT_FOUND": "Source ou sous-dossier introuvable.",
+    "SOURCE_UNREACHABLE": "Source injoignable.",
+    "SOURCE_UNSUPPORTED": "Source non utilisable sur ce nœud.",
+    "SOURCE_UNAVAILABLE": "Stockage indisponible.",
+    "SOURCE_AUTH": "Source : authentification refusée."
+  }
+}

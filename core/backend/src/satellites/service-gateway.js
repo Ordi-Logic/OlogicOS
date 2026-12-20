@@ -49,7 +49,11 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
         const st = getStorage();
         if (!perms.includes('storage:access') || !st) throw fail('FORBIDDEN');
         if (op === 'list') value = await st.serveSources(String(satelliteId));
-        else if (op === 'resolve') {
+        else if (op === 'listShare') value = await st.shareSources(String(satelliteId));
+        else if (op === 'resolveShare') {
+          if (typeof args?.ref !== 'string' || args.ref.length > 200) throw fail('BAD_REQUEST');
+          value = await st.shareResolve(String(satelliteId), args.ref);
+        } else if (op === 'resolve') {
           if (typeof args?.ref !== 'string' || args.ref.length > 200) throw fail('BAD_REQUEST');
           value = await st.serveResolve(String(satelliteId), args.ref);
         } else throw fail('BAD_REQUEST');

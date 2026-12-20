@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, Button, HudPanel, inputClass } from '@ologicos/sdk';
 import ExplainPanel from '../components/ExplainPanel';
@@ -9,6 +9,10 @@ import { base, enc, errText, fmtBytes, fmtNum, post, useAction, type Collection,
 type Doc = Record<string, unknown>;
 interface Result { documents?: Doc[]; count?: number; truncated?: boolean; explain?: PlanSummary }
 const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+const SIDE_KEY = 'ologicos.mongo.sideWidth';
+const SIDE_MIN = 140;
+const SIDE_MAX = 600;
 
 function Tree({ instanceId, selected, onSelect }: { instanceId: string; selected: Selected | null; onSelect: (s: Selected) => void }) {
   const { t } = useTranslation('mod:mongodb-manager');
@@ -22,7 +26,7 @@ function Tree({ instanceId, selected, onSelect }: { instanceId: string; selected
   }, [instanceId]);
   const toggle = (name: string) => {
     setOpen(open === name ? null : name);
-    if (open !== name && !colls[name]) apiFetch<{ collections: Collection[] }>(`${base(instanceId)}/databases/${enc(name)}/collections`).then((r) => setColls((c) => ({ ...c, [name]: r.collections }))).catch(() => setColls((c) => ({ ...c, [name]: [] })));
+    if (open !== name && !colls[name]) apiFetch<{ collections: Collection[] }>(`${base(instanceId)}/databases/${enc(name)}/collections`).then((r) => setColls((c) => ({ ...c, [name]: [...r.collections].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })) }))).catch(() => setColls((c) => ({ ...c, [name]: [] })));
   };
   return (
     <ul className="text-sm" aria-label={t('explorer.databases')} data-testid="mongo-tree">
@@ -47,6 +51,15 @@ function Tree({ instanceId, selected, onSelect }: { instanceId: string; selected
 
 export default function Explorer({ instanceId, selected, onSelect }: { instanceId: string; selected: Selected | null; onSelect: (s: Selected) => void }) {
   const { t } = useTranslation('mod:mongodb-manager');
+  const [sideW, setSideW] = useState(() => { const v = Number(window.localStorage.getItem(SIDE_KEY)); return v >= SIDE_MIN && v <= SIDE_MAX ? v : 224; });
+  const setSide = (w: number) => { const v = Math.min(SIDE_MAX, Math.max(SIDE_MIN, Math.round(w))); setSideW(v); window.localStorage.setItem(SIDE_KEY, String(v)); };
+  const startResize = (e: ReactPointerEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX; const w0 = sideW;
+    const move = (ev: PointerEvent) => setSide(w0 + ev.clientX - x0);
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
   const [mode, setMode] = useState<'find' | 'aggregate'>('find');
   const [filter, setFilter] = useState('{}');
   const [projection, setProjection] = useState('');
@@ -67,8 +80,11 @@ export default function Explorer({ instanceId, selected, onSelect }: { instanceI
   const cols = [...new Set(docs.slice(0, 20).flatMap((d) => Object.keys(d)))].slice(0, 12);
 
   return (
-    <div className="grid min-h-0 gap-3 md:grid-cols-[14rem_1fr]" data-testid="mongo-explorer">
+    <div className="grid min-h-0 gap-3 md:gap-0 md:grid-cols-[var(--mongo-side)_0.75rem_1fr]" style={{ '--mongo-side': `${sideW}px` } as CSSProperties} data-testid="mongo-explorer">
       <HudPanel><div className="max-h-[60vh] overflow-auto p-2"><Tree instanceId={instanceId} selected={selected} onSelect={(s) => { onSelect(s); setResult(null); }} /></div></HudPanel>
+      <div role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('explorer.resize')} aria-valuenow={sideW} aria-valuemin={SIDE_MIN} aria-valuemax={SIDE_MAX} data-testid="mongo-resizer"
+        onPointerDown={startResize} onKeyDown={(e) => { if (e.key === 'ArrowLeft') setSide(sideW - 16); if (e.key === 'ArrowRight') setSide(sideW + 16); }}
+        className="hidden cursor-col-resize touch-none justify-center md:flex"><span className="h-full w-px bg-hud-border hover:bg-hud-accent" /></div>
       <div className="flex min-w-0 flex-col gap-3">
         {!ready ? <p className="text-sm text-hud-muted">{t('explorer.selectColl')}</p> : (
           <>

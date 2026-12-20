@@ -27,7 +27,7 @@ export function createRuntime() {
 
   function make(id) {
     return {
-      id, portKey: null, cfg: null, errors: [], node: null, name: '', sig: null, polSig: null, listen: null, bindError: null, hashes: new Map(),
+      id, portKey: null, cfg: null, errors: [], node: null, name: '', sig: null, polSig: null, listen: null, bindError: null, hashes: new Map(), oloNames: [],
       sources: new Map(), health: { status: 'unknown', issues: [] }, lastHealthAt: 0, flags: new Set(),
       stats: createStats(), lockout: createLockout(), conns: new Set(), rate: new Map(), allow: null, deny: null,
     };
@@ -101,7 +101,7 @@ export function createRuntime() {
   function makeShare(st, ip) {
     const c = st.cfg;
     return {
-      name: c.shareName, comment: st.name ?? '', authMode: c.authMode, signing: c.signing,
+      name: c.shareName, comment: st.name ?? '', authMode: c.authMode === 'guest' ? 'guest' : 'users', signing: c.signing,
       accounts: { hashOf: async (user) => st.hashes.get(String(user).toLowerCase()) ?? null },
       mounts: async (principal) => (st.cfg ? mountsFor(st, principal) : []),
       canAttempt: async (user) => st.lockout.allowed(user, ip),
@@ -200,11 +200,25 @@ export function createRuntime() {
     servers.set(id, st);
     const { cfg, errors } = readConfig(instance.config);
     st.name = instance.name; st.node = instance.satelliteId ? String(instance.satelliteId) : null;
-    const pol = policySignature(cfg);
+    // Comptes OlogicOS : le compte doit exister et être actif ; mot de passe SMB = celui de sa fiche (hash NT chiffré par le cœur).
+    const olo = new Map();
+    if (cfg.authMode === 'ologicos' && ctx.users?.resolve && ctx.users?.getNtHash) {
+      for (const id of cfg.ologicosUsers) {
+        try {
+          const u = await ctx.users.resolve(id);
+          const login = u?.username ?? u?.email; // identifiant OlogicOS, ou l'email à défaut
+          const hex = u && u.isActive && login ? await ctx.users.getNtHash(id) : null;
+          if (hex) olo.set(String(login).toLowerCase(), Buffer.from(hex, 'hex'));
+        } catch { /* compte non résolu : aucun accès */ }
+      }
+    }
+    const oloSig = [...olo].map(([n, h]) => `${n}:${createHash('sha256').update(h).digest('hex').slice(0, 12)}`).sort();
+    const pol = policySignature(cfg, oloSig);
     if (st.polSig !== null && st.polSig !== pol) for (const s of st.conns) s.destroy(); // la politique a changé : les sessions rouvrent avec la nouvelle
     if (st.polSig !== pol) dropSources(st);
     st.polSig = pol;
-    st.hashes = new Map(cfg.accounts.map((a) => [a.name.toLowerCase(), ntHash(a.password)]));
+    st.hashes = new Map([...cfg.accounts.map((a) => [a.name.toLowerCase(), ntHash(a.password)]), ...olo]);
+    st.oloNames = [...olo.keys()];
     for (const a of cfg.accounts) a.password = ''; // le clair ne reste pas dans la configuration en mémoire
     st.allow = ipMatcher(cfg.ipAllow); st.deny = ipMatcher(cfg.ipDeny);
     st.cfg = cfg; st.errors = errors;
@@ -296,7 +310,7 @@ export function createRuntime() {
         mounts: (st.health.mounts ?? []), connections: st.stats.active(),
       };
     },
-    accountNames: (st) => (st.cfg?.accounts ?? []).map((a) => a.name),
+    accountNames: (st) => [...(st.cfg?.accounts ?? []).map((a) => a.name), ...(st.oloNames ?? [])],
     async stats(id, { range = '24h' } = {}) {
       const [span, step] = RANGES[range] ?? RANGES['24h'];
       const docs = await db(String(id)).collection('stats').find({ ts: { $gte: new Date(Date.now() - span) } }).sort({ ts: 1 }).toArray();

@@ -290,7 +290,26 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             ctx.users = {
               async resolve(id) {
                 const u = await users.findById(String(id));
-                return u ? { id: String(u._id), role: u.role, allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null } : null;
+                return u ? { id: String(u._id), role: u.role, allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null, username: u.username ?? null, displayName: u.displayName ?? null } : null;
+              },
+            };
+          }
+          if (perms.has('users:credential') && users) {
+            /** Hash NT (NTLM) d'un compte, chiffré au repos dans sa fiche (AAD `user:<id>:smb`). Le module le calcule ; seul le backend le relit. Jamais exposé par une API. */
+            const aad = (id) => `user:${String(id)}:smb`;
+            ctx.users = {
+              ...(ctx.users ?? {}),
+              async setNtHash(id, hex) {
+                if (!/^[0-9a-f]{32}$/.test(String(hex))) throw Object.assign(new Error('Hash invalide'), { statusCode: 400 });
+                const u = await users.findById(String(id));
+                if (!u) throw Object.assign(new Error('Utilisateur introuvable'), { statusCode: 404 });
+                await users.update(u._id, { ntHash: crypto.encrypt(hex, aad(u._id)), ntHashAt: new Date() });
+              },
+              async clearNtHash(id) { const u = await users.findById(String(id)); if (u) await users.unset(u._id, ['ntHash', 'ntHashAt']); },
+              async getNtHash(id) {
+                const u = await users.findById(String(id));
+                if (!u?.ntHash) return null;
+                try { return crypto.decrypt(u.ntHash, aad(u._id)); } catch { return null; }
               },
             };
           }
@@ -302,6 +321,12 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             /** Cycle de vie des instances DU PRÉSENT module uniquement (moduleId imposé) : quota de licence, validation du manifeste, hooks du scheduler. */
             ctx.instances = {
               create: async ({ name, config, tags } = {}) => instancesService.create(manifest.id, { name, config, tags }, null),
+              /** Met à jour la configuration d'une instance du présent module (champs listés seulement ; `null` efface un secret). Jamais le nom, le placement ni la visibilité. */
+              update: async (id, { config } = {}) => {
+                const inst = await instancesService.get(String(id));
+                if (inst.moduleId !== manifest.id) throw Object.assign(new Error('Instance introuvable'), { statusCode: 404 });
+                return instancesService.update(String(id), { config }, null);
+              },
               remove: async (id) => {
                 const inst = await instancesService.get(String(id));
                 if (inst.moduleId !== manifest.id) throw Object.assign(new Error('Instance introuvable'), { statusCode: 404 });

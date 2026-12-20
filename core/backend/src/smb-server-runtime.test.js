@@ -11,7 +11,7 @@ import { createStorageService } from './storage/service.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
 import { createRuntime } from '../../../modules/smb-server/backend/runtime.js';
-import { readConfig, parseAccounts, parseMounts } from '../../../modules/smb-server/backend/config.js';
+import { readConfig, parseAccounts, parseMounts, parseOlogicosUsers } from '../../../modules/smb-server/backend/config.js';
 import { createLockout } from '../../../modules/smb-server/backend/lockout.js';
 
 const HAS_CLIENT = (() => { try { execFileSync('smbclient', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -83,6 +83,14 @@ test('configuration : validation des montages, comptes et mode', () => {
   assert.ok(readConfig({ ...ok, serverName: 'nom-beaucoup-trop-long' }).errors.includes('SERVER_NAME'));
   assert.ok(readConfig({ ...ok, shareName: 'IPC$' }).errors.includes('SHARE_NAME'));
   assert.ok(readConfig({ ...ok, authMode: 'users', accounts: 'a:motdepasse1', mounts: mountsJson({ name: 'F1', source: 'file-manager:a', access: 'read', users: ['zoe'] }) }).errors.includes('MOUNT_USER_UNKNOWN'));
+});
+
+test('comptes OlogicOS : liste d’identifiants, mode requis', () => {
+  assert.deepEqual(parseOlogicosUsers('u1, u2,u1').ids, ['u1', 'u2']);
+  assert.deepEqual(parseOlogicosUsers('u 1').errors, ['OLOGICOS_ACCOUNT_ID']);
+  const m = mountsJson({ name: 'F1', source: 'file-manager:a', access: 'read' });
+  assert.ok(readConfig({ mounts: m, authMode: 'ologicos' }).errors.includes('NO_ACCOUNTS'));
+  assert.deepEqual(readConfig({ mounts: m, authMode: 'ologicos', ologicosUsers: 'u1' }).errors, []);
 });
 
 test('verrouillage progressif : 5 échecs puis blocage, succès = remise à zéro', () => {
@@ -161,6 +169,30 @@ test('comptes : visibilité par compte, verrouillage après 5 échecs, mot de pa
   await rt.sync({ id: 'smb1', name: 'smb1', satelliteId: null, config: { bindAddress: '127.0.0.1', port: st.cfg.port, authMode: 'users', accounts: 'alice:Alice-Pass-1', mounts: mountsJson({ name: 'ADMIN', source: 'file-manager:a', access: 'write' }) } });
   assert.equal(events.filter((e) => e.type === 'smb-server.auth_failures').length, 1, 'pas de répétition tant que la rafale dure');
   void dirs;
+});
+
+test('comptes OlogicOS : mot de passe de la fiche utilisateur, commun à deux partages ; désactivé ou sans mot de passe refusé', { skip }, async () => {
+  const { rt, instance, ctx } = await setup({ a: { files: { 'a.txt': 'A' }, shareAccess: 'write' } });
+  const { ntHash } = await import('../../../modules/smb-server/backend/smb/crypto.js');
+  const active = { u1: true, u2: true };
+  const hashes = { u1: ntHash('Alice-Pass-1').toString('hex') }; // u2 : aucun mot de passe SMB défini
+  ctx.users = {
+    resolve: async (id) => (id in active ? { id, isActive: active[id], username: id === 'u1' ? 'alice' : 'bob' } : null),
+    getNtHash: async (id) => hashes[id] ?? null,
+  };
+  const cfg = (id) => instance({ authMode: 'ologicos', ologicosUsers: 'u1,u2', mounts: mountsJson({ name: 'F1', source: 'file-manager:a', access: 'read' }) }, id);
+  const st1 = await rt.apply(await cfg('smb1'));
+  const st2 = await rt.apply(await cfg('smb2'));
+  for (const st of [st1, st2]) assert.match((await client(st.cfg.port, 'ls', { user: 'alice', password: 'Alice-Pass-1' })).out, /F1/, 'même mot de passe sur chaque partage');
+  const bob = await client(st1.cfg.port, 'ls', { user: 'bob', password: 'Bob-Pass-22' });
+  assert.match(bob.out + bob.err, /NT_STATUS_LOGON_FAILURE/);
+  hashes.u2 = ntHash('Bob-Pass-22').toString('hex');
+  await rt.apply(await cfg('smb1'));
+  assert.match((await client(st1.cfg.port, 'ls', { user: 'bob', password: 'Bob-Pass-22' })).out, /F1/, 'mot de passe défini après coup');
+  active.u1 = false;
+  await rt.apply(await cfg('smb1'));
+  assert.deepEqual(rt.accountNames(st1), ['bob']);
+  assert.ok(!JSON.stringify(rt.status(st1)).match(/Alice-Pass|Bob-Pass/));
 });
 
 test('écoute : port occupé = résultat down puis reprise ; changement de port ; libération', { skip }, async () => {

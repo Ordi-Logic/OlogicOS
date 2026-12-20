@@ -178,3 +178,36 @@ test('plafond de connexions par IP', async () => {
     assert.equal(m.connections('a'), 2);
   } finally { socks.forEach((s) => s.destroy()); await m.closeAll(); }
 });
+
+test('TCP brut : bindTcp échange des octets, un seul propriétaire par port, pas de mélange avec HTTP, unbind ferme', async () => {
+  const m = createListenerManager({ log: quiet, policy });
+  const port = await freePort();
+  const echo = (sock, info) => { sock.on('data', (d) => sock.end(`${info.clientIp}|${d}`)); };
+  const st = await m.forModule('smb').bindTcp('a', { port, bindAddress: '127.0.0.1', handler: echo });
+  assert.equal(st.tcp.listening, true);
+  const got = await new Promise((resolve, reject) => {
+    const c = net.connect(port, '127.0.0.1', () => c.write('hi'));
+    let out = ''; c.on('data', (d) => { out += d; }); c.on('end', () => resolve(out)); c.on('error', reject);
+  });
+  assert.equal(got, '127.0.0.1|hi');
+  await assert.rejects(m.forModule('smb').bindTcp('b', { port, bindAddress: '127.0.0.1', handler: echo }), { code: 'PORT_TAKEN' });
+  await assert.rejects(m.bind('web', { hosts: ['x.test'], address: '127.0.0.1', bindAddress: '127.0.0.1', http: { port }, handler: () => {} }), { code: 'PORT_PROTOCOL_MISMATCH' });
+  await assert.rejects(m.forModule('smb').bindTcp('c', { port: 70000, handler: echo }), { code: 'INVALID_PORT' });
+  await assert.rejects(m.forModule('smb').bindTcp('c', { port, handler: 'x' }), { code: 'INVALID_INPUT' });
+  await m.forModule('smb').unbindTcp('a');
+  await assert.rejects(new Promise((resolve, reject) => { const c = net.connect(port, '127.0.0.1', resolve); c.on('error', reject); }));
+  await m.closeAll();
+});
+
+test('TCP brut : port occupé = résultat, erreur du handler ferme la connexion', async () => {
+  const m = createListenerManager({ log: quiet, policy });
+  const blocker = net.createServer(); await new Promise((r) => blocker.listen(0, '127.0.0.1', r));
+  const { port } = blocker.address();
+  const st = await m.bindTcp('o', { port, bindAddress: '127.0.0.1', handler: () => { throw new Error('boom'); } });
+  assert.equal(st.tcp.code, 'PORT_IN_USE');
+  await new Promise((r) => blocker.close(r));
+  assert.equal((await m.retry('o')).tcp.listening, true);
+  const closed = await new Promise((resolve) => { const c = net.connect(port, '127.0.0.1'); c.on('close', () => resolve(true)); c.on('error', () => {}); });
+  assert.equal(closed, true);
+  await m.closeAll();
+});

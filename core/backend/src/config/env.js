@@ -24,11 +24,11 @@ function parseProtocolLimits(raw) {
   return out;
 }
 
-/** `OLOGICOS_SERVER_PORT_RANGE` = « min-max » (défaut 1024-65535). Valeur invalide → défaut. */
+/** `OLOGICOS_SERVER_PORT_RANGE` = « min-max » (défaut 1-65535 : ports standard 80, 443, 445… inclus ; les ports du cœur et des bases restent interdits). Valeur invalide → défaut. */
 export function portRange(v) {
   const m = /^\s*(\d{1,5})\s*-\s*(\d{1,5})\s*$/.exec(String(v ?? ''));
-  const [a, b] = m ? [Number(m[1]), Number(m[2])] : [1024, 65535];
-  return a >= 1 && b <= 65535 && a <= b ? { min: a, max: b } : { min: 1024, max: 65535 };
+  const [a, b] = m ? [Number(m[1]), Number(m[2])] : [1, 65535];
+  return a >= 1 && b <= 65535 && a <= b ? { min: a, max: b } : { min: 1, max: 65535 };
 }
 
 export function loadConfig(env = process.env) {

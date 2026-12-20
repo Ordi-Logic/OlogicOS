@@ -136,9 +136,8 @@
       "ipDeny": "203.0.113.0/24",
       "port": "445"
     },
-    "ologicosHint": "Comptes OlogicOS : la connexion utilise l'identifiant OlogicOS et un mot de passe SMB unique par utilisateur, commun à tous les partages (chacun le définit dans l'onglet « Mon mot de passe SMB » du module ; un admin peut aussi le définir ici). Un compte désactivé ou sans mot de passe n'a pas accès.",
+    "ologicosHint": "Comptes OlogicOS : la connexion utilise l'identifiant OlogicOS et un mot de passe SMB unique par utilisateur, commun à tous les partages. Chaque utilisateur le définit lui-même dans « Mon profil » (ou l'onglet « Mon mot de passe SMB » du module) ; un administrateur ne peut ni le définir ni le retirer. Un compte désactivé ou sans mot de passe n'a pas accès.",
     "ologicosTitle": "Comptes OlogicOS autorisés",
-    "ologicosPassword": "Mot de passe SMB (8 caractères min.)",
     "ologicosManual": "Liste des utilisateurs indisponible : saisissez un identifiant d'utilisateur par ligne.",
     "ologicosExisting": "déjà autorisé",
     "removeAccount": "Retirer",
@@ -146,7 +145,11 @@
     "accountsEditHint": "Un compte par ligne (nom:motdepasse) : ajoute le compte, ou remplace son mot de passe s'il existe. Les autres comptes ne sont pas touchés.",
     "pwSet": "mot de passe SMB défini",
     "pwUnset": "aucun mot de passe SMB",
-    "pwDefine": "Définir"
+    "ologicosNone": "Aucun utilisateur autorisé.",
+    "ologicosMissing": "compte introuvable",
+    "ologicosFilter": "Filtrer les utilisateurs",
+    "ologicosAdd": "Ajouter un utilisateur…",
+    "ologicosNoMore": "Tous les utilisateurs sont déjà ajoutés"
   },
   "events": {
     "server_down": "Serveur SMB hors service",

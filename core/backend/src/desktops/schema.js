@@ -28,16 +28,17 @@ export const widgetSchema = {
 const idParam = { type: 'object', required: ['id'], properties: { id: { type: 'string', minLength: 1, maxLength: 40 } } };
 const name = { type: 'string', minLength: 1, maxLength: 40, pattern: '\\S' };
 const icon = { enum: DESKTOP_ICONS };
+const visibility = { enum: ['private', 'shared'] };
 // `null` = retour à l'accent du thème.
 const accent = { anyOf: [{ enum: DESKTOP_ACCENTS }, { type: 'null' }] };
 
 export const desktopSchemas = {
   idParam,
-  create: { type: 'object', additionalProperties: false, properties: { name, icon, accentThemeOverride: accent } },
+  create: { type: 'object', additionalProperties: false, properties: { name, icon, accentThemeOverride: accent, visibility } },
   update: {
     type: 'object', additionalProperties: false, required: ['rev'], minProperties: 2,
     properties: {
-      rev: { type: 'integer', minimum: 0 }, name, icon, accentThemeOverride: accent,
+      rev: { type: 'integer', minimum: 0 }, name, icon, accentThemeOverride: accent, visibility,
       widgets: { type: 'array', maxItems: MAX_WIDGETS_PER_DESKTOP, items: widgetSchema },
     },
   },

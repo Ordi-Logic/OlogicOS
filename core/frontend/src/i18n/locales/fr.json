@@ -527,7 +527,10 @@
       "emerald": "Émeraude",
       "violet": "Violet",
       "rose": "Rose"
-    }
+    },
+    "shared": "Bureaux partagés",
+    "duplicate": "Dupliquer",
+    "visibilityHint": "Un bureau partagé est visible en lecture seule par les autres, qui peuvent le dupliquer ; les widgets liés à des instances privées sont masqués pour eux."
   },
   "kiosk": {
     "enter": "Mode Kiosque (mur d'écrans)",
@@ -951,7 +954,17 @@
         "completed": "Déployé et enrôlé",
         "failed": "Déploiement échoué ({{code}})"
       },
-      "updateSteps": {"start": "démarrage", "prerequisites": "prérequis", "build": "construction de l’image", "pull": "téléchargement de l’image", "replace": "remplacement du conteneur", "reconnect": "attente de la reconnexion", "cleanup": "nettoyage", "done": "terminé", "failed": "échec"},
+      "updateSteps": {
+        "start": "démarrage",
+        "prerequisites": "prérequis",
+        "build": "construction de l’image",
+        "pull": "téléchargement de l’image",
+        "replace": "remplacement du conteneur",
+        "reconnect": "attente de la reconnexion",
+        "cleanup": "nettoyage",
+        "done": "terminé",
+        "failed": "échec"
+      },
       "dockerHost": "Hôte Docker lié : {{name}}",
       "dockerHostNone": "Aucun hôte Docker lié",
       "dockerHostLink": "Lier un hôte Docker",
@@ -1686,5 +1699,16 @@
     "failed": "Impossible de continuer : ce site n'accepte pas l'identification par le portail ou la demande a expiré.",
     "retry": "Revenir au portail",
     "invalid": "Demande de connexion invalide."
+  },
+  "visibility": {
+    "label": "Visibilité",
+    "private": "Privé",
+    "shared": "Partagé",
+    "privateHint": "Visible uniquement par son propriétaire et les administrateurs.",
+    "sharedHint": "Visible et utilisable par les autres utilisateurs autorisés ; seul le propriétaire (ou un administrateur) peut le modifier.",
+    "hint": "Privé : vous et les administrateurs. Partagé : tous les utilisateurs autorisés, en lecture et usage seulement.",
+    "vaultHint": "Un identifiant partagé reste invisible dans sa valeur : les autres l'utilisent sans le révéler. Une instance partagée peut utiliser un identifiant privé.",
+    "makeShared": "Partager {{name}}",
+    "makePrivate": "Rendre {{name}} privé"
   }
 }

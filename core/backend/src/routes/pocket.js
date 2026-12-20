@@ -1,4 +1,5 @@
 import { restrictedSet } from '../auth/access.js';
+import { canSee } from '../auth/ownership.js';
 
 /**
  * Actions rapides de la vue mobile « Pocket » (`ui.pocket.quickActions` des manifestes).
@@ -26,7 +27,7 @@ export async function pocketRoutes(app, { registry, service, runtime }) {
     if (!tool) return reply.code(404).send({ error: 'not_found' });
     if ((action.confirm || tool.destructive === true) && confirmed !== true) return reply.code(409).send({ error: 'confirmation_required' });
 
-    const instances = (await service.list({ moduleId })).filter((i) => i.enabled);
+    const instances = (await service.list({ moduleId })).filter((i) => i.enabled && canSee(req.currentUser, i));
     const target = instanceId ? instances.find((i) => i.id === instanceId) : instances[0];
     if (!target) return reply.code(404).send({ error: 'instance_not_found' });
 

@@ -7,7 +7,7 @@ import type { Desktop, DesktopAccent } from '../types';
 
 /** Persistance des bureaux virtuels (`/api/desktops`) : sauvegarde automatique par bureau, opérations structurelles immédiates. */
 const DEBOUNCE_MS = 800;
-const signature = (d: Pick<Desktop, 'name' | 'icon' | 'accentThemeOverride' | 'widgets'>) => JSON.stringify([d.name, d.icon, d.accentThemeOverride, d.widgets]);
+const signature = (d: Pick<Desktop, 'name' | 'icon' | 'accentThemeOverride' | 'widgets' | 'visibility'>) => JSON.stringify([d.name, d.icon, d.accentThemeOverride, d.widgets, d.visibility ?? 'private']);
 
 /** Dernier contenu connu du serveur, par bureau (évite de réécrire ce qui vient d'être chargé). */
 const saved = new Map<string, string>();
@@ -39,7 +39,7 @@ async function flush(id: string): Promise<void> {
   const sig = signature(d);
   try {
     const res = await apiFetch<Desktop>(`/api/desktops/${encodeURIComponent(id)}`, {
-      method: 'PUT', json: { rev: d.rev, name: d.name, icon: d.icon, accentThemeOverride: d.accentThemeOverride, widgets: d.widgets },
+      method: 'PUT', json: { rev: d.rev, name: d.name, icon: d.icon, accentThemeOverride: d.accentThemeOverride, widgets: d.widgets, visibility: d.visibility ?? 'private' },
     });
     saved.set(id, sig);
     useDesktop.getState().setRev(id, res.rev);
@@ -79,7 +79,7 @@ export function startDesktopAutosave(): () => void {
     const before = new Map(prev.desktops.map((d) => [d.id, d]));
     for (const d of s.desktops) {
       const p = before.get(d.id);
-      const changed = !p || p.widgets !== d.widgets || p.name !== d.name || p.icon !== d.icon || p.accentThemeOverride !== d.accentThemeOverride;
+      const changed = !p || p.widgets !== d.widgets || p.name !== d.name || p.icon !== d.icon || p.accentThemeOverride !== d.accentThemeOverride || p.visibility !== d.visibility;
       if (changed && saved.has(d.id) && saved.get(d.id) !== signature(d)) schedule(d.id);
     }
   });
@@ -90,6 +90,20 @@ export async function createDesktop(name: string, icon = 'grid', accent: Desktop
   if (useDesktop.getState().desktops.length >= MAX_DESKTOPS) return null;
   try {
     const d = await apiFetch<Desktop>('/api/desktops', { method: 'POST', json: { name, icon, accentThemeOverride: accent } });
+    saved.set(d.id, signature(d));
+    useDesktop.getState().addDesktop(d, true);
+    return d.id;
+  } catch (e) {
+    notify(e instanceof ApiError && e.status === 409 ? 'desktops.limitReached' : 'desktops.saveError');
+    return null;
+  }
+}
+
+/** Copie un bureau partagé par un autre utilisateur dans ses propres bureaux (privé, widgets filtrés par le serveur). */
+export async function duplicateDesktop(id: string): Promise<string | null> {
+  if (useDesktop.getState().desktops.length >= MAX_DESKTOPS) { notify('desktops.limitReached'); return null; }
+  try {
+    const d = await apiFetch<Desktop>(`/api/desktops/${encodeURIComponent(id)}/duplicate`, { method: 'POST' });
     saved.set(d.id, signature(d));
     useDesktop.getState().addDesktop(d, true);
     return d.id;

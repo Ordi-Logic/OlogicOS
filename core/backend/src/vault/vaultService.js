@@ -6,6 +6,7 @@ import { open, seal } from './envelope.js';
 import { vaultError } from './errors.js';
 import { applySlot, slotFor } from './slots.js';
 import { hostsOf, isTargetRule, targetsAllowed } from './targets.js';
+import { isVisibility, visibilityOf } from '../auth/ownership.js';
 import { CREDENTIAL_TYPES, PAYLOAD_SCHEMAS, usernamePreviewOf } from './types.js';
 
 const ROLES = ['admin', 'operator'];
@@ -20,6 +21,7 @@ const META_SCHEMA = {
     tags: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 40 } },
     expiresAt: { type: ['string', 'null'], maxLength: 40 },
     rotationReminderDays: { type: ['integer', 'null'], minimum: 1, maximum: 365 },
+    visibility: { enum: ['private', 'shared'] },
   },
 };
 const ACCESS_SCHEMA = {
@@ -39,15 +41,22 @@ const validPayload = Object.fromEntries(CREDENTIAL_TYPES.map((t) => [t, ajv.comp
 const where = (validate) => (validate.errors ?? []).map((e) => e.params?.missingProperty ?? e.params?.additionalProperty ?? (e.instancePath.replace(/^\//, '') || '(racine)'));
 
 const userId = (u) => String(u._id);
+/** Partager une entrée la rend utilisable (Blind-Use) par les opérateurs, sauf si l'accès est déjà ouvert à ce rôle. */
+const opensToOperators = (access) => access.allowedRoles.includes('operator') || access.allowBlindUseForOperators === true;
+const shareDefaults = (access) => {
+  if (!access.allowedRoles.includes('operator') && access.allowBlindUseForOperators !== true) access.allowBlindUseForOperators = true;
+};
 
 /** Droits d'un utilisateur sur une entrée. `user` null = appel système (démarrage, MCP déjà autorisé). */
 export function accessOf(user, entry) {
-  if (user?.role === 'admin') return { visible: true, canReveal: true, canUse: true, canEdit: true, canManageAccess: true, owner: entry.ownerId === userId(user) };
-  if (user?.role !== 'operator') return { visible: false, canReveal: false, canUse: false, canEdit: false, canManageAccess: false, owner: false };
+  if (user?.role === 'admin') return { visible: true, canReveal: true, canUse: true, canEdit: true, canManageAccess: true, canShare: true, owner: entry.ownerId === userId(user) };
+  if (user?.role !== 'operator') return { visible: false, canReveal: false, canUse: false, canEdit: false, canManageAccess: false, canShare: false, owner: false };
   const owner = entry.ownerId !== null && entry.ownerId === userId(user);
+  // Entrée privée : propriétaire (et admin) uniquement. Les instances qui l'utilisent restent servies par le système (`user` null).
+  if (!owner && visibilityOf(entry) === 'private') return { visible: false, canReveal: false, canUse: false, canEdit: false, canManageAccess: false, canShare: false, owner: false };
   const inRoles = entry.accessControl.allowedRoles.includes('operator');
   const visible = owner || inRoles || entry.accessControl.allowBlindUseForOperators === true;
-  return { visible, canReveal: owner || inRoles, canUse: visible, canEdit: owner, canManageAccess: false, owner };
+  return { visible, canReveal: owner || inRoles, canUse: visible, canEdit: owner, canManageAccess: false, canShare: owner, owner };
 }
 
 function parseMeta(input, { partial }) {
@@ -106,7 +115,7 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     return {
       id: entry.id, label: entry.label, folder: entry.folder, type: entry.type, usernamePreview: entry.usernamePreview,
       description: entry.description, tags: entry.tags, expiresAt: entry.expiresAt, rotationReminderDays: entry.rotationReminderDays,
-      accessControl: entry.accessControl,
+      accessControl: entry.accessControl, visibility: visibilityOf(entry), isOwner: a.owner, canShare: a.canShare,
       createdBy: entry.createdBy, createdAt: entry.createdAt, updatedAt: entry.updatedAt, lastUsedAt: entry.lastUsedAt,
       canReveal: a.canReveal, canUse: a.canUse, canEdit: a.canEdit, canManageAccess: a.canManageAccess,
       usageCount,
@@ -140,10 +149,13 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     const m = parseMeta(meta, { partial: false });
     const payload = parsePayload(type, secretPayload);
     const access = parseAccess(accessControl ?? {}, { allowedRoles: ['admin'], allowBlindUseForOperators: false, allowedTargets: [] });
+    // Un accès explicitement ouvert aux opérateurs (accessControl) vaut partage ; sinon privé par défaut.
+    const visibility = isVisibility(m.visibility) ? m.visibility : (opensToOperators(access) ? 'shared' : 'private');
+    if (visibility === 'shared') shareDefaults(access);
     const id = randomUUID();
     const now = new Date();
     const entry = {
-      id, type, label: m.label, folder: m.folder ?? '', description: m.description ?? '', tags: m.tags ?? [],
+      id, type, visibility, label: m.label, folder: m.folder ?? '', description: m.description ?? '', tags: m.tags ?? [],
       expiresAt: m.expiresAt ?? null, rotationReminderDays: m.rotationReminderDays ?? null,
       usernamePreview: usernamePreviewOf(type, payload), accessControl: access,
       encryptedPayload: seal(crypto, id, type, payload),
@@ -164,6 +176,9 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
       if (type !== undefined && type !== entry.type) throw vaultError(400, 'VAULT_INVALID', { fields: ['type'] });
       const set = { ...parseMeta(meta, { partial: true }), updatedAt: new Date() };
       if (accessControl !== undefined) set.accessControl = parseAccess(accessControl, entry.accessControl);
+      if (set.visibility === undefined && set.accessControl && visibilityOf(entry) === 'private' && opensToOperators(set.accessControl)) set.visibility = 'shared';
+      if (set.visibility !== undefined && !a.canShare) throw vaultError(403, 'VAULT_FORBIDDEN');
+      if (set.visibility === 'shared' && visibilityOf(entry) !== 'shared') { set.accessControl = set.accessControl ?? structuredClone(entry.accessControl); shareDefaults(set.accessControl); }
       const linked = usersOf(await instances.list(), entry.id);
       let rotated = [];
       if (secretPayload !== undefined) {

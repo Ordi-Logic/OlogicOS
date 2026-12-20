@@ -38,6 +38,7 @@ export async function vaultRoutes(app, { vault, audit }) {
     try {
       const updated = await vault.update(req.currentUser, req.params.id, req.body);
       await record(req, 'UPDATE', { credential: updated });
+      if (req.body.visibility !== undefined) await record(req, 'VISIBILITY_CHANGE', { credential: updated });
       return updated;
     } catch (e) {
       if (e?.vault) await record(req, 'UPDATE', { credentialId: req.params.id, outcome: 'failure', reason: e.code });

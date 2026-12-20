@@ -527,7 +527,10 @@
       "emerald": "Emerald",
       "violet": "Violet",
       "rose": "Rose"
-    }
+    },
+    "shared": "Shared desktops",
+    "duplicate": "Duplicate",
+    "visibilityHint": "A shared desktop is visible read-only to others, who can duplicate it; widgets tied to private instances are hidden from them."
   },
   "kiosk": {
     "enter": "Kiosk mode (wall display)",
@@ -951,7 +954,17 @@
         "completed": "Deployed and enrolled",
         "failed": "Deployment failed ({{code}})"
       },
-      "updateSteps": {"start": "starting", "prerequisites": "prerequisites", "build": "building image", "pull": "pulling image", "replace": "replacing container", "reconnect": "waiting for reconnection", "cleanup": "cleaning up", "done": "done", "failed": "failed"},
+      "updateSteps": {
+        "start": "starting",
+        "prerequisites": "prerequisites",
+        "build": "building image",
+        "pull": "pulling image",
+        "replace": "replacing container",
+        "reconnect": "waiting for reconnection",
+        "cleanup": "cleaning up",
+        "done": "done",
+        "failed": "failed"
+      },
       "dockerHost": "Linked Docker host: {{name}}",
       "dockerHostNone": "No Docker host linked",
       "dockerHostLink": "Link a Docker host",
@@ -1686,5 +1699,16 @@
     "failed": "Cannot continue: this site does not accept portal sign-in or the request has expired.",
     "retry": "Back to the portal",
     "invalid": "Invalid sign-in request."
+  },
+  "visibility": {
+    "label": "Visibility",
+    "private": "Private",
+    "shared": "Shared",
+    "privateHint": "Visible only to its owner and administrators.",
+    "sharedHint": "Visible and usable by other authorized users; only the owner (or an administrator) can change it.",
+    "hint": "Private: you and administrators. Shared: all authorized users, read and use only.",
+    "vaultHint": "A shared credential never exposes its value: others use it without revealing it. A shared instance can use a private credential.",
+    "makeShared": "Share {{name}}",
+    "makePrivate": "Make {{name}} private"
   }
 }

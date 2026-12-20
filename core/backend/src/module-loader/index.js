@@ -127,6 +127,8 @@ export function principalFor(moduleId, o = {}) {
     // Une liste explicite s'applique telle quelle : vide = aucun module, jamais « tous ».
     modules: Array.isArray(o.modules) ? o.modules : ['*'], readOnly: o.readOnly === true,
     ...(o.role ? { role: String(o.role) } : {}),
+    // Utilisateur pour qui on agit : borne les instances privées des autres (absent = service interne, non filtré).
+    ...(o.userId ? { userId: String(o.userId) } : {}),
     ...(o.internal === true ? { internal: true } : {}),
   };
 }

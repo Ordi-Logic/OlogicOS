@@ -12,6 +12,12 @@ export function createDesktopsRepo(db) {
   return {
     list: (userId) => col.find({ userId: String(userId) }).sort({ order: 1, _id: 1 }).toArray(),
     count: (userId) => col.countDocuments({ userId: String(userId) }),
+    /** Bureaux partagés des AUTRES utilisateurs (lecture seule côté appelant). */
+    listShared: (userId) => col.find({ visibility: 'shared', userId: { $ne: String(userId) } }).sort({ userId: 1, order: 1 }).toArray(),
+    async findShared(id) {
+      const _id = oid(id);
+      return _id ? col.findOne({ _id, visibility: 'shared' }) : null;
+    },
     async insert(doc) {
       const { insertedId } = await col.insertOne({ ...doc });
       return { ...doc, _id: insertedId };
@@ -45,6 +51,8 @@ export function createMemoryDesktopsRepo() {
   return {
     list: async (userId) => mine(userId).sort((a, b) => a.order - b.order).map((d) => structuredClone(d)),
     count: async (userId) => mine(userId).length,
+    listShared: async (userId) => docs.filter((d) => d.visibility === 'shared' && d.userId !== String(userId)).map((d) => structuredClone(d)),
+    findShared: async (id) => { const d = docs.find((x) => x._id === id && x.visibility === 'shared'); return d ? structuredClone(d) : null; },
     async insert(doc) {
       if (doc.seed && mine(doc.userId).some((d) => d.seed)) throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
       const d = structuredClone({ ...doc, userId: String(doc.userId), _id: `d${++n}` });

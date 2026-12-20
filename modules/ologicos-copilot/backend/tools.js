@@ -11,7 +11,7 @@ const SELF_PREFIX = 'ologicos_copilot_';
  */
 /** Options de principal `ctx.mcp` pour un utilisateur : son rôle et, s'il est restreint, ses modules autorisés. */
 export const scopeOf = (actor) => ({
-  actor: actor.id, role: actor.role,
+  actor: actor.id, role: actor.role, userId: actor.id,
   ...(actor.role !== 'admin' && Array.isArray(actor.allowedModules) ? { modules: actor.allowedModules } : {}),
 });
 

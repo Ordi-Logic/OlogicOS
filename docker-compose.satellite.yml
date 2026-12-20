@@ -9,6 +9,9 @@ services:
     build: .
     image: ologicos:latest
     restart: unless-stopped
+    # Scan réseau : en bridge, le conteneur ne voit pas le L2 du site et les adresses MAC restent vides (« Hors segment local »).
+    # Le satellite ne publie aucun port (connexion sortante uniquement) : le mode hôte est sans risque d'exposition. Décommenter :
+    # network_mode: host
     environment:
       OLOGICOS_ROLE: satellite
       OLOGICOS_MASTER_URL: ${OLOGICOS_MASTER_URL:?URL du canal satellite du maître requise (https://hôte:3001)}

@@ -77,3 +77,9 @@ Une instance peut être placée sur plusieurs nœuds (failover ou réplication) 
 
 ## API (admin)
 `GET|POST /api/system/satellites`, `POST …/:id/enroll-token`, `POST …/:id/revoke`, `DELETE …/:id`. Code : `core/backend/src/satellites/` (maître) et `core/backend/src/satellite/` (agent).
+
+## Satellite Docker et scan réseau (adresses MAC)
+Une adresse MAC n'est visible que sur le **même segment L2**. Un satellite Docker en réseau `bridge` (défaut) ne voit que le sous-réseau interne de Docker : le module `network-scanner` affiche alors « Hors segment local » à la place de la MAC pour les hôtes du site.
+- **Recommandé** : décommenter `network_mode: host` dans `docker-compose.satellite.yml`. Le satellite n'ouvre aucun port (connexion sortante uniquement) ; le mode hôte n'expose donc rien de plus. (`macvlan` convient aussi.)
+- L'image embarque `iproute2` (`ip neigh`) et `nmap` (`setcap cap_net_raw`). Quand la table ARP du noyau n'a pas la MAC d'un hôte vivant du segment, le scanner tente un ARP ciblé (`nmap -sn -PR`). Sans `NET_RAW` ou sans nmap, ce repli est ignoré (jamais d'erreur).
+- Hôtes derrière un routeur ou un autre VLAN : aucune MAC n'est possible depuis ce site. Déployez un satellite dans ce segment.

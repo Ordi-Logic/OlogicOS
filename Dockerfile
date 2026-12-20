@@ -12,8 +12,9 @@ RUN npm ci && npm run build -w @ologicos/frontend
 # --- 2. runtime : image légère, dépendances de production uniquement, utilisateur non-root ---
 FROM node:22-slim AS runtime
 ENV NODE_ENV=production DEPLOYMENT_MODE=docker OLOGICOS_DATA_DIR=/data/ologicos HOST=0.0.0.0 PORT=3000
-RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping openssh-client curl ipmitool mariadb-client smbclient ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping iproute2 nmap libcap2-bin openssh-client curl ipmitool mariadb-client smbclient ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
+    && setcap cap_net_raw,cap_net_admin+eip "$(command -v nmap)" \
     && useradd --system --create-home --uid 10001 --shell /usr/sbin/nologin ologicos \
     && mkdir -p /data/ologicos && chown -R ologicos:ologicos /data/ologicos
 WORKDIR /app

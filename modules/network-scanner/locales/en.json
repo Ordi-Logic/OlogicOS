@@ -110,6 +110,8 @@
     "ip": "IP address",
     "name": "Name",
     "mac": "MAC / vendor",
+    "macReason": { "not-local-segment": "Not on local segment", "unresolved": "Unresolved" },
+    "macReasonHint": { "not-local-segment": "This host is not on the same local network as OlogicOS: the MAC is only visible on the same segment (VLAN, router, bridged container).", "unresolved": "Same network segment, but the host did not answer ARP resolution during the scan." },
     "latency": "Latency",
     "ports": "Open ports",
     "status": "Status",

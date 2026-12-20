@@ -7,6 +7,7 @@ import Matrix from './tabs/Matrix';
 import Changes from './tabs/Changes';
 import AdHoc from './tabs/AdHoc';
 import Services from './tabs/Services';
+import OuiStatus from './components/OuiStatus';
 import { applyFilter, startScans, useInventory, useScanProgress, useServices, MODULE, type FilterKey, type Host } from './useScanner';
 
 const TABS = ['services', 'inventory', 'matrix', 'changes', 'adhoc'] as const;
@@ -85,6 +86,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
           </div>
         </>
       )}
+      <OuiStatus canAct={canAct} />
       {selected && <HostDrawer host={selected} canAct={canAct} onClose={() => setSelected(null)} onSaved={onSaved} />}
     </div>
   );

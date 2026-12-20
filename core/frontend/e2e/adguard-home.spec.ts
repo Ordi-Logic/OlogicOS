@@ -78,7 +78,7 @@ test('adguard-home : dock, tableau de bord, pause, exception depuis le journal, 
     const c = new Client({ name: 'e2e', version: '1' });
     await c.connect(new StreamableHTTPClientTransport(new URL(`${BACKEND}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${MCP_KEY}` } } }));
     const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('adguard_home_')).sort();
-    expect(names).toEqual(['adguard_home_get_stats', 'adguard_home_manage_dns_rewrite', 'adguard_home_search_query_log', 'adguard_home_set_protection', 'adguard_home_toggle_custom_rule']);
+    expect(names).toEqual(['adguard_home_get_stats', 'adguard_home_list_dns_rewrites', 'adguard_home_manage_dns_rewrite', 'adguard_home_search_query_log', 'adguard_home_set_protection', 'adguard_home_toggle_custom_rule']);
     const r = await c.callTool({ name: 'adguard_home_get_stats', arguments: { instanceId: id } });
     expect(JSON.stringify(r)).toContain('ads.example');
     expect(JSON.stringify(r)).not.toContain(PASS);

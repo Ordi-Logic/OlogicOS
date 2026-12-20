@@ -19,6 +19,9 @@ export interface PrintJob { id: string; ts: string; name: string; source: string
 
 const THROTTLE_MS = 15_000;
 
+/** Un instantané « injoignable » peut ne pas avoir de tableaux (première collecte) : on les garantit. */
+export const normalizeSnapshot = (s: Snapshot | null | undefined): Snapshot | null => (s ? { ...s, errors: s.errors ?? [], lcd: s.lcd ?? [], supplies: s.supplies ?? [], trays: s.trays ?? [] } : null);
+
 export function usePrinter(instanceId: string | undefined) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState(false);
@@ -28,7 +31,7 @@ export function usePrinter(instanceId: string | undefined) {
     last.current = Date.now();
     try {
       const r = await apiFetch<{ snapshot: Snapshot | null }>(`${API}/${instanceId}/status${refresh ? '?refresh=true' : ''}`);
-      if (alive.current) { setSnapshot(r.snapshot); setError(false); }
+      if (alive.current) { setSnapshot(normalizeSnapshot(r.snapshot)); setError(false); }
     } catch { if (alive.current) setError(true); }
   }, [instanceId]);
   useEffect(() => { alive.current = true; setSnapshot(null); void load(); return () => { alive.current = false; }; }, [load]);

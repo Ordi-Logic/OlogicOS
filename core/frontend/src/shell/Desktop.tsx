@@ -6,6 +6,7 @@ import { Window } from './Window';
 import { TopBar } from './TopBar';
 import { Dock } from './Dock';
 import { Toasts } from './Toasts';
+import { SupportButton } from './SupportButton';
 import { WidgetGrid } from './WidgetGrid';
 import { coreApp } from '../apps';
 const InstancesApp = lazy(() => import('../apps/InstancesApp'));
@@ -68,6 +69,7 @@ export function Desktop() {
       </div>
       {kioskActive ? <KioskOverlay /> : <TopBar />}
       {(!kioskActive || chromeVisible) && <Dock />}
+      {!kioskActive && <SupportButton />}
       <Toasts />
     </div>
   );

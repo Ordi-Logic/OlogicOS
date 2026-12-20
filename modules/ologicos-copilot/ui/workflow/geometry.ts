@@ -35,7 +35,7 @@ export function curvePoints(s: Pt, t: Pt): Pt[] {
 const inside = (p: Pt, r: Rect, m: number) => p.x > r.x - m && p.x < r.x + r.w + m && p.y > r.y - m && p.y < r.y + r.h + m;
 const overlap = (a: Rect, b: Rect, m: number) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 
-export type LinkProblem = 'rank' | 'backward';
+export type LinkProblem = 'rank';
 interface Link { source: string; target: string; sourceHandle?: string | null }
 
 /** Blocs traversés par la courbe d'un lien (hors source et cible). */
@@ -45,13 +45,13 @@ export function blockers(nodes: FlowNode[], l: Link): FlowNode[] {
   const pts = curvePoints(sourcePoint(s, l.sourceHandle), targetPoint(t));
   return nodes.filter((n) => n.id !== s.id && n.id !== t.id && pts.some((p) => inside(p, rectOf(n), MARGIN)));
 }
-/** Problème d'un lien : ordre des phases ou retour en arrière (le bloc cible doit être à droite). Une traversée de bloc n'en est plus un : `routeLink` contourne. */
+/** Problème d'un lien : seul l'ordre des phases est contraint (sémantique du workflow). La position des blocs est libre : `routeLink` ajuste le trajet. */
 export function linkProblem(nodes: FlowNode[], l: Link): LinkProblem | null {
   const s = nodes.find((n) => n.id === l.source); const t = nodes.find((n) => n.id === l.target);
   if (!s || !t || s.id === t.id || RANK[t.data.type] < RANK[s.data.type] || t.data.type === 'input' || s.data.type === 'output') return 'rank';
-  return sourcePoint(s, l.sourceHandle).x + GAP > targetPoint(t).x ? 'backward' : null;
+  return null;
 }
-/** Tous les problèmes du graphe : liens fautifs (par id) et blocs qui se chevauchent. */
+/** Liens fautifs (ordre des phases, par id) et blocs qui se chevauchent (information : utilisée pour ranger un graphe sans positions à l'ouverture). */
 export function problems(nodes: FlowNode[], edges: Edge[]): { edges: Map<string, LinkProblem>; overlaps: Set<string> } {
   const bad = new Map<string, LinkProblem>(); const overlaps = new Set<string>();
   for (const e of edges) { const p = linkProblem(nodes, e); if (p) bad.set(e.id, p); }
@@ -60,9 +60,6 @@ export function problems(nodes: FlowNode[], edges: Edge[]): { edges: Map<string,
   }
   return { edges: bad, overlaps };
 }
-/** Clés des problèmes (pour comparer avant/après un déplacement). */
-export const problemKeys = (p: ReturnType<typeof problems>): Set<string> => new Set([...[...p.edges].map(([id, k]) => `e:${id}:${k}`), ...[...p.overlaps].map((id) => `o:${id}`)]);
-
 /**
  * Emplacement libre le plus proche (même colonne, décalé verticalement) : pas de chevauchement de bloc (les liens contournent seuls).
  * Retourne `desired` si rien n'est libre (les problèmes restent alors signalés par l'éditeur).
@@ -134,18 +131,22 @@ export function roundedPath(pts: Pt[]): string {
 /**
  * Trajet d'un lien entre deux points : `null` si la courbe de ReactFlow est libre (affichage par défaut), sinon le plus court
  * chemin orthogonal (sortie → couloir → rangée libre au-dessus/au-dessous des blocs → couloir → entrée) qui ne traverse aucun bloc.
+ * Un lien « en arrière » (cible à gauche de la source) est toujours routé : la rangée contourne aussi la source et la cible.
  * Si rien n'est libre, `null` (courbe par défaut).
  */
 export function routeLink(nodes: FlowNode[], l: { source: string; target: string }, s: Pt, t: Pt): { path: string; mid: Pt } | null {
   const others = nodes.filter((n) => n.id !== l.source && n.id !== l.target).map(rectOf);
-  if (!others.length || !curvePoints(s, t).some((p) => others.some((r) => inside(p, r, MARGIN)))) return null;
-  const lane = Math.min(LANE, Math.max(2, (t.x - s.x) / 2));
+  const ends = nodes.filter((n) => n.id === l.source || n.id === l.target).map(rectOf);
+  const backward = t.x - s.x < 2 * LANE;
+  if (!backward && (!others.length || !curvePoints(s, t).some((p) => others.some((r) => inside(p, r, MARGIN))))) return null;
+  const lane = backward ? LANE : Math.min(LANE, Math.max(2, (t.x - s.x) / 2));
   const x1 = s.x + lane; const x2 = t.x - lane;
-  const rows = [...new Set(others.flatMap((r) => [r.y - 14, r.y + r.h + 14]))];
+  const all = backward ? [...others, ...ends] : others;
+  const rows = [...new Set(all.flatMap((r) => [r.y - 14, r.y + r.h + 14]))];
   let best: Pt[] | null = null;
   for (const y of rows) {
     const pts = [s, { x: x1, y: s.y }, { x: x1, y }, { x: x2, y }, { x: x2, y: t.y }, t];
-    if (clear(pts, others) && (!best || length(pts) < length(best))) best = pts;
+    if (clear(pts, others) && clear([pts[2]!, pts[3]!], ends) && (!best || length(pts) < length(best))) best = pts;
   }
   if (!best) return null;
   return { path: roundedPath(best), mid: { x: (best[2]!.x + best[3]!.x) / 2, y: best[2]!.y } };

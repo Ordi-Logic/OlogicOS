@@ -282,10 +282,10 @@ test('MCP : outils, clés lecture seule, validation, audit', async () => {
   const { mk, client, app, admin, repos } = await setup();
   const inst = await mk('M', port);
   const names = (await (await client()).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('adguard_home_')).sort();
-  assert.deepEqual(names, ['adguard_home_get_stats', 'adguard_home_manage_dns_rewrite', 'adguard_home_search_query_log', 'adguard_home_set_protection', 'adguard_home_toggle_custom_rule']);
+  assert.deepEqual(names, ['adguard_home_get_stats', 'adguard_home_list_dns_rewrites', 'adguard_home_manage_dns_rewrite', 'adguard_home_search_query_log', 'adguard_home_set_protection', 'adguard_home_toggle_custom_rule']);
   const ro = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const roNames = (await (await client(ro)).listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('adguard_home_')).sort();
-  assert.deepEqual(roNames, ['adguard_home_get_stats', 'adguard_home_search_query_log']);
+  assert.deepEqual(roNames, ['adguard_home_get_stats', 'adguard_home_list_dns_rewrites', 'adguard_home_search_query_log']);
 
   const c = await client();
   const st = out(await c.callTool({ name: 'adguard_home_get_stats', arguments: { instanceId: inst.id } }));
@@ -300,7 +300,7 @@ test('MCP : outils, clés lecture seule, validation, audit', async () => {
   const pr = out(await c.callTool({ name: 'adguard_home_set_protection', arguments: { instanceId: inst.id, enabled: false, durationSec: 120 } }));
   assert.equal(pr.durationSec, 120); assert.equal(world.protection, false);
   assert.equal(out(await c.callTool({ name: 'adguard_home_manage_dns_rewrite', arguments: { instanceId: inst.id, action: 'add', domain: 'tr.home', answer: '10.0.0.2' } })).changed, true);
-  assert.equal(out(await c.callTool({ name: 'adguard_home_manage_dns_rewrite', arguments: { instanceId: inst.id, action: 'list' } })).rewrites.length, 2);
+  assert.equal(out(await c.callTool({ name: 'adguard_home_list_dns_rewrites', arguments: { instanceId: inst.id } })).rewrites.length, 2);
   assert.equal((await c.callTool({ name: 'adguard_home_manage_dns_rewrite', arguments: { instanceId: inst.id, action: 'add', domain: 'x', answer: 'a b' } }).catch((e) => ({ isError: true, e }))).isError, true);
   assert.equal(out(await c.callTool({ name: 'adguard_home_toggle_custom_rule', arguments: { instanceId: inst.id, domain: 'ok.example', mode: 'allow' } })).rule, '@@||ok.example^');
   assert.ok(world.userRules.includes('@@||ok.example^'));

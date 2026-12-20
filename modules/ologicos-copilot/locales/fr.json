@@ -278,6 +278,9 @@
     "alwaysHelp": "Noms séparés par des virgules (8 max). Ils ne sont chargés que s'ils sont autorisés pour l'utilisateur.",
     "alwaysInvalid": "Noms d'outils invalides ou trop nombreux.",
     "test": {
+      "close": "Fermer",
+      "open": "Ouvrir",
+      "clear": "Effacer le résultat",
       "outputs": "Sortie de chaque bloc",
       "title": "Tester",
       "instance": "Instance du Co-Pilote",
@@ -398,12 +401,10 @@
     "multiHelp": "Chaque cas a sa propre sortie ; « par défaut » est suivie quand aucun cas ne correspond. Retirer un cas supprime son lien.",
     "routerPromptHint": "Ajoutée au prompt du routeur ; ne peut changer ni le format de sortie ni les règles de sécurité",
     "executorPromptHint": "Ajouté au prompt de l'exécuteur de cette branche ; ne peut pas affaiblir les règles de sécurité",
-    "problems": "Des liens reviennent en arrière ou des blocs se chevauchent (liens en pointillés). Déplacez les blocs ou utilisez Auto-organiser.",
+    "problems": "Des liens ne respectent pas l'ordre des phases (liens en pointillés). Supprimez-les et reliez les blocs dans l'ordre.",
     "hints": {
-      "move": "Déplacement annulé : le bloc ne peut pas être posé là (il en chevaucherait un autre ou ferait revenir un lien en arrière).",
       "link": {
-        "rank": "Lien refusé : les blocs s'enchaînent dans l'ordre (entrée → routeur → aiguillage/spécialiste/outils → exécuteur → garde-fou → sortie).",
-        "backward": "Lien refusé : il reviendrait en arrière. Placez le bloc cible à droite du bloc source."
+        "rank": "Lien refusé : les blocs s'enchaînent dans l'ordre (entrée → routeur → aiguillage/spécialiste/outils → exécuteur → garde-fou → sortie)."
       }
     },
     "chat": {

@@ -10,7 +10,7 @@ const F = (key: string, kind: Kind = 'text', o: Partial<Field> = {}): Field => (
 
 const SECTIONS: { id: string; fields: Field[] }[] = [
   { id: 'server', fields: [F('shareName', 'text', { default: 'share' }), F('serverName', 'text', { default: 'OLOGICOS' }), F('workgroup', 'text', { default: 'WORKGROUP' }), F('port', 'number', { default: 445 }), F('bindAddress')] },
-  { id: 'access', fields: [F('authMode', 'select', { default: 'guest', options: ['guest', 'users'] }), F('allowGuestWrite', 'boolean'), F('signing', 'select', { default: 'required', options: ['required', 'enabled'] }), F('accounts', 'secret'), F('ipAllow'), F('ipDeny')] },
+  { id: 'access', fields: [F('authMode', 'select', { default: 'guest', options: ['guest', 'users', 'ologicos'] }), F('allowGuestWrite', 'boolean'), F('signing', 'select', { default: 'required', options: ['required', 'enabled'] }), F('accounts', 'secret'), F('ologicosUsers'), F('ipAllow'), F('ipDeny')] },
   { id: 'limits', fields: [F('maxConnections', 'number', { default: 100 }), F('connectionsPerMin', 'number', { default: 120 }), F('maxFileMb', 'number', { default: 4096 })] },
 ];
 const ALL = SECTIONS.flatMap((s) => s.fields);
@@ -20,6 +20,39 @@ const blank = (): Mount => ({ name: '', source: '', rootPath: '', access: 'read'
 
 function parseMounts(raw: unknown): Mount[] {
   try { const a = JSON.parse(String(raw ?? '[]')); return Array.isArray(a) ? a.map((m) => ({ ...blank(), ...m, users: Array.isArray(m?.users) ? m.users : [] })) : []; } catch { return []; }
+}
+
+/** Navigateur de sous-dossiers d'une source (choix du dossier racine d'un point de montage). La saisie manuelle reste possible. */
+function FolderPicker({ source, node, value, onPick }: { source: string; node: string; value: string; onPick: (p: string) => void }) {
+  const { t } = useTranslation('mod:smb-server');
+  const [open, setOpen] = useState(false);
+  const [path, setPath] = useState('');
+  const [dirs, setDirs] = useState<string[]>([]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open || !source) return;
+    let live = true;
+    apiFetch<{ dirs: string[] }>(`${base}/browse?source=${encodeURIComponent(source)}&node=${encodeURIComponent(node)}&path=${encodeURIComponent(path)}`)
+      .then((r) => { if (live) { setDirs(r.dirs); setFailed(false); } }).catch(() => { if (live) { setDirs([]); setFailed(true); } });
+    return () => { live = false; };
+  }, [open, source, node, path]);
+  const parent = path.split('/').slice(0, -1).join('/');
+  if (!open) return <div><Button onClick={() => { setPath(value.replace(/^\/+|\/+$/g, '')); setOpen(true); }} disabled={!source}>{t('mount.browse')}</Button></div>;
+  return (
+    <div className="flex flex-col gap-1 rounded-md border border-hud-border p-2" data-testid="smb-folder-picker">
+      <span className="font-mono text-xs text-hud-muted">/{path}</span>
+      {failed && <span className="text-xs text-hud-danger">{t('mount.browseFail')}</span>}
+      <ul className="max-h-40 overflow-auto">
+        {path && <li><button type="button" className="text-hud-primary" onClick={() => setPath(parent)}>.. {t('mount.up')}</button></li>}
+        {dirs.map((d) => <li key={d}><button type="button" className="text-hud-primary" onClick={() => setPath(path ? `${path}/${d}` : d)}>{d}</button></li>)}
+        {!failed && dirs.length === 0 && <li className="text-xs text-hud-muted">{t('mount.nodirs')}</li>}
+      </ul>
+      <div className="flex gap-2">
+        <Button onClick={() => { onPick(path); setOpen(false); }} data-testid="smb-folder-pick">{t('mount.pick')}</Button>
+        <Button onClick={() => setOpen(false)}>{t('mount.close')}</Button>
+      </div>
+    </div>
+  );
 }
 
 export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
@@ -32,6 +65,10 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [mounts, setMounts] = useState<Mount[]>(() => parseMounts(c.mounts));
   const [accounts, setAccounts] = useState('');
   const [existing, setExisting] = useState<string[]>([]);
+  const [oloUsers, setOloUsers] = useState<{ id: string; username: string | null; email: string }[] | null>(null);
+  const [oloSel, setOloSel] = useState<string[]>(() => String(c.ologicosUsers ?? '').split(',').map((x) => x.trim()).filter(Boolean));
+  const [pwSet, setPwSet] = useState<Record<string, boolean>>({});
+  const [pwDraft, setPwDraft] = useState<Record<string, string>>({});
   const [sources, setSources] = useState<{ ref: string; name: string; type: string; access: string }[]>([]);
   const [check, setCheck] = useState<{ ok: boolean; problems: string[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -43,20 +80,47 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     apiFetch<{ sources: { ref: string; name: string; type: string; access: string }[] }>(`${base}/sources?node=${encodeURIComponent(node)}`).then((r) => setSources(r.sources)).catch(() => setSources([]));
   }, [node]);
   useEffect(() => {
-    if (instance) apiFetch<{ accounts: string[] }>(`${base}/instances/${instance.id}/accounts`).then((r) => setExisting(r.accounts)).catch(() => setExisting([]));
+    if (instance) apiFetch<{ accounts: string[] }>(`${base}/instances/${instance.id}/accounts`).then((r) => { setExisting(r.accounts); }).catch(() => setExisting([]));
   }, [instance]);
+  useEffect(() => {
+    apiFetch<{ id: string; username: string | null; email: string }[]>('/api/system/users').then((l) => {
+      setOloUsers(l);
+      apiFetch<{ set: Record<string, boolean> }>(`${base}/users/smb-status`, { method: 'POST', json: { ids: l.map((u) => u.id) } }).then((r) => setPwSet(r.set)).catch(() => {});
+    }).catch(() => setOloUsers(null));
+  }, []);
 
   const touch = () => setCheck(null);
+  /** Édition immédiate des comptes d'une instance existante (le serveur fusionne : aucun mot de passe n'est relu). */
+  const editAccounts = async (body: Record<string, unknown>) => {
+    if (!instance) return;
+    setErr(null);
+    try {
+      const r = await apiFetch<{ accounts: string[] }>(`${base}/instances/${instance.id}/accounts`, { method: 'PATCH', json: body });
+      setExisting(r.accounts); touch();
+    } catch (e) { setErr(describe(e)); }
+  };
   const set = (k: string, v: string | boolean) => { setValues((cur) => ({ ...cur, [k]: v })); touch(); };
   const valueOf = (f: Field) => values[f.key] ?? (f.default !== undefined ? (typeof f.default === 'boolean' ? f.default : String(f.default)) : f.kind === 'boolean' ? false : '');
-  const users = String(valueOf(F('authMode'))) === 'users';
+  const mode = String(valueOf(F('authMode')));
+  const users = mode === 'users' || mode === 'ologicos';
+  const olo = mode === 'ologicos';
+  const setUserPw = async (id: string, password: string) => {
+    setErr(null);
+    try { await apiFetch(`${base}/users/${id}/smb`, { method: 'PUT', json: { password } }); setPwSet((c2) => ({ ...c2, [id]: true })); setPwDraft((c2) => ({ ...c2, [id]: '' })); } catch (e) { setErr(describe(e)); }
+  };
+  const clearUserPw = async (id: string) => {
+    setErr(null);
+    try { await apiFetch(`${base}/users/${id}/smb`, { method: 'DELETE' }); setPwSet((c2) => ({ ...c2, [id]: false })); } catch (e) { setErr(describe(e)); }
+  };
+  const toggleOlo = (id: string, on: boolean) => { setOloSel((cur) => (on ? [...new Set([...cur, id])] : cur.filter((x) => x !== id))); touch(); };
   const setMount = (i: number, patch: Partial<Mount>) => { setMounts((cur) => cur.map((m, j) => (j === i ? { ...m, ...patch } : m))); touch(); };
   const invalid = !name.trim() || mounts.length === 0 || mounts.some((m) => !m.name.trim() || !m.source);
 
   const config = () => {
     const out: Record<string, unknown> = {};
     for (const f of ALL) {
-      if (f.key === 'accounts') { if (accounts.trim()) out.accounts = accounts; continue; }
+      if (f.key === 'accounts') { if (!instance && accounts.trim()) out.accounts = accounts; continue; }
+      if (f.key === 'ologicosUsers') { out.ologicosUsers = oloSel.join(','); continue; }
       const v = valueOf(f);
       if (f.kind === 'boolean') { out[f.key] = v === true; continue; }
       const s = String(v);
@@ -83,16 +147,48 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     } catch (x) { setErr(describe(x)); setSaving(false); }
   };
 
+  const oloBlock = () => (
+    <div key="olo" className="flex flex-col gap-2 rounded-md border border-hud-border p-2 text-sm" data-testid="smb-olo-block">
+      <span className="font-medium">{t('settings.ologicosTitle')}</span>
+      {oloUsers ? oloUsers.map((u) => {
+        const login = u.username ?? u.email; const has = pwSet[u.id];
+        return (
+          <div key={u.id} className="flex flex-wrap items-center gap-2" data-testid={`smb-olo-row-${login}`}>
+            <label className="flex min-w-40 items-center gap-2"><input type="checkbox" checked={oloSel.includes(u.id)} onChange={(e) => toggleOlo(u.id, e.target.checked)} data-testid={`smb-olo-user-${login}`} />{login}</label>
+            <span className={`text-xs ${has ? 'text-hud-ok' : 'text-hud-warn'}`}>{t(has ? 'settings.pwSet' : 'settings.pwUnset')}</span>
+            <input type="password" autoComplete="new-password" className={`${inputClass} w-56`} value={pwDraft[u.id] ?? ''} placeholder={t('settings.ologicosPassword')}
+              onChange={(e) => setPwDraft((cur) => ({ ...cur, [u.id]: e.target.value }))} data-testid={`smb-olo-pass-${login}`} />
+            <Button disabled={(pwDraft[u.id] ?? '').length < 8} onClick={() => void setUserPw(u.id, pwDraft[u.id])}>{t('settings.pwDefine')}</Button>
+            {has && <Button onClick={() => void clearUserPw(u.id)}>{t('settings.removeAccount')}</Button>}
+          </div>
+        );
+      }) : (
+        <label className="flex flex-col gap-1">{t('settings.ologicosManual')}
+          <textarea className={`${inputClass} h-20 font-mono text-xs`} value={oloSel.join('\n')} autoComplete="off" spellCheck={false} onChange={(e) => { setOloSel(e.target.value.split(/[\s,]+/).filter(Boolean)); touch(); }} />
+        </label>
+      )}
+      <span className="text-xs text-hud-muted">{t('settings.ologicosHint')}</span>
+    </div>
+  );
+
   const control = (f: Field) => {
     if (f.key === 'allowGuestWrite' && users) return null;
     if (f.key === 'signing' && !users) return null;
+    if (f.key === 'ologicosUsers') return olo ? oloBlock() : null;
     if (f.key === 'accounts') {
       if (!users) return null;
       return (
         <label key={f.key} className="flex flex-col gap-1 text-sm">{t('module.fields.accounts')}
+          {instance && existing.map((n) => (
+            <span key={n} className="flex items-center gap-2" data-testid={`smb-account-${n}`}>
+              <span className="font-mono text-xs">{n}</span>
+              <Button onClick={() => void editAccounts({ remove: [n] })}>{t('settings.removeAccount')}</Button>
+            </span>
+          ))}
           <textarea className={`${inputClass} h-24 font-mono text-xs`} value={accounts} autoComplete="off" spellCheck={false} data-testid="smb-field-accounts"
-            placeholder={instance ? t('settings.keepSecret') : t('settings.hints.accounts')} onChange={(e) => { setAccounts(e.target.value); touch(); }} />
-          <span className="text-xs text-hud-muted">{existing.length > 0 ? t('settings.accountsExisting', { names: existing.join(', ') }) : t('settings.accountsHint')}</span>
+            placeholder={t('settings.hints.accounts')} onChange={(e) => { setAccounts(e.target.value); touch(); }} />
+          {instance && <div><Button onClick={() => { void editAccounts({ add: accounts }).then(() => setAccounts('')); }} disabled={!accounts.trim()} data-testid="smb-accounts-add">{t('settings.addAccounts')}</Button></div>}
+          <span className="text-xs text-hud-muted">{t(instance ? 'settings.accountsEditHint' : 'settings.accountsHint')}</span>
         </label>
       );
     }
@@ -114,14 +210,14 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
         <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} data-testid="smb-field-name" />
       </label>
       {SECTIONS.map((s) => (
-        <HudPanel key={s.id} title={t(`settings.sections.${s.id}`)} collapsible defaultOpen={s.id !== 'limits'} className={PANEL}>
+        <HudPanel key={s.id} title={t(`settings.sections.${s.id}`)} collapsible defaultOpen={false} className={PANEL}>
           <div className="flex flex-col gap-2" data-testid={`smb-section-${s.id}`}>
             {s.id === 'access' && <p className="text-xs text-hud-muted">{t(users ? 'settings.usersHint' : 'settings.guestHint')}</p>}
             {s.fields.map(control)}
           </div>
         </HudPanel>
       ))}
-      <HudPanel title={t('settings.sections.mounts')} defaultOpen className={PANEL}>
+      <HudPanel title={t('settings.sections.mounts')} collapsible defaultOpen={false} className={PANEL}>
         <div className="flex flex-col gap-2" data-testid="smb-section-mounts">
           <p className="text-xs text-hud-muted">{t('settings.mountsHint')}</p>
           {mounts.map((m, i) => (
@@ -136,9 +232,12 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
                   {m.source && !sources.some((s) => s.ref === m.source) && <option value={m.source}>{m.source}</option>}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-sm">{t('mount.rootPath')}
-                <input className={inputClass} value={m.rootPath} placeholder="/" onChange={(e) => setMount(i, { rootPath: e.target.value })} />
-              </label>
+              <div className="flex flex-col gap-1 text-sm">
+                <label className="flex flex-col gap-1">{t('mount.rootPath')}
+                  <input className={inputClass} value={m.rootPath} placeholder="/" onChange={(e) => setMount(i, { rootPath: e.target.value })} data-testid={`smb-mount-root-${i}`} />
+                </label>
+                <FolderPicker source={m.source} node={node} value={m.rootPath} onPick={(p) => setMount(i, { rootPath: p })} />
+              </div>
               <label className="flex flex-col gap-1 text-sm">{t('mount.access')}
                 <select className={inputClass} value={m.access} onChange={(e) => setMount(i, { access: e.target.value as Mount['access'] })} data-testid={`smb-mount-access-${i}`}>
                   {['read', 'write', 'none'].map((a) => <option key={a} value={a}>{t(`module.options.access.${a}`)}</option>)}

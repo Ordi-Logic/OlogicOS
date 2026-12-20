@@ -6,7 +6,7 @@ export const base = '/api/modules/smb-server';
 export interface MountState { name: string; state: string; access: string }
 export interface ShareStatus {
   instanceId: string; name: string; node: string | null; state: 'ok' | 'degraded' | 'down' | 'unknown'; issues: string[]; errors: string[];
-  port: number | null; bindAddress: string | null; serverName: string | null; shareName: string | null; authMode: 'guest' | 'users' | null;
+  port: number | null; bindAddress: string | null; serverName: string | null; shareName: string | null; authMode: 'guest' | 'users' | 'ologicos' | null;
   listening: boolean; listenCode: string | null; mounts: MountState[]; connections: number;
 }
 export interface Totals { connections: number; authOk: number; authFail: number; guest: number; readBytes: number; writeBytes: number; ops: number; peak: number }

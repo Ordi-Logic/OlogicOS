@@ -74,7 +74,8 @@ modules/<module-id>/
 | `events:subscribe` | `ctx.events.onAny`, `ctx.causality.run` | Abonnement global au bus d'événements. |
 | `catalog:read` | `ctx.catalog.listEvents` | Lecture du catalogue d'événements. |
 | `alerts:read` | `ctx.alerts.resolve(mod, inst, evt)` | Lecture seule de la politique d'alerte effective. |
-| `instances:manage` | `ctx.instances.create`, `remove` | Instances du module appelant uniquement (quota 402 + validation). |
+| `users:credential` | `ctx.users.setNtHash\|getNtHash\|clearNtHash` | Hash NT d'un compte (NTLM), chiffré dans sa fiche ; jamais exposé par une API. |
+| `instances:manage` | `ctx.instances.create`, `update` (config seule), `remove` | Instances du module appelant uniquement (quota 402 + validation). |
 | `instances:read` | `ctx.instancesIndex.list`, `installedModules` | Index lecture seule des cibles (sans config ni secret). |
 | `system:policy` | `ctx.policy.get()` | Lecture à chaud de `{ confirmDestructiveTools }`. |
 | `integrations:use` | `ctx.integrations.notify\|email\|storage.*` | Hub de connecteurs du cœur sans jamais exposer les secrets. |

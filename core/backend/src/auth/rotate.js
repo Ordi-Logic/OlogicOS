@@ -4,9 +4,23 @@ import { isEncrypted } from '../crypto/index.js';
 export async function rotateTwoFactorSecrets({ users, crypto, dryRun = false }) {
   const report = { users: 0, secrets: 0, rotated: 0, upToDate: 0, conflicts: 0, failed: [] };
   for (const u of await users.list()) {
+    const id = String(u._id);
+    if (u.ntHash) { // hash NT du partage SMB (`users:credential`), AAD `user:<id>:smb`
+      report.secrets++;
+      if (!isEncrypted(u.ntHash)) report.failed.push({ id, field: 'ntHash', reason: 'format invalide' });
+      else if (u.ntHash.v === crypto.currentKeyId) report.upToDate++;
+      else {
+        try {
+          const aadS = `user:${id}:smb`; const plain = crypto.decrypt(u.ntHash, aadS); const fresh = crypto.encrypt(plain, aadS);
+          if (crypto.decrypt(fresh, aadS) !== plain) throw new Error('relecture différente');
+          report.rotated++; report.users++;
+          if (!dryRun) await users.update(u._id, { ntHash: fresh });
+        } catch (e) { report.failed.push({ id, field: 'ntHash', reason: e.message }); }
+      }
+    }
     const tf = u.twoFactor;
     if (!tf) continue;
-    const id = String(u._id); const aad = `user:${id}:totp`;
+    const aad = `user:${id}:totp`;
     const next = { ...tf }; let dirty = false;
     for (const field of ['secretEncrypted', 'pendingSecretEncrypted']) {
       const payload = tf[field];

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { apiFetch, Button, HudPanel, InstancePicker, Sparkline, StatusDot, inputClass, useInstances } from '@ologicos/sdk';
 import { base, errCode, fmtBytes, usePolled, type AuthLog, type ShareStatus, type Stats } from './api';
 
-type Tab = 'status' | 'traffic' | 'log' | 'password';
+type Tab = 'status' | 'traffic' | 'log';
 const RANGES = ['1h', '24h', '7d', '30d'] as const;
 
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
@@ -36,27 +36,6 @@ function Status({ id }: { id: string }) {
       </div>
       <div><Button onClick={() => void apply()}>{t('actions.apply')}</Button></div>
       {msg && <p className="text-sm text-hud-danger" role="alert">{msg}</p>}
-    </div>
-  );
-}
-
-/** Mot de passe SMB du compte connecté : un seul pour tous les partages (porté par la fiche de l'utilisateur, jamais relu). */
-function MyPassword() {
-  const { t } = useTranslation('mod:smb-server');
-  const { data, reload } = usePolled<{ set: boolean }>(`${base}/me/smb`, 60_000);
-  const [pw, setPw] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const run = async (fn: () => Promise<unknown>, ok: string) => { setMsg(null); try { await fn(); setPw(''); setMsg({ ok: true, text: ok }); await reload(); } catch (e) { setMsg({ ok: false, text: t(`errors.${errCode(e)}`, { defaultValue: t('errors.FAILED') }) }); } };
-  return (
-    <div className="flex max-w-md flex-col gap-2 p-3 text-sm" data-testid="smb-my-password">
-      <p className={data?.set ? 'text-hud-ok' : 'text-hud-warn'}>{t(data?.set ? 'password.set' : 'password.unset')}</p>
-      <p className="text-xs text-hud-muted">{t('password.hint')}</p>
-      <input type="password" autoComplete="new-password" className={inputClass} value={pw} placeholder={t('password.placeholder')} onChange={(e) => setPw(e.target.value)} data-testid="smb-my-password-input" />
-      <div className="flex gap-2">
-        <Button disabled={pw.length < 8} onClick={() => void run(() => apiFetch(`${base}/me/smb`, { method: 'PUT', json: { password: pw } }), t('password.saved'))}>{t('password.save')}</Button>
-        {data?.set && <Button onClick={() => void run(() => apiFetch(`${base}/me/smb`, { method: 'DELETE' }), t('password.removed'))}>{t('settings.removeAccount')}</Button>}
-      </div>
-      {msg && <p role="status" className={msg.ok ? 'text-hud-ok' : 'text-hud-danger'}>{msg.text}</p>}
     </div>
   );
 }
@@ -107,18 +86,18 @@ export default function Workspace({ initialInstanceId }: { initialInstanceId?: s
   const [picked, setPicked] = useState(initialInstanceId ?? '');
   const [tab, setTab] = useState<Tab>('status');
   const id = picked || instances[0]?.id || '';
-  const tabs: Tab[] = ['status', 'traffic', 'log', 'password'];
+  const tabs: Tab[] = ['status', 'traffic', 'log'];
   return (
     <HudPanel title={t('title')} className="h-full" actions={instances.length > 0 ? (
       <div className="w-60"><InstancePicker moduleId="smb-server" value={id} onChange={(v) => setPicked(v ?? '')} /></div>
     ) : undefined}>
-      {!id ? <><p className="p-3 text-sm text-hud-muted">{t('empty')}</p><MyPassword /></> : (
+      {!id ? <p className="p-3 text-sm text-hud-muted">{t('empty')}</p> : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div role="tablist" className="flex gap-1 border-b border-hud-border px-2">
             {tabs.map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-hud-accent text-hud-primary' : 'text-hud-muted'}`} onClick={() => setTab(k)}>{t(`tabs.${k}`)}</button>)}
           </div>
           <div className="min-h-0 flex-1 overflow-auto" role="tabpanel">
-            {tab === 'status' && <Status id={id} />}{tab === 'traffic' && <Traffic id={id} />}{tab === 'log' && <Log id={id} />}{tab === 'password' && <MyPassword />}
+            {tab === 'status' && <Status id={id} />}{tab === 'traffic' && <Traffic id={id} />}{tab === 'log' && <Log id={id} />}
           </div>
         </div>
       )}

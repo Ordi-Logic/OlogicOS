@@ -1784,7 +1784,7 @@
       "preview": "Aperçu"
     },
     "notifications": {
-      "hint": "Vos préférences personnelles de réception des alertes.",
+      "hint": "Notifications à l'écran, son et alertes par courriel (envoyées à votre courriel par l'instance courriel par défaut du hub d'intégrations ; jamais pour une simple information).",
       "inApp": "Notifications dans OlogicOS",
       "email": "Alertes par courriel",
       "sound": "Son à l'arrivée d'une alerte",
@@ -1792,7 +1792,8 @@
       "severity": {
         "info": "Information",
         "warning": "Avertissement",
-        "critical": "Critique"
+        "critical": "Critique",
+        "error": "Erreur"
       }
     }
   }

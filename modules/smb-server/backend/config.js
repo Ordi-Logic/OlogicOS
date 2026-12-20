@@ -48,6 +48,13 @@ export function parseAccounts(text) {
   return { accounts: out, errors: [...new Set(errors)] };
 }
 
+export const USER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** Identifiants des comptes OlogicOS autorisés (liste séparée par des virgules). Aucun mot de passe : il est porté par la fiche de l'utilisateur. */
+export function parseOlogicosUsers(text) {
+  const ids = [...new Set(CSV(text))];
+  return { ids, errors: ids.length > 200 || ids.some((i) => !USER_ID_RE.test(i)) ? ['OLOGICOS_ACCOUNT_ID'] : [] };
+}
+
 export function parseMounts(raw) {
   const errors = [];
   let arr = [];
@@ -80,6 +87,8 @@ export function readConfig(config = {}) {
   const errors = [];
   const accountsParsed = parseAccounts(config.accounts);
   errors.push(...accountsParsed.errors);
+  const olo = parseOlogicosUsers(config.ologicosUsers);
+  errors.push(...olo.errors);
   const mountsParsed = parseMounts(config.mounts);
   errors.push(...mountsParsed.errors);
   const cfg = {
@@ -88,7 +97,7 @@ export function readConfig(config = {}) {
     serverName: String(config.serverName ?? '').trim().toUpperCase() || 'OLOGICOS',
     workgroup: String(config.workgroup ?? '').trim().toUpperCase() || 'WORKGROUP',
     shareName: String(config.shareName ?? '').trim() || 'share',
-    authMode: config.authMode === 'users' ? 'users' : 'guest',
+    authMode: config.authMode === 'users' || config.authMode === 'ologicos' ? config.authMode : 'guest',
     allowGuestWrite: bool(config.allowGuestWrite),
     signing: config.signing === 'enabled' ? 'enabled' : 'required',
     maxConnections: int(config.maxConnections, 100, 1, 2000),
@@ -97,6 +106,7 @@ export function readConfig(config = {}) {
     trustedProxies: [],
     ipAllow: CSV(config.ipAllow), ipDeny: CSV(config.ipDeny),
     accounts: accountsParsed.accounts,
+    ologicosUsers: olo.ids,
     mounts: mountsParsed.mounts,
   };
   if (!Number.isInteger(cfg.port)) errors.push('PORT');
@@ -105,6 +115,7 @@ export function readConfig(config = {}) {
   if (!/^[A-Za-z0-9][A-Za-z0-9 _-]{0,79}$/.test(cfg.shareName) || cfg.shareName.toLowerCase() === 'ipc$') errors.push('SHARE_NAME');
   if (cfg.ipAllow.some((e) => !validIp(e)) || cfg.ipDeny.some((e) => !validIp(e))) errors.push('IP');
   if (cfg.mounts.length === 0 && !errors.includes('MOUNTS_JSON')) errors.push('MOUNTS_EMPTY');
+  if (cfg.authMode === 'ologicos' && cfg.accounts.length + cfg.ologicosUsers.length === 0) errors.push('NO_ACCOUNTS');
   if (cfg.authMode === 'users') {
     if (cfg.accounts.length === 0) errors.push('NO_ACCOUNTS');
     const names = new Set(cfg.accounts.map((a) => a.name.toLowerCase()));
@@ -116,4 +127,4 @@ export function readConfig(config = {}) {
 /** Empreinte de la partie réseau : un changement relie le port. */
 export const networkSignature = (c) => `${c.port}|${c.bindAddress}`;
 /** Empreinte de tout ce qui change le comportement des sessions déjà ouvertes (elles sont alors fermées). */
-export const policySignature = (c) => JSON.stringify([c.authMode, c.signing, c.allowGuestWrite, c.shareName, c.serverName, c.mounts, c.accounts.map((a) => a.name)]);
+export const policySignature = (c, extra = []) => JSON.stringify([c.authMode, c.signing, c.allowGuestWrite, c.shareName, c.serverName, c.mounts, c.accounts.map((a) => a.name), extra]);

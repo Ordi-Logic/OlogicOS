@@ -57,6 +57,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const [dialog, setDialog] = useState<Dialog>(null);
   const [showAll, setShowAll] = useState(false); // vue « toutes les instances » (tous modules)
   const [cat, setCat] = useState('all');
+  const [openCats, setOpenCats] = useState<Set<string>>(new Set()); // catégories dépliées (réduites par défaut)
   const [query, setQuery] = useState('');
   const [formTab, setFormTab] = useState<'config' | 'alerts'>('config');
   const [runOn, setRunOn] = useState<string | null>(null); // satellite choisi à la création
@@ -82,6 +83,17 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     const q = query.trim().toLowerCase();
     return (cat === 'all' || catOf(m) === cat) && (!q || `${modName(m)} ${m.id}`.toLowerCase().includes(q));
   });
+  // Groupé par catégorie (triée par libellé), modules triés alphabétiquement ; recherche/filtre = tout déplier.
+  const forceOpen = query.trim() !== '' || cat !== 'all';
+  const groups = useMemo(() => {
+    const by = new Map<string, ModuleInfo[]>();
+    for (const m of shownModules) by.set(catOf(m), [...(by.get(catOf(m)) ?? []), m]);
+    const cmp = (a: string, b: string) => a.localeCompare(b, i18n.language, { sensitivity: 'base' });
+    return [...by.entries()]
+      .map(([c, mods]) => [c, [...mods].sort((a, b) => cmp(modName(a), modName(b)))] as [string, ModuleInfo[]])
+      .sort((a, b) => cmp(catLabel(a[0]), catLabel(b[0])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownModules, i18n.language]);
 
   const save = useMutation({
     mutationFn: ({ draft, instance }: { draft: InstanceDraft; instance: Instance | null }) =>
@@ -159,24 +171,42 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
           <span className="min-w-0 flex-1">{t('instances.all')}</span>
           <span className="text-xs text-hud-muted">{instances.length}</span>
         </button>
-        <ul className="flex flex-col gap-1">
-          {shownModules.length === 0 && <li className="px-2 py-1 text-xs text-hud-muted">{t('instances.noMatch')}</li>}
-          {shownModules.map((m) => {
-            const n = instances.filter((i) => i.moduleId === m.id).length;
+        {shownModules.length === 0 && <p className="px-2 py-1 text-xs text-hud-muted">{t('instances.noMatch')}</p>}
+        <div className="flex flex-col gap-1">
+          {groups.map(([c, mods]) => {
+            const isOpen = forceOpen || openCats.has(c);
+            const count = mods.reduce((acc, m) => acc + instances.filter((i) => i.moduleId === m.id).length, 0);
             return (
-              <li key={m.id}>
-                <button
-                  aria-current={!showAll && m.id === selected} onClick={() => { setShowAll(false); setSelected(m.id); }}
-                  className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition ${!showAll && m.id === selected ? 'border-hud-accent bg-hud-accent/15' : 'border-transparent hover:bg-hud-accent/10'}`}
-                >
-                  <Icon name={m.manifest?.icon} size={16} className="text-hud-primary" />
-                  <span className="min-w-0 flex-1 break-words" title={modName(m)}>{modName(m)}</span>
-                  {m.status !== 'loaded' ? <Icon name="alert" size={14} className="text-hud-danger" /> : <span className="text-xs text-hud-muted">{n}</span>}
+              <section key={c} data-testid={`cat-${c}`}>
+                <button type="button" aria-expanded={isOpen} onClick={() => setOpenCats((prev) => { const n = new Set(prev); if (n.has(c)) n.delete(c); else n.add(c); return n; })}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs font-semibold uppercase tracking-wide text-hud-muted hover:bg-hud-accent/10">
+                  <span aria-hidden className="w-3">{isOpen ? '▾' : '▸'}</span>
+                  <span className="min-w-0 flex-1 truncate">{catLabel(c)}</span>
+                  <span className="font-normal">{count}</span>
                 </button>
-              </li>
+                {isOpen && (
+                  <ul className="mt-0.5 flex flex-col gap-1 pl-2">
+                    {mods.map((m) => {
+                      const n = instances.filter((i) => i.moduleId === m.id).length;
+                      return (
+                        <li key={m.id}>
+                          <button
+                            aria-current={!showAll && m.id === selected} onClick={() => { setShowAll(false); setSelected(m.id); }}
+                            className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition ${!showAll && m.id === selected ? 'border-hud-accent bg-hud-accent/15' : 'border-transparent hover:bg-hud-accent/10'}`}
+                          >
+                            <Icon name={m.manifest?.icon} size={16} className="text-hud-primary" />
+                            <span className="min-w-0 flex-1 break-words" title={modName(m)}>{modName(m)}</span>
+                            {m.status !== 'loaded' ? <Icon name="alert" size={14} className="text-hud-danger" /> : <span className="text-xs text-hud-muted">{n}</span>}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
             );
           })}
-        </ul>
+        </div>
       </nav>
 
       <section className="flex min-w-0 flex-1 flex-col p-4">

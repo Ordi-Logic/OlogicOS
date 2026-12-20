@@ -50,6 +50,7 @@ Une instance = un partage (`Nom du partage`). Plusieurs instances d'un même nœ
 ## Satellites et cluster
 
 - **Satellite** : l'instance peut être assignée à un satellite (« Exécuter sur »). Le serveur y ouvre son port et lit/écrit **localement** les sources assignées à ce même satellite (règle « même nœud », `satellite/storage-local.js`). GridFS n'est utilisable depuis un satellite que si la source déclare une **MongoDB externe** (`mongoUri`). Le serveur continue de servir si le lien avec le maître est coupé (les comptes sont un secret d'instance déjà livré au satellite).
+- **Comptes OlogicOS sur un satellite** : l'identification fonctionne à l'identique. Le satellite relit le hash NT des comptes autorisés auprès du maître (pont `users:credential`, borné aux comptes `ologicosUsers` des instances de CE satellite, livré comme un secret d'instance) ; le mot de passe SMB se définit toujours dans « Mon profil » sur le maître. Voir `docs/satellites.md`.
 - **Cluster** (`failover` / `replicated`, voir `docs/cluster.md`) : chaque nœud ouvre son propre port. Les sources de **tous** les dossiers doivent être disponibles sur tous les nœuds du serveur (`SOURCE_NOT_ON_NODES`). Les points d'entrée par nœud sont à `GET /api/modules/smb-server/instances/:id/endpoints` pour un répartiteur externe.
 - **Attention** : OlogicOS ne synchronise pas un disque local entre nœuds et ne coordonne pas les écritures concurrentes. En réplication, préférez un stockage réseau partagé (SMB, NFS, S3, GridFS externe) ou des dossiers en lecture seule.
 

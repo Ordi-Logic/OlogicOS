@@ -51,7 +51,7 @@
 - Module Ceph
 - Module Proxmox : Permettre la création de LXC et VM et leur modification
 - Analyse de l'utilisation du module natif Cluster/worker_threads de nodejs.
-- Module Docker, MongoDB, Mysql : Permettre le déploiement sur un host linux/Windows.
+- Module Docker, MongoDB, Mysql, AdGuard, Plex, ... : Permettre le déploiement sur un host linux/Windows.
 - Permettre de repartir un module/instance
 - Google home et Fire TV / Partage, TTS, control
 - Controle des utilisateurs : Permettre des groupes. (Voir pour utilisé les groupes pour donner des accès a certain service.)

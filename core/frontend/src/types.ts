@@ -53,7 +53,7 @@ export interface User {
   /** Profil personnel (« Mon profil »). */
   username?: string | null; firstName?: string; lastName?: string; mobile?: string; phone?: string; jobTitle?: string; organization?: string; avatar?: string;
   timezone?: string; dateFormat?: 'auto' | 'dmy' | 'mdy' | 'ymd'; timeFormat?: 'auto' | '24h' | '12h';
-  notifications?: { inApp: boolean; email: boolean; sound: boolean; minSeverity: 'info' | 'warning' | 'critical' };
+  notifications?: { inApp: boolean; email: boolean; sound: boolean; minSeverity: 'info' | 'warning' | 'error' | 'critical' };
   smbPasswordSet?: boolean;
 }
 

@@ -28,3 +28,26 @@ export const useNotifications = create<NotificationsStore>((set) => ({
 
 /** Seules les alertes (warning et plus) deviennent des notifications. */
 export const isAlert = (e: SystemEvent) => e.severity !== 'info';
+
+const RANK: Record<string, number> = { info: 0, warning: 1, error: 2, critical: 3 };
+export interface NotificationPrefs { inApp: boolean; sound: boolean; minSeverity: 'info' | 'warning' | 'error' | 'critical' }
+export const DEFAULT_PREFS: NotificationPrefs = { inApp: true, sound: false, minSeverity: 'warning' };
+
+/** Préférences personnelles (« Mon profil › Notifications ») : notifications actives et sévérité au moins égale au seuil. */
+export const wantsNotification = (e: SystemEvent, prefs: NotificationPrefs = DEFAULT_PREFS) =>
+  prefs.inApp && isAlert(e) && (RANK[e.severity] ?? 0) >= (RANK[prefs.minSeverity] ?? 1);
+
+let audio: AudioContext | null = null;
+/** Bip court (WebAudio, aucun fichier) ; silencieux si le navigateur bloque l'audio avant tout geste. */
+export function playAlertSound(): void {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    audio ??= new Ctx();
+    if (audio.state === 'suspended') void audio.resume();
+    const osc = audio.createOscillator(); const gain = audio.createGain();
+    osc.frequency.value = 880; gain.gain.setValueAtTime(0.0001, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.15, audio.currentTime + 0.02); gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.35);
+    osc.connect(gain).connect(audio.destination); osc.start(); osc.stop(audio.currentTime + 0.4);
+  } catch { /* audio indisponible */ }
+}

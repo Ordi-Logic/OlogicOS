@@ -7,6 +7,7 @@ import rateLimit from '@fastify/rate-limit';
 import { guardPath } from './route-path.js';
 import { verifyPassword, dummyVerify, hashPassword } from './password.js';
 import { checkPassword, DEFAULT_PASSWORD_POLICY } from './policy.js';
+import { ntHash } from './nthash.js';
 import { widgetSchema } from '../desktops/schema.js';
 import { generateSecret, verifyTotp, otpauthUri, generateBackupCodes, hashBackupCode, isBackupCodeShape } from './totp.js';
 import { createMemoryTrustedDevicesRepo, createMemoryTwoFactorChallengesRepo } from '../repos/trusted-devices.js';
@@ -24,6 +25,12 @@ export const publicUser = (u) => ({
   id: String(u._id), email: u.email, role: u.role, locale: u.locale, theme: u.theme,
   displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false,
   customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], launcherFavorites: u.launcherFavorites ?? [], twoFactorEnabled: u.twoFactor?.enabled === true,
+  // Profil personnel (jamais `ntHash` : seulement l'indicateur « défini »).
+  username: u.username ?? null, firstName: u.firstName ?? '', lastName: u.lastName ?? '', mobile: u.mobile ?? '', phone: u.phone ?? '',
+  jobTitle: u.jobTitle ?? '', organization: u.organization ?? '', avatar: u.avatar ?? '',
+  timezone: u.timezone ?? '', dateFormat: u.dateFormat ?? 'auto', timeFormat: u.timeFormat ?? 'auto',
+  notifications: { inApp: true, email: false, minSeverity: 'warning', sound: false, ...(u.notifications ?? {}) },
+  smbPasswordSet: !!u.ntHash,
 });
 
 /** Libellé lisible d'un poste, déduit du User-Agent (ex. « Chrome sur Windows 11 »). */
@@ -47,16 +54,40 @@ const preferencesSchema = {
   },
 };
 
+const PHONE = '^[0-9+()\\-. x]{0,30}$';
 const profileSchema = {
   type: 'object', additionalProperties: false, minProperties: 1,
   properties: {
     currentPassword: { type: 'string', maxLength: 512 },
     newPassword: { type: 'string', maxLength: 512 },
+    email: { type: 'string', format: 'email', maxLength: 254 },
+    username: { type: 'string', pattern: '^[a-zA-Z0-9._-]{2,40}$' },
     displayName: { type: 'string', minLength: 1, maxLength: 80 },
+    firstName: { type: 'string', maxLength: 60 },
+    lastName: { type: 'string', maxLength: 60 },
+    mobile: { type: 'string', pattern: PHONE },
+    phone: { type: 'string', pattern: PHONE },
+    jobTitle: { type: 'string', maxLength: 80 },
+    organization: { type: 'string', maxLength: 80 },
+    // Avatar : data-URL d'image redimensionnée côté client (≈ 64 Ko max) ; chaîne vide = retrait.
+    avatar: { type: 'string', pattern: '^(data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]{1,87000})?$' },
+    timezone: { type: 'string', maxLength: 64 },
+    dateFormat: { enum: ['auto', 'dmy', 'mdy', 'ymd'] },
+    timeFormat: { enum: ['auto', '24h', '12h'] },
+    notifications: {
+      type: 'object', additionalProperties: false, minProperties: 1,
+      properties: { inApp: { type: 'boolean' }, email: { type: 'boolean' }, sound: { type: 'boolean' }, minSeverity: { enum: ['info', 'warning', 'critical'] } },
+    },
     locale: { enum: ['fr', 'en'] },
     theme: { enum: ['ologicos-dark', 'ologicos-light', 'custom'] },
   },
 };
+const smbPasswordSchema = {
+  type: 'object', required: ['currentPassword', 'password'], additionalProperties: false,
+  properties: { currentPassword: { type: 'string', maxLength: 512 }, password: { type: 'string', minLength: 8, maxLength: 512 } },
+};
+const TIMEZONES = new Set(typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone').concat('UTC') : ['UTC']);
+const isDup = (e) => e?.code === 11000;
 
 /**
  * Plugin d'authentification. Toute route /api/* exige un JWT valide,
@@ -298,34 +329,64 @@ async function auth(app, { config, repos, crypto }) {
     return view(updated);
   });
 
-  // Profil personnel : mot de passe (ancien requis), nom d'affichage, langue, thème. Tout rôle connecté.
+  // Profil personnel : identité, contacts, préférences, notifications ; courriel et mot de passe exigent le mot de passe actuel. Tout rôle connecté.
   app.patch('/api/auth/profile', {
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: { body: profileSchema },
   }, async (req, reply) => {
-    const { currentPassword, newPassword, ...prefs } = req.body ?? {};
     if (!Object.keys(req.body ?? {}).length) return reply.code(400).send({ error: 'bad_request', message: 'aucun champ valide' });
-    if (newPassword !== undefined || currentPassword !== undefined) {
-      if (!newPassword || !currentPassword) return reply.code(400).send({ error: 'bad_request', message: 'currentPassword et newPassword requis' });
-      if (!(await verifyPassword(req.currentUser.passwordHash, currentPassword))) {
-        audit(req, 'auth.password.change', { outcome: 'failure', meta: { reason: 'bad_current_password' } });
+    const me = req.currentUser;
+    const { currentPassword, newPassword, email, username, notifications, ...rest } = req.body;
+    const prefs = { ...rest };
+    if (prefs.timezone !== undefined && prefs.timezone !== '' && !TIMEZONES.has(prefs.timezone)) return reply.code(400).send({ error: 'bad_request', message: 'fuseau horaire inconnu' });
+    if (username !== undefined) prefs.username = username.trim().toLowerCase();
+    if (notifications) prefs.notifications = { ...(me.notifications ?? {}), ...notifications };
+    // Nom d'affichage dérivé « prénom nom » quand l'utilisateur ne le fournit pas explicitement.
+    if (prefs.displayName === undefined && (prefs.firstName !== undefined || prefs.lastName !== undefined)) {
+      const full = `${prefs.firstName ?? me.firstName ?? ''} ${prefs.lastName ?? me.lastName ?? ''}`.trim();
+      if (full) prefs.displayName = full.slice(0, 80);
+    }
+    const newEmail = email !== undefined ? email.trim().toLowerCase() : undefined;
+    const emailChange = newEmail !== undefined && newEmail !== me.email;
+    if (emailChange) prefs.email = newEmail;
+    const sensitive = newPassword !== undefined || emailChange;
+
+    if (!sensitive && currentPassword !== undefined) return reply.code(400).send({ error: 'bad_request', message: 'currentPassword requis avec newPassword ou email' });
+    if (sensitive) {
+      if (!currentPassword) return reply.code(400).send({ error: 'bad_request', message: 'currentPassword requis' });
+      if (newPassword !== undefined && !newPassword) return reply.code(400).send({ error: 'bad_request', message: 'currentPassword et newPassword requis' });
+      if (!(await verifyPassword(me.passwordHash, currentPassword))) {
+        audit(req, newPassword !== undefined ? 'auth.password.change' : 'auth.profile.update', { outcome: 'failure', meta: { reason: 'bad_current_password' } });
         return reply.code(403).send({ error: 'invalid_current_password' });
       }
-      const bad = checkPassword(newPassword, policy());
-      if (bad.length) return reply.code(400).send({ error: 'weak_password', message: 'mot de passe non conforme à la politique', details: bad });
-      await users.update(req.currentUser._id, { ...prefs, passwordHash: await hashPassword(newPassword), passwordChangedAt: new Date() });
+      if (newPassword !== undefined) {
+        const bad = checkPassword(newPassword, policy());
+        if (bad.length) return reply.code(400).send({ error: 'weak_password', message: 'mot de passe non conforme à la politique', details: bad });
+        prefs.passwordHash = await hashPassword(newPassword);
+        prefs.passwordChangedAt = new Date();
+      }
+      if (emailChange && await users.findByEmail(newEmail)) return reply.code(409).send({ error: 'email_taken' });
+    }
+    if (!Object.keys(prefs).length) return reply.code(400).send({ error: 'bad_request', message: 'aucun champ valide' });
+
+    let updated;
+    try { updated = await users.update(me._id, prefs); } catch (e) {
+      if (isDup(e)) return reply.code(409).send({ error: prefs.username !== undefined && e.message?.includes('username') ? 'username_taken' : 'email_taken' });
+      throw e;
+    }
+    const fields = Object.keys(prefs).filter((f) => f !== 'passwordHash' && f !== 'passwordChangedAt' && f !== 'avatar').concat(newPassword !== undefined ? ['password'] : [], prefs.avatar !== undefined ? ['avatar'] : []);
+    if (sensitive) {
       // Révocation de toutes les autres sessions ; la session courante est ré-émise.
-      await users.bumpTokenVersion(req.currentUser._id);
-      await refreshTokens.deleteAllForUser(req.currentUser._id);
-      await trustedDevices.deleteAllForUser(req.currentUser._id);
-      const fresh = await users.findById(req.currentUser._id);
+      await users.bumpTokenVersion(me._id);
+      await refreshTokens.deleteAllForUser(me._id);
+      await trustedDevices.deleteAllForUser(me._id);
+      const fresh = await users.findById(me._id);
       await issueRefresh(reply, fresh._id);
-      audit(req, 'auth.password.change', { meta: { fields: ['password', ...Object.keys(prefs)] } });
+      audit(req, newPassword !== undefined ? 'auth.password.change' : 'auth.profile.update', { meta: { fields } });
       return { user: view(fresh), accessToken: signAccess(fresh) };
     }
-    const updated = await users.updatePreferences(req.currentUser._id, prefs);
-    audit(req, 'auth.profile.update', { meta: { fields: Object.keys(prefs) } });
-    return { user: view(updated) };
+    audit(req, 'auth.profile.update', { meta: { fields } });
+    return { user: view(updated ?? await users.findById(me._id)) };
   });
 
   // Déconnexion globale : invalide tous les JWT et refresh tokens de l'utilisateur.
@@ -342,6 +403,25 @@ async function auth(app, { config, repos, crypto }) {
   const noCrypto = (reply) => reply.code(503).send({ error: 'crypto_unavailable' });
   const strict = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
   const clearTrust = (reply) => reply.clearCookie(TRUST_COOKIE, { path: '/api/auth' });
+
+  // Mot de passe SMB / NTLM : hash NT chiffré sur la fiche (`user:<id>:smb`), lu par les modules via `ctx.users.getNtHash`. Jamais relu par une API.
+  const smbAad = (u) => `user:${u._id}:smb`;
+  app.put('/api/auth/smb-password', { ...strict, schema: { body: smbPasswordSchema } }, async (req, reply) => {
+    if (!crypto) return noCrypto(reply);
+    const me = req.currentUser;
+    if (!(await verifyPassword(me.passwordHash, req.body.currentPassword))) {
+      audit(req, 'auth.smb_password.set', { outcome: 'failure', meta: { reason: 'bad_current_password' } });
+      return reply.code(403).send({ error: 'invalid_current_password' });
+    }
+    const updated = await users.update(me._id, { ntHash: crypto.encrypt(ntHash(req.body.password).toString('hex'), smbAad(me)), ntHashAt: new Date() });
+    audit(req, 'auth.smb_password.set');
+    return { user: view(updated ?? await users.findById(me._id)) };
+  });
+  app.delete('/api/auth/smb-password', async (req) => {
+    await users.unset(req.currentUser._id, ['ntHash', 'ntHashAt']);
+    audit(req, 'auth.smb_password.clear');
+    return { user: view(await users.findById(req.currentUser._id)) };
+  });
 
   app.post('/api/auth/2fa/setup', strict, async (req, reply) => {
     if (!crypto) return noCrypto(reply);

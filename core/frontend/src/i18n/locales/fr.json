@@ -178,7 +178,8 @@
     "showDesktop": "Afficher le bureau",
     "restoreWindows": "Restaurer les fenêtres",
     "taskbar": "Fenêtres ouvertes",
-    "windowsOf": "{{name}} — {{count}} fenêtres"
+    "windowsOf": "{{name}} — {{count}} fenêtres",
+    "myProfile": "Mon profil"
   },
   "windows": {
     "settingsTitle": "Configuration · {{module}}",
@@ -238,7 +239,8 @@
     "moduleWorkspace": "{{module}}",
     "mcpkeys": "Clés MCP",
     "system": "Paramètres système",
-    "vault": "Coffre-fort"
+    "vault": "Coffre-fort",
+    "profile": "Mon profil"
   },
   "instances": {
     "modules": "Modules",
@@ -556,7 +558,6 @@
     "nav": "Sections des paramètres système",
     "saved": "Paramètres enregistrés.",
     "sections": {
-      "profile": "Mon profil & sécurité",
       "users": "Utilisateurs & rôles",
       "general": "Général & rétention",
       "performance": "Performance & Scalabilité",
@@ -1710,5 +1711,89 @@
     "vaultHint": "Un identifiant partagé reste invisible dans sa valeur : les autres l'utilisent sans le révéler. Une instance partagée peut utiliser un identifiant privé.",
     "makeShared": "Partager {{name}}",
     "makePrivate": "Rendre {{name}} privé"
+  },
+  "profile": {
+    "title": "Mon profil",
+    "nav": "Sections du profil",
+    "save": "Enregistrer",
+    "saved": "Modifications enregistrées.",
+    "reset": "Annuler",
+    "sections": {
+      "identity": "Identité",
+      "contact": "Coordonnées",
+      "credentials": "Identifiants & mots de passe",
+      "preferences": "Préférences",
+      "notifications": "Notifications",
+      "security": "Sécurité (2FA)"
+    },
+    "identity": {
+      "hint": "Ces informations sont visibles des administrateurs d'OlogicOS.",
+      "firstName": "Prénom",
+      "lastName": "Nom",
+      "displayName": "Nom d'affichage",
+      "displayNameHint": "Laissez vide pour utiliser « prénom nom ».",
+      "jobTitle": "Titre / poste",
+      "organization": "Organisation",
+      "role": "Rôle",
+      "access": "Modules accessibles",
+      "avatar": "Photo de profil",
+      "avatarHint": "PNG, JPEG ou WebP — redimensionnée à 128 px.",
+      "avatarChange": "Choisir une image",
+      "avatarRemove": "Retirer",
+      "avatarInvalid": "Image illisible ou trop lourde."
+    },
+    "contact": {
+      "hint": "Le courriel sert d'identifiant de connexion : le modifier exige votre mot de passe actuel et ferme vos autres sessions.",
+      "email": "Courriel",
+      "mobile": "Cellulaire",
+      "phone": "Téléphone",
+      "phoneInvalid": "Numéro invalide (chiffres, espaces, + ( ) - . et x seulement).",
+      "currentPassword": "Mot de passe actuel (requis pour changer le courriel)"
+    },
+    "credentials": {
+      "usernameTitle": "Identifiant OlogicOS",
+      "usernameHint": "Nom court de connexion (en plus du courriel). Lettres, chiffres, . _ - ; 2 à 40 caractères.",
+      "username": "Identifiant",
+      "passwordTitle": "Mot de passe OlogicOS",
+      "smbTitle": "Mot de passe SMB (partages Windows)",
+      "smbHint": "Utilisé pour vous connecter aux partages du Serveur SMB (\\\\hôte\\partage). Distinct du mot de passe OlogicOS ; il n'est jamais affiché ni relu.",
+      "smbSet": "Un mot de passe SMB est défini.",
+      "smbUnset": "Aucun mot de passe SMB défini.",
+      "smbNew": "Nouveau mot de passe SMB (8 caractères minimum)",
+      "smbSave": "Définir le mot de passe SMB",
+      "smbRemove": "Retirer",
+      "smbSaved": "Mot de passe SMB enregistré.",
+      "smbRemoved": "Mot de passe SMB retiré.",
+      "currentPassword": "Mot de passe OlogicOS actuel (confirmation)"
+    },
+    "preferences": {
+      "hint": "Langue et thème s'appliquent immédiatement.",
+      "customTheme": "Thème personnalisé",
+      "timezone": "Fuseau horaire",
+      "timezoneAuto": "Automatique (navigateur)",
+      "dateFormat": "Format de date",
+      "timeFormat": "Format de l'heure",
+      "formats": {
+        "auto": "Automatique",
+        "dmy": "31/12/2026",
+        "mdy": "12/31/2026",
+        "ymd": "2026-12-31",
+        "h24": "24 heures",
+        "h12": "12 heures (AM/PM)"
+      },
+      "preview": "Aperçu"
+    },
+    "notifications": {
+      "hint": "Vos préférences personnelles de réception des alertes.",
+      "inApp": "Notifications dans OlogicOS",
+      "email": "Alertes par courriel",
+      "sound": "Son à l'arrivée d'une alerte",
+      "minSeverity": "Sévérité minimale",
+      "severity": {
+        "info": "Information",
+        "warning": "Avertissement",
+        "critical": "Critique"
+      }
+    }
   }
 }

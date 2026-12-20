@@ -8,7 +8,7 @@ import { useUpdaterStatus } from '../../../store/updater';
 import { VIEWPORT_PREFS, useViewportPref } from '../../../hooks/useViewportMode';
 
 const SECTIONS = [
-  { id: 'profile', icon: 'user', admin: false, C: lazy(() => import('../../../apps/system/ProfileSection')) },
+  { id: 'profile', icon: 'user', admin: false, C: lazy(() => import('../../../apps/profile/ProfileApp')) },
   { id: 'updates', icon: 'download', admin: true, C: lazy(() => import('../../../apps/system/UpdatesSection')) },
   { id: 'integrations', icon: 'plug', admin: true, C: lazy(() => import('../../../apps/system/IntegrationsSection')) },
   { id: 'performance', icon: 'activity', admin: true, C: lazy(() => import('../../../apps/system/PerformanceSection')) },
@@ -32,13 +32,14 @@ export function SystemTab() {
   const { data: sched } = useQuery({ queryKey: ['scheduler-health'], queryFn: () => apiFetch<SchedulerStats>('/api/system/scheduler-stats'), enabled: isAdmin, refetchInterval: 10_000, retry: false });
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches;
 
+  const label = (s: (typeof SECTIONS)[number]['id']) => (s === 'profile' ? t('profile.title') : t(`system.sections.${s}`));
   const current = SECTIONS.find((s) => s.id === id);
   if (current) {
     const C = current.C;
     return (
       <div className="pocket-content p-3" data-testid="pocket-system-section">
         <button className="mb-3 inline-flex min-h-11 items-center text-sm text-hud-primary" onClick={() => setId(null)}>{t('pocket.system.back')}</button>
-        <h2 className="mb-3 text-base font-semibold text-hud-primary">{t(`system.sections.${current.id}`)}</h2>
+        <h2 className="mb-3 text-base font-semibold text-hud-primary">{label(current.id)}</h2>
         <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}><C /></Suspense>
       </div>
     );
@@ -59,7 +60,7 @@ export function SystemTab() {
             <li key={s.id}>
               <button className={card} data-testid={`pocket-system-${s.id}`} onClick={() => setId(s.id)}>
                 <Icon name={s.icon} size={18} className="text-hud-primary" />
-                <span className="min-w-0 flex-1"><span className="block">{s.id === 'performance' ? t('pocket.system.scheduler') : t(`system.sections.${s.id}`)}</span>{hint(s.id) && <span className="block truncate text-xs text-hud-muted">{hint(s.id)}</span>}</span>
+                <span className="min-w-0 flex-1"><span className="block">{s.id === 'performance' ? t('pocket.system.scheduler') : label(s.id)}</span>{hint(s.id) && <span className="block truncate text-xs text-hud-muted">{hint(s.id)}</span>}</span>
                 <Icon name="chevronRight" size={16} className="text-hud-muted" />
               </button>
             </li>

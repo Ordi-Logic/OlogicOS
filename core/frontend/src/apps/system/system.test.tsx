@@ -17,15 +17,16 @@ const as = (role: Role) => useAuth.setState({ user: { id: 'u1', email: 'a@x.io',
 describe('Paramètres système', () => {
   beforeEach(async () => { vi.restoreAllMocks(); await i18n.changeLanguage('fr'); });
 
-  it('admin : 10 sections ; operator et viewer : uniquement « Mon profil »', () => {
+  it('admin : 10 sections ; operator et viewer : rien (le profil est dans « Mon profil »)', () => {
     as('admin');
     const { unmount } = wrap();
-    expect(screen.getByRole('navigation').querySelectorAll('button')).toHaveLength(11);
+    expect(screen.getByRole('navigation').querySelectorAll('button')).toHaveLength(10);
+    expect(screen.queryByRole('button', { name: /Mon profil/ })).toBeNull();
     unmount();
     for (const role of ['operator', 'viewer'] as const) {
       as(role);
       const r = wrap();
-      expect(r.container.querySelectorAll('nav button')).toHaveLength(1);
+      expect(r.container.querySelectorAll('nav button')).toHaveLength(0);
       r.unmount();
     }
   });

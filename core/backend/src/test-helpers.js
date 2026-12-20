@@ -27,6 +27,7 @@ export function memoryRepos() {
       list: async () => users.map((u) => ({ ...u })),
       countActiveAdmins: async () => users.filter((u) => u.role === 'admin' && u.isActive !== false).length,
       update: async (id, set) => { const u = users.find((x) => String(x._id) === String(id)); Object.assign(u, set); return u; },
+      unset: async (id, fields) => { const u = users.find((x) => String(x._id) === String(id)); if (u) for (const f of fields) delete u[f]; },
       remove: async (id) => { const i = users.findIndex((x) => String(x._id) === String(id)); if (i < 0) return false; users.splice(i, 1); return true; },
     },
     settings: (() => { let d = null; return { get: async () => (d ? structuredClone(d) : null), save: async (doc, rev) => { if ((d?.rev ?? 0) !== rev) return null; d = { _id: 'global', ...structuredClone(doc), rev: rev + 1, updatedAt: new Date() }; return structuredClone(d); } }; })(),

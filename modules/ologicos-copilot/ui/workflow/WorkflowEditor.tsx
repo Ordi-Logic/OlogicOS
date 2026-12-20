@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError, Button, Icon, IconButton, inputClass, useInstances } from '@ologicos/sdk';
 import { api, MODULE_ID, type NodeType, type Workflow, type WorkflowSummary, type WorkflowTrace } from '../api';
 import { defaultParams, freshId, fromFlow, ICON, MAX_EXECUTORS, MAX_NODES, newWorkflowId, nodeHeight, PALETTE, portsOf, SINGLETON, toFlow, tracedOrder, type FlowData, type FlowNode } from './model';
-import { autoLayout, freeSpot, linkProblem, NODE_W, problemKeys, problems } from './geometry';
+import { autoLayout, freeSpot, linkProblem, NODE_W, problems } from './geometry';
 import { portLabel, WorkflowNodeView } from './WorkflowNode';
 import { NodeInspector } from './NodeInspector';
 import { TracePanel } from './TracePanel';
@@ -27,7 +27,7 @@ function Canvas({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('mod:ologicos-copilot');
   const rf = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
-  const dragStart = useRef<{ pos: Map<string, { x: number; y: number }>; keys: Set<string> }>({ pos: new Map(), keys: new Set() });
+  const dragStart = useRef<Map<string, { x: number; y: number }>>(new Map());
   const [list, setList] = useState<WorkflowSummary[]>([]);
   const [current, setCurrent] = useState<{ id: string; name: string; description?: string; builtin: boolean } | null>(null);
   const [published, setPublished] = useState(true);
@@ -82,20 +82,15 @@ function Canvas({ onClose }: { onClose: () => void }) {
     if (p) setHint(`link.${p}`);
   }, [nodes, readOnly]);
 
-  // ── Déplacements : un bloc ne peut pas être posé là où il casserait un lien ou en chevaucherait un autre ─────
-  const onNodeDragStart = useCallback(() => {
-    dragStart.current = { pos: new Map(nodes.map((n) => [n.id, { ...n.position }])), keys: problemKeys(problems(nodes, edges)) };
-  }, [nodes, edges]);
+  // ── Déplacements : la position des blocs est libre, ce sont les liens qui s'ajustent (RoutedEdge contourne les blocs) ──
   const onNodeDragStop = useCallback((_: unknown, __: unknown, dragged: FlowNode[]) => {
     if (readOnly) return;
-    const moved = new Map(dragged.map((d) => [d.id, d.position]));
-    const after = nodes.map((n) => (moved.has(n.id) ? { ...n, position: moved.get(n.id)! } : n));
-    const worse = [...problemKeys(problems(after, edges))].some((k) => !dragStart.current.keys.has(k));
-    if (worse) {
-      setNodes((ns) => ns.map((n) => (moved.has(n.id) && dragStart.current.pos.has(n.id) ? { ...n, position: dragStart.current.pos.get(n.id)! } : n)));
-      setHint('move');
-    } else { setHint(null); if (dragged.some((d) => { const s = dragStart.current.pos.get(d.id); return s && (s.x !== d.position.x || s.y !== d.position.y); })) touch(); }
-  }, [nodes, edges, readOnly, setNodes]);
+    setHint(null);
+    if (dragged.some((d) => { const s = dragStart.current.get(d.id); return s && (s.x !== d.position.x || s.y !== d.position.y); })) touch();
+  }, [readOnly]);
+  const onNodeDragStart = useCallback((_: unknown, __: unknown, dragged: FlowNode[]) => {
+    dragStart.current = new Map(dragged.map((d) => [d.id, { ...d.position }]));
+  }, []);
 
   // ── Ajout de blocs : clic ou glisser-déposer depuis la palette ────────────────────────────────────────────────
   const present = new Set(nodes.map((n) => n.data.type));
@@ -199,7 +194,7 @@ function Canvas({ onClose }: { onClose: () => void }) {
       </div>
       {state === 'error' && <p role="alert" className="border-b border-hud-border px-3 py-1 text-xs text-hud-danger">{t(`workflow.errors.${errCode}`, { defaultValue: t('workflow.errors.error') })}</p>}
       {hint && <p role="status" data-testid="wf-hint" className="border-b border-hud-border px-3 py-1 text-xs text-hud-warn">{t(`workflow.hints.${hint}`)}</p>}
-      {!readOnly && (prob.edges.size > 0 || prob.overlaps.size > 0) && <p role="status" data-testid="wf-problems" className="border-b border-hud-border px-3 py-1 text-xs text-hud-warn">{t('workflow.problems')}</p>}
+      {!readOnly && prob.edges.size > 0 && <p role="status" data-testid="wf-problems" className="border-b border-hud-border px-3 py-1 text-xs text-hud-warn">{t('workflow.problems')}</p>}
       {current?.builtin && <p className="border-b border-hud-border px-3 py-1 text-xs text-hud-muted" data-testid="wf-builtin-note">{t('workflow.builtinNote')}</p>}
 
       <div className="flex min-h-0 flex-1">

@@ -278,6 +278,9 @@
     "alwaysHelp": "Comma-separated names (8 max). They are only loaded if allowed for the user.",
     "alwaysInvalid": "Invalid or too many tool names.",
     "test": {
+      "close": "Close",
+      "open": "Open",
+      "clear": "Clear result",
       "outputs": "Output of each block",
       "title": "Test",
       "instance": "Copilot instance",
@@ -398,12 +401,10 @@
     "multiHelp": "Each case has its own output; \"default\" is followed when no case matches. Removing a case deletes its link.",
     "routerPromptHint": "Added to the router prompt; it cannot change the output format or the security rules",
     "executorPromptHint": "Added to this branch's executor prompt; it cannot weaken the security rules",
-    "problems": "Some links go backwards or blocks overlap (dashed links). Move the blocks or use Auto-arrange.",
+    "problems": "Some links break the phase order (dashed links). Remove them and connect the blocks in order.",
     "hints": {
-      "move": "Move cancelled: the block cannot be placed there (it would overlap another block or make a link go backwards).",
       "link": {
-        "rank": "Link refused: blocks chain in order (input → router → switch/specialist/tools → executor → guard → output).",
-        "backward": "Link refused: it would go backwards. Place the target block to the right of the source block."
+        "rank": "Link refused: blocks chain in order (input → router → switch/specialist/tools → executor → guard → output)."
       }
     },
     "chat": {

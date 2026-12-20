@@ -22,7 +22,8 @@
     "bench:scheduler": "node scripts/bench-scheduler.mjs",
     "new-module": "node scripts/new-module.js",
     "release:assets": "node scripts/release-assets.mjs",
-    "license:generate": "node scripts/generate-license.js"
+    "license:generate": "node scripts/generate-license.js",
+    "oui:update": "node scripts/update-oui.mjs"
   },
   "license": "ISC",
   "author": "Ordi-Logic"

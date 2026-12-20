@@ -13,7 +13,6 @@
 - Mauvaise détection de KB dans Windows : Mise à jour de la sélection disjointe pour Microsoft Defender Antivirus – 2267602 Ko (version 1.467.28.0) – Canal actuel (large) (2267602 n'est pas un KB)
 - Amélioration du module Home-Assistant pour vérifier les mises à jour et l'état des applications (Ajouter la notification de mise à jour au widget)
 - Amélioration du module Home-Assistant et possiblement d'autre module qui doivent mettre à jour leur Widget si je change une configuration.
-- Amélioration du module de scan réseau pour identifier les fabriquants 
 - Amélioration module Appareil réseau : Rendre les modèle d'appareil sous forme de template importable.
 - Amélioration module Docker : Rendre les template disponible éditable (ajout de nouveau modèle)
 - Amélioration des outils MCP - Permettre de modifier le type lecture seul ou destructif (possiblement changé le terme destructif pour modification) (read, write, destructive)
@@ -35,7 +34,6 @@
 - Module MongoDB : Afficher les collection en ordre alphabétique / Filtre validation de syntaxe
 - Module OPNSense : Onglet Services & Sytèmes, section journaux pourrait prendre plus de place / Services & Démons pourrait en prendre moins.
 - Module : API Builder
-- Mettre l'icone de Buy me a coffe dans la version communautaire en bas à gauche.
 - Support de Duo Mobile
 - Identification facial avec NIP (Roulette controler à la main)
 - Mises à jour automatiques sous Windows : à valider sur une VM Windows réelle (verrous de dossiers, tar.exe, npm.cmd, run.cmd jamais exécutés) ; limites connues : les installations faites avec l'ancien run.cmd sont refusées (WINDOWS_RUNNER_OUTDATED), PM2 sous Windows non pris en charge
@@ -44,8 +42,11 @@
 - Meilleur implantation des satellite en erreur
 - sUITE À UNE MISE ÀJOUR DU MAITRE FAIRE UN REFRESH DE L'INTERFACE
 - Déploiement Satellite : Attention si volume existe déjà dans docker.
-- NEED TEST : Error sat docker : {"level":50,"time":1797661105460,"pid":1,"hostname":"c93ffcdf4177","module":"web-server","err":"Cannot find package '@peculiar/x509' imported from /app/modules/web-server/backend/selfsigned.js","msg":"Module ignoré"}
 - Docker : Suppression des images orpheline fini avec Hote injoignable
 - Module : Web Editor
 - Module : NodeJs
 - À ÉTUDIER : Module Gestionnaire de Fichier : Ajout de Git comme source.
+- Liste complète des instances plutot que par module, avec le type.
+- Copilot : Éditeur de spécialiste (Onglet Workflow, Onglet spécialiste)
+- Workflow : Noeud outils - Avoir la liste des outils au lieu d'un champs texte.
+- Module Scan réseau n'a pas la MAC pour la majorité des IP.

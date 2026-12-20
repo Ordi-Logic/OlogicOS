@@ -49,4 +49,6 @@
 - Liste complète des instances plutot que par module, avec le type.
 - Copilot : Éditeur de spécialiste (Onglet Workflow, Onglet spécialiste)
 - Workflow : Noeud outils - Avoir la liste des outils au lieu d'un champs texte.
-- Module Scan réseau n'a pas la MAC pour la majorité des IP.
+- Centre d'incident : Widget - Pouvoir cliqué sur les incidents
+- Installation Docker voir à mettre le réseau en bridge ou pas.
+- Module Docker : Déploiement sur le système au besoin et voir si des sous service pourrais être déployé.

@@ -25,7 +25,7 @@ const csv = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
 const MAX_CUSTOM = 256 * 1024;
 /** Zones à hauteur naturelle : seule la fenêtre défile (une seule barre de défilement). */
 const PANEL = 'shrink-0 [&>div]:overflow-visible';
-const OPEN_BY_DEFAULT = new Set(['site', 'content']);
+const OPEN_BY_DEFAULT = new Set<string>();
 const SECRETS = new Set(['privateKeyPem', 'passphrase']);
 
 export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {

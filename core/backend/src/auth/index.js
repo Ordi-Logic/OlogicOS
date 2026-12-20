@@ -76,7 +76,7 @@ const profileSchema = {
     timeFormat: { enum: ['auto', '24h', '12h'] },
     notifications: {
       type: 'object', additionalProperties: false, minProperties: 1,
-      properties: { inApp: { type: 'boolean' }, email: { type: 'boolean' }, sound: { type: 'boolean' }, minSeverity: { enum: ['info', 'warning', 'critical'] } },
+      properties: { inApp: { type: 'boolean' }, email: { type: 'boolean' }, sound: { type: 'boolean' }, minSeverity: { enum: ['info', 'warning', 'error', 'critical'] } },
     },
     locale: { enum: ['fr', 'en'] },
     theme: { enum: ['ologicos-dark', 'ologicos-light', 'custom'] },
@@ -375,6 +375,7 @@ async function auth(app, { config, repos, crypto }) {
       throw e;
     }
     const fields = Object.keys(prefs).filter((f) => f !== 'passwordHash' && f !== 'passwordChangedAt' && f !== 'avatar').concat(newPassword !== undefined ? ['password'] : [], prefs.avatar !== undefined ? ['avatar'] : []);
+    app.userAlerts?.invalidate(); // préférences de notification relues à chaud
     if (sensitive) {
       // Révocation de toutes les autres sessions ; la session courante est ré-émise.
       await users.bumpTokenVersion(me._id);

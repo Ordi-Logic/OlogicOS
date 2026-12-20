@@ -12,7 +12,7 @@ import { applyUserPreferences } from './shell/preferences';
 import { connectSocket, disconnectSocket, onEvent } from './sdk/socket';
 import { useDesktop } from './store/desktop';
 import { clearDesktopSync, loadDesktops, startDesktopAutosave } from './store/desktopSync';
-import { useNotifications, isAlert } from './store/notifications';
+import { useNotifications, wantsNotification, playAlertSound, DEFAULT_PREFS } from './store/notifications';
 import { useDesktopAlertsStore } from './store/desktopAlerts';
 import { parseKioskParams, useKiosk } from './store/kiosk';
 import { useWindows } from './store/windows';
@@ -61,7 +61,8 @@ function useSessionEffects() {
   useEffect(() => {
     let last = 0;
     return onEvent((e) => {
-      if (isAlert(e)) useNotifications.getState().push(e);
+      const prefs = { ...DEFAULT_PREFS, ...useAuth.getState().user?.notifications };
+      if (wantsNotification(e, prefs)) { useNotifications.getState().push(e); if (prefs.sound) playAlertSound(); }
       // Changement d'état d'une instance : on rafraîchit les listes (au plus une fois toutes les 2 s).
       if (e.type.startsWith('core.job.') && Date.now() - last > 2000) { last = Date.now(); void qc.invalidateQueries({ queryKey: ['instances'] }); }
     });

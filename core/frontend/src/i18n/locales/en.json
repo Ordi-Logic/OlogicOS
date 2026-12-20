@@ -1784,7 +1784,7 @@
       "preview": "Preview"
     },
     "notifications": {
-      "hint": "Your personal alert delivery preferences.",
+      "hint": "On-screen notifications, sound and email alerts (sent to your email by the hub's default email integration; never for plain information).",
       "inApp": "In-app notifications",
       "email": "Email alerts",
       "sound": "Play a sound when an alert arrives",
@@ -1792,7 +1792,8 @@
       "severity": {
         "info": "Information",
         "warning": "Warning",
-        "critical": "Critical"
+        "critical": "Critical",
+        "error": "Error"
       }
     }
   }

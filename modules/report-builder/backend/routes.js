@@ -81,7 +81,10 @@ export async function createRoutes(ctx) {
   router.get('/instances/:id/overview', { schema: { params: iidParams } }, async (req) => {
     const i = await inst(req);
     const templates = (await store.listTemplates(ctx, i.id)).filter((t) => canUseTemplate(req.currentUser, t));
-    const recent = (await store.listArchives(ctx, i.id, { limit: 20 })).filter((a) => canSeeArchive(req.currentUser, a)).slice(0, 3);
+    const light = (await store.listArchives(ctx, i.id, { limit: 20 })).filter((a) => canSeeArchive(req.currentUser, a)).slice(0, 3);
+    // La liste d'archives est allégée (sans templateSnapshot) : on y joint le nom du modèle (courant, sinon celui figé dans l'archive).
+    const byId = new Map(templates.map((t) => [t.id, t.name]));
+    const recent = await Promise.all(light.map(async (a) => ({ ...a, templateName: byId.get(a.templateId) ?? (await store.getArchive(ctx, i.id, a.id))?.templateSnapshot?.name ?? null })));
     const upcoming = templates.filter((t) => t.schedule?.enabled).map((t) => ({ templateId: t.id, name: t.name, at: nextSlot(t.schedule)?.toISOString() ?? null })).filter((x) => x.at).sort((a, b) => a.at.localeCompare(b.at)).slice(0, 3);
     return { recent, favorites: templates.filter((t) => t.favorite).slice(0, 4).map((t) => ({ id: t.id, name: t.name })), upcoming };
   });

@@ -23,7 +23,7 @@ export interface MetricSource { moduleId: string; instances: { id: string; name:
 
 export interface ArchiveSummary { id: string; templateId: string; generatedAt: string; generatedBy: string; periodStart: string; periodEnd: string; trigger: 'manual' | 'schedule' | 'mcp'; status: 'ok' | 'degraded'; failedSections?: string[]; deliveries?: DeliveryResult[]; templateSnapshot?: { name: Bi } }
 export interface Overview {
-  recent: ArchiveSummary[]; favorites: { id: string; name: Bi }[]; upcoming: { templateId: string; name: Bi; at: string }[];
+  recent: (ArchiveSummary & { templateName?: Bi | null })[]; favorites: { id: string; name: Bi }[]; upcoming: { templateId: string; name: Bi; at: string }[];
 }
 
 // ── Section « base de données » ──

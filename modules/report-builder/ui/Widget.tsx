@@ -42,7 +42,7 @@ export default function Widget({ instanceId, compact = false }: WidgetProps) {
           <ul className="flex flex-col gap-1">
             {d.recent.map((a) => (
               <li key={a.id} className="flex items-center gap-1 rounded-md border border-hud-border px-2 py-1">
-                <span className="min-w-0 flex-1"><span className="block truncate text-hud-primary">{a.templateSnapshot ? nm(a.templateSnapshot.name) : a.templateId}</span><span className="text-xs text-hud-muted">{new Date(a.generatedAt).toLocaleString(lang)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-hud-primary">{a.templateName ? nm(a.templateName) : a.templateSnapshot ? nm(a.templateSnapshot.name) : t('widget.unnamed')}</span><span className="text-xs text-hud-muted">{new Date(a.generatedAt).toLocaleString(lang)}</span></span>
                 <Button onClick={() => open(MODULE_ID, { instanceId: iid, prompt: `archive:${a.id}` })}>{t('widget.open')}</Button>
                 <Button onClick={() => pdf(a.id)}>{t('archives.pdf')}</Button>
               </li>

@@ -275,7 +275,9 @@
     "no": "non",
     "range": "Entre {{min}} et {{max}} ; vide = valeur de l'instance.",
     "switchHelp": "Si la condition est vraie, le flux suit la sortie « alors », sinon la sortie « sinon ».",
-    "alwaysHelp": "Noms séparés par des virgules (8 max). Ils ne sont chargés que s'ils sont autorisés pour l'utilisateur.",
+    "alwaysHelp": "Sélectionnez les outils dans la liste (8 max). Ils ne sont chargés que s'ils sont autorisés pour l'utilisateur.",
+    "alwaysAdd": "+ Ajouter un outil…",
+    "alwaysRemove": "Retirer {{name}}",
     "alwaysInvalid": "Noms d'outils invalides ou trop nombreux.",
     "test": {
       "close": "Fermer",

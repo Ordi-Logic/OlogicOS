@@ -1,5 +1,5 @@
 const adminOnly = (app) => ({ preHandler: app.requireRole('admin') });
-const PRINCIPAL = Object.freeze({ type: 'core', name: 'core-ui', modules: ['*'], readOnly: true });
+const PRINCIPAL = Object.freeze({ type: 'core', name: 'core-ui', modules: ['*'], role: 'admin' });
 
 /**
  * Paramètres système, statistiques de base, journal d'audit et outils MCP. TOUTES ces routes exigent le rôle admin

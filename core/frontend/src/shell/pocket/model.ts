@@ -5,14 +5,14 @@ export const POCKET_TABS: readonly { id: PocketTab; icon: string }[] = [
   { id: 'urgence', icon: 'alert' }, { id: 'modules', icon: 'layers' }, { id: 'assistant', icon: 'cpu' }, { id: 'system', icon: 'shield' },
 ];
 
-export type PocketGroup = 'infrastructure' | 'network' | 'server' | 'database' | 'home' | 'ops' | 'other';
-export const POCKET_GROUPS: readonly PocketGroup[] = ['infrastructure', 'network', 'server', 'database', 'home', 'ops', 'other'];
+export type PocketGroup = 'infrastructure' | 'network' | 'server' | 'database' | 'home' | 'ops' | 'tools' | 'other';
+export const POCKET_GROUPS: readonly PocketGroup[] = ['infrastructure', 'network', 'server', 'database', 'home', 'ops', 'tools', 'other'];
 const GROUP_OF: Record<string, PocketGroup> = {
   infrastructure: 'infrastructure', virtualization: 'infrastructure', storage: 'infrastructure', hardware: 'infrastructure', system: 'infrastructure', admin: 'infrastructure',
-  network: 'network', server: 'server', database: 'database', iot: 'home', media: 'home', telephony: 'home',
+  network: 'network', server: 'server', database: 'database', iot: 'home', domotics: 'home', tools: 'tools', media: 'home', telephony: 'home',
   operations: 'ops', monitoring: 'ops', backup: 'ops', analytics: 'ops', automation: 'ops', ai: 'ops',
 };
-/** Regroupe les catégories de manifeste (libres) en 5 familles + « autres ». */
+/** Regroupe les catégories de manifeste (libres) en 6 familles + « autres ». */
 export const groupOf = (category?: string): PocketGroup => GROUP_OF[category ?? ''] ?? 'other';
 
 const RANK: Record<InstanceStatus, number> = { unknown: 0, ok: 1, degraded: 2, down: 3 };

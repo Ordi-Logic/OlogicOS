@@ -70,6 +70,15 @@ export function IconButton({ icon, label, className = '', ...rest }: { icon: str
   );
 }
 
+/** Recale le décalage `pos` pour que la modale (rectangle `r`, translation comprise) reste dans le viewport ; le haut prime sur le bas. */
+export function clampModalPos(pos: { x: number; y: number }, r: { left: number; top: number; right: number; bottom: number }, vw: number, vh: number) {
+  const fix = (lo: number, hi: number, max: number) => {
+    const shift = hi > max ? max - hi : 0;
+    return lo + shift < 0 ? -lo : shift;
+  };
+  return { x: pos.x + fix(r.left, r.right, vw), y: pos.y + fix(r.top, r.bottom, vh) };
+}
+
 /** Modales ouvertes, dans l'ordre d'ouverture : Échap ne ferme que la dernière. */
 const modalStack: object[] = [];
 
@@ -90,19 +99,37 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
     return () => { modalStack.splice(modalStack.indexOf(self), 1); document.removeEventListener('keydown', onKey, true); prev?.focus?.(); };
   }, []);
   const [pos, setPos] = useState({ x: 0, y: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const refit = () => setPos((p) => {
+      const n = clampModalPos(p, el.getBoundingClientRect(), window.innerWidth, window.innerHeight);
+      return n.x === p.x && n.y === p.y ? p : n;
+    });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(refit) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', refit);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', refit); };
+  }, []);
   const startDrag = (e: ReactPointerEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest('button')) return;
     const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
-    const move = (ev: PointerEvent) => setPos({ x: ev.clientX - sx, y: ev.clientY - sy });
+    const r0 = ref.current?.getBoundingClientRect() ?? { left: 0, right: 0, top: 0, bottom: 0 };
+    const pos0 = pos;
+    const move = (ev: PointerEvent) => {
+      const next = { x: ev.clientX - sx, y: ev.clientY - sy };
+      const dx = next.x - pos0.x, dy = next.y - pos0.y;
+      setPos(clampModalPos(next, { left: r0.left + dx, right: r0.right + dx, top: r0.top + dy, bottom: r0.bottom + dy }, window.innerWidth, window.innerHeight));
+    };
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
   // Portail vers <body> : dans une fenêtre du bureau, `backdrop-filter` ferait de la fenêtre le bloc conteneur du `fixed`.
   return createPortal(
-    <div className="fixed inset-0 z-[9000] grid place-items-center bg-black/55 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[9000] flex items-start justify-center overflow-hidden bg-black/55 px-4 pb-4 pt-[5vh]" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}
-        className={`hud-glass-strong hud-corners animate-hud-in flex max-h-[90vh] w-full flex-col rounded-lg border border-hud-border shadow-hud-glow ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
+        className={`hud-glass-strong hud-corners animate-hud-in flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-lg border border-hud-border shadow-hud-glow ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
         <header onPointerDown={startDrag} className="flex shrink-0 cursor-grab touch-none select-none items-center justify-between border-b border-hud-border px-4 py-3 active:cursor-grabbing">
           <h2 id={id} className="text-sm font-semibold tracking-wide text-hud-primary">{title}</h2>
           <IconButton icon="x" label={t('common.close')} onClick={onClose} data-close />

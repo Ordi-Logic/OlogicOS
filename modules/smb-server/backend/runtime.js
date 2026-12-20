@@ -27,7 +27,7 @@ export function createRuntime() {
 
   function make(id) {
     return {
-      id, portKey: null, cfg: null, errors: [], node: null, name: '', sig: null, polSig: null, listen: null, bindError: null, hashes: new Map(), oloNames: [],
+      id, portKey: null, cfg: null, errors: [], node: null, name: '', sig: null, polSig: null, listen: null, bindError: null, hashes: new Map(), folderIds: new Map(), userDirs: new Set(), oloNames: [],
       sources: new Map(), health: { status: 'unknown', issues: [] }, lastHealthAt: 0, flags: new Set(),
       stats: createStats(), lockout: createLockout(), conns: new Set(), rate: new Map(), allow: null, deny: null,
     };
@@ -55,8 +55,9 @@ export function createRuntime() {
   }
 
   /** Vue d'un point de montage : sous-dossier racine appliqué, source rouverte de façon transparente quand son cache expire. */
-  function rooted(st, m) {
-    const pre = (rel) => (m.rootPath ? (rel ? `${m.rootPath}/${rel}` : m.rootPath) : rel);
+  function rooted(st, m, sub = '') {
+    const base = [m.rootPath, sub].filter(Boolean).join('/');
+    const pre = (rel) => (base ? (rel ? `${base}/${rel}` : base) : rel);
     const h = () => source(st, m.source);
     return {
       stat: async (p) => (await h()).stat(pre(p)),
@@ -69,6 +70,22 @@ export function createRuntime() {
     };
   }
 
+  /** Crée `rootPath/sub` niveau par niveau (les pilotes ne créent pas récursivement). Mémorisé : un seul `stat` par dossier et par cycle de politique. */
+  async function ensureDir(st, m, sub) {
+    const key = `${m.name}\0${sub}`;
+    if (st.userDirs.has(key)) return;
+    const h = await source(st, m.source);
+    let cur = '';
+    for (const seg of [...(m.rootPath ? m.rootPath.split('/') : []), sub]) {
+      cur = cur ? `${cur}/${seg}` : seg;
+      try { await h.stat(cur); } catch (e) {
+        if (e?.code !== 'NOT_FOUND') throw e;
+        try { await h.mkdir(cur); } catch (e2) { if (e2?.code !== 'EXISTS') throw e2; }
+      }
+    }
+    st.userDirs.add(key);
+  }
+
   /** Points de montage visibles d'une identité, avec le droit effectif : min(montage, plafond de la source, invité). */
   async function mountsFor(st, principal) {
     const out = [];
@@ -79,7 +96,12 @@ export function createRuntime() {
       let level = minLevel(m.access, ceiling);
       if (principal.guest && !st.cfg.allowGuestWrite) level = minLevel(level, 'read');
       if (level === 'none') continue;
-      out.push({ name: m.name, level, open: async () => rooted(st, m) });
+      let sub = '';
+      if (m.userFolder) { // dossier propre à l'identité stable du compte (jamais le login, qui peut changer)
+        sub = principal.user ? st.folderIds.get(principal.user.toLowerCase()) ?? '' : '';
+        if (!sub) continue;
+      }
+      out.push({ name: m.name, level, open: async () => { if (sub && level === 'write') await ensureDir(st, m, sub); return rooted(st, m, sub); } });
     }
     return out;
   }
@@ -201,22 +223,23 @@ export function createRuntime() {
     const { cfg, errors } = readConfig(instance.config);
     st.name = instance.name; st.node = instance.satelliteId ? String(instance.satelliteId) : null;
     // Comptes OlogicOS : le compte doit exister et être actif ; mot de passe SMB = celui de sa fiche (hash NT chiffré par le cœur).
-    const olo = new Map();
+    const olo = new Map(); const fids = new Map();
     if (cfg.authMode === 'ologicos' && ctx.users?.resolve && ctx.users?.getNtHash) {
       for (const id of cfg.ologicosUsers) {
         try {
           const u = await ctx.users.resolve(id);
           const login = u?.username ?? u?.email; // identifiant OlogicOS, ou l'email à défaut
           const hex = u && u.isActive && login ? await ctx.users.getNtHash(id) : null;
-          if (hex) olo.set(String(login).toLowerCase(), Buffer.from(hex, 'hex'));
+          if (hex) { olo.set(String(login).toLowerCase(), Buffer.from(hex, 'hex')); fids.set(String(login).toLowerCase(), `user-${id}`); }
         } catch { /* compte non résolu : aucun accès */ }
       }
     }
-    const oloSig = [...olo].map(([n, h]) => `${n}:${createHash('sha256').update(h).digest('hex').slice(0, 12)}`).sort();
+    const folderIds = new Map([...cfg.accounts.map((a) => [a.name.toLowerCase(), `acct-${a.name.toLowerCase()}`]), ...fids]);
+    const oloSig = [...olo].map(([n, h]) => `${n}=${fids.get(n)}:${createHash('sha256').update(h).digest('hex').slice(0, 12)}`).sort();
     const pol = policySignature(cfg, oloSig);
     if (st.polSig !== null && st.polSig !== pol) for (const s of st.conns) s.destroy(); // la politique a changé : les sessions rouvrent avec la nouvelle
     if (st.polSig !== pol) dropSources(st);
-    st.polSig = pol;
+    st.polSig = pol; st.userDirs.clear(); st.folderIds = folderIds;
     st.hashes = new Map([...cfg.accounts.map((a) => [a.name.toLowerCase(), ntHash(a.password)]), ...olo]);
     st.oloNames = [...olo.keys()];
     for (const a of cfg.accounts) a.password = ''; // le clair ne reste pas dans la configuration en mémoire

@@ -97,6 +97,8 @@
   "mount": {
     "name": "Folder name (\\NAME)",
     "source": "File source",
+    "userFolder": "Per-user subfolder",
+    "userFolderHint": "Each user is isolated in their own subfolder (based on their stable internal id, unaffected by renames), created on first write access. Guests excluded.",
     "rootPath": "Sub-folder of the source",
     "access": "Permissions",
     "users": "Allowed accounts (empty = all)",
@@ -178,6 +180,7 @@
     "MOUNT_SOURCE": "Invalid folder source.",
     "MOUNT_ACCESS": "Invalid folder permission.",
     "MOUNT_ROOT": "Invalid sub-folder.",
+    "MOUNT_USERFOLDER_GUEST": "The per-user subfolder option requires accounts (not allowed in guest mode).",
     "MOUNT_USERS": "Invalid folder account.",
     "MOUNT_USER_UNKNOWN": "A folder names an account that does not exist.",
     "NO_ACCOUNTS": "Protected mode requires at least one account.",

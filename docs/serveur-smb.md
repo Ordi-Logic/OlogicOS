@@ -60,3 +60,7 @@ Alertes : `server_down`, `bind_failed`, `source_unreachable`, `auth_failures` (s
 ## Pour développeurs
 
 Le service d'écoute du cœur expose `ctx.listeners.bindTcp(id, { port, bindAddress, handler(socket, { clientIp }) })` / `unbindTcp` / `validateTcp` (permission `net:listen`) : un seul propriétaire par port, jamais le port d'un site HTTP(S) ni un port refusé par la politique. L'interface de fichiers accepte l'appelant `{ share: true, node }` (plafond `federation.files.shareAccessKey`, jusqu'à `write`) en plus de `{ serve: true, node }` (publication web, lecture seule).
+
+## Sous-dossier par utilisateur (`userFolder`)
+
+Option par dossier (modes `users` et `ologicos`, refusée en `guest`) : chaque utilisateur est enraciné dans `<sous-dossier de la source>/<dossier>` et ne voit pas les fichiers des autres. Le nom du dossier est un **identifiant stable**, jamais le login : `user-<id>` pour un compte OlogicOS (l'id interne ne change pas quand le nom de connexion change) et `acct-<nom>` pour un compte local (renommer un compte local crée un nouveau dossier). Le dossier (et la racine) est créé au premier accès si le droit effectif est l'écriture ; en lecture seule il apparaît vide. Les invités ne voient pas ce dossier.

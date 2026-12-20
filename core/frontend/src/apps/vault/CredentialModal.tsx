@@ -1,3 +1,4 @@
+import { VisibilityPicker } from '../../components/VisibilityPicker';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal, inputClass } from '../../components/ui';
@@ -35,6 +36,8 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
     blind: credential?.accessControl.allowBlindUseForOperators ?? false,
     targets: (credential?.accessControl.allowedTargets ?? []).join('\n'),
   });
+  const [visibility, setVisibility] = useState<'private' | 'shared'>(credential?.visibility ?? 'private');
+  const canShare = !credential || credential.canShare === true;
   const [gen, setGen] = useState<{ length: number; charsets: string[] }>({ length: 24, charsets: [...CHARSETS] });
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -57,6 +60,7 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
       expiresAt: meta.expiresAt ? new Date(`${meta.expiresAt}T23:59:59`).toISOString() : null,
       rotationReminderDays: meta.rotationReminderDays ? Number(meta.rotationReminderDays) : null,
     };
+    if (canShare && (!credential || visibility !== (credential.visibility ?? 'private'))) body.visibility = visibility;
     if (showAccess) body.accessControl = { allowedRoles: access.operatorReveal ? ['admin', 'operator'] : ['admin'], allowBlindUseForOperators: access.blind, allowedTargets: list(access.targets, /[\s,]+/) };
     if (rotate) {
       body.secretPayload = Object.fromEntries(fields
@@ -158,6 +162,8 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
           {metaField('expiresAt', { type: 'date' })}
           {metaField('rotationReminderDays', { type: 'number', min: 1, max: 365, placeholder: '14' })}
         </div>
+
+        {canShare && <VisibilityPicker value={visibility} onChange={setVisibility} hintKey="visibility.vaultHint" />}
 
         {showAccess && (
           <fieldset className="flex flex-col gap-2 rounded-md border border-hud-border p-3">

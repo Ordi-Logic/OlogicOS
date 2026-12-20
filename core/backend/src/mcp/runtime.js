@@ -1,6 +1,7 @@
 import { hostedBy } from '../satellites/hosting.js';
 import Ajv from 'ajv';
 import { canAccessModule } from './auth.js';
+import { canSee } from '../auth/ownership.js';
 import { randomBytes } from 'node:crypto';
 import { isSecretField } from '../instances/validate.js';
 import { targetKeyOf } from '../events/limiter.js';
@@ -296,17 +297,20 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const id = r.refArg ? raw.slice(raw.indexOf(':') + 1) : raw;
     if (!id) return null;
     let inst; try { inst = await service.get(id); } catch { return null; }
-    if (r.instanceArg && (inst.moduleId !== tool.moduleId || !canAccessModule(principal, inst.moduleId))) return { error: `instance introuvable pour le module ${tool.moduleId} : ${id}` };
+    if (r.instanceArg && (inst.moduleId !== tool.moduleId || !canAccessModule(principal, inst.moduleId) || !seesInstance(principal, inst))) return { error: `instance introuvable pour le module ${tool.moduleId} : ${id}` };
     if (!inst.satelliteId) return null;
     const satId = String(inst.satelliteId);
     const hosted = hostedBy(registry, await service.list({}), satId).has(tool.moduleId);
     return hosted ? { satId } : { error: `aucune instance du module ${tool.moduleId} n'est assignée au satellite de cette cible` };
   }
 
+  /** Instance privée d'un autre utilisateur : invisible pour un principal qui agit pour un utilisateur (`userId`). */
+  const seesInstance = (principal, inst) => !principal.userId || canSee({ _id: principal.userId, role: principal.role ?? 'operator' }, inst);
+
   async function instanceFor(principal, instanceId, moduleId) {
     let inst;
     try { inst = await service.getDecrypted(instanceId, moduleId); } catch { return null; }
-    if (!canAccessModule(principal, inst.moduleId)) return null;
+    if (!canAccessModule(principal, inst.moduleId) || !seesInstance(principal, inst)) return null;
     return inst;
   }
 
@@ -324,7 +328,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
    */
   async function resolveInstanceRef(principal, value, moduleId = null) {
     if (typeof value !== 'string' || !value) return value;
-    const list = (await service.list({ moduleId: moduleId ?? undefined })).filter((i) => canAccessModule(principal, i.moduleId));
+    const list = (await service.list({ moduleId: moduleId ?? undefined })).filter((i) => canAccessModule(principal, i.moduleId) && seesInstance(principal, i));
     const wanted = foldName(value);
     if (!wanted || list.some((i) => String(i.id) === value || foldName(i.name) === wanted)) return idFromName(list, value);
     const names = await Promise.all(list.map((i) => hostnameOf(i.moduleId, i.id)));
@@ -336,7 +340,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   async function publicInstanceFor(principal, instanceId) {
     let inst;
     try { inst = await service.get(instanceId); } catch { return null; }
-    return canAccessModule(principal, inst.moduleId) ? inst : null;
+    return canAccessModule(principal, inst.moduleId) && seesInstance(principal, inst) ? inst : null;
   }
 
   /** Instance publique par id, sinon par nom (la liste n'est lue que si l'id ne donne rien). */
@@ -466,7 +470,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       case 'ologicos_list_instances': {
         if (args.moduleId && !canAccessModule(principal, args.moduleId)) return res([]);
         const list = await service.list({ moduleId: args.moduleId });
-        const visibleList = list.filter((i) => canAccessModule(principal, i.moduleId));
+        const visibleList = list.filter((i) => canAccessModule(principal, i.moduleId) && seesInstance(principal, i));
         const hostnames = await Promise.all(visibleList.map((i) => hostnameOf(i.moduleId, i.id)));
         return res(visibleList.map(({ id, moduleId, name: n, enabled, status, lastSeenAt, tags, config, placement }, k) => ({
           instanceId: id, moduleId, name: n, ...(hostnames[k] ? { hostname: hostnames[k] } : {}), enabled, status, lastSeenAt, tags,
@@ -742,7 +746,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (rr.error) return err(rr.error);
     let { instanceId, ...rest } = rr.args;
     if (instanceId !== undefined && ownsInstanceId(tool)) rest = { ...rest, instanceId: await resolveInstanceRef(principal, instanceId, tool.moduleId) };
-    if (!instanceId && tool.singleton && !tool.noInstance) instanceId = (await service.list({ moduleId: tool.moduleId }))[0]?.id;
+    if (!instanceId && tool.singleton && !tool.noInstance) instanceId = (await service.list({ moduleId: tool.moduleId })).find((i) => seesInstance(principal, i))?.id;
     let instance = tool.noInstance ? null : await instanceFor(principal, instanceId, tool.moduleId);
     if (!tool.noInstance && !instance) {
       const id = await resolveInstanceRef(principal, instanceId, tool.moduleId);

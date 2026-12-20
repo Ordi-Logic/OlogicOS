@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import { canAccessModule, restrictedSet } from '../auth/access.js';
+import { canSee } from '../auth/ownership.js';
 
 const roomModule = (m) => `module:${m}`;
 const roomInstance = (m, i) => `module:${m}:instance:${i}`;
@@ -34,7 +35,7 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
 
   io.on('connection', (socket) => {
     socket.join(`user:${socket.data.user.id}`);
-    if (socket.data.user.role === 'admin') socket.join('system:updater'); // progression des mises à jour
+    if (socket.data.user.role === 'admin') { socket.join('system:updater'); socket.join('role:admin'); } // progression des mises à jour ; événements d'instances privées
     // Notifications : l'utilisateur restreint (allowedModules) ne reçoit que celles de ses modules + celles du cœur.
     const restricted = restrictedSet(socket.data.user);
     if (restricted) { socket.join('notifications:core'); for (const m of restricted) socket.join(`notifications:${m}`); } else socket.join('notifications');
@@ -72,6 +73,7 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
         }
         const inst = await repos.instances.findById(String(instanceId)).catch(() => null);
         if (!inst || inst.moduleId !== moduleId) return ack({ ok: false, error: 'unknown_instance' });
+        if (!canSee({ _id: socket.data.user.id, role: socket.data.user.role }, inst)) return ack({ ok: false, error: 'unknown_instance' });
         await socket.join(roomInstance(moduleId, String(inst._id)));
         return ack({ ok: true, room: roomInstance(moduleId, String(inst._id)) });
       } catch {
@@ -109,7 +111,21 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
     if (!batchTimer) { batchTimer = setTimeout(flushBatches, batchMs); batchTimer.unref?.(); }
   };
 
-  const off = bus.onAny((ev) => {
+  // Instances privées : leurs événements ne partent que vers leur propriétaire et les admins (jamais vers les salles de module / notifications).
+  // Cache court (id → ownerId | null si non privée) pour ne pas lire la base à chaque événement.
+  const privacy = new Map();
+  const PRIVACY_TTL_MS = 10_000;
+  const privacyOf = async (instanceId) => {
+    const hit = privacy.get(instanceId);
+    if (hit && hit.exp > Date.now()) return hit.owner;
+    const inst = await repos.instances.findById(String(instanceId)).catch(() => null);
+    const owner = inst?.visibility === 'private' ? String(inst.ownerId ?? '') : null;
+    privacy.set(instanceId, { owner, exp: Date.now() + PRIVACY_TTL_MS });
+    if (privacy.size > 5000) privacy.clear();
+    return owner;
+  };
+
+  const dispatch = (ev) => {
     const out = { id: ev.id, type: ev.type, ts: ev.ts, severity: ev.severity, moduleId: ev.moduleId, instanceId: ev.instanceId, payload: ev.payload };
     if (batchMs > 0 && ev.moduleId && ev.severity === 'info' && !ev.persist) return enqueue(ev.moduleId, out);
     let target = io;
@@ -120,6 +136,20 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
     if (!rooms.length) return;
     for (const r of rooms) target = target.to(r);
     target.emit('event', out); // Socket.io dédoublonne un socket présent dans plusieurs salles
+  };
+  const off = bus.onAny((ev) => {
+    if (!ev.instanceId) return dispatch(ev);
+    const hit = privacy.get(ev.instanceId);
+    const route = (owner) => {
+      if (owner === null) return dispatch(ev);
+      const out = { id: ev.id, type: ev.type, ts: ev.ts, severity: ev.severity, moduleId: ev.moduleId, instanceId: ev.instanceId, payload: ev.payload };
+      const rooms = [`user:${owner}`, 'role:admin'];
+      if (ev.moduleId) rooms.push(roomInstance(ev.moduleId, ev.instanceId));
+      let t = io; for (const r of rooms) t = t.to(r);
+      t.emit('event', out);
+    };
+    if (hit && hit.exp > Date.now()) return route(hit.owner);
+    privacyOf(ev.instanceId).then(route).catch(() => {}); // erreur de lecture : on n'émet rien plutôt que de risquer une fuite
   });
 
   return { io, close: async () => { off(); clearTimeout(batchTimer); await io.close(); } };

@@ -222,3 +222,27 @@ test('service : assertTargets borne le Blind-Use', async () => {
   assert.throws(() => svc.assertTargets(op, manifest, { host: '6.6.6.6' }, entries), (e) => e.code === 'VAULT_TARGET_NOT_ALLOWED');
   svc.assertTargets(admin, manifest, { host: '6.6.6.6' }, entries);
 });
+
+test('visibilité : entrée privée invisible aux autres, partagée utilisable en Blind-Use, système toujours servi', async () => {
+  const other = { _id: 'u-op2', role: 'operator', email: 'o2@x' };
+  const rows = [{ _id: 'i1', moduleId: 'demo', name: 'A', enabled: true, config: { username: 'svc' } }];
+  const { svc } = setup(rows);
+  const mine = await svc.create(op, UP);
+  assert.equal(mine.visibility, 'private');
+  assert.equal((await svc.list(other)).length, 0);
+  await assert.rejects(svc.reveal(other, mine.id), (e) => e.statusCode === 404);
+  assert.equal((await svc.list(admin)).length, 1, 'admin voit tout');
+  // Instance (partagée) liée à l'entrée privée : le système ouvre toujours le secret.
+  rows[0].vaultBindings = { ssh: mine.id };
+  assert.equal((await svc.resolveInstanceConfig(manifest, rows[0], rows[0].config)).password, SECRET);
+  // L'autre opérateur ne peut pas la lier lui-même ni changer sa visibilité.
+  await assert.rejects(svc.resolveBindings(manifest, { ssh: mine.id }, { user: other }), (e) => e.statusCode === 404);
+  // Partage par le propriétaire : visible, utilisable, jamais révélable.
+  const shared = await svc.update(op, mine.id, { visibility: 'shared' });
+  assert.equal(shared.visibility, 'shared');
+  const seen = (await svc.list(other))[0];
+  assert.deepEqual([seen.canUse, seen.canReveal, seen.canEdit, seen.canShare], [true, false, false, false]);
+  await assert.rejects(svc.update(other, mine.id, { visibility: 'private' }), (e) => e.statusCode === 403);
+  await assert.rejects(svc.reveal(other, mine.id), (e) => e.statusCode === 403);
+  assert.ok(!JSON.stringify(seen).includes(SECRET));
+});

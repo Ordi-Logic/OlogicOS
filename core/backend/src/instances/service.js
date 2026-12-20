@@ -3,6 +3,7 @@ import { validateConfig, isSecretField } from './validate.js';
 import { fieldsOfSlot, slotFor } from '../vault/slots.js';
 import { vaultError } from '../vault/errors.js';
 import { delegable } from '../satellites/delegable.js';
+import { isVisibility } from '../auth/ownership.js';
 import { executionNodes, missingNodes, normalizePlacement, pickActive, nodesOf, placementOf } from '../cluster/placement.js';
 
 const httpError = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
@@ -150,6 +151,8 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       placement: placementOf(inst),
       placementState: inst.placementState ?? {},
       vaultBindings: inst.vaultBindings ?? {},
+      ownerId: inst.ownerId ?? null,
+      visibility: inst.visibility === 'private' ? 'private' : 'shared',
       alertPolicies: inst.alertPolicies ?? {},
       createdAt: inst.createdAt,
       updatedAt: inst.updatedAt,
@@ -159,6 +162,11 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   const checkName = (name) => {
     if (typeof name !== 'string' || !name.trim() || name.length > 100) throw httpError(400, 'name: chaîne de 1 à 100 caractères requise');
     return name.trim();
+  };
+  /** `visibility` reçue d'un client : `private` | `shared` (absente = défaut de l'appelant). */
+  const visibilityInput = (v) => {
+    if (v !== undefined && !isVisibility(v)) throw httpError(400, 'visibility: "private" ou "shared" attendu');
+    return v;
   };
   const checkTags = (tags = []) => {
     if (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string' || t.length > 40) || tags.length > 20) {
@@ -175,17 +183,19 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
 
   /** `draft` : secrets requis non fournis tolérés, l'instance est forcée désactivée (l'humain complète les secrets dans l'UI). */
   /** Toutes les validations de création SANS rien écrire (ni consommer de quota) : sert aussi de test à blanc avant approbation. */
-  async function validateCreate(moduleId, body = {}, { draft = false } = {}) {
+  async function validateCreate(moduleId, body = {}, { draft = false, user = null } = {}) {
     const manifest = manifestOf(moduleId);
     const name = checkName(body.name);
     if (manifest.singleton && (await instances.list({ moduleId })).length) throw httpError(409, `Le module ${moduleId} est à instance unique`);
     const vaultBindings = activeBindings(bindingsInput(body.vaultBindings));
-    const bound = Object.keys(vaultBindings).length ? await vault.resolveBindings(manifest, vaultBindings) : null;
+    const bound = Object.keys(vaultBindings).length ? await vault.resolveBindings(manifest, vaultBindings, { user }) : null;
     const covered = bound ? new Set(Object.keys(vaultBindings).flatMap((s) => fieldsOfSlot(slotFor(manifest, s)))) : null;
     const { config, secrets, errors } = validateConfig(manifest, body.config ?? {}, { allowMissingSecrets: draft, covered });
     if (errors.length) throw httpError(400, 'Configuration invalide', errors);
     if (bound) Object.assign(config, bound.publicValues);
+    if (bound && user) vault.assertTargets(user, manifest, { ...config, ...bound.values }, bound.entries);
     assertFeatures(manifest, config);
+    visibilityInput(body.visibility);
     if (await instances.findByName(moduleId, name)) throw httpError(409, `Une instance « ${name} » existe déjà pour ${moduleId}`);
     checkTags(body.tags);
     const { placement, satelliteId } = body.placement !== undefined ? await checkPlacement(manifest, body.placement) : { placement: null, satelliteId: await checkSatellite(manifest, body.satelliteId) };
@@ -199,7 +209,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   }
 
   async function createLocked(moduleId, body, user, { draft = false } = {}) {
-    const { manifest, name, config, secrets, vaultBindings, satelliteId, placement } = await validateCreate(moduleId, body, { draft });
+    const { manifest, name, config, secrets, vaultBindings, satelliteId, placement } = await validateCreate(moduleId, body, { draft, user });
 
     return withQuota(manifest, async () => {
     const _id = instances.newId();
@@ -215,6 +225,8 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       status: 'unknown', lastSeenAt: null,
       tags: checkTags(body.tags),
       createdBy: user ? String(user._id) : null,
+      ownerId: user ? String(user._id) : null,
+      visibility: visibilityInput(body.visibility) ?? 'shared', // défaut : partagé (modifiable à la création)
       createdAt: now, updatedAt: now,
     };
     await instances.insert(doc);
@@ -229,11 +241,11 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     return inst;
   }
 
-  function update(id, patch = {}) {
-    return withVaultLock(patch.vaultBindings, () => updateLocked(id, patch));
+  function update(id, patch = {}, user = null) {
+    return withVaultLock(patch.vaultBindings, () => updateLocked(id, patch, user));
   }
 
-  async function updateLocked(id, patch) {
+  async function updateLocked(id, patch, user = null) {
     const inst = await getRaw(id);
     const manifest = manifestOf(inst.moduleId);
     const set = { updatedAt: new Date() };
@@ -255,6 +267,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       set.enabled = patch.enabled;
     }
     if (patch.tags !== undefined) set.tags = checkTags(patch.tags);
+    if (patch.visibility !== undefined) set.visibility = visibilityInput(patch.visibility);
     let movedTo; // nouveau satellite (ou null = maître) si l'exécution change de site
     let leftNodes = []; // nœuds qui ne portent plus l'instance : libèrent connexions et état
     if (patch.placement !== undefined || patch.satelliteId !== undefined) {
@@ -287,7 +300,8 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       if (patch.config !== undefined) assertFeatures(manifest, { ...inst.config, ...config });
       if (rebinding) {
         const added = activeBindings(changes);
-        const bound = await vault.resolveBindings(manifest, added);
+        const bound = await vault.resolveBindings(manifest, added, { user });
+        if (user) vault.assertTargets(user, manifest, { ...inst.config, ...config, ...bound.values }, bound.entries);
         Object.assign(config, bound.publicValues);
         for (const s of Object.keys(added)) {
           // Les secrets locaux du slot sont remplacés par la référence au coffre.

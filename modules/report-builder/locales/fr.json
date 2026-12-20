@@ -205,6 +205,7 @@
     "alertAll": "Aucun module coché = tous les modules."
   },
   "widget": {
+    "unnamed": "Rapport",
     "title": "Report Studio",
     "openApp": "Ouvrir",
     "recent": "Derniers rapports",

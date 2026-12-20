@@ -137,9 +137,19 @@ export function NodeInspector({ nodeId, data, readOnly, specialists, toolNames, 
           <>
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={readOnly} checked={p.keepSession !== false} onChange={(e) => set({ keepSession: e.target.checked })} />{t('workflow.params.keepSession')}</label>
             <Field label={t('workflow.params.alwaysTools')} hint={t('workflow.alwaysHelp')}>
-              <input className={inputClass} list="wf-tool-names" disabled={readOnly} aria-invalid={bad} defaultValue={list.join(', ')} key={nodeId}
-                onChange={(e) => set({ alwaysTools: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
-              <datalist id="wf-tool-names">{toolNames.map((n) => <option key={n} value={n} />)}</datalist>
+              <select className={inputClass} disabled={readOnly || list.length >= 8} value="" aria-label={t('workflow.params.alwaysTools')}
+                onChange={(e) => { if (e.target.value) set({ alwaysTools: [...list, e.target.value] }); }}>
+                <option value="">{t('workflow.alwaysAdd')}</option>
+                {toolNames.filter((n) => !list.includes(n)).map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+              <ul className="mt-1 flex flex-wrap gap-1">
+                {list.map((n) => (
+                  <li key={n} className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${toolNames.includes(n) ? 'border-hud-border text-hud-text' : 'border-hud-danger text-hud-danger'}`}>
+                    <span className="font-mono">{n}</span>
+                    {!readOnly && <button type="button" aria-label={t('workflow.alwaysRemove', { name: n })} onClick={() => set({ alwaysTools: list.filter((x) => x !== n) })}>×</button>}
+                  </li>
+                ))}
+              </ul>
               {bad && <span className="text-hud-danger">{t('workflow.alwaysInvalid')}</span>}
             </Field>
           </>

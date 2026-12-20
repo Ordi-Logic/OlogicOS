@@ -275,7 +275,9 @@
     "no": "no",
     "range": "Between {{min}} and {{max}}; empty = instance value.",
     "switchHelp": "If the condition is true the flow takes the \"then\" output, otherwise the \"else\" output.",
-    "alwaysHelp": "Comma-separated names (8 max). They are only loaded if allowed for the user.",
+    "alwaysHelp": "Pick tools from the list (8 max). They are only loaded if allowed for the user.",
+    "alwaysAdd": "+ Add a tool…",
+    "alwaysRemove": "Remove {{name}}",
     "alwaysInvalid": "Invalid or too many tool names.",
     "test": {
       "close": "Close",

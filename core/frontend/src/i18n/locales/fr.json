@@ -359,6 +359,8 @@
     "allInstances": "Toutes les instances",
     "create": "Ajouter au bureau",
     "noModules": "Aucun module n'offre de widget.",
+    "searchModule": "Rechercher un module…",
+    "noModuleMatch": "Aucun module ne correspond.",
     "remove": "Retirer le widget",
     "moduleUnavailable": "Module indisponible",
     "loadError": "Ce widget a rencontré une erreur.",

@@ -169,7 +169,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   if (repos?.audit) app.decorate('audit', createAuditor({ repo: repos.audit, log: app.log }));
   if (repos) { await app.register(authPlugin, { config, repos, crypto }); await app.register(rbacPlugin, { registry }); }
   // Administration des comptes (admin uniquement, appliqué côté serveur).
-  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, registry });
+  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, registry, ownership: { instances: repos.instances, desktops: repos.desktops, vault: repos.vault } });
   // Bureaux virtuels de l'utilisateur (cœur) : l'auth est enregistrée avant, son hook global protège la route.
   if (repos?.desktops && repos.users) await app.register(desktopsRoutes, { desktopsRepo: repos.desktops, usersRepo: repos.users, instancesRepo: repos.instances });
 

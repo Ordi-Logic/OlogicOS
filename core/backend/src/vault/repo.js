@@ -8,6 +8,7 @@ export function createVaultRepo(db) {
     list: () => col.find({}, noId).sort({ label: 1 }).toArray(),
     update: (id, set) => col.findOneAndUpdate({ id: String(id) }, { $set: set }, { ...noId, returnDocument: 'after' }),
     delete: async (id) => (await col.deleteOne({ id: String(id) })).deletedCount > 0,
+    reassignOwner: async (from, to) => (await col.updateMany({ ownerId: String(from) }, { $set: { ownerId: String(to) } })).modifiedCount,
     /** Remplace la DEK enveloppée seulement si elle n'a pas changé depuis la lecture (rotation de clé maître). */
     replaceDek: async (id, expected, next) => (await col.updateOne({ id: String(id), 'encryptedPayload.dek.ct': expected.ct }, { $set: { 'encryptedPayload.dek': next } })).modifiedCount === 1,
   };
@@ -25,6 +26,7 @@ export function createMemoryVaultRepo() {
       Object.assign(r, structuredClone(set)); return get(id);
     },
     delete: async (id) => rows.delete(String(id)),
+    reassignOwner: async (from, to) => { let n = 0; for (const r of rows.values()) if (r.ownerId === String(from)) { r.ownerId = String(to); n++; } return n; },
     replaceDek: async (id, expected, next) => {
       const r = rows.get(String(id)); if (!r || r.encryptedPayload.dek.ct !== expected.ct) return false;
       r.encryptedPayload.dek = next; return true;

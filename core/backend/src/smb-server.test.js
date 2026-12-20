@@ -142,12 +142,12 @@ test('\\\\hôte\\ sans nom de partage : smbclient -L énumère les partages (srv
   assert.match(r, /B\s+D/);
 });
 
-test('routes : un admin ne peut ni définir ni retirer le mot de passe SMB d’un autre compte (réservé à l’utilisateur)', async () => {
+test('routes : un admin ne peut ni définir ni retirer le mot de passe SMB d’un autre compte (réservé à l’utilisateur, via « Mon profil »)', async () => {
   const { createRoutes } = await import('../../../modules/smb-server/backend/routes.js');
   const seen = [];
   const router = new Proxy({ requireRole: () => () => {} }, { get: (t, m) => t[m] ?? ((path) => { seen.push(`${String(m).toUpperCase()} ${path}`); }) });
   await createRoutes({ router, users: {}, instances: {}, storage: {}, logger: {} }, {});
-  assert.ok(seen.includes('PUT /me/smb') && seen.includes('DELETE /me/smb'), 'l’utilisateur gère le sien');
+  assert.deepEqual(seen.filter((r) => /\/me\/smb/.test(r)), [], 'le mot de passe SMB se gère dans « Mon profil » du cœur');
   assert.ok(seen.includes('POST /users/smb-status'), 'état (défini ou non) en lecture seule');
   assert.deepEqual(seen.filter((r) => /\/users\/:userId\/smb/.test(r)), []);
 });

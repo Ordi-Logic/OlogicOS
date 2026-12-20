@@ -152,3 +152,10 @@ Chaque module (hors `_template`) déclare au moins une recette : un flux multi-�
 - `steps` : 2 à 12 étapes ordonnées ; toute action `destructive` est précédée d'une annonce du plan et passe par l'approbation humaine ; ne jamais demander ni afficher un secret.
 
 - **Outil `noInstance` exécuté sur un satellite** : clé `satelliteRoute` de l'outil (`{ refArg }` ou `{ instanceArg }`), voir `docs/satellites.md`.
+
+## Propriété et visibilité des instances
+
+Chaque instance porte un `ownerId` et une `visibility` (`private` | `shared`, défaut `shared`). Une instance privée est invisible des autres utilisateurs
+(API `/api/instances`, outils MCP agissant pour un utilisateur, événements temps réel, bureaux partagés). `ctx.getInstance(id)` reste un accès **système**
+(jobs, handlers) et n'est pas filtré : un module n'a rien à faire de spécial, mais ne doit jamais renvoyer à un utilisateur des données d'une instance
+qu'il n'a pas reçue du cœur. Seuls le propriétaire et l'admin modifient ou suppriment une instance ; les autres la lisent et l'utilisent.

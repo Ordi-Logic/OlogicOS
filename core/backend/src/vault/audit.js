@@ -1,5 +1,5 @@
 // Journal d'audit du coffre (`system_vault_audit`). Aucune valeur de secret : les champs sont construits par liste blanche.
-export const AUDIT_ACTIONS = ['REVEAL', 'CREATE', 'UPDATE', 'DELETE', 'GENERATE', 'ATTACH', 'TEST'];
+export const AUDIT_ACTIONS = ['REVEAL', 'CREATE', 'UPDATE', 'DELETE', 'GENERATE', 'ATTACH', 'TEST', 'VISIBILITY_CHANGE'];
 
 const clip = (v, n) => (v === null || v === undefined ? null : String(v).slice(0, n));
 const escape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

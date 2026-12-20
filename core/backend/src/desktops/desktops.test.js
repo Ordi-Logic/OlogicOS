@@ -124,3 +124,30 @@ test('validation : couleur libre, icône hors liste, widget invalide, champs inc
   assert.equal((await put({ rev: 0, accentThemeOverride: 'violet' })).json().accentThemeOverride, 'violet');
   assert.equal((await put({ rev: 1, accentThemeOverride: null })).json().accentThemeOverride, null);
 });
+
+test('partage : bureau partagé en lecture seule, widgets d\'instances privées retirés, duplication privée', async () => {
+  const { A, B, repos, a } = await setup();
+  repos.instances._all.push(
+    { _id: 'iPriv', moduleId: 'ping-monitor', name: 'privée', ownerId: String(a._id), visibility: 'private' },
+    { _id: 'iPub', moduleId: 'ping-monitor', name: 'publique', ownerId: String(a._id), visibility: 'shared' },
+  );
+  const mine = (await A('GET', '/api/desktops')).json()[0];
+  assert.equal(mine.visibility, 'private');
+  assert.deepEqual((await B('GET', '/api/desktops/shared')).json(), [], 'privé par défaut : invisible');
+  const widgets = [widget('w1', { instanceId: 'iPriv' }), widget('w2', { instanceId: 'iPub' }), widget('w3', { mode: 'aggregate', includedInstanceIds: ['iPriv', 'iPub'] })];
+  const put = await A('PUT', `/api/desktops/${mine.id}`, { rev: mine.rev, visibility: 'shared', widgets });
+  assert.equal(put.json().visibility, 'shared');
+  const seen = (await B('GET', '/api/desktops/shared')).json();
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].widgets.map((w) => w.id), ['w2', 'w3']);
+  assert.deepEqual(seen[0].widgets[1].includedInstanceIds, ['iPub']);
+  assert.ok(!JSON.stringify(seen).includes('iPriv'));
+  // Lecture seule : B ne peut ni modifier ni supprimer le bureau d'un autre.
+  assert.equal((await B('PUT', `/api/desktops/${mine.id}`, { rev: 1, name: 'x' })).statusCode, 404);
+  assert.equal((await B('DELETE', `/api/desktops/${mine.id}`)).statusCode, 404);
+  const dup = await B('POST', `/api/desktops/${mine.id}/duplicate`);
+  assert.equal(dup.statusCode, 201);
+  assert.equal(dup.json().visibility, 'private');
+  assert.deepEqual(dup.json().widgets.map((w) => w.id), ['w2', 'w3']);
+  assert.equal((await A('POST', `/api/desktops/${mine.id}/duplicate`)).statusCode, 404, 'pas de copie de son propre bureau');
+});

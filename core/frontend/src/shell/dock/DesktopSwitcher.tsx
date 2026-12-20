@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../components/Icon';
 import { useDesktop, MAX_DESKTOPS } from '../../store/desktop';
-import { createDesktop, deleteDesktop, reorderDesktops } from '../../store/desktopSync';
+import { createDesktop, deleteDesktop, duplicateDesktop, reorderDesktops } from '../../store/desktopSync';
+import { apiFetch } from '../../auth/session';
+import { useQuery } from '@tanstack/react-query';
+import { VisibilityPicker } from '../../components/VisibilityPicker';
 import { useWindows } from '../../store/windows';
 import { DESKTOP_ACCENTS, DESKTOP_ICONS, type Desktop } from '../../types';
 import { Popover } from '../Popover';
@@ -68,6 +71,7 @@ export function DesktopSwitcher() {
       {active && (
         <Popover open={menu} onClose={() => setMenu(false)} align="left" className="w-64">
           <DesktopMenu key={active.id} desktop={active} index={desktops.indexOf(active)} total={desktops.length} onClose={() => setMenu(false)} />
+          <SharedDesktops onClose={() => setMenu(false)} />
         </Popover>
       )}
       {desktops.length < MAX_DESKTOPS && (
@@ -102,6 +106,7 @@ function DesktopMenu({ desktop, index, total, onClose }: { desktop: Desktop; ind
           onKeyDown={(e) => { if (e.key === 'Enter') { commit(); (e.target as HTMLInputElement).blur(); } }}
           className="mt-1 w-full rounded-md border border-hud-border bg-hud-surface px-2 py-1 text-sm text-hud-text" data-testid="desktop-name" />
       </label>
+      <VisibilityPicker value={desktop.visibility ?? 'private'} onChange={(v) => patch(desktop.id, { visibility: v })} hintKey="desktops.visibilityHint" />
       <div>
         <p className="hud-label">{t('desktops.icon')}</p>
         <div className="mt-1 flex flex-wrap gap-1" role="radiogroup" aria-label={t('desktops.icon')}>
@@ -138,6 +143,29 @@ function DesktopMenu({ desktop, index, total, onClose }: { desktop: Desktop; ind
         ))}
       </div>
       {total > 1 && confirm && <p className="text-xs text-hud-muted">{t('desktops.deleteHint')}</p>}
+    </div>
+  );
+}
+
+interface SharedDesktop extends Desktop { ownerEmail: string | null }
+
+/** Bureaux partagés par les autres utilisateurs : lecture seule, avec « Dupliquer » vers ses propres bureaux. */
+function SharedDesktops({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const { data } = useQuery({ queryKey: ['desktops', 'shared'], queryFn: () => apiFetch<SharedDesktop[]>('/api/desktops/shared'), staleTime: 30_000 });
+  if (!data?.length) return null;
+  return (
+    <div className="mt-3 border-t border-hud-border pt-2" data-testid="shared-desktops">
+      <p className="hud-label">{t('desktops.shared')}</p>
+      <ul className="mt-1 space-y-1">
+        {data.map((d) => (
+          <li key={d.id} className="flex items-center gap-2 text-xs">
+            <Icon name={d.icon} size={13} />
+            <span className="min-w-0 flex-1 truncate" title={d.ownerEmail ?? undefined}>{d.name}{d.ownerEmail ? ` — ${d.ownerEmail}` : ''}</span>
+            <button className="rounded-md px-2 py-0.5 text-hud-muted hover:bg-hud-accent/15 hover:text-hud-primary" onClick={() => { void duplicateDesktop(d.id).then(onClose); }}>{t('desktops.duplicate')}</button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

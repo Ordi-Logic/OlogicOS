@@ -118,3 +118,26 @@ test('operator : attache en Blind-Use uniquement vers une cible autorisée, ne d
   await assert.rejects(service.setVaultBindings(inside.id, { ssh: cred.id }, op), (e) => e.statusCode === 404, 'entrée invisible pour l\'operator');
   await assert.rejects(service.setVaultBindings(inside.id, { ssh: null }, op), (e) => e.code === 'VAULT_FORBIDDEN');
 });
+
+test('propriété : instance partagée par défaut, propriétaire = créateur, visibilité modifiable', async () => {
+  const { service } = await setup();
+  const pub = await service.create('demo', { name: 'P', config: { host: 'h', username: 'x', password: 'pw' } }, op);
+  assert.deepEqual([pub.ownerId, pub.visibility], ['u-op', 'shared']);
+  const priv = await service.create('demo', { name: 'Q', visibility: 'private', config: { host: 'h', username: 'x', password: 'pw' } }, op);
+  assert.equal(priv.visibility, 'private');
+  assert.equal((await service.update(priv.id, { visibility: 'shared' }, op)).visibility, 'shared');
+  await assert.rejects(service.update(priv.id, { visibility: 'public' }, op), (e) => e.statusCode === 400);
+});
+
+test('instance partagée + identifiant privé : le système l\'utilise, un autre utilisateur ne peut ni le lier ni le voir', async () => {
+  const { service, vault } = await setup();
+  const other = { _id: 'u-op2', email: 'o2@t', role: 'operator', allowedModules: '*' };
+  const mine = await vault.create(op, { type: 'username_password', label: 'privé', secretPayload: { username: 'svc', password: 'pw-prive' } });
+  const inst = await service.create('demo', { name: 'S', config: { host: 'h' }, vaultBindings: { ssh: mine.id } }, op);
+  assert.equal(inst.visibility, 'shared');
+  assert.equal((await service.getDecrypted(inst.id, 'demo')).config.password, 'pw-prive', 'accès système');
+  assert.ok(!JSON.stringify(inst).includes('pw-prive'));
+  await assert.rejects(service.create('demo', { name: 'T', config: { host: 'h' }, vaultBindings: { ssh: mine.id } }, other), (e) => e.statusCode === 404);
+  await assert.rejects(service.setVaultBindings(inst.id, { ssh: mine.id }, other), (e) => e.statusCode === 404);
+  assert.deepEqual(await vault.list(other), []);
+});

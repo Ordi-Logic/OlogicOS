@@ -38,6 +38,20 @@ Une entrée qu'un opérateur ne peut pas voir répond `404`.
 peut donc attacher une entrée qui n'est pas la sienne que si tous les hôtes de l'instance figurent dans
 `accessControl.allowedTargets` (noms d'hôte, adresses IP ou plages CIDR, sans résolution DNS). Liste vide : aucun opérateur.
 
+## Propriété et visibilité
+
+Chaque entrée appartient à son créateur (`ownerId`) et a une visibilité :
+
+- **Privée** (défaut à la création) : visible uniquement par son propriétaire et les administrateurs ; pour les autres, elle répond `404`.
+- **Partagée** : visible et utilisable des autres selon `accessControl` (Blind-Use, révélation). Passer une entrée en partagé active le Blind-Use
+  pour les opérateurs si l'accès ne leur est pas déjà ouvert. Un `accessControl` qui ouvre l'accès aux opérateurs vaut partage.
+
+Seul le propriétaire ou un administrateur change la visibilité (audit `VISIBILITY_CHANGE`). Les entrées existantes sont migrées en « partagé ».
+
+**Instance partagée + identifiant privé** : autorisé. Le système (jobs, MCP, satellites) ouvre toujours l'identifiant ; les autres utilisateurs
+utilisent l'instance sans voir ni libellé, ni valeur, ni pouvoir le lier à leurs propres instances. Seul le propriétaire de l'instance
+(ou un admin) peut changer son hôte, donc rediriger le secret.
+
 ## Lier une instance
 
 - **Administrateur** : dans le formulaire de l'instance, « Depuis le Coffre-Fort OlogicOS ».

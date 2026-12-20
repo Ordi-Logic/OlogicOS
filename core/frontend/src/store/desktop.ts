@@ -31,7 +31,7 @@ export interface AddSpec {
 }
 
 export type WidgetPatch = Partial<Pick<WidgetEntry, 'displayMode' | 'targetInstanceId' | 'carouselAutoPlay' | 'carouselIntervalSec' | 'includedInstanceIds' | 'focusOnAlert' | 'columns'>>;
-export type DesktopPatch = Partial<{ name: string; icon: string; accentThemeOverride: DesktopAccent | null }>;
+export type DesktopPatch = Partial<{ name: string; icon: string; accentThemeOverride: DesktopAccent | null; visibility: 'private' | 'shared' }>;
 /** Cible d'un changement de bureau : identifiant, index (0..7) ou déplacement relatif cyclique. */
 export type SwitchTarget = { id: string } | { index: number } | { delta: number };
 

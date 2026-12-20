@@ -171,7 +171,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   // Administration des comptes (admin uniquement, appliqué côté serveur).
   if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, registry });
   // Bureaux virtuels de l'utilisateur (cœur) : l'auth est enregistrée avant, son hook global protège la route.
-  if (repos?.desktops && repos.users) await app.register(desktopsRoutes, { desktopsRepo: repos.desktops, usersRepo: repos.users });
+  if (repos?.desktops && repos.users) await app.register(desktopsRoutes, { desktopsRepo: repos.desktops, usersRepo: repos.users, instancesRepo: repos.instances });
 
   // Modules : découverte, validation, montage des routes, CRUD générique des instances.
   // L'auth est enregistrée avant : son hook global protège aussi les routes des modules.

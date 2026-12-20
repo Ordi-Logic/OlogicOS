@@ -1,3 +1,4 @@
+import { VisibilityBadge, VisibilityPicker } from '../components/VisibilityPicker';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -46,6 +47,8 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const qc = useQueryClient();
   const canWrite = useAuth((s) => s.user?.role === 'admin');
   const canBind = useAuth((s) => s.user?.role === 'operator');
+  const canCreate = canWrite || canBind; // un opérateur crée ses propres instances ; il ne gère que celles dont il est propriétaire
+  const [visibility, setVisibility] = useState<'private' | 'shared'>('shared'); // défaut à la création : partagé
   const { data: allModules = [], isLoading } = useModules();
   // Modules masqués par l'admin : absents de la liste, sauf celui pour lequel la fenêtre a été ouverte.
   const modules = useMemo(() => allModules.filter((m) => !m.hidden || m.id === initialModuleId), [allModules, initialModuleId]);
@@ -84,7 +87,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     mutationFn: ({ draft, instance }: { draft: InstanceDraft; instance: Instance | null }) =>
       instance
         ? apiFetch<Instance>(`/api/instances/${instance.id}`, { method: 'PATCH', json: draft })
-        : apiFetch<Instance>('/api/instances', { method: 'POST', json: { moduleId: selected, ...draft, ...(runOn ? { satelliteId: runOn } : {}) } }),
+        : apiFetch<Instance>('/api/instances', { method: 'POST', json: { moduleId: selected, ...draft, visibility, ...(runOn ? { satelliteId: runOn } : {}) } }),
     onSuccess: () => { void refresh(); setDialog(null); },
   });
   const remove = useMutation({
@@ -94,6 +97,11 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   // Changement de site d'exécution d'une instance existante : appliqué tout de suite (fonctionne aussi avec un formulaire de module personnalisé).
   const move = useMutation({
     mutationFn: ({ id, satelliteId, placement }: { id: string; satelliteId?: string | null; placement?: Placement }) => apiFetch<Instance>(`/api/instances/${id}`, { method: 'PATCH', json: placement ? { placement } : { satelliteId } }),
+    onSuccess: () => void refresh(),
+  });
+  // Partage d'une instance existante : appliqué tout de suite (propriétaire ou admin).
+  const share = useMutation({
+    mutationFn: ({ id, visibility: v }: { id: string; visibility: 'private' | 'shared' }) => apiFetch<Instance>(`/api/instances/${id}`, { method: 'PATCH', json: { visibility: v } }),
     onSuccess: () => void refresh(),
   });
   const toggle = useMutation({
@@ -182,13 +190,13 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                 <h3 className="truncate text-base font-semibold">{modName(mod)} <span className="text-xs font-normal text-hud-muted">v{mod.version ?? '?'}</span></h3>
                 {mod.manifest?.description && <p className="truncate text-xs text-hud-muted">{tm(mod.id, mod.manifest.description)}</p>}
               </div>
-              {canWrite && mod.status === 'loaded' && <Button variant="primary" onClick={() => { setDefaults(undefined); setDialog({ kind: 'form', instance: null }); }}><Icon name="plus" size={15} />{t('instances.add')}</Button>}
+              {canCreate && mod.status === 'loaded' && <Button variant="primary" onClick={() => { setDefaults(undefined); setVisibility('shared'); setDialog({ kind: 'form', instance: null }); }}><Icon name="plus" size={15} />{t('instances.add')}</Button>}
             </header>
             )}
 
             {mod && !showAll && mod.status !== 'loaded' && <p role="alert" className="mb-3 rounded-md border border-hud-danger/60 bg-hud-danger/10 p-2 text-xs text-hud-danger">{t('instances.moduleError', { error: mod.error ?? '' })}</p>}
             {mod && !showAll && !ui && mod.status === 'loaded' && <p className="mb-3 rounded-md border border-hud-warn/60 bg-hud-warn/10 p-2 text-xs text-hud-warn">{t('instances.uiUnavailable')}</p>}
-            {!canWrite && <p className="mb-2 text-xs text-hud-muted">{t('instances.adminOnly')}</p>}
+            {!canCreate && <p className="mb-2 text-xs text-hud-muted">{t('instances.adminOnly')}</p>}
 
             {list.length === 0 ? <p className="text-sm text-hud-muted">{t(showAll ? 'instances.emptyAll' : 'instances.empty')}</p> : (
               <div className="min-h-0 overflow-auto">
@@ -209,6 +217,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                         <td className="py-2 pr-2 font-medium">
                           <div className="break-words">{i.name}</div>
                           <div className="mt-1 flex flex-wrap gap-1">
+                          <VisibilityBadge value={i.visibility} />
                           {i.placement && i.placement.mode !== 'single' && <span className="rounded border border-hud-accent px-1.5 py-0.5 text-[11px] font-normal text-hud-primary" title={t('instances.placement.label')}>{t('instances.placement.badge', { mode: t(`instances.placement.modes.${i.placement.mode}`), count: i.placement.nodes.length })}</span>}
                           {i.satelliteId && (!i.placement || i.placement.mode === 'single') && <span className="rounded border border-hud-border px-1.5 py-0.5 text-[11px] font-normal text-hud-muted" title={t('instances.runOn.label')}>{t('instances.runOn.badge', { name: satName(i.satelliteId) ?? '…' })}</span>}
                           </div>
@@ -216,13 +225,15 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                         {showAll && <td className="px-2 text-xs">{(() => { const m = modules.find((x) => x.id === i.moduleId); return m ? modName(m) : i.moduleId; })()}</td>}
                         <td className="px-2"><StatusDot status={i.status} /></td>
                         <td className="px-2">
-                          <input type="checkbox" role="switch" aria-label={`${t('instances.enabled')} — ${i.name}`} checked={i.enabled} disabled={!canWrite || toggle.isPending}
+                          <input type="checkbox" role="switch" aria-label={`${t('instances.enabled')} — ${i.name}`} checked={i.enabled} disabled={!(i.canManage ?? canWrite) || toggle.isPending}
                             onChange={() => toggle.mutate(i)} className="accent-[var(--hud-accent)]" />
                         </td>
                         <td className="px-2 text-xs text-hud-muted">{i.lastSeenAt ? new Date(i.lastSeenAt).toLocaleString(i18n.language) : t('common.never')}</td>
                         <td className="pl-2 text-right">
-                          {canWrite && (
+                          {(i.canManage ?? canWrite) && (
                             <div className="inline-flex gap-1">
+                              <IconButton icon={i.visibility === 'private' ? 'lock' : 'globe'} label={t(i.visibility === 'private' ? 'visibility.makeShared' : 'visibility.makePrivate', { name: i.name })} disabled={share.isPending}
+                                onClick={() => share.mutate({ id: i.id, visibility: i.visibility === 'private' ? 'shared' : 'private' })} />
                               <IconButton icon="edit" label={`${t('common.edit')} ${i.name}`} onClick={() => { setSelected(i.moduleId); setDefaults(undefined); setDialog({ kind: 'form', instance: i }); }} />
                               <IconButton icon="trash" label={`${t('common.delete')} ${i.name}`} onClick={() => setDialog({ kind: 'delete', instance: i })} className="hover:!text-hud-danger" />
                             </div>
@@ -264,9 +275,15 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
               onChange={(id) => (dialog.instance ? move.mutate({ id: dialog.instance.id, satelliteId: id }) : setRunOn(id))}
               error={move.error ? runOnError(t, move.error) : save.error instanceof ApiError && runOn ? runOnError(t, save.error) : null} />
           )}
+          {canCreate && (!dialog.instance || (dialog.instance.canManage ?? canWrite)) && (
+            <div className="mb-3">
+              <VisibilityPicker value={dialog.instance ? (instances.find((x) => x.id === dialog.instance!.id)?.visibility ?? 'shared') : visibility} disabled={share.isPending}
+                onChange={(v) => (dialog.instance ? share.mutate({ id: dialog.instance.id, visibility: v }) : setVisibility(v))} />
+            </div>
+          )}
           {/* Toujours monté (masqué) : basculer d'onglet ne perd pas la saisie en cours. */}
           <div hidden={alertDefs.length > 0 && formTab === 'alerts'}>
-            <CredentialSlotsContext.Provider value={canWrite ? slots : []}>
+            <CredentialSlotsContext.Provider value={canCreate ? slots : []}>
             {customSettings && Settings ? (
               <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
                 <Settings moduleId={mod.id} instance={dialog.instance} defaults={dialog.instance ? undefined : defaults} onClose={() => { void refresh(); closeDialog(); }} />

@@ -156,6 +156,26 @@ COLLECTIONS.user_desktops = {
   ],
 };
 
+/**
+ * Propriété / visibilité (`ownerId`, `visibility`) : idempotent, ne touche que les documents sans champ.
+ * Existant → `shared` (aucune régression d'accès) ; le propriétaire d'une instance est son créateur connu.
+ * Les bureaux restent personnels (`private`).
+ */
+export async function migrateOwnership(db, log = console) {
+  const noVis = { visibility: { $exists: false } };
+  await db.collection('module_instances').updateMany({ ...noVis }, [
+    { $set: { visibility: 'shared', ownerId: { $ifNull: ['$ownerId', '$createdBy'] } } },
+  ]);
+  await db.collection('system_vault_credentials').updateMany({ ...noVis }, { $set: { visibility: 'shared' } });
+  await db.collection('user_desktops').updateMany({ ...noVis }, { $set: { visibility: 'private' } });
+  await Promise.all([
+    db.collection('module_instances').createIndex({ ownerId: 1 }),
+    db.collection('system_vault_credentials').createIndex({ ownerId: 1 }),
+    db.collection('user_desktops').createIndex({ visibility: 1 }),
+  ]);
+  log.info?.('Propriété/visibilité migrées');
+}
+
 export async function initDb(db, log = console, { eventsTtlDays = 30 } = {}) {
   const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name));
   for (const [name, { validator, indexes }] of Object.entries(COLLECTIONS)) {
@@ -163,6 +183,7 @@ export async function initDb(db, log = console, { eventsTtlDays = 30 } = {}) {
     else await db.createCollection(name, { validator, validationLevel: 'moderate' });
     for (const [spec, opts] of indexes) await db.collection(name).createIndex(spec, opts);
   }
+  await migrateOwnership(db, log);
   // TTL des événements : modifiable sans recréer l'index (createIndex échouerait si la durée change).
   const ttl = eventsTtlDays * 86400;
   const events = db.collection('system_events');

@@ -41,6 +41,8 @@ export interface Desktop {
   widgets: WidgetEntry[];
   accentThemeOverride: DesktopAccent | null;
   rev: number;
+  /** `shared` : visible en lecture seule par les autres utilisateurs (qui peuvent le dupliquer). Défaut : privé. */
+  visibility?: 'private' | 'shared';
 }
 
 export interface User {
@@ -106,6 +108,11 @@ export interface Instance {
   status: InstanceStatus; lastSeenAt: string | null; tags: string[]; createdAt: string; updatedAt: string;
   /** slot → id de l'entrée du coffre-fort liée. */
   vaultBindings?: Record<string, string>;
+  /** Propriétaire (id utilisateur) et partage : `shared` = visible/utilisable par les autres, `private` = propriétaire + admin. */
+  ownerId?: string | null;
+  visibility?: 'private' | 'shared';
+  /** Droit de modifier / supprimer / changer le partage (propriétaire ou admin). */
+  canManage?: boolean;
   /** Satellite d'exécution ; `null` ou absent = console maître. */
   satelliteId?: string | null;
   /** Placement multi-nœuds (cluster) ; `null` dans `nodes` = console maître. Absent = mono-nœud d'après `satelliteId`. */

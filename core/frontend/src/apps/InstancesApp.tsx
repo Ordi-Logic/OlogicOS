@@ -205,6 +205,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                     <tr className="hud-label text-left">
                       <th className="py-1.5 pr-2 font-normal">{t('instances.name')}</th>
                       {showAll && <th className="px-2 font-normal">{t('instances.type')}</th>}
+                      <th className="px-2 font-normal">{t('visibility.label')}</th>
                       <th className="px-2 font-normal">{t('instances.status')}</th>
                       <th className="px-2 font-normal">{t('instances.enabled')}</th>
                       <th className="px-2 font-normal">{t('instances.lastSeen')}</th>
@@ -217,12 +218,12 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                         <td className="py-2 pr-2 font-medium">
                           <div className="break-words">{i.name}</div>
                           <div className="mt-1 flex flex-wrap gap-1">
-                          <VisibilityBadge value={i.visibility} />
                           {i.placement && i.placement.mode !== 'single' && <span className="rounded border border-hud-accent px-1.5 py-0.5 text-[11px] font-normal text-hud-primary" title={t('instances.placement.label')}>{t('instances.placement.badge', { mode: t(`instances.placement.modes.${i.placement.mode}`), count: i.placement.nodes.length })}</span>}
                           {i.satelliteId && (!i.placement || i.placement.mode === 'single') && <span className="rounded border border-hud-border px-1.5 py-0.5 text-[11px] font-normal text-hud-muted" title={t('instances.runOn.label')}>{t('instances.runOn.badge', { name: satName(i.satelliteId) ?? '…' })}</span>}
                           </div>
                         </td>
                         {showAll && <td className="px-2 text-xs">{(() => { const m = modules.find((x) => x.id === i.moduleId); return m ? modName(m) : i.moduleId; })()}</td>}
+                        <td className="px-2"><VisibilityBadge value={i.visibility} /></td>
                         <td className="px-2"><StatusDot status={i.status} /></td>
                         <td className="px-2">
                           <input type="checkbox" role="switch" aria-label={`${t('instances.enabled')} — ${i.name}`} checked={i.enabled} disabled={!(i.canManage ?? canWrite) || toggle.isPending}

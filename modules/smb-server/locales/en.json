@@ -17,12 +17,14 @@
       "connectionsPerMin": "Connections per IP per minute (0 = unlimited)",
       "maxFileMb": "Maximum size of a written file (MB)",
       "ipAllow": "Allowed addresses (IP/CIDR)",
-      "ipDeny": "Denied addresses (IP/CIDR)"
+      "ipDeny": "Denied addresses (IP/CIDR)",
+      "ologicosUsers": "Allowed OlogicOS accounts"
     },
     "options": {
       "authMode": {
         "guest": "Public (guest, no password)",
-        "users": "Protected (local accounts)"
+        "users": "Protected (local accounts)",
+        "ologicos": "OlogicOS accounts (+ local accounts)"
       },
       "signing": {
         "required": "Required (recommended)",
@@ -40,7 +42,8 @@
   "tabs": {
     "status": "Status",
     "traffic": "Activity",
-    "log": "Logins"
+    "log": "Logins",
+    "password": "My SMB password"
   },
   "status": {
     "address": "Address",
@@ -99,7 +102,13 @@
     "users": "Allowed accounts (empty = all)",
     "usersHint": "alice, bob",
     "add": "Add a folder",
-    "remove": "Remove"
+    "remove": "Remove",
+    "browse": "Browse…",
+    "pick": "Choose this folder",
+    "up": "Parent folder",
+    "noDirs": "No sub-folders.",
+    "browseFail": "Cannot list this source: type the path by hand.",
+    "close": "Close"
   },
   "settings": {
     "title": "SMB server",
@@ -126,7 +135,18 @@
       "ipAllow": "192.168.0.0/16",
       "ipDeny": "203.0.113.0/24",
       "port": "445"
-    }
+    },
+    "ologicosHint": "OlogicOS accounts: login uses the OlogicOS username and a single SMB password per user, shared by every share (each user sets it in the module's 'My SMB password' tab; an admin can also set it here). A disabled account, or one without a password, has no access.",
+    "ologicosTitle": "Allowed OlogicOS accounts",
+    "ologicosPassword": "SMB password (8 characters min.)",
+    "ologicosManual": "User list unavailable: enter one user id per line.",
+    "ologicosExisting": "already allowed",
+    "removeAccount": "Remove",
+    "addAccounts": "Add / replace",
+    "accountsEditHint": "One account per line (name:password): adds the account, or replaces its password if it exists. Other accounts are untouched.",
+    "pwSet": "SMB password set",
+    "pwUnset": "no SMB password",
+    "pwDefine": "Set"
   },
   "events": {
     "server_down": "SMB server down",
@@ -175,6 +195,16 @@
     "SOURCE_UNREACHABLE": "Source unreachable.",
     "SOURCE_UNSUPPORTED": "Source cannot be used on this node.",
     "SOURCE_UNAVAILABLE": "Storage unavailable.",
-    "SOURCE_AUTH": "Source: authentication refused."
+    "SOURCE_AUTH": "Source: authentication refused.",
+    "OLOGICOS_ACCOUNT_ID": "Invalid OlogicOS account id."
+  },
+  "password": {
+    "set": "Your SMB password is set.",
+    "unset": "You have no SMB password yet.",
+    "hint": "This single password signs you in to every SMB share where your OlogicOS account is allowed. It is separate from your OlogicOS password and never shown again.",
+    "placeholder": "New SMB password (8 characters min.)",
+    "save": "Save",
+    "saved": "SMB password saved.",
+    "removed": "SMB password removed."
   }
 }

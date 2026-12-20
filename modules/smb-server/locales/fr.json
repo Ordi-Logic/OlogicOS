@@ -17,12 +17,14 @@
       "connectionsPerMin": "Connexions par IP et par minute (0 = illimité)",
       "maxFileMb": "Taille maximale d'un fichier écrit (Mo)",
       "ipAllow": "Adresses autorisées (IP/CIDR)",
-      "ipDeny": "Adresses refusées (IP/CIDR)"
+      "ipDeny": "Adresses refusées (IP/CIDR)",
+      "ologicosUsers": "Comptes OlogicOS autorisés"
     },
     "options": {
       "authMode": {
         "guest": "Public (invité, sans mot de passe)",
-        "users": "Protégé (comptes locaux)"
+        "users": "Protégé (comptes locaux)",
+        "ologicos": "Comptes OlogicOS (+ comptes locaux)"
       },
       "signing": {
         "required": "Obligatoire (recommandé)",
@@ -40,7 +42,8 @@
   "tabs": {
     "status": "État",
     "traffic": "Activité",
-    "log": "Authentifications"
+    "log": "Authentifications",
+    "password": "Mon mot de passe SMB"
   },
   "status": {
     "address": "Adresse",
@@ -99,7 +102,13 @@
     "users": "Comptes autorisés (vide = tous)",
     "usersHint": "alice, bob",
     "add": "Ajouter un dossier",
-    "remove": "Retirer"
+    "remove": "Retirer",
+    "browse": "Parcourir…",
+    "pick": "Choisir ce dossier",
+    "up": "Dossier parent",
+    "noDirs": "Aucun sous-dossier.",
+    "browseFail": "Impossible de lister cette source : saisissez le chemin à la main.",
+    "close": "Fermer"
   },
   "settings": {
     "title": "Serveur SMB",
@@ -126,7 +135,18 @@
       "ipAllow": "192.168.0.0/16",
       "ipDeny": "203.0.113.0/24",
       "port": "445"
-    }
+    },
+    "ologicosHint": "Comptes OlogicOS : la connexion utilise l'identifiant OlogicOS et un mot de passe SMB unique par utilisateur, commun à tous les partages (chacun le définit dans l'onglet « Mon mot de passe SMB » du module ; un admin peut aussi le définir ici). Un compte désactivé ou sans mot de passe n'a pas accès.",
+    "ologicosTitle": "Comptes OlogicOS autorisés",
+    "ologicosPassword": "Mot de passe SMB (8 caractères min.)",
+    "ologicosManual": "Liste des utilisateurs indisponible : saisissez un identifiant d'utilisateur par ligne.",
+    "ologicosExisting": "déjà autorisé",
+    "removeAccount": "Retirer",
+    "addAccounts": "Ajouter / remplacer",
+    "accountsEditHint": "Un compte par ligne (nom:motdepasse) : ajoute le compte, ou remplace son mot de passe s'il existe. Les autres comptes ne sont pas touchés.",
+    "pwSet": "mot de passe SMB défini",
+    "pwUnset": "aucun mot de passe SMB",
+    "pwDefine": "Définir"
   },
   "events": {
     "server_down": "Serveur SMB hors service",
@@ -175,6 +195,16 @@
     "SOURCE_UNREACHABLE": "Source injoignable.",
     "SOURCE_UNSUPPORTED": "Source non utilisable sur ce nœud.",
     "SOURCE_UNAVAILABLE": "Stockage indisponible.",
-    "SOURCE_AUTH": "Source : authentification refusée."
+    "SOURCE_AUTH": "Source : authentification refusée.",
+    "OLOGICOS_ACCOUNT_ID": "Identifiant de compte OlogicOS invalide."
+  },
+  "password": {
+    "set": "Votre mot de passe SMB est défini.",
+    "unset": "Vous n'avez pas encore de mot de passe SMB.",
+    "hint": "Ce mot de passe unique sert à vous connecter à tous les partages SMB où votre compte OlogicOS est autorisé. Il est distinct de votre mot de passe OlogicOS et n'est jamais réaffiché.",
+    "placeholder": "Nouveau mot de passe SMB (8 caractères min.)",
+    "save": "Enregistrer",
+    "saved": "Mot de passe SMB enregistré.",
+    "removed": "Mot de passe SMB retiré."
   }
 }

@@ -41,6 +41,10 @@ export function createUsersRepo(db) {
     async update(id, set) {
       return col.findOneAndUpdate({ _id: toId(id) }, { $set: set }, { returnDocument: 'after' });
     },
+    /** Retire des champs de la fiche. */
+    async unset(id, fields) {
+      return col.updateOne({ _id: toId(id) }, { $unset: Object.fromEntries(fields.map((f) => [f, ''])) });
+    },
     async remove(id) {
       const r = await col.deleteOne({ _id: toId(id) });
       return r.deletedCount > 0;

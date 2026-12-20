@@ -1,9 +1,9 @@
 /**
  * Permissions du manifeste qu'un satellite sait servir par un pont vers le maître (`satellites/service-gateway.js`, `satellite/module-host.js`).
- * Toute autre permission (`integrations:use`, `users:resolve`, `instances:manage`, `license:read`, `events:subscribe`…) dépend d'un état
+ * Toute autre permission (`integrations:use`, `license:read`, `events:subscribe`…) dépend d'un état
  * global du cœur et ferme la délégation. Une permission n'est ajoutée ici qu'une fois son pont livré ET testé.
  */
-export const SATELLITE_BRIDGED = new Set(['instances:read', 'mcp:invoke', 'realtime:user', 'realtime:session', 'ssh:federate', 'storage:access', 'satellites:fanout', 'net:listen', 'sso:portal']); // `sso:portal` : `ctx.sso` n'existe QUE sur le maître (le module le détecte et signale `SSO_UNAVAILABLE`) ; fanout : service du maître seulement (absent sur le satellite, qui répond localement)
+export const SATELLITE_BRIDGED = new Set(['instances:read', 'mcp:invoke', 'realtime:user', 'realtime:session', 'ssh:federate', 'storage:access', 'satellites:fanout', 'net:listen', 'sso:portal', 'users:resolve', 'users:verify', 'users:credential', 'instances:manage']); // `users:*` : identification pontée, bornée aux comptes des instances du satellite (`service-gateway.js`) ; `instances:manage` : `update` seulement ; `sso:portal` : `ctx.sso` n'existe QUE sur le maître (le module le détecte et signale `SSO_UNAVAILABLE`) ; fanout : service du maître seulement (absent sur le satellite, qui répond localement)
 
 /**
  * Un module est « délégable » à un satellite si toutes ses `permissions` sont pontées et s'il n'est pas `singleton`.

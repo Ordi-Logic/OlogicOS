@@ -1,0 +1,457 @@
+{
+  "id": "ftp-server",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "folder",
+  "category": "server",
+  "permissions": [
+    "net:listen",
+    "storage:access",
+    "users:resolve",
+    "users:verify",
+    "instances:manage"
+  ],
+  "collections": [
+    {
+      "name": "access",
+      "timeField": "ts",
+      "ttlDays": 14
+    },
+    {
+      "name": "stats",
+      "timeField": "ts",
+      "ttlDays": 30
+    }
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {
+        "id": "tls",
+        "label": {
+          "fr": "Certificat TLS du site",
+          "en": "Site TLS certificate"
+        },
+        "accepts": [
+          {
+            "type": "certificate",
+            "map": {
+              "certificatePem": "certificatePem",
+              "privateKeyPem": "privateKeyPem",
+              "passphrase": "passphrase"
+            },
+            "set": {
+              "tlsSource": "vault"
+            }
+          }
+        ]
+      }
+    ],
+    "schema": [
+      {
+        "key": "port",
+        "type": "number",
+        "label": "module.fields.port",
+        "min": 1,
+        "max": 65535,
+        "default": 21
+      },
+      {
+        "key": "bindAddress",
+        "type": "string",
+        "label": "module.fields.bindAddress"
+      },
+      {
+        "key": "banner",
+        "type": "string",
+        "label": "module.fields.banner"
+      },
+      {
+        "key": "authMode",
+        "type": "select",
+        "label": "module.fields.authMode",
+        "options": [
+          "guest",
+          "users",
+          "ologicos"
+        ],
+        "default": "guest"
+      },
+      {
+        "key": "allowGuestWrite",
+        "type": "boolean",
+        "label": "module.fields.allowGuestWrite"
+      },
+      {
+        "key": "accounts",
+        "type": "secret",
+        "label": "module.fields.accounts"
+      },
+      {
+        "key": "ologicosUsers",
+        "type": "string",
+        "label": "module.fields.ologicosUsers"
+      },
+      {
+        "key": "mounts",
+        "type": "string",
+        "label": "module.fields.mounts",
+        "required": true,
+        "storageSources": true
+      },
+      {
+        "key": "tlsMode",
+        "type": "select",
+        "label": "module.fields.tlsMode",
+        "options": [
+          "off",
+          "optional",
+          "required"
+        ],
+        "default": "off"
+      },
+      {
+        "key": "tlsSource",
+        "type": "select",
+        "label": "module.fields.tlsSource",
+        "options": [
+          "vault",
+          "selfsigned"
+        ],
+        "default": "vault"
+      },
+      {
+        "key": "certificatePem",
+        "type": "string",
+        "label": "module.fields.certificatePem"
+      },
+      {
+        "key": "privateKeyPem",
+        "type": "secret",
+        "label": "module.fields.privateKeyPem",
+        "encrypted": true
+      },
+      {
+        "key": "passphrase",
+        "type": "secret",
+        "label": "module.fields.passphrase",
+        "encrypted": true
+      },
+      {
+        "key": "passiveMinPort",
+        "type": "number",
+        "label": "module.fields.passiveMinPort",
+        "min": 1024,
+        "max": 65535,
+        "default": 50000
+      },
+      {
+        "key": "passiveMaxPort",
+        "type": "number",
+        "label": "module.fields.passiveMaxPort",
+        "min": 1024,
+        "max": 65535,
+        "default": 50100
+      },
+      {
+        "key": "publicHost",
+        "type": "string",
+        "label": "module.fields.publicHost"
+      },
+      {
+        "key": "maxConnections",
+        "type": "number",
+        "label": "module.fields.maxConnections",
+        "min": 1,
+        "max": 2000,
+        "default": 100
+      },
+      {
+        "key": "maxPerIp",
+        "type": "number",
+        "label": "module.fields.maxPerIp",
+        "min": 0,
+        "max": 2000,
+        "default": 10
+      },
+      {
+        "key": "connectionsPerMin",
+        "type": "number",
+        "label": "module.fields.connectionsPerMin",
+        "min": 0,
+        "max": 100000,
+        "default": 120
+      },
+      {
+        "key": "idleTimeoutSec",
+        "type": "number",
+        "label": "module.fields.idleTimeoutSec",
+        "min": 30,
+        "max": 86400,
+        "default": 300
+      },
+      {
+        "key": "maxFileMb",
+        "type": "number",
+        "label": "module.fields.maxFileMb",
+        "min": 1,
+        "max": 1048576,
+        "default": 4096
+      },
+      {
+        "key": "ipAllow",
+        "type": "string",
+        "label": "module.fields.ipAllow"
+      },
+      {
+        "key": "ipDeny",
+        "type": "string",
+        "label": "module.fields.ipDeny"
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "sync",
+      "handler": "sync",
+      "defaultInterval": "10s",
+      "configurable": false
+    }
+  ],
+  "events": [
+    "ftp-server.server_down",
+    "ftp-server.server_recovered",
+    "ftp-server.bind_failed",
+    "ftp-server.bind_recovered",
+    "ftp-server.source_unreachable",
+    "ftp-server.source_recovered",
+    "ftp-server.auth_failures",
+    "ftp-server.stats",
+    "ftp-server.cert_expiring",
+    "ftp-server.operation"
+  ],
+  "alertDefinitions": [
+    {
+      "eventKey": "ftp-server.server_down",
+      "label": {
+        "fr": "Serveur FTP hors service",
+        "en": "FTP server down"
+      },
+      "description": {
+        "fr": "Le serveur ne répond plus (port non ouvert ou configuration invalide).",
+        "en": "The server is not serving (port not open or invalid configuration)."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "ftp-server.bind_failed",
+      "label": {
+        "fr": "Port inutilisable",
+        "en": "Port unusable"
+      },
+      "description": {
+        "fr": "Le port est refusé (occupé, déjà pris, interdit).",
+        "en": "The port is refused (in use, already taken, not allowed)."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "ftp-server.source_unreachable",
+      "label": {
+        "fr": "Source de fichiers injoignable",
+        "en": "File source unreachable"
+      },
+      "description": {
+        "fr": "Un point de montage pointe vers une source qui ne répond pas.",
+        "en": "A mount points to a source that is not answering."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "ftp-server.auth_failures",
+      "label": {
+        "fr": "Rafale d'échecs d'authentification",
+        "en": "Burst of failed logins"
+      },
+      "description": {
+        "fr": "Beaucoup de connexions FTP refusées en une minute (essais de mots de passe).",
+        "en": "Many FTP logins refused within a minute (password guessing)."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1,
+      "defaultThreshold": {
+        "value": 20,
+        "unit": "count",
+        "min": 3,
+        "max": 1000
+      }
+    },
+    {
+      "eventKey": "ftp-server.cert_expiring",
+      "label": {
+        "fr": "Certificat TLS bientôt expiré",
+        "en": "TLS certificate expiring"
+      },
+      "description": {
+        "fr": "Le certificat FTPS expire dans moins de 14 jours (ou a expiré).",
+        "en": "The FTPS certificate expires in less than 14 days (or has expired)."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    }
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "ftp_server_get_status",
+        "description": "État d'un serveur FTP : port à l'écoute, mode d'authentification, état de chaque point de montage, connexions.",
+        "handler": "getStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ftp_server_get_stats",
+        "description": "Statistiques d'un serveur FTP : connexions, authentifications réussies/échouées, octets lus et écrits.",
+        "handler": "getStats",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "range": {
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "default": "24h"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ftp_server_check_config",
+        "description": "Valide la configuration d'un serveur FTP (port, plage passive, TLS, comptes, points de montage et leurs droits) et indique si le port est ouvert.",
+        "handler": "checkConfig",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ftp_server_tail_auth_log",
+        "description": "Dernières tentatives d'authentification (adresses IP masquées, jamais de mot de passe ni de preuve).",
+        "handler": "tailAuthLog",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "ftp_server_reload_server",
+        "description": "Réapplique la configuration d'un serveur FTP (liaison du port, sources, TLS) sans attendre le cycle de 10 s.",
+        "handler": "reloadServer",
+        "readOnly": false,
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "copilot": {
+    "recipes": [
+      {
+        "id": "ftp-health",
+        "description": "Diagnostiquer un serveur FTP : port, points de montage, sources et authentifications refusées",
+        "triggers": [
+          "le serveur ftp ne répond pas",
+          "impossible de se connecter en ftp",
+          "ftp inaccessible",
+          "ftp server not working",
+          "can't connect to the ftp server",
+          "ftps server"
+        ],
+        "tools": [
+          "ologicos_list_instances",
+          "ftp_server_get_status",
+          "ftp_server_check_config",
+          "ftp_server_tail_auth_log"
+        ],
+        "steps": [
+          "Identifier le serveur avec ologicos_list_instances (module ftp-server).",
+          "Lire ftp_server_get_status : port à l'écoute, plage passive, certificat TLS, état de chaque point de montage.",
+          "Si un problème de configuration est suspecté (plage passive, adresse annoncée, TLS), lancer ftp_server_check_config.",
+          "Consulter ftp_server_tail_auth_log pour repérer des identifiants refusés ou un compte verrouillé."
+        ]
+      },
+      {
+        "id": "ftp-usage",
+        "description": "Résumer l'activité d'un serveur FTP : connexions, volumes lus et écrits, échecs d'authentification",
+        "triggers": [
+          "activité du serveur ftp",
+          "qui utilise le serveur ftp",
+          "trafic ftp",
+          "ftp server usage",
+          "how busy is the ftp server"
+        ],
+        "tools": [
+          "ologicos_list_instances",
+          "ftp_server_get_stats"
+        ],
+        "steps": [
+          "Identifier le serveur avec ologicos_list_instances.",
+          "Appeler ftp_server_get_stats avec la période demandée (1h, 24h, 7d, 30d).",
+          "Résumer connexions, octets lus et écrits, et échecs d'authentification."
+        ]
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  },
+  "satellite": {
+    "placement": {
+      "modes": [
+        "failover",
+        "replicated"
+      ]
+    }
+  }
+}

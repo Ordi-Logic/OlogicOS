@@ -55,3 +55,5 @@
 - Permettre de repartir un module/instance
 - Google home et Fire TV / Partage, TTS, control
 - Controle des utilisateurs : Permettre des groupes. (Voir pour utilisé les groupes pour donner des accès a certain service.)
+- Module SMB : Dossier racine répliquer de FTP
+- Maitre secondaire  pour redondance du maitre

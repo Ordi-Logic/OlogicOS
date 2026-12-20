@@ -89,13 +89,7 @@ export async function createRoutes(ctx, runtime) {
     await setFor(meId(req), req.body.password); return { set: true };
   });
   router.delete('/me/smb', async (req) => { await ctx.users.clearNtHash(meId(req)); return { set: false }; });
-  // Administration : définir ou retirer le mot de passe d'un autre compte, et savoir qui en a un (jamais la valeur).
-  const uid = { params: { type: 'object', required: ['userId'], properties: { userId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } } } };
-  router.put('/users/:userId/smb', { ...admin, schema: { ...uid, ...pwBody } }, async (req, reply) => {
-    if (!(await ctx.users.resolve(req.params.userId))) return reply.code(404).send({ error: 'NOT_FOUND' });
-    await setFor(req.params.userId, req.body.password); return { set: true };
-  });
-  router.delete('/users/:userId/smb', { ...admin, schema: uid }, async (req) => { await ctx.users.clearNtHash(req.params.userId); return { set: false }; });
+  // Administration : savoir qui a un mot de passe SMB (jamais la valeur). Définir/retirer un mot de passe = affaire de l'utilisateur (« Mon profil » du cœur ou onglet du module).
   router.post('/users/smb-status', { ...admin, schema: { body: { type: 'object', additionalProperties: false, required: ['ids'], properties: { ids: { type: 'array', maxItems: 500, items: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } } } } } }, async (req) => {
     const out = {};
     for (const id of req.body.ids) out[id] = !!(await ctx.users.getNtHash(id));

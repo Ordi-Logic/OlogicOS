@@ -136,9 +136,8 @@
       "ipDeny": "203.0.113.0/24",
       "port": "445"
     },
-    "ologicosHint": "OlogicOS accounts: login uses the OlogicOS username and a single SMB password per user, shared by every share (each user sets it in the module's 'My SMB password' tab; an admin can also set it here). A disabled account, or one without a password, has no access.",
+    "ologicosHint": "OlogicOS accounts: login uses the OlogicOS username and a single SMB password per user, shared by every share. Each user sets it in 'My profile' (or the module's 'My SMB password' tab); an administrator can neither set nor remove it. A disabled account, or one without a password, has no access.",
     "ologicosTitle": "Allowed OlogicOS accounts",
-    "ologicosPassword": "SMB password (8 characters min.)",
     "ologicosManual": "User list unavailable: enter one user id per line.",
     "ologicosExisting": "already allowed",
     "removeAccount": "Remove",
@@ -146,7 +145,11 @@
     "accountsEditHint": "One account per line (name:password): adds the account, or replaces its password if it exists. Other accounts are untouched.",
     "pwSet": "SMB password set",
     "pwUnset": "no SMB password",
-    "pwDefine": "Set"
+    "ologicosNone": "No user allowed yet.",
+    "ologicosMissing": "account not found",
+    "ologicosFilter": "Filter users",
+    "ologicosAdd": "Add a user…",
+    "ologicosNoMore": "All users are already added"
   },
   "events": {
     "server_down": "SMB server down",

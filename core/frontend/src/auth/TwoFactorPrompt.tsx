@@ -1,20 +1,51 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, login2fa } from './session';
+import { ApiError, duoPush, duoStatus, login2fa, type SecondFactorMethods } from './session';
 import { Button, inputClass } from '../components/ui';
 import { Icon } from '../components/Icon';
 
 /** Étape 2 de connexion : code à 6 chiffres (auto-validation, collage) ou code de secours, + « ce poste est sécurisé ». */
-export function TwoFactorPrompt({ challengeToken, trustedDays, onBack, onExpired }: { challengeToken: string; trustedDays: number; onBack: () => void; onExpired: () => void }) {
+export function TwoFactorPrompt({ challengeToken, trustedDays, methods = { totp: true, duo: false }, onBack, onExpired }: { challengeToken: string; trustedDays: number; methods?: SecondFactorMethods; onBack: () => void; onExpired: () => void }) {
   const { t } = useTranslation();
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
-  const [backup, setBackup] = useState(false);
+  const [duoMode, setDuoMode] = useState(methods.duo);
+  const [pushRun, setPushRun] = useState(0); // incrémenté pour relancer la notification
+  const [backup, setBackup] = useState(!methods.totp);
   const [backupCode, setBackupCode] = useState('');
   const [trust, setTrust] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refs = useRef<Array<HTMLInputElement | null>>([]);
-  useEffect(() => { (backup ? undefined : refs.current[0])?.focus(); }, [backup]);
+  useEffect(() => { (backup || duoMode ? undefined : refs.current[0])?.focus(); }, [backup, duoMode]);
+  const trustRef = useRef(false);
+  trustRef.current = trust && trustedDays > 0;
+
+  // Duo Push : envoie la notification puis interroge le résultat toutes les 2 s (annulé au démontage / changement de mode).
+  useEffect(() => {
+    if (!duoMode) return;
+    let stop = false;
+    setError(null);
+    const fail = (err: unknown) => {
+      if (stop) return;
+      if (err instanceof ApiError && (err.code === 'invalid_challenge' || err.code === 'too_many_attempts')) { onExpired(); return; }
+      setError(err instanceof ApiError && err.status === 403 ? t('auth.twoFactor.duoNotAvailable') : t('auth.twoFactor.duoUnavailable'));
+      setDuoMode(false);
+    };
+    void (async () => {
+      try {
+        await duoPush(challengeToken);
+        while (!stop) {
+          await new Promise((r) => setTimeout(r, 2000));
+          if (stop) return;
+          const st = await duoStatus(challengeToken, trustRef.current);
+          if (st === 'deny') { setError(t('auth.twoFactor.duoDenied')); setDuoMode(false); return; }
+          if (st === 'allow') return;
+        }
+      } catch (err) { fail(err); }
+    })();
+    return () => { stop = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [duoMode, pushRun, challengeToken]);
 
   async function submit(code: string) {
     if (busy) return;
@@ -44,9 +75,13 @@ export function TwoFactorPrompt({ challengeToken, trustedDays, onBack, onExpired
 
   return (
     <div className="animate-hud-in" aria-labelledby="twofa-title">
-      <h2 id="twofa-title" className="mb-1 text-sm font-semibold tracking-wide text-hud-primary">{t('auth.twoFactor.title')}</h2>
-      <p className="mb-4 text-xs text-hud-muted">{backup ? t('auth.twoFactor.backupHint') : t('auth.twoFactor.hint')}</p>
-      {backup ? (
+      <h2 id="twofa-title" className="mb-1 text-sm font-semibold tracking-wide text-hud-primary">{duoMode ? t('auth.twoFactor.duoTitle') : t('auth.twoFactor.title')}</h2>
+      <p className="mb-4 text-xs text-hud-muted">{duoMode ? t('auth.twoFactor.duoHint') : backup ? t('auth.twoFactor.backupHint') : t('auth.twoFactor.hint')}</p>
+      {duoMode ? (
+        <div className="mb-3 flex items-center justify-center gap-2 py-3 text-sm text-hud-muted" role="status" aria-live="polite">
+          <Icon name="shield" size={18} className="animate-pulse text-hud-accent" />{t('auth.twoFactor.duoSending')}
+        </div>
+      ) : backup ? (
         <form onSubmit={onBackup} className="mb-3">
           <input className={`${inputClass} text-center font-mono tracking-widest`} aria-label={t('auth.twoFactor.backupLabel')} autoFocus autoComplete="one-time-code" maxLength={16}
             placeholder="XXXX-XXXX" value={backupCode} onChange={(e) => setBackupCode(e.target.value)} />
@@ -70,8 +105,11 @@ export function TwoFactorPrompt({ challengeToken, trustedDays, onBack, onExpired
         </label>
       )}
       <div className="flex flex-col gap-1">
-        <button type="button" className="text-left text-xs text-hud-accent hover:underline" onClick={() => { setBackup((b) => !b); setError(null); }}>
-          {backup ? t('auth.twoFactor.useApp') : t('auth.twoFactor.useBackup')}</button>
+        {duoMode && <button type="button" className="text-left text-xs text-hud-accent hover:underline" onClick={() => setPushRun((n) => n + 1)}>{t('auth.twoFactor.duoResend')}</button>}
+        {duoMode && <button type="button" className="text-left text-xs text-hud-accent hover:underline" onClick={() => { setDuoMode(false); setBackup(!methods.totp); }}>{t('auth.twoFactor.duoUseCode')}</button>}
+        {!duoMode && methods.duo && <button type="button" className="text-left text-xs text-hud-accent hover:underline" onClick={() => setDuoMode(true)}>{t('auth.twoFactor.useDuo')}</button>}
+        {!duoMode && methods.totp && <button type="button" className="text-left text-xs text-hud-accent hover:underline" onClick={() => { setBackup((b) => !b); setError(null); }}>
+          {backup ? t('auth.twoFactor.useApp') : t('auth.twoFactor.useBackup')}</button>}
         <button type="button" className="text-left text-xs text-hud-muted hover:underline" onClick={onBack}>{t('auth.twoFactor.back')}</button>
       </div>
     </div>

@@ -11,7 +11,7 @@ const HISTORY_TURNS = 4;
 const ASSISTANT_MAX = 400;
 const USER_MAX = 300;
 const RAW_MAX = 600; // extrait de la réponse brute du routeur, réservé à l'exécution à blanc d'un administrateur
-const ROUTER_MAX_TOKENS = 1000; // 400 tronquait la réponse JSON des modèles bavards ou à raisonnement
+export const ROUTER_MAX_TOKENS = 1000; // 400 tronquait la réponse JSON des modèles bavards ou à raisonnement
 
 const short = (s) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();

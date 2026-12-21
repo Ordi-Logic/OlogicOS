@@ -51,6 +51,11 @@ export function createTwoFactorChallengesRepo(db) {
       return (r?.value ?? r)?.attempts ?? null;
     },
     delete: (jti) => col.deleteOne({ jti }),
+    /** Mémorise le `txid` du push Duo en cours (jamais renvoyé au client). */
+    setTxid: (jti, txid) => col.updateOne({ jti }, { $set: { txid } }),
+    async getTxid(jti) { return (await col.findOne({ jti, expiresAt: { $gt: new Date() } }))?.txid ?? null; },
+    /** Consomme le défi (usage unique atomique) : true si cet appel l'a supprimé. */
+    claim: async (jti) => (await col.deleteOne({ jti, expiresAt: { $gt: new Date() } })).deletedCount === 1,
     deleteAllForUser: (userId) => col.deleteMany({ userId: String(userId) }),
     /**
      * Réserve une tentative AVANT vérification du code (les essais parallèles sont donc comptés) si le compte est
@@ -87,6 +92,9 @@ export function createMemoryTwoFactorChallengesRepo() {
     create: async ({ jti, userId, expiresAt }) => { rows.set(jti, { jti, userId: String(userId), attempts: 0, expiresAt }); },
     attempt: async (jti) => { const r = rows.get(jti); if (!r || r.expiresAt <= new Date()) return null; return ++r.attempts; },
     delete: async (jti) => { rows.delete(jti); },
+    setTxid: async (jti, txid) => { const r = rows.get(jti); if (r) r.txid = txid; },
+    getTxid: async (jti) => { const r = rows.get(jti); return r && r.expiresAt > new Date() ? (r.txid ?? null) : null; },
+    claim: async (jti) => { const r = rows.get(jti); if (!r || r.expiresAt <= new Date()) return false; rows.delete(jti); return true; },
     deleteAllForUser: async (userId) => { failures.delete(String(userId)); for (const [k, r] of rows) if (r.userId === String(userId)) rows.delete(k); },
   };
 }

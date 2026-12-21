@@ -4,7 +4,7 @@ import * as S from './store.js';
 import { validateMessage, validateBaseUrl, normalizeConfig, langOf, stringList, ID, TOOL_NAME } from './validate.js';
 import { redactDeep, boundedJson, MASK } from './redact.js';
 import { resolveSpecialists, validateSpecialistSettings } from './specialists.js';
-import { parseRoutingJson } from './router.js';
+import { parseRoutingJson, ROUTER_MAX_TOKENS } from './router.js';
 import { runAgent } from './agent.js';
 import { DEFAULT_WORKFLOW, BUILTIN_ID, MAX_WORKFLOWS, validateWorkflow } from './workflow/schema.js';
 
@@ -325,7 +325,7 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
         const probe = await provider.chat({
           ctx, config, system: 'You are a router. Reply with ONE JSON object only.',
           messages: [{ role: 'user', content: 'Reply with {"specialist":"general","tools":[],"reasoning":"ok","confidence":1}' }],
-          tools: [], maxTokens: 120, signal: AbortSignal.timeout(config.timeoutMs),
+          tools: [], maxTokens: ROUTER_MAX_TOKENS, signal: AbortSignal.timeout(config.timeoutMs),
         });
         out.reachable = true;
         out.jsonOutput = parseRoutingJson(probe.text)?.specialist === 'general';

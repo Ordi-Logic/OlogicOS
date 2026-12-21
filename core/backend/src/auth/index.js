@@ -13,6 +13,7 @@ import { generateSecret, verifyTotp, otpauthUri, generateBackupCodes, hashBackup
 import { createGroupResolver } from './groups.js';
 import { createIdentityService } from './external/service.js';
 import { registerExternalRoutes, errorResponse } from './external/routes.js';
+import { createDuoClient } from './duo.js';
 import { createMemoryTrustedDevicesRepo, createMemoryTwoFactorChallengesRepo } from '../repos/trusted-devices.js';
 
 const REFRESH_COOKIE = 'ologicos_refresh';
@@ -21,13 +22,13 @@ const CHALLENGE_TTL_S = 300;
 const MAX_2FA_ATTEMPTS = 5;
 // Plafonds d'échecs par compte : les défis étant renouvelables avec le mot de passe, le plafond par défi ne suffit pas.
 const ACCOUNT_2FA_LIMITS = [{ max: 10, windowMs: 15 * 60_000 }, { max: 50, windowMs: 24 * 3600_000 }];
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/providers', '/api/auth/login/2fa', '/api/auth/refresh', '/api/auth/logout', '/api/sso/service-login']);
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/providers', '/api/auth/login/2fa', '/api/auth/login/2fa/duo', '/api/auth/login/2fa/duo/status', '/api/auth/refresh', '/api/auth/logout', '/api/sso/service-login']);
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 export const publicUser = (u) => ({
   id: String(u._id), email: u.email, role: u.role, locale: u.locale, theme: u.theme,
   displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, authSource: u.authSource ?? 'local', groupIds: u.groupIds ?? [],
-  customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], launcherFavorites: u.launcherFavorites ?? [], twoFactorEnabled: u.twoFactor?.enabled === true,
+  customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], launcherFavorites: u.launcherFavorites ?? [], twoFactorEnabled: u.twoFactor?.enabled === true, totpEnabled: !!u.twoFactor?.secretEncrypted, duoEnabled: u.twoFactor?.duo?.enabled === true,
   // Profil personnel (jamais `ntHash` : seulement l'indicateur « défini »).
   username: u.username ?? null, firstName: u.firstName ?? '', lastName: u.lastName ?? '', mobile: u.mobile ?? '', phone: u.phone ?? '',
   jobTitle: u.jobTitle ?? '', organization: u.organization ?? '', avatar: u.avatar ?? '',
@@ -110,7 +111,12 @@ async function auth(app, { config, repos, crypto }) {
   // Les comptes externes (LDAP/OIDC) relèvent de la MFA du fournisseur : pas de TOTP local imposé.
   const isExternal = (u) => !!u.authSource && u.authSource !== 'local';
   const needsSetup = (u) => require2fa() && u.role === 'admin' && u.twoFactor?.enabled !== true && !isExternal(u);
-  const view = (u) => ({ ...publicUser(u), mustSetup2fa: needsSetup(u) });
+  const view = (u) => ({ ...publicUser(u), mustSetup2fa: needsSetup(u), duoAvailable: duoActive() && !isExternal(u) });
+  // Duo Security (Auth API) : configuration globale (réglages système), `app.duoFetch` surchargeable en test.
+  const duo = createDuoClient({ getConfig: () => app.systemSettings?.getDuoConfig?.() ?? null, fetchImpl: (...a) => (app.duoFetch ?? fetch)(...a) });
+  const duoActive = () => app.systemSettings?.get().duo?.enabled === true && !!app.systemSettings?.getDuoConfig?.();
+  const duoUserOn = (u) => u.twoFactor?.duo?.enabled === true;
+  const duoName = (u) => String(u._id); // identifiant Duo stable et opaque ; l'e-mail n'est qu'un alias d'affichage
   const aadOf = (u) => `user:${u._id}:totp`;
   const sealSecret = (u, secret) => crypto.encrypt(secret, aadOf(u));
   const openSecret = (u, payload) => crypto.decrypt(payload, aadOf(u));
@@ -253,7 +259,7 @@ async function auth(app, { config, repos, crypto }) {
           const jti = randomUUID();
           await challenges.create({ jti, userId: user._id, expiresAt: new Date(Date.now() + CHALLENGE_TTL_S * 1000) });
           const challengeToken = app.jwt.sign({ sub: String(user._id), scope: '2fa_pending', jti }, { expiresIn: CHALLENGE_TTL_S });
-          return { requires2FA: true, challengeToken, trustedDeviceDays: trustedDays() };
+          return { requires2FA: true, challengeToken, trustedDeviceDays: trustedDays(), methods: { totp: !!user.twoFactor.secretEncrypted, duo: duoUserOn(user) && duoActive() } };
         }
       } else {
         audit(req, 'auth.login.success', { actor: user });
@@ -267,9 +273,10 @@ async function auth(app, { config, repos, crypto }) {
   /** Vérifie un code TOTP ou de secours pour `user`. Retourne 'totp' | 'backup' | null ; consomme le pas / le code. */
   async function checkSecondFactor(user, code) {
     const tf = user.twoFactor;
-    if (!tf?.enabled || !tf.secretEncrypted || typeof code !== 'string') return null;
+    if (!tf?.enabled || typeof code !== 'string') return null;
     const c = code.trim();
     if (/^\d{6}$/.test(c)) {
+      if (!tf.secretEncrypted) return null;
       const step = verifyTotp(openSecret(user, tf.secretEncrypted), c, { lastStep: tf.lastStep ?? -1 });
       if (step === null) return null;
       if (users.advanceTotpStep) return (await users.advanceTotpStep(user._id, step)) ? 'totp' : null;
@@ -324,6 +331,11 @@ async function auth(app, { config, repos, crypto }) {
     }
     await challenges.delete(claims.jti);
     await challenges.clearFailures(user._id);
+    return finishSecondFactor(req, reply, user, kind, trustDevice);
+  });
+
+  /** Fin commune du 2e facteur (code ou push Duo) : poste de confiance, session, audit. */
+  async function finishSecondFactor(req, reply, user, kind, trustDevice) {
     if (kind === 'backup') audit(req, 'auth.2fa.backup_used', { actor: user });
     if (trustDevice === true && trustedDays() > 0) {
       const token = randomBytes(32).toString('hex');
@@ -336,6 +348,58 @@ async function auth(app, { config, repos, crypto }) {
     audit(req, 'auth.login.success', { actor: user, meta: { twoFactor: kind } });
     await issueRefresh(reply, user._id);
     return { accessToken: signAccess(user), user: view(user) };
+  }
+
+  /** Valide un défi 2FA pour les routes Duo (sans consommer le défi). Retourne `{ claims, user }` ou répond et retourne null. */
+  async function duoChallenge(req, reply, token) {
+    let claims;
+    try { claims = app.jwt.verify(token); } catch { reply.code(401).send({ error: 'invalid_challenge' }); return null; }
+    if (claims.scope !== '2fa_pending' || !claims.jti) { reply.code(401).send({ error: 'invalid_challenge' }); return null; }
+    const user = await users.findById(claims.sub);
+    if (!user || user.isActive === false || user.serviceOnly === true || !duoUserOn(user)) { await challenges.delete(claims.jti); reply.code(401).send({ error: 'invalid_challenge' }); return null; }
+    if (!duoActive()) { reply.code(503).send({ error: 'duo_unavailable' }); return null; }
+    return { claims, user };
+  }
+  const duoFail = (reply, e) => reply.code(502).send({ error: 'duo_unavailable', reason: e?.code ?? 'DUO_ERROR' });
+
+  // Étape 2 par Duo Push : lance la notification (5 envois max par défi), puis le client interroge /status.
+  app.post('/api/auth/login/2fa/duo', {
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['challengeToken'], additionalProperties: false, properties: { challengeToken: { type: 'string', maxLength: 2048 } } } },
+  }, async (req, reply) => {
+    const c = await duoChallenge(req, reply, req.body.challengeToken);
+    if (!c) return;
+    const attempts = await challenges.attempt(c.claims.jti);
+    if (attempts === null) return reply.code(401).send({ error: 'invalid_challenge' });
+    if (attempts > MAX_2FA_ATTEMPTS) { await challenges.delete(c.claims.jti); return reply.code(429).send({ error: 'too_many_attempts' }); }
+    try {
+      const pre = await duo.preauth(duoName(c.user));
+      if (pre.result !== 'auth') { audit(req, 'auth.2fa.login.failure', { actor: c.user, outcome: 'failure', meta: { reason: 'duo_' + pre.result, method: 'duo' } }); return reply.code(403).send({ error: 'duo_not_available' }); }
+      await challenges.setTxid(c.claims.jti, await duo.push(duoName(c.user), { ip: req.ip }));
+    } catch (e) { return duoFail(reply, e); }
+    return { status: 'pending' };
+  });
+
+  app.get('/api/auth/login/2fa/duo/status', {
+    config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+    schema: { querystring: { type: 'object', required: ['challengeToken'], properties: { challengeToken: { type: 'string', maxLength: 2048 }, trust: { type: 'string', enum: ['0', '1'] } } } },
+  }, async (req, reply) => {
+    const c = await duoChallenge(req, reply, req.query.challengeToken);
+    if (!c) return;
+    const txid = await challenges.getTxid(c.claims.jti);
+    if (!txid) return reply.code(401).send({ error: 'invalid_challenge' }); // défi consommé/expiré, ou aucun push envoyé
+    let status;
+    try { status = await duo.authStatus(txid); } catch (e) { return duoFail(reply, e); }
+    if (status === 'pending') return { status };
+    if (status === 'deny') {
+      await challenges.delete(c.claims.jti);
+      await challenges.reserveFailure(c.user._id, ACCOUNT_2FA_LIMITS);
+      audit(req, 'auth.2fa.login.failure', { actor: c.user, outcome: 'failure', meta: { reason: 'duo_denied', method: 'duo' } });
+      return { status: 'deny' };
+    }
+    if (!(await challenges.claim(c.claims.jti))) return reply.code(401).send({ error: 'invalid_challenge' }); // un autre appel a déjà consommé le défi
+    await challenges.clearFailures(c.user._id);
+    return { status: 'allow', ...(await finishSecondFactor(req, reply, c.user, 'duo', req.query.trust === '1')) };
   });
 
   app.post('/api/auth/refresh', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
@@ -474,9 +538,9 @@ async function auth(app, { config, repos, crypto }) {
     if (!crypto) return noCrypto(reply);
     const user = req.currentUser;
     if (isExternal(user)) return reply.code(409).send({ error: 'external_account' });
-    if (user.twoFactor?.enabled === true) return reply.code(409).send({ error: '2fa_already_enabled' });
+    if (user.twoFactor?.secretEncrypted) return reply.code(409).send({ error: '2fa_already_enabled' });
     const secret = generateSecret();
-    await users.update(user._id, { twoFactor: { ...(user.twoFactor ?? {}), enabled: false, pendingSecretEncrypted: sealSecret(user, secret) } });
+    await users.update(user._id, { twoFactor: { ...(user.twoFactor ?? {}), enabled: user.twoFactor?.enabled === true, pendingSecretEncrypted: sealSecret(user, secret) } });
     const otpauth = otpauthUri(user.email, secret);
     return { qrCodeDataUrl: await QRCode.toDataURL(otpauth, { margin: 1, width: 240 }), manualSecret: secret, otpauthUri: otpauth };
   });
@@ -484,12 +548,13 @@ async function auth(app, { config, repos, crypto }) {
   app.post('/api/auth/2fa/verify-setup', { ...strict, schema: { body: { type: 'object', required: ['code'], additionalProperties: false, properties: { code: { type: 'string', pattern: '^\\d{6}$' } } } } }, async (req, reply) => {
     if (!crypto) return noCrypto(reply);
     const user = req.currentUser; const tf = user.twoFactor ?? {};
-    if (tf.enabled === true) return reply.code(409).send({ error: '2fa_already_enabled' });
+    if (tf.secretEncrypted) return reply.code(409).send({ error: '2fa_already_enabled' });
     if (!tf.pendingSecretEncrypted) return reply.code(400).send({ error: 'no_pending_setup' });
     const step = verifyTotp(openSecret(user, tf.pendingSecretEncrypted), req.body.code);
     if (step === null) { audit(req, 'auth.2fa.enable', { outcome: 'failure', meta: { reason: 'bad_code' } }); return reply.code(401).send({ error: 'invalid_code' }); }
     const backupCodes = generateBackupCodes(8);
     await users.update(user._id, { twoFactor: {
+      ...(tf.duo ? { duo: tf.duo } : {}),
       enabled: true, secretEncrypted: tf.pendingSecretEncrypted, enabledAt: new Date(), lastStep: step,
       backupCodes: backupCodes.map((c) => ({ codeHash: hashBackupCode(c), used: false })),
     } });
@@ -505,13 +570,92 @@ async function auth(app, { config, repos, crypto }) {
   app.post('/api/auth/2fa/disable', { ...strict, schema: { body: { type: 'object', required: ['password', 'code'], additionalProperties: false, properties: { password: { type: 'string', maxLength: 512 }, code: { type: 'string', maxLength: 32 } } } } }, async (req, reply) => {
     if (!crypto) return noCrypto(reply);
     const user = req.currentUser;
-    if (user.twoFactor?.enabled !== true) return reply.code(409).send({ error: '2fa_not_enabled' });
+    if (!user.twoFactor?.secretEncrypted) return reply.code(409).send({ error: '2fa_not_enabled' });
     if (!(await verifyPassword(user.passwordHash, req.body.password))) { audit(req, 'auth.2fa.disable', { outcome: 'failure', meta: { reason: 'bad_password' } }); return reply.code(403).send({ error: 'invalid_current_password' }); }
     if (!(await checkSecondFactor(user, req.body.code))) { audit(req, 'auth.2fa.disable', { outcome: 'failure', meta: { reason: 'bad_code' } }); return reply.code(401).send({ error: 'invalid_code' }); }
-    await users.update(user._id, { twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } });
+    // Duo reste actif : seul le TOTP est retiré (les codes de secours restent valides).
+    const keepDuo = duoUserOn(user);
+    await users.update(user._id, { twoFactor: keepDuo
+      ? { ...user.twoFactor, secretEncrypted: null, pendingSecretEncrypted: null, lastStep: -1 }
+      : { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } });
     await trustedDevices.deleteAllForUser(user._id);
     clearTrust(reply);
     audit(req, 'auth.2fa.disabled');
+    return { ok: true, user: view(await users.findById(user._id)) };
+  });
+
+  // ───── Duo Mobile : enrôlement (QR) ou liaison par push si l'utilisateur Duo existe déjà ; désactivation ─────
+  const PENDING_TTL_MS = 10 * 60_000;
+  const duoPendingOf = (u) => { const p = u.twoFactor?.duoPending; return p && new Date(p.expiresAt) > new Date() ? p : null; };
+  const setTf = (u, patch) => users.update(u._id, { twoFactor: { ...(u.twoFactor ?? {}), ...patch } });
+
+  app.post('/api/auth/2fa/duo/setup', strict, async (req, reply) => {
+    if (!crypto) return noCrypto(reply);
+    const user = req.currentUser;
+    if (isExternal(user)) return reply.code(409).send({ error: 'external_account' });
+    if (!duoActive()) return reply.code(409).send({ error: 'duo_disabled' });
+    if (duoUserOn(user)) return reply.code(409).send({ error: '2fa_already_enabled' });
+    try {
+      const pre = await duo.preauth(duoName(user));
+      const expiresAt = new Date(Date.now() + PENDING_TTL_MS);
+      if (pre.result === 'enroll') {
+        const e = await duo.enroll(duoName(user), user.email);
+        await setTf(user, { duoPending: { mode: 'enroll', activationEncrypted: sealSecret(user, e.activationCode), expiresAt } });
+        return { mode: 'enroll', activationUrl: e.activationUrl, qrCodeDataUrl: await QRCode.toDataURL(e.activationUrl, { margin: 1, width: 240 }) };
+      }
+      if (pre.result === 'auth') { // appareil déjà lié à cet identifiant Duo : preuve de possession par push
+        const txid = await duo.push(duoName(user), { ip: req.ip });
+        await setTf(user, { duoPending: { mode: 'push', txid, expiresAt } });
+        return { mode: 'push' };
+      }
+      return reply.code(403).send({ error: 'duo_not_available' });
+    } catch (e) { return duoFail(reply, e); }
+  });
+
+  app.get('/api/auth/2fa/duo/status', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (!crypto) return noCrypto(reply);
+    const user = req.currentUser;
+    const p = duoPendingOf(user);
+    if (!p) return reply.code(400).send({ error: 'no_pending_setup' });
+    let ok = false;
+    try {
+      if (p.mode === 'enroll') {
+        const st = await duo.enrollStatus(duoName(user), openSecret(user, p.activationEncrypted));
+        if (st === 'invalid') { await setTf(user, { duoPending: null }); return reply.code(410).send({ error: 'activation_expired' }); }
+        ok = st === 'success';
+      } else {
+        const st = await duo.authStatus(p.txid);
+        if (st === 'deny') { await setTf(user, { duoPending: null }); audit(req, 'auth.2fa.enable', { outcome: 'failure', meta: { reason: 'duo_denied', method: 'duo' } }); return { status: 'deny' }; }
+        ok = st === 'allow';
+      }
+    } catch (e) { return duoFail(reply, e); }
+    if (!ok) return { status: 'pending' };
+    // Si Duo est le premier facteur : 8 codes de secours (affichés une seule fois). Sinon les codes existants restent valables.
+    const tf = user.twoFactor ?? {};
+    const firstFactor = tf.enabled !== true;
+    const backupCodes = firstFactor ? generateBackupCodes(8) : null;
+    await users.update(user._id, { twoFactor: {
+      ...tf, duoPending: null, duo: { enabled: true, username: duoName(user), enrolledAt: new Date() }, enabled: true, enabledAt: tf.enabledAt ?? new Date(),
+      ...(firstFactor ? { backupCodes: backupCodes.map((c) => ({ codeHash: hashBackupCode(c), used: false })), lastStep: -1 } : {}),
+    } });
+    await users.bumpTokenVersion(user._id);
+    await refreshTokens.deleteAllForUser(user._id);
+    const fresh = await users.findById(user._id);
+    await issueRefresh(reply, fresh._id);
+    audit(req, 'auth.2fa.enabled', { meta: { method: 'duo' } });
+    return { status: 'success', backupCodes, accessToken: signAccess(fresh), user: view(fresh) };
+  });
+
+  app.post('/api/auth/2fa/duo/disable', { ...strict, schema: { body: { type: 'object', required: ['password', 'code'], additionalProperties: false, properties: { password: { type: 'string', maxLength: 512 }, code: { type: 'string', maxLength: 32 } } } } }, async (req, reply) => {
+    const user = req.currentUser;
+    if (!duoUserOn(user)) return reply.code(409).send({ error: '2fa_not_enabled' });
+    if (!(await verifyPassword(user.passwordHash, req.body.password))) { audit(req, 'auth.2fa.disable', { outcome: 'failure', meta: { reason: 'bad_password', method: 'duo' } }); return reply.code(403).send({ error: 'invalid_current_password' }); }
+    if (!(await checkSecondFactor(user, req.body.code))) { audit(req, 'auth.2fa.disable', { outcome: 'failure', meta: { reason: 'bad_code', method: 'duo' } }); return reply.code(401).send({ error: 'invalid_code' }); }
+    const { duo: _d, duoPending: _p, ...rest } = user.twoFactor;
+    await users.update(user._id, { twoFactor: rest.secretEncrypted ? rest : { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } });
+    await trustedDevices.deleteAllForUser(user._id);
+    clearTrust(reply);
+    audit(req, 'auth.2fa.disabled', { meta: { method: 'duo' } });
     return { ok: true, user: view(await users.findById(user._id)) };
   });
 

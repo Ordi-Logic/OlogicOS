@@ -22,7 +22,7 @@ export async function rotateTwoFactorSecrets({ users, crypto, dryRun = false }) 
     if (!tf) continue;
     const aad = `user:${id}:totp`;
     const next = { ...tf }; let dirty = false;
-    for (const field of ['secretEncrypted', 'pendingSecretEncrypted']) {
+    for (const field of ['secretEncrypted', 'pendingSecretEncrypted', 'duoActivationEncrypted']) {
       const payload = tf[field];
       if (!payload) continue;
       report.secrets++;

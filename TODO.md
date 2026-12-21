@@ -36,7 +36,7 @@
 
 ## 🔐 Sécurité, Utilisateurs & Authentification
 - [ ] **Récupération de compte** : Prévoir un système de récupération de mot de passe.
-- [ ] **MFA** : Ajouter le support de **Duo Mobile**.
+- [x] **MFA** : Ajouter le support de **Duo Mobile**.
 - [ ] **Authentification avancée** : Ajouter l'identification faciale avec NIP (roulette contrôlée à la main).
 
 ---
@@ -49,6 +49,7 @@
 - [ ] **Permissions MCP** : Permettre de modifier le type d'outil (`read`, `write`, `destructive` — envisager de renommer *destructif* en *modification*).
 - [ ] **Spécialistes** : Ajouter un éditeur de spécialiste (onglet *Spécialiste*).
 - [ ] **Vocal** : Intégrer TTS & STT.
+- [ ] **Instance disable** : Dans les outils MCP si un instanceId est passé dans instanceIds et qu'il est désactivé simplement pas en tenir compte putot que de généré un erreur.
 
 ### Automatisation
 - [ ] **IA & Planification** : Ajouter des outils dans le moteur d'automatisation pour permettre à l'IA de planifier des tâches.
@@ -96,6 +97,6 @@
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js**
-- [ ] **Serveur NFS & TFTP** (basé sur les dépôts de fichiers configurés, compatible satellite)
+- [ ] **Serveur NFS, TFTP, S3** (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor**
 - [ ] **WordPress**

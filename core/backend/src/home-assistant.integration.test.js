@@ -34,6 +34,8 @@ const freshWorld = () => ({
     st('light.salon', 'on', { brightness: 200 }),
     st('camera.porche', 'idle', { friendly_name: 'Porche' }),
     st('device_tracker.phone', 'home'),
+    st('update.home_assistant_core_update', 'on', { title: 'Home Assistant Core', installed_version: '2026.1.0', latest_version: '2026.2.0', release_url: 'https://example.org/notes', supported_features: 1 | 4 | 8, in_progress: false }),
+    st('automation.nuit', 'on', { friendly_name: 'Nuit', last_triggered: '2026-01-01T00:00:00Z' }),
   ],
   areas: [{ area_id: 'office', name: 'Bureau' }], entities: [{ entity_id: 'switch.bureau_lamp', area_id: 'office' }], devices: [],
   calls: [], http: [], wsCalls: [], authOk: true,
@@ -69,6 +71,9 @@ async function fakeHa(world = freshWorld()) {
       if (m.type === 'config/entity_registry/list') return ok(world.entities);
       if (m.type === 'config/device_registry/list') return ok(world.devices);
       if (m.type === 'ping') return send({ id: m.id, type: 'pong' });
+      if (m.type === 'backup/info') return ok({ backups: [{ backup_id: 'b1', name: 'Auto', date: '2026-01-02T00:00:00Z', size: 10 }], last_completed_automatic_backup: '2026-01-02T00:00:00Z' });
+      if (m.type === 'backup/generate') { world.wsCalls.push(m); return ok({ backup_job_id: 'j1' }); }
+      if (m.type === 'validate_config') return ok({ core_config: { errors: world.configError ?? null }, triggers: { errors: null } });
       if (m.type === 'call_service') { world.wsCalls.push(m); return ok({}); }
     });
   });
@@ -91,7 +96,7 @@ async function setup() {
   const login = async (email) => ({ authorization: `Bearer ${(await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'correct-horse' } })).json().accessToken}` });
   const admin = await login('admin@x.io'); const operator = await login('operator@x.io'); const viewer = await login('viewer@x.io');
   const mk = async (name, port, extra = {}) => {
-    const r = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'home-assistant', name, config: { instanceName: name, baseUrl: `http://127.0.0.1:${port}`, accessToken: TOKEN, ignoreSslErrors: true, allowedDomains: 'sensor,binary_sensor,switch,light,camera', ...extra } } });
+    const r = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'home-assistant', name, config: { instanceName: name, baseUrl: `http://127.0.0.1:${port}`, accessToken: TOKEN, ignoreSslErrors: true, allowedDomains: 'sensor,binary_sensor,switch,light,camera,automation', ...extra } } });
     assert.equal(r.statusCode, 201, r.body);
     return r.json();
   };
@@ -117,7 +122,7 @@ test('manifeste chargé ; état, entités filtrées, pièces ; secret masqué', 
   const inst = await mk('HA-1', port);
   await live(inst);
   const s = (await call(inst, 'GET', '/state', viewer)).json();
-  assert.deepEqual([s.connection.haVersion, s.connection.entities, s.areas], ['2026.1.0', 8, ['Bureau']]);
+  assert.deepEqual([s.connection.haVersion, s.connection.entities, s.areas], ['2026.1.0', 10, ['Bureau']]);
   const ents = (await call(inst, 'GET', '/entities?domain=switch', viewer)).json();
   assert.deepEqual(ents.items.map((e) => [e.entityId, e.area]), [['switch.bureau_lamp', 'Bureau']]);
   assert.equal((await call(inst, 'GET', '/entities?q=phone')).json().total, 0, 'device_tracker filtré');
@@ -192,7 +197,7 @@ test('historique, snapshot caméra (JSON data-URI, jeton jamais exposé), test d
   const body = { baseUrl: `http://127.0.0.1:${port}`, accessToken: '********', instanceId: inst.id };
   assert.equal((await app.inject({ method: 'POST', url, headers: operator, payload: body })).statusCode, 403);
   const ok = (await app.inject({ method: 'POST', url, headers: admin, payload: body })).json();
-  assert.deepEqual([ok.ok, ok.version, ok.locationName, ok.timeZone, ok.entityCount], [true, '2026.1.0', 'Maison', 'America/Toronto', 9]);
+  assert.deepEqual([ok.ok, ok.version, ok.locationName, ok.timeZone, ok.entityCount], [true, '2026.1.0', 'Maison', 'America/Toronto', 11]);
   const other = (await app.inject({ method: 'POST', url, headers: admin, payload: { ...body, baseUrl: 'http://127.0.0.1:1' } })).json();
   assert.deepEqual([other.ok, other.error], [false, 'token_required']);
   const wrong = (await app.inject({ method: 'POST', url, headers: admin, payload: { baseUrl: body.baseUrl, accessToken: 'mauvais' } })).json();
@@ -210,8 +215,11 @@ test('MCP : outils, flags readOnly / destructive, résumé, recherche, historiqu
   await call(inst, 'POST', '/pins', operator, { entityId: 'sensor.bureau_temp', category: 'climate' });
   const c = await client();
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('home_assistant_'));
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['home_assistant_call_service', 'home_assistant_get_entity_history', 'home_assistant_get_summary', 'home_assistant_search_entities']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['home_assistant_call_service', 'home_assistant_check_config', 'home_assistant_create_backup', 'home_assistant_get_entity_history', 'home_assistant_get_summary', 'home_assistant_install_update', 'home_assistant_list_automations', 'home_assistant_list_backups', 'home_assistant_list_updates', 'home_assistant_restart', 'home_assistant_search_entities', 'home_assistant_set_automation', 'home_assistant_skip_update']);
   const flags = Object.fromEntries(tools.map((t) => [t.name, [t.annotations?.readOnlyHint, t.annotations?.destructiveHint]]));
+  for (const n of ['list_updates', 'list_backups', 'check_config', 'list_automations']) assert.equal(flags[`home_assistant_${n}`][0], true, n);
+  for (const n of ['install_update', 'restart', 'set_automation']) assert.equal(flags[`home_assistant_${n}`][1], true, n);
+  for (const n of ['skip_update', 'create_backup']) assert.equal(flags[`home_assistant_${n}`][1], false, n);
   assert.equal(flags.home_assistant_get_summary[0], true);
   assert.equal(flags.home_assistant_call_service[0] === true, false);
   assert.equal(flags.home_assistant_call_service[1], true);
@@ -273,4 +281,98 @@ test('supervise : ouvre la session, statut d\'instance, instance désactivée, j
   assert.equal(sessionOf('C'), null, 'instance supprimée → session fermée');
   assert.ok(sessionOf('B'));
   assert.equal(JSON.stringify(events).includes(TOKEN), false);
+});
+
+test('mises à jour : liste, installation (droits, sauvegarde), événement one-shot, MCP', async () => {
+  const { port, world } = await fakeHa();
+  const { mk, call, live, viewer, operator, client } = await setup();
+  const inst = await mk('HA-U', port);
+  await live(inst);
+
+  const list = (await call(inst, 'GET', '/updates', viewer)).json();
+  assert.equal(list.count, 1);
+  assert.deepEqual([list.updates[0].entityId, list.updates[0].installed, list.updates[0].latest, list.updates[0].supportsBackup], ['update.home_assistant_core_update', '2026.1.0', '2026.2.0', true]);
+
+  const url = '/updates/update.home_assistant_core_update/install';
+  assert.equal((await call(inst, 'POST', url, viewer, {})).statusCode, 403, 'viewer : lecture seule');
+  assert.equal((await call(inst, 'POST', '/updates/switch.bureau_lamp/install', operator, {})).statusCode, 400, 'hors domaine update');
+  assert.equal((await call(inst, 'POST', '/updates/update.inconnue/install', operator, {})).statusCode, 404);
+  const r = await call(inst, 'POST', url, operator, {});
+  assert.equal(r.statusCode, 200, r.body);
+  assert.deepEqual([r.json().started, r.json().backup], [true, true], 'sauvegarde par défaut');
+  const last = world.wsCalls.at(-1);
+  assert.deepEqual([last.domain, last.service, last.service_data, last.target], ['update', 'install', { backup: true }, { entity_id: 'update.home_assistant_core_update' }]);
+  assert.equal((await call(inst, 'POST', url, operator, { backup: false })).json().backup, false);
+
+  const c = await client();
+  const lu = out(await c.callTool({ name: 'home_assistant_list_updates', arguments: { instanceId: inst.id } }));
+  assert.equal(lu.count, 1);
+  const iu = await c.callTool({ name: 'home_assistant_install_update', arguments: { instanceId: inst.id, entityId: 'update.home_assistant_core_update', backup: false } });
+  assert.equal(out(iu).started, true);
+  assert.equal(world.wsCalls.at(-1).service_data.backup, false);
+  const forbidden = await c.callTool({ name: 'home_assistant_install_update', arguments: { instanceId: inst.id, entityId: 'switch.bureau_lamp' } });
+  assert.equal(forbidden.isError, true);
+});
+
+test('suivi des mises à jour : un seul événement par version, installed / failed en fin d\'installation', async () => {
+  const { port, world } = await fakeHa();
+  const connectors = createConnectors({ log: { warn() {}, error() {}, info() {} } });
+  cleanups.push(() => connectors.close());
+  const events = [];
+  const ctx = { connectors: { websocket: connectors.websocket }, logger: { warn() {}, error() {} }, events: { emit: (type, payload, o) => events.push({ type, payload, o }) }, getInstance: async (id) => ({ id }), db: null };
+  const inst = { id: 'U', enabled: true, config: { baseUrl: `http://127.0.0.1:${port}`, accessToken: TOKEN, allowedDomains: 'sensor' } }; // update toujours suivi
+  await supervise(inst, ctx);
+  await until(async () => (await supervise(inst, ctx)).status === 'ok');
+  const avail = () => events.filter((e) => e.type === 'home-assistant.update.available');
+  assert.equal(avail().length, 1);
+  assert.deepEqual([avail()[0].o.persist, avail()[0].o.severity, avail()[0].payload.latest], [true, 'info', '2026.2.0']);
+  assert.equal(JSON.stringify(events).includes(TOKEN), false);
+  await supervise(inst, ctx);
+  assert.equal(avail().length, 1, 'pas de doublon');
+
+  const push = (state, attrs) => { const msg = JSON.stringify({ id: 1, type: 'event', event: { event_type: 'state_changed', data: { entity_id: 'update.home_assistant_core_update', new_state: st('update.home_assistant_core_update', state, attrs) } } }); for (const s of world.sockets) s.send(msg); };
+  const base = { title: 'Home Assistant Core', installed_version: '2026.1.0', latest_version: '2026.2.0', supported_features: 13 };
+  // Échec : in_progress retombe sans changement de version.
+  push('on', { ...base, in_progress: true });
+  push('on', { ...base, in_progress: false });
+  await until(() => events.some((e) => e.type === 'home-assistant.update.failed'));
+  // Succès.
+  push('on', { ...base, in_progress: true });
+  push('off', { ...base, installed_version: '2026.2.0', in_progress: false });
+  await until(() => events.some((e) => e.type === 'home-assistant.update.installed'));
+  // Nouvelle version proposée : nouvel événement.
+  push('on', { ...base, installed_version: '2026.2.0', latest_version: '2026.3.0' });
+  await until(() => avail().length === 2);
+  assert.equal(avail()[1].payload.latest, '2026.3.0');
+});
+
+test('système : sauvegardes, check config, redémarrage, automations, droits', async () => {
+  const { port, world } = await fakeHa();
+  const { mk, call, live, viewer, operator } = await setup();
+  const inst = await mk('HA-S', port);
+  await live(inst);
+
+  const bk = (await call(inst, 'GET', '/backups', viewer)).json();
+  assert.deepEqual([bk.backups.length, bk.backups[0].id], [1, 'b1']);
+  assert.equal((await call(inst, 'POST', '/backups', viewer, {})).statusCode, 403);
+  assert.equal((await call(inst, 'POST', '/backups', operator, {})).statusCode, 200);
+  assert.equal(world.wsCalls.at(-1).type, 'backup/generate');
+
+  assert.deepEqual((await call(inst, 'POST', '/system/check-config', operator, {})).json(), { valid: true, errors: [] });
+  assert.equal((await call(inst, 'POST', '/system/restart', viewer, {})).statusCode, 403);
+  world.configError = 'bad yaml';
+  const bad = await call(inst, 'POST', '/system/restart', operator, {});
+  assert.equal(bad.statusCode, 400, 'redémarrage refusé si configuration invalide');
+  assert.equal((await call(inst, 'POST', '/system/check-config', operator, {})).json().valid, false);
+  world.configError = null;
+  const n = world.wsCalls.length;
+  assert.equal((await call(inst, 'POST', '/system/restart', operator, {})).statusCode, 200);
+  const rs = world.wsCalls.at(n);
+  assert.deepEqual([rs.domain, rs.service, rs.target], ['homeassistant', 'restart', undefined]);
+
+  const au = (await call(inst, 'GET', '/automations', viewer)).json();
+  assert.deepEqual(au.automations.map((a) => a.entityId), ['automation.nuit']);
+  assert.equal((await call(inst, 'POST', '/automations/automation.nuit', operator, { action: 'disable' })).statusCode, 200);
+  assert.equal(world.wsCalls.at(-1).service, 'turn_off');
+  assert.equal((await call(inst, 'POST', '/automations/automation.nuit', operator, { action: 'run' })).statusCode, 400, 'run réservé aux scripts');
 });

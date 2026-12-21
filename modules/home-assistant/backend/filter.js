@@ -1,6 +1,7 @@
 // Filtrage des entités à l'ingestion : domaines autorisés + motif (glob ou /regex/) sur entity_id et friendly_name.
 // Le motif vient de la configuration d'instance (non fiable) : longueur et nombre bornés, regex limitées à un sous-ensemble sûr.
-export const DEFAULT_DOMAINS = 'sensor,binary_sensor,switch,climate,light,cover,scene,script,camera';
+export const DEFAULT_DOMAINS = 'sensor,binary_sensor,switch,climate,light,cover,scene,script,camera,automation';
+export const ALWAYS_DOMAIN = 'update';
 const DOMAIN_RE = /^[a-z][a-z0-9_]{0,40}$/;
 const ENTITY_ID_RE = /^[a-z][a-z0-9_]{0,40}\.[a-z0-9_]{1,100}$/;
 const MAX_PATTERN_LEN = 100;
@@ -49,7 +50,10 @@ export function createEntityFilter({ allowedDomains, entityFilterPattern } = {})
     hasPattern: patterns.length > 0,
     domainAllowed: (entityId) => domains.has(domainOf(entityId)),
     accepts(entityId, friendlyName = '') {
-      if (!isEntityId(entityId) || !domains.has(domainOf(entityId))) return false;
+      if (!isEntityId(entityId)) return false;
+      // Les mises à jour sont toujours suivies (domaine `update`), quels que soient les domaines et motifs configurés.
+      if (domainOf(entityId) === ALWAYS_DOMAIN) return true;
+      if (!domains.has(domainOf(entityId))) return false;
       if (!patterns.length) return true;
       const name = String(friendlyName ?? '');
       return patterns.some((re) => re.test(entityId) || (name && re.test(name)));

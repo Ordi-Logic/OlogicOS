@@ -47,7 +47,7 @@ test('classify : alertes, rétablissements, stems appariés', () => {
 test('classify : chaque alerte déclarée dans un module.json a un rétablissement apparié (ou est tolérée)', () => {
   // Alertes sans événement de rétablissement dédié (`noRecovery` : les avertissements expirent seuls, les critiques restent
   // jusqu'à action de l'opérateur) — liste figée pour détecter toute dérive des modules.
-  const TOLERATED = new Set(['network-devices|tunnel', 'network-devices|wan', 'opnsense|acme-cert', 'opnsense|acme-renewal', 'report-builder|status', 'report-builder|delivery', 'truenas|disk', 'truenas|replication', 'backup-monitor|job', 'proxmox-ve|task', 'printers|print-job', 'ftp-server|cert']);
+  const TOLERATED = new Set(['network-devices|tunnel', 'network-devices|wan', 'opnsense|acme-cert', 'opnsense|acme-renewal', 'report-builder|status', 'report-builder|delivery', 'truenas|disk', 'truenas|replication', 'backup-monitor|job', 'proxmox-ve|task', 'printers|print-job', 'ftp-server|cert', 'home-assistant|update']);
   const missing = [];
   for (const dir of readdirSync(MODULES)) {
     const f = path.join(MODULES, dir, 'module.json');

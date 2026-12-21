@@ -43,7 +43,8 @@
     "noPinned": "Aucune entité épinglée. Ouvrez l'explorateur et cliquez sur l'étoile.",
     "open": "Ouvrir Home Assistant",
     "more": "+{{count}} autre(s)",
-    "offline": "Hors ligne : derniers états connus"
+    "offline": "Hors ligne : derniers états connus",
+    "updates": "{{count}} mise(s) à jour"
   },
   "header": {
     "version": "Home Assistant {{version}}",
@@ -56,7 +57,9 @@
     "dashboard": "Tableau de bord & Énergie",
     "explorer": "Explorateur d'entités",
     "scenes": "Scènes & Scripts",
-    "security": "Caméras & Sécurité"
+    "security": "Caméras & Sécurité",
+    "updates": "Mises à jour",
+    "system": "Système"
   },
   "dashboard": {
     "energy": "Énergie",
@@ -78,7 +81,14 @@
     "allAreas": "Toutes les pièces",
     "total_one": "{{count}} entité",
     "total_other": "{{count}} entités",
-    "columns": { "name": "Nom", "entity": "Identifiant", "domain": "Domaine", "state": "État", "area": "Pièce", "actions": "Actions" },
+    "columns": {
+      "name": "Nom",
+      "entity": "Identifiant",
+      "domain": "Domaine",
+      "state": "État",
+      "area": "Pièce",
+      "actions": "Actions"
+    },
     "attributes": "Attributs",
     "unit": "Unité",
     "deviceClass": "Classe d'appareil",
@@ -231,13 +241,21 @@
     "not_synced": "Synchronisation en cours",
     "too_many_pins": "Nombre maximal d'épingles atteint",
     "token_required": "Saisissez le jeton : l'URL a changé",
-    "error": "Erreur inattendue"
+    "error": "Erreur inattendue",
+    "UNSUPPORTED": "Non pris en charge par cette version de Home Assistant.",
+    "BUSY": "Une installation est déjà en cours.",
+    "CONFIG_INVALID": "Configuration invalide : redémarrage refusé."
   },
   "events": {
     "entity_changed": "Entité Home Assistant modifiée",
     "connection_lost": "Connexion Home Assistant perdue",
     "connection_restored": "Connexion Home Assistant rétablie",
-    "action": "Action de contrôle"
+    "action": "Action de contrôle",
+    "update": {
+      "available": "Mise à jour Home Assistant disponible",
+      "installed": "Mise à jour Home Assistant installée",
+      "failed": "Échec d'une mise à jour Home Assistant"
+    }
   },
   "eventDetails": {
     "connection_lost": "{{code}}"
@@ -245,5 +263,36 @@
   "eventActions": {
     "pin.add": "Épinglage de {{target}}",
     "pin.remove": "Retrait de l'épingle {{target}}"
+  },
+  "updates": {
+    "upToDate": "Home Assistant et ses composants sont à jour.",
+    "install": "Installer",
+    "skip": "Ignorer",
+    "notes": "Notes de version",
+    "backupFirst": "Sauvegarde avant",
+    "confirmInstall": "Installer « {{name}} » ({{from}} → {{to}}) ? Home Assistant ou un composant peut redémarrer.",
+    "started": "Installation de « {{name}} » démarrée.",
+    "skippedNotice": "Version de « {{name}} » ignorée.",
+    "installing": "Installation en cours…",
+    "installingPct": "Installation : {{pct}} %"
+  },
+  "system": {
+    "config": "Configuration",
+    "checkConfig": "Vérifier la configuration",
+    "restart": "Redémarrer Home Assistant",
+    "confirmRestart": "Redémarrer Home Assistant ? Les automations et appareils seront interrompus quelques minutes.",
+    "restarting": "Redémarrage demandé.",
+    "configOk": "Configuration valide.",
+    "configInvalid": "Configuration invalide :",
+    "backups": "Sauvegardes",
+    "createBackup": "Créer une sauvegarde",
+    "noBackups": "Aucune sauvegarde.",
+    "backupStarted": "Sauvegarde démarrée.",
+    "automations": "Automations",
+    "scripts": "Scripts",
+    "enable": "Activer",
+    "disable": "Désactiver",
+    "trigger": "Déclencher",
+    "run": "Exécuter"
   }
 }

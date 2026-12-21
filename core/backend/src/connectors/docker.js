@@ -261,6 +261,42 @@ export function createDockerConnector({
       createNetwork: (spec) => use(async (d) => { const n = await d.createNetwork(spec); return { id: n.id }; }),
       createVolume: (spec) => use((d) => d.createVolume(spec)),
       connectNetwork: (network, id, config = {}) => use((d) => d.getNetwork(assertId(network)).connect({ Container: assertId(id), EndpointConfig: config })).then(() => ({ ok: true })),
+      removeNetwork: (id) => use((d) => d.getNetwork(assertId(id)).remove()).then(() => ({ ok: true })),
+
+      // ── Swarm (génériques : la validation métier reste dans le module). `spec` = corps JSON de l'API Engine. ──
+      swarmInspect: () => use((d) => d.swarmInspect()),
+      swarmInit: (spec) => use((d) => d.swarmInit(spec)), // → ID du nœud
+      swarmJoin: (spec) => use((d) => d.swarmJoin(spec)).then(() => ({ ok: true })),
+      swarmLeave: ({ force = false } = {}) => use((d) => d.swarmLeave({ force: !!force })).then(() => ({ ok: true })),
+      swarmUpdate: ({ version, spec, rotateWorkerToken = false, rotateManagerToken = false }) =>
+        use((d) => d.swarmUpdate({ _query: { version: Number(version), rotateWorkerToken: !!rotateWorkerToken, rotateManagerToken: !!rotateManagerToken }, _body: spec })).then(() => ({ ok: true })),
+      listNodes: () => use((d) => d.listNodes()),
+      inspectNode: (id) => use((d) => d.getNode(assertId(id)).inspect()),
+      updateNode: (id, version, spec) => use((d) => d.getNode(assertId(id)).update({ _query: { version: Number(version) }, _body: spec })).then(() => ({ ok: true })),
+      removeNode: (id, { force = false } = {}) => use((d) => d.getNode(assertId(id)).remove({ force: !!force })).then(() => ({ ok: true })),
+      listServices: () => use((d) => d.listServices({ status: true })),
+      inspectService: (id) => use((d) => d.getService(assertId(id)).inspect()),
+      createService: (spec) => use(async (d) => { const s = await d.createService(spec); return { id: s.id ?? s.ID ?? null, warnings: s.Warnings ?? [] }; }),
+      updateService: (id, version, spec, { rollback = false } = {}) =>
+        use((d) => d.getService(assertId(id)).update({ _query: { version: Number(version), ...(rollback ? { rollback: 'previous' } : {}) }, _body: spec })),
+      removeService: (id) => use((d) => d.getService(assertId(id)).remove()).then(() => ({ ok: true })),
+      listTasks: ({ service, node } = {}) => use((d) => d.listTasks({ filters: { ...(service ? { service: [assertId(service)] } : {}), ...(node ? { node: [assertId(node)] } : {}) } })),
+      /** Logs d'un service (sans suivi), même forme que `logs`. */
+      serviceLogs: (id, { tail = 200, timestamps = true } = {}) => use(async (d) => {
+        const raw = await d.getService(assertId(id)).logs({ follow: false, stdout: true, stderr: true, tail: Math.max(1, Math.min(Number(tail) || 200, 10_000)), timestamps: !!timestamps });
+        const lines = []; let bytes = 0; let truncated = false;
+        const add = (stream, text) => { if (bytes > maxLogBytes) { truncated = true; return; } bytes += text.length; lines.push({ stream, text }); };
+        const split = { stdout: lineSplitter((l) => add('stdout', l)), stderr: lineSplitter((l) => add('stderr', l)) };
+        createDemuxer((s, b) => split[s].push(b.toString('utf8')))(Buffer.isBuffer(raw) ? raw : Buffer.from(raw ?? ''));
+        split.stdout.flush(); split.stderr.flush();
+        return { lines, truncated };
+      }),
+      listSecrets: () => use((d) => d.listSecrets()),
+      createSecret: (spec) => use(async (d) => { const s = await d.createSecret(spec); return { id: s.id ?? null }; }),
+      removeSecret: (id) => use((d) => d.getSecret(assertId(id)).remove()).then(() => ({ ok: true })),
+      listConfigs: () => use((d) => d.listConfigs()),
+      createConfig: (spec) => use(async (d) => { const s = await d.createConfig(spec); return { id: s.id ?? null }; }),
+      removeConfig: (id) => use((d) => d.getConfig(assertId(id)).remove()).then(() => ({ ok: true })),
 
       /**
        * Dernières lignes de logs (sans suivi). → { lines: [{ stream, text }], truncated }

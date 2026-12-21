@@ -32,6 +32,8 @@ const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
 const apiFetch = vi.fn();
 const sendMsg = vi.fn();
 let SNAP: Snapshot = snap();
+const ONE = [{ id: 'a', name: 'Docker-Prod', enabled: true, status: 'ok', config: { host: '10.0.0.9' } }];
+let INSTANCES: Record<string, unknown>[] = ONE;
 let CAN_ACT = true; let IS_ADMIN = false;
 let userHandler: ((e: { type: string; moduleId: string; payload: Record<string, unknown> }) => void) | null = null;
 vi.mock('@ologicos/sdk', async (orig) => ({
@@ -44,7 +46,7 @@ vi.mock('@ologicos/sdk', async (orig) => ({
   useOpenWorkspace: () => vi.fn(),
   useWorkspaceHandoff: () => {},
   InstancePicker: () => null,
-  useInstances: () => ({ data: [{ id: 'a', name: 'Docker-Prod', enabled: true, status: 'ok', config: { host: '10.0.0.9' } }] }),
+  useInstances: () => ({ data: INSTANCES }),
 }));
 
 beforeAll(async () => {
@@ -55,7 +57,7 @@ beforeAll(async () => {
   await i18n.changeLanguage('fr');
 });
 beforeEach(() => {
-  SNAP = snap(); CAN_ACT = true; IS_ADMIN = false; userHandler = null; apiFetch.mockReset(); sendMsg.mockReset();
+  SNAP = snap(); INSTANCES = ONE; CAN_ACT = true; IS_ADMIN = false; userHandler = null; apiFetch.mockReset(); sendMsg.mockReset();
   sendMsg.mockResolvedValue({ streamId: 's1' });
   apiFetch.mockImplementation(async (url: string, opts?: { method?: string; json?: Record<string, unknown> }) => {
     if (url.endsWith('/snapshot')) return SNAP;
@@ -90,7 +92,7 @@ describe('conventions du projet', () => {
     for (const k of ['running', 'exited', 'restarting', 'paused', 'dead', 'created']) expect(have.has(`state.${k}`), k).toBe(true);
     for (const k of ['healthy', 'unhealthy', 'starting', 'none']) expect(have.has(`health.${k}`), k).toBe(true);
     for (const k of ['all', 'active', 'stopped', 'unhealthy']) expect(have.has(`filters.${k}`), k).toBe(true);
-    for (const k of ['AUTH', 'TIMEOUT', 'CONNECT', 'TLS', 'HOST_KEY', 'PROTOCOL', 'NOT_FOUND', 'CONFLICT', 'FORBIDDEN', 'confirmation_required', 'invalid_container', 'too_many_streams']) expect(have.has(`errors.${k}`), k).toBe(true);
+    for (const k of ['AUTH', 'TIMEOUT', 'CONNECT', 'TLS', 'HOST_KEY', 'PROTOCOL', 'NOT_FOUND', 'CONFLICT', 'FORBIDDEN', 'confirmation_required', 'invalid_container', 'too_many_streams', 'NOT_IN_SWARM', 'NOT_SWARM_MANAGER', 'ALREADY_IN_SWARM', 'last_manager', 'invalid_address', 'invalid_replicas', 'invalid_constraint', 'no_previous_spec', 'invalid_input']) expect(have.has(`errors.${k}`), k).toBe(true);
   });
   it('aucune couleur hexadécimale en dur dans l\'UI du module', () => {
     for (const f of sources()) expect(readFileSync(f, 'utf8'), f).not.toMatch(/#[0-9a-fA-F]{3,8}\b(?![\w-])(?=[^\w]*['"`;)\s])(?<![&\w])/);
@@ -148,7 +150,7 @@ describe('Workspace — conteneurs & stacks', () => {
     render(<Workspace initialInstanceId="a" />);
     await waitFor(() => expect(screen.getByTestId('dm-badge-version')).toHaveTextContent('Docker 27.0.1'));
     expect(screen.getByTestId('dm-badge-os')).toHaveTextContent('Debian 12'); expect(screen.getByTestId('dm-badge-res')).toHaveTextContent('4 CPU');
-    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    expect(screen.getAllByRole('tab')).toHaveLength(4); // conteneurs, logs, ressources, swarm
     const stacks = screen.getAllByTestId('dm-stack');
     expect(stacks.map((s) => s.getAttribute('data-stack'))).toEqual(['shop', '']); // hors stack en dernier
     expect(within(stacks[0]!).getAllByTestId('dm-row')).toHaveLength(2);
@@ -396,5 +398,155 @@ describe('Workspace — modification d\'un conteneur', () => {
     expect(screen.getByTestId('dm-cs-name')).toHaveAttribute('readonly');
     fireEvent.click(screen.getByTestId('dm-cs-submit'));
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/stacks/deploy', { method: 'POST', json: { stackName: 'shop', composeYaml: 'services: {}', envVars: [{ key: 'PW', value: '********', isSecret: true }] } }));
+  });
+});
+
+describe('Workspace — Swarm', () => {
+  const SW_ACTIVE = { state: 'active', active: true, isManager: true, nodeId: 'n1', nodeAddr: '10.0.0.9', clusterId: 'c'.repeat(25), nodes: 2, managers: 1, autolock: false, remoteManagers: [], nodeCount: 2, nodesDown: 1, downNodes: ['w1'], serviceCount: 2, servicesDegraded: 1, degradedServices: ['web'] };
+  const SW_NONE = { state: 'inactive', active: false, isManager: false, nodeId: null, nodeAddr: null, clusterId: null, nodes: null, managers: null, autolock: false, remoteManagers: [] };
+  const NODES = [
+    { id: 'n1', hostname: 'm1', role: 'manager', availability: 'active', state: 'ready', addr: '10.0.0.9', leader: true, reachability: 'reachable', labels: {}, engineVersion: '27.0.1', os: 'linux', arch: 'x86_64', cpus: 4, memBytes: 8e9 },
+    { id: 'n2', hostname: 'w1', role: 'worker', availability: 'active', state: 'down', addr: '10.0.0.10', leader: false, reachability: null, labels: {}, engineVersion: '27.0.1', os: 'linux', arch: 'x86_64', cpus: 2, memBytes: 4e9 },
+  ];
+  const SVCS = [
+    { id: 's1', name: 'web', stack: 'shop', image: 'nginx:1.25', mode: 'replicated', replicas: 3, desired: 3, running: 1, degraded: true, ports: [{ published: 8080, target: 80, protocol: 'tcp', mode: 'ingress' }], updatedAt: null, updateState: null, rollbackable: true },
+    { id: 's2', name: 'agent', stack: null, image: 'agent:1', mode: 'global', replicas: null, desired: 2, running: 2, degraded: false, ports: [], updatedAt: null, updateState: null, rollbackable: false },
+  ];
+  const open = async (sw: unknown) => {
+    SNAP = snap({ swarm: sw as Snapshot['swarm'] });
+    const fallback = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, opts?: unknown) => {
+      if (url.endsWith('/swarm/nodes')) return { nodes: NODES };
+      if (url.endsWith('/swarm/services')) return { services: SVCS };
+      if (url.endsWith('/swarm/stacks')) return { stacks: [{ name: 'shop', services: 1, degraded: 1 }] };
+      if (url.includes('/tasks')) return { tasks: [{ id: 't1', nodeId: 'n2', slot: 1, state: 'failed', desired: 'running', message: 'task failed', error: 'no suitable node', image: 'nginx:1.25', updatedAt: null }] };
+      if (url.includes('/swarm/services/s1/logs')) return { truncated: false, lines: [{ stream: 'stdout', text: 'listening' }] };
+      if (url.endsWith('/swarm/stacks/deploy')) return { ok: true, project: 'shop', services: [{ name: 'shop_web', action: 'created', ok: true }], orphans: [] };
+      if (url.endsWith('/swarm/secrets')) return { secrets: [{ id: 'sc1', name: 'dbpass', labels: {}, createdAt: '2026-01-01T00:00:00Z' }] };
+      if (url.endsWith('/swarm/form')) return { ok: true, clusterId: 'c', managerAddr: '10.0.0.9:2377', results: [{ instanceId: 'a', name: 'Docker-Prod', role: 'manager', status: 'initialized' }, { instanceId: 'b', name: 'Docker-B', role: 'worker', status: 'joined' }] };
+      return fallback(url, opts);
+    });
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace initialInstanceId="a" />);
+    await waitFor(() => screen.getByTestId('dm-tab-swarm'));
+    fireEvent.click(screen.getByTestId('dm-tab-swarm'));
+  };
+
+  it('hors swarm : état inactif, init (avec confirmation) et assistant ; pas de sous-onglets', async () => {
+    await open(SW_NONE);
+    expect(screen.getByTestId('sw-state')).toHaveTextContent('Hors swarm');
+    expect(screen.queryByTestId('sw-tab-nodes')).toBeNull();
+    fireEvent.click(screen.getByTestId('sw-init'));
+    fireEvent.change(screen.getByTestId('sw-init-adv'), { target: { value: '10.0.0.9' } });
+    fireEvent.click(screen.getByTestId('dm-confirm'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/init', { method: 'POST', json: { advertiseAddr: '10.0.0.9' } }));
+  });
+
+  it('worker : note vers le manager, aucun onglet de gestion', async () => {
+    await open({ ...SW_NONE, state: 'active', active: true, remoteManagers: [{ nodeId: 'x', addr: '10.0.0.1:2377' }], clusterId: 'c1' });
+    expect(screen.getByTestId('sw-worker-note')).toHaveTextContent('10.0.0.1:2377');
+    expect(screen.queryByTestId('sw-form')).toBeNull();
+    expect(screen.getByTestId('sw-leave')).toBeInTheDocument();
+  });
+
+  it('assistant : instances à joindre avec rôle, résultat par instance, aucun jeton affiché', async () => {
+    INSTANCES = [...ONE, { id: 'b', name: 'Docker-B', enabled: true, status: 'ok', config: { host: '10.0.0.10' } }];
+    await open(SW_NONE);
+    fireEvent.click(screen.getByTestId('sw-form'));
+    const rows = screen.getAllByTestId('sw-wiz-inst');
+    expect(rows).toHaveLength(1); expect(rows[0]).toHaveTextContent('Docker-B');
+    fireEvent.change(within(rows[0]!).getByTestId('sw-wiz-role'), { target: { value: 'worker' } });
+    fireEvent.click(screen.getByTestId('sw-wiz-submit'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/form', { method: 'POST', json: { advertiseAddr: undefined, autolock: false, joins: [{ instanceId: 'b', role: 'worker' }] } }));
+    const res = await screen.findByTestId('sw-wiz-results');
+    expect(res).toHaveTextContent('swarm initialisé'); expect(res).toHaveTextContent('a rejoint');
+    expect(document.body.textContent).not.toMatch(/SWMTKN/);
+  });
+
+  it('manager : badge d\'alerte, nœuds (drain, promotion), suppression avec nom retapé', async () => {
+    await open(SW_ACTIVE);
+    expect(screen.getByTestId('dm-swarm-alert')).toHaveTextContent('2');
+    expect(screen.getByTestId('sw-cluster')).toHaveTextContent('cccccccccccc');
+    fireEvent.click(screen.getByTestId('sw-tab-nodes'));
+    const nodes = await screen.findAllByTestId('sw-node');
+    expect(nodes).toHaveLength(2); expect(nodes[0]).toHaveTextContent('leader');
+    fireEvent.click(within(nodes[1]!).getByTestId('sw-node-avail'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/nodes/n2/update', { method: 'POST', json: { availability: 'drain' } }));
+    fireEvent.click(within(nodes[1]!).getByTestId('sw-node-role'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/nodes/n2/update', { method: 'POST', json: { role: 'manager' } }));
+    fireEvent.click(within(nodes[1]!).getByTestId('sw-node-remove'));
+    expect(screen.getByTestId('dm-confirm')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('sw-confirm-input'), { target: { value: 'w1' } });
+    fireEvent.click(screen.getByTestId('dm-confirm'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/nodes/n2/remove', { method: 'POST', json: { confirm: 'w1' } }));
+  });
+
+  it('services : réplicas désirés/en cours, scale, rollback, détail (tâches, logs), création validée', async () => {
+    await open(SW_ACTIVE);
+    fireEvent.click(screen.getByTestId('sw-tab-services'));
+    const svcs = await screen.findAllByTestId('sw-service');
+    expect(within(svcs[0]!).getByTestId('sw-replicas')).toHaveTextContent('1/3');
+    expect(within(svcs[1]!).queryByTestId('sw-svc-scale')).toBeNull(); // service global : pas de scale
+    expect(within(svcs[1]!).getByTestId('sw-svc-rollback')).toBeDisabled();
+    fireEvent.click(within(svcs[0]!).getByTestId('sw-svc-scale'));
+    fireEvent.change(screen.getByTestId('sw-scale-input'), { target: { value: '5' } });
+    fireEvent.click(screen.getByTestId('dm-confirm'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/services/s1/scale', { method: 'POST', json: { replicas: 5 } }));
+    fireEvent.click(within(svcs[0]!).getByTestId('sw-svc-rollback'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/services/s1/rollback', { method: 'POST', json: {} }));
+    fireEvent.click(within(svcs[0]!).getByText('web'));
+    expect(await screen.findByTestId('sw-task')).toHaveTextContent('no suitable node');
+    fireEvent.click(screen.getByTestId('sw-svc-logs'));
+    expect(await screen.findByTestId('sw-logs')).toHaveTextContent('listening');
+  });
+
+  it('création de service : ports et variables validés côté client puis envoyés normalisés', async () => {
+    await open(SW_ACTIVE);
+    fireEvent.click(screen.getByTestId('sw-tab-services'));
+    await screen.findAllByTestId('sw-service');
+    fireEvent.click(screen.getByTestId('sw-svc-new'));
+    fireEvent.change(screen.getByTestId('sw-svc-name'), { target: { value: 'api' } });
+    fireEvent.change(screen.getByTestId('sw-svc-image'), { target: { value: 'nginx:1.27' } });
+    fireEvent.change(screen.getByTestId('sw-svc-ports'), { target: { value: 'abc' } });
+    expect(screen.getByTestId('sw-svc-submit')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('sw-svc-ports'), { target: { value: '8081:80, 53:53/udp' } });
+    fireEvent.change(screen.getByTestId('sw-svc-replicas'), { target: { value: '2' } });
+    fireEvent.click(screen.getByTestId('sw-svc-submit'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/services', { method: 'POST', json: {
+      name: 'api', image: 'nginx:1.27', mode: 'replicated', replicas: 2, ports: [{ published: 8081, target: 80 }, { published: 53, target: 53, protocol: 'udp' }], env: [], networks: [], constraints: [] } }));
+  });
+
+  it('suppression de service : nom exact requis ; viewer : actions désactivées', async () => {
+    await open(SW_ACTIVE);
+    fireEvent.click(screen.getByTestId('sw-tab-services'));
+    const svcs = await screen.findAllByTestId('sw-service');
+    fireEvent.click(within(svcs[0]!).getByTestId('sw-svc-remove'));
+    expect(screen.getByTestId('dm-confirm')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('sw-confirm-input'), { target: { value: 'web' } });
+    fireEvent.click(screen.getByTestId('dm-confirm'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/services/s1/remove', { method: 'POST', json: { confirm: 'web' } }));
+  });
+
+  it('lecture seule : aucune mutation possible', async () => {
+    CAN_ACT = false;
+    await open(SW_ACTIVE);
+    fireEvent.click(screen.getByTestId('sw-tab-services'));
+    const svcs = await screen.findAllByTestId('sw-service');
+    for (const id of ['sw-svc-scale', 'sw-svc-restart', 'sw-svc-remove']) expect(within(svcs[0]!).getByTestId(id)).toBeDisabled();
+    expect(screen.getByTestId('sw-svc-new')).toBeDisabled();
+  });
+
+  it('stacks : validation puis déploiement, résultat par service ; secrets : valeur jamais relue', async () => {
+    await open(SW_ACTIVE);
+    fireEvent.click(screen.getByTestId('sw-tab-stacks'));
+    expect(await screen.findByTestId('sw-stack')).toHaveTextContent('shop');
+    fireEvent.change(screen.getByTestId('sw-stack-name'), { target: { value: 'shop' } });
+    fireEvent.change(screen.getByTestId('sw-stack-yaml'), { target: { value: 'services:\n  web:\n    image: nginx\n' } });
+    fireEvent.click(screen.getByTestId('sw-stack-deploy'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/swarm/stacks/deploy', { method: 'POST', json: { stackName: 'shop', composeYaml: 'services:\n  web:\n    image: nginx\n', envVars: [] } }));
+    expect(await screen.findByTestId('sw-stack-result')).toHaveTextContent('shop_web');
+    fireEvent.click(screen.getByTestId('sw-tab-resources'));
+    expect(await screen.findByTestId('sw-res')).toHaveTextContent('dbpass');
+    expect(document.body.textContent).not.toMatch(/hunter2/);
   });
 });

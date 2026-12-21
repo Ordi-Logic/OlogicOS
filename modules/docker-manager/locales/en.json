@@ -33,7 +33,8 @@
   "tabs": {
     "containers": "Containers & Stacks",
     "logs": "Logs",
-    "resources": "Images, volumes & networks"
+    "resources": "Images, volumes & networks",
+    "swarm": "Swarm"
   },
   "header": {
     "version": "Docker {{version}}",
@@ -244,7 +245,16 @@
     "update_rolled_back": "The change failed. The original container was restored.",
     "rollback_failed": "The change failed and the original container could not be restored automatically. Check the host.",
     "not_running": "The container was created but does not stay running. Check its logs.",
-    "invalid_volume_name": "Invalid volume name"
+    "invalid_volume_name": "Invalid volume name",
+    "invalid_input": "Invalid input",
+    "NOT_IN_SWARM": "This host is not part of a swarm",
+    "NOT_SWARM_MANAGER": "This host is not a swarm manager",
+    "ALREADY_IN_SWARM": "This host is already part of a swarm",
+    "last_manager": "Refused: this is the last manager of the swarm",
+    "invalid_address": "Invalid address (host or host:port)",
+    "invalid_replicas": "Invalid replica count (0 to 1000)",
+    "invalid_constraint": "Invalid placement constraint",
+    "no_previous_spec": "No previous version to restore"
   },
   "events": {
     "metrics": "Metrics collected",
@@ -258,7 +268,11 @@
     "log-line": "Log lines",
     "logs-subscribe": "Logs subscription",
     "logs-unsubscribe": "Logs unsubscription",
-    "deploy-progress": "Deployment progress"
+    "deploy-progress": "Deployment progress",
+    "swarm-node-down": "Swarm node down",
+    "swarm-node-recovered": "Swarm node recovered",
+    "swarm-service-degraded": "Swarm service degraded",
+    "swarm-service-recovered": "Swarm service recovered"
   },
   "deploy": {
     "button": "+ Deploy",
@@ -372,5 +386,140 @@
     "deploy.container": "Deployed container {{target}}",
     "deploy.stack": "Deployed stack {{target}}",
     "reveal-env": "Viewed environment variables of {{target}}"
+  },
+  "swarm": {
+    "typeName": "Retype “{{name}}” to confirm",
+    "none": "Nothing here.",
+    "close": "Close",
+    "inactive": "Not in a swarm",
+    "counts": "{{nodes}} node(s) · {{managers}} manager(s)",
+    "nodesDown": "{{count}} node(s) down",
+    "servicesDegraded": "{{count}} service(s) degraded",
+    "notInSwarm": "This host does not belong to any swarm. Initialize one, or use the wizard to link several Docker instances into a swarm.",
+    "workerNote": "This host is a worker node: manage the swarm from a manager instance ({{managers}}).",
+    "leader": "leader",
+    "role": {
+      "worker": "Worker",
+      "manager": "Manager"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "nodes": "Nodes",
+      "services": "Services",
+      "stacks": "Stacks",
+      "resources": "Secrets, configs & networks"
+    },
+    "wizard": {
+      "open": "Form a swarm…",
+      "title": "Form a swarm",
+      "help": "This instance becomes a manager (initialized if needed); the selected instances join the swarm. Join tokens stay on the server and are never displayed.",
+      "advertise": "Manager advertise address (optional)",
+      "autolock": "Automatically lock managers (autolock)",
+      "join": "Instances to join",
+      "noOthers": "No other Docker instance is configured.",
+      "role": "Role of {{name}}",
+      "skip": "Do not join",
+      "ports": "Ports to open between hosts: 2377/tcp, 7946/tcp+udp, 4789/udp.",
+      "submit": "Form the swarm",
+      "status": {
+        "initialized": "swarm initialized",
+        "joined": "joined",
+        "already_member": "already a member",
+        "other_swarm": "belongs to another swarm",
+        "failed": "failed"
+      }
+    },
+    "init": {
+      "open": "Initialize a swarm",
+      "title": "Initialize a swarm",
+      "warning": "This host will become the manager of a new swarm and open port 2377.",
+      "confirm": "Initialize"
+    },
+    "leave": {
+      "open": "Leave the swarm",
+      "title": "Leave the swarm",
+      "warning": "This host will leave the swarm; its tasks will be rescheduled on other nodes. Retype the instance name.",
+      "confirm": "Leave",
+      "force": "Force (required for a manager)"
+    },
+    "rotate": {
+      "worker": "Rotate worker token",
+      "manager": "Rotate manager token",
+      "title": "Rotate the {{kind}} token",
+      "warning": "The old token will no longer allow joining the swarm. Existing members are not affected.",
+      "confirm": "Rotate"
+    },
+    "autolock": {
+      "on": "Enable autolock",
+      "off": "Disable autolock"
+    },
+    "node": {
+      "drain": "Drain",
+      "activate": "Activate",
+      "demote": "Demote",
+      "promote": "Promote",
+      "removeTitle": "Remove node {{name}}",
+      "removeWarning": "The node will be removed from the swarm (it must be down). Retype its hostname."
+    },
+    "service": {
+      "create": "New service",
+      "name": "Name",
+      "image": "Image",
+      "mode": "Mode",
+      "replicated": "Replicated",
+      "global": "Global",
+      "replicas": "Replicas",
+      "ports": "Published ports (published:target[/udp], comma-separated)",
+      "invalidPorts": "Invalid ports format",
+      "env": "Environment variables (KEY=value, one per line)",
+      "invalidEnv": "Invalid variable key",
+      "networks": "Overlay networks (comma-separated)",
+      "constraints": "Placement constraints (one per line)",
+      "createSubmit": "Create service",
+      "logs": "Show logs",
+      "noLogs": "No log lines.",
+      "scale": "Scale",
+      "updateImage": "Update image",
+      "restart": "Restart",
+      "rollback": "Roll back",
+      "scaleTitle": "Replicas of {{name}}",
+      "imageTitle": "Update {{name}}",
+      "imageWarning": "Rolling update: tasks are replaced one by one.",
+      "removeTitle": "Remove service {{name}}",
+      "removeWarning": "All tasks of the service will be stopped."
+    },
+    "stack": {
+      "services": "{{count}} service(s)",
+      "deploy": "Deploy a Compose stack",
+      "name": "Stack name",
+      "compose": "docker-compose.yml file",
+      "env": "Variables (KEY=value, one per line; sensitive keys are encrypted)",
+      "validate": "Validate",
+      "deployButton": "Deploy",
+      "action": {
+        "created": "created",
+        "updated": "updated"
+      },
+      "orphans": "Stack services missing from the file (kept): {{names}}",
+      "removeTitle": "Remove stack {{name}}",
+      "removeWarning": "The stack's services and networks will be removed; volumes are kept."
+    },
+    "res": {
+      "secrets": "Secrets",
+      "configs": "Configs",
+      "networks": "Overlay networks",
+      "new": {
+        "secrets": "New secret",
+        "configs": "New config",
+        "networks": "New network"
+      },
+      "valueNote": "Values are never read back after creation.",
+      "attachable": "attachable",
+      "ingress": "ingress",
+      "create": "Create",
+      "value": "Value",
+      "removeTitle": "Remove {{name}}",
+      "removeWarning": "Docker may refuse to remove an item used by a service."
+    }
   }
 }

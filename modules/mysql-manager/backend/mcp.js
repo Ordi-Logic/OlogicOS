@@ -5,6 +5,8 @@ import { collect } from './collect.js';
 import { stateOf, loadLatest, audit } from './state.js';
 import * as M from './maintenance.js';
 import * as V from './validate.js';
+import { runBackup } from './backup.js';
+import { backupJobs, summary } from './backupJobs.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
 
@@ -75,3 +77,28 @@ export const killProcess = (args, ctx) => guard(async () => {
 
 // Services internes de report-builder (déclarés `internal` : jamais exposés à /mcp ni au Co-Pilote).
 export { reportExtract, reportIntrospect } from './report.js';
+
+// Sauvegarde asynchrone : renvoie le résultat si elle se termine en moins de WAIT_MS, sinon un `backupId` à suivre via get_backup_status.
+export const backupDatabase = (args, ctx) => guard(async () => {
+  const database = V.checkDbName(args.database);
+  const instance = ctx.instance;
+  if (!(args.storage ?? instance.config?.backupStorage)) throw new V.MyErr('NO_STORAGE');
+  const caller = { role: ctx.principal?.role ?? null, ai: true }; // droits effectifs du dépôt appliqués par ctx.storage
+  const flavor = stateOf(instance.id).snapshot?.flavor ?? 'mysql';
+  const { view, done } = backupJobs.start(ctx, {
+    instanceId: instance.id, database,
+    run: (jctx) => runBackup(jctx, instance, { ...args, database, flavor }, caller),
+    onDone: (v) => audit(ctx, instance, 'backup', `${database}:${v.storage ?? '-'}`, v.status === 'done' ? 'ok' : v.error, 'mcp'),
+  });
+  return { instanceId: instance.id, ...summary(await backupJobs.waitFor(view.id, done)) };
+});
+
+export const getBackupStatus = (args, ctx) => guard(async () => {
+  const instanceId = ctx.instance.id;
+  if (args.backupId) {
+    const v = await backupJobs.get(ctx, instanceId, String(args.backupId));
+    if (!v) throw new V.MyErr('NOT_FOUND');
+    return { instanceId, ...summary(v) };
+  }
+  return { instanceId, backups: (await backupJobs.list(ctx, instanceId)).map(summary) };
+});

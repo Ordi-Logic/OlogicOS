@@ -8,10 +8,11 @@ import EditDrawer from './components/EditDrawer';
 import Containers from './tabs/Containers';
 import Logs from './tabs/Logs';
 import Resources from './tabs/Resources';
+import Swarm from './tabs/Swarm';
 import { MODULE, fmtBytes, useDocker, type Ctr } from './useDocker';
 
-type Tab = 'containers' | 'logs' | 'resources';
-const TABS: Tab[] = ['containers', 'logs', 'resources'];
+type Tab = 'containers' | 'logs' | 'resources' | 'swarm';
+const TABS: Tab[] = ['containers', 'logs', 'resources', 'swarm'];
 const badge = 'rounded border border-hud-accent px-2 py-0.5 text-xs text-hud-primary';
 
 function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTab: (t: Tab) => void }) {
@@ -52,12 +53,13 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
             {TABS.map((k) => (
               <button key={k} role="tab" type="button" id={`dm-tab-${k}`} aria-selected={tab === k} aria-controls="dm-panel-main" data-testid={`dm-tab-${k}`}
                 className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-hud-accent text-hud-primary' : 'text-hud-muted hover:text-hud-text'}`} onClick={() => setTab(k)}>
-                {t(`tabs.${k}`)}{k === 'containers' && snapshot.counts?.unhealthy ? <span className="ml-1.5 text-xs tabular-nums text-hud-danger">{snapshot.counts.unhealthy}</span> : null}
+                {t(`tabs.${k}`)}{k === 'containers' && snapshot.counts?.unhealthy ? <span className="ml-1.5 text-xs tabular-nums text-hud-danger">{snapshot.counts.unhealthy}</span> : null}{k === 'swarm' && ((snapshot.swarm?.nodesDown ?? 0) + (snapshot.swarm?.servicesDegraded ?? 0)) > 0 ? <span className="ml-1.5 text-xs tabular-nums text-hud-warn" data-testid="dm-swarm-alert">{(snapshot.swarm?.nodesDown ?? 0) + (snapshot.swarm?.servicesDegraded ?? 0)}</span> : null}
               </button>))}
           </div>
           <div id="dm-panel-main" role="tabpanel" aria-labelledby={`dm-tab-${tab}`} className="flex min-h-0 flex-1 flex-col overflow-auto">
             {tab === 'containers' ? <Containers instanceId={instanceId} snapshot={snapshot} host={host} canAct={canAct} onLogs={openLogs} onInspect={setInspected} onEdit={setEditing} onChanged={() => void reload()} />
               : tab === 'logs' ? <Logs instanceId={instanceId} containers={snapshot.containers} target={logTarget} onTarget={(n) => setLogTarget(n || null)} />
+              : tab === 'swarm' ? <Swarm instanceId={instanceId} name={inst?.name ?? ''} sw={snapshot.swarm ?? null} canAct={canAct} onChanged={() => void reload()} />
               : <Resources instanceId={instanceId} snapshot={snapshot} canAct={canAct} onChanged={() => void reload()} />}
           </div>
         </>)}

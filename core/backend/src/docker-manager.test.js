@@ -156,7 +156,11 @@ test('loader réel : manifeste chargé, outils MCP, secrets masqués et déchiff
   const c = new Client({ name: 't', version: '1' });
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
-  const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('docker_manager_'));
+  const all = (await c.listTools()).tools.filter((t) => t.name.startsWith('docker_manager_'));
+  const tools = all.filter((t) => !t.name.startsWith('docker_manager_swarm_'));
+  const swarmTools = all.filter((t) => t.name.startsWith('docker_manager_swarm_'));
+  assert.equal(swarmTools.length, 17);
+  for (const t of swarmTools) assert.ok(t.annotations?.readOnlyHint === true || t.annotations?.destructiveHint === true, `${t.name} non qualifié`);
   assert.deepEqual(tools.map((t) => t.name).sort(), ['docker_manager_control_container', 'docker_manager_deploy_compose_stack', 'docker_manager_deploy_container', 'docker_manager_estimate_prune', 'docker_manager_get_container_logs', 'docker_manager_get_host_summary', 'docker_manager_inspect_container', 'docker_manager_list_containers', 'docker_manager_prune']);
   assert.equal(tools.find((t) => t.name === 'docker_manager_control_container').annotations?.destructiveHint, true);
   const body = JSON.stringify((await app.inject({ url: '/api/instances', headers: admin })).json());

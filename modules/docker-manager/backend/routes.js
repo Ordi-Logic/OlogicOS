@@ -6,14 +6,16 @@ import { normContainerSpec, normEnvVars, normStackName } from './deploy-validate
 import { listStacks } from './stacks-store.js';
 import { TEMPLATES } from './templates.js';
 import { editableConfig, planUpdate } from './recreate.js';
+import { createSwarmRoutes } from './swarm-routes.js';
 
 const str = (max = 255) => ({ type: 'string', maxLength: max });
 const P = { instanceId: str(64) };
 const params = (extra = {}) => ({ type: 'object', required: ['instanceId', ...Object.keys(extra)], properties: { ...P, ...extra } });
 
 const BAD = ['invalid_input', 'invalid_target', 'invalid_auth', 'invalid_container', 'invalid_stack', 'invalid_image', 'invalid_volume_name', 'confirmation_required', 'INVALID_TARGET',
-  'invalid_name', 'invalid_port', 'invalid_volume', 'invalid_env', 'invalid_limit', 'invalid_compose', 'yaml_syntax', 'missing_services', 'unsupported_feature', 'port_conflict', 'bind_mount_forbidden', 'host_network_forbidden', 'capability_forbidden', 'missing_variable', 'invalid_network', 'edit_self', 'edit_unsupported'];
-const CONFLICT = ['CONFLICT', 'deploy_in_progress', 'edit_in_stack', 'edit_has_dependents'];
+  'invalid_name', 'invalid_port', 'invalid_volume', 'invalid_env', 'invalid_limit', 'invalid_compose', 'yaml_syntax', 'missing_services', 'unsupported_feature', 'port_conflict', 'bind_mount_forbidden', 'host_network_forbidden', 'capability_forbidden', 'missing_variable', 'invalid_network', 'edit_self', 'edit_unsupported',
+  'invalid_address', 'invalid_replicas', 'invalid_constraint', 'no_previous_spec', 'network_missing'];
+const CONFLICT = ['CONFLICT', 'deploy_in_progress', 'edit_in_stack', 'edit_has_dependents', 'ALREADY_IN_SWARM', 'NOT_IN_SWARM', 'NOT_SWARM_MANAGER', 'last_manager'];
 const DENIED = ['FORBIDDEN', 'edit_requires_admin'];
 /** Traduit une erreur en réponse HTTP : un code, jamais le message brut ni un secret. */
 export function toHttp(e) {
@@ -148,6 +150,8 @@ export async function createRoutes(ctx) {
     try { await A.clientOf(ctx, i.config).inspectImage(image); return { image, status: 'local' }; } catch (e) { if (e.code !== 'NOT_FOUND') throw e; return { image, status: 'unknown' }; }
   }));
   router.get('/templates', { schema: {} }, async () => ({ templates: TEMPLATES }));
+
+  createSwarmRoutes(ctx, { act, params, inst, wrap, doAction, userOf });
 
   // ── Maintenance ────────────────────────────────────────────────────────────────────────
   router.post('/:instanceId/prune/:kind', {

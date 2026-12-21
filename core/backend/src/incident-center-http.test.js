@@ -61,7 +61,7 @@ function fakeDb() {
 }
 
 const EMITTER = {
-  manifest: { id: 'emitter', version: '1.0.0', apiVersion: 1, name: 'emitter', instanceConfig: { schema: [] }, events: ['emitter.down', 'emitter.recovered'],
+  manifest: { id: 'emitter', version: '1.0.0', apiVersion: 1, category: 'test', name: 'emitter', instanceConfig: { schema: [] }, events: ['emitter.down', 'emitter.recovered'],
     alertDefinitions: [{ eventKey: 'emitter.down', label: { fr: 'Hors ligne', en: 'Offline' }, description: { fr: 'Cible hors ligne', en: 'Target offline' }, defaultSeverity: 'critical', defaultThreshold: { value: 90, unit: '%', min: 50, max: 99 } }] },
   code: `export async function register(ctx) {
   ctx.router.post('/emit', async (req) => { ctx.events.emit(req.body.type, req.body.payload ?? {}, { instanceId: req.body.instanceId, severity: req.body.severity ?? 'warning' }); return { ok: true }; });

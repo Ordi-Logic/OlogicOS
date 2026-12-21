@@ -88,10 +88,10 @@ export async function bootstrap(): Promise<void> {
 /** Résultat de l'étape 1 : session ouverte, ou second facteur requis (jeton de défi à durée courte). */
 export type LoginResult = { requires2FA: false } | { requires2FA: true; challengeToken: string; trustedDeviceDays: number };
 
-export async function login(email: string, password: string): Promise<LoginResult> {
+export async function login(email: string, password: string, providerId?: string): Promise<LoginResult> {
   const res = await fetch('/api/auth/login', {
     method: 'POST', credentials: 'same-origin',
-    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }),
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, ...(providerId ? { providerId } : {}) }),
   });
   const body = await parse(res);
   if (!res.ok) throw toError(res, body);
@@ -99,6 +99,15 @@ export async function login(email: string, password: string): Promise<LoginResul
   if (b.requires2FA && b.challengeToken) return { requires2FA: true, challengeToken: b.challengeToken, trustedDeviceDays: b.trustedDeviceDays ?? 0 };
   setSession(b.accessToken!, b.user!);
   return { requires2FA: false };
+}
+
+/** Fournisseurs d'identité actifs proposés sur l'écran de connexion (vide si aucun ou hors licence). */
+export interface LoginProvider { id: string; type: 'ldap' | 'oidc'; name: string }
+export async function fetchLoginProviders(): Promise<LoginProvider[]> {
+  try {
+    const res = await fetch('/api/auth/providers', { credentials: 'same-origin' });
+    return res.ok ? ((await res.json()) as LoginProvider[]) : [];
+  } catch { return []; }
 }
 
 /** Compte de service via le portail SSO d'un site : pas de session de console, le serveur renvoie directement l'URL de retour (ticket inclus). */

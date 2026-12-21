@@ -14,7 +14,7 @@ export function createUsersRepo(db) {
         return null;
       }
     },
-    async create({ email, passwordHash, role = 'viewer', locale = 'fr', theme = 'ologicos-dark', displayName, username, allowedModules = '*', isActive = true, groupIds = [], serviceOnly = false }) {
+    async create({ email, passwordHash, role = 'viewer', locale = 'fr', theme = 'ologicos-dark', displayName, username, allowedModules = '*', isActive = true, groupIds = [], serviceOnly = false, authSource = 'local', externalId }) {
       const doc = {
         email: String(email).trim().toLowerCase(),
         passwordHash,
@@ -26,17 +26,22 @@ export function createUsersRepo(db) {
         isActive,
         groupIds,
         serviceOnly,
+        authSource,
         desktopLayout: [],
         twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 },
         tokenVersion: 0,
         createdAt: new Date(),
         lastLoginAt: null,
       };
+      if (externalId) doc.externalId = String(externalId);
       if (username) doc.username = String(username).trim().toLowerCase();
       const { insertedId } = await col.insertOne(doc);
       return { ...doc, _id: insertedId };
     },
     list: () => col.find({}).sort({ createdAt: 1 }).toArray(),
+    /** Compte issu d'un fournisseur d'identité externe (identité = `authSource` + `externalId`). */
+    findByExternal: (authSource, externalId) => col.findOne({ authSource: String(authSource), externalId: String(externalId) }),
+    listBySource: (authSource) => col.find({ authSource: String(authSource) }).toArray(),
     async countActiveAdmins() {
       return col.countDocuments({ role: 'admin', isActive: { $ne: false } });
     },
@@ -76,6 +81,7 @@ export function createUsersRepo(db) {
       await col.updateMany({ isActive: { $exists: false } }, { $set: { isActive: true } });
       await col.updateMany({ allowedModules: { $exists: false } }, { $set: { allowedModules: '*' } });
       await col.updateMany({ groupIds: { $exists: false } }, { $set: { groupIds: [] } });
+      await col.updateMany({ authSource: { $exists: false } }, { $set: { authSource: 'local' } });
       await col.updateMany({ serviceOnly: { $exists: false } }, { $set: { serviceOnly: false } });
       await col.updateMany({ twoFactor: { $exists: false } }, { $set: { twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } } });
       const missing = await col.find({ displayName: { $exists: false } }).project({ email: 1 }).toArray();

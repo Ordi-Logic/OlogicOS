@@ -35,6 +35,18 @@
       "use": "Se connecter avec un compte de service",
       "back": "Connexion standard",
       "hint": "Un compte de service ne donne pas accès à la console : il sert uniquement à s'identifier auprès du site demandeur."
+    },
+    "source": "Source d'identification",
+    "localAccount": "Compte local",
+    "username": "Identifiant",
+    "loginWith": "Se connecter avec {{name}}",
+    "providerErrors": {
+      "invalid_credentials": "Identifiants invalides.",
+      "not_provisioned": "Votre compte n'est pas autorisé : contactez un administrateur.",
+      "account_conflict": "Un compte local existe déjà avec cette adresse : contactez un administrateur.",
+      "LICENSE_FEATURE_REQUIRED": "L'authentification externe n'est pas incluse dans la licence.",
+      "provider_misconfigured": "Le fournisseur d'identité est mal configuré.",
+      "provider_unavailable": "Le fournisseur d'identité est injoignable."
     }
   },
   "common": {
@@ -590,7 +602,8 @@
       "updates": "Mises à jour & Versions",
       "license": "Licence & Édition",
       "satellites": "Satellites (sites distants)",
-      "modules": "Modules affichés"
+      "modules": "Modules affichés",
+      "identity": "Fournisseurs d'identité"
     },
     "errors": {
       "generic": "Une erreur est survenue. Réessayez.",
@@ -1314,7 +1327,8 @@
         "incident-escalation": "Escalade des incidents",
         "auto-updater": "Mises à jour automatiques",
         "integrations-pro": "Intégrations Pro",
-        "satellites": "Satellites (sites distants)"
+        "satellites": "Satellites (sites distants)",
+        "external-auth": "Authentification externe (LDAP/AD, OIDC)"
       },
       "activateTitle": "Activer une licence",
       "activateHint": "Collez la clé reçue d'Ordi-Logic (OLOGIC-V1…). Elle s'applique immédiatement, sans redémarrage.",
@@ -1339,6 +1353,126 @@
       "hint": "Un module décoché disparaît de l'interface pour tous les utilisateurs (menu Applications, Modules & instances, bureau, mobile). Ses instances, sa supervision, ses alertes et ses outils MCP continuent de fonctionner.",
       "search": "Rechercher un module…",
       "show": "Afficher {{name}}"
+    },
+    "identity": {
+      "hint": "Permettez aux utilisateurs de se connecter avec l'annuaire de votre organisation (Active Directory, OpenLDAP) ou un SSO OIDC (Entra ID, Keycloak, Okta…). Les comptes sont créés à la première connexion ; les comptes locaux restent toujours disponibles.",
+      "unlicensed": "L'authentification externe nécessite une licence Pro ou Enterprise. Les fournisseurs existants sont désactivés tant que la fonctionnalité n'est pas incluse.",
+      "addLdap": "Ajouter LDAP / Active Directory",
+      "addOidc": "Ajouter un SSO OIDC",
+      "empty": "Aucun fournisseur d'identité configuré.",
+      "type": {
+        "ldap": "LDAP / AD",
+        "oidc": "OIDC"
+      },
+      "on": "actif",
+      "off": "désactivé",
+      "createTitle": {
+        "ldap": "Nouveau fournisseur LDAP / Active Directory",
+        "oidc": "Nouveau fournisseur OIDC"
+      },
+      "editTitle": "Modifier « {{name}} »",
+      "deleteTitle": "Supprimer le fournisseur",
+      "deleteConfirm": "Supprimer « {{name}} » ? Les comptes qui en proviennent seront suspendus et leurs sessions fermées.",
+      "name": "Nom affiché sur l'écran de connexion",
+      "preset": "Modèle",
+      "presetPick": "Choisir un modèle…",
+      "presets": {
+        "ad": "Active Directory",
+        "openldap": "OpenLDAP",
+        "custom": "Personnalisé"
+      },
+      "secretKeep": "Laisser vide pour conserver le secret actuel.",
+      "f": {
+        "url": "URL du serveur",
+        "startTls": "STARTTLS",
+        "tlsRejectUnauthorized": "Vérifier le certificat du serveur",
+        "caCert": "Autorité de certification (PEM)",
+        "caCertHint": "Facultatif : CA interne si elle n'est pas connue du système.",
+        "bindDn": "DN du compte de service",
+        "bindPassword": "Mot de passe du compte de service",
+        "baseDn": "DN de base de recherche",
+        "userFilter": "Filtre utilisateur",
+        "userFilterHint": "{username} est remplacé par l'identifiant saisi (échappé).",
+        "usernameAttr": "Attribut identifiant",
+        "emailAttr": "Attribut courriel",
+        "nameAttr": "Attribut nom",
+        "groupMode": "Lecture des groupes",
+        "groupAttr": "Attribut des groupes",
+        "groupBaseDn": "DN de base des groupes",
+        "groupFilter": "Filtre des groupes ({dn}, {username})",
+        "issuer": "Émetteur (issuer)",
+        "clientId": "Identifiant client",
+        "clientSecret": "Secret client",
+        "clientSecretHint": "Facultatif pour un client public (PKCE).",
+        "clientAuth": "Authentification du client",
+        "scopes": "Scopes",
+        "groupsClaim": "Claim des groupes",
+        "emailClaim": "Claim courriel",
+        "nameClaim": "Claim nom",
+        "usernameClaim": "Claim identifiant",
+        "redirectBase": "URL publique d'OlogicOS",
+        "redirectBaseHint": "Facultatif : à renseigner derrière un proxy si l'adresse détectée est incorrecte.",
+        "allowHttp": "Autoriser HTTP (tests uniquement)",
+        "allowHttpHint": "Déconseillé : le fournisseur doit être en HTTPS."
+      },
+      "groupModes": {
+        "memberOf": "Attribut memberOf",
+        "search": "Recherche de groupes",
+        "none": "Aucune"
+      },
+      "redirectUri": "URI de redirection à déclarer chez le fournisseur",
+      "redirectHint": "L'identifiant est attribué à l'enregistrement : rouvrez ce fournisseur pour obtenir l'URI définitive.",
+      "provisioning": "Comptes et droits",
+      "enabled": "Fournisseur actif",
+      "autoCreate": "Créer le compte à la première connexion",
+      "autoCreateHint": "Sinon, seuls les comptes déjà créés peuvent se connecter.",
+      "defaultRole": "Rôle par défaut",
+      "defaultRoleHint": "Aucun module n'est accordé par défaut : utilisez les groupes OlogicOS.",
+      "defaultGroups": "Groupes OlogicOS par défaut",
+      "mappings": "Correspondance des groupes externes",
+      "mappingsHint": "Nom ou DN du groupe externe (insensible à la casse) → rôle et/ou groupe OlogicOS. Resynchronisé à chaque connexion.",
+      "mapMatch": "Groupe externe",
+      "mapRole": "Rôle",
+      "mapGroup": "Groupe OlogicOS",
+      "mapNoRole": "— rôle —",
+      "mapNoGroup": "— groupe —",
+      "addMapping": "Ajouter une correspondance",
+      "allowAdmin": "Autoriser l'attribution du rôle administrateur",
+      "allowAdminHint": "À activer avec précaution : tout membre du groupe externe correspondant deviendra administrateur.",
+      "testUser": "Identifiant de test (facultatif)",
+      "test": "Tester la connexion",
+      "testOk": "Connexion réussie",
+      "testFailed": "Échec : {{reason}}",
+      "userFound": "utilisateur trouvé",
+      "userNotFound": "utilisateur introuvable",
+      "userAmbiguous": "plusieurs correspondances (filtre trop large)",
+      "errors": {
+        "generic": "Une erreur est survenue. Vérifiez la configuration.",
+        "name_taken": "Ce nom est déjà utilisé.",
+        "secret_required": "Le secret doit être ressaisi (la cible a changé ou il est obligatoire).",
+        "url_invalid": "URL invalide.",
+        "url_scheme": "Schéma non pris en charge (ldap:// ou ldaps://).",
+        "url_credentials": "L'URL ne doit pas contenir d'identifiants.",
+        "url_forbidden": "Adresse non autorisée.",
+        "tls_conflict": "STARTTLS est incompatible avec ldaps://.",
+        "bindDn_required": "Le DN du compte de service est requis.",
+        "baseDn_required": "Le DN de base est requis.",
+        "userFilter_required": "Le filtre utilisateur est requis.",
+        "userFilter_placeholder": "Le filtre doit contenir {username}.",
+        "groupSearch_required": "DN et filtre des groupes requis.",
+        "issuer_url_invalid": "Émetteur invalide.",
+        "issuer_url_scheme": "L'émetteur doit être en HTTPS.",
+        "issuer_url_forbidden": "Adresse d'émetteur non autorisée.",
+        "issuer_https_required": "L'émetteur doit être en HTTPS.",
+        "issuer_url_credentials": "L'URL ne doit pas contenir d'identifiants.",
+        "clientId_required": "L'identifiant client est requis.",
+        "defaultRole_invalid": "Rôle par défaut invalide.",
+        "bind_failed": "Le compte de service est refusé par l'annuaire.",
+        "UNAVAILABLE": "Serveur injoignable.",
+        "MISCONFIGURED": "Configuration refusée (adresse, certificat ou émetteur).",
+        "INVALID_CREDENTIALS": "Identifiants refusés.",
+        "LICENSE_FEATURE_REQUIRED": "Fonctionnalité non incluse dans la licence."
+      }
     }
   },
   "integrationPicker": {
@@ -1849,6 +1983,8 @@
       "name": "Groupe",
       "members": "Membres",
       "modules": "Modules"
-    }
+    },
+    "externalBadge": "externe",
+    "externalHint": "Compte géré par un fournisseur d'identité externe : le rôle et les groupes sont resynchronisés à chaque connexion et le mot de passe n'est pas géré ici."
   }
 }

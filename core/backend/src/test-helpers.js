@@ -13,13 +13,17 @@ import { createMemoryVaultAuditRepo } from './vault/audit.js';
 import { createMemorySatellitesRepo } from './repos/satellites.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createMemoryGroupsRepo } from './repos/groups.js';
+import { createMemoryIdentityProvidersRepo } from './repos/identity-providers.js';
 
 export function memoryRepos() {
   const users = []; const insts = []; const jobs = []; const events = []; const keys = []; const audits = [];
   const tokens = new Map();
   return {
     groups: createMemoryGroupsRepo(),
+    identityProviders: createMemoryIdentityProvidersRepo(),
     users: {
+      findByExternal: async (src, ext) => users.find((u) => u.authSource === src && u.externalId === String(ext)) ?? null,
+      listBySource: async (src) => users.filter((u) => u.authSource === src),
       removeGroup: async (gid) => { for (const u of users) if (u.groupIds) u.groupIds = u.groupIds.filter((x) => x !== String(gid)); },
       count: async () => users.length,
       findByEmail: async (e) => users.find((u) => u.email === String(e).trim().toLowerCase()) ?? null,

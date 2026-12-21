@@ -27,6 +27,8 @@
     "fast-xml-parser": "^5.12.1",
     "fastify": "^5.0.0",
     "fastify-plugin": "^6.0.1",
+    "jose": "^6.3.1",
+    "ldapts": "^9.3.6",
     "mongodb": "^6.10.0",
     "mssql": "^12.8.4",
     "mysql2": "^3.26.6",

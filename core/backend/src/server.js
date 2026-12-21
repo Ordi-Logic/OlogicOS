@@ -32,6 +32,7 @@ import { createSatellitesService } from './satellites/service.js';
 import { createDbGateway } from './satellites/db-gateway.js';
 import { createRealtimeRouter } from './module-loader/realtime-router.js';
 import { createServiceGateway } from './satellites/service-gateway.js';
+import { createUsersFacade } from './module-loader/users-facade.js';
 import { createSatelliteHub } from './satellites/hub.js';
 import { createSatelliteListener } from './satellites/listener.js';
 import { satelliteRoutes } from './satellites/routes.js';
@@ -410,7 +411,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.addHook('onClose', async () => satelliteListener.close());
       dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
       satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
-        serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
+        serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, usersFacade: repos.users ? createUsersFacade({ users: repos.users, crypto }) : null, instancesService: service, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
       satelliteDeployer = createSatelliteDeployer({
         service: satService, hub: satelliteHub, bus, connectors, version: readProductVersion(), log: app.log,
         sshFederation: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import Ajv from 'ajv';
+import { createUsersFacade } from './users-facade.js';
 import { createScopedDb } from './scoped-db.js';
 import { createWriteBuffer } from './write-buffer.js';
 import { ensureCollectionIndexes } from './indexes.js';
@@ -139,6 +140,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
   const validate = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(await readFile(SCHEMA_URL, 'utf8')));
   const log = app.log;
+  const usersFacade = users ? createUsersFacade({ users, crypto }) : null;
 
   const dirs = (await readdir(modulesDir, { withFileTypes: true }).catch(() => []))
     .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.') && (!include || include.includes(d.name)))
@@ -285,37 +287,22 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             /** Index lecture seule des cibles (hôte + ports) des instances de tous les modules chargés : sans config ni secret. Sur un satellite : pont vers le maître. */
             ctx.instancesIndex = bridges?.instancesIndex ? bridges.instancesIndex(manifest.id) : createInstancesIndex({ registry, listInstances, getInstanceAny });
           }
-          if (perms.has('users:resolve') && users) {
-            /** Droits courants d'un compte (lecture seule), pour un module qui agit plus tard au nom d'un utilisateur. Ni hash ni secret 2FA. */
-            ctx.users = {
-              async resolve(id) {
-                const u = await users.findById(String(id));
-                return u ? { id: String(u._id), role: u.role, allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null, username: u.username ?? null, displayName: u.displayName ?? null } : null;
-              },
-            };
-          }
-          if (perms.has('users:credential') && users) {
-            /** Hash NT (NTLM) d'un compte, chiffré au repos dans sa fiche (AAD `user:<id>:smb`). Le module le calcule ; seul le backend le relit. Jamais exposé par une API. */
-            const aad = (id) => `user:${String(id)}:smb`;
-            ctx.users = {
-              ...(ctx.users ?? {}),
-              async setNtHash(id, hex) {
-                if (!/^[0-9a-f]{32}$/.test(String(hex))) throw Object.assign(new Error('Hash invalide'), { statusCode: 400 });
-                const u = await users.findById(String(id));
-                if (!u) throw Object.assign(new Error('Utilisateur introuvable'), { statusCode: 404 });
-                await users.update(u._id, { ntHash: crypto.encrypt(hex, aad(u._id)), ntHashAt: new Date() });
-              },
-              async clearNtHash(id) { const u = await users.findById(String(id)); if (u) await users.unset(u._id, ['ntHash', 'ntHashAt']); },
-              async getNtHash(id) {
-                const u = await users.findById(String(id));
-                if (!u?.ntHash) return null;
-                try { return crypto.decrypt(u.ntHash, aad(u._id)); } catch { return null; }
-              },
-            };
+          if (usersFacade || bridges?.users) {
+            /** Comptes (lecture seule / identification) : maître = repo local ; satellite = pont vers le maître (`satellites/service-gateway.js`), qui borne aux comptes autorisés des instances du satellite. */
+            const facade = bridges?.users ? bridges.users(manifest.id) : usersFacade;
+            const pick = (names) => Object.fromEntries(names.map((n) => [n, facade[n] ?? (async () => { throw Object.assign(new Error('Indisponible sur un satellite'), { code: 'UNAVAILABLE_ON_SATELLITE' }); })]));
+            // `users:resolve` : droits courants d'un compte (ni hash ni secret 2FA) ; `users:verify` : mot de passe du portail (`{ ok }`, jamais de hash) ;
+            // `users:credential` : hash NT (NTLM), chiffré dans la fiche, jamais exposé par une API.
+            const names = [...(perms.has('users:resolve') ? ['resolve'] : []), ...(perms.has('users:verify') ? ['verifyPassword'] : []), ...(perms.has('users:credential') ? ['setNtHash', 'getNtHash', 'clearNtHash'] : [])];
+            if (names.length) ctx.users = pick(names);
           }
           if (perms.has('license:read') && license) {
             /** Édition & quotas (lecture seule) : getStatus(), hasFeature(key), canAddInstance(). Aucune clé, aucune écriture. */
             ctx.license = license.forModule();
+          }
+          if (perms.has('instances:manage') && !instancesService && bridges?.instances) {
+            /** Satellite : seule la mise à jour de configuration d'une instance hébergée par CE satellite est relayée au maître (création et suppression : console seulement). */
+            ctx.instances = bridges.instances(manifest.id);
           }
           if (perms.has('instances:manage') && instancesService) {
             /** Cycle de vie des instances DU PRÉSENT module uniquement (moduleId imposé) : quota de licence, validation du manifeste, hooks du scheduler. */

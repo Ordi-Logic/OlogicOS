@@ -49,7 +49,7 @@ function fakeDb() {
 }
 
 const demoManifest = (id, extra = {}) => ({
-  id, version: '1.0.0', apiVersion: 1, name: id, events: [`${id}.sample`],
+  id, version: '1.0.0', apiVersion: 1, name: id, category: 'server', events: [`${id}.sample`],
   jobs: [{ id: 'collect', handler: 'collect', defaultInterval: '1h' }],
   collections: [{ name: 'samples' }],
   mcp: { tools: [
@@ -112,6 +112,34 @@ function addBridgeModule(dir, id) {
     const denied = await c.mcp.callTool('core_trigger_system_update', {}, { role: 'admin' });
     const unknown = await c.mcp.callTool('bad name!', {}, {}).catch((e) => ({ error: e.code }));
     return { index, modules: c.instancesIndex.installedModules().map((x) => x.moduleId), tools: tools.map((t) => t.name), ok: ok.found && !ok.isError, denied: denied.isError, unknown };
+  } } }; }`);
+}
+/** Module « comptes » : identification pontée (`users:*`) et mise à jour de configuration (`instances:manage`) depuis un satellite. */
+function addUsersModule(dir, id) {
+  mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
+  const m = demoManifest(id, { permissions: ['users:resolve', 'users:verify', 'users:credential', 'instances:manage'] });
+  m.instanceConfig.schema.push({ key: 'ologicosUsers', type: 'string' }, { key: 'note', type: 'string' });
+  m.mcp.tools = [{ name: `${id.replaceAll('-', '_')}_who`, description: 'identification', readOnly: false, destructive: false, handler: 'who', inputSchema: { type: 'object' } }];
+  m.jobs = []; m.collections = [];
+  writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(m));
+  writeFileSync(path.join(dir, id, 'backend', 'index.js'), `export async function register(ctx) { return { mcp: { who: async (args, c) => {
+    const [good, bad, other, hash, none] = [args.good, args.bad, args.other].map(() => null);
+    const t = async (fn) => { try { return await fn(); } catch (e) { return { error: e.code ?? e.message }; } };
+    return {
+      where: c.instance.satelliteId ? 'satellite' : 'local', keys: Object.keys(ctx.users).sort(),
+      resolve: await t(() => ctx.users.resolve(args.ok)),
+      verifyOk: await t(() => ctx.users.verifyPassword(args.ok, args.password)),
+      verifyBad: await t(() => ctx.users.verifyPassword(args.ok, 'mauvais')),
+      verifyTfa: await t(() => ctx.users.verifyPassword(args.tfa, args.password)),
+      verifyTfaAllowed: await t(() => ctx.users.verifyPassword(args.tfa, args.password, { allowTwoFactor: true })),
+      verifyOther: await t(() => ctx.users.verifyPassword(args.other, args.password)),
+      resolveOther: await t(() => ctx.users.resolve(args.other)),
+      nt: await t(() => ctx.users.getNtHash(args.ok)),
+      ntOther: await t(() => ctx.users.getNtHash(args.other)),
+      update: await t(() => ctx.instances.update(c.instance.id, { config: { note: 'mis-a-jour' } })),
+      updateOther: await t(() => ctx.instances.update(args.otherInstance, { config: { note: 'pirate' } })),
+      create: await t(() => ctx.instances.create({ name: 'x', config: {} })),
+    };
   } } }; }`);
 }
 /** Module « temps réel » : handlers `realtime:session`, émission `realtime:user`, fédération SSH (clé ssh). */
@@ -196,6 +224,7 @@ async function setup({ real = [] } = {}) {
   addModule(modulesDir, 'demo-ssh', { federation: { ssh: { hostKey: 'host', portKey: 'port', usernameKey: 'username', passwordKey: 'token', osType: 'linux' } }, instanceConfig: { schema: [{ key: 'host', type: 'string', required: true }, { key: 'username', type: 'string' }, { key: 'token', type: 'secret', encrypted: true, required: true }] } });
   addModule(modulesDir, 'demo-gated', { permissions: ['events:subscribe'] });
   addBridgeModule(modulesDir, 'demo-bridge');
+  addUsersModule(modulesDir, 'demo-users');
   addRealtimeModule(modulesDir, 'demo-rt');
   addFanoutModule(modulesDir, 'demo-fan');
   addRouteModule(modulesDir, 'demo-route');
@@ -649,4 +678,45 @@ test('outil noInstance routé (satelliteRoute) : exécuté sur le satellite de l
   // `fromInstanceId` doit désigner une instance DU module.
   r = await run('demo_route_from', { fromInstanceId: targetA });
   assert.equal(r.isError, true); assert.match(r.message, /instance introuvable/);
+});
+
+test('identification pontée (users:*, instances:manage) : le maître vérifie, borné aux comptes des instances du satellite', async (t) => {
+  const { app, call, url, modulesDir, dataDir, repos, cleanup } = await setup(); t.after(() => { app.close(); cleanup(); });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
+  const mkUser = async (email, extra = {}) => String((await repos.users.create({ email, passwordHash: await hashPassword('portail-secret'), role: 'viewer', ...extra }))._id);
+  const ok = await mkUser('ok@x.io'); const other = await mkUser('other@x.io'); const tfa = await mkUser('tfa@x.io', { twoFactor: { enabled: true } });
+  await app.modules.users?.setNtHash?.(ok, '0'.repeat(32));
+  const inst = await call('POST', '/api/instances', { moduleId: 'demo-users', name: 'sat', config: { ...config, ologicosUsers: `${ok},${tfa}` }, satelliteId: satellite.id });
+  assert.equal(inst.statusCode, 201, inst.body);
+  const foreign = (await call('POST', '/api/instances', { moduleId: 'demo-users', name: 'maitre', config: { ...config, ologicosUsers: other } })).json();
+  const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
+  t.after(() => sat.stop()); sat.agent.start();
+  assert.ok(await until(() => sat.agent.status.connected));
+
+  const who = { type: 'internal', name: 'test', modules: ['*'], readOnly: false, role: 'admin' };
+  const r = await app.modules.toolRuntime.callTool(who, 'demo_users_who', { instanceId: inst.json().id, ok, tfa, other, password: 'portail-secret', otherInstance: foreign.id });
+  assert.equal(r.isError, false, r.message);
+  const v = r.value;
+  assert.equal(v.where, 'satellite');
+  assert.deepEqual(v.keys, ['clearNtHash', 'getNtHash', 'resolve', 'setNtHash', 'verifyPassword']);
+  assert.equal(v.resolve.id, ok); assert.equal(v.resolve.email, 'ok@x.io'); assert.ok(!JSON.stringify(v.resolve).includes('passwordHash'));
+  assert.deepEqual(v.verifyOk, { ok: true }, 'mot de passe du portail vérifié par le maître');
+  assert.deepEqual(v.verifyBad, { ok: false, reason: 'BAD_PASSWORD' });
+  assert.deepEqual(v.verifyTfa, { ok: false, reason: 'TWO_FACTOR' }, 'compte 2FA refusé par défaut, raison transmise au module');
+  assert.deepEqual(v.verifyTfaAllowed, { ok: false, reason: 'TWO_FACTOR' }, 'le satellite ne peut pas lever le 2FA si aucune instance du site ne l\'autorise');
+  assert.deepEqual([v.verifyOther.error, v.resolveOther.error, v.ntOther.error], ['FORBIDDEN', 'FORBIDDEN', 'FORBIDDEN'], 'compte non listé dans une instance de CE satellite');
+  assert.equal(v.nt, null, 'hash NT relu par le maître (aucun défini ici), sans erreur');
+  assert.deepEqual(v.update, { ok: true });
+  assert.equal((await call('GET', `/api/instances/${inst.json().id}`)).json().config.note, 'mis-a-jour', 'configuration mise à jour sur le maître');
+  assert.equal(v.updateOther.error, 'FORBIDDEN', 'instance d\'un autre site');
+  assert.equal((await call('GET', `/api/instances/${foreign.id}`)).json().config.note, undefined);
+  assert.equal(v.create.error, 'UNAVAILABLE_ON_SATELLITE');
+  // Pas de service sans la permission, ni pour un module que le satellite n'héberge pas.
+  assert.equal((await sat.agent.call('svc', { service: 'users', op: 'verifyPassword', moduleId: 'demo-gated', args: JSON.stringify({ id: ok, password: 'x' }) })).code, 'FORBIDDEN');
+  assert.equal((await sat.agent.call('svc', { service: 'users', op: 'resolve', moduleId: 'demo-sat', args: JSON.stringify({ id: ok }) })).code, 'FORBIDDEN');
+  // Plafond d'essais de mots de passe à travers le maître.
+  let last;
+  for (let i = 0; i < 12; i++) last = await app.modules.toolRuntime.callTool(who, 'demo_users_who', { instanceId: inst.json().id, ok, other, password: 'portail-secret', otherInstance: foreign.id });
+  assert.ok(last.value.verifyBad.error === 'RATE_LIMITED' || last.value.verifyBad.ok === false);
 });

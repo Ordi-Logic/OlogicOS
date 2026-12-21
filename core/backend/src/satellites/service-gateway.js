@@ -16,9 +16,34 @@ const cappedRole = (r) => (r === 'viewer' ? 'viewer' : 'operator');
  * à `operator`, `internal` n'est jamais accordé, les erreurs sont génériques. La politique effective (droits, validation, approbation,
  * audit, masquage des secrets) reste celle de `toolRuntime`, côté maître.
  */
-export function createServiceGateway({ registry, toolRuntime, listInstances, getInstanceAny = null, hostedModules, owns, getStorage = () => null }) {
+export function createServiceGateway({ registry, toolRuntime, listInstances, getInstanceAny = null, hostedModules, owns, getStorage = () => null, usersFacade = null, instancesService = null, now = Date.now }) {
   const index = createInstancesIndex({ registry, listInstances, getInstanceAny });
   const federation = createSshFederation({ registry, listInstances, getInstanceAny });
+
+  // Comptes OlogicOS qu'un satellite peut résoudre/vérifier : ceux listés (`ologicosUsers`) dans la configuration d'une instance du module
+  // appelant qui s'exécute SUR CE SATELLITE. Instantané court : un compte retiré d'une instance cesse d'être servi en quelques secondes.
+  const allowedCache = new Map();
+  const USER_ID = /^[A-Za-z0-9_-]{1,64}$/;
+  async function allowedUsers(satelliteId, moduleId) {
+    const key = `${satelliteId}|${moduleId}`;
+    const hit = allowedCache.get(key);
+    if (hit && now() - hit.at < 5_000) return hit;
+    const ids = new Set(); let twoFactor = false;
+    if (getInstanceAny) {
+      for (const i of await listInstances({ moduleId })) {
+        if (!executionSatellites(i).includes(String(satelliteId))) continue;
+        const full = await getInstanceAny(String(i.id)).catch(() => null);
+        if (full?.config?.allowTwoFactor === true || full?.config?.allowTwoFactor === 'true') twoFactor = true;
+        for (const u of String(full?.config?.ologicosUsers ?? '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean)) ids.add(u);
+      }
+    }
+    allowedCache.set(key, { at: now(), ids, twoFactor });
+    return { ids, twoFactor };
+  }
+  // Un satellite compromis ne doit pas pouvoir deviner des mots de passe du portail à travers le maître : 10 échecs / minute / (satellite, compte).
+  const failures = new Map();
+  const throttled = (k) => { const e = failures.get(k); return Boolean(e && now() - e.t < 60_000 && e.n >= 10); };
+  const noteFailure = (k) => { const e = failures.get(k); if (!e || now() - e.t >= 60_000) { if (failures.size > 5000) failures.clear(); failures.set(k, { n: 1, t: now() }); } else e.n += 1; };
 
   async function handle(satelliteId, msg) {
     try {
@@ -57,6 +82,29 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
           if (typeof args?.ref !== 'string' || args.ref.length > 200) throw fail('BAD_REQUEST');
           value = await st.serveResolve(String(satelliteId), args.ref);
         } else throw fail('BAD_REQUEST');
+      } else if (service === 'users') {
+        const need = { resolve: 'users:resolve', verifyPassword: 'users:verify', getNtHash: 'users:credential' }[op];
+        if (!need || !perms.includes(need) || !usersFacade) throw fail('FORBIDDEN');
+        const uid = typeof args?.id === 'string' ? args.id : '';
+        if (!USER_ID.test(uid) || !(await allowedUsers(satelliteId, moduleId)).ids.has(uid)) throw fail('FORBIDDEN');
+        if (op === 'resolve') value = await usersFacade.resolve(uid);
+        else if (op === 'getNtHash') value = await usersFacade.getNtHash(uid);
+        else {
+          const k = `${satelliteId}|${uid}`;
+          if (throttled(k)) throw fail('RATE_LIMITED');
+          // Le second facteur n'est ignoré que si une instance de CE module sur CE satellite l'a explicitement autorisé.
+          value = await usersFacade.verifyPassword(uid, args.password, { allowTwoFactor: args.allowTwoFactor === true && (await allowedUsers(satelliteId, moduleId)).twoFactor });
+          if (!value?.ok) noteFailure(k);
+        }
+      } else if (service === 'instances') {
+        // Mise à jour de configuration d'une instance de CE module hébergée par CE satellite (ex. liste de comptes). Jamais de création ni de suppression.
+        if (!perms.includes('instances:manage') || !instancesService || op !== 'update') throw fail('FORBIDDEN');
+        const iid = typeof args?.id === 'string' ? args.id : '';
+        if (!iid || !(await owns(satelliteId, iid, moduleId))) throw fail('FORBIDDEN');
+        const config = args?.config;
+        if (!config || typeof config !== 'object' || Array.isArray(config)) throw fail('BAD_REQUEST');
+        await instancesService.update(iid, { config }, null);
+        value = { ok: true };
       } else if (service === 'mcp') {
         if (!perms.includes('mcp:invoke') || !toolRuntime) throw fail('FORBIDDEN');
         const o = args?.opts && typeof args.opts === 'object' ? args.opts : {};

@@ -26,6 +26,9 @@ const SCHEMA = {
         minLength: int(8, 128), requireMixedCase: { type: 'boolean' }, requireDigit: { type: 'boolean' }, requireSymbol: { type: 'boolean' },
       } },
     } },
+    duo: { type: 'object', additionalProperties: false, properties: {
+      enabled: { type: 'boolean' }, apiHost: { type: 'string', maxLength: 100 }, ikey: { type: 'string', maxLength: 64 }, skey: { type: 'string', maxLength: 128 },
+    } },
     ai: { type: 'object', additionalProperties: false, properties: { confirmDestructiveTools: { type: 'boolean' } } },
     modules: { type: 'object', additionalProperties: false, properties: {
       hidden: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', maxLength: 80, pattern: '^[a-z0-9][a-z0-9_-]*$' } },
@@ -52,6 +55,7 @@ export function defaultsFrom(config) {
     general: { instanceName: config.appName, timezone: 'America/Toronto', defaultLanguage: 'fr', deploymentProfile: 'homelab', metricsRetentionDays: config.metricsTtlDays, eventsRetentionDays: config.eventsTtlDays },
     scheduler: { maxConcurrentJobs: config.maxConcurrentJobs, defaultRequestTimeoutMs: config.restDefaultTimeoutMs, jobTimeoutMs: config.jobTimeoutMs, breakerEnabled: true, breakerFailures: config.breakerFailures, protocolLimits: { ...config.protocolLimits } },
     security: { sessionDurationHours: config.refreshTtlDays * 24, auditRetentionDays: 90, trustedDeviceDays: 30, require2faForAdmins: false, requireTotpForVaultReveal: false, allowPublicSignup: false, passwordPolicy: { ...DEFAULT_PASSWORD_POLICY } },
+    duo: { enabled: false, apiHost: '', ikey: '' },
     ai: { confirmDestructiveTools: true },
     modules: { hidden: [] },
     notifications: { enabled: false, channel: 'discord', minSeverity: 'critical', voipmsInstanceId: '', smsTo: '' },
@@ -90,6 +94,7 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
   const listeners = new Set();
   const aad = 'system:notifications:url';
   const tokenAad = 'system:updater:githubToken';
+  const duoAad = 'system:duo:skey';
 
   const recompute = () => { merged = merge(defaults, doc.values); };
   const bad = (code, details) => Object.assign(new Error(code), { statusCode: 400, code, details });
@@ -103,11 +108,18 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
       const v = structuredClone(merged);
       v.notifications.url = doc.secrets.notificationUrl ? MASK : '';
       v.updater.githubToken = doc.secrets.githubToken ? MASK : '';
+      v.duo.skey = doc.secrets.duoSkey ? MASK : '';
       return { settings: v, overrides: doc.values, defaults, rev: doc.rev, updatedAt: doc.updatedAt ?? null };
     },
     getNotificationUrl() { return doc.secrets.notificationUrl ? crypto.decrypt(doc.secrets.notificationUrl, aad) : null; },
     /** Jeton GitHub déchiffré (usage backend uniquement, jamais exposé par l'API). */
     getGithubToken() { return doc.secrets.githubToken ? crypto.decrypt(doc.secrets.githubToken, tokenAad) : null; },
+    /** Config Duo déchiffrée (usage backend uniquement, jamais exposée par l'API) ; null si incomplète. */
+    getDuoConfig() {
+      const d = merged.duo;
+      if (!d?.apiHost || !d.ikey || !doc.secrets.duoSkey) return null;
+      return { enabled: d.enabled === true, apiHost: d.apiHost, ikey: d.ikey, skey: crypto.decrypt(doc.secrets.duoSkey, duoAad) };
+    },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
     /**
@@ -149,6 +161,19 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
         }
         set.updater = rest;
       }
+      const dd = set.duo;
+      if (nulls.some(([s, k]) => s === 'duo' && k === 'skey')) delete secrets.duoSkey;
+      if (dd) {
+        const { skey, ...rest } = dd;
+        if (rest.apiHost !== undefined && !/^api-[a-z0-9]+\.(duosecurity|duofederal)\.com$/.test(rest.apiHost) && rest.apiHost !== '') throw bad('duo_host_invalid');
+        // Hôte ou ikey modifié : l'ancienne skey n'est jamais réutilisée.
+        if ((rest.apiHost !== undefined && rest.apiHost !== merged.duo.apiHost) || (rest.ikey !== undefined && rest.ikey !== merged.duo.ikey)) delete secrets.duoSkey;
+        if (skey !== undefined && skey !== MASK) {
+          if (skey === '') delete secrets.duoSkey;
+          else secrets.duoSkey = crypto.encrypt(skey, duoAad);
+        }
+        set.duo = rest;
+      }
       for (const [sec, obj] of Object.entries(set)) next.values[sec] = merge(next.values[sec] ?? {}, obj);
       for (const [sec, k] of nulls) { if (next.values[sec]) delete next.values[sec][k]; }
       for (const sec of Object.keys(next.values)) if (!Object.keys(next.values[sec]).length) delete next.values[sec];
@@ -157,13 +182,15 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
       // Cohérence : un canal activé doit avoir une destination.
       const eff = merge(defaults, next.values).notifications;
       if (eff.enabled && eff.channel !== 'voipms' && !secrets.notificationUrl) throw bad('url_required');
+      const effDuo = merge(defaults, next.values).duo;
+      if (effDuo.enabled && !(effDuo.apiHost && effDuo.ikey && secrets.duoSkey)) throw bad('duo_config_required');
       if (eff.enabled && eff.channel === 'voipms' && !(eff.voipmsInstanceId && eff.smsTo)) throw bad('voipms_target_required');
 
       const saved = await repo.save({ values: next.values, secrets: next.secrets }, doc.rev);
       if (!saved) throw Object.assign(new Error('conflict'), { statusCode: 409, code: 'settings_conflict' });
       const before = merged;
       doc = { ...saved }; recompute();
-      const changed = [...new Set([...Object.keys(set), ...(n ? ['notifications'] : []), ...(u ? ['updater'] : []), ...nulls.map(([s]) => s)])];
+      const changed = [...new Set([...Object.keys(set), ...(n ? ['notifications'] : []), ...(u ? ['updater'] : []), ...(dd ? ['duo'] : []), ...nulls.map(([s]) => s)])];
       for (const fn of listeners) {
         try { await fn(merged, before, changed); } catch (e) { log.error?.({ err: e.message }, 'Application à chaud d\'un réglage en échec'); }
       }

@@ -1,7 +1,7 @@
 import { isEncrypted } from '../crypto/index.js';
 
 /** AAD par secret de `system_settings` (doit rester identique à system/settings.js). */
-const AADS = { notificationUrl: 'system:notifications:url', githubToken: 'system:updater:githubToken' };
+const AADS = { notificationUrl: 'system:notifications:url', githubToken: 'system:updater:githubToken', duoSkey: 'system:duo:skey' };
 
 /** Rotation des secrets de `system_settings` (idempotent, relecture, écriture optimiste sur `rev`). */
 export async function rotateSettingsSecrets({ repo, crypto, dryRun = false }) {

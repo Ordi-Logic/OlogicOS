@@ -20,6 +20,9 @@ export const CONFLICTS = ['error', 'skip', 'overwrite', 'rename'];
  *   `ssh:<instanceId>`         machines SSH fédérées (`federation.ssh`), en SFTP
  * Les droits sont vérifiés ici, à l'ouverture ; la configuration déchiffrée ne sort jamais du cœur.
  */
+/** `a,b` -> ['a','b'] ; chaîne vide -> [] (aucun module) ; absent -> undefined (tous, anciennes instances). */
+const parseModules = (v) => (typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean) : undefined);
+
 export function createStorageService({ registry, instances, integrations = null, ssh = null, accessRepo, deps = {}, loaders = DRIVER_LOADERS, log = console, remoteLink = () => null }) {
   const providers = () => [...registry.values()].filter((e) => e.status === 'loaded' && e.manifest.federation?.files);
 
@@ -32,7 +35,7 @@ export function createStorageService({ registry, instances, integrations = null,
         if (inst.enabled === false) continue;
         out.push({
           ref: `${e.moduleId}:${inst.id}`, kind: 'module', name: inst.name, type: String(inst.config?.[m.protocolKey] ?? ''),
-          policy: { operator: inst.config?.[m.operatorAccessKey], ai: inst.config?.[m.aiAccessKey], serve: m.serveAccessKey ? inst.config?.[m.serveAccessKey] : undefined, share: m.shareAccessKey ? inst.config?.[m.shareAccessKey] : undefined },
+          policy: { operator: inst.config?.[m.operatorAccessKey], ai: inst.config?.[m.aiAccessKey], serve: m.serveAccessKey ? inst.config?.[m.serveAccessKey] : undefined, share: m.shareAccessKey ? inst.config?.[m.shareAccessKey] : undefined, shareModules: m.shareModulesKey ? parseModules(inst.config?.[m.shareModulesKey]) : undefined },
           node: inst.satelliteId ? String(inst.satelliteId) : null,
           // Nœuds depuis lesquels la source est accessible (placement multi-nœuds du gestionnaire de fichiers ; null = maître).
           nodes: placementOf(inst).nodes,
@@ -137,10 +140,10 @@ export function createStorageService({ registry, instances, integrations = null,
   const publishable = async (node) => (await sources()).filter((s) => s.kind === 'module' && (s.nodes ?? [s.node]).includes(String(node)) && s.policy.serve === 'read');
   const serveSources = async (node) => (await publishable(node)).map(({ ref, name, type }) => ({ ref, name, type }));
   /** Partage (SMB) : sources de CE nœud dont le plafond `share` n'est pas `none`, avec leur niveau. */
-  const shareable = async (node) => (await sources()).filter((s) => s.kind === 'module' && (s.nodes ?? [s.node]).includes(String(node)) && ['read', 'write'].includes(s.policy.share));
-  const shareSources = async (node) => (await shareable(node)).map(({ ref, name, type, policy }) => ({ ref, name, type, access: policy.share }));
-  async function shareResolve(node, ref) {
-    const src = (await shareable(node)).find((s) => s.ref === ref);
+  const shareable = async (node, by) => (await sources()).filter((s) => s.kind === 'module' && (s.nodes ?? [s.node]).includes(String(node)) && ['read', 'write'].includes(levelFor({ share: true, by }, s.policy)));
+  const shareSources = async (node, by) => (await shareable(node, by)).map(({ ref, name, type, policy }) => ({ ref, name, type, access: policy.share }));
+  async function shareResolve(node, ref, by) {
+    const src = (await shareable(node, by)).find((s) => s.ref === ref);
     if (!src) throw new StorageError('NOT_FOUND');
     try { const r = await src.resolve({ local: true }); return { name: src.name, type: r.type, config: r.config, access: src.policy.share }; } catch { throw new StorageError('NOT_CONFIGURED'); }
   }

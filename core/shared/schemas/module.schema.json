@@ -50,8 +50,9 @@
           "description": "Les instances du module sont des stockages de fichiers (`ctx.storage`, référence `<moduleId>:<instanceId>`). Chaque valeur est une clé de `instanceConfig.schema` : type de pilote, accès opérateur, accès IA (`none`|`read`|`write`).",
           "required": ["protocolKey", "operatorAccessKey", "aiAccessKey"],
           "additionalProperties": false,
-          "properties": { "protocolKey": { "type": "string" }, "operatorAccessKey": { "type": "string" }, "aiAccessKey": { "type": "string" }, "shareAccessKey": { "type": "string", "description": "Optionnel : clé du champ `none`|`read`|`write` qui plafonne l'accès d'un module de partage (ex. smb-server) à cette source ; absent = jamais partageable." }, "serveAccessKey": { "type": "string", "description": "Optionnel : clé du champ `none`|`read` qui autorise un module serveur (ex. web-server) à publier cette source ; absent = jamais publiable." } }
+          "properties": { "protocolKey": { "type": "string" }, "operatorAccessKey": { "type": "string" }, "aiAccessKey": { "type": "string" }, "shareModulesKey": { "type": "string", "description": "Optionnel : clé du champ (chaîne, ids de modules séparés par des virgules) qui limite les modules de partage autorisés ; champ absent de la configuration = tous (anciennes instances), chaîne vide = aucun." }, "shareAccessKey": { "type": "string", "description": "Optionnel : clé du champ `none`|`read`|`write` qui plafonne l'accès d'un module de partage (ex. smb-server) à cette source ; absent = jamais partageable." }, "serveAccessKey": { "type": "string", "description": "Optionnel : clé du champ `none`|`read` qui autorise un module serveur (ex. web-server) à publier cette source ; absent = jamais publiable." } }
         },
+        "shareClient": { "type": "boolean", "description": "true = le module est un serveur de partage de fichiers (SMB, FTP…) : il apparaît dans la liste des modules autorisés d'un stockage (`shareModulesKey`) et appelle `ctx.storage` avec { share: true }." },
         "ssh": {
           "type": "object",
           "required": ["hostKey", "usernameKey", "passwordKey", "osType"],

@@ -233,3 +233,27 @@ test('levelFor : appelant « share » = plafond de la source ; « serve » reste
   assert.equal(levelFor({ serve: true }, { share: 'write', serve: 'read' }), 'read');
   assert.equal(levelFor({ role: 'admin' }, { share: 'none' }), 'write');
 });
+
+test('partage : chaque source n’est accessible qu’aux modules serveurs choisis (absent = tous, vide = aucun)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'olo-storage-'));
+  try {
+    const manifest = { federation: { files: { protocolKey: 'protocol', operatorAccessKey: 'operatorAccess', aiAccessKey: 'aiAccess', shareAccessKey: 'shareAccess', shareModulesKey: 'shareModules' } } };
+    const registry = new Map([['test', { moduleId: 'test', status: 'loaded', manifest }]]);
+    const mk = (id, shareModules) => ({ id, name: `S${id}`, enabled: true, satelliteId: null, config: { protocol: 'local', basePath: dir, shareAccess: 'write', ...(shareModules === undefined ? {} : { shareModules }) } });
+    const all = [mk('legacy'), mk('smb', 'smb-server'), mk('both', 'smb-server, ftp-server'), mk('none', '')];
+    const instances = { list: async () => all, getDecrypted: async (id) => ({ config: all.find((i) => i.id === id).config, satelliteId: null }) };
+    const svc = createStorageService({ registry, instances, accessRepo: createMemoryAccessRepo(), log: {} });
+    const refs = async (by) => (await svc.list({ share: true, node: null, by })).map((s) => s.ref).sort();
+    assert.deepEqual(await refs('smb-server'), ['test:both', 'test:legacy', 'test:smb']);
+    assert.deepEqual(await refs('ftp-server'), ['test:both', 'test:legacy']);
+    assert.deepEqual(await refs('autre-serveur'), ['test:legacy']);
+    await assert.rejects(svc.open({ share: true, node: null, by: 'ftp-server' }, 'test:smb'), (e) => e.code === 'NOT_FOUND');
+    assert.equal((await svc.open({ share: true, node: null, by: 'smb-server' }, 'test:smb')).access, 'write');
+    // chemin satellite : mêmes règles
+    all.push({ ...mk('sat', 'smb-server'), satelliteId: 'sat-1' }, { ...mk('sat2', 'ftp-server'), satelliteId: 'sat-1' });
+    assert.deepEqual((await svc.shareSources('sat-1', 'ftp-server')).map((s) => s.ref), ['test:sat2']);
+    await assert.rejects(svc.shareResolve('sat-1', 'test:sat', 'ftp-server'), (e) => e.code === 'NOT_FOUND');
+    // les humains ne sont pas concernés par la liste des serveurs
+    assert.equal((await svc.list({ role: 'admin' })).length, 6);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

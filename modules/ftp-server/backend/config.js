@@ -124,7 +124,7 @@ export function readConfig(config = {}) {
   if (cfg.tlsMode !== 'off' && cfg.tlsSource === 'vault' && !(cfg.certificatePem && cfg.privateKeyPem)) errors.push('TLS_CERT_MISSING');
   if (cfg.ipAllow.some((e) => !validIp(e)) || cfg.ipDeny.some((e) => !validIp(e))) errors.push('IP');
   if (cfg.mounts.length === 0 && !errors.includes('MOUNTS_JSON')) errors.push('MOUNTS_EMPTY');
-  if (cfg.authMode === 'guest' && cfg.mounts.some((m) => m.userFolder)) errors.push('MOUNT_USERFOLDER_GUEST');
+  if (cfg.authMode === 'guest') for (const m of cfg.mounts) m.userFolder = false; // sans identité, « dossier utilisateur » n'a pas de sens : ignoré (case masquée en UI)
   if (cfg.authMode === 'ologicos' && cfg.accounts.length + cfg.ologicosUsers.length === 0) errors.push('NO_ACCOUNTS');
   if (cfg.authMode === 'users') {
     if (cfg.accounts.length === 0) errors.push('NO_ACCOUNTS');

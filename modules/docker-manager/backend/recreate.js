@@ -36,7 +36,19 @@ function splitBindings(i) {
       else (other[key] ??= []).push(b);
     }
   }
-  return { fixed, other };
+  return { fixed: collapsePorts(fixed), other };
+}
+
+/** Docker déplie les plages (50000-50100 → 101 liaisons) : on regroupe les ports consécutifs pour les réafficher en plage. */
+export function collapsePorts(list) {
+  const sorted = [...list].sort((a, b) => (a.hostIp || '').localeCompare(b.hostIp || '') || a.protocol.localeCompare(b.protocol) || a.hostPort - b.hostPort);
+  const out = [];
+  for (const p of sorted) {
+    const last = out[out.length - 1];
+    if (last && last.hostIp === p.hostIp && last.protocol === p.protocol && last.endH + 1 === p.hostPort && last.endC + 1 === p.containerPort) { last.endH = p.hostPort; last.endC = p.containerPort; }
+    else out.push({ ...p, endH: p.hostPort, endC: p.containerPort });
+  }
+  return out.map(({ endH, endC, ...p }) => (endH === p.hostPort ? p : { ...p, hostPort: `${p.hostPort}-${endH}`, containerPort: `${p.containerPort}-${endC}` }));
 }
 
 const mountsOf = (i) => (i.Mounts ?? []).filter((m) => m.Type === 'bind' || m.Type === 'volume')

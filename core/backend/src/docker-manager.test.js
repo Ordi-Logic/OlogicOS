@@ -582,3 +582,13 @@ test('déploiement : conteneur qui ne reste pas démarré → événement final 
     assert.equal(emitted.at(-1), errors.at(-1), kind);
   }
 });
+
+test('ports : plages 50000-50100 dépliées (hôte et conteneur), erreurs sur plages incohérentes', async () => {
+  const { normContainerSpec } = await import('../../../modules/docker-manager/backend/deploy-validate.js');
+  const spec = normContainerSpec({ name: 'a', image: 'nginx', ports: [{ hostPort: '50000-50100', containerPort: '50000-50100', protocol: 'udp' }, { hostPort: 80, containerPort: 8080 }] }, {});
+  assert.equal(spec.ports.length, 102);
+  assert.deepEqual([spec.ports[0].hostPort, spec.ports[100].containerPort, spec.ports[100].protocol], [50000, 50100, 'udp']);
+  for (const [h, c] of [['50100-50000', '50000-50100'], ['50000-50100', '80'], ['abc', '80'], ['1-2000', '1-2000']]) {
+    assert.throws(() => normContainerSpec({ name: 'a', image: 'nginx', ports: [{ hostPort: h, containerPort: c }] }, {}), (e) => e.code === 'invalid_port', `${h}→${c}`);
+  }
+});

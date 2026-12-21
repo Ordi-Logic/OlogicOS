@@ -14,6 +14,7 @@ export const PULL = ['always', 'if-not-present'];
 
 export const MAX_SERVICES = 50;
 export const MAX_PORTS = 20;
+export const MAX_PORT_BINDINGS = 1000; // total après expansion des plages
 export const MAX_YAML = 256 * 1024;
 
 const bad = (code = 'invalid_input') => new DmError(code);
@@ -22,6 +23,21 @@ const str = (v, max = 1024) => (typeof v === 'string' && v.length <= max && !v.i
 export const isName = (s) => typeof s === 'string' && NAME.test(s);
 export const isIp = (s) => (typeof s === 'string' && ((IPV4.test(s) && s.split('.').every((n) => Number(n) <= 255)) || (s.includes(':') && IPV6.test(s))));
 
+/** Port seul (« 8080 ») ou plage (« 50000-50100 ») → liste de ports ; une plage doit être croissante. */
+export function portRange(spec) {
+  if (typeof spec === 'number') return [port(spec)];
+  const m = /^\s*(\d{1,5})\s*(?:-\s*(\d{1,5})\s*)?$/.exec(String(spec ?? ''));
+  if (!m) throw bad('invalid_port');
+  const a = port(m[1]); const b = m[2] === undefined ? a : port(m[2]);
+  if (b < a || b - a + 1 > MAX_PORT_BINDINGS) throw bad('invalid_port');
+  return Array.from({ length: b - a + 1 }, (_, i) => a + i);
+}
+/** Associe plage hôte et plage conteneur (même longueur, ou un seul port conteneur pour un seul port hôte). */
+export function pairPorts(hostSpec, containerSpec) {
+  const h = portRange(hostSpec); const c = portRange(containerSpec);
+  if (h.length !== c.length) throw bad('invalid_port');
+  return h.map((hostPort, i) => ({ hostPort, containerPort: c[i] }));
+}
 export function port(n) { const v = Number(n); if (!Number.isInteger(v) || v < 1 || v > 65535) throw bad('invalid_port'); return v; }
 
 /** Chemin hôte absolu, sans `..`, ni NUL. */
@@ -68,14 +84,18 @@ export function normContainerSpec(b = {}, policy) {
   const ports = (b.ports ?? []);
   if (!Array.isArray(ports) || ports.length > MAX_PORTS) throw bad('invalid_port');
   const seen = new Set();
-  const nports = ports.map((p) => {
+  let total = 0;
+  const nports = ports.flatMap((p) => {
     const protocol = p?.protocol ?? 'tcp';
     if (!['tcp', 'udp'].includes(protocol)) throw bad('invalid_port');
     const hostIp = p.hostIp === undefined || p.hostIp === '' ? undefined : (isIp(p.hostIp) ? p.hostIp : (() => { throw bad('invalid_port'); })());
-    const o = { hostPort: port(p.hostPort), containerPort: port(p.containerPort), protocol, hostIp };
-    const k = `${o.hostIp ?? '*'}|${o.hostPort}/${protocol}`;
-    if (seen.has(k)) throw bad('port_conflict');
-    seen.add(k); return o;
+    return pairPorts(p.hostPort, p.containerPort).map((pp) => {
+      const o = { ...pp, protocol, hostIp };
+      const k = `${o.hostIp ?? '*'}|${o.hostPort}/${protocol}`;
+      if (seen.has(k)) throw bad('port_conflict');
+      if (++total > MAX_PORT_BINDINGS) throw bad('invalid_port');
+      seen.add(k); return o;
+    });
   });
   const vols = b.volumes ?? [];
   if (!Array.isArray(vols) || vols.length > 50) throw bad('invalid_volume');

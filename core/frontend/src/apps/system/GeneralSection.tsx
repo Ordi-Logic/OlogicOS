@@ -32,13 +32,16 @@ export default function GeneralSection() {
   const g = useDraft<Settings['general']>(data?.settings.general);
   const sec = useDraft<Settings['security']>(data?.settings.security);
   const n = useDraft<Settings['notifications']>(data?.settings.notifications);
+  const duo = useDraft<Settings['duo']>(data?.settings.duo);
+  const [duoTest, setDuoTest] = useState<'idle' | 'ok' | 'fail'>('idle');
+  const testDuo = useMutation({ mutationFn: () => apiFetch('/api/system/duo/test', { method: 'POST' }), onSuccess: () => setDuoTest('ok'), onError: () => setDuoTest('fail') });
   const [test, setTest] = useState<'idle' | 'ok' | 'fail'>('idle');
   const testNotif = useMutation({
     mutationFn: () => apiFetch('/api/system/notify-test', { method: 'POST' }),
     onSuccess: () => setTest('ok'), onError: () => setTest('fail'),
   });
-  if (!data || !g.draft || !sec.draft || !n.draft) return <p className="text-sm text-hud-muted">{t('common.loading')}</p>;
-  const gd = g.draft, sd = sec.draft, nd = n.draft;
+  if (!data || !g.draft || !sec.draft || !n.draft || !duo.draft) return <p className="text-sm text-hud-muted">{t('common.loading')}</p>;
+  const gd = g.draft, sd = sec.draft, nd = n.draft, dd = duo.draft;
   const pp = sd.passwordPolicy;
 
   const valid = gd.instanceName.trim().length > 0 && inRange(gd.metricsRetentionDays, 1, 365) && inRange(gd.eventsRetentionDays, 1, 365)
@@ -49,6 +52,7 @@ export default function GeneralSection() {
     if (Object.keys(gdiff).length) patch.general = gdiff;
     if (Object.keys(sdiff).length) patch.security = sdiff;
     if (Object.keys(ndiff).length) patch.notifications = ndiff;
+    const ddiff = duo.diff(); if (Object.keys(ddiff).length) patch.duo = ddiff;
     if (Object.keys(patch).length) save.mutate(patch);
   }
 
@@ -96,6 +100,22 @@ export default function GeneralSection() {
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sd.require2faForAdmins} onChange={(e) => sec.set('require2faForAdmins', e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.security.require2fa')}</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!sd.requireTotpForVaultReveal} onChange={(e) => sec.set('requireTotpForVaultReveal', e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.security.requireTotpForVault')}</label>
         <label className="flex items-center gap-2 text-sm opacity-70"><input type="checkbox" checked={false} disabled />{t('system.security.publicSignup')}</label>
+      </Section>
+
+      <Section title={t('system.duo.title')} hint={t('system.duo.hint')}>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dd.enabled} onChange={(e) => duo.set('enabled', e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.duo.enabled')}</label>
+        <Field label={t('system.duo.apiHost')}><input className={`${inputClass} font-mono`} value={dd.apiHost} placeholder="api-xxxxxxxx.duosecurity.com" maxLength={100} autoComplete="off" onChange={(e) => duo.set('apiHost', e.target.value.trim())} /></Field>
+        <Field label={t('system.duo.ikey')}><input className={`${inputClass} font-mono`} value={dd.ikey} maxLength={64} autoComplete="off" onChange={(e) => duo.set('ikey', e.target.value.trim())} /></Field>
+        <Field label={t('system.duo.skey')}>
+          <input type="password" autoComplete="new-password" className={`${inputClass} font-mono`} value={dd.skey} maxLength={128} placeholder={t('system.duo.skeyPlaceholder')}
+            onFocus={(e) => { if (e.target.value === '********') duo.set('skey', ''); }} onChange={(e) => duo.set('skey', e.target.value)} />
+        </Field>
+        <div className="flex items-center gap-3">
+          <Button type="button" disabled={testDuo.isPending || Object.keys(duo.diff()).length > 0} onClick={() => { setDuoTest('idle'); testDuo.mutate(); }}>{t('system.duo.test')}</Button>
+          {Object.keys(duo.diff()).length > 0 && <span className="text-xs text-hud-muted">{t('system.duo.needSave')}</span>}
+          {duoTest === 'ok' && <Notice kind="ok">{t('system.duo.testOk')}</Notice>}
+          {duoTest === 'fail' && <Notice kind="error">{t('system.duo.testFail')}</Notice>}
+        </div>
       </Section>
 
       <Section title={t('system.notify.title')} hint={t('system.notify.hint')}>

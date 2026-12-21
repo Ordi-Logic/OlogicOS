@@ -46,7 +46,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const intentErrors = {
     baseUrl: separate && !validUrl(f.intentBaseUrl), model: separate && !f.intentModelName.trim(),
     temp: separate && !(Number(f.intentTemperature) >= 0 && Number(f.intentTemperature) <= 0.1),
-    timeout: separate && !(Number.isInteger(Number(f.intentTimeoutSec)) && Number(f.intentTimeoutSec) >= 3 && Number(f.intentTimeoutSec) <= 120),
+    timeout: f.routingEnabled && !(Number.isInteger(Number(f.intentTimeoutSec)) && Number(f.intentTimeoutSec) >= 3 && Number(f.intentTimeoutSec) <= 120),
   };
   const invalid = Object.values(errors).some(Boolean) || Object.values(intentErrors).some(Boolean);
   const config = () => ({
@@ -134,6 +134,11 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
         {f.routingEnabled && (
           <>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.intentSameAsMain} onChange={(e) => set('intentSameAsMain', e.target.checked)} />{t('module.fields.intentSameAsMain')}</label>
+            <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.intentTimeoutSec')}</span>
+                  <input className={inputClass} type="number" value={f.intentTimeoutSec} aria-invalid={intentErrors.timeout} onChange={(e) => set('intentTimeoutSec', e.target.value)} />
+                  {intentErrors.timeout && <span className="text-xs text-hud-danger">{t('settings.range', { min: 3, max: 120 })}</span>}</label>
+            </div>
             {!f.intentSameAsMain && (
               <>
                 <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.intentProviderType')}</span>
@@ -152,9 +157,6 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
                   <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.intentTemperature')}</span>
                     <input className={inputClass} type="number" step={0.05} value={f.intentTemperature} aria-invalid={intentErrors.temp} onChange={(e) => set('intentTemperature', e.target.value)} />
                     {intentErrors.temp && <span className="text-xs text-hud-danger">{t('settings.range', { min: 0, max: 0.1 })}</span>}</label>
-                  <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.intentTimeoutSec')}</span>
-                    <input className={inputClass} type="number" value={f.intentTimeoutSec} aria-invalid={intentErrors.timeout} onChange={(e) => set('intentTimeoutSec', e.target.value)} />
-                    {intentErrors.timeout && <span className="text-xs text-hud-danger">{t('settings.range', { min: 3, max: 30 })}</span>}</label>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <Button type="button" disabled={intentErrors.baseUrl || intentErrors.model || !f.intentBaseUrl.trim() || itest.state === 'running'} onClick={() => void runIntentTest()}>{itest.state === 'running' ? t('settings.testing') : t('settings.intent.test')}</Button>

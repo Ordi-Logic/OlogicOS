@@ -49,7 +49,7 @@ export interface User {
   id: string; email: string; role: Role; locale: Locale; theme: ThemeId;
   displayName?: string; allowedModules?: '*' | string[]; isActive?: boolean;
   customTheme: CustomTheme | null; desktopLayout: WidgetEntry[]; launcherFavorites?: string[];
-  twoFactorEnabled?: boolean; mustSetup2fa?: boolean;
+  twoFactorEnabled?: boolean; totpEnabled?: boolean; duoEnabled?: boolean; duoAvailable?: boolean; mustSetup2fa?: boolean;
   /** Profil personnel (« Mon profil »). */
   username?: string | null; firstName?: string; lastName?: string; mobile?: string; phone?: string; jobTitle?: string; organization?: string; avatar?: string;
   timezone?: string; dateFormat?: 'auto' | 'dmy' | 'mdy' | 'ymd'; timeFormat?: 'auto' | '24h' | '12h';

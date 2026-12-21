@@ -6,6 +6,7 @@
   "description": "module.description",
   "icon": "folder",
   "category": "server",
+  "federation": { "shareClient": true },
   "permissions": [
     "net:listen",
     "storage:access",

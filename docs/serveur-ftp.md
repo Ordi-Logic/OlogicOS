@@ -13,7 +13,7 @@ L'arbre du serveur se compose de :
 
 Chaque montage a sa **source**, son **sous-dossier** de source, son **droit** (`none` / `read` / `write`), ses **comptes autorisés** (vide = tous ; un montage réservé est invisible aux autres) et son option **sous-dossier par utilisateur** (`userFolder`, forcé ou non, indépendante d'un montage à l'autre : la racine peut être isolée par utilisateur tandis qu'un montage `shared` ne l'est pas).
 
-- Droit effectif = `min(droit du montage, plafond de la source)`. Le plafond est le champ « Partage de fichiers (plafond) » (`shareAccess`) de l'instance `file-manager` ; `none` = jamais partageable. Les anonymes sont en lecture seule sauf « Autoriser l'écriture aux invités ».
+- Droit effectif = `min(droit du montage, plafond de la source)`. Le plafond est le champ « Serveurs de fichiers (plafond) » (`shareAccess`) de l'instance `file-manager` ; `none` = jamais partageable. La source doit aussi lister `ftp-server` dans « Serveurs autorisés » (`shareModules`). Les anonymes sont en lecture seule sauf « Autoriser l'écriture aux invités ».
 - Sous-dossier utilisateur : identifiant **stable** (`user-<id>` pour un compte OlogicOS, `acct-<nom>` pour un compte local, jamais le login), créé au premier accès en écriture ; refusé en mode public.
 - Un point de montage (et ses dossiers virtuels) ne peut être ni supprimé, ni renommé, ni recréé ; un renommage ne traverse jamais deux montages (550).
 

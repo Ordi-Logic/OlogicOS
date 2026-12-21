@@ -15,7 +15,7 @@ Pour chaque dossier : nom, source, **sous-dossier** de la source (optionnel), dr
 
 Le droit effectif est `min(droit du dossier, plafond de la source)` :
 
-- **Plafond de la source** : champ **« Partage de fichiers SMB (plafond) »** (`shareAccess` : `none` par défaut, `read`, `write`) de l'instance `file-manager`. Une source à `none` n'est jamais partageable.
+- **Plafond de la source** : champ **« Serveurs de fichiers (plafond) »** (`shareAccess` : `none` par défaut, `read`, `write`) de l'instance `file-manager`. Une source à `none` n'est jamais partageable ; elle doit en outre lister `smb-server` dans **« Serveurs autorisés »** (`shareModules`).
 - **Invité** : lecture seule, sauf si « Autoriser l'écriture aux invités » est coché (déconseillé).
 
 ## Authentification

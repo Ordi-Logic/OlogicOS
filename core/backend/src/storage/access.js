@@ -1,7 +1,7 @@
 /**
  * Droits sur un stockage. Une politique = { operator, ai }, chacun `none` | `read` | `write`, `none` par défaut.
  * Publication : `serve` = `none` | `read` (jamais `write`), appelant { serve: true, node } d'un module serveur (cf. `nodeOf`).
- * Partage (SMB…) : `share` = `none` | `read` | `write` (plafond par source), appelant { share: true, node } ; l'écriture n'est possible que si la source l'autorise.
+ * Partage (SMB…) : `share` = `none` | `read` | `write` (plafond par source), appelant { share: true, node, by: <id du module> } (`by` posé par le cœur) ; l'écriture n'est possible que si la source l'autorise.
  * Appelant : { role } pour un humain, { role, ai: true } pour un outil MCP (role null = clé API sans utilisateur).
  * L'IA agissant pour un utilisateur n'a jamais plus que cet utilisateur.
  */
@@ -14,7 +14,11 @@ export function levelFor(caller, policy = {}) {
   // Service de publication (module « serveur ») : jamais d'écriture, seulement les sources explicitement marquées `serve: 'read'`.
   if (caller.serve === true) return policy.serve === 'read' ? 'read' : 'none';
   // Module « partage » (serveur SMB) : plafond par source ; le module restreint ensuite par point de montage.
-  if (caller.share === true) return LEVELS.includes(policy.share) ? policy.share : 'none';
+  // `shareModules` (liste d'ids) : absent = tous (anciennes instances) ; sinon seuls ces modules, identifiés par le cœur (`caller.by`).
+  if (caller.share === true) {
+    if (Array.isArray(policy.shareModules) && !policy.shareModules.includes(caller.by)) return 'none';
+    return LEVELS.includes(policy.share) ? policy.share : 'none';
+  }
   const human = caller.role === 'admin' ? 'write' : caller.role === 'operator' ? min(policy.operator, 'write') : 'none';
   if (caller.ai !== true) return human;
   const ai = min(policy.ai, 'write');

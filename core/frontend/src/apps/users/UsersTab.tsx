@@ -9,7 +9,7 @@ import { Icon } from '../../components/Icon';
 import type { Role } from '../../types';
 import { Field, Notice, errText } from '../system/shared';
 
-interface AdminUser { id: string; email: string; username: string | null; displayName: string; role: Role; locale: 'fr' | 'en'; isActive: boolean; allowedModules: '*' | string[]; lastLoginAt: string | null; twoFactorEnabled?: boolean; groupIds?: string[]; serviceOnly?: boolean }
+interface AdminUser { id: string; email: string; username: string | null; displayName: string; role: Role; locale: 'fr' | 'en'; isActive: boolean; allowedModules: '*' | string[]; lastLoginAt: string | null; twoFactorEnabled?: boolean; groupIds?: string[]; serviceOnly?: boolean; authSource?: string }
 interface GroupRef { id: string; name: string }
 const QK = ['system-users'];
 const ROLES: Role[] = ['admin', 'operator', 'viewer'];
@@ -52,6 +52,7 @@ function UserForm({ initial, onClose }: { initial?: AdminUser; onClose: () => vo
           <input type="checkbox" checked={serviceOnly} disabled={initial?.id === me} onChange={(e) => setServiceOnly(e.target.checked)} className="mt-0.5 accent-[var(--hud-accent)]" />
           <span>{t('usersApp.serviceOnly')}<span className="block text-xs text-hud-muted">{t('usersApp.serviceOnlyHint')}</span></span>
         </label>
+        {initial?.authSource && initial.authSource !== 'local' && <p className="rounded-md border border-hud-border p-2 text-xs text-hud-muted" data-testid="external-hint">{t('usersApp.externalHint')}</p>}
         {!serviceOnly && <Field label={t('system.users.role')} hint={t(`system.users.roleHelp.${role}`)}>
           <select className={inputClass} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{t(`prefs.roles.${r}`)}</option>)}</select>
         </Field>}
@@ -135,7 +136,7 @@ export default function UsersTab() {
               <tbody>
                 {data.map((u) => (
                   <tr key={u.id} className={`border-t border-hud-border/60 ${u.isActive ? '' : 'opacity-60'}`}>
-                    <td className="py-2 pr-2"><div className="font-medium">{u.displayName}{u.id === me && <span className="ml-1 text-xs text-hud-muted">({t('system.users.you')})</span>}</div><div className="text-xs text-hud-muted">{u.email}</div></td>
+                    <td className="py-2 pr-2"><div className="font-medium">{u.displayName}{u.id === me && <span className="ml-1 text-xs text-hud-muted">({t('system.users.you')})</span>}</div><div className="text-xs text-hud-muted">{u.email}{u.authSource && u.authSource !== 'local' && <span className="ml-1.5 rounded border border-hud-border px-1 py-0.5" data-testid="badge-external">{t('usersApp.externalBadge')}</span>}</div></td>
                     <td className="px-2">{u.serviceOnly ? <span className="rounded border border-hud-border px-1.5 py-0.5 text-xs text-hud-muted" data-testid="badge-service">{t('usersApp.serviceBadge')}</span> : <span className={`rounded border px-1.5 py-0.5 text-xs ${BADGE[u.role]}`}>{t(`prefs.roles.${u.role}`)}</span>}</td>
                     <td className="px-2 text-xs">{(u.groupIds ?? []).map((id) => groupName.get(id)).filter(Boolean).join(', ') || '—'}</td>
                     <td className="px-2 text-xs">{u.serviceOnly ? '—' : u.role === 'admin' || u.allowedModules === '*' ? t('system.users.allModules') : u.allowedModules.join(', ')}</td>

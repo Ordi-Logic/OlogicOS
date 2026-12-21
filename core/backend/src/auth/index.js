@@ -11,6 +11,8 @@ import { ntHash } from './nthash.js';
 import { widgetSchema } from '../desktops/schema.js';
 import { generateSecret, verifyTotp, otpauthUri, generateBackupCodes, hashBackupCode, isBackupCodeShape } from './totp.js';
 import { createGroupResolver } from './groups.js';
+import { createIdentityService } from './external/service.js';
+import { registerExternalRoutes, errorResponse } from './external/routes.js';
 import { createMemoryTrustedDevicesRepo, createMemoryTwoFactorChallengesRepo } from '../repos/trusted-devices.js';
 
 const REFRESH_COOKIE = 'ologicos_refresh';
@@ -19,12 +21,12 @@ const CHALLENGE_TTL_S = 300;
 const MAX_2FA_ATTEMPTS = 5;
 // Plafonds d'échecs par compte : les défis étant renouvelables avec le mot de passe, le plafond par défi ne suffit pas.
 const ACCOUNT_2FA_LIMITS = [{ max: 10, windowMs: 15 * 60_000 }, { max: 50, windowMs: 24 * 3600_000 }];
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/login/2fa', '/api/auth/refresh', '/api/auth/logout', '/api/sso/service-login']);
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/providers', '/api/auth/login/2fa', '/api/auth/refresh', '/api/auth/logout', '/api/sso/service-login']);
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 export const publicUser = (u) => ({
   id: String(u._id), email: u.email, role: u.role, locale: u.locale, theme: u.theme,
-  displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, groupIds: u.groupIds ?? [],
+  displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, authSource: u.authSource ?? 'local', groupIds: u.groupIds ?? [],
   customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], launcherFavorites: u.launcherFavorites ?? [], twoFactorEnabled: u.twoFactor?.enabled === true,
   // Profil personnel (jamais `ntHash` : seulement l'indicateur « défini »).
   username: u.username ?? null, firstName: u.firstName ?? '', lastName: u.lastName ?? '', mobile: u.mobile ?? '', phone: u.phone ?? '',
@@ -105,7 +107,9 @@ async function auth(app, { config, repos, crypto }) {
   const challenges = repos.twoFactorChallenges ?? createMemoryTwoFactorChallengesRepo();
   const trustedDays = () => app.systemSettings?.get().security?.trustedDeviceDays ?? 30;
   const require2fa = () => app.systemSettings?.get().security?.require2faForAdmins === true;
-  const needsSetup = (u) => require2fa() && u.role === 'admin' && u.twoFactor?.enabled !== true;
+  // Les comptes externes (LDAP/OIDC) relèvent de la MFA du fournisseur : pas de TOTP local imposé.
+  const isExternal = (u) => !!u.authSource && u.authSource !== 'local';
+  const needsSetup = (u) => require2fa() && u.role === 'admin' && u.twoFactor?.enabled !== true && !isExternal(u);
   const view = (u) => ({ ...publicUser(u), mustSetup2fa: needsSetup(u) });
   const aadOf = (u) => `user:${u._id}:totp`;
   const sealSecret = (u, secret) => crypto.encrypt(secret, aadOf(u));
@@ -164,7 +168,7 @@ async function auth(app, { config, repos, crypto }) {
   app.addHook('onRequest', async (req, reply) => {
     const path = guardPath(req);
     // L'assistant de premier démarrage (/api/system/setup/*) est public ; chaque route se verrouille elle-même (403) une fois l'installation terminée.
-    if (!path.startsWith('/api/') || PUBLIC_ROUTES.has(path) || path.startsWith('/api/system/setup/')) return;
+    if (!path.startsWith('/api/') || PUBLIC_ROUTES.has(path) || path.startsWith('/api/system/setup/') || /^\/api\/auth\/oidc\/[^/]+\/(start|callback)$/.test(path)) return;
     if (modulePublicRoutes.has(`${req.method} ${req.routeOptions?.url}`)) return;
     return app.authenticate(req, reply);
   });
@@ -173,6 +177,35 @@ async function auth(app, { config, repos, crypto }) {
   app.decorate('requireRole', (...roles) => async (req, reply) => {
     if (!roles.includes(req.currentUser?.role)) return reply.code(403).send({ error: 'forbidden' });
   });
+
+  // ───── Fournisseurs d'identité externes (LDAP/AD, OIDC) ─────
+  const identity = repos.identityProviders
+    ? createIdentityService({
+      repo: repos.identityProviders, users, groups: repos.groups, crypto,
+      license: { hasFeature: (f) => (app.license ? app.license.hasFeature(f) : true) },
+      revoke: async (id) => { await users.bumpTokenVersion(id); await refreshTokens.deleteAllForUser(id); },
+      audit: (action, extra) => audit(null, action, extra), log: app.log,
+    })
+    : null;
+  app.decorate('identityProviders', identity);
+
+  /** Connexion LDAP/AD (`providerId` dans le corps de /api/auth/login) : mêmes réponses génériques et même session que le compte local. */
+  async function externalLogin(req, reply) {
+    const { email: username, password, providerId } = req.body;
+    if (!identity) return reply.code(401).send({ error: 'invalid_credentials' });
+    try {
+      const { idp, user } = await identity.ldapLogin(providerId, username, password);
+      await users.touchLogin(user._id);
+      await issueRefresh(reply, user._id);
+      audit(req, 'auth.login.success', { actor: user, meta: { provider: idp.name } });
+      return { accessToken: signAccess(user), user: view(user) };
+    } catch (e) {
+      const r = errorResponse(e); if (!r) throw e;
+      audit(req, 'auth.login.failure', { actorEmail: username, outcome: 'failure', meta: { reason: e.code, provider: String(providerId).slice(0, 64) } });
+      return reply.code(r.status).send(r.body);
+    }
+  }
+  if (identity) registerExternalRoutes(app, { identity, users, config, issueRefresh, audit });
 
   app.post(
     '/api/auth/login',
@@ -183,12 +216,13 @@ async function auth(app, { config, repos, crypto }) {
           type: 'object',
           required: ['email', 'password'],
           additionalProperties: false,
-          properties: { email: { type: 'string', maxLength: 254 }, password: { type: 'string', maxLength: 512 } },
+          properties: { email: { type: 'string', maxLength: 254 }, password: { type: 'string', maxLength: 512 }, providerId: { type: 'string', maxLength: 64 } },
         },
       },
     },
     async (req, reply) => {
       const { email, password } = req.body;
+      if (req.body.providerId) return externalLogin(req, reply);
       const user = await users.findByEmail(email);
       if (!user) {
         await dummyVerify(password);
@@ -345,6 +379,7 @@ async function auth(app, { config, repos, crypto }) {
     if (!Object.keys(req.body ?? {}).length) return reply.code(400).send({ error: 'bad_request', message: 'aucun champ valide' });
     const me = req.currentUser;
     const { currentPassword, newPassword, email, username, notifications, ...rest } = req.body;
+    if (isExternal(me) && (newPassword !== undefined || (email !== undefined && email.trim().toLowerCase() !== me.email))) return reply.code(409).send({ error: 'external_account' });
     const prefs = { ...rest };
     if (prefs.timezone !== undefined && prefs.timezone !== '' && !TIMEZONES.has(prefs.timezone)) return reply.code(400).send({ error: 'bad_request', message: 'fuseau horaire inconnu' });
     if (username !== undefined) prefs.username = username.trim().toLowerCase();
@@ -438,6 +473,7 @@ async function auth(app, { config, repos, crypto }) {
   app.post('/api/auth/2fa/setup', strict, async (req, reply) => {
     if (!crypto) return noCrypto(reply);
     const user = req.currentUser;
+    if (isExternal(user)) return reply.code(409).send({ error: 'external_account' });
     if (user.twoFactor?.enabled === true) return reply.code(409).send({ error: '2fa_already_enabled' });
     const secret = generateSecret();
     await users.update(user._id, { twoFactor: { ...(user.twoFactor ?? {}), enabled: false, pendingSecretEncrypted: sealSecret(user, secret) } });

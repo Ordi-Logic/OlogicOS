@@ -100,6 +100,7 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
     const set = { ...rest };
     if (defaultLanguage) set.locale = defaultLanguage;
     if (nextRole === 'admin') set.allowedModules = '*';
+    if (password !== undefined && target.authSource && target.authSource !== 'local') return reply.code(409).send({ error: 'external_account' });
     if (password !== undefined) {
       const bad = checkPassword(password, policy());
       if (bad.length) return reply.code(400).send({ error: 'weak_password', message: 'mot de passe non conforme à la politique', details: bad });

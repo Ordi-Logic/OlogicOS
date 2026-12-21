@@ -5,6 +5,8 @@ import { collect } from './collect.js';
 import { stateOf, loadLatest, audit } from './state.js';
 import * as M from './maintenance.js';
 import * as V from './validate.js';
+import { runBackup } from './backup.js';
+import { backupJobs, summary } from './backupJobs.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
 const notTemplate = (name) => { if (!V.canReadDb(V.checkDbName(name))) throw new V.PgErr('FORBIDDEN'); return name; };
@@ -78,6 +80,30 @@ export const terminateSession = (args, ctx) => guard(async () => {
     await audit(ctx, ctx.instance, 'session.terminate', String(pid), 'ok', 'mcp');
     return { instanceId: ctx.instance.id, pid, terminated: r.ok };
   } catch (e) { await audit(ctx, ctx.instance, 'session.terminate', String(pid), e.code ?? 'error', 'mcp'); throw e; }
+});
+
+// Sauvegarde asynchrone : renvoie le résultat si elle se termine en moins de WAIT_MS, sinon un `backupId` à suivre via get_backup_status.
+export const backupDatabase = (args, ctx) => guard(async () => {
+  const database = notTemplate(args.database);
+  const instance = ctx.instance;
+  if (!(args.storage ?? instance.config?.backupStorage)) throw new V.PgErr('NO_STORAGE');
+  const caller = { role: ctx.principal?.role ?? null, ai: true }; // droits effectifs du dépôt appliqués par ctx.storage
+  const { view, done } = backupJobs.start(ctx, {
+    instanceId: instance.id, database,
+    run: (jctx) => runBackup(jctx, instance, { ...args, database }, caller),
+    onDone: (v) => audit(ctx, instance, 'backup', `${database}:${v.storage ?? '-'}`, v.status === 'done' ? 'ok' : v.error, 'mcp'),
+  });
+  return { instanceId: instance.id, ...summary(await backupJobs.waitFor(view.id, done)) };
+});
+
+export const getBackupStatus = (args, ctx) => guard(async () => {
+  const instanceId = ctx.instance.id;
+  if (args.backupId) {
+    const v = await backupJobs.get(ctx, instanceId, String(args.backupId));
+    if (!v) throw new V.PgErr('NOT_FOUND');
+    return { instanceId, ...summary(v) };
+  }
+  return { instanceId, backups: (await backupJobs.list(ctx, instanceId)).map(summary) };
 });
 
 // Services internes de report-builder (déclarés `internal` : jamais exposés à /mcp ni au Co-Pilote).

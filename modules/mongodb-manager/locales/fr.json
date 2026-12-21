@@ -8,6 +8,8 @@
       "tlsEnabled": "Activer TLS",
       "allowInvalidCertificates": "Autoriser les certificats invalides (auto-signés)",
       "readOnlyMode": "Mode lecture seule (bloque les modifications d'index et killOp)",
+      "backupStorage": "Dépôt de sauvegarde par défaut (référence, ex. file-manager:<id>)",
+      "backupPath": "Dossier de sauvegarde par défaut (chemin absolu dans le dépôt)",
       "pollingIntervalSec": "Intervalle de collecte (s)",
       "replLagWarnSec": "Seuil d'alerte du lag de réplication (s)",
       "connUsagePct": "Seuil d'alerte du pool de connexions (%)",

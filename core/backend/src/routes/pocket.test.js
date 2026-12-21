@@ -10,7 +10,7 @@ import { hashPassword } from '../auth/password.js';
 import { memoryRepos } from '../test-helpers.js';
 
 const manifest = (extra) => ({
-  id: 'pk-mod', version: '1.0.0', apiVersion: 1, name: 'pk-mod',
+  id: 'pk-mod', version: '1.0.0', apiVersion: 1, category: 'test', name: 'pk-mod',
   instanceConfig: { schema: [{ key: 'name2', type: 'string' }] },
   mcp: { tools: [
     { name: 'pk_mod_ping', description: 'd', handler: 'ping', readOnly: true, inputSchema: { type: 'object', properties: {} } },

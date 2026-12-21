@@ -12,8 +12,10 @@
   "description": "module.description",
   "icon": "database",
   "category": "database",
+  "permissions": ["storage:access"],
   "copilot": {
     "recipes": [
+      {"id": "mysql-backup", "description": "Back up a MySQL/MariaDB database to a system storage", "triggers": ["sauvegarde mysql", "backup mysql", "sauvegarde mariadb", "backup mariadb"], "tools": ["mysql_manager_backup_database", "mysql_manager_get_backup_status", "file_manager_list_storages"], "steps": ["If the storage is unknown, list the storages with `file_manager_list_storages` and ask the user which one.", "`mysql_manager_backup_database` with the database (and `storage`, `path` if given). If the status is `running`, poll `mysql_manager_get_backup_status` with the backupId until done or failed; report the path and size."]},
       {"id": "mysql-diagnostic", "description": "MySQL/MariaDB diagnosis: health, running queries, locks and schema; kill a runaway query on request", "triggers": ["mysql lent", "mariadb lent", "mysql slow", "mariadb slow", "santé mysql", "verrou mysql", "mysql lock", "mysql health"], "tools": ["mysql_manager_get_server_health", "mysql_manager_get_active_processes_and_locks", "mysql_manager_inspect_schema", "mysql_manager_run_readonly_query", "mysql_manager_kill_process"], "steps": ["`mysql_manager_get_server_health`: engine and version, connection usage, uptime.", "`mysql_manager_get_active_processes_and_locks`: slow queries (> 5 s) and blocking InnoDB transactions.", "If needed, `mysql_manager_inspect_schema` and a read-only `mysql_manager_run_readonly_query` (EXPLAIN) to understand the query.", "Only after the user agrees, `mysql_manager_kill_process` (KILL QUERY preferred over KILL CONNECTION; human approval), then re-check the locks."]}
     ],
     "aliases": [
@@ -129,6 +131,16 @@
         "type": "boolean",
         "label": "module.fields.allowWriteQueries",
         "default": false
+      },
+      {
+        "key": "backupStorage",
+        "type": "string",
+        "label": "module.fields.backupStorage"
+      },
+      {
+        "key": "backupPath",
+        "type": "string",
+        "label": "module.fields.backupPath"
       },
       {
         "key": "pollingIntervalSec",
@@ -266,6 +278,35 @@
               "minLength": 1,
               "maxLength": 20000
             }
+          }
+        }
+      },
+      {
+        "name": "mysql_manager_get_backup_status",
+        "description": "État d'une sauvegarde lancée par mysql_manager_backup_database (running, done, failed, interrupted) avec chemin et taille ; sans `backupId`, liste les dernières sauvegardes de l'instance.",
+        "handler": "getBackupStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "backupId": {"type": "string", "description": "Identifiant renvoyé par l'outil de sauvegarde."}
+          }
+        }
+      },
+      {
+        "name": "mysql_manager_backup_database",
+        "description": "Sauvegarde une base MySQL/MariaDB (mysqldump/mariadb-dump) directement dans un dépôt de stockage du système (références via file_manager_list_storages). Sans `storage`, utilise le dépôt de sauvegarde par défaut de l'instance. Asynchrone : si la sauvegarde dépasse ~20 s, renvoie un `backupId` à suivre avec mysql_manager_get_backup_status. Écrit un nouveau fichier .sql.gz horodaté, sans jamais écraser ni modifier la base.",
+        "handler": "backupDatabase",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["database"],
+          "additionalProperties": false,
+          "properties": {
+            "database": {"type": "string", "description": "Nom de la base à sauvegarder."},
+            "storage": {"type": "string", "description": "Référence du dépôt de destination (ex. file-manager:<id>, system:<id>). Facultatif si un dépôt par défaut est configuré sur l'instance."},
+            "path": {"type": "string", "description": "Dossier de destination absolu dans le dépôt (défaut : dossier de sauvegarde de l'instance, sinon /)."}
           }
         }
       },

@@ -82,7 +82,7 @@ before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'ologicos-conn-'));
   const mk = async (id, connectors, code) => {
     await mkdir(path.join(dir, id, 'backend'), { recursive: true });
-    await writeFile(path.join(dir, id, 'module.json'), JSON.stringify({ id, version: '1.0.0', apiVersion: 1, name: id, connectors, instanceConfig: { schema: [] } }));
+    await writeFile(path.join(dir, id, 'module.json'), JSON.stringify({ id, version: '1.0.0', apiVersion: 1, category: 'test', name: id, connectors, instanceConfig: { schema: [] } }));
     await writeFile(path.join(dir, id, 'backend', 'index.js'), code);
   };
   await mk('restonly', ['rest'], 'export async function register(ctx) { ctx.router.get("/t", async () => ({ rest: typeof ctx.connectors.rest.request, ssh: (() => { try { return typeof ctx.connectors.ssh; } catch (e) { return "refusé: " + e.message; } })() })); }');

@@ -34,7 +34,7 @@ const MODULE_SRC = path.resolve(import.meta.dirname, '../../../modules/ologicos-
 
 // ── Faux module d'outils « ops » + module sans permission ─────────────────────────────────────────────
 const opsManifest = {
-  id: 'ops', version: '1.0.0', apiVersion: 1, name: 'ops',
+  id: 'ops', version: '1.0.0', apiVersion: 1, category: 'test', name: 'ops',
   instanceConfig: { schema: [{ key: 'host', type: 'string', required: true }, { key: 'token', type: 'secret', required: true }] },
   mcp: { tools: [
     { name: 'ops_status', description: 'État', handler: 'status', readOnly: true },
@@ -56,7 +56,7 @@ export async function register() {
     touch: async (a, ctx) => { globalThis.__ops.push(['touch', ctx.instance.name]); return { touched: true }; },
   } };
 }`;
-const noPermManifest = { id: 'noperm', version: '1.0.0', apiVersion: 1, name: 'noperm', instanceConfig: { schema: [] } };
+const noPermManifest = { id: 'noperm', version: '1.0.0', apiVersion: 1, category: 'test', name: 'noperm', instanceConfig: { schema: [] } };
 const noPermCode = `export async function register(ctx) { globalThis.__noperm = { mcp: ctx.mcp, realtime: ctx.realtime }; return {}; }`;
 
 let dir;

@@ -128,6 +128,7 @@ OlogicOS ships in three editions. The edition is set by an Ed25519-signed licens
 | **Cisco Mobility Express** | `cisco-mobility-express` | Cisco Mobility Express (AireOS) wireless controller: access points, SSIDs and Wi-Fi clients. |
 | **AdGuard Home** | `adguard-home` | DNS, query log, local rewrites and filter lists. |
 | **Cloudflare** | `cloudflare` | DNS zones and records, dynamic DNS, cache, zone security, tunnels, audit log. |
+| **WordPress** | `wordpress` | Monitoring and management of WordPress sites through the REST API: posts and drafts, comment moderation, plugins, health and latency. |
 | **Ping Monitor (Network monitor)** | `ping-monitor` | Availability and latency of HTTP(S), TCP and ICMP targets. |
 | **Network Scanner** | `network-scanner` | Network discovery: host inventory, port scan, service identification and drift detection per network segment. |
 | **Network Topology** | `network-topology` | Interactive topology map (L2/L3 and virtualization) automatically correlated from other modules (singleton). |

@@ -4,7 +4,7 @@
 // Refusés : build, privileged, devices, pid/ipc/userns/uts, network_mode host (sauf politique), env_file, secrets/configs, extends.
 import { parse } from 'yaml';
 import { DmError, isImageRef } from './validate.js';
-import { MAX_PORTS, MAX_SERVICES, MAX_YAML, FORBIDDEN_CAPS, checkMount, isIp, isName, normLabels, normStackName, port as checkPort } from './deploy-validate.js';
+import { MAX_PORTS, MAX_PORT_BINDINGS, pairPorts, MAX_SERVICES, MAX_YAML, FORBIDDEN_CAPS, checkMount, isIp, isName, normLabels, normStackName } from './deploy-validate.js';
 
 const REFUSED = ['build', 'privileged', 'devices', 'pid', 'ipc', 'userns_mode', 'uts', 'env_file', 'secrets', 'configs', 'extends', 'cgroup_parent', 'security_opt', 'sysctls', 'volumes_from', 'links', 'external_links'];
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/;
@@ -27,18 +27,18 @@ const walk = (o, vars) => (typeof o === 'string' ? interpolate(o, vars) : Array.
 const asList = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
 const dur = (v) => { if (v === undefined) return undefined; if (typeof v === 'number') return Math.round(v * 1e9); const m = /^(?:(\d+)h)?(?:(\d+)m(?!s))?(?:(\d+)s)?(?:(\d+)ms)?$/.exec(String(v)); if (!m || !String(v)) throw bad('invalid_compose', 'duration'); return (((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0)) * 1e3 + (+m[4] || 0)) * 1e6; };
 
-/** "8080:80", "127.0.0.1:8080:80/udp", "80" (sans publication) ou forme longue. */
+/** "8080:80", "50000-50100:50000-50100", "127.0.0.1:8080:80/udp", "80" (sans publication) ou forme longue. Retourne une liste (plages dépliées). */
 function parsePort(p) {
   if (typeof p === 'object' && p) {
     const proto = p.protocol ?? 'tcp'; if (!['tcp', 'udp'].includes(proto)) throw bad('invalid_port');
-    return p.published === undefined ? null : { hostPort: checkPort(p.published), containerPort: checkPort(p.target), protocol: proto, hostIp: p.host_ip && isIp(p.host_ip) ? p.host_ip : undefined };
+    return p.published === undefined ? null : pairPorts(p.published, p.target).map((pp) => ({ ...pp, protocol: proto, hostIp: p.host_ip && isIp(p.host_ip) ? p.host_ip : undefined }));
   }
-  const m = /^(?:(?:(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9A-Fa-f:]+\]):)?(\d{1,5})(?:-\d+)?:)?(\d{1,5})(?:-\d+)?(?:\/(tcp|udp))?$/.exec(String(p));
+  const m = /^(?:(?:(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9A-Fa-f:]+\]):)?(\d{1,5}(?:-\d{1,5})?):)?(\d{1,5}(?:-\d{1,5})?)(?:\/(tcp|udp))?$/.exec(String(p));
   if (!m) throw bad('invalid_port');
   if (m[2] === undefined) return null; // port exposé sans publication
   const hostIp = m[1]?.replace(/^\[|\]$/g, '');
   if (hostIp && !isIp(hostIp)) throw bad('invalid_port');
-  return { hostPort: checkPort(m[2]), containerPort: checkPort(m[3]), protocol: m[4] ?? 'tcp', hostIp };
+  return pairPorts(m[2], m[3]).map((pp) => ({ ...pp, protocol: m[4] ?? 'tcp', hostIp }));
 }
 
 function parseVolume(v, policy) {
@@ -92,8 +92,8 @@ export function parseCompose(yamlText, { stackName, vars = {}, policy = { roots:
     }
     const caps = asList(s.cap_add).map(String);
     for (const c of caps) if (FORBIDDEN_CAPS.has(c.toUpperCase().replace(/^CAP_/, ''))) throw bad('capability_forbidden', `${name}:${c}`);
-    const ports = asList(s.ports).map(parsePort).filter(Boolean);
-    if (ports.length > MAX_PORTS) throw bad('invalid_port', name);
+    const ports = asList(s.ports).map(parsePort).filter(Boolean).flat();
+    if (asList(s.ports).length > MAX_PORTS || ports.length > MAX_PORT_BINDINGS) throw bad('invalid_port', name);
     const volumes = asList(s.volumes).map((v) => parseVolume(v, policy));
     for (const v of volumes) if (v.type === 'volume') { const d = declVols[v.source]; usedVols.set(v.source, d?.external ? String(d.name ?? v.source) : String(d?.name ?? `${project}_${v.source}`)); }
     const nets = networkMode ? [] : (s.networks === undefined ? ['default'] : Array.isArray(s.networks) ? s.networks.map(String) : Object.keys(s.networks ?? {}));

@@ -31,12 +31,11 @@ function Username() {
 function Password() {
   const { t } = useTranslation();
   const save = useSaveProfile();
-  const [cur, setCur] = useState(''); const [next, setNext] = useState(''); const [again, setAgain] = useState('');
-  const valid = cur.length > 0 && next.length >= 8 && next === again;
+  const [next, setNext] = useState(''); const [again, setAgain] = useState('');
+  const valid = next.length >= 8 && next === again;
   return (
     <Section title={t('profile.credentials.passwordTitle')} hint={t('system.profile.passwordHint')}>
-      <form className="flex max-w-sm flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate({ currentPassword: cur, newPassword: next }, { onSuccess: () => { setCur(''); setNext(''); setAgain(''); } }); }}>
-        <Field label={t('system.profile.currentPassword')}><input type="password" className={inputClass} value={cur} autoComplete="current-password" maxLength={512} onChange={(e) => setCur(e.target.value)} /></Field>
+      <form className="flex max-w-sm flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate({ newPassword: next }, { onSuccess: () => { setNext(''); setAgain(''); } }); }}>
         <Field label={t('system.profile.newPassword')}><input type="password" className={inputClass} value={next} autoComplete="new-password" maxLength={512} onChange={(e) => setNext(e.target.value)} /></Field>
         <Field label={t('system.profile.confirmPassword')}><input type="password" className={inputClass} value={again} autoComplete="new-password" maxLength={512} onChange={(e) => setAgain(e.target.value)} /></Field>
         {again && next !== again && <Notice kind="error">{t('system.profile.mismatch')}</Notice>}

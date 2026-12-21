@@ -51,7 +51,7 @@
     }
   },
   "title": "Serveur FTP",
-  "empty": "Aucun serveur FTP. Ajoutez une instance depuis « Modules & instances ».",
+  "empty": "Aucun serveur FTP. Ajoutez-en un avec le bouton ci-dessous.",
   "tabs": {
     "status": "État",
     "traffic": "Activité",
@@ -212,6 +212,7 @@
     "PUBLIC_HOST": "Adresse annoncée invalide (IP ou nom d'hôte).",
     "TLS_CERT_MISSING": "FTPS activé : choisissez un certificat dans le coffre-fort.",
     "TLS_CERT_INVALID": "Certificat ou clé privée illisible.",
+    "PASV_ADDRESS_UNSET": "Adresse passive non configurée : le serveur annonce l'IP du conteneur. Renseignez l'adresse annoncée ou OLOGICOS_PUBLIC_HOST sur le satellite.",
     "CERT_EXPIRING": "Le certificat expire bientôt.",
     "CERT_EXPIRED": "Le certificat a expiré.",
     "OLOGICOS_UNAVAILABLE": "Les comptes OlogicOS ne sont pas disponibles sur ce nœud.",
@@ -248,5 +249,6 @@
     "SOURCE_UNAVAILABLE": "Stockage indisponible.",
     "SOURCE_AUTH": "Source : authentification refusée.",
     "OLOGICOS_ACCOUNT_ID": "Identifiant de compte OlogicOS invalide."
-  }
+  },
+  "addInstance": "Ajouter une instance"
 }

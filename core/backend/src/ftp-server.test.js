@@ -340,3 +340,18 @@ test('configuration invalide : résultat « down », jamais d\'exception ; port 
   const h = await rt.health(st, { force: true });
   assert.equal(h.status, 'down'); assert.ok(h.issues.includes('PORT_IN_USE'));
 });
+
+test('PASV : OLOGICOS_PUBLIC_HOST sert de repli à publicHost ; le réglage d\'instance reste prioritaire', async () => {
+  const { rt, instance } = await setup({ a: { files: {}, shareAccess: 'write' } });
+  const m = mountsJson({ name: '', source: 'file-manager:a', access: 'read' });
+  const prev = process.env.OLOGICOS_PUBLIC_HOST;
+  try {
+    process.env.OLOGICOS_PUBLIC_HOST = '203.0.113.7';
+    const st = await rt.apply(await instance({ mounts: m }));
+    assert.equal(st.publicIp, '203.0.113.7');
+    const st2 = await rt.apply(await instance({ mounts: m, publicHost: '198.51.100.9' }));
+    assert.equal(st2.publicIp, '198.51.100.9');
+    delete process.env.OLOGICOS_PUBLIC_HOST;
+    assert.equal((await rt.apply(await instance({ mounts: m }))).publicIp, null);
+  } finally { if (prev === undefined) delete process.env.OLOGICOS_PUBLIC_HOST; else process.env.OLOGICOS_PUBLIC_HOST = prev; }
+});

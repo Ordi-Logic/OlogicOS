@@ -38,7 +38,7 @@
     }
   },
   "title": "SMB server",
-  "empty": "No SMB server. Add an instance from “Modules & instances”.",
+  "empty": "No SMB server yet. Add one with the button below.",
   "tabs": {
     "status": "Status",
     "traffic": "Activity",
@@ -109,7 +109,9 @@
     "up": "Parent folder",
     "noDirs": "No sub-folders.",
     "browseFail": "Cannot list this source: type the path by hand.",
-    "close": "Close"
+    "close": "Close",
+    "rootPlaceholder": "empty = share root, or FOLDER1",
+    "rootTitle": "Share root"
   },
   "settings": {
     "title": "SMB server",
@@ -124,7 +126,7 @@
     "usersHint": "Protected: NTLMv2 (accounts below); sessions are signed. OlogicOS portal accounts cannot be used (NTLM forbids it).",
     "accountsHint": "One account per line, password of at least 8 characters. Passwords are encrypted at rest and never shown again.",
     "accountsExisting": "Stored accounts: {{names}}. To change them, enter the full list.",
-    "mountsHint": "Each folder of the share comes from a source of your choice (only sources marked “SMB file sharing” in the file manager and hosted on the same node are offered). Permissions never exceed the source's ceiling.",
+    "mountsHint": "The share root (empty name, optional) comes from one source; each named folder comes from another source and hides the same-named entry of the root. Each folder of the share comes from a source of your choice (only sources marked “SMB file sharing” in the file manager and hosted on the same node are offered). Permissions never exceed the source's ceiling.",
     "sections": {
       "server": "Server",
       "access": "Access and protection",
@@ -201,6 +203,8 @@
     "SOURCE_UNSUPPORTED": "Source cannot be used on this node.",
     "SOURCE_UNAVAILABLE": "Storage unavailable.",
     "SOURCE_AUTH": "Source: authentication refused.",
-    "OLOGICOS_ACCOUNT_ID": "Invalid OlogicOS account id."
-  }
+    "OLOGICOS_ACCOUNT_ID": "Invalid OlogicOS account id.",
+    "MOUNT_ROOT_DUP": "Several roots defined (only one is allowed)."
+  },
+  "addInstance": "Add an instance"
 }

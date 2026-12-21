@@ -64,10 +64,13 @@ export function parseMounts(raw) {
   if (arr.length > 64) return { mounts: [], errors: ['MOUNTS_TOO_MANY'] };
   const mounts = []; const seen = new Set();
   for (const m of arr) {
+    // Nom vide = racine du partage (au plus une) ; les autres montages se superposent à elle et masquent l'entrée homonyme.
     const name = String(m?.name ?? '').replace(/^[\\/]+/, '').trim();
-    if (!NAME_RE.test(name) || /[. ]$/.test(name)) { errors.push('MOUNT_NAME'); continue; }
-    try { if (splitPath(name).length !== 1) throw new Error('x'); } catch { errors.push('MOUNT_NAME'); continue; }
-    if (seen.has(name.toLowerCase())) { errors.push('MOUNT_DUP'); continue; }
+    if (name !== '') {
+      if (!NAME_RE.test(name) || /[. ]$/.test(name)) { errors.push('MOUNT_NAME'); continue; }
+      try { if (splitPath(name).length !== 1) throw new Error('x'); } catch { errors.push('MOUNT_NAME'); continue; }
+    }
+    if (seen.has(name.toLowerCase())) { errors.push(name === '' ? 'MOUNT_ROOT_DUP' : 'MOUNT_DUP'); continue; }
     seen.add(name.toLowerCase());
     const source = String(m?.source ?? '').trim();
     if (!SOURCE_RE.test(source)) errors.push('MOUNT_SOURCE');

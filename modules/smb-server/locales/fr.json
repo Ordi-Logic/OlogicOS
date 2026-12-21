@@ -38,7 +38,7 @@
     }
   },
   "title": "Serveur SMB",
-  "empty": "Aucun serveur SMB. Ajoutez une instance depuis « Modules & instances ».",
+  "empty": "Aucun serveur SMB. Ajoutez-en un avec le bouton ci-dessous.",
   "tabs": {
     "status": "État",
     "traffic": "Activité",
@@ -109,7 +109,9 @@
     "up": "Dossier parent",
     "noDirs": "Aucun sous-dossier.",
     "browseFail": "Impossible de lister cette source : saisissez le chemin à la main.",
-    "close": "Fermer"
+    "close": "Fermer",
+    "rootPlaceholder": "vide = racine du partage, ou FOLDER1",
+    "rootTitle": "Racine du partage"
   },
   "settings": {
     "title": "Serveur SMB",
@@ -124,7 +126,7 @@
     "usersHint": "Protégé : NTLMv2 (comptes ci-dessous) ; les sessions sont signées. Aucun compte du portail OlogicOS n'est utilisable (NTLM l'interdit).",
     "accountsHint": "Un compte par ligne, mot de passe de 8 caractères minimum. Les mots de passe sont chiffrés au repos et ne sont jamais réaffichés.",
     "accountsExisting": "Comptes enregistrés : {{names}}. Pour modifier, saisissez la liste complète.",
-    "mountsHint": "Chaque dossier du partage vient d'une source de votre choix (seules les sources marquées « Partage de fichiers SMB » dans le gestionnaire de fichiers, hébergées sur le même nœud, sont proposées). Les droits ne dépassent jamais le plafond de la source.",
+    "mountsHint": "La racine du partage (nom vide, facultative) vient d'une source ; chaque dossier nommé vient d'une autre source et masque l'entrée de même nom de la racine. Chaque dossier du partage vient d'une source de votre choix (seules les sources marquées « Partage de fichiers SMB » dans le gestionnaire de fichiers, hébergées sur le même nœud, sont proposées). Les droits ne dépassent jamais le plafond de la source.",
     "sections": {
       "server": "Serveur",
       "access": "Accès et protection",
@@ -201,6 +203,8 @@
     "SOURCE_UNSUPPORTED": "Source non utilisable sur ce nœud.",
     "SOURCE_UNAVAILABLE": "Stockage indisponible.",
     "SOURCE_AUTH": "Source : authentification refusée.",
-    "OLOGICOS_ACCOUNT_ID": "Identifiant de compte OlogicOS invalide."
-  }
+    "OLOGICOS_ACCOUNT_ID": "Identifiant de compte OlogicOS invalide.",
+    "MOUNT_ROOT_DUP": "Plusieurs racines définies (une seule autorisée)."
+  },
+  "addInstance": "Ajouter une instance"
 }

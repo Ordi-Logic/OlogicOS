@@ -107,7 +107,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const olo = mode === 'ologicos';
   const toggleOlo = (id: string, on: boolean) => { setOloSel((cur) => (on ? [...new Set([...cur, id])] : cur.filter((x) => x !== id))); touch(); };
   const setMount = (i: number, patch: Partial<Mount>) => { setMounts((cur) => cur.map((m, j) => (j === i ? { ...m, ...patch } : m))); touch(); };
-  const invalid = !name.trim() || mounts.length === 0 || mounts.some((m) => !m.name.trim() || !m.source);
+  const invalid = !name.trim() || mounts.length === 0 || mounts.filter((m) => !m.name.trim()).length > 1 || mounts.some((m) => !m.source);
 
   const config = () => {
     const out: Record<string, unknown> = {};
@@ -234,7 +234,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
           {mounts.map((m, i) => (
             <div key={i} className="grid grid-cols-1 gap-2 rounded-md border border-hud-border p-2 md:grid-cols-2" data-testid={`smb-mount-${i}`}>
               <label className="flex flex-col gap-1 text-sm">{t('mount.name')}
-                <input className={inputClass} value={m.name} placeholder="FOLDER1" onChange={(e) => setMount(i, { name: e.target.value })} data-testid={`smb-mount-name-${i}`} />
+                <input className={inputClass} value={m.name} placeholder={t('mount.rootPlaceholder')} onChange={(e) => setMount(i, { name: e.target.value })} data-testid={`smb-mount-name-${i}`} />
               </label>
               <label className="flex flex-col gap-1 text-sm">{t('mount.source')}
                 <select className={inputClass} value={m.source} onChange={(e) => setMount(i, { source: e.target.value })} data-testid={`smb-mount-source-${i}`}>
@@ -268,7 +268,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
               <div className="md:col-span-2"><Button onClick={() => { setMounts((cur) => cur.filter((_, j) => j !== i)); touch(); }}>{t('mount.remove')}</Button></div>
             </div>
           ))}
-          <div><Button onClick={() => { setMounts((cur) => [...cur, blank()]); touch(); }} data-testid="smb-mount-add">{t('mount.add')}</Button></div>
+          <div><Button onClick={() => { setMounts((cur) => [...cur, { ...blank(), name: cur.some((m) => !m.name.trim()) ? 'FOLDER' + (cur.length + 1) : '' }]); touch(); }} data-testid="smb-mount-add">{t('mount.add')}</Button></div>
         </div>
       </HudPanel>
       <div className="flex items-center gap-2">

@@ -7,6 +7,7 @@ import { useSystemNav } from '../store/updater';
 const sections = [
   { id: 'integrations', icon: 'plug', admin: true, C: lazy(() => import('./system/IntegrationsSection')) },
   { id: 'updates', icon: 'download', admin: true, C: lazy(() => import('./system/UpdatesSection')) },
+  { id: 'identity', icon: 'shield', admin: true, C: lazy(() => import('./system/IdentityProvidersSection')) },
   { id: 'license', icon: 'key', admin: true, C: lazy(() => import('./system/LicenseSection')) },
   { id: 'satellites', icon: 'server', admin: true, C: lazy(() => import('./system/SatellitesSection')) },
   { id: 'modules', icon: 'layers', admin: true, C: lazy(() => import('./system/ModulesSection')) },

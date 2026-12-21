@@ -1,6 +1,6 @@
-export const FEATURES = Object.freeze(['ai-copilot', 'report-builder', 'incident-escalation', 'auto-updater', 'integrations-pro', 'satellites', 'cluster']);
+export const FEATURES = Object.freeze(['ai-copilot', 'report-builder', 'incident-escalation', 'auto-updater', 'integrations-pro', 'satellites', 'cluster', 'external-auth']);
 /** Fonctionnalités réservées à l'édition enterprise : ignorées dans toute clé d'un autre palier. */
-export const ENTERPRISE_ONLY = Object.freeze(['satellites', 'cluster']);
+export const ENTERPRISE_ONLY = Object.freeze(['satellites', 'cluster', 'external-auth']);
 export const TIERS = Object.freeze(['community', 'pro', 'enterprise']);
 export const GRACE_DAYS = 14;
 export const COMMUNITY_MAX_INSTANCES = 5;

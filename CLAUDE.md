@@ -3,8 +3,6 @@
 Ce fichier définit l'architecture, les invariants et les conventions globales. **Toute modification ou création de code doit impérativement respecter ces règles.**
 *(Spécificités par module : `modules/<id>/CLAUDE.md` · Références API détaillées : `.claude/rules/`).*
 
----
-
 ## 1. Vision & Architecture Monorepo (npm workspaces)
 
 Plateforme **OlogicOS** (éditeur **Ordi-Logic**) : **WebOS modulaire** doublée d'un **Serveur MCP (Model Context Protocol)** centralisé.
@@ -15,8 +13,6 @@ Plateforme **OlogicOS** (éditeur **Ordi-Logic**) : **WebOS modulaire** doublée
 - **`core/frontend` :** React, TypeScript strict, Vite, Tailwind CSS, Zustand, i18next.
 - **`core/shared` :** JSON Schemas (`module.schema.json`) et types TypeScript partagés.
 - **`modules/*` :** Modules autonomes auto-découverts au démarrage (backend) et à la compilation via `import.meta.glob` (frontend).
-
----
 
 ## 2. Règles d'Or (Invariants Non Négociables)
 
@@ -34,8 +30,6 @@ Plateforme **OlogicOS** (éditeur **Ordi-Logic**) : **WebOS modulaire** doublée
 4. **Bilinguisme (FR / EN) & Multi-Thème**
    - **Zéro texte en dur** dans React : `useTranslation('mod:<id>')` avec `locales/fr.json` et `locales/en.json`.
    - **Zéro couleur hexadécimale en dur** dans le JSX/CSS des modules : utiliser uniquement les tokens `hud-*` (`bg-hud-surface`, `text-hud-primary`, `border-hud-accent`, `shadow-hud-glow`, `text-hud-ok|warn|danger`…).
-
----
 
 ## 3. Contrat d'un Module (`/modules/<module-id>`)
 
@@ -67,8 +61,6 @@ modules/<module-id>/
 
 Chaque API `ctx.*` optionnelle n'est injectée que si la permission est déclarée. Table complète (permission → API → contrainte) : **`.claude/rules/module-permissions.md`**. Permissions : `mcp:invoke`, `realtime:user|session`, `ssh:federate`, `events:subscribe`, `catalog:read`, `alerts:read`, `users:credential|resolve|verify`, `instances:manage|read`, `system:policy`, `integrations:use`, `sso:portal`, `metrics:read`, `license:read`, `storage:access`, `net:listen`, `satellites:fanout`.
 
----
-
 ## 4. Conventions Événements, Jobs & MCP
 
 - **Événements :** `<moduleId>.<event>` (déclarés dans `module.json`, traduits dans `events.<nom>`). Seuls `warning`+ ou `persist: true` sont stockés dans `system_events`.
@@ -79,16 +71,12 @@ Chaque API `ctx.*` optionnelle n'est injectée que si la permission est déclar�
   - Secrets via l'IA : `core_generate_secret` → jeton `secretref:<id>` (jamais en clair dans le chat), ou `approvalSecrets: { fields, bind }` pour saisie humaine sur la carte d'approbation.
   - Chaque module (hors `_template`) doit déclarer `copilot.recipes[]`.
 
----
-
 ## 5. Architecture des Sous-Systèmes du Cœur (Références)
 Détails dans `.claude/rules/core-subsystems.md` (chargé en travaillant sur `core/backend/**`) et `docs/` :
 
 - Intégrations (`integrations/`) · Mises à jour (`updater/`, `docs/mise-a-jour.md`) · Alertes (`alerts/`, `docs/regles-alertes.md`) · Scalabilité (`events/`, `docs/scalabilite.md`)
-- Pocket PWA (`docs/pocket-pwa.md`) · Setup Mode (`bootstrap/`, `setup/`) · Licences (`licensing/`, `docs/licences.md`) · 2FA/Coffre (`docs/2fa.md`, `docs/coffre-fort.md`)
+- Pocket PWA (`docs/pocket-pwa.md`) · Setup Mode (`bootstrap/`, `setup/`) · Licences (`licensing/`, `docs/licences.md`) · 2FA/Coffre (`docs/2fa.md`, `docs/coffre-fort.md`) · Identité externe LDAP/AD & OIDC (`auth/external/`, `docs/fournisseurs-identite.md`)
 - Fichiers (`storage/`, `docs/gestionnaire-fichiers.md`) · Serveurs Web/SMB/FTP (`listeners/`, `docs/serveurs-web.md`, `docs/serveur-smb.md`, `docs/serveur-ftp.md`, `modules/<id>/CLAUDE.md`) · Impression (`modules/printers/CLAUDE.md`) · Satellites/Cluster (`docs/satellites.md`, `docs/cluster.md`)
-
----
 
 ## 6. Commandes & Définition de « Terminé »
 

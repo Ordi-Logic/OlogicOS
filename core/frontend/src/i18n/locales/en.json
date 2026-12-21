@@ -35,6 +35,18 @@
       "use": "Sign in with a service account",
       "back": "Standard sign-in",
       "hint": "A service account gives no console access: it only identifies you to the requesting site."
+    },
+    "source": "Sign-in source",
+    "localAccount": "Local account",
+    "username": "Username",
+    "loginWith": "Sign in with {{name}}",
+    "providerErrors": {
+      "invalid_credentials": "Invalid credentials.",
+      "not_provisioned": "Your account is not authorised: contact an administrator.",
+      "account_conflict": "A local account already exists with this address: contact an administrator.",
+      "LICENSE_FEATURE_REQUIRED": "External authentication is not included in the license.",
+      "provider_misconfigured": "The identity provider is misconfigured.",
+      "provider_unavailable": "The identity provider is unreachable."
     }
   },
   "common": {
@@ -590,7 +602,8 @@
       "updates": "Updates & Versions",
       "license": "License & Edition",
       "satellites": "Satellites (remote sites)",
-      "modules": "Visible modules"
+      "modules": "Visible modules",
+      "identity": "Identity providers"
     },
     "errors": {
       "generic": "Something went wrong. Please retry.",
@@ -1314,7 +1327,8 @@
         "incident-escalation": "Incident escalation",
         "auto-updater": "Automatic updates",
         "integrations-pro": "Pro integrations",
-        "satellites": "Satellites (remote sites)"
+        "satellites": "Satellites (remote sites)",
+        "external-auth": "External authentication (LDAP/AD, OIDC)"
       },
       "activateTitle": "Activate a license",
       "activateHint": "Paste the key received from Ordi-Logic (OLOGIC-V1…). It applies immediately, no restart needed.",
@@ -1339,6 +1353,126 @@
       "hint": "An unchecked module disappears from the interface for all users (Applications menu, Modules & instances, desktop, mobile). Its instances, monitoring, alerts and MCP tools keep running.",
       "search": "Search modules…",
       "show": "Show {{name}}"
+    },
+    "identity": {
+      "hint": "Let users sign in with your organisation's directory (Active Directory, OpenLDAP) or an OIDC SSO (Entra ID, Keycloak, Okta…). Accounts are created at first sign-in; local accounts always remain available.",
+      "unlicensed": "External authentication requires a Pro or Enterprise license. Existing providers stay disabled until the feature is included.",
+      "addLdap": "Add LDAP / Active Directory",
+      "addOidc": "Add an OIDC SSO",
+      "empty": "No identity provider configured.",
+      "type": {
+        "ldap": "LDAP / AD",
+        "oidc": "OIDC"
+      },
+      "on": "active",
+      "off": "disabled",
+      "createTitle": {
+        "ldap": "New LDAP / Active Directory provider",
+        "oidc": "New OIDC provider"
+      },
+      "editTitle": "Edit “{{name}}”",
+      "deleteTitle": "Delete provider",
+      "deleteConfirm": "Delete “{{name}}”? Accounts coming from it will be suspended and their sessions closed.",
+      "name": "Name shown on the sign-in screen",
+      "preset": "Template",
+      "presetPick": "Pick a template…",
+      "presets": {
+        "ad": "Active Directory",
+        "openldap": "OpenLDAP",
+        "custom": "Custom"
+      },
+      "secretKeep": "Leave empty to keep the current secret.",
+      "f": {
+        "url": "Server URL",
+        "startTls": "STARTTLS",
+        "tlsRejectUnauthorized": "Verify the server certificate",
+        "caCert": "Certificate authority (PEM)",
+        "caCertHint": "Optional: internal CA if unknown to the system.",
+        "bindDn": "Service account DN",
+        "bindPassword": "Service account password",
+        "baseDn": "Search base DN",
+        "userFilter": "User filter",
+        "userFilterHint": "{username} is replaced by the (escaped) typed username.",
+        "usernameAttr": "Username attribute",
+        "emailAttr": "Email attribute",
+        "nameAttr": "Name attribute",
+        "groupMode": "Group lookup",
+        "groupAttr": "Groups attribute",
+        "groupBaseDn": "Groups base DN",
+        "groupFilter": "Groups filter ({dn}, {username})",
+        "issuer": "Issuer",
+        "clientId": "Client ID",
+        "clientSecret": "Client secret",
+        "clientSecretHint": "Optional for a public client (PKCE).",
+        "clientAuth": "Client authentication",
+        "scopes": "Scopes",
+        "groupsClaim": "Groups claim",
+        "emailClaim": "Email claim",
+        "nameClaim": "Name claim",
+        "usernameClaim": "Username claim",
+        "redirectBase": "OlogicOS public URL",
+        "redirectBaseHint": "Optional: set it behind a proxy if the detected address is wrong.",
+        "allowHttp": "Allow HTTP (testing only)",
+        "allowHttpHint": "Discouraged: the provider should use HTTPS."
+      },
+      "groupModes": {
+        "memberOf": "memberOf attribute",
+        "search": "Group search",
+        "none": "None"
+      },
+      "redirectUri": "Redirect URI to register at the provider",
+      "redirectHint": "The id is assigned on save: reopen this provider to get the final URI.",
+      "provisioning": "Accounts and permissions",
+      "enabled": "Provider enabled",
+      "autoCreate": "Create the account at first sign-in",
+      "autoCreateHint": "Otherwise only accounts that already exist can sign in.",
+      "defaultRole": "Default role",
+      "defaultRoleHint": "No module is granted by default: use OlogicOS groups.",
+      "defaultGroups": "Default OlogicOS groups",
+      "mappings": "External group mapping",
+      "mappingsHint": "External group name or DN (case-insensitive) → role and/or OlogicOS group. Re-synchronised at every sign-in.",
+      "mapMatch": "External group",
+      "mapRole": "Role",
+      "mapGroup": "OlogicOS group",
+      "mapNoRole": "— role —",
+      "mapNoGroup": "— group —",
+      "addMapping": "Add a mapping",
+      "allowAdmin": "Allow granting the administrator role",
+      "allowAdminHint": "Enable with care: every member of the matching external group becomes an administrator.",
+      "testUser": "Test username (optional)",
+      "test": "Test connection",
+      "testOk": "Connection successful",
+      "testFailed": "Failed: {{reason}}",
+      "userFound": "user found",
+      "userNotFound": "user not found",
+      "userAmbiguous": "several matches (filter too broad)",
+      "errors": {
+        "generic": "An error occurred. Check the configuration.",
+        "name_taken": "This name is already in use.",
+        "secret_required": "The secret must be entered again (the target changed or it is required).",
+        "url_invalid": "Invalid URL.",
+        "url_scheme": "Unsupported scheme (ldap:// or ldaps://).",
+        "url_credentials": "The URL must not contain credentials.",
+        "url_forbidden": "Address not allowed.",
+        "tls_conflict": "STARTTLS is incompatible with ldaps://.",
+        "bindDn_required": "The service account DN is required.",
+        "baseDn_required": "The base DN is required.",
+        "userFilter_required": "The user filter is required.",
+        "userFilter_placeholder": "The filter must contain {username}.",
+        "groupSearch_required": "Groups DN and filter are required.",
+        "issuer_url_invalid": "Invalid issuer.",
+        "issuer_url_scheme": "The issuer must use HTTPS.",
+        "issuer_url_forbidden": "Issuer address not allowed.",
+        "issuer_https_required": "The issuer must use HTTPS.",
+        "issuer_url_credentials": "The URL must not contain credentials.",
+        "clientId_required": "The client ID is required.",
+        "defaultRole_invalid": "Invalid default role.",
+        "bind_failed": "The service account was rejected by the directory.",
+        "UNAVAILABLE": "Server unreachable.",
+        "MISCONFIGURED": "Configuration rejected (address, certificate or issuer).",
+        "INVALID_CREDENTIALS": "Credentials rejected.",
+        "LICENSE_FEATURE_REQUIRED": "Feature not included in the license."
+      }
     }
   },
   "integrationPicker": {
@@ -1849,6 +1983,8 @@
       "name": "Group",
       "members": "Members",
       "modules": "Modules"
-    }
+    },
+    "externalBadge": "external",
+    "externalHint": "Account managed by an external identity provider: role and groups are re-synchronised at every sign-in and the password is not managed here."
   }
 }

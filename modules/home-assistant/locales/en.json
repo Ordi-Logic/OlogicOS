@@ -43,7 +43,8 @@
     "noPinned": "No pinned entity. Open the explorer and click the star.",
     "open": "Open Home Assistant",
     "more": "+{{count}} more",
-    "offline": "Offline: last known states"
+    "offline": "Offline: last known states",
+    "updates": "{{count}} update(s)"
   },
   "header": {
     "version": "Home Assistant {{version}}",
@@ -56,7 +57,9 @@
     "dashboard": "Dashboard & Energy",
     "explorer": "Entity explorer",
     "scenes": "Scenes & Scripts",
-    "security": "Cameras & Security"
+    "security": "Cameras & Security",
+    "updates": "Updates",
+    "system": "System"
   },
   "dashboard": {
     "energy": "Energy",
@@ -78,7 +81,14 @@
     "allAreas": "All rooms",
     "total_one": "{{count}} entity",
     "total_other": "{{count}} entities",
-    "columns": { "name": "Name", "entity": "Identifier", "domain": "Domain", "state": "State", "area": "Room", "actions": "Actions" },
+    "columns": {
+      "name": "Name",
+      "entity": "Identifier",
+      "domain": "Domain",
+      "state": "State",
+      "area": "Room",
+      "actions": "Actions"
+    },
     "attributes": "Attributes",
     "unit": "Unit",
     "deviceClass": "Device class",
@@ -231,13 +241,21 @@
     "not_synced": "Synchronization in progress",
     "too_many_pins": "Maximum number of pins reached",
     "token_required": "Enter the token: the URL has changed",
-    "error": "Unexpected error"
+    "error": "Unexpected error",
+    "UNSUPPORTED": "Not supported by this Home Assistant version.",
+    "BUSY": "An installation is already in progress.",
+    "CONFIG_INVALID": "Invalid configuration: restart refused."
   },
   "events": {
     "entity_changed": "Home Assistant entity changed",
     "connection_lost": "Home Assistant connection lost",
     "connection_restored": "Home Assistant connection restored",
-    "action": "Control action"
+    "action": "Control action",
+    "update": {
+      "available": "Home Assistant update available",
+      "installed": "Home Assistant update installed",
+      "failed": "Home Assistant update failed"
+    }
   },
   "eventDetails": {
     "connection_lost": "{{code}}"
@@ -245,5 +263,36 @@
   "eventActions": {
     "pin.add": "Pinned {{target}}",
     "pin.remove": "Unpinned {{target}}"
+  },
+  "updates": {
+    "upToDate": "Home Assistant and its components are up to date.",
+    "install": "Install",
+    "skip": "Skip",
+    "notes": "Release notes",
+    "backupFirst": "Back up first",
+    "confirmInstall": "Install “{{name}}” ({{from}} → {{to}})? Home Assistant or a component may restart.",
+    "started": "Installation of “{{name}}” started.",
+    "skippedNotice": "Version of “{{name}}” skipped.",
+    "installing": "Installing…",
+    "installingPct": "Installing: {{pct}}%"
+  },
+  "system": {
+    "config": "Configuration",
+    "checkConfig": "Check configuration",
+    "restart": "Restart Home Assistant",
+    "confirmRestart": "Restart Home Assistant? Automations and devices will be interrupted for a few minutes.",
+    "restarting": "Restart requested.",
+    "configOk": "Configuration is valid.",
+    "configInvalid": "Configuration is invalid:",
+    "backups": "Backups",
+    "createBackup": "Create a backup",
+    "noBackups": "No backups.",
+    "backupStarted": "Backup started.",
+    "automations": "Automations",
+    "scripts": "Scripts",
+    "enable": "Enable",
+    "disable": "Disable",
+    "trigger": "Trigger",
+    "run": "Run"
   }
 }

@@ -1,17 +1,18 @@
 import { createClient, baseUrlOf, HaError } from './client.js';
 import { ensureSession, loadPins, upsertPin, removePin, reorderPins, audit, runService } from './state.js';
 import * as A from './actions.js';
+import * as O from './ops.js';
 import { isEntityId } from './filter.js';
 
 const MASK = '********';
 const str = (max = 255) => ({ type: 'string', maxLength: max });
 const params = { type: 'object', required: ['id'], properties: { id: str(64) } };
-const known = (e) => e instanceof HaError || ['invalid_input', 'NOT_FOUND', 'NOT_CONNECTED', 'SERVICE_FAILED', 'FORBIDDEN', 'too_many_pins', 'not_synced', 'INVALID_ENTITY'].includes(e?.code);
+const known = (e) => e instanceof HaError || ['invalid_input', 'NOT_FOUND', 'NOT_CONNECTED', 'SERVICE_FAILED', 'FORBIDDEN', 'too_many_pins', 'not_synced', 'INVALID_ENTITY', 'UNSUPPORTED', 'BUSY', 'CONFIG_INVALID'].includes(e?.code);
 
 // Traduit une erreur en réponse HTTP : code seulement, jamais le message brut ni de secret.
 function toHttp(e) {
-  const bad = ['invalid_input', 'invalid_target', 'invalid_request', 'INVALID_ENTITY', 'too_many_pins'];
-  const statusCode = bad.includes(e.code) ? 400 : e.code === 'NOT_FOUND' ? 404 : e.code === 'FORBIDDEN' ? 403
+  const bad = ['invalid_input', 'invalid_target', 'invalid_request', 'INVALID_ENTITY', 'too_many_pins', 'UNSUPPORTED', 'CONFIG_INVALID'];
+  const statusCode = bad.includes(e.code) ? 400 : e.code === 'BUSY' ? 409 : e.code === 'NOT_FOUND' ? 404 : e.code === 'FORBIDDEN' ? 403
     : ['NOT_CONNECTED', 'not_synced'].includes(e.code) ? 503 : 502;
   return Object.assign(new Error(e.code ?? 'error'), { statusCode });
 }
@@ -133,4 +134,30 @@ export async function createRoutes(ctx) {
     const call = A.validateCall({ domain: req.params.domain, service: req.params.service, entityId: req.body.entityId, data: req.body.data }, s.cache);
     return runService(ctx, inst, s, call, { userId: userOf(req) });
   }));
+
+  // ── Mises à jour (entités update.*) ─────────────────────────────────────────────────────────
+  const entityParams = { type: 'object', required: ['id', 'entityId'], properties: { id: str(64), entityId: str(150) } };
+  router.get('/instances/:id/updates', {
+    schema: { params, querystring: { type: 'object', properties: { all: { type: 'boolean', default: false } } } },
+  }, withInstance(async (inst, req) => O.getUpdates(await ensureSession(ctx, inst), { all: req.query.all })));
+
+  router.post('/instances/:id/updates/:entityId/install', {
+    schema: { params: entityParams, body: { type: 'object', additionalProperties: false, properties: { backup: { type: 'boolean' }, version: str(64) } } }, ...act,
+  }, withInstance(async (inst, req) => O.installUpdate(ctx, inst, await ensureSession(ctx, inst), { entityId: req.params.entityId, ...req.body }, { userId: userOf(req) })));
+
+  router.post('/instances/:id/updates/:entityId/skip', {
+    schema: { params: entityParams, body: { type: 'object', additionalProperties: false, properties: { clear: { type: 'boolean' } } } }, ...act,
+  }, withInstance(async (inst, req) => O.skipUpdate(ctx, inst, await ensureSession(ctx, inst), { entityId: req.params.entityId, clear: req.body?.clear }, { userId: userOf(req) })));
+
+  // ── Système : sauvegardes, configuration, redémarrage ───────────────────────────────────────
+  router.get('/instances/:id/backups', { schema: { params } }, withInstance(async (inst) => O.listBackups(await ensureSession(ctx, inst))));
+  router.post('/instances/:id/backups', { schema: { params }, ...act }, withInstance(async (inst, req) => O.createBackup(ctx, inst, await ensureSession(ctx, inst), { userId: userOf(req) })));
+  router.post('/instances/:id/system/check-config', { schema: { params }, ...act }, withInstance(async (inst) => O.checkConfig(await ensureSession(ctx, inst))));
+  router.post('/instances/:id/system/restart', { schema: { params }, ...act }, withInstance(async (inst, req) => O.restart(ctx, inst, await ensureSession(ctx, inst), { userId: userOf(req) })));
+
+  // ── Automations et scripts ──────────────────────────────────────────────────────────────────
+  router.get('/instances/:id/automations', { schema: { params } }, withInstance(async (inst) => O.listAutomations(await ensureSession(ctx, inst))));
+  router.post('/instances/:id/automations/:entityId', {
+    schema: { params: entityParams, body: { type: 'object', required: ['action'], additionalProperties: false, properties: { action: { enum: ['enable', 'disable', 'trigger', 'run'] } } } }, ...act,
+  }, withInstance(async (inst, req) => O.setAutomation(ctx, inst, await ensureSession(ctx, inst), { entityId: req.params.entityId, action: req.body.action }, { userId: userOf(req) })));
 }

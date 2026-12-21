@@ -15,9 +15,13 @@ const SERVICES = {
   cover: { open_cover: noData, close_cover: noData, stop_cover: noData },
   scene: { turn_on: noData },
   script: { turn_on: noData },
+  automation: { turn_on: noData, turn_off: noData, toggle: noData, trigger: noData },
+  update: { install: updateInstall, skip: noData, clear_skipped: noData },
 };
+/** Services système sans entité cible (domaine `homeassistant`). */
+const SYSTEM_SERVICES = new Set(['restart', 'check_config']);
 /** Domaines dont l'action agit sur le monde physique ou exécute du code : signalés dans l'audit et par les outils MCP. */
-const SENSITIVE = new Set(['switch', 'cover', 'lock', 'script', 'input_boolean']);
+const SENSITIVE = new Set(['switch', 'cover', 'lock', 'script', 'input_boolean', 'automation', 'update', 'homeassistant']);
 
 export const isSensitive = (domain) => SENSITIVE.has(domain);
 export const allowedServices = () => Object.fromEntries(Object.entries(SERVICES).map(([d, s]) => [d, Object.keys(s)]));
@@ -28,6 +32,17 @@ const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : 
 const finite = (v, min, max) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : bad());
 
 function noData(d) { if (Object.keys(d).length) bad(); return {}; }
+
+const VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9._+\-]{0,63}$/;
+function updateInstall(d) {
+  const out = {};
+  for (const [k, v] of Object.entries(d)) {
+    if (k === 'backup') out[k] = typeof v === 'boolean' ? v : bad();
+    else if (k === 'version') out[k] = typeof v === 'string' && VERSION_RE.test(v) ? v : bad();
+    else bad();
+  }
+  return out;
+}
 
 function lightData(d) {
   const out = {};
@@ -69,6 +84,12 @@ export function validateCall({ domain, service, entityId, data } = {}, cache) {
   if (!cache?.get(entityId)) bad('NOT_FOUND');
   const raw = data === undefined || data === null ? {} : isObj(data) ? data : bad();
   return { domain, service, entityId, data: handler(raw) };
+}
+
+/** Service système sans entité (restart, check_config) : { service } → forme canonique. */
+export function validateSystemCall({ service } = {}) {
+  if (typeof service !== 'string' || !SYSTEM_SERVICES.has(service)) bad();
+  return { domain: 'homeassistant', service, entityId: undefined, data: {} };
 }
 
 /** Épingle : { entityId, label (≤ 60, sans caractère de contrôle), category ∈ CATEGORIES }. */

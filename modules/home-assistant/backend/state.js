@@ -104,14 +104,16 @@ export async function audit(ctx, instance, action, target, result, userId) {
  * Exécute un appel de service DÉJÀ validé (actions.validateCall) : WebSocket si la session est live, sinon repli REST.
  * Audit dans tous les cas ; la cible ne contient jamais de données libres.
  */
-export async function runService(ctx, inst, session, call, { userId, prefix = '' } = {}) {
+export async function runService(ctx, inst, session, call, { userId, prefix = '', acceptTimeout = false } = {}) {
   const action = `${prefix}${isSensitive(call.domain) ? 'service.sensitive' : 'service'}`;
-  const target = `${call.domain}.${call.service}:${call.entityId}`;
+  const target = `${call.domain}.${call.service}${call.entityId ? `:${call.entityId}` : ''}`;
   try {
-    const r = session?.live ? await session.callService(call) : await createClient(inst.config, ctx, { timeoutMs: 8000 }).callService(call);
+    const r = session?.live ? await session.callService(call, acceptTimeout ? { timeoutMs: 10_000 } : {}) : await createClient(inst.config, ctx, { timeoutMs: 8000 }).callService(call);
     await audit(ctx, inst, action, target, 'ok', userId);
     return r;
   } catch (e) {
+    // Installation longue : HA répond à la fin ; un délai dépassé signifie « démarrée », le suivi passe par l'état de l'entité.
+    if (acceptTimeout && e.code === 'TIMEOUT') { await audit(ctx, inst, action, target, 'accepted', userId); return { ok: true, started: true }; }
     await audit(ctx, inst, action, target, e.code ?? 'error', userId);
     throw e;
   }

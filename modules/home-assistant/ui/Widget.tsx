@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { StatusDot, useInstances, useOpenWorkspace, type WidgetProps } from '@ologicos/sdk';
-import { MODULE, connClass, fmtValue, fmtWatts, useHA, watts, type Entity } from './useHomeAssistant';
+import { MODULE, connClass, fmtValue, fmtWatts, useHA, useUpdates, watts, type Entity } from './useHomeAssistant';
 import EntityTile from './components/EntityTile';
 
 const MAX_TILES = 6;
@@ -11,6 +11,7 @@ function Single({ instanceId, compact }: { instanceId: string; compact: boolean 
   const { data = [] } = useInstances(MODULE);
   const inst = data.find((i) => i.id === instanceId);
   const ha = useHA(instanceId);
+  const updates = useUpdates(instanceId);
   const openWorkspace = useOpenWorkspace();
   const conn = ha.connection;
   const pins = ha.state?.pinned ?? [];
@@ -33,6 +34,7 @@ function Single({ instanceId, compact }: { instanceId: string; compact: boolean 
       <div className="flex items-center justify-between gap-2">
         <button type="button" className="truncate text-left text-sm font-medium hover:text-hud-primary" aria-label={t('widget.open')} onClick={() => openWorkspace(MODULE, { instanceId })}>{inst?.name ?? '—'}</button>
         <span className="flex items-center gap-2">
+          {updates.count > 0 && <button type="button" className="rounded border border-hud-warn px-1 text-xs text-hud-warn" data-testid="ha-updates-pill" onClick={() => openWorkspace(MODULE, { instanceId })}>{t('widget.updates', { count: updates.count })}</button>}
           <span className={`text-xs ${connClass[state]}`} role="status" data-testid="ha-conn"><span aria-hidden="true">{state === 'live' ? '● ' : '○ '}</span>{t(`connection.${state}`)}</span>
           {inst && <StatusDot status={inst.status} label={false} />}
         </span>

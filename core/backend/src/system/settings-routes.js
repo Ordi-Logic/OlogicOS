@@ -1,3 +1,5 @@
+import { createDuoClient } from '../auth/duo.js';
+
 const adminOnly = (app) => ({ preHandler: app.requireRole('admin') });
 const PRINCIPAL = Object.freeze({ type: 'core', name: 'core-ui', modules: ['*'], role: 'admin' });
 
@@ -33,6 +35,17 @@ export async function settingsRoutes(app, { settings, auditRepo, notifier, db, r
     const r = await notifier.send({ title: settings.get().general.instanceName, text: 'Test de notification / Test notification' });
     audit(req, 'settings.notify_test', { outcome: r.ok ? 'success' : 'failure', meta: { reason: r.code } });
     return r.ok ? { ok: true } : reply.code(502).send({ error: 'notify_failed', code: r.code });
+  });
+
+  // Test de connexion Duo (ping puis appel signé /check) avec la config enregistrée ; aucun détail brut n'est renvoyé.
+  app.post('/api/system/duo/test', { ...admin, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const duo = createDuoClient({ getConfig: () => settings.getDuoConfig?.() ?? null, fetchImpl: (...a) => (app.duoFetch ?? fetch)(...a) });
+    try { await duo.ping(); await duo.check(); } catch (e) {
+      audit(req, 'settings.duo_test', { outcome: 'failure', meta: { reason: e.code } });
+      return reply.code(502).send({ error: 'duo_test_failed', code: e.code ?? 'DUO_ERROR' });
+    }
+    audit(req, 'settings.duo_test', { outcome: 'success' });
+    return { ok: true };
   });
 
   app.get('/api/system/db-stats', admin, async () => {

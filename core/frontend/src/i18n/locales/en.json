@@ -29,7 +29,16 @@
       "useApp": "Use my authenticator app",
       "trust": "This device is secure (don’t ask again for {{days}} days)",
       "back": "Back to sign-in",
-      "expired": "Verification expired or too many attempts: please sign in again."
+      "expired": "Verification expired or too many attempts: please sign in again.",
+      "useDuo": "Use Duo Mobile",
+      "duoTitle": "Approve the sign-in in Duo Mobile",
+      "duoHint": "A notification was sent to your phone. Open Duo Mobile and tap “Approve”.",
+      "duoSending": "Sending notification…",
+      "duoDenied": "Sign-in denied on Duo Mobile.",
+      "duoResend": "Resend notification",
+      "duoUnavailable": "Duo is unavailable. Use your TOTP app or a backup code.",
+      "duoNotAvailable": "Duo is not available for this account (device not enrolled or access denied).",
+      "duoUseCode": "Enter a code instead"
     },
     "serviceAccount": {
       "use": "Sign in with a service account",
@@ -685,7 +694,26 @@
           "ip": "IP",
           "lastUsed": "Last used",
           "expires": "Expires"
-        }
+        },
+        "duoTitle": "Duo Mobile",
+        "duoHint": "Approve sign-ins with a push notification in the Duo Mobile app. Can be used alongside or instead of a TOTP app.",
+        "duoStatusOn": "Duo Mobile active",
+        "duoStatusOff": "Duo Mobile inactive",
+        "duoEnable": "Enable Duo Mobile",
+        "duoDisable": "Disable Duo Mobile",
+        "duoWizardTitle": "Enable Duo Mobile",
+        "duoScan": "In the Duo Mobile app, tap “+”, then scan this QR code. Activation is detected automatically.",
+        "duoWaiting": "Waiting for activation on your phone…",
+        "duoPushScan": "This identifier is already linked to a Duo device. Approve the notification sent to your phone to confirm.",
+        "duoActivationLink": "Open activation link",
+        "duoDenied": "Notification denied: Duo Mobile was not enabled.",
+        "duoExpired": "The QR code has expired. Start again.",
+        "duoDisabledByAdmin": "Duo is not enabled by the administrator.",
+        "duoUnavailable": "Duo is unreachable. Try again later.",
+        "duoDisableTitle": "Disable Duo Mobile",
+        "duoDisableHint": "Enter your password and a code from your TOTP app or a backup code.",
+        "duoEnabledOk": "Duo Mobile is enabled.",
+        "duoNoOtherFactor": "Duo is your only second factor: the backup codes below are your only fallback if Duo is unavailable."
       }
     },
     "users": {
@@ -1473,6 +1501,19 @@
         "INVALID_CREDENTIALS": "Credentials rejected.",
         "LICENSE_FEATURE_REQUIRED": "Feature not included in the license."
       }
+    },
+    "duo": {
+      "title": "Duo Security (Duo Mobile)",
+      "hint": "Push-notification second factor (Duo Auth API). Each user chooses Duo and/or TOTP. Create an “Auth API” application in the Duo Admin Panel.",
+      "enabled": "Enable Duo Mobile",
+      "apiHost": "API hostname",
+      "ikey": "Integration key (ikey)",
+      "skey": "Secret key (skey)",
+      "skeyPlaceholder": "Leave empty to keep the current key",
+      "test": "Test connection",
+      "testOk": "Connected to Duo.",
+      "testFail": "Could not connect to Duo (wrong host, ikey or skey, or Duo unreachable).",
+      "needSave": "Save the settings before testing."
     }
   },
   "integrationPicker": {

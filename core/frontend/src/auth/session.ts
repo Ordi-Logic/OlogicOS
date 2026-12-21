@@ -86,7 +86,8 @@ export async function bootstrap(): Promise<void> {
 }
 
 /** Résultat de l'étape 1 : session ouverte, ou second facteur requis (jeton de défi à durée courte). */
-export type LoginResult = { requires2FA: false } | { requires2FA: true; challengeToken: string; trustedDeviceDays: number };
+export interface SecondFactorMethods { totp: boolean; duo: boolean }
+export type LoginResult = { requires2FA: false } | { requires2FA: true; challengeToken: string; trustedDeviceDays: number; methods: SecondFactorMethods };
 
 export async function login(email: string, password: string, providerId?: string): Promise<LoginResult> {
   const res = await fetch('/api/auth/login', {
@@ -95,8 +96,8 @@ export async function login(email: string, password: string, providerId?: string
   });
   const body = await parse(res);
   if (!res.ok) throw toError(res, body);
-  const b = body as { requires2FA?: boolean; challengeToken?: string; trustedDeviceDays?: number; accessToken?: string; user?: User };
-  if (b.requires2FA && b.challengeToken) return { requires2FA: true, challengeToken: b.challengeToken, trustedDeviceDays: b.trustedDeviceDays ?? 0 };
+  const b = body as { requires2FA?: boolean; challengeToken?: string; trustedDeviceDays?: number; methods?: SecondFactorMethods; accessToken?: string; user?: User };
+  if (b.requires2FA && b.challengeToken) return { requires2FA: true, challengeToken: b.challengeToken, trustedDeviceDays: b.trustedDeviceDays ?? 0, methods: b.methods ?? { totp: true, duo: false } };
   setSession(b.accessToken!, b.user!);
   return { requires2FA: false };
 }
@@ -220,4 +221,24 @@ export async function apiUpload<T = unknown>(path: string, file: Blob, opts: { o
 export async function savePreferences(patch: Partial<Pick<User, 'locale' | 'theme' | 'customTheme' | 'desktopLayout' | 'launcherFavorites'>>): Promise<void> {
   const user = await apiFetch<User>('/api/auth/me', { method: 'PATCH', json: patch });
   useAuth.getState().setUser(user);
+}
+
+/** Duo Push (étape 2) : lance la notification sur le téléphone de l'utilisateur. */
+export async function duoPush(challengeToken: string): Promise<void> {
+  const res = await fetch('/api/auth/login/2fa/duo', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ challengeToken }),
+  });
+  const body = await parse(res);
+  if (!res.ok) throw toError(res, body);
+}
+
+/** Interroge le résultat du push : `pending` | `deny`, ou ouvre la session (`allow`). */
+export async function duoStatus(challengeToken: string, trustDevice: boolean): Promise<'pending' | 'deny' | 'allow'> {
+  const res = await fetch(`/api/auth/login/2fa/duo/status?challengeToken=${encodeURIComponent(challengeToken)}&trust=${trustDevice ? '1' : '0'}`, { credentials: 'same-origin' });
+  const body = await parse(res);
+  if (!res.ok) throw toError(res, body);
+  const b = body as { status: 'pending' | 'deny' | 'allow'; accessToken?: string; user?: User };
+  if (b.status === 'allow') setSession(b.accessToken!, b.user!);
+  return b.status;
 }

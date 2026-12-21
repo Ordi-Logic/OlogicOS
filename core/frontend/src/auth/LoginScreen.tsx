@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, fetchLoginProviders, login, serviceSsoLogin, type LoginProvider } from './session';
+import { ApiError, fetchLoginProviders, login, serviceSsoLogin, type LoginProvider, type SecondFactorMethods } from './session';
 import { ssoParams } from './SsoPage';
 import { LOCALES, setLanguage } from '../i18n';
 import { Button, inputClass } from '../components/ui';
@@ -15,7 +15,7 @@ export function LoginScreen() {
   // Arrivée depuis un site qui demande le portail : un compte de service (sans console) peut s'y identifier par un lien dédié.
   const sso = window.location.pathname === '/sso' ? ssoParams(window.location.search) : null;
   const [service, setService] = useState(false);
-  const [challenge, setChallenge] = useState<{ token: string; days: number } | null>(null);
+  const [challenge, setChallenge] = useState<{ token: string; days: number; methods: SecondFactorMethods } | null>(null);
   // Fournisseurs externes : LDAP/AD (identifiant + mot de passe, choisi dans la liste) et OIDC (redirection).
   const [providers, setProviders] = useState<LoginProvider[]>([]);
   const [source, setSource] = useState('local');
@@ -42,7 +42,7 @@ export function LoginScreen() {
       }
       const r = await login(email.trim(), password, external ? source : undefined);
       try { localStorage.setItem('ologicos_login_source', external ? source : 'local'); } catch { /* stockage indisponible */ }
-      if (r.requires2FA) { setPassword(''); setChallenge({ token: r.challengeToken, days: r.trustedDeviceDays }); }
+      if (r.requires2FA) { setPassword(''); setChallenge({ token: r.challengeToken, days: r.trustedDeviceDays, methods: r.methods }); }
     } catch (err) {
       setError(err instanceof ApiError ? (err.status === 401 ? t('auth.invalid') : err.status === 429 ? t('auth.tooMany') : t(`auth.providerErrors.${err.code ?? ''}`, { defaultValue: t('auth.generic') })) : t('auth.generic'));
     } finally {
@@ -68,7 +68,7 @@ export function LoginScreen() {
         </div>
         <h2 id="login-title" className="sr-only">{t('auth.title')}</h2>
         {challenge ? (
-          <TwoFactorPrompt challengeToken={challenge.token} trustedDays={challenge.days} onBack={() => setChallenge(null)}
+          <TwoFactorPrompt challengeToken={challenge.token} trustedDays={challenge.days} methods={challenge.methods} onBack={() => setChallenge(null)}
             onExpired={() => { setChallenge(null); setError(t('auth.twoFactor.expired')); }} />
         ) : (<>
         {ldap.length > 0 && !service && (

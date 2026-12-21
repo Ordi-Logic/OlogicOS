@@ -18,7 +18,7 @@ Contexte : `CLAUDE.md` §5 (index).
 - **Vue mobile Pocket PWA :** contribution via `ui.pocket` et `useIsPocket()`. Détails : `docs/pocket-pwa.md`.
 - **Premier démarrage & Setup Mode (`bootstrap/`, `setup/`) :** zéro config, `autoSecrets.js`, mode `setup-only` si Mongo injoignable, verrou atomique dès qu'un admin existe.
 - **Licences hors-ligne Ed25519 (`licensing/`) :** `community` (5 instances actives), `pro`, `enterprise`. Quota 402 sur ajouts/réactivations uniquement (existant jamais coupé). Détails : `docs/licences.md`.
-- **2FA TOTP & Coffre-fort (`auth/totp.js`, `vault/`) :** TOTP RFC 6238, postes de confiance, chiffrement enveloppe DEK par entrée (`vaultBindings`). Détails : `docs/2fa.md`, `docs/coffre-fort.md`.
+- **2FA TOTP, Duo Mobile & Coffre-fort (`auth/totp.js`, `auth/duo.js`, `vault/`) :** TOTP RFC 6238, Duo Push (Auth API, `username` = `_id`, skey chiffrée, fail-closed), postes de confiance, chiffrement enveloppe DEK par entrée (`vaultBindings`). Détails : `docs/2fa.md`, `docs/coffre-fort.md`.
 - **Fournisseurs d'identité externes — Pro/Enterprise (`auth/external/`) :** LDAP/AD (bind + recherche à filtre échappé) et OIDC (code + PKCE), comptes créés au premier login (JIT) avec mappage groupes externes → rôle/groupes, secrets chiffrés (`idp:<id>:<champ>`), feature de licence `external-auth`. Détails : `docs/fournisseurs-identite.md`.
 - **Fichiers & Ouverture inter-modules (`storage/`, `ui.fileOpener`) :** pilotes unifiés avec suite `conformance.js`. Détails : `docs/gestionnaire-fichiers.md`, `docs/editeur-de-fichiers.md`.
 - **Impression réseau (`modules/printers`) :** interopérabilité via `ctx.mcp.callTool` (`printers_submit_document`). Détails : `modules/printers/CLAUDE.md`.

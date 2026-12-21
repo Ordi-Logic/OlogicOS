@@ -29,7 +29,16 @@
       "useApp": "Utiliser mon application d’authentification",
       "trust": "Ce poste est sécurisé (ne plus demander pendant {{days}} jours)",
       "back": "Retour à la connexion",
-      "expired": "La vérification a expiré ou trop d’essais ont eu lieu : reconnectez-vous."
+      "expired": "La vérification a expiré ou trop d’essais ont eu lieu : reconnectez-vous.",
+      "useDuo": "Utiliser Duo Mobile",
+      "duoTitle": "Approuvez la connexion dans Duo Mobile",
+      "duoHint": "Une notification a été envoyée à votre téléphone. Ouvrez Duo Mobile et appuyez sur « Approuver ».",
+      "duoSending": "Envoi de la notification…",
+      "duoDenied": "Connexion refusée sur Duo Mobile.",
+      "duoResend": "Renvoyer la notification",
+      "duoUnavailable": "Duo est indisponible. Utilisez votre application TOTP ou un code de secours.",
+      "duoNotAvailable": "Duo n’est pas disponible pour ce compte (appareil non enrôlé ou accès refusé).",
+      "duoUseCode": "Saisir un code à la place"
     },
     "serviceAccount": {
       "use": "Se connecter avec un compte de service",
@@ -685,7 +694,26 @@
           "ip": "IP",
           "lastUsed": "Dernière utilisation",
           "expires": "Expire le"
-        }
+        },
+        "duoTitle": "Duo Mobile",
+        "duoHint": "Approuvez vos connexions par notification push dans l’application Duo Mobile. Peut s’utiliser en plus ou à la place d’une application TOTP.",
+        "duoStatusOn": "Duo Mobile actif",
+        "duoStatusOff": "Duo Mobile inactif",
+        "duoEnable": "Activer Duo Mobile",
+        "duoDisable": "Désactiver Duo Mobile",
+        "duoWizardTitle": "Activer Duo Mobile",
+        "duoScan": "Dans l’application Duo Mobile, appuyez sur « + », puis scannez ce QR code. L’activation est détectée automatiquement.",
+        "duoWaiting": "En attente de l’activation sur votre téléphone…",
+        "duoPushScan": "Cet identifiant est déjà lié à un appareil Duo. Approuvez la notification envoyée sur votre téléphone pour confirmer.",
+        "duoActivationLink": "Ouvrir le lien d’activation",
+        "duoDenied": "Notification refusée : Duo Mobile n’a pas été activé.",
+        "duoExpired": "Le QR code a expiré. Recommencez.",
+        "duoDisabledByAdmin": "Duo n’est pas activé par l’administrateur.",
+        "duoUnavailable": "Duo est injoignable. Réessayez plus tard.",
+        "duoDisableTitle": "Désactiver Duo Mobile",
+        "duoDisableHint": "Saisissez votre mot de passe et un code de votre application TOTP ou un code de secours.",
+        "duoEnabledOk": "Duo Mobile est activé.",
+        "duoNoOtherFactor": "Duo est votre seul second facteur : les codes de secours ci-dessous sont votre unique recours si Duo est indisponible."
       }
     },
     "users": {
@@ -1473,6 +1501,19 @@
         "INVALID_CREDENTIALS": "Identifiants refusés.",
         "LICENSE_FEATURE_REQUIRED": "Fonctionnalité non incluse dans la licence."
       }
+    },
+    "duo": {
+      "title": "Duo Security (Duo Mobile)",
+      "hint": "Second facteur par notification push (Duo Auth API). Chaque utilisateur choisit Duo et/ou TOTP. Créez une application « Auth API » dans la console d’administration Duo.",
+      "enabled": "Activer Duo Mobile",
+      "apiHost": "Hôte API",
+      "ikey": "Clé d’intégration (ikey)",
+      "skey": "Clé secrète (skey)",
+      "skeyPlaceholder": "Laisser vide pour conserver la clé actuelle",
+      "test": "Tester la connexion",
+      "testOk": "Connexion à Duo réussie.",
+      "testFail": "Échec de la connexion à Duo (hôte, ikey ou skey incorrects, ou Duo injoignable).",
+      "needSave": "Enregistrez les réglages avant de tester."
     }
   },
   "integrationPicker": {

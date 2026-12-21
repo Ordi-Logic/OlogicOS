@@ -5,3 +5,4 @@ build/
 *.log
 package-lock.json
 *.min.js
+TODO.md

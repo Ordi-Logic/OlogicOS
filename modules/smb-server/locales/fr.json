@@ -18,7 +18,8 @@
       "maxFileMb": "Taille maximale d'un fichier écrit (Mo)",
       "ipAllow": "Adresses autorisées (IP/CIDR)",
       "ipDeny": "Adresses refusées (IP/CIDR)",
-      "ologicosUsers": "Comptes OlogicOS autorisés"
+      "ologicosUsers": "Comptes OlogicOS autorisés",
+      "ologicosGroups": "Groupes OlogicOS autorisés"
     },
     "options": {
       "authMode": {
@@ -149,6 +150,11 @@
     "pwSet": "mot de passe SMB défini",
     "pwUnset": "aucun mot de passe SMB",
     "ologicosNone": "Aucun utilisateur autorisé.",
+    "groupsTitle": "Groupes OlogicOS",
+    "groupsNone": "Aucun groupe défini (application « Utilisateurs »).",
+    "groupsHint": "Tous les comptes actifs des groupes cochés sont autorisés, en plus des comptes listés ci-dessus. Les membres sont relus à chaque synchronisation.",
+    "groupMembers": "{{count}} membre(s)",
+    "groupNoPassword": "au moins un membre sans mot de passe SMB",
     "ologicosMissing": "compte introuvable",
     "ologicosFilter": "Filtrer les utilisateurs",
     "ologicosAdd": "Ajouter un utilisateur…",
@@ -204,6 +210,7 @@
     "SOURCE_UNAVAILABLE": "Stockage indisponible.",
     "SOURCE_AUTH": "Source : authentification refusée.",
     "OLOGICOS_ACCOUNT_ID": "Identifiant de compte OlogicOS invalide.",
+    "OLOGICOS_GROUP_ID": "Identifiant de groupe OlogicOS invalide.",
     "MOUNT_ROOT_DUP": "Plusieurs racines définies (une seule autorisée)."
   },
   "addInstance": "Ajouter une instance"

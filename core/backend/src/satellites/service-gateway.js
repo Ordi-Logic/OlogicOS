@@ -28,17 +28,20 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
     const key = `${satelliteId}|${moduleId}`;
     const hit = allowedCache.get(key);
     if (hit && now() - hit.at < 5_000) return hit;
-    const ids = new Set(); let twoFactor = false;
+    const ids = new Set(); const groupIds = new Set(); let twoFactor = false;
     if (getInstanceAny) {
       for (const i of await listInstances({ moduleId })) {
         if (!executionSatellites(i).includes(String(satelliteId))) continue;
         const full = await getInstanceAny(String(i.id)).catch(() => null);
         if (full?.config?.allowTwoFactor === true || full?.config?.allowTwoFactor === 'true') twoFactor = true;
         for (const u of String(full?.config?.ologicosUsers ?? '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean)) ids.add(u);
+        for (const g of String(full?.config?.ologicosGroups ?? '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean)) groupIds.add(g);
       }
     }
-    allowedCache.set(key, { at: now(), ids, twoFactor });
-    return { ids, twoFactor };
+    // Membres des groupes sélectionnés : autorisés au même titre que les comptes listés.
+    for (const g of groupIds) { const r = usersFacade?.resolveGroup ? await usersFacade.resolveGroup(g).catch(() => null) : null; for (const m of r?.memberIds ?? []) ids.add(m); }
+    allowedCache.set(key, { at: now(), ids, groupIds, twoFactor });
+    return { ids, groupIds, twoFactor };
   }
   // Un satellite compromis ne doit pas pouvoir deviner des mots de passe du portail à travers le maître : 10 échecs / minute / (satellite, compte).
   const failures = new Map();
@@ -83,11 +86,15 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
           value = await st.serveResolve(String(satelliteId), args.ref);
         } else throw fail('BAD_REQUEST');
       } else if (service === 'users') {
-        const need = { resolve: 'users:resolve', verifyPassword: 'users:verify', getNtHash: 'users:credential' }[op];
+        const need = { resolve: 'users:resolve', resolveGroup: 'users:resolve', verifyPassword: 'users:verify', getNtHash: 'users:credential' }[op];
         if (!need || !perms.includes(need) || !usersFacade) throw fail('FORBIDDEN');
         const uid = typeof args?.id === 'string' ? args.id : '';
-        if (!USER_ID.test(uid) || !(await allowedUsers(satelliteId, moduleId)).ids.has(uid)) throw fail('FORBIDDEN');
-        if (op === 'resolve') value = await usersFacade.resolve(uid);
+        if (op === 'resolveGroup') {
+          // Seuls les groupes sélectionnés dans une instance de CE module hébergée par CE satellite.
+          if (!USER_ID.test(uid) || !(await allowedUsers(satelliteId, moduleId)).groupIds.has(uid)) throw fail('FORBIDDEN');
+          value = await usersFacade.resolveGroup(uid);
+        } else if (!USER_ID.test(uid) || !(await allowedUsers(satelliteId, moduleId)).ids.has(uid)) throw fail('FORBIDDEN');
+        else if (op === 'resolve') value = await usersFacade.resolve(uid);
         else if (op === 'getNtHash') value = await usersFacade.getNtHash(uid);
         else {
           const k = `${satelliteId}|${uid}`;

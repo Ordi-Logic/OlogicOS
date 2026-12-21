@@ -95,6 +95,10 @@ test('comptes OlogicOS : liste d’identifiants, mode requis', () => {
   const m = mountsJson({ name: 'F1', source: 'file-manager:a', access: 'read' });
   assert.ok(readConfig({ mounts: m, authMode: 'ologicos' }).errors.includes('NO_ACCOUNTS'));
   assert.deepEqual(readConfig({ mounts: m, authMode: 'ologicos', ologicosUsers: 'u1' }).errors, []);
+  const g = readConfig({ mounts: m, authMode: 'ologicos', ologicosGroups: 'g1, g2' });
+  assert.deepEqual(g.errors, [], 'un groupe suffit comme source de comptes');
+  assert.deepEqual(g.cfg.ologicosGroups, ['g1', 'g2']);
+  assert.ok(readConfig({ mounts: m, authMode: 'ologicos', ologicosGroups: 'bad id!' }).errors.includes('OLOGICOS_GROUP_ID'));
 });
 
 test('verrouillage progressif : 5 échecs puis blocage, succès = remise à zéro', () => {

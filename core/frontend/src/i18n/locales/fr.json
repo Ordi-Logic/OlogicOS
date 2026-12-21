@@ -30,6 +30,11 @@
       "trust": "Ce poste est sécurisé (ne plus demander pendant {{days}} jours)",
       "back": "Retour à la connexion",
       "expired": "La vérification a expiré ou trop d’essais ont eu lieu : reconnectez-vous."
+    },
+    "serviceAccount": {
+      "use": "Se connecter avec un compte de service",
+      "back": "Connexion standard",
+      "hint": "Un compte de service ne donne pas accès à la console : il sert uniquement à s'identifier auprès du site demandeur."
     }
   },
   "common": {
@@ -208,7 +213,8 @@
       "preferences": "Langue, thème et affichage",
       "mcpkeys": "Clés d'accès du serveur MCP",
       "system": "Utilisateurs, rôles et paramètres globaux",
-      "vault": "Identifiants partagés entre vos instances"
+      "vault": "Identifiants partagés entre vos instances",
+      "users": "Comptes, groupes et accès aux services"
     },
     "categories": {
       "network": "Réseau",
@@ -254,7 +260,8 @@
     "mcpkeys": "Clés MCP",
     "system": "Paramètres système",
     "vault": "Coffre-fort",
-    "profile": "Mon profil"
+    "profile": "Mon profil",
+    "users": "Utilisateurs & groupes"
   },
   "instances": {
     "modules": "Modules",
@@ -604,7 +611,10 @@
       "voipms_target_required": "Instance voip-ms et numéro de destination requis.",
       "settings_conflict": "Les paramètres ont été modifiés ailleurs : rechargez puis réessayez.",
       "forbidden": "Action réservée à un administrateur.",
-      "unauthorized": "Session expirée."
+      "unauthorized": "Session expirée.",
+      "group_in_use": "Ce groupe est utilisé par des instances de modules (serveurs). Le supprimer retirera leur accès.",
+      "name_taken": "Ce nom de groupe est déjà utilisé.",
+      "service_only_role": "Un compte de service est en lecture seule."
     },
     "pwRules": {
       "min_length": "longueur minimale",
@@ -698,7 +708,8 @@
         "role": "Rôle",
         "modules": "Modules",
         "status": "État",
-        "lastLogin": "Dernière connexion"
+        "lastLogin": "Dernière connexion",
+        "groups": "Groupes"
       },
       "reset2fa": "Réinitialiser le 2FA",
       "reset2faTitle": "Réinitialiser le 2FA",
@@ -1811,6 +1822,33 @@
         "critical": "Critique",
         "error": "Erreur"
       }
+    }
+  },
+  "usersApp": {
+    "tabs": {
+      "users": "Utilisateurs",
+      "groups": "Groupes"
+    },
+    "groups": "Groupes",
+    "serviceOnly": "Compte de service seulement",
+    "serviceOnlyHint": "Aucun accès à la console OlogicOS : le compte ne peut pas s'y connecter, mais son mot de passe reste valable pour les services (FTP, SMB…) qui l'autorisent.",
+    "serviceBadge": "Service",
+    "groupsIntro": "Un groupe réunit des utilisateurs (un utilisateur peut appartenir à plusieurs groupes). Il peut être choisi dans les modules serveur à la place de comptes individuels, et accorder l'accès à des modules.",
+    "groupNew": "Nouveau groupe",
+    "groupEdit": "Modifier « {{name}} »",
+    "groupName": "Nom du groupe",
+    "groupDescription": "Description",
+    "groupModules": "Modules accordés par le groupe",
+    "groupModulesHint": "S'ajoutent aux modules autorisés de chaque membre. Aucun module coché : le groupe ne sert qu'aux services.",
+    "groupMembers": "Membres",
+    "groupsEmpty": "Aucun groupe.",
+    "groupDeleteTitle": "Supprimer le groupe",
+    "groupDeleteConfirm": "Supprimer le groupe « {{name}} » ? Ses membres sont conservés mais perdent les accès qu'il accordait.",
+    "groupDeleteForce": "Supprimer quand même",
+    "col": {
+      "name": "Groupe",
+      "members": "Membres",
+      "modules": "Modules"
     }
   }
 }

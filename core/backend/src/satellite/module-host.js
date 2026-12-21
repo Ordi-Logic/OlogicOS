@@ -70,6 +70,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
     users: (moduleId) => ({
       resolve: (id) => svc('users', 'resolve', moduleId, { id: String(id) }),
       verifyPassword: (id, password, o = {}) => svc('users', 'verifyPassword', moduleId, { id: String(id), password, allowTwoFactor: o?.allowTwoFactor === true }),
+      resolveGroup: (id) => svc('users', 'resolveGroup', moduleId, { id: String(id) }),
       getNtHash: (id) => svc('users', 'getNtHash', moduleId, { id: String(id) }),
     }),
     instances: (moduleId) => ({

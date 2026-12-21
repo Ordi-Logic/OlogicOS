@@ -27,7 +27,7 @@ Plateforme **OlogicOS** (éditeur **Ordi-Logic**) : **WebOS modulaire** doublée
    - Tout module supporte **1 à N instances** en base (`ModuleInstance` dans MongoDB), sauf si `"singleton": true` dans `module.json`. Aucune config d'équipement en dur ni dans `.env`.
 3. **Sécurité & Moindre Privilège**
    - **Chiffrement :** champs `"encrypted": true` (ou `"type": "secret"`) de `module.json` chiffrés en **AES-256-GCM** (`{v: keyId, iv, tag, ct}`) avant insertion MongoDB, et masqués (`"********"`) dans toute réponse `GET` (jamais réutilisés si l'hôte/URL change).
-   - **Auth & RBAC :** routes protégées par **JWT** court (15 min) + refresh rotatif (hors `/api/auth/login` et `publicRoutes` du manifeste). Mutations de module : `router.requireRole('admin', 'operator')` + vérification `ctx.getInstance(id)` (404 si étrangère). `viewer` = lecture seule (403 sur non-GET sauf `viewerWrite: true`). `allowedModules` (`'*'` ou liste) borne catalogue, instances, événements, jobs et sockets. Routes admin (`/api/system/*`, `audit_logs`) exigent `requireRole('admin')`.
+   - **Auth & RBAC :** routes protégées par **JWT** court (15 min) + refresh rotatif (hors `/api/auth/login` et `publicRoutes` du manifeste). Mutations de module : `router.requireRole('admin', 'operator')` + vérification `ctx.getInstance(id)` (404 si étrangère). `viewer` = lecture seule (403 sur non-GET sauf `viewerWrite: true`). `allowedModules` (`'*'` ou liste, fusionnée avec celles des **groupes** de l'utilisateur : `auth/groups.js`) borne catalogue, instances, événements, jobs et sockets. Un compte `serviceOnly` ne peut jamais ouvrir de session (login/refresh/JWT/socket/SSO refusés) mais son mot de passe reste valable pour les modules serveur. Détails : `docs/groupes-utilisateurs.md`. Routes admin (`/api/system/*`, `audit_logs`) exigent `requireRole('admin')`.
    - **Propriété & visibilité :** instances, entrées du coffre et bureaux ont un `ownerId` et une `visibility` (`private` | `shared`) ; règle unique dans `core/backend/src/auth/ownership.js` (`canSee`/`canManage`), ressource invisible = 404, appel système (`user === null`) jamais filtré. Une instance partagée peut utiliser un identifiant privé (usage par le système, jamais révélé).
    - **Zéro fuite de secret :** jamais de secret en clair dans les logs, erreurs (codes génériques : `TIMEOUT`, `AUTH`…), payloads d'événements, audit MCP ou chat IA (utiliser les jetons opaques `secretref:<id>`).
    - **Entrées non fiables :** validation stricte pour tout processus, requête ou URL (`execFile` sans shell, listes blanches, chemins absolus sans `..`).
@@ -65,28 +65,7 @@ modules/<module-id>/
 
 ### Permissions conditionnelles (`permissions` dans `module.json`)
 
-| Permission | API injectée | Contrainte clé / Usage |
-| :--- | :--- | :--- |
-| `mcp:invoke` | `ctx.mcp.listTools`, `callTool` | Transmettre `role` et `modules` (`allowedModules`) ; outils admin refusés aux non-admins. |
-| `realtime:user` | `ctx.realtime.emitToUser` | Envoi ciblé vers un utilisateur. |
-| `realtime:session` | `ctx.realtime.onClientMessage`, `onSocketDisconnect` | Gestion de session temps réel. |
-| `ssh:federate` | `ctx.federation.list`, `resolve` | Accès fédéré aux cibles SSH. |
-| `events:subscribe` | `ctx.events.onAny`, `ctx.causality.run` | Abonnement global au bus d'événements. |
-| `catalog:read` | `ctx.catalog.listEvents` | Lecture du catalogue d'événements. |
-| `alerts:read` | `ctx.alerts.resolve(mod, inst, evt)` | Lecture seule de la politique d'alerte effective. |
-| `users:credential` | `ctx.users.setNtHash\|getNtHash\|clearNtHash` | Hash NT d'un compte (NTLM), chiffré dans sa fiche ; jamais exposé par une API. |
-| `instances:manage` | `ctx.instances.create`, `update` (config seule), `remove` | Instances du module appelant uniquement (quota 402 + validation). |
-| `instances:read` | `ctx.instancesIndex.list`, `installedModules` | Index lecture seule des cibles (sans config ni secret). |
-| `system:policy` | `ctx.policy.get()` | Lecture à chaud de `{ confirmDestructiveTools }`. |
-| `integrations:use` | `ctx.integrations.notify\|email\|storage.*` | Hub de connecteurs du cœur sans jamais exposer les secrets. |
-| `users:resolve` | `ctx.users.resolve(id)` | Droits courants d'un compte en lecture seule. |
-| `users:verify` | `ctx.users.verifyPassword(id, mdp)` | Vérifie le mot de passe du portail (protocoles en clair : FTP) ; `{ ok }` seulement, refus des comptes inactifs ou 2FA. |
-| `sso:portal` | `ctx.sso.register`, `redeem`, `resolve` | Identification par compte du portail (redirection + ticket à usage unique, maître seulement). Le module décide de l'accès. |
-| `metrics:read` | `ctx.metrics.listSources`, `collection` | Lecture seule des métriques inter-modules (`maxTimeMS`, pas d'écriture). |
-| `license:read` | `ctx.license.getStatus\|hasFeature\|canAddInstance` | Lecture seule de l'état de licence. |
-| `storage:access` | `ctx.storage.list\|open\|transfer` | Interface de fichiers unifiée (défaut `none` pour opérateur/IA). |
-| `net:listen` | `ctx.listeners.bind(siteId, opts)` | Partage d'écouteur HTTP/HTTPS (ports bornés, aucun socket direct). |
-| `satellites:fanout` | `ctx.satellites.fanout` | Vues globales multi-sites (service maître uniquement). |
+Chaque API `ctx.*` optionnelle n'est injectée que si la permission est déclarée. Table complète (permission → API → contrainte) : **`.claude/rules/module-permissions.md`**. Permissions : `mcp:invoke`, `realtime:user|session`, `ssh:federate`, `events:subscribe`, `catalog:read`, `alerts:read`, `users:credential|resolve|verify`, `instances:manage|read`, `system:policy`, `integrations:use`, `sso:portal`, `metrics:read`, `license:read`, `storage:access`, `net:listen`, `satellites:fanout`.
 
 ---
 
@@ -103,21 +82,11 @@ modules/<module-id>/
 ---
 
 ## 5. Architecture des Sous-Systèmes du Cœur (Références)
+Détails dans `.claude/rules/core-subsystems.md` (chargé en travaillant sur `core/backend/**`) et `docs/` :
 
-- **Hub d'intégrations (`core/backend/src/integrations/`) :** SMTP, S3, Drive, SFTP, notifications chiffrés (`crypto:rotate`). UI : `IntegrationPicker`.
-- **Mises à jour GitHub (`core/backend/src/updater/`) :** SemVer strict, build en staging + chien de garde `updater-watchdog.mjs`. Docker : webhook uniquement. Détails : `docs/mise-a-jour.md`.
-- **Règles d'alertes (`core/backend/src/alerts/`) :** `alertDefinitions[]` dans le manifeste, Gatekeeper anti-battement dans `incident-center`. Détails : `docs/regles-alertes.md`.
-- **Scalabilité (`core/backend/src/events/`, `write-buffer.js`) :** étalement déterministe, concurrence par protocole, circuit breaker, buffer d'écriture groupé. Détails : `docs/scalabilite.md`.
-- **Vue mobile Pocket PWA :** contribution via `ui.pocket` et `useIsPocket()`. Détails : `docs/pocket-pwa.md`.
-- **Premier démarrage & Setup Mode (`bootstrap/`, `setup/`) :** zéro config, `autoSecrets.js`, mode `setup-only` si Mongo injoignable, verrou atomique dès qu'un admin existe.
-- **Licences hors-ligne Ed25519 (`licensing/`) :** `community` (5 instances actives), `pro`, `enterprise`. Quota 402 sur ajouts/réactivations uniquement (existant jamais coupé). Détails : `docs/licences.md`.
-- **2FA TOTP & Coffre-fort (`auth/totp.js`, `vault/`) :** TOTP RFC 6238, postes de confiance, chiffrement enveloppe DEK par entrée (`vaultBindings`). Détails : `docs/2fa.md`, `docs/coffre-fort.md`.
-- **Fichiers & Ouverture inter-modules (`storage/`, `ui.fileOpener`) :** pilotes unifiés avec suite `conformance.js`. Détails : `docs/gestionnaire-fichiers.md`, `docs/editeur-de-fichiers.md`.
-- **Impression réseau (`modules/printers`) :** interopérabilité via `ctx.mcp.callTool` (`printers_submit_document`). Détails : `modules/printers/CLAUDE.md`.
-- **Serveurs Web (`listeners/`) :** partage de port par `Host`/SNI, lecture locale de fichiers uniquement (`serveAccess: read`). Détails : `docs/serveurs-web.md`.
-- **Serveur SMB (`modules/smb-server`) :** écoute TCP brute (`ctx.listeners.bindTcp`), dossiers = sources du gestionnaire de fichiers avec droits par dossier bornés par `shareAccess` (appelant `{ share: true, node }`, écriture possible). Détails : `docs/serveur-smb.md`, `modules/smb-server/CLAUDE.md`.
-- **Serveur FTP/FTPS (`modules/ftp-server`) :** passif seulement (aucun `PORT`/`EPRT`), ports de contrôle et passifs via `ctx.listeners.bindTcp`, arbre = racine facultative + sous-montages (chacun avec `userFolder`), FTPS explicite, comptes portail via `users:verify`. Détails : `docs/serveur-ftp.md`, `modules/ftp-server/CLAUDE.md`.
-- **Satellites & Cluster — Enterprise (`satellites/`, `cluster/`) :** agent sortant HTTPS avec empreinte TLS épinglée (pas de MongoDB), délégation via `satelliteId` et `placement` (`single|failover|replicated`). Détails : `docs/satellites.md`, `docs/cluster.md`.
+- Intégrations (`integrations/`) · Mises à jour (`updater/`, `docs/mise-a-jour.md`) · Alertes (`alerts/`, `docs/regles-alertes.md`) · Scalabilité (`events/`, `docs/scalabilite.md`)
+- Pocket PWA (`docs/pocket-pwa.md`) · Setup Mode (`bootstrap/`, `setup/`) · Licences (`licensing/`, `docs/licences.md`) · 2FA/Coffre (`docs/2fa.md`, `docs/coffre-fort.md`)
+- Fichiers (`storage/`, `docs/gestionnaire-fichiers.md`) · Serveurs Web/SMB/FTP (`listeners/`, `docs/serveurs-web.md`, `docs/serveur-smb.md`, `docs/serveur-ftp.md`, `modules/<id>/CLAUDE.md`) · Impression (`modules/printers/CLAUDE.md`) · Satellites/Cluster (`docs/satellites.md`, `docs/cluster.md`)
 
 ---
 

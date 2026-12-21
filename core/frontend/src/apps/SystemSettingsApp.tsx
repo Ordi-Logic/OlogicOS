@@ -5,7 +5,6 @@ import { Icon } from '../components/Icon';
 import { useSystemNav } from '../store/updater';
 
 const sections = [
-  { id: 'users', icon: 'shield', admin: true, C: lazy(() => import('./system/UsersSection')) },
   { id: 'integrations', icon: 'plug', admin: true, C: lazy(() => import('./system/IntegrationsSection')) },
   { id: 'updates', icon: 'download', admin: true, C: lazy(() => import('./system/UpdatesSection')) },
   { id: 'license', icon: 'key', admin: true, C: lazy(() => import('./system/LicenseSection')) },
@@ -22,7 +21,7 @@ export default function SystemSettingsApp() {
   const { t } = useTranslation();
   const isAdmin = useAuth((s) => s.user?.role === 'admin');
   const visible = sections.filter((s) => !s.admin || isAdmin);
-  const [id, setId] = useState<(typeof sections)[number]['id']>('users');
+  const [id, setId] = useState<(typeof sections)[number]['id']>('integrations');
   const requested = useSystemNav((n) => n.section);
   useEffect(() => {
     if (requested && isAdmin) { setId(requested as typeof id); useSystemNav.getState().clear(); }

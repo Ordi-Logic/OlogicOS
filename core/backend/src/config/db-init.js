@@ -15,6 +15,8 @@ const COLLECTIONS = {
           username: { bsonType: 'string' },
           isActive: { bsonType: 'bool' },
           allowedModules: { oneOf: [{ enum: ['*'] }, { bsonType: 'array', items: { bsonType: 'string' } }] },
+          groupIds: { bsonType: 'array', items: { bsonType: 'string' } },
+          serviceOnly: { bsonType: 'bool' },
           tokenVersion: { bsonType: ['int', 'long', 'double'] },
         },
       },
@@ -23,6 +25,10 @@ const COLLECTIONS = {
       [{ email: 1 }, { unique: true }],
       [{ username: 1 }, { unique: true, partialFilterExpression: { username: { $type: 'string' } }, name: 'username_unique' }],
     ],
+  },
+  user_groups: {
+    validator: { $jsonSchema: { bsonType: 'object', required: ['id', 'name', 'nameKey'], properties: { id: { bsonType: 'string' }, name: { bsonType: 'string' }, nameKey: { bsonType: 'string' } } } },
+    indexes: [[{ id: 1 }, { unique: true }], [{ nameKey: 1 }, { unique: true }]],
   },
   refresh_tokens: {
     validator: {

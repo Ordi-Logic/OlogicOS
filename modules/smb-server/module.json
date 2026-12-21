@@ -96,6 +96,11 @@
         "label": "module.fields.ologicosUsers"
       },
       {
+        "key": "ologicosGroups",
+        "type": "string",
+        "label": "module.fields.ologicosGroups"
+      },
+      {
         "key": "mounts",
         "type": "string",
         "label": "module.fields.mounts",

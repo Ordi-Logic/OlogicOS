@@ -7,9 +7,10 @@ import { tm } from '../../i18n';
 import { Button, IconButton, Modal, inputClass } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import type { Role } from '../../types';
-import { Field, Notice, errText } from './shared';
+import { Field, Notice, errText } from '../system/shared';
 
-interface AdminUser { id: string; email: string; username: string | null; displayName: string; role: Role; locale: 'fr' | 'en'; isActive: boolean; allowedModules: '*' | string[]; lastLoginAt: string | null; twoFactorEnabled?: boolean }
+interface AdminUser { id: string; email: string; username: string | null; displayName: string; role: Role; locale: 'fr' | 'en'; isActive: boolean; allowedModules: '*' | string[]; lastLoginAt: string | null; twoFactorEnabled?: boolean; groupIds?: string[]; serviceOnly?: boolean }
+interface GroupRef { id: string; name: string }
 const QK = ['system-users'];
 const ROLES: Role[] = ['admin', 'operator', 'viewer'];
 const BADGE: Record<Role, string> = { admin: 'border-hud-danger/60 text-hud-danger', operator: 'border-hud-warn/60 text-hud-warn', viewer: 'border-hud-ok/60 text-hud-ok' };
@@ -18,6 +19,7 @@ type Mode = { kind: 'reset2fa'; user: AdminUser } | { kind: 'create' } | { kind:
 
 function UserForm({ initial, onClose }: { initial?: AdminUser; onClose: () => void }) {
   const { t } = useTranslation();
+  const me = useAuth((s) => s.user?.id);
   const qc = useQueryClient();
   const { data: modules = [] } = useModules();
   const [email, setEmail] = useState(initial?.email ?? '');
@@ -26,29 +28,45 @@ function UserForm({ initial, onClose }: { initial?: AdminUser; onClose: () => vo
   const [role, setRole] = useState<Role>(initial?.role ?? 'viewer');
   const [locale, setLocale] = useState<'fr' | 'en'>(initial?.locale ?? 'fr');
   const [isActive, setActive] = useState(initial?.isActive ?? true);
+  const { data: groups = [] } = useQuery({ queryKey: ['system-groups'], queryFn: () => apiFetch<GroupRef[]>('/api/system/groups') });
+  const [groupIds, setGroupIds] = useState<string[]>(initial?.groupIds ?? []);
+  const [serviceOnly, setServiceOnly] = useState(initial?.serviceOnly ?? false);
   const [all, setAll] = useState(!Array.isArray(initial?.allowedModules));
   const [picked, setPicked] = useState<string[]>(Array.isArray(initial?.allowedModules) ? initial.allowedModules : []);
   const allowedModules = role === 'admin' || all ? '*' : picked;
+  const body = serviceOnly ? { serviceOnly: true, groupIds } : { serviceOnly: false, role, allowedModules, groupIds };
   const save = useMutation({
     mutationFn: () => initial
-      ? apiFetch(`/api/system/users/${initial.id}`, { method: 'PATCH', json: { displayName: displayName.trim(), role, isActive, allowedModules, defaultLanguage: locale } })
-      : apiFetch('/api/system/users', { method: 'POST', json: { email: email.trim(), displayName: displayName.trim() || undefined, password, role, isActive, allowedModules, defaultLanguage: locale } }),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: QK }); onClose(); },
+      ? apiFetch(`/api/system/users/${initial.id}`, { method: 'PATCH', json: { displayName: displayName.trim(), isActive, defaultLanguage: locale, ...body } })
+      : apiFetch('/api/system/users', { method: 'POST', json: { email: email.trim(), displayName: displayName.trim() || undefined, password, role: serviceOnly ? 'viewer' : role, isActive, defaultLanguage: locale, ...body } }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: QK }); void qc.invalidateQueries({ queryKey: ['system-groups-full'] }); onClose(); },
   });
-  const valid = (initial || (/^\S+@\S+$/.test(email) && password.length >= 8)) && displayName.length <= 80 && (role === 'admin' || all || picked.length > 0);
+  const valid = (initial || (/^\S+@\S+$/.test(email) && password.length >= 8)) && displayName.length <= 80 && (serviceOnly || role === 'admin' || all || picked.length > 0);
   return (
     <Modal title={initial ? t('system.users.editTitle', { name: initial.displayName }) : t('system.users.createTitle')} onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
         {!initial && <Field label={t('system.users.email')}><input type="email" className={inputClass} value={email} maxLength={254} autoComplete="off" onChange={(e) => setEmail(e.target.value)} /></Field>}
         <Field label={t('system.users.displayName')}><input className={inputClass} value={displayName} maxLength={80} autoComplete="off" onChange={(e) => setDisplayName(e.target.value)} /></Field>
         {!initial && <Field label={t('system.users.password')} hint={t('system.users.passwordHint')}><input type="password" className={inputClass} value={password} maxLength={512} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} /></Field>}
-        <Field label={t('system.users.role')} hint={t(`system.users.roleHelp.${role}`)}>
+        <label className="flex items-start gap-2 text-sm" data-testid="user-service-only">
+          <input type="checkbox" checked={serviceOnly} disabled={initial?.id === me} onChange={(e) => setServiceOnly(e.target.checked)} className="mt-0.5 accent-[var(--hud-accent)]" />
+          <span>{t('usersApp.serviceOnly')}<span className="block text-xs text-hud-muted">{t('usersApp.serviceOnlyHint')}</span></span>
+        </label>
+        {!serviceOnly && <Field label={t('system.users.role')} hint={t(`system.users.roleHelp.${role}`)}>
           <select className={inputClass} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{t(`prefs.roles.${r}`)}</option>)}</select>
-        </Field>
+        </Field>}
         <Field label={t('system.users.language')}>
           <select className={inputClass} value={locale} onChange={(e) => setLocale(e.target.value as 'fr' | 'en')}><option value="fr">Français</option><option value="en">English</option></select>
         </Field>
-        {role !== 'admin' && (
+        {groups.length > 0 && (
+          <fieldset className="flex flex-col gap-1.5" data-testid="user-groups">
+            <legend className="hud-label mb-1">{t('usersApp.groups')}</legend>
+            {groups.map((g) => (
+              <label key={g.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={groupIds.includes(g.id)} onChange={(e) => setGroupIds((p) => (e.target.checked ? [...p, g.id] : p.filter((x) => x !== g.id)))} className="accent-[var(--hud-accent)]" />{g.name}</label>
+            ))}
+          </fieldset>
+        )}
+        {!serviceOnly && role !== 'admin' && (
           <fieldset className="flex flex-col gap-1.5">
             <legend className="hud-label mb-1">{t('system.users.modules')}</legend>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="accent-[var(--hud-accent)]" />{t('system.users.allModules')}</label>
@@ -84,11 +102,13 @@ function ResetDialog({ user, onClose }: { user: AdminUser; onClose: () => void }
   );
 }
 
-export default function UsersSection() {
+export default function UsersTab() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const me = useAuth((s) => s.user?.id);
   const { data = [], isLoading, isError } = useQuery({ queryKey: QK, queryFn: () => apiFetch<AdminUser[]>('/api/system/users') });
+  const { data: groupList = [] } = useQuery({ queryKey: ['system-groups'], queryFn: () => apiFetch<GroupRef[]>('/api/system/groups') });
+  const groupName = new Map(groupList.map((g) => [g.id, g.name]));
   const [mode, setMode] = useState<Mode | null>(null);
   const del = useMutation({
     mutationFn: (id: string) => apiFetch(`/api/system/users/${id}`, { method: 'DELETE' }),
@@ -111,13 +131,14 @@ export default function UsersSection() {
         : (
           <div className="overflow-auto">
             <table className="w-full text-sm">
-              <thead><tr className="hud-label text-left">{['user', 'role', 'modules', 'status', 'lastLogin'].map((c) => <th key={c} className="px-2 py-1.5 font-normal first:pl-0">{t(`system.users.col.${c}`)}</th>)}<th /></tr></thead>
+              <thead><tr className="hud-label text-left">{['user', 'role', 'groups', 'modules', 'status', 'lastLogin'].map((c) => <th key={c} className="px-2 py-1.5 font-normal first:pl-0">{t(`system.users.col.${c}`)}</th>)}<th /></tr></thead>
               <tbody>
                 {data.map((u) => (
                   <tr key={u.id} className={`border-t border-hud-border/60 ${u.isActive ? '' : 'opacity-60'}`}>
                     <td className="py-2 pr-2"><div className="font-medium">{u.displayName}{u.id === me && <span className="ml-1 text-xs text-hud-muted">({t('system.users.you')})</span>}</div><div className="text-xs text-hud-muted">{u.email}</div></td>
-                    <td className="px-2"><span className={`rounded border px-1.5 py-0.5 text-xs ${BADGE[u.role]}`}>{t(`prefs.roles.${u.role}`)}</span></td>
-                    <td className="px-2 text-xs">{u.role === 'admin' || u.allowedModules === '*' ? t('system.users.allModules') : u.allowedModules.join(', ')}</td>
+                    <td className="px-2">{u.serviceOnly ? <span className="rounded border border-hud-border px-1.5 py-0.5 text-xs text-hud-muted" data-testid="badge-service">{t('usersApp.serviceBadge')}</span> : <span className={`rounded border px-1.5 py-0.5 text-xs ${BADGE[u.role]}`}>{t(`prefs.roles.${u.role}`)}</span>}</td>
+                    <td className="px-2 text-xs">{(u.groupIds ?? []).map((id) => groupName.get(id)).filter(Boolean).join(', ') || '—'}</td>
+                    <td className="px-2 text-xs">{u.serviceOnly ? '—' : u.role === 'admin' || u.allowedModules === '*' ? t('system.users.allModules') : u.allowedModules.join(', ')}</td>
                     <td className="px-2 text-xs"><span className={u.isActive ? 'text-hud-ok' : 'text-hud-warn'}>{u.isActive ? t('system.users.statusActive') : t('system.users.statusSuspended')}</span></td>
                     <td className="px-2 text-xs text-hud-muted">{when(u.lastLoginAt)}</td>
                     <td className="pl-2"><div className="flex items-center justify-end gap-0.5">

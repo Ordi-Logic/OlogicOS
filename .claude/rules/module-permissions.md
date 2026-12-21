@@ -1,0 +1,33 @@
+---
+paths:
+  - "modules/**"
+  - "core/backend/src/module-loader/**"
+  - "core/shared/**"
+---
+
+# Référence — Permissions conditionnelles des modules
+
+Contexte : `CLAUDE.md` §3. À déclarer dans `permissions` de `module.json` ; l'API n'est injectée dans `ctx` que si la permission est déclarée.
+
+| Permission | API injectée | Contrainte clé / Usage |
+| :--- | :--- | :--- |
+| `mcp:invoke` | `ctx.mcp.listTools`, `callTool` | Transmettre `role` et `modules` (`allowedModules`) ; outils admin refusés aux non-admins. |
+| `realtime:user` | `ctx.realtime.emitToUser` | Envoi ciblé vers un utilisateur. |
+| `realtime:session` | `ctx.realtime.onClientMessage`, `onSocketDisconnect` | Gestion de session temps réel. |
+| `ssh:federate` | `ctx.federation.list`, `resolve` | Accès fédéré aux cibles SSH. |
+| `events:subscribe` | `ctx.events.onAny`, `ctx.causality.run` | Abonnement global au bus d'événements. |
+| `catalog:read` | `ctx.catalog.listEvents` | Lecture du catalogue d'événements. |
+| `alerts:read` | `ctx.alerts.resolve(mod, inst, evt)` | Lecture seule de la politique d'alerte effective. |
+| `users:credential` | `ctx.users.setNtHash\|getNtHash\|clearNtHash` | Hash NT d'un compte (NTLM), chiffré dans sa fiche ; jamais exposé par une API. |
+| `instances:manage` | `ctx.instances.create`, `update` (config seule), `remove` | Instances du module appelant uniquement (quota 402 + validation). |
+| `instances:read` | `ctx.instancesIndex.list`, `installedModules` | Index lecture seule des cibles (sans config ni secret). |
+| `system:policy` | `ctx.policy.get()` | Lecture à chaud de `{ confirmDestructiveTools }`. |
+| `integrations:use` | `ctx.integrations.notify\|email\|storage.*` | Hub de connecteurs du cœur sans jamais exposer les secrets. |
+| `users:resolve` | `ctx.users.resolve(id)`, `resolveGroup(id)` | Droits courants d'un compte (dont `serviceOnly`, `groupIds`) et membres actifs d'un groupe, en lecture seule. |
+| `users:verify` | `ctx.users.verifyPassword(id, mdp)` | Vérifie le mot de passe du portail (protocoles en clair : FTP) ; `{ ok }` seulement, refus des comptes inactifs ou 2FA. |
+| `sso:portal` | `ctx.sso.register`, `redeem`, `resolve` | Identification par compte du portail (redirection + ticket à usage unique, maître seulement). Le module décide de l'accès. |
+| `metrics:read` | `ctx.metrics.listSources`, `collection` | Lecture seule des métriques inter-modules (`maxTimeMS`, pas d'écriture). |
+| `license:read` | `ctx.license.getStatus\|hasFeature\|canAddInstance` | Lecture seule de l'état de licence. |
+| `storage:access` | `ctx.storage.list\|open\|transfer` | Interface de fichiers unifiée (défaut `none` pour opérateur/IA). |
+| `net:listen` | `ctx.listeners.bind(siteId, opts)` | Partage d'écouteur HTTP/HTTPS (ports bornés, aucun socket direct). |
+| `satellites:fanout` | `ctx.satellites.fanout` | Vues globales multi-sites (service maître uniquement). |

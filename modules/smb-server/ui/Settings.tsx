@@ -10,7 +10,7 @@ const F = (key: string, kind: Kind = 'text', o: Partial<Field> = {}): Field => (
 
 const SECTIONS: { id: string; fields: Field[] }[] = [
   { id: 'server', fields: [F('shareName', 'text', { default: 'share' }), F('serverName', 'text', { default: 'OLOGICOS' }), F('workgroup', 'text', { default: 'WORKGROUP' }), F('port', 'number', { default: 445 }), F('bindAddress')] },
-  { id: 'access', fields: [F('authMode', 'select', { default: 'guest', options: ['guest', 'users', 'ologicos'] }), F('allowGuestWrite', 'boolean'), F('signing', 'select', { default: 'required', options: ['required', 'enabled'] }), F('accounts', 'secret'), F('ologicosUsers'), F('ipAllow'), F('ipDeny')] },
+  { id: 'access', fields: [F('authMode', 'select', { default: 'guest', options: ['guest', 'users', 'ologicos'] }), F('allowGuestWrite', 'boolean'), F('signing', 'select', { default: 'required', options: ['required', 'enabled'] }), F('accounts', 'secret'), F('ologicosUsers'), F('ologicosGroups'), F('ipAllow'), F('ipDeny')] },
   { id: 'limits', fields: [F('maxConnections', 'number', { default: 100 }), F('connectionsPerMin', 'number', { default: 120 }), F('maxFileMb', 'number', { default: 4096 })] },
 ];
 const ALL = SECTIONS.flatMap((s) => s.fields);
@@ -68,6 +68,8 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [oloUsers, setOloUsers] = useState<{ id: string; username: string | null; email: string }[] | null>(null);
   const [oloSel, setOloSel] = useState<string[]>(() => String(c.ologicosUsers ?? '').split(',').map((x) => x.trim()).filter(Boolean));
   const [pwSet, setPwSet] = useState<Record<string, boolean>>({});
+  const [groups, setGroups] = useState<{ id: string; name: string; memberIds: string[] }[]>([]);
+  const [groupSel, setGroupSel] = useState<string[]>(() => String(c.ologicosGroups ?? '').split(',').map((x) => x.trim()).filter(Boolean));
   const [pick, setPick] = useState('');
   const [filter, setFilter] = useState('');
   const [sources, setSources] = useState<{ ref: string; name: string; type: string; access: string }[]>([]);
@@ -83,6 +85,9 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   useEffect(() => {
     if (instance) apiFetch<{ accounts: string[] }>(`${base}/instances/${instance.id}/accounts`).then((r) => { setExisting(r.accounts); }).catch(() => setExisting([]));
   }, [instance]);
+  useEffect(() => {
+    apiFetch<{ id: string; name: string; memberIds: string[] }[]>('/api/system/groups').then((g) => setGroups(Array.isArray(g) ? g : [])).catch(() => setGroups([]));
+  }, []);
   useEffect(() => {
     apiFetch<{ id: string; username: string | null; email: string }[]>('/api/system/users').then((l) => {
       setOloUsers(l);
@@ -114,6 +119,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     for (const f of ALL) {
       if (f.key === 'accounts') { if (!instance && accounts.trim()) out.accounts = accounts; continue; }
       if (f.key === 'ologicosUsers') { out.ologicosUsers = oloSel.join(','); continue; }
+      if (f.key === 'ologicosGroups') { out.ologicosGroups = groupSel.join(','); continue; }
       const v = valueOf(f);
       if (f.kind === 'boolean') { out[f.key] = v === true; continue; }
       const s = String(v);
@@ -182,10 +188,26 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     );
   };
 
+  const toggleGroup = (id: string) => { setGroupSel((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])); touch(); };
+  const groupsBlock = () => (
+    <div key="olo-groups" className="flex flex-col gap-2 rounded-md border border-hud-border p-2 text-sm" data-testid="smb-groups-block">
+      <span className="font-medium">{t('settings.groupsTitle')}</span>
+      {groups.length === 0 ? <p className="text-xs text-hud-muted">{t('settings.groupsNone')}</p> : (
+        <ul className="flex flex-col gap-1">
+          {groups.map((g) => (
+            <li key={g.id}><label className="flex items-center gap-2"><input type="checkbox" checked={groupSel.includes(g.id)} onChange={() => toggleGroup(g.id)} data-testid={`smb-group-${g.name}`} />{g.name}<span className="text-xs text-hud-muted">({t('settings.groupMembers', { count: g.memberIds.length })})</span>{g.memberIds.some((id) => !pwSet[id]) && <span className="text-xs text-hud-warn">{t('settings.groupNoPassword')}</span>}</label></li>
+          ))}
+        </ul>
+      )}
+      <span className="text-xs text-hud-muted">{t('settings.groupsHint')}</span>
+    </div>
+  );
+
   const control = (f: Field) => {
     if (f.key === 'allowGuestWrite' && users) return null;
     if (f.key === 'signing' && !users) return null;
     if (f.key === 'ologicosUsers') return olo ? oloBlock() : null;
+    if (f.key === 'ologicosGroups') return olo ? groupsBlock() : null;
     if (f.key === 'accounts') {
       if (!users) return null;
       return (

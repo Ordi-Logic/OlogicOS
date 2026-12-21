@@ -55,6 +55,7 @@ export interface User {
   timezone?: string; dateFormat?: 'auto' | 'dmy' | 'mdy' | 'ymd'; timeFormat?: 'auto' | '24h' | '12h';
   notifications?: { inApp: boolean; email: boolean; sound: boolean; minSeverity: 'info' | 'warning' | 'error' | 'critical' };
   smbPasswordSet?: boolean;
+  serviceOnly?: boolean; groupIds?: string[];
 }
 
 export type FieldType = 'string' | 'number' | 'boolean' | 'select' | 'secret' | 'url' | 'duration';

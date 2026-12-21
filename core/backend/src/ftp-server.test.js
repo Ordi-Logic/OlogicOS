@@ -258,6 +258,26 @@ test('comptes OlogicOS : mot de passe vérifié par le cœur, comptes 2FA/inacti
   assert.ok(bad.errors.includes('OLOGICOS_UNAVAILABLE'));
 });
 
+test('groupes OlogicOS : membres actifs ajoutés aux comptes listés, dédoublonnés, compte de service inclus', async () => {
+  const members = { g1: ['u1', 'u4'], g2: ['u1', 'u5'] };
+  const info = { u1: { username: 'carol', isActive: true }, u4: { username: 'svc', isActive: true, serviceOnly: true }, u5: { username: 'zoe', isActive: false } };
+  const users = {
+    resolve: async (id) => (info[id] ? { id, ...info[id] } : null),
+    resolveGroup: async (gid) => (members[gid] ? { id: gid, name: gid, memberIds: members[gid] } : null),
+    verifyPassword: async (id, pw) => (pw === 'portail-secret' ? { ok: true } : { ok: false, reason: 'BAD_PASSWORD' }),
+  };
+  const { rt, instance } = await setup({ a: { files: {}, shareAccess: 'write' } }, { users });
+  const mounts = mountsJson({ name: '', source: 'file-manager:a', access: 'read' });
+  const st = await rt.apply(await instance({ authMode: 'ologicos', ologicosGroups: 'g1,g2,absent', mounts }));
+  assert.deepEqual(st.errors, []);
+  assert.deepEqual(rt.accountNames(st).sort(), ['carol', 'svc'], 'zoe inactive exclue, carol dédoublonnée');
+  const c = await connect(st.cfg.port, { user: 'svc', password: 'portail-secret' }); await c.close();
+  const st2 = await rt.apply(await instance({ authMode: 'ologicos', ologicosUsers: 'u5', ologicosGroups: 'g1', mounts }));
+  assert.deepEqual(rt.accountNames(st2).sort(), ['carol', 'svc'], 'utilisateur individuel inactif ignoré, groupe conservé');
+  const bad = await rt.apply(await instance({ authMode: 'ologicos', ologicosGroups: 'bad id!', mounts }));
+  assert.ok(bad.errors.includes('OLOGICOS_GROUP_ID'));
+});
+
 function selfSigned() {
   const dir = execFileSync('mktemp', ['-d']).toString().trim();
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${dir}/k.pem`, '-out', `${dir}/c.pem`, '-days', '30', '-subj', '/CN=localhost'], { stdio: 'ignore' });

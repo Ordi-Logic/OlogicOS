@@ -1,59 +1,102 @@
-- Module Linux host - Ajout de la détection des services géré par d'autre module ex: Docker
-- Amélioration du module de graphique pour utilisé les données des base de données
-- Amélioration des modules de base de données pour permettre d'avantage de chose. 
-- Correctif dans le module de création graphique la sauvegarde n'indique pas avoir réussi et le message de non sauvegarde reste en place.
-- Ajout d'outils MCP non lié a un module, par exemple lui permettre de te revenir dans quelques minutes avec un test., outils http, tcp, udp, ..., sauvegarde de Rapport.
-- Voir a créé un système de licence online avec renouvellement automatique
-- Ajouter des tools dans l'engin d'automatisation pour permettre à l'IA de planifier des tâches.
-- Amélioré l'engin d'automatisation pour facilité la préparation de tâche. Par exemple formulaire pour CRON, meilleur accompagnement pour l'étape d'Action. Par exemple si je demande la production d'un rapport je devrait pouvoir le sélectionné.
-- Module automatisation : Version avancé style node-red
-- mauvais tools utilisé pour les mise à jour (a utilisé sécurité au lieu de all)
-- Amélioration du module de rapport. Actuellement je ne semble pas capable de faire un rapport des mises à jour disponible dans mes environnements. Possiblement qu'une meilleur exposition des données permettrait de produire de meilleurs rapport. Par exemple si chaque module expose un schema de données l'outils de rapport pourrais nous données de meilleur information à la construction.
-- Remplacement du Bastion SSH par un module de remote (RDP, Telnet, SSH, VNC)
-- Mauvaise détection de KB dans Windows : Mise à jour de la sélection disjointe pour Microsoft Defender Antivirus – 2267602 Ko (version 1.467.28.0) – Canal actuel (large) (2267602 n'est pas un KB)
-- Amélioration du module Home-Assistant pour vérifier les mises à jour et l'état des applications (Ajouter la notification de mise à jour au widget)
-- Amélioration du module Home-Assistant et possiblement d'autre module qui doivent mettre à jour leur Widget si je change une configuration.
-- Amélioration module Appareil réseau : Rendre les modèle d'appareil sous forme de template importable.
-- Amélioration module Docker : Rendre les template disponible éditable (ajout de nouveau modèle)
-- Amélioration des outils MCP - Permettre de modifier le type lecture seul ou destructif (possiblement changé le terme destructif pour modification) (read, write, destructive)
-- Amélioration du copilot pour éviter qu'il n'invente des instanceId
-- Module serveur NFS, FTP, TFTP basé sur les dépôts de fichier configuré. Peut fonctionné sur satellite.
-- Module web-server : ACME/Let's Encrypt ; reverse-proxy ; HTTP/2.
-- Module Windows : Amélioration : Amélioration de la détection de présence car actuellement il indique dégradé alors de la machine est injoignable car elle est éteinte. Les données reste ceux de la dernière lecture dans le Widget.
-- Module Wordpress
-- Module Git
-- Amélioration copilot : Lors d'un erreur avec un outils prendre en note le pourquoi si c'est une erreur de la part de l'IA dans une mémoire IA
-- Satellites : planification autonome sur le satellite pendant une coupure du lien (aujourd'hui la collecte est pilotée par le maître, donc en pause hors ligne)
-- Satellites : relais des corps de requête non JSON (les grosses réponses sont déjà tirées par morceaux)
-- Module linux : ajout de déploiement de certain système comme dans docker
-- Module linux : le log de mise à jour semble coupé avant la fin.
-- Possibilité de désinstaller un satellite à distance
-- Mondule MongoDB : Filtre validation de syntaxe
-- Module OPNSense : Onglet Services & Sytèmes, section journaux pourrait prendre plus de place / Services & Démons pourrait en prendre moins.
-- Module : API Builder
-- Support de Duo Mobile
-- Identification facial avec NIP (Roulette controler à la main)
-- Mises à jour automatiques sous Windows : à valider sur une VM Windows réelle (verrous de dossiers, tar.exe, npm.cmd, run.cmd jamais exécutés) ; limites connues : les installations faites avec l'ancien run.cmd sont refusées (WINDOWS_RUNNER_OUTDATED), PM2 sous Windows non pris en charge
-- Module Web Server : Ajouter un option pour mettre un API rataché basé sur les BD du système 
-- Module docker : Affichage Console
-- Meilleur implantation des satellite en erreur
-- sUITE À UNE MISE ÀJOUR DU MAITRE FAIRE UN REFRESH DE L'INTERFACE
-- Déploiement Satellite : Attention si volume existe déjà dans docker.
-- Docker : Suppression des images orpheline fini avec Hote injoignable (Si trop long)
-- Module : Web Editor
-- Module : NodeJs
-- Copilot : Éditeur de spécialiste (Onglet spécialiste)
-- Installation Docker voir à mettre le réseau en bridge ou pas pour les satellites.
-- Module Docker : Déploiement sur le système au besoin et voir si des sous service pourrais être déployé.
-- Module Copilot : Vocal TTS & STT
-- Documentation disponible à l'utilisateur dans chaque module.
-- Déplacer Script de licensing
-- Module Ceph
-- Module Proxmox : Permettre la création de LXC et VM et leur modification
-- Analyse de l'utilisation du module natif Cluster/worker_threads de nodejs.
-- Module Docker, MongoDB, Mysql, AdGuard, Plex, ... : Permettre le déploiement sur un host linux/Windows.
-- Permettre de repartir un module/instance
-- Google home et Fire TV / Partage, TTS, control
-- Controle des utilisateurs : Permettre des groupes. (Voir pour utilisé les groupes pour donner des accès a certain service.)
-- Maitre secondaire pour redondance du maitre
-- Prévoir un système de récupération de mot de passe.
+# TODO — OlogicOS
+
+## 🐛 Bogues & Correctifs prioritaires
+- [ ] **Mises à jour (Core / Outils)** : Mauvais outil utilisé pour les mises à jour (a utilisé `sécurité` au lieu de `all`).
+- [ ] **Studio Graphique** : La sauvegarde n'indique pas avoir réussi et le message de non-sauvegarde reste affiché.
+- [ ] **Windows** : Mauvaise détection de KB — exemple : `Mise à jour de la sélection disjointe pour Microsoft Defender Antivirus – 2267602 Ko (version 1.467.28.0)` (`2267602` n'est pas un KB).
+- [ ] **Windows** : Améliorer la détection de présence (affiche actuellement *dégradé* quand la machine est éteinte/injoignable, et le Widget conserve les dernières données).
+- [ ] **Linux** : Le log de mise à jour semble coupé avant la fin.
+- [ ] **Docker** : La suppression des images orphelines finit par *Hôte injoignable* si l'opération est trop longue.
+- [ ] **Copilot** : Empêcher l'IA d'inventer des `instanceId`.
+- [ ] **Core (MAJ Maître)** : Déclencher un refresh automatique de l'interface suite à une mise à jour du maître.
+- [ ] **Satellites** : Meilleure gestion/affichage des satellites en erreur.
+
+---
+
+## 🏗️ Cœur, Infrastructure, Maître & Satellites
+
+### Maître, Licences & Architecture
+- [ ] **Haute disponibilité** : Ajouter un maître secondaire pour la redondance.
+- [ ] **Performances** : Analyser l'utilisation des modules natifs Node.js (`cluster` / `worker_threads`).
+- [ ] **Instances** : Permettre de redémarrer un module / une instance.
+- [ ] **Licences** : Déplacer le script de licensing.
+- [ ] **Licences** : Étudier un système de licence en ligne avec renouvellement automatique.
+- [ ] **Documentation** : Rendre la documentation utilisateur accessible directement dans chaque module.
+- [ ] **Mises à jour Windows** : Valider les mises à jour automatiques sur une VM Windows réelle (verrous de dossiers, `tar.exe`, `npm.cmd`, `run.cmd` jamais exécutés).
+  - *Limites connues* : Installations avec l'ancien `run.cmd` refusées (`WINDOWS_RUNNER_OUTDATED`) ; PM2 sous Windows non pris en charge.
+
+### Satellites
+- [ ] **Hors ligne** : Planification autonome sur le satellite pendant une coupure du lien (aujourd'hui la collecte est pilotée par le maître, donc en pause hors ligne).
+- [ ] **Relais réseau** : Supporter le relais des corps de requête non-JSON (les grosses réponses sont déjà tirées par morceaux).
+- [ ] **Cycle de vie** : Permettre de désinstaller un satellite à distance.
+- [ ] **Déploiement Docker** : Gérer le cas où le volume existe déjà lors du déploiement d'un satellite.
+- [ ] **Réseau Docker** : Évaluer si le réseau doit être en mode `bridge` ou non pour les satellites.
+
+---
+
+## 🔐 Sécurité, Utilisateurs & Authentification
+- [ ] **Récupération de compte** : Prévoir un système de récupération de mot de passe.
+- [ ] **MFA** : Ajouter le support de **Duo Mobile**.
+- [ ] **Authentification avancée** : Ajouter l'identification faciale avec NIP (roulette contrôlée à la main).
+- [ ] **Authentification par LDAP/AD** : Permettre de connecter à l'aide d'un compte LDAP ou AD
+
+---
+
+## 🤖 Copilot, MCP & Automatisation
+
+### Copilot & MCP
+- [ ] **Outils MCP autonomes** : Ajouter des outils non liés à un module (ex. : revenir dans quelques minutes avec un test, outils `http`, `tcp`, `udp`, sauvegarde de rapport).
+- [ ] **Mémoire IA** : Lors d'une erreur d'outil causée par l'IA, enregistrer la cause dans une mémoire dédiée pour éviter la récidive.
+- [ ] **Permissions MCP** : Permettre de modifier le type d'outil (`read`, `write`, `destructive` — envisager de renommer *destructif* en *modification*).
+- [ ] **Spécialistes** : Ajouter un éditeur de spécialiste (onglet *Spécialiste*).
+- [ ] **Vocal** : Intégrer TTS & STT.
+
+### Automatisation
+- [ ] **IA & Planification** : Ajouter des outils dans le moteur d'automatisation pour permettre à l'IA de planifier des tâches.
+- [ ] **UX de création** : Faciliter la préparation des tâches (formulaire CRON, meilleur accompagnement à l'étape d'action — ex. sélection directe d'un rapport à produire).
+- [ ] **Mode avancé** : Version avancée style Node-RED.
+
+---
+
+## 🔧 Améliorations des modules existants
+
+### Virtualisation, Conteneurs & OS
+- [ ] **Linux host** :
+  - Détecter les services gérés par d'autres modules (ex. : Docker).
+  - Ajouter le déploiement de certains systèmes (comme dans Docker).
+- [ ] **Docker** :
+  - Affichage console.
+  - Rendre les templates disponibles éditables (ajout de nouveaux modèles).
+  - Déploiement sur le système au besoin et vérifier si des sous-services peuvent être déployés.
+- [ ] **Multi-modules (Docker, MongoDB, MySQL, AdGuard, Plex, ...)** : Permettre le déploiement sur un hôte Linux ou Windows.
+- [ ] **Proxmox** : Permettre la création et la modification de conteneurs LXC et de VM.
+- [ ] **Bastion SSH** : Remplacer par un module **Remote** unifié (RDP, Telnet, SSH, VNC).
+
+### Réseau, Web & Domotique
+- [ ] **Appareils réseau** : Rendre les modèles d'appareils sous forme de templates importables.
+- [ ] **OPNsense** : Dans l'onglet *Services & Systèmes*, donner plus de place à la section *Journaux* et moins à *Services & Démons*.
+- [ ] **Web Server** :
+  - Ajouter ACME / Let's Encrypt, reverse-proxy et HTTP/2.
+  - Ajouter une option pour rattacher une API basée sur les BD du système.
+- [ ] **Home Assistant** :
+  - Vérifier les mises à jour et l'état des applications (afficher la notification de mise à jour dans le Widget).
+  - Étendre aux autres modules la mise à jour dynamique des Widgets lors d'un changement de configuration.
+
+### Données & Visualisation
+- [ ] **Base de données (MongoDB, MySQL, SQL Server, MariaDB)** : Enrichir les fonctionnalités disponibles.
+- [ ] **MongoDB** : Ajouter la validation de syntaxe des filtres.
+- [ ] **Studio Graphique** : Utiliser les données provenant des bases de données.
+
+### Améliorations diverses
+- [ ] **Catégories de module** : Revoir les catégorie de certain module (Linux et Windows sont dans des catégories différente, Santé système est dans supervision...)
+---
+
+## ✨ Nouveaux modules à ajouter
+- [ ] **API Builder**
+- [ ] **Ceph**
+- [ ] **Git**
+- [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
+- [ ] **Node.js**
+- [ ] **Serveur NFS & TFTP** (basé sur les dépôts de fichiers configurés, compatible satellite)
+- [ ] **Web Editor**
+- [ ] **WordPress**

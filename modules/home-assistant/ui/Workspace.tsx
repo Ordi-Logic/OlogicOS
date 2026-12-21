@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InstancePicker, StatusDot, inputClass, useInstances, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
-import { MODULE, connClass, errText, useHA } from './useHomeAssistant';
+import { MODULE, connClass, errText, useHA, useUpdates } from './useHomeAssistant';
 import Dashboard from './tabs/Dashboard';
 import Explorer from './tabs/Explorer';
 import Scenes from './tabs/Scenes';
 import Security from './tabs/Security';
+import UpdatesTab from './tabs/Updates';
+import System from './tabs/System';
 
-const TABS = ['dashboard', 'explorer', 'scenes', 'security'] as const;
+const TABS = ['dashboard', 'explorer', 'scenes', 'security', 'updates', 'system'] as const;
 type Tab = (typeof TABS)[number];
 
 function One({ instanceId }: { instanceId: string }) {
   const { t } = useTranslation('mod:home-assistant');
   const { data = [] } = useInstances(MODULE);
   const ha = useHA(instanceId);
+  const updates = useUpdates(instanceId);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [input, setInput] = useState('');
   const [q, setQ] = useState('');
@@ -42,12 +45,14 @@ function One({ instanceId }: { instanceId: string }) {
       <div role="tablist" aria-label={t('title')} className="flex gap-1 border-b border-hud-border">
         {TABS.map((k) => (
           <button key={k} role="tab" type="button" id={`ha-tab-${k}`} aria-selected={tab === k} aria-controls="ha-panel"
-            className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-hud-accent text-hud-primary' : 'text-hud-muted hover:text-hud-text'}`} onClick={() => setTab(k)}>{t(`tabs.${k}`)}</button>))}
+            className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-hud-accent text-hud-primary' : 'text-hud-muted hover:text-hud-text'}`} onClick={() => setTab(k)}>{t(`tabs.${k}`)}{k === 'updates' && updates.count > 0 && <span className="ml-1 rounded border border-hud-warn px-1 text-xs text-hud-warn" data-testid="ha-updates-badge">{updates.count}</span>}</button>))}
       </div>
       <div id="ha-panel" role="tabpanel" aria-labelledby={`ha-tab-${tab}`} className="min-h-0 flex-1 overflow-auto">
         {!ha.state ? <p className="text-sm text-hud-muted">{t('loading')}</p>
           : tab === 'dashboard' ? <Dashboard instanceId={instanceId} ha={ha} q={q} />
           : tab === 'explorer' ? <Explorer instanceId={instanceId} ha={ha} q={q} />
+          : tab === 'updates' ? <UpdatesTab instanceId={instanceId} ha={ha} updates={updates} />
+          : tab === 'system' ? <System instanceId={instanceId} ha={ha} />
           : tab === 'scenes' ? <Scenes instanceId={instanceId} ha={ha} q={q} />
           : <Security instanceId={instanceId} ha={ha} q={q} />}
       </div>

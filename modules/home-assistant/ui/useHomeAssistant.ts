@@ -167,3 +167,32 @@ export const connClass: Record<ConnState, string> = {
 };
 
 export type HA = ReturnType<typeof useHA>;
+
+// ── Mises à jour, sauvegardes, système, automations ──────────────────────────────────────────────
+export interface UpdateItem {
+  entityId: string; title: string; installed: string | null; latest: string | null; available: boolean; skipped: string | null;
+  releaseUrl: string | null; releaseSummary: string | null; inProgress: boolean; progress: number | null; canInstall: boolean; supportsBackup: boolean;
+}
+export interface UpdatesResp { updates: UpdateItem[]; count: number }
+const POLL_WHILE_INSTALLING_MS = 5000;
+
+/** Mises à jour de l'instance (cache serveur, aucun appel à Home Assistant). Rechargé sur événement, et toutes les 5 s pendant une installation. */
+export function useUpdates(instanceId: string | undefined) {
+  const [data, setData] = useState<UpdatesResp | null>(null);
+  const [error, setError] = useState(false);
+  const alive = useRef(true);
+  const reload = useCallback(async () => {
+    if (!instanceId) return;
+    try { const r = await apiFetch<UpdatesResp>(`${base(instanceId)}/updates`); if (alive.current) { setData(r); setError(false); } } catch { if (alive.current) setError(true); }
+  }, [instanceId]);
+  useEffect(() => { alive.current = true; setData(null); void reload(); return () => { alive.current = false; }; }, [reload]);
+  useModuleEvents(MODULE, instanceId, (e) => { if (e.type.startsWith('home-assistant.update.') || e.type === 'home-assistant.connection_restored') void reload(); });
+  const installing = !!data?.updates?.some((u) => u.inProgress);
+  useEffect(() => {
+    if (!installing) return undefined;
+    const h = setInterval(() => void reload(), POLL_WHILE_INSTALLING_MS);
+    return () => clearInterval(h);
+  }, [installing, reload]);
+  return { data, error, reload, count: data?.count ?? 0 };
+}
+export type Updates = ReturnType<typeof useUpdates>;

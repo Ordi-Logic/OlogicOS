@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { createCache } from './cache.js';
 import { createEntityFilter, isEntityId } from './filter.js';
+import { createUpdateTracker } from './updates.js';
+
+// Commandes WebSocket en lecture/écriture autorisées hors call_service (liste blanche).
+const COMMANDS = new Set(['backup/info', 'backup/generate', 'validate_config']);
 
 const err = (code, message = code) => Object.assign(new Error(message), { code });
 
@@ -38,6 +42,7 @@ export function createSession({ instanceId, config, connector, emit = () => {}, 
   const filter = createEntityFilter(config);
   const cache = createCache({ filter, maxEntities: config.maxEntities ?? 2000 });
   const fingerprint = fingerprintOf(config);
+  const tracker = createUpdateTracker({ emit, instanceId });
   const lastEmit = new Map(); // entityId → { value, at }
 
   let state = 'idle'; // idle | connecting | authenticating | syncing | live | reconnecting | auth_failed | closed
@@ -66,11 +71,11 @@ export function createSession({ instanceId, config, connector, emit = () => {}, 
     pending = new Map();
   }
 
-  function request(payload) {
+  function request(payload, timeoutMs = T.requestTimeoutMs) {
     if (!ws || ws.state !== 'open') return Promise.reject(err('NOT_CONNECTED'));
     const id = nextId++;
     return new Promise((resolve, reject) => {
-      const t = timer(() => { pending.delete(id); reject(err('TIMEOUT')); }, T.requestTimeoutMs);
+      const t = timer(() => { pending.delete(id); reject(err('TIMEOUT')); }, timeoutMs);
       pending.set(id, { resolve, reject, timer: t });
       try { ws.send({ id, ...payload }); } catch (e) { clearTimeout(t); pending.delete(id); reject(err(e.code ?? 'NOT_CONNECTED')); }
     });
@@ -103,6 +108,7 @@ export function createSession({ instanceId, config, connector, emit = () => {}, 
   function onStateChanged(data) {
     const r = cache.apply(data ?? {});
     if (!r) return;
+    tracker.observe(r);
     const id = r.entity?.entityId ?? r.previous?.entityId;
     if (!cache.isPinned(id)) return;
     if (!shouldEmit(r)) return;
@@ -166,6 +172,7 @@ export function createSession({ instanceId, config, connector, emit = () => {}, 
       const [areas, ents, devices] = await Promise.all([optional('config/area_registry/list'), optional('config/entity_registry/list'), optional('config/device_registry/list')]);
       cache.setRegistries({ areas, entities: ents, devices });
       cache.load(Array.isArray(states) ? states : []);
+      tracker.scan(cache);
       const queued = buffer; buffer = null;
       for (const d of queued) onStateChanged(d);
 
@@ -229,13 +236,20 @@ export function createSession({ instanceId, config, connector, emit = () => {}, 
     status: () => ({ state, since, haVersion, entities: cache.size, truncated: cache.truncated, error: lastError }),
 
     /** call_service via le WebSocket ; entityId et service_data sont déjà validés par actions.js. */
-    async callService({ domain, service, entityId, data = {} }) {
+    async callService({ domain, service, entityId, data = {} }, { timeoutMs } = {}) {
       if (state !== 'live') throw err('NOT_CONNECTED');
       if (entityId !== undefined && !isEntityId(entityId)) throw err('INVALID_ENTITY');
       const payload = { type: 'call_service', domain, service, service_data: data };
       if (entityId) payload.target = { entity_id: entityId };
-      await request(payload);
+      await request(payload, timeoutMs);
       return { ok: true };
+    },
+
+    /** Commande WebSocket de la liste blanche (sauvegardes, validation de configuration). */
+    async command(type, data = {}) {
+      if (state !== 'live') throw err('NOT_CONNECTED');
+      if (!COMMANDS.has(type)) throw err('invalid_input');
+      return request({ type, ...data });
     },
   };
 }

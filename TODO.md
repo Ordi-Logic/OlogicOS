@@ -75,7 +75,6 @@
   - Ajouter une option pour rattacher une API basée sur les BD du système.
   - Ajouter un interprêteur côté serveur pour chargé des données dans la page avant l'envoie (Balise API style PHP)
 - [ ] **Home Assistant** :
-  - Vérifier les mises à jour et l'état des applications (afficher la notification de mise à jour dans le Widget).
   - Étendre aux autres modules la mise à jour dynamique des Widgets lors d'un changement de configuration.
 
 ### Données & Visualisation

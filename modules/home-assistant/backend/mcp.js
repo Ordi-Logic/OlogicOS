@@ -2,6 +2,7 @@
 import { createClient } from './client.js';
 import { ensureSession, loadPins, runService } from './state.js';
 import * as A from './actions.js';
+import * as O from './ops.js';
 import { isEntityId } from './filter.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
@@ -76,3 +77,16 @@ export const callService = (args, ctx) => guard(async () => {
   await runService(ctx, ctx.instance, s, call, { prefix: 'mcp.' });
   return { ok: true, domain: call.domain, service: call.service, entityId: call.entityId, sensitive: A.isSensitive(call.domain) };
 });
+
+// ── Mises à jour, sauvegardes, système, automations ─────────────────────────────────────────────
+const mcpOpts = { prefix: 'mcp.' };
+
+export const listUpdates = (args, ctx) => guard(async () => ({ instanceId: ctx.instance.id, ...O.getUpdates(await session(ctx), { all: args.includeUpToDate === true }) }));
+export const installUpdate = (args, ctx) => guard(async () => O.installUpdate(ctx, ctx.instance, await session(ctx), { entityId: args.entityId, backup: args.backup, version: args.version }, mcpOpts));
+export const skipUpdate = (args, ctx) => guard(async () => O.skipUpdate(ctx, ctx.instance, await session(ctx), { entityId: args.entityId, clear: args.clear === true }, mcpOpts));
+export const listBackups = (_args, ctx) => guard(async () => O.listBackups(await session(ctx)));
+export const createBackup = (_args, ctx) => guard(async () => O.createBackup(ctx, ctx.instance, await session(ctx), mcpOpts));
+export const checkConfig = (_args, ctx) => guard(async () => O.checkConfig(await session(ctx)));
+export const restart = (_args, ctx) => guard(async () => O.restart(ctx, ctx.instance, await session(ctx), mcpOpts));
+export const listAutomations = (_args, ctx) => guard(async () => ({ instanceId: ctx.instance.id, ...O.listAutomations(await session(ctx)) }));
+export const setAutomation = (args, ctx) => guard(async () => O.setAutomation(ctx, ctx.instance, await session(ctx), { entityId: args.entityId, action: args.action }, mcpOpts));

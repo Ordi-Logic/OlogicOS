@@ -6,6 +6,7 @@ const KEEP_ATTRS = [
   'brightness', 'color_mode', 'rgb_color', 'color_temp_kelvin',
   'temperature', 'current_temperature', 'target_temp_high', 'target_temp_low', 'hvac_mode', 'hvac_modes', 'hvac_action', 'min_temp', 'max_temp', 'target_temp_step',
   'current_position', 'supported_features',
+  'installed_version', 'latest_version', 'release_url', 'release_summary', 'title', 'in_progress', 'update_percentage', 'skipped_version', 'last_triggered', 'mode', 'current',
 ];
 
 export function reduceAttributes(attrs = {}) {

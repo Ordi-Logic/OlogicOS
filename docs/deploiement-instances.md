@@ -1,0 +1,40 @@
+# Déploiement d'instances de module (Docker / hôte Linux)
+
+Un module applicatif (base de données, service réseau…) peut déclarer une **recette** `deploy` dans `module.json`. Depuis la console, un opérateur déploie le service sur une machine **déjà déclarée** (hôte Docker via `federation.docker`, ou hôte Linux via `federation.ssh`) ; l'instance du module est **créée automatiquement** quand le service répond.
+
+## Recette (`deploy`)
+- `docker` : `image`, `tag` (fixe, ou `{{param.<clé>}}` d'un paramètre `select` pour choisir la version), `ports[{container, key}]` (`key` = paramètre qui porte le port publié), `volumes[{name, path}]`, `env`, `command`, `ready{type: tcp|none, portKey, timeoutSec}`.
+- `native` (hôte Linux/SSH uniquement) : `apt.packages` / `dnf.packages` (avec `preInstall[]` optionnel : commandes root avant les paquets, ex. ajout du dépôt officiel — utilisé par MongoDB) **ou** `script.url` (URL https fixe, ex. script officiel Docker), `detect` (commande, ou liste de commandes, dont la présence = déjà installé), `services[]` (`systemctl enable --now`), `setup[]` (commandes exécutées en root après l'installation), `ready`, `instanceMap` (fusionné par-dessus celui de la recette). Dans `setup`, chaque `{{param.*}}`, `{{secret.*}}`, `{{ssh.*}}` est **cité pour le shell** ; les paramètres texte n'acceptent de toute façon que `[A-Za-z0-9_.@:/ -]` (ou le `pattern` du manifeste). Le manifeste est du code de confiance (dépôt) : jamais de commande venant de l'utilisateur.
+- `{{ssh.host|port|username|password|privateKey|passphrase|authType|hostKeySha256}}` : identifiants de la cible SSH (secrets déchiffrés côté backend, chiffrés à nouveau dans l'instance créée, absents des journaux). Permis seulement pour une cible SSH (sinon `UNSUPPORTED_TARGET`). Sert à `docker-manager` : l'instance pilote l'hôte en Docker-over-SSH avec les identifiants de la machine.
+- `postDeploy[]` : étapes exécutées depuis le maître une fois le service joignable, avant la création de l'instance. `{type:'http', method, portKey, path, json, expect[], retries, timeoutSec}` (corps rendu avec les gabarits ; ni corps ni réponse ne sont journalisés, seul le statut l'est) et `{type:'wait', portKey, timeoutSec}`. Ex. `adguard-home` : `POST /control/install/configure` (identifiant `admin` + mot de passe généré) puis attente du port web.
+- `draft` + `manual{fr,en}` : l'instance est créée **désactivée et incomplète** (`ctx` de création en mode brouillon) quand un humain doit fournir un secret (jeton d'API, mot de passe d'un assistant de premier démarrage). La consigne `manual` s'affiche à la fin du déploiement.
+- `params[]` : champs saisis au déploiement (`string|number|boolean|select`, `default`, `min/max`, `pattern`, `consent` pour un texte à accepter, ex. EULA).
+- `generated[]` : secrets aléatoires créés côté backend (`password|token`), jamais renvoyés ni journalisés.
+- `instanceMap` : valeurs de la configuration de l'instance. Gabarits : `{{param.<clé>}}`, `{{secret.<clé>}}`, `{{host}}`, `{{name}}` (un gabarit seul garde son type).
+
+Exemples : `adguard-home` (postDeploy), `jellyfin` / `plex` / `qbittorrent` / `home-assistant` (draft), `postgres-manager`, `mongodb-manager`, `mysql-manager` (image `mysql:8.4`, compte `root`), `sqlserver-manager` (EULA à accepter via un paramètre `consent` ; mot de passe généré avec majuscule, minuscule et chiffre).
+
+## Interface
+InstancesApp → bouton **Déployer** (module avec recette, rôle admin/operator) : nom, machine cible, paramètres de la recette, consentements, confirmation ; puis suivi (étape, journal) et lien vers l'instance créée. Composants : `components/DeployInstanceModal.tsx`, `apps/instanceDeployApi.ts` ; clés i18n `instances.deploy.*`.
+
+## Exécution
+Méthode : `docker` (conteneur) ou `native` (paquets). Par défaut Docker quand la recette le permet ; `method` dans `POST /api/instances/deploy`. Une cible Docker n'accepte que la méthode Docker ; `GET /api/instances/deploy/targets?moduleId=` ne propose que les cibles compatibles et renvoie `methods`.
+
+`prerequisites → pull → install → wait → create-instance → done`. Sur un hôte Docker : connecteur `docker` (pull, création, démarrage). Sur Linux (SSH) : script `docker pull/run` transmis sur stdin (aucun secret dans la ligne de commande), `sudo -n` si l'utilisateur n'est pas dans le groupe docker. Conteneur `ologicos-<module>-<nom>` (`unless-stopped`, volumes nommés).
+
+Codes d'échec génériques : `POST_DEPLOY_FAILED`, `INVALID_METHOD`, `UNSUPPORTED_TARGET`, `DEPLOY_UNSUPPORTED`, `INVALID_PARAMS`, `NAME_TAKEN`, `DEPLOY_IN_PROGRESS`, `SSH_AUTH`, `SSH_UNREACHABLE`, `DOCKER_UNREACHABLE`, `DOCKER_MISSING`, `SUDO_REQUIRED`, `ALREADY_DEPLOYED`, `PORT_IN_USE`, `IMAGE_PULL_FAILED`, `INSTALL_FAILED`, `READY_TIMEOUT`, `LICENSE_LIMIT`, `INSTANCE_CREATE_FAILED`. Après un échec, le conteneur reste en place (journal consultable) ; `POST /api/instances/deploy/:id/cleanup` le supprime explicitement avec ses volumes (jamais automatique).
+
+## API et MCP
+- `GET /api/instances/deploy/targets`, `POST /api/instances/deploy` (`{ moduleId, name, target:{kind,instanceId}, params, visibility, confirm:true }` → 202), `GET /api/instances/deploy[/:id]`, `POST /api/instances/deploy/:id/cleanup`. Rôles `admin|operator`, module autorisé (`allowedModules`), cible visible par l'appelant (`canSee`), audit `instance.deploy`. Progression : événement socket `instances.deploy.progress` sur la salle `user:<id>`.
+- MCP : `core_list_instance_deploy_targets` (`readOnly`), `core_deploy_instance` (`destructive`), admin uniquement.
+
+## Modules médias / domotique
+`jellyfin`, `plex`, `qbittorrent`, `home-assistant` : conteneur lancé, instance créée **désactivée** avec l'URL ; le secret (clé d'API, jeton Plex, mot de passe qBittorrent, jeton Home Assistant) se saisit ensuite dans l'instance. Aucun dossier média n'est monté (un chemin d'hôte saisi par l'utilisateur permettrait à un opérateur de monter n'importe quel répertoire de la machine) : à ajouter en recréant le conteneur via docker-manager. Home Assistant tourne sans réseau hôte (découverte d'appareils limitée). AdGuard : le port DNS 53 doit être libre sur l'hôte (sinon choisir un autre port) ; en cas de conflit, le journal indique l'erreur du démon.
+
+## Installation native : points d'attention
+- Prérequis vérifiés avant d'agir : Linux, root ou `sudo -n`, `apt-get` ou `dnf`/`yum` selon la recette, `curl` (script), `systemctl` (services), commande `detect` absente, port libre (`ss`). Codes : `SUDO_REQUIRED`, `CURL_MISSING`, `PACKAGE_MANAGER_UNSUPPORTED`, `SYSTEMD_REQUIRED`, `ALREADY_DEPLOYED`, `PORT_IN_USE`.
+- Aucune désinstallation automatique ni « Nettoyer » : retirer les paquets reste une action manuelle. Le pare-feu de la machine n'est pas modifié.
+- Recettes natives : `docker-manager` (script officiel get.docker.com, groupe `docker` pour l'utilisateur SSH) et `mysql-manager` (MariaDB, écoute 0.0.0.0, utilisateur `ologicos` créé avec un mot de passe généré). MariaDB/Docker natifs n'ont pas été essayés sur un vrai hôte : seuls le script produit et la configuration d'instance sont testés.
+
+## Limites actuelles
+État de suivi en mémoire (100 derniers, perdu au redémarrage) ; instance créée sur le maître (pas de `satelliteId`). Aucune des étapes ci-dessus n'a été essayée sur un vrai hôte (tests avec Docker/SSH/HTTP simulés).

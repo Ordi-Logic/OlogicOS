@@ -4,7 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, ApiError, setRunOnDraft, useAuth } from '../auth/session';
 import { useInstances, useModules } from '../sdk/data';
-import { useInstanceCreator, takePendingCreator, useInstanceEditor, takePendingEditor, type InstancePrefill } from '../sdk/instanceCreator';
+import { useInstanceCreator, takePendingCreator, useInstanceEditor, takePendingEditor, useInstanceDeployer, takePendingDeployer, type InstancePrefill } from '../sdk/instanceCreator';
+import { useOpenWorkspace } from '../sdk/workspace';
 import { getModuleUi } from '../registry';
 import { tm } from '../i18n';
 import { SchemaForm, type InstanceDraft } from '../components/SchemaForm';
@@ -15,10 +16,11 @@ import { CredentialSlotsContext, useVaultBindings } from '../components/credenti
 import { Icon } from '../components/Icon';
 import { RunOnPicker, runOnError } from '../components/RunOnPicker';
 import { PlacementPicker, placementModes } from '../components/PlacementPicker';
+import { DeployInstanceModal } from '../components/DeployInstanceModal';
 import { useSatellites } from './system/satellitesApi';
 import type { Instance, ModuleInfo, Placement } from '../types';
 
-type Dialog = { kind: 'form'; instance: Instance | null } | { kind: 'delete' | 'credentials'; instance: Instance } | null;
+type Dialog = { kind: 'form'; instance: Instance | null } | { kind: 'deploy' } | { kind: 'delete' | 'credentials'; instance: Instance } | null;
 
 /** Opérateur (Blind-Use) : ne change que la liaison au coffre d'une instance existante. */
 function BindCredentialsForm({ instance, onDone, onCancel }: { instance: Instance; onDone: () => void; onCancel: () => void }) {
@@ -70,6 +72,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     if (m) setOpenCats((prev) => new Set(prev).add(m.manifest?.category ?? 'other'));
   }, [modules, initialModuleId]);
   const mod = modules.find((m) => m.id === selected);
+  const openWorkspace = useOpenWorkspace();
   const shownIds = new Set(modules.filter((m) => {
     const q = query.trim().toLowerCase();
     return (cat === 'all' || (m.manifest?.category ?? 'other') === cat) && (!q || `${tm(m.id, m.manifest?.name, m.id)} ${m.id}`.toLowerCase().includes(q));
@@ -134,6 +137,15 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     if (!p || !canWrite) return;
     setSelected(p.moduleId); setDefaults(p.prefill); setFormTab('config'); setDialog({ kind: 'form', instance: null });
   }, [pendingCreator, initialModuleId, canWrite]);
+
+  // Demande de déploiement (option « + Déployer » de `InstancePicker`) : ouvre la modale de déploiement du module.
+  const pendingDeployer = useInstanceDeployer((s) => s.pending);
+  useEffect(() => {
+    if (!pendingDeployer || (initialModuleId && initialModuleId !== pendingDeployer.moduleId)) return;
+    const p = takePendingDeployer(pendingDeployer.moduleId);
+    if (!p || !canWrite) return;
+    setSelected(p.moduleId); setVisibility('shared'); setDialog({ kind: 'deploy' });
+  }, [pendingDeployer, initialModuleId, canWrite]);
 
   // Demande d'édition d'une instance (icône d'engrenage de `InstancePicker`) : ouvre directement sa modale de configuration.
   const pendingEditor = useInstanceEditor((s) => s.pending);
@@ -224,6 +236,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                 <h3 className="truncate text-base font-semibold">{modName(mod)} <span className="text-xs font-normal text-hud-muted">v{mod.version ?? '?'}</span></h3>
                 {mod.manifest?.description && <p className="truncate text-xs text-hud-muted">{tm(mod.id, mod.manifest.description)}</p>}
               </div>
+              {canCreate && mod.status === 'loaded' && mod.manifest?.deploy && <Button onClick={() => { setVisibility('shared'); setDialog({ kind: 'deploy' }); }}><Icon name="plus" size={15} />{t('instances.deploy.button')}</Button>}
               {canCreate && mod.status === 'loaded' && <Button variant="primary" onClick={() => { setDefaults(undefined); setVisibility('shared'); setDialog({ kind: 'form', instance: null }); }}><Icon name="plus" size={15} />{t('instances.add')}</Button>}
             </header>
             )}
@@ -250,7 +263,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                     {list.map((i) => (
                       <tr key={i.id} className="border-t border-hud-border/60">
                         <td className="py-2 pr-2 font-medium">
-                          <div className="break-words">{i.name}</div>
+                          <div className="break-words">{mod?.status === 'loaded' ? <button type="button" className="text-left text-hud-primary hover:underline" title={t('instances.openModule')} onClick={() => openWorkspace(i.moduleId, { instanceId: i.id })}>{i.name}</button> : i.name}</div>
                           <div className="mt-1 flex flex-wrap gap-1">
                           {i.placement && i.placement.mode !== 'single' && <span className="rounded border border-hud-accent px-1.5 py-0.5 text-[11px] font-normal text-hud-primary" title={t('instances.placement.label')}>{t('instances.placement.badge', { mode: t(`instances.placement.modes.${i.placement.mode}`), count: i.placement.nodes.length })}</span>}
                           {i.satelliteId && (!i.placement || i.placement.mode === 'single') && <span className="rounded border border-hud-border px-1.5 py-0.5 text-[11px] font-normal text-hud-muted" title={t('instances.runOn.label')}>{t('instances.runOn.badge', { name: satName(i.satelliteId) ?? '…' })}</span>}
@@ -335,6 +348,10 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
         </Modal>
       )}
 
+      {dialog?.kind === 'deploy' && mod?.manifest?.deploy && (
+        <DeployInstanceModal moduleId={mod.id} moduleName={modName(mod)} recipe={mod.manifest.deploy} visibility={visibility}
+          onClose={closeDialog} onDone={() => closeDialog()} />
+      )}
       {dialog?.kind === 'credentials' && (
         <Modal wide onClose={closeDialog} title={t('vault.picker.operatorTitle', { name: dialog.instance.name })}>
           <CredentialSlotsContext.Provider value={slots}>

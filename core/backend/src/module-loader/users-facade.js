@@ -5,13 +5,23 @@ import { verifyPassword, dummyVerify } from '../auth/password.js';
  * Une seule implémentation, utilisée par le chargeur (maître) et par la passerelle de services (satellites, `satellites/service-gateway.js`).
  * Aucune opération ne renvoie de hash de mot de passe ni de secret 2FA.
  */
-export function createUsersFacade({ users, crypto }) {
+export function createUsersFacade({ users, crypto, groups = null, groupResolver = null }) {
   const aad = (id) => `user:${String(id)}:smb`;
   return {
     /** Droits courants d'un compte (lecture seule). */
     async resolve(id) {
       const u = await users.findById(String(id)).catch(() => null);
-      return u ? { id: String(u._id), role: u.role, allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null, username: u.username ?? null, displayName: u.displayName ?? null } : null;
+      if (!u) return null;
+      const allowedModules = groupResolver ? await groupResolver.allowedModules(u) : (u.allowedModules ?? '*');
+      return { id: String(u._id), role: u.role, allowedModules, isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, groupIds: u.groupIds ?? [], tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null, username: u.username ?? null, displayName: u.displayName ?? null };
+    },
+    /** Groupe d'utilisateurs → `{ id, name, memberIds }` (comptes ACTIFS seulement) ou null. Les comptes de service en font partie (ils servent aux protocoles). */
+    async resolveGroup(groupId) {
+      const gid = String(groupId ?? '');
+      const g = gid && groups ? await groups.findById(gid).catch(() => null) : null;
+      if (!g) return null;
+      const all = await users.list();
+      return { id: g.id, name: g.name, memberIds: all.filter((u) => u.isActive !== false && (u.groupIds ?? []).includes(g.id)).map((u) => String(u._id)) };
     },
     /**
      * Mot de passe du portail → `{ ok, reason? }` (temps égalisé). Refus : compte inconnu, inactif, sans mot de passe, ou avec 2FA.

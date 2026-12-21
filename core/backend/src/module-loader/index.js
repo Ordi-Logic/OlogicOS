@@ -134,13 +134,13 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
   const validate = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(await readFile(SCHEMA_URL, 'utf8')));
   const log = app.log;
-  const usersFacade = users ? createUsersFacade({ users, crypto }) : null;
+  const usersFacade = users ? createUsersFacade({ users, crypto, groups, groupResolver }) : null;
 
   const dirs = (await readdir(modulesDir, { withFileTypes: true }).catch(() => []))
     .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.') && (!include || include.includes(d.name)))
@@ -293,7 +293,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             const pick = (names) => Object.fromEntries(names.map((n) => [n, facade[n] ?? (async () => { throw Object.assign(new Error('Indisponible sur un satellite'), { code: 'UNAVAILABLE_ON_SATELLITE' }); })]));
             // `users:resolve` : droits courants d'un compte (ni hash ni secret 2FA) ; `users:verify` : mot de passe du portail (`{ ok }`, jamais de hash) ;
             // `users:credential` : hash NT (NTLM), chiffré dans la fiche, jamais exposé par une API.
-            const names = [...(perms.has('users:resolve') ? ['resolve'] : []), ...(perms.has('users:verify') ? ['verifyPassword'] : []), ...(perms.has('users:credential') ? ['setNtHash', 'getNtHash', 'clearNtHash'] : [])];
+            const names = [...(perms.has('users:resolve') ? ['resolve', 'resolveGroup'] : []), ...(perms.has('users:verify') ? ['verifyPassword'] : []), ...(perms.has('users:credential') ? ['setNtHash', 'getNtHash', 'clearNtHash'] : [])];
             if (names.length) ctx.users = pick(names);
           }
           if (perms.has('license:read') && license) {

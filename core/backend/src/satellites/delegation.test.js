@@ -118,7 +118,7 @@ function addBridgeModule(dir, id) {
 function addUsersModule(dir, id) {
   mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
   const m = demoManifest(id, { permissions: ['users:resolve', 'users:verify', 'users:credential', 'instances:manage'] });
-  m.instanceConfig.schema.push({ key: 'ologicosUsers', type: 'string' }, { key: 'note', type: 'string' });
+  m.instanceConfig.schema.push({ key: 'ologicosUsers', type: 'string' }, { key: 'ologicosGroups', type: 'string' }, { key: 'note', type: 'string' });
   m.mcp.tools = [{ name: `${id.replaceAll('-', '_')}_who`, description: 'identification', readOnly: false, destructive: false, handler: 'who', inputSchema: { type: 'object' } }];
   m.jobs = []; m.collections = [];
   writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(m));
@@ -134,6 +134,9 @@ function addUsersModule(dir, id) {
       verifyTfaAllowed: await t(() => ctx.users.verifyPassword(args.tfa, args.password, { allowTwoFactor: true })),
       verifyOther: await t(() => ctx.users.verifyPassword(args.other, args.password)),
       resolveOther: await t(() => ctx.users.resolve(args.other)),
+      group: await t(() => ctx.users.resolveGroup(args.group)),
+      groupOther: await t(() => ctx.users.resolveGroup(args.otherGroup)),
+      verifyMember: await t(() => ctx.users.verifyPassword(args.member, args.password)),
       nt: await t(() => ctx.users.getNtHash(args.ok)),
       ntOther: await t(() => ctx.users.getNtHash(args.other)),
       update: await t(() => ctx.instances.update(c.instance.id, { config: { note: 'mis-a-jour' } })),
@@ -685,21 +688,27 @@ test('identification pontée (users:*, instances:manage) : le maître vérifie, 
   await call('POST', '/api/system/license/activate', { key: mint('enterprise') });
   const { satellite, enrollToken } = (await call('POST', '/api/system/satellites', { name: 'Site A' })).json();
   const mkUser = async (email, extra = {}) => String((await repos.users.create({ email, passwordHash: await hashPassword('portail-secret'), role: 'viewer', ...extra }))._id);
+  const member = await mkUser('member@x.io', { serviceOnly: true });
+  const grp = await repos.groups.create({ name: 'Sat' }); const otherGrp = await repos.groups.create({ name: 'Maitre' });
+  await repos.users.update(member, { groupIds: [grp.id] });
   const ok = await mkUser('ok@x.io'); const other = await mkUser('other@x.io'); const tfa = await mkUser('tfa@x.io', { twoFactor: { enabled: true } });
   await app.modules.users?.setNtHash?.(ok, '0'.repeat(32));
-  const inst = await call('POST', '/api/instances', { moduleId: 'demo-users', name: 'sat', config: { ...config, ologicosUsers: `${ok},${tfa}` }, satelliteId: satellite.id });
+  const inst = await call('POST', '/api/instances', { moduleId: 'demo-users', name: 'sat', config: { ...config, ologicosUsers: `${ok},${tfa}`, ologicosGroups: grp.id }, satelliteId: satellite.id });
   assert.equal(inst.statusCode, 201, inst.body);
-  const foreign = (await call('POST', '/api/instances', { moduleId: 'demo-users', name: 'maitre', config: { ...config, ologicosUsers: other } })).json();
+  const foreign = (await call('POST', '/api/instances', { moduleId: 'demo-users', name: 'maitre', config: { ...config, ologicosUsers: other, ologicosGroups: otherGrp.id } })).json();
   const sat = createSatellite({ masterUrl: url, masterFingerprint: app.satellite.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir, heartbeatMs: 200 });
   t.after(() => sat.stop()); sat.agent.start();
   assert.ok(await until(() => sat.agent.status.connected));
 
   const who = { type: 'internal', name: 'test', modules: ['*'], readOnly: false, role: 'admin' };
-  const r = await app.modules.toolRuntime.callTool(who, 'demo_users_who', { instanceId: inst.json().id, ok, tfa, other, password: 'portail-secret', otherInstance: foreign.id });
+  const r = await app.modules.toolRuntime.callTool(who, 'demo_users_who', { instanceId: inst.json().id, ok, tfa, other, group: grp.id, otherGroup: otherGrp.id, member, password: 'portail-secret', otherInstance: foreign.id });
   assert.equal(r.isError, false, r.message);
   const v = r.value;
   assert.equal(v.where, 'satellite');
-  assert.deepEqual(v.keys, ['clearNtHash', 'getNtHash', 'resolve', 'setNtHash', 'verifyPassword']);
+  assert.deepEqual(v.keys, ['clearNtHash', 'getNtHash', 'resolve', 'resolveGroup', 'setNtHash', 'verifyPassword']);
+  assert.deepEqual(v.group.memberIds, [member], 'groupe sélectionné dans une instance de CE satellite');
+  assert.equal(v.groupOther.error, 'FORBIDDEN', 'groupe d\'une instance d\'un autre site');
+  assert.deepEqual(v.verifyMember, { ok: true }, 'membre d\'un groupe autorisé, compte de service : mot de passe vérifié');
   assert.equal(v.resolve.id, ok); assert.equal(v.resolve.email, 'ok@x.io'); assert.ok(!JSON.stringify(v.resolve).includes('passwordHash'));
   assert.deepEqual(v.verifyOk, { ok: true }, 'mot de passe du portail vérifié par le maître');
   assert.deepEqual(v.verifyBad, { ok: false, reason: 'BAD_PASSWORD' });

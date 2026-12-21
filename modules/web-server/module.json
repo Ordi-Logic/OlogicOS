@@ -238,6 +238,11 @@
         "label": "module.fields.ssoUserIds"
       },
       {
+        "key": "ssoGroups",
+        "type": "string",
+        "label": "module.fields.ssoGroups"
+      },
+      {
         "key": "ssoRoles",
         "type": "string",
         "label": "module.fields.ssoRoles"

@@ -10,6 +10,7 @@
       "allowGuestWrite": "Autoriser l'écriture aux invités (déconseillé)",
       "accounts": "Comptes (un par ligne : nom:motdepasse)",
       "ologicosUsers": "Comptes OlogicOS autorisés",
+      "ologicosGroups": "Groupes OlogicOS autorisés",
       "mounts": "Racine et points de montage",
       "tlsMode": "Chiffrement FTPS (AUTH TLS)",
       "certificatePem": "Certificat TLS (PEM)",
@@ -183,6 +184,11 @@
     "removeAccount": "Retirer",
     "addAccounts": "Ajouter / remplacer",
     "ologicosNone": "Aucun utilisateur autorisé.",
+    "groupsTitle": "Groupes OlogicOS",
+    "groupsNone": "Aucun groupe défini (application « Utilisateurs »).",
+    "groupsHint": "Tous les comptes actifs des groupes cochés sont autorisés, en plus des comptes listés ci-dessus. Les membres sont relus à chaque synchronisation.",
+    "groupMembers": "{{count}} membre(s)",
+    "groupNoPassword": "au moins un membre sans mot de passe SMB",
     "ologicosMissing": "compte introuvable",
     "ologicosFilter": "Filtrer les utilisateurs",
     "ologicosAdd": "Ajouter un utilisateur…",
@@ -248,7 +254,8 @@
     "SOURCE_UNSUPPORTED": "Source non utilisable sur ce nœud.",
     "SOURCE_UNAVAILABLE": "Stockage indisponible.",
     "SOURCE_AUTH": "Source : authentification refusée.",
-    "OLOGICOS_ACCOUNT_ID": "Identifiant de compte OlogicOS invalide."
+    "OLOGICOS_ACCOUNT_ID": "Identifiant de compte OlogicOS invalide.",
+    "OLOGICOS_GROUP_ID": "Identifiant de groupe OlogicOS invalide."
   },
   "addInstance": "Ajouter une instance"
 }

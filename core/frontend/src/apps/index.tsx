@@ -10,6 +10,7 @@ export const CORE_APPS: CoreApp[] = [
   { id: 'vault', icon: 'lock', w: 1000, h: 600, roles: ['admin', 'operator'], Component: lazy(() => import('./vault/VaultWindow')) },
   { id: 'about', icon: 'shield', w: 520, h: 400, Component: lazy(() => import('./AboutApp')) },
   { id: 'profile', icon: 'user', w: 880, h: 600, Component: lazy(() => import('./profile/ProfileApp')) },
+  { id: 'users', icon: 'user', w: 940, h: 620, roles: ['admin'], Component: lazy(() => import('./users/UsersApp')) },
   { id: 'system', icon: 'shield', w: 880, h: 600, roles: ['admin'], Component: lazy(() => import('./SystemSettingsApp')) },
   { id: 'preferences', icon: 'sliders', w: 560, h: 520, Component: lazy(() => import('./PreferencesApp')) },
 ];

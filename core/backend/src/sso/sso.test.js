@@ -33,7 +33,7 @@ test('ticket : retour au site, usage unique, lié au module, à l\'instance et �
   const ok = codeOf(await svc.issue({ user: { id: 'u1' }, moduleId: 'web-server', instanceId: 's1', state: STATE }));
   assert.equal(await web.redeem({ code: ok, instanceId: 's2', state: STATE }), null, 'autre instance');
   const again = codeOf(await svc.issue({ user: { id: 'u1' }, moduleId: 'web-server', instanceId: 's1', state: STATE }));
-  assert.deepEqual(await web.redeem({ code: again, instanceId: 's1', state: STATE }), { id: 'u1', email: 'a@x.test', displayName: null, role: 'operator', allowedModules: '*' });
+  assert.deepEqual(await web.redeem({ code: again, instanceId: 's1', state: STATE }), { id: 'u1', email: 'a@x.test', displayName: null, role: 'operator', groupIds: [], allowedModules: '*' });
   const other = svc.forModule('autre-module'); other.register({ callback: async () => ({ url: 'https://x.test/cb' }) });
   const c3 = codeOf(await svc.issue({ user: { id: 'u1' }, moduleId: 'web-server', instanceId: 's1', state: STATE }));
   assert.equal(await other.redeem({ code: c3, instanceId: 's1', state: STATE }), null, 'ticket d\'un autre module');
@@ -52,4 +52,15 @@ test('ticket : expiration, compte suspendu, fournisseur absent ou URL invalide',
   svc.forModule('js').register({ callback: async () => ({ url: 'javascript:alert(1)' }) });
   await assert.rejects(svc.issue({ user: { id: 'u1' }, moduleId: 'js', instanceId: 's1', state: STATE }), { code: 'SSO_UNAVAILABLE' });
   assert.equal(await web.redeem({ code: 'court', instanceId: 's1', state: STATE }), null);
+});
+
+test('compte de service : admis par le SSO (ticket échangeable), compte suspendu refusé', async () => {
+  USERS.u3 = { _id: 'u3', email: 'svc@x.test', role: 'viewer', isActive: true, serviceOnly: true, allowedModules: [] };
+  const { svc, web, codeOf } = setup();
+  const r = await svc.issue({ user: { id: 'u3' }, moduleId: 'web-server', instanceId: 's1', state: STATE });
+  const id = await web.redeem({ code: codeOf(r), instanceId: 's1', state: STATE });
+  assert.equal(id?.id, 'u3');
+  USERS.u3.isActive = false;
+  const r2 = await svc.issue({ user: { id: 'u3' }, moduleId: 'web-server', instanceId: 's1', state: STATE });
+  assert.equal(await web.redeem({ code: codeOf(r2), instanceId: 's1', state: STATE }), null);
 });

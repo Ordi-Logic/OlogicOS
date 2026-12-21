@@ -48,6 +48,7 @@
       "authSso": "Compte du portail OlogicOS (identification supplémentaire)",
       "ssoPortalUrl": "Adresse publique du portail OlogicOS",
       "ssoUserIds": "Comptes du portail autorisés",
+      "ssoGroups": "Groupes du portail autorisés",
       "ssoRoles": "Rôles du portail autorisés"
     },
     "options": {
@@ -211,6 +212,8 @@
       "title": "Compte du portail OlogicOS",
       "hint": "Le visiteur est renvoyé vers le portail pour s'y connecter (2FA incluse) ; son mot de passe n'est jamais saisi sur ce site. Maître seulement, pas sur un satellite. L'adresse du portail doit être joignable par les visiteurs.",
       "users": "Comptes autorisés",
+      "groups": "Groupes autorisés",
+      "noGroups": "Aucun groupe défini (application Utilisateurs).",
       "roles": "Rôles autorisés",
       "noUsers": "Liste des comptes indisponible.",
       "portalHere": "Utiliser l'adresse actuelle du portail",

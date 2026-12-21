@@ -10,6 +10,7 @@
       "allowGuestWrite": "Allow guest writes (not recommended)",
       "accounts": "Accounts (one per line: name:password)",
       "ologicosUsers": "Allowed OlogicOS accounts",
+      "ologicosGroups": "Authorized OlogicOS groups",
       "mounts": "Root and mount points",
       "tlsMode": "FTPS encryption (AUTH TLS)",
       "certificatePem": "TLS certificate (PEM)",
@@ -183,6 +184,11 @@
     "removeAccount": "Remove",
     "addAccounts": "Add / replace",
     "ologicosNone": "No allowed user.",
+    "groupsTitle": "OlogicOS groups",
+    "groupsNone": "No group defined (\"Users\" app).",
+    "groupsHint": "Every active account in the ticked groups is allowed, in addition to the accounts above. Members are re-read at each synchronisation.",
+    "groupMembers": "{{count}} member(s)",
+    "groupNoPassword": "at least one member without an SMB password",
     "ologicosMissing": "account not found",
     "ologicosFilter": "Filter users",
     "ologicosAdd": "Add a user…",
@@ -248,7 +254,8 @@
     "SOURCE_UNSUPPORTED": "Source not usable on this node.",
     "SOURCE_UNAVAILABLE": "Storage unavailable.",
     "SOURCE_AUTH": "Source: authentication refused.",
-    "OLOGICOS_ACCOUNT_ID": "Invalid OlogicOS account id."
+    "OLOGICOS_ACCOUNT_ID": "Invalid OlogicOS account id.",
+    "OLOGICOS_GROUP_ID": "Invalid OlogicOS group id."
   },
   "addInstance": "Add an instance"
 }

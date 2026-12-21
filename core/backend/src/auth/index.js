@@ -10,6 +10,7 @@ import { checkPassword, DEFAULT_PASSWORD_POLICY } from './policy.js';
 import { ntHash } from './nthash.js';
 import { widgetSchema } from '../desktops/schema.js';
 import { generateSecret, verifyTotp, otpauthUri, generateBackupCodes, hashBackupCode, isBackupCodeShape } from './totp.js';
+import { createGroupResolver } from './groups.js';
 import { createMemoryTrustedDevicesRepo, createMemoryTwoFactorChallengesRepo } from '../repos/trusted-devices.js';
 
 const REFRESH_COOKIE = 'ologicos_refresh';
@@ -18,12 +19,12 @@ const CHALLENGE_TTL_S = 300;
 const MAX_2FA_ATTEMPTS = 5;
 // Plafonds d'échecs par compte : les défis étant renouvelables avec le mot de passe, le plafond par défi ne suffit pas.
 const ACCOUNT_2FA_LIMITS = [{ max: 10, windowMs: 15 * 60_000 }, { max: 50, windowMs: 24 * 3600_000 }];
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/login/2fa', '/api/auth/refresh', '/api/auth/logout']);
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/login/2fa', '/api/auth/refresh', '/api/auth/logout', '/api/sso/service-login']);
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 export const publicUser = (u) => ({
   id: String(u._id), email: u.email, role: u.role, locale: u.locale, theme: u.theme,
-  displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false,
+  displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, groupIds: u.groupIds ?? [],
   customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], launcherFavorites: u.launcherFavorites ?? [], twoFactorEnabled: u.twoFactor?.enabled === true,
   // Profil personnel (jamais `ntHash` : seulement l'indicateur « défini »).
   username: u.username ?? null, firstName: u.firstName ?? '', lastName: u.lastName ?? '', mobile: u.mobile ?? '', phone: u.phone ?? '',
@@ -98,6 +99,8 @@ async function auth(app, { config, repos, crypto }) {
     throw new Error('JWT_SECRET manquant ou trop faible (32 caractères minimum, openssl rand -hex 32)');
   }
   const { users, refreshTokens } = repos;
+  const groupResolver = createGroupResolver(repos.groups);
+  app.decorate('groupResolver', groupResolver);
   const trustedDevices = repos.trustedDevices ?? createMemoryTrustedDevicesRepo();
   const challenges = repos.twoFactorChallenges ?? createMemoryTwoFactorChallengesRepo();
   const trustedDays = () => app.systemSettings?.get().security?.trustedDeviceDays ?? 30;
@@ -148,8 +151,8 @@ async function auth(app, { config, repos, crypto }) {
       return reply.code(401).send({ error: 'unauthorized' });
     }
     const user = await users.findById(req.user.sub);
-    if (req.user.scope || !user || user.isActive === false || user.tokenVersion !== req.user.tv) return reply.code(401).send({ error: 'unauthorized' });
-    req.currentUser = user;
+    if (req.user.scope || !user || user.isActive === false || user.serviceOnly === true || user.tokenVersion !== req.user.tv) return reply.code(401).send({ error: 'unauthorized' });
+    req.currentUser = await groupResolver.apply(user);
     // 2FA imposé aux administrateurs : tant qu'il n'est pas activé, seules les routes /api/auth/* restent accessibles.
     if (needsSetup(user) && !guardPath(req).startsWith('/api/auth/')) return reply.code(403).send({ error: '2fa_setup_required' });
   });
@@ -199,6 +202,11 @@ async function auth(app, { config, repos, crypto }) {
       if (user.isActive === false) {
         // Même réponse générique que des identifiants invalides : ne révèle pas l'existence du compte.
         audit(req, 'auth.login.failure', { actor: user, outcome: 'failure', meta: { reason: 'suspended' } });
+        return reply.code(401).send({ error: 'invalid_credentials' });
+      }
+      if (user.serviceOnly === true) {
+        // Compte de service : aucun accès à la console ; réponse générique, identique à des identifiants invalides.
+        audit(req, 'auth.login.failure', { actor: user, outcome: 'failure', meta: { reason: 'service_only' } });
         return reply.code(401).send({ error: 'invalid_credentials' });
       }
       if (user.twoFactor?.enabled === true) {
@@ -265,7 +273,7 @@ async function auth(app, { config, repos, crypto }) {
     const attempts = await challenges.attempt(claims.jti);
     if (attempts === null) return reply.code(401).send({ error: 'invalid_challenge' });
     const user = await users.findById(claims.sub);
-    if (!user || user.isActive === false || user.twoFactor?.enabled !== true) { await challenges.delete(claims.jti); return reply.code(401).send({ error: 'invalid_challenge' }); }
+    if (!user || user.isActive === false || user.serviceOnly === true || user.twoFactor?.enabled !== true) { await challenges.delete(claims.jti); return reply.code(401).send({ error: 'invalid_challenge' }); }
     if (attempts > MAX_2FA_ATTEMPTS) {
       await challenges.delete(claims.jti);
       audit(req, 'auth.2fa.login.failure', { actor: user, outcome: 'failure', meta: { reason: 'too_many_attempts' } });
@@ -306,7 +314,7 @@ async function auth(app, { config, repos, crypto }) {
       return reply.code(401).send({ error: 'unauthorized' });
     }
     const user = await users.findById(row.userId);
-    if (!user || user.isActive === false) return reply.code(401).send({ error: 'unauthorized' });
+    if (!user || user.isActive === false || user.serviceOnly === true) return reply.code(401).send({ error: 'unauthorized' });
     await issueRefresh(reply, user._id); // rotation
     return { accessToken: signAccess(user), user: view(user) };
   });

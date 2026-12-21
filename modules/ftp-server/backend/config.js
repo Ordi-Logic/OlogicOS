@@ -92,6 +92,7 @@ export function readConfig(config = {}) {
   const errors = [];
   const accountsParsed = parseAccounts(config.accounts); errors.push(...accountsParsed.errors);
   const olo = parseOlogicosUsers(config.ologicosUsers); errors.push(...olo.errors);
+  const oloGroups = parseOlogicosUsers(config.ologicosGroups); if (oloGroups.errors.length) errors.push('OLOGICOS_GROUP_ID');
   const mountsParsed = parseMounts(config.mounts); errors.push(...mountsParsed.errors);
   const cfg = {
     port: int(config.port ?? 21, NaN, 1, 65535),
@@ -114,7 +115,7 @@ export function readConfig(config = {}) {
     idleTimeoutSec: int(config.idleTimeoutSec, 300, 30, 86400),
     maxFileMb: int(config.maxFileMb, 4096, 1, 1048576),
     ipAllow: CSV(config.ipAllow), ipDeny: CSV(config.ipDeny),
-    accounts: accountsParsed.accounts, ologicosUsers: olo.ids, mounts: mountsParsed.mounts,
+    accounts: accountsParsed.accounts, ologicosUsers: olo.ids, ologicosGroups: oloGroups.ids, mounts: mountsParsed.mounts,
   };
   if (!Number.isInteger(cfg.port)) errors.push('PORT');
   if (!net.isIP(cfg.bindAddress)) errors.push('BIND_ADDRESS');
@@ -125,7 +126,7 @@ export function readConfig(config = {}) {
   if (cfg.ipAllow.some((e) => !validIp(e)) || cfg.ipDeny.some((e) => !validIp(e))) errors.push('IP');
   if (cfg.mounts.length === 0 && !errors.includes('MOUNTS_JSON')) errors.push('MOUNTS_EMPTY');
   if (cfg.authMode === 'guest') for (const m of cfg.mounts) m.userFolder = false; // sans identité, « dossier utilisateur » n'a pas de sens : ignoré (case masquée en UI)
-  if (cfg.authMode === 'ologicos' && cfg.accounts.length + cfg.ologicosUsers.length === 0) errors.push('NO_ACCOUNTS');
+  if (cfg.authMode === 'ologicos' && cfg.accounts.length + cfg.ologicosUsers.length + cfg.ologicosGroups.length === 0) errors.push('NO_ACCOUNTS');
   if (cfg.authMode === 'users') {
     if (cfg.accounts.length === 0) errors.push('NO_ACCOUNTS');
     const names = new Set(cfg.accounts.map((a) => a.name.toLowerCase()));

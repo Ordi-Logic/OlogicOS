@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, login } from './session';
+import { ApiError, login, serviceSsoLogin } from './session';
+import { ssoParams } from './SsoPage';
 import { LOCALES, setLanguage } from '../i18n';
 import { Button, inputClass } from '../components/ui';
 import { TwoFactorPrompt } from './TwoFactorPrompt';
@@ -11,12 +12,20 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Arrivée depuis un site qui demande le portail : un compte de service (sans console) peut s'y identifier par un lien dédié.
+  const sso = window.location.pathname === '/sso' ? ssoParams(window.location.search) : null;
+  const [service, setService] = useState(false);
   const [challenge, setChallenge] = useState<{ token: string; days: number } | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
     try {
+      if (service && sso) {
+        const url = await serviceSsoLogin(email.trim(), password, sso);
+        if (/^https?:\/\//i.test(url)) { window.location.replace(url); return; }
+        throw new Error('bad redirect');
+      }
       const r = await login(email.trim(), password);
       if (r.requires2FA) { setPassword(''); setChallenge({ token: r.challengeToken, days: r.trustedDeviceDays }); }
     } catch (err) {
@@ -53,6 +62,8 @@ export function LoginScreen() {
           <input className={inputClass} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {error && <p role="alert" className="mb-3 text-sm text-hud-danger">{error}</p>}
         <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? t('auth.submitting') : t('auth.submit')}</Button>
+        {sso && <button type="button" className="mt-3 w-full text-center text-xs text-hud-primary underline" onClick={() => { setService(!service); setError(null); }}>{service ? t('auth.serviceAccount.back') : t('auth.serviceAccount.use')}</button>}
+        {sso && service && <p className="mt-2 text-xs text-hud-muted">{t('auth.serviceAccount.hint')}</p>}
         </>)}
       </Shell>
     </main>

@@ -285,6 +285,7 @@
     "users": "Users & groups"
   },
   "instances": {
+    "openModule": "Open the module on this instance",
     "modules": "Modules",
     "all": "All instances",
     "emptyAll": "No instance configured.",
@@ -366,6 +367,80 @@
       "summaryFailover": "Active: {{active}} · failover after {{grace}} s",
       "summaryFailback": "auto failback",
       "badge": "{{mode}} · {{count}} nodes"
+    },
+    "deploy": {
+      "button": "Deploy",
+      "title": "Deploy {{module}}",
+      "progressTitle": "Deploying {{module}}",
+      "hint": "Installs the service on an already declared machine (Docker host or Linux over SSH), then adds the instance automatically with generated credentials.",
+      "name": "Instance name",
+      "target": "Target machine",
+      "targetNone": "No Docker or Linux host declared (Docker or Linux Host Monitor modules).",
+      "targetSsh": "Linux SSH",
+      "targetDocker": "Docker",
+      "confirm": "I confirm installing the service on this machine.",
+      "start": "Deploy",
+      "running": "{{step}} — {{pct}}%",
+      "done": "Deployment complete: the instance was added.",
+      "failed": "Failed: {{code}}",
+      "open": "View instance",
+      "cleanup": "Clean up (remove container and volumes)",
+      "steps": {
+        "start": "Starting",
+        "prerequisites": "Checking prerequisites",
+        "pull": "Pulling image",
+        "install": "Installing",
+        "wait": "Waiting for the service",
+        "create-instance": "Creating the instance",
+        "done": "Done",
+        "failed": "Failed",
+        "configure": "Initial service configuration"
+      },
+      "errors": {
+        "generic": "The deployment failed.",
+        "DEPLOY_UNSUPPORTED": "This module cannot be deployed automatically.",
+        "INVALID_PARAMS": "Invalid parameters.",
+        "INVALID_NAME": "Invalid name.",
+        "NAME_TAKEN": "An instance already has this name.",
+        "DEPLOY_IN_PROGRESS": "A deployment is already running on this machine.",
+        "NOT_FOUND": "Machine not found.",
+        "SSH_AUTH": "SSH authentication refused.",
+        "SSH_UNREACHABLE": "Machine unreachable over SSH.",
+        "DOCKER_UNREACHABLE": "Docker host unreachable.",
+        "DOCKER_MISSING": "Docker is not installed on the machine.",
+        "SUDO_REQUIRED": "Docker access or passwordless sudo required.",
+        "ALREADY_DEPLOYED": "A container with the same name already exists.",
+        "PORT_IN_USE": "The port is already in use on the machine.",
+        "IMAGE_PULL_FAILED": "Could not pull the image.",
+        "INSTALL_FAILED": "Installation failed.",
+        "PREREQUISITES_FAILED": "Prerequisites not met.",
+        "READY_TIMEOUT": "The service did not respond in time.",
+        "LICENSE_LIMIT": "The license instance quota is reached.",
+        "INSTANCE_CREATE_FAILED": "Could not create the instance.",
+        "NOTHING_TO_CLEAN": "Nothing to clean up.",
+        "CLEANUP_FAILED": "Cleanup failed.",
+        "RECIPE_INVALID": "Invalid deployment recipe.",
+        "UNSUPPORTED_TARGET": "This module cannot be deployed on this kind of machine.",
+        "INVALID_METHOD": "Installation method not supported by this module.",
+        "CURL_MISSING": "curl is missing on the machine.",
+        "PACKAGE_MANAGER_UNSUPPORTED": "Unsupported package manager (apt or dnf required).",
+        "SYSTEMD_REQUIRED": "systemd is required on the machine.",
+        "POST_DEPLOY_FAILED": "The service initialization failed (the service did not answer as expected)."
+      },
+      "method": "Installation method",
+      "methodDocker": "Docker container",
+      "methodNative": "System packages (native)",
+      "methodHint": {
+        "docker": "Runs the service in a container (Docker required on the machine).",
+        "native": "Installs packages via apt/dnf (or the official script), enables the systemd service and configures it; requires root or passwordless sudo. The service is not uninstalled automatically on failure."
+      },
+      "distros": {
+        "title": "Compatible Linux distributions",
+        "apt": "Debian, Ubuntu and derivatives (apt)",
+        "dnf": "RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Fedora (dnf)",
+        "script": "Other Linux distributions via the official install script (systemd required)"
+      },
+      "doneManual": "Deployment complete: the instance was added disabled, one step remains."
     }
   },
   "form": {
@@ -426,6 +501,7 @@
     "alertWarning": "warning",
     "alertError": "error",
     "newInstance": "+ New instance…",
+    "deployInstance": "+ Deploy…",
     "configureInstance": "Configure instance"
   },
   "events": {

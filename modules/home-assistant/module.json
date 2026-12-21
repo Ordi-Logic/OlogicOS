@@ -63,6 +63,7 @@
       }
     ]
   },
+  "deploy": {"docker": {"image": "ghcr.io/home-assistant/home-assistant", "tag": "stable", "ports": [{"container": 8123, "key": "port"}], "volumes": [{"name": "config", "path": "/config"}], "ready": {"type": "tcp", "portKey": "port", "timeoutSec": 240}}, "params": [{"key": "port", "type": "number", "label": {"fr": "Port publié sur l'hôte", "en": "Port published on the host"}, "default": 8123, "min": 1, "max": 65535}], "draft": true, "manual": {"fr": "Terminez l'assistant d'accueil de Home Assistant, créez un jeton d'accès longue durée (profil), puis saisissez-le dans l'instance (créée désactivée). Conteneur sans réseau hôte : la découverte automatique d'appareils est limitée.", "en": "Finish Home Assistant's onboarding, create a long-lived access token (profile), then enter it in the instance (created disabled). The container does not use host networking: automatic device discovery is limited."}, "instanceMap": {"instanceName": "{{name}}", "baseUrl": "http://{{host}}:{{param.port}}"}},
   "jobs": [
     {
       "id": "supervise",

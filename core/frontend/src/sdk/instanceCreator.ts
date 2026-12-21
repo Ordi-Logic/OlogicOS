@@ -47,3 +47,23 @@ export function useOpenInstanceEditor() {
     open({ appId: 'settings', moduleId });
   };
 }
+
+export interface PendingDeployer { moduleId: string; nonce: number }
+export const useInstanceDeployer = create<{ pending: PendingDeployer | null }>(() => ({ pending: null }));
+
+/** Consomme (une seule fois) la demande de déploiement en attente pour ce module. */
+export function takePendingDeployer(moduleId: string): PendingDeployer | null {
+  const cur = useInstanceDeployer.getState().pending;
+  if (!cur || cur.moduleId !== moduleId) return null;
+  useInstanceDeployer.setState({ pending: null });
+  return cur;
+}
+
+/** Ouvre la fenêtre de configuration du module sur la modale « Déployer » (admin ; le serveur reste juge). */
+export function useOpenInstanceDeployer() {
+  const open = useWindows((s) => s.open);
+  return (moduleId: string) => {
+    useInstanceDeployer.setState({ pending: { moduleId, nonce: ++nonce } });
+    open({ appId: 'settings', moduleId });
+  };
+}

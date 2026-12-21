@@ -149,6 +149,7 @@
       }
     ]
   },
+  "deploy": {"docker": {"image": "mcr.microsoft.com/mssql/server", "tag": "2022-latest", "ports": [{"container": 1433, "key": "port"}], "volumes": [{"name": "data", "path": "/var/opt/mssql"}], "env": {"ACCEPT_EULA": "Y", "MSSQL_PID": "Developer", "MSSQL_SA_PASSWORD": "{{secret.password}}"}, "ready": {"type": "tcp", "portKey": "port", "timeoutSec": 180}}, "params": [{"key": "port", "type": "number", "label": {"fr": "Port publié sur l'hôte", "en": "Port published on the host"}, "default": 1433, "min": 1, "max": 65535}, {"key": "eula", "type": "boolean", "required": true, "label": {"fr": "Licence SQL Server (EULA)", "en": "SQL Server license (EULA)"}, "consent": {"fr": "J'accepte le contrat de licence de Microsoft SQL Server (édition Developer, hors production).", "en": "I accept the Microsoft SQL Server license agreement (Developer edition, non-production)."}}], "generated": [{"key": "password", "kind": "password", "length": 24}], "instanceMap": {"instanceName": "{{name}}", "host": "{{host}}", "port": "{{param.port}}", "username": "sa", "password": "{{secret.password}}", "encrypt": true, "trustServerCertificate": true}},
   "jobs": [
     {
       "id": "collectMetrics",

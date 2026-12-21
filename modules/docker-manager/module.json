@@ -145,6 +145,7 @@
       }
     ]
   },
+  "deploy": {"native": {"script": {"url": "https://get.docker.com"}, "detect": "docker", "services": ["docker"], "setup": ["usermod -aG docker {{ssh.username}}"], "ready": {"type": "none"}}, "instanceMap": {"instanceName": "{{name}}", "connectionType": "ssh", "host": "{{ssh.host}}", "port": "{{ssh.port}}", "username": "{{ssh.username}}", "authType": "{{ssh.authType}}", "password": "{{ssh.password}}", "privateKey": "{{ssh.privateKey}}", "passphrase": "{{ssh.passphrase}}", "sshHostKeySha256": "{{ssh.hostKeySha256}}"}},
   "jobs": [
     {
       "id": "collect",

@@ -95,6 +95,8 @@ export interface Manifest {
   connectors?: string[];
   instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[]; credentialSlots?: CredentialSlot[] };
   alertDefinitions?: AlertDefinition[];
+  /** Recette de déploiement (service installé sur un hôte Docker/Linux puis instance créée automatiquement). */
+  deploy?: { params?: Array<import('./apps/instanceDeployApi').DeployParam>; docker?: object; native?: { apt?: object; dnf?: object; script?: string } };
   ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object; pocket?: PocketManifest; fileOpener?: FileOpenerManifest };
 }
 

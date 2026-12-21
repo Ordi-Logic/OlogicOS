@@ -11,8 +11,6 @@
 - [ ] **Core (MAJ Maître)** : Déclencher un refresh automatique de l'interface suite à une mise à jour du maître.
 - [ ] **Satellites** : Meilleure gestion/affichage des satellites en erreur.
 
----
-
 ## 🏗️ Cœur, Infrastructure, Maître & Satellites
 
 ### Maître, Licences & Architecture
@@ -37,7 +35,7 @@
 ## 🔐 Sécurité, Utilisateurs & Authentification
 - [ ] **Récupération de compte** : Prévoir un système de récupération de mot de passe.
 - [ ] **Authentification avancée** : Ajouter l'identification faciale avec NIP (roulette contrôlée à la main).
-
+- [ ] **Authentification par compte Google**
 ---
 
 ## 🤖 Copilot, MCP & Automatisation
@@ -48,7 +46,7 @@
 - [ ] **Permissions MCP** : Permettre de modifier le type d'outil (`read`, `write`, `destructive` — envisager de renommer *destructif* en *modification*).
 - [ ] **Spécialistes** : Ajouter un éditeur de spécialiste (onglet *Spécialiste*).
 - [ ] **Vocal** : Intégrer TTS & STT.
-- [ ] **Instance disable** : Dans les outils MCP si un instanceId est passé dans instanceIds et qu'il est désactivé simplement pas en tenir compte putot que de généré un erreur.
+- [ ] **Instance disable** : Dans les outils MCP si un instanceId est passé dans instanceIds et qu'il est désactivé simplement pas en tenir compte plutot que de généré un erreur.
 
 ### Automatisation
 - [ ] **IA & Planification** : Ajouter des outils dans le moteur d'automatisation pour permettre à l'IA de planifier des tâches.
@@ -67,7 +65,7 @@
   - Affichage console.
   - Rendre les templates disponibles éditables (ajout de nouveaux modèles).
   - Déploiement sur le système au besoin et vérifier si des sous-services peuvent être déployés.
-- [ ] **Multi-modules (Docker, MongoDB, MySQL, AdGuard, Plex, ...)** : Permettre le déploiement sur un hôte Linux ou Windows.
+  - Docker Swarm
 - [ ] **Proxmox** : Permettre la création et la modification de conteneurs LXC et de VM.
 - [ ] **Bastion SSH** : Remplacer par un module **Remote** unifié (RDP, Telnet, SSH, VNC).
 
@@ -88,7 +86,6 @@
 
 ### Améliorations diverses
 - [ ] **Catégories de module** : Revoir les catégorie de certain module (Linux et Windows sont dans des catégories différente, Santé système est dans supervision...)
----
 
 ## ✨ Nouveaux modules à ajouter
 - [ ] **API Builder**
@@ -96,8 +93,9 @@
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js**
-- [ ] **Serveur NFS, TFTP, S3** (basé sur les dépôts de fichiers configurés, compatible satellite)
+- [ ] **Serveur NFS, TFTP, S3, SFTP** (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor**
 - [ ] **WordPress**
 - [ ] **Connecteur Slack**
 - [ ] **SFTPGo**
+- [ ] **SeaweedFS** Déployable automatiquement avec configuration

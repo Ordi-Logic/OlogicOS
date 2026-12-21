@@ -285,6 +285,7 @@
     "users": "Utilisateurs & groupes"
   },
   "instances": {
+    "openModule": "Ouvrir le module sur cette instance",
     "modules": "Modules",
     "all": "Toutes les instances",
     "emptyAll": "Aucune instance configurée.",
@@ -366,6 +367,80 @@
       "summaryFailover": "Actif : {{active}} · bascule après {{grace}} s",
       "summaryFailback": "retour auto",
       "badge": "{{mode}} · {{count}} nœuds"
+    },
+    "deploy": {
+      "button": "Déployer",
+      "title": "Déployer {{module}}",
+      "progressTitle": "Déploiement de {{module}}",
+      "hint": "Installe le service sur une machine déjà déclarée (hôte Docker ou Linux en SSH), puis ajoute l'instance automatiquement avec des identifiants générés.",
+      "name": "Nom de l'instance",
+      "target": "Machine cible",
+      "targetNone": "Aucun hôte Docker ni hôte Linux déclaré (modules Docker ou Linux Host Monitor).",
+      "targetSsh": "Linux SSH",
+      "targetDocker": "Docker",
+      "confirm": "Je confirme l'installation du service sur cette machine.",
+      "start": "Déployer",
+      "running": "{{step}} — {{pct}} %",
+      "done": "Déploiement terminé : l'instance a été ajoutée.",
+      "failed": "Échec : {{code}}",
+      "open": "Voir l'instance",
+      "cleanup": "Nettoyer (supprimer conteneur et volumes)",
+      "steps": {
+        "start": "Démarrage",
+        "prerequisites": "Vérification des prérequis",
+        "pull": "Téléchargement de l'image",
+        "install": "Installation",
+        "wait": "Attente du service",
+        "create-instance": "Création de l'instance",
+        "done": "Terminé",
+        "failed": "Échec",
+        "configure": "Configuration initiale du service"
+      },
+      "errors": {
+        "generic": "Le déploiement a échoué.",
+        "DEPLOY_UNSUPPORTED": "Ce module ne se déploie pas automatiquement.",
+        "INVALID_PARAMS": "Paramètres invalides.",
+        "INVALID_NAME": "Nom invalide.",
+        "NAME_TAKEN": "Une instance porte déjà ce nom.",
+        "DEPLOY_IN_PROGRESS": "Un déploiement est déjà en cours sur cette machine.",
+        "NOT_FOUND": "Machine introuvable.",
+        "SSH_AUTH": "Authentification SSH refusée.",
+        "SSH_UNREACHABLE": "Machine injoignable en SSH.",
+        "DOCKER_UNREACHABLE": "Hôte Docker injoignable.",
+        "DOCKER_MISSING": "Docker n'est pas installé sur la machine.",
+        "SUDO_REQUIRED": "Droits Docker ou sudo sans mot de passe requis.",
+        "ALREADY_DEPLOYED": "Un conteneur du même nom existe déjà.",
+        "PORT_IN_USE": "Le port est déjà utilisé sur la machine.",
+        "IMAGE_PULL_FAILED": "Téléchargement de l'image impossible.",
+        "INSTALL_FAILED": "Installation échouée.",
+        "PREREQUISITES_FAILED": "Prérequis non satisfaits.",
+        "READY_TIMEOUT": "Le service n'a pas répondu à temps.",
+        "LICENSE_LIMIT": "Quota d'instances de la licence atteint.",
+        "INSTANCE_CREATE_FAILED": "Création de l'instance impossible.",
+        "NOTHING_TO_CLEAN": "Rien à nettoyer.",
+        "CLEANUP_FAILED": "Nettoyage impossible.",
+        "RECIPE_INVALID": "Recette de déploiement invalide.",
+        "UNSUPPORTED_TARGET": "Ce module ne peut pas être déployé sur ce type de machine.",
+        "INVALID_METHOD": "Méthode d'installation non prise en charge par ce module.",
+        "CURL_MISSING": "curl est absent de la machine.",
+        "PACKAGE_MANAGER_UNSUPPORTED": "Gestionnaire de paquets non pris en charge (apt ou dnf requis).",
+        "SYSTEMD_REQUIRED": "systemd est requis sur la machine.",
+        "POST_DEPLOY_FAILED": "L'initialisation du service a échoué (le service ne répond pas comme prévu)."
+      },
+      "method": "Méthode d'installation",
+      "methodDocker": "Conteneur Docker",
+      "methodNative": "Paquets du système (natif)",
+      "methodHint": {
+        "docker": "Lance le service dans un conteneur (Docker requis sur la machine).",
+        "native": "Installe les paquets via apt/dnf (ou le script officiel), active le service systemd et le configure ; nécessite root ou sudo sans mot de passe. Le service n'est pas désinstallé automatiquement en cas d'échec."
+      },
+      "distros": {
+        "title": "Distributions Linux compatibles",
+        "apt": "Debian, Ubuntu et dérivés (apt)",
+        "dnf": "RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Fedora (dnf)",
+        "script": "Autres distributions Linux via le script d'installation officiel (systemd requis)"
+      },
+      "doneManual": "Déploiement terminé : l'instance a été ajoutée désactivée, une étape reste à faire."
     }
   },
   "form": {
@@ -426,6 +501,7 @@
     "alertWarning": "avertissement",
     "alertError": "erreur",
     "newInstance": "+ Nouvelle instance…",
+    "deployInstance": "+ Déployer…",
     "configureInstance": "Configurer l'instance"
   },
   "events": {

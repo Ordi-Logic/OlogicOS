@@ -85,3 +85,9 @@ Sous MySQL 8, `information_schema.TABLES` est mis en cache 24 h : les requêtes 
 TEST_MYSQL_URI=mysql://root:pw@127.0.0.1:3306 node --test core/backend/src/mysql-real.test.js
 ```
 Ne crée et ne supprime que la base `ologicos_test_<aléa>`. Le compte doit pouvoir créer une base, voir tous les threads et en tuer.
+
+## Sauvegarde (outil MCP `mysql_manager_backup_database`)
+
+Écrit un `mysqldump`/`mariadb-dump` (.sql.gz) dans un dépôt du gestionnaire de stockage (`storage` ou `backupStorage` de l'instance, dossier `path`/`backupPath`). Droits : ceux du dépôt pour l'appelant (opérateur/IA).
+
+La sauvegarde est **asynchrone** : si elle dépasse ~20 s, l'outil renvoie un `backupId` (statut `running`) à suivre avec `mysql_manager_get_backup_status` (`done`, `failed`, `interrupted` après redémarrage). Une seule sauvegarde active par base ; 2 en parallèle par module ; historique dans la collection `backups` de l'instance.

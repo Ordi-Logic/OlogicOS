@@ -22,3 +22,9 @@ Supervision, performance (DMV), sauvegardes, maintenance d'index, activité/bloc
   ```
 - **Tests** : `npm test -w @ologicos/module-sqlserver-manager` (faux connecteur, sans SQL Server) ; `node --test core/backend/src/connectors/mssql.test.js core/backend/src/sqlserver-manager.test.js` ; `npm test -w @ologicos/frontend -- sqlserver-manager`.
 - **Non validé sur un vrai serveur** : toutes les requêtes DMV (écrites pour 2016+ selon la documentation), `RING_BUFFER_SCHEDULER_MONITOR` sur Linux, `sys.dm_server_services` (état de l'Agent), `ALTER INDEX … ONLINE` selon l'édition/type d'index, `KILL` et `sp_start_job` avec les rôles ci-dessus, instance nommée via SQL Browser.
+
+## Sauvegarde (outil MCP `sqlserver_manager_backup_database`)
+
+Exécute `BACKUP DATABASE … WITH CHECKSUM` ; le fichier `.bak` reste **sur le serveur SQL** (dossier `path`, sinon `backupPath` de l'instance, sinon dossier de sauvegarde par défaut de SQL Server). Aucune copie vers le stockage du système. Le compte SQL doit avoir le droit BACKUP DATABASE et le service SQL Server l'accès en écriture au dossier. Bases système refusées.
+
+La sauvegarde est **asynchrone** : si elle dépasse ~20 s, l'outil renvoie un `backupId` (statut `running`) à suivre avec `sqlserver_manager_get_backup_status` (`done`, `failed`, `interrupted` après redémarrage). Une seule sauvegarde active par base ; 2 en parallèle par module ; historique dans la collection `backups` de l'instance.

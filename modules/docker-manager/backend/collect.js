@@ -3,6 +3,7 @@ import { targetOf, normConfig } from './validate.js';
 import { containerBrief, applyInspect, applyStats, groupStacks, countStates, imageBrief, volumeBrief, networkBrief } from './stacks.js';
 import { stateOf, persistSnapshot } from './state.js';
 import { onFailure, onSuccess } from './alerts.js';
+import { summarize, swarmBrief } from './swarm-state.js';
 
 const MAX_DETAIL = 150; // conteneurs inspectés / mesurés par collecte (au-delà : inventaire seul)
 const CONCURRENCY = 6;
@@ -25,6 +26,12 @@ export async function buildSnapshot(docker, { signal } = {}) {
     docker.listNetworks().catch(() => []),
   ]);
   const containers = rawContainers.map(containerBrief);
+  const sw = summarize(info);
+  let swarm = null;
+  if (sw.active) { // vue détaillée seulement depuis un manager ; échec = résumé local seul
+    const [nodes, services] = sw.isManager ? await Promise.all([docker.listNodes().catch(() => []), docker.listServices().catch(() => [])]) : [[], []];
+    swarm = swarmBrief(sw, nodes, services);
+  }
 
   const live = containers.filter((c) => c.state === 'running' || c.state === 'restarting' || c.state === 'paused').slice(0, MAX_DETAIL);
   await pool(live, CONCURRENCY, async (c) => {
@@ -46,7 +53,7 @@ export async function buildSnapshot(docker, { signal } = {}) {
       arch: info.Architecture ?? null, kernel: info.KernelVersion ?? null, storageDriver: info.Driver ?? null, name: info.Name ?? null,
       cpus: info.NCPU ?? null, memTotal: info.MemTotal ?? null, rootless: !!info.SecurityOptions?.some((s) => /rootless/.test(s)),
     },
-    counts, stackCount: stacks.filter((s) => s.name).length, stacks, containers,
+    swarm, counts, stackCount: stacks.filter((s) => s.name).length, stacks, containers,
     usage: { cpuPct: Math.round(sum('cpuPct') * 10) / 10, memUsed: sum('memUsed'), netRx: sum('netRx'), netTx: sum('netTx') },
     images: rawImages.map((i) => imageBrief(i, usedImages)), volumes: rawVolumes.map((v) => volumeBrief(v, usedVolumes)), networks: rawNetworks.map(networkBrief),
     partial: containers.filter((c) => c.state === 'running').length > MAX_DETAIL,

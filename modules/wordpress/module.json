@@ -1,0 +1,312 @@
+{
+  "id": "wordpress",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [
+    {
+      "name": "actions",
+      "timeField": "ts",
+      "ttlDays": 90
+    }
+  ],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "globe",
+  "category": "operations",
+  "connectors": [
+    "rest"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {
+        "id": "auth",
+        "label": {
+          "fr": "Compte WordPress (mot de passe d'application)",
+          "en": "WordPress account (application password)"
+        },
+        "accepts": [
+          {
+            "type": "username_password",
+            "map": {
+              "username": "username",
+              "password": "appPassword"
+            }
+          }
+        ]
+      }
+    ],
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "baseUrl",
+        "type": "url",
+        "label": "module.fields.baseUrl",
+        "required": true
+      },
+      {
+        "key": "username",
+        "type": "string",
+        "label": "module.fields.username",
+        "required": true
+      },
+      {
+        "key": "appPassword",
+        "type": "secret",
+        "label": "module.fields.appPassword",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "timeoutMs",
+        "type": "number",
+        "label": "module.fields.timeoutMs",
+        "default": 10000
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "default": 300
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collect",
+      "handler": "collectMetrics",
+      "defaultInterval": "60s",
+      "configurable": false
+    }
+  ],
+  "alertDefinitions": [
+    {
+      "eventKey": "wordpress.down",
+      "label": {
+        "fr": "Site WordPress injoignable ou authentification refusée",
+        "en": "WordPress site unreachable or authentication refused"
+      },
+      "description": {
+        "fr": "L'API REST ne répond plus ou refuse le mot de passe d'application.",
+        "en": "The REST API stopped responding or rejects the application password."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    }
+  ],
+  "events": [
+    "wordpress.metrics",
+    "wordpress.down",
+    "wordpress.recovered",
+    "wordpress.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "wordpress_list_posts",
+        "description": "Liste les articles d'un site WordPress (filtres : statut, recherche).",
+        "handler": "listPosts",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "publish",
+                "draft",
+                "pending",
+                "private",
+                "future",
+                "trash",
+                "any"
+              ]
+            },
+            "search": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "perPage": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "wordpress_create_draft",
+        "description": "Crée un article en BROUILLON (jamais publié par l'outil ; la publication reste manuelle).",
+        "handler": "createDraft",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "content": {
+              "type": "string",
+              "maxLength": 500000
+            },
+            "excerpt": {
+              "type": "string",
+              "maxLength": 5000
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "title"
+          ]
+        }
+      },
+      {
+        "name": "wordpress_list_comments",
+        "description": "Liste les commentaires par statut (hold = en attente, approve, spam, trash).",
+        "handler": "listComments",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "hold",
+                "approve",
+                "spam",
+                "trash"
+              ]
+            },
+            "perPage": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "wordpress_moderate_comment",
+        "description": "Modère un commentaire : approve (approuver), hold (remettre en attente), spam, trash (corbeille).",
+        "handler": "moderateComment",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "commentId": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "status": {
+              "enum": [
+                "approve",
+                "hold",
+                "spam",
+                "trash"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "commentId",
+            "status"
+          ]
+        }
+      },
+      {
+        "name": "wordpress_list_plugins",
+        "description": "Liste les extensions installées avec version et statut (active/inactive).",
+        "handler": "listPlugins",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  },
+  "copilot": {
+    "aliases": [
+      "wordpress",
+      "wp",
+      "blog",
+      "site web",
+      "articles"
+    ],
+    "recipes": [
+      {
+        "id": "moderate-comments",
+        "description": "Review the pending comment queue and moderate it",
+        "triggers": [
+          "modérer les commentaires",
+          "commentaires en attente",
+          "moderate comments",
+          "pending comments"
+        ],
+        "tools": [
+          "wordpress_list_comments",
+          "wordpress_moderate_comment"
+        ],
+        "steps": [
+          "`wordpress_list_comments` with status `hold` to read the queue.",
+          "Propose for each comment: approve, spam or trash, with a short reason.",
+          "Apply with `wordpress_moderate_comment` only after the user confirms."
+        ]
+      },
+      {
+        "id": "draft-post",
+        "description": "Write a post as a draft for human review",
+        "triggers": [
+          "rédiger un article",
+          "créer un brouillon",
+          "draft a post",
+          "write a blog post"
+        ],
+        "tools": [
+          "wordpress_list_posts",
+          "wordpress_create_draft"
+        ],
+        "steps": [
+          "`wordpress_list_posts` (search) to avoid duplicating an existing article.",
+          "Create with `wordpress_create_draft`: it is always saved as a draft, never published.",
+          "Tell the user the draft must be reviewed and published from WordPress or the OlogicOS workspace."
+        ]
+      },
+      {
+        "id": "plugin-audit",
+        "description": "List installed plugins and spot inactive ones",
+        "triggers": [
+          "extensions wordpress",
+          "audit des plugins",
+          "wordpress plugins",
+          "plugin audit"
+        ],
+        "tools": [
+          "wordpress_list_plugins"
+        ],
+        "steps": [
+          "`wordpress_list_plugins` on the instance.",
+          "Report inactive plugins (candidates for removal) and versions to check."
+        ]
+      }
+    ]
+  }
+}

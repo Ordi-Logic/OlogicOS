@@ -47,7 +47,7 @@ test('loader réel : manifeste valide, outils MCP sqlserver_manager_* (un seul d
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('sqlserver_manager_'));
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['sqlserver_manager_check_blocking_sessions', 'sqlserver_manager_get_failed_jobs', 'sqlserver_manager_get_index_fragmentation', 'sqlserver_manager_get_instance_health', 'sqlserver_manager_kill_session', 'sqlserver_manager_run_readonly_select']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['sqlserver_manager_backup_database', 'sqlserver_manager_check_blocking_sessions', 'sqlserver_manager_get_backup_status', 'sqlserver_manager_get_failed_jobs', 'sqlserver_manager_get_index_fragmentation', 'sqlserver_manager_get_instance_health', 'sqlserver_manager_kill_session', 'sqlserver_manager_run_readonly_select']);
   assert.deepEqual(tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name), ['sqlserver_manager_kill_session']);
   for (const t of tools) assert.ok(t.inputSchema.properties?.instanceId && t.inputSchema.properties?.instanceIds, `${t.name} : instanceId ou instanceIds injecté par le cœur`);
 

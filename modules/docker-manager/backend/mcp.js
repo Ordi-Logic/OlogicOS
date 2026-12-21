@@ -84,3 +84,4 @@ const runDeploy = async (kind, input, ctx) => {
 
 export const deployContainer = (args, ctx) => guard(() => runDeploy('container', args, ctx));
 export const deployComposeStack = (args, ctx) => guard(() => runDeploy('stack', args, ctx));
+export * from './mcp-swarm.js';

@@ -81,3 +81,9 @@ TEST_PG_URI=postgres://postgres:pw@127.0.0.1:5432/postgres TEST_PG_MAJOR=17 node
 ```
 
 Le test ne crée et ne supprime que le rôle et la base `ologicos_test_<aléa>`.
+
+## Sauvegarde (outil MCP `postgres_manager_backup_database`)
+
+Écrit un `pg_dump` (SQL gzip ou format custom) dans un dépôt du gestionnaire de stockage (`storage` ou `backupStorage` de l'instance, dossier `path`/`backupPath`). Même prérequis que l'export HTTP : binaire `pg_dump` sur l'hôte du backend. Droits : ceux du dépôt pour l'appelant (opérateur/IA).
+
+La sauvegarde est **asynchrone** : si elle dépasse ~20 s, l'outil renvoie un `backupId` (statut `running`) à suivre avec `postgres_manager_get_backup_status` (`done`, `failed`, `interrupted` après redémarrage). Une seule sauvegarde active par base ; 2 en parallèle par module ; historique dans la collection `backups` de l'instance.

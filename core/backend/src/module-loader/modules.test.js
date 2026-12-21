@@ -12,7 +12,7 @@ import { validateConfig } from '../instances/validate.js';
 
 // ---------- Modules fictifs ----------
 const manifest = (id, extra = {}) => ({
-  id, version: '1.0.0', apiVersion: 1, name: id,
+  id, version: '1.0.0', apiVersion: 1, category: 'test', name: id,
   instanceConfig: {
     schema: [
       { key: 'endpoint', type: 'url', required: true },

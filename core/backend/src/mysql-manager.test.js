@@ -64,14 +64,14 @@ const mcpClient = async (url) => {
   return c;
 };
 
-test('loader réel : manifeste valide, 5 outils mysql_manager_*, kill destructif, mot de passe chiffré et masqué', async () => {
+test('loader réel : manifeste valide, 7 outils mysql_manager_*, kill destructif, mot de passe chiffré et masqué', async () => {
   const { app, admin, url } = await setup();
   const m = (await app.inject({ url: '/api/modules', headers: admin })).json().find((x) => x.id === 'mysql-manager');
   assert.equal(m?.status, 'loaded', m?.error);
   assert.deepEqual(m.manifest.connectors, ['mysql']);
   const c = await mcpClient(url);
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('mysql_manager_'));
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['mysql_manager_get_active_processes_and_locks', 'mysql_manager_get_server_health', 'mysql_manager_inspect_schema', 'mysql_manager_kill_process', 'mysql_manager_run_readonly_query']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['mysql_manager_backup_database', 'mysql_manager_get_active_processes_and_locks', 'mysql_manager_get_backup_status', 'mysql_manager_get_server_health', 'mysql_manager_inspect_schema', 'mysql_manager_kill_process', 'mysql_manager_run_readonly_query']);
   for (const t of tools) assert.ok(t.inputSchema.properties?.instanceId && t.inputSchema.properties?.instanceIds, `${t.name} : instanceId ou instanceIds injecté par le cœur`);
   const ann = Object.fromEntries(tools.map((t) => [t.name, t.annotations ?? {}]));
   assert.equal(ann.mysql_manager_kill_process.destructiveHint, true);

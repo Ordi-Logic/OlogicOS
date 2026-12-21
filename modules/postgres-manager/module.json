@@ -12,8 +12,10 @@
   "description": "module.description",
   "icon": "database",
   "category": "database",
+  "permissions": ["storage:access"],
   "copilot": {
     "recipes": [
+      {"id": "postgres-backup", "description": "Back up a PostgreSQL database to a system storage", "triggers": ["sauvegarde postgres", "backup postgres", "sauvegarder la base postgres", "backup postgresql"], "tools": ["postgres_manager_backup_database", "postgres_manager_get_backup_status", "file_manager_list_storages"], "steps": ["If the storage is unknown, list the storages with `file_manager_list_storages` and ask the user which one.", "`postgres_manager_backup_database` with the database (and `storage`, `path` if given). If the status is `running`, poll `postgres_manager_get_backup_status` with the backupId until done or failed; report the path and size."]},
       {"id": "postgres-diagnostic", "description": "PostgreSQL diagnosis: health, slow queries, blocking locks and schema; terminate a blocker on request", "triggers": ["postgres lent", "postgresql lent", "postgres slow", "santé postgres", "verrou postgres", "postgres lock", "postgres health"], "tools": ["postgres_manager_get_server_health", "postgres_manager_get_active_queries_and_locks", "postgres_manager_inspect_schema", "postgres_manager_run_readonly_query", "postgres_manager_terminate_session"], "steps": ["`postgres_manager_get_server_health`: role, connection usage, cache hit ratio, uptime.", "`postgres_manager_get_active_queries_and_locks`: slow queries, idle-in-transaction sessions and the blocking tree.", "If needed, `postgres_manager_inspect_schema` and a read-only EXPLAIN via `postgres_manager_run_readonly_query`.", "Only with the user's agreement, `postgres_manager_terminate_session` on the ROOT blocker (human approval), then re-check the locks."]}
     ],
     "aliases": [
@@ -115,6 +117,16 @@
         "type": "boolean",
         "label": "module.fields.allowWriteQueries",
         "default": false
+      },
+      {
+        "key": "backupStorage",
+        "type": "string",
+        "label": "module.fields.backupStorage"
+      },
+      {
+        "key": "backupPath",
+        "type": "string",
+        "label": "module.fields.backupPath"
       },
       {
         "key": "pollingIntervalSec",
@@ -258,6 +270,36 @@
               "minLength": 1,
               "maxLength": 20000
             }
+          }
+        }
+      },
+      {
+        "name": "postgres_manager_get_backup_status",
+        "description": "État d'une sauvegarde lancée par postgres_manager_backup_database (running, done, failed, interrupted) avec chemin et taille ; sans `backupId`, liste les dernières sauvegardes de l'instance.",
+        "handler": "getBackupStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "backupId": {"type": "string", "description": "Identifiant renvoyé par l'outil de sauvegarde."}
+          }
+        }
+      },
+      {
+        "name": "postgres_manager_backup_database",
+        "description": "Sauvegarde une base PostgreSQL (pg_dump) directement dans un dépôt de stockage du système (références via file_manager_list_storages). Sans `storage`, utilise le dépôt de sauvegarde par défaut de l'instance. Asynchrone : si la sauvegarde dépasse ~20 s, renvoie un `backupId` à suivre avec postgres_manager_get_backup_status. Écrit un nouveau fichier horodaté, sans jamais écraser ni modifier la base.",
+        "handler": "backupDatabase",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["database"],
+          "additionalProperties": false,
+          "properties": {
+            "database": {"type": "string", "description": "Nom de la base à sauvegarder."},
+            "storage": {"type": "string", "description": "Référence du dépôt de destination (ex. file-manager:<id>, system:<id>). Facultatif si un dépôt par défaut est configuré sur l'instance."},
+            "path": {"type": "string", "description": "Dossier de destination absolu dans le dépôt (défaut : dossier de sauvegarde de l'instance, sinon /)."},
+            "format": {"type": "string", "enum": ["plain", "custom"], "description": "plain = SQL compressé (.sql.gz), custom = format pg_restore (.dump)."}
           }
         }
       },

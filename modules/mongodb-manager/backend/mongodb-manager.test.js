@@ -21,7 +21,7 @@ test('manifeste : connecteur mongo, URI chiffrée, readOnlyMode vrai par défaut
   assert.equal(f.connectionUri.type, 'secret'); assert.equal(f.connectionUri.encrypted, true);
   assert.equal(f.readOnlyMode.default, true); assert.equal(f.pollingIntervalSec.min, 10); assert.equal(f.pollingIntervalSec.max, 3600);
   for (const t of m.mcp.tools) assert.match(t.name, /^mongodb_manager_/);
-  assert.equal(m.mcp.tools.filter((t) => t.readOnly === true && !t.internal).length, 4);
+  assert.equal(m.mcp.tools.filter((t) => t.readOnly === true && !t.internal).length, 5);
   assert.deepEqual(m.mcp.tools.filter((t) => t.internal).map((t) => [t.name, t.readOnly]), [['mongodb_manager_report_extract', true], ['mongodb_manager_report_introspect', true]]);
   assert.deepEqual(m.mcp.tools.filter((t) => t.destructive === true).map((t) => t.name), ['mongodb_manager_kill_operation']);
   assert.ok(m.mcp.tools.find((t) => t.name.endsWith('run_readonly_query')).inputSchema.properties.limit.maximum === 25);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { apiFetch, ApiError, useModuleEvents, type InstanceStatus } from '@ologicos/sdk';
+import type { SwarmInfo } from './swarm/useSwarm';
 
 export const MODULE = 'docker-manager';
 export const API = `/api/modules/${MODULE}`;
@@ -22,7 +23,7 @@ export interface Engine { version: string | null; apiVersion: string | null; os:
 export interface Counts { total: number; running: number; exited: number; paused: number; restarting: number; dead: number; created: number; unhealthy: number }
 export interface Snapshot {
   ts: string; status: InstanceStatus; error?: string; engine: Engine | null; counts: Counts | null; stackCount: number; stacks: Stack[]; containers: Ctr[];
-  usage: { cpuPct: number; memUsed: number; netRx: number; netTx: number } | null; images: Img[]; volumes: Vol[]; networks: Net[]; partial?: boolean;
+  usage: { cpuPct: number; memUsed: number; netRx: number; netTx: number } | null; images: Img[]; volumes: Vol[]; networks: Net[]; partial?: boolean; swarm?: SwarmInfo | null;
 }
 
 const THROTTLE_MS = 2000;

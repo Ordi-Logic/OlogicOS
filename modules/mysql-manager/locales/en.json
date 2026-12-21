@@ -12,6 +12,8 @@
       "sslEnabled": "Enable TLS",
       "ignoreSslErrors": "Ignore TLS certificate errors",
       "allowWriteQueries": "Allow write queries in the SQL console (otherwise read-only is enforced by the engine)",
+      "backupStorage": "Default backup storage (reference, e.g. file-manager:<id>)",
+      "backupPath": "Default backup folder (absolute path in the storage)",
       "pollingIntervalSec": "Polling interval (s)",
       "connectionsWarnPct": "Connections alert (% of max_connections)",
       "blockWarnSec": "Blocking lock alert (s)",

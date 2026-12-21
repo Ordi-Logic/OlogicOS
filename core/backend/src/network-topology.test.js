@@ -48,7 +48,7 @@ const FACTS = {
   ports: [{ deviceKey: 'sw', name: 'Gi1/0/1', speedMbps: 1000, status: 'up', mode: 'trunk', allowedVlans: [10], learnedMacs: ['aa:00:00:00:00:01'] }, { deviceKey: 'sw', name: 'Gi1/0/5', speedMbps: 1000, status: 'up', mode: 'access', nativeVlan: 10, learnedMacs: ['aa:00:00:00:00:09'] }],
   neighbors: [],
 };
-const SRC = { manifest: { id: 'fakesrc', version: '1.0.0', apiVersion: 1, name: 'fakesrc', instanceConfig: { schema: [] }, mcp: { tools: [{ name: 'fakesrc_get_topology_facts', description: 'facts', handler: 'facts', readOnly: true, inputSchema: { type: 'object', properties: {}, additionalProperties: false } }] } },
+const SRC = { manifest: { id: 'fakesrc', version: '1.0.0', apiVersion: 1, category: 'test', name: 'fakesrc', instanceConfig: { schema: [] }, mcp: { tools: [{ name: 'fakesrc_get_topology_facts', description: 'facts', handler: 'facts', readOnly: true, inputSchema: { type: 'object', properties: {}, additionalProperties: false } }] } },
   code: `export async function register() { return { mcp: { facts: async () => (globalThis.__FAKE_FACTS ?? ${JSON.stringify(FACTS)}) } }; }` };
 
 let modDir;

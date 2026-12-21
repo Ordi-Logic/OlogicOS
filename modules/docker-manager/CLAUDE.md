@@ -1,6 +1,6 @@
 # docker-manager — spécificités du module
 
-Supervision/administration d'hôtes Docker (1 instance = 1 hôte) via le **connecteur cœur `docker`** (`core/backend/src/connectors/docker.js`, dockerode). Le module n'importe jamais `dockerode`/`ssh2`.
+Supervision/administration d'hôtes Docker (1 instance = 1 hôte ; un swarm = plusieurs instances reliées, vue dérivée — voir « Swarm ») via le **connecteur cœur `docker`** (`core/backend/src/connectors/docker.js`, dockerode). Le module n'importe jamais `dockerode`/`ssh2`.
 
 ## Connexion (`connectionType`)
 - `ssh` : tunnel `docker system dial-stdio` sur un client ssh2 persistant ; **clé/mot de passe uniquement en mémoire** (aucun fichier temporaire, aucun agent SSH) ; épingler `sshHostKeySha256` (bouton « Récupérer l'empreinte » → `POST /host-key`).
@@ -27,6 +27,15 @@ Détails : `docs/docker-deploiement.md`. Moteur natif via le connecteur `docker`
 - Recréation : pull → stop → rename de l'ancien → create → start → vérification → suppression de l'ancien. **Tout échec après le stop rétablit l'ancien** ; les volumes ne sont jamais supprimés (volumes anonymes remontés par leur nom). `********` = valeur actuelle de la même variable.
 - Conteneur d'une stack enregistrée : `savedStack` renvoyé, l'UI édite la stack (`stacks/deploy`) ; `update` refusé (409 `edit_in_stack`).
 - Accès étendu (privileged, montage hors politique, namespaces hôte, caps sensibles…) : **admin seulement** (403 `edit_requires_admin`). Les nouveaux montages et un changement de réseau restent soumis à la politique de déploiement, admin compris.
+
+## Swarm
+Détails : `docs/docker-swarm.md`. **Aucune entité « swarm » en base** : le swarm est lu depuis l'API Docker d'une instance **manager** ; le `ClusterID` (`snapshot.swarm.clusterId`) relie les instances d'un même cluster.
+- Backend : `swarm.js` (état, init/leave, jetons, nœuds), `swarm-cluster.js` (assistant : init puis join des instances choisies), `swarm-services.js`, `swarm-stacks.js` (Compose → services `<stack>_<service>`, réutilise `compose.js`), `swarm-resources.js` (secrets, configs, overlay), `swarm-routes.js` (`/:instanceId/swarm/...`), `mcp-swarm.js` (`docker_manager_swarm_*`), `swarm-state.js` (résumé pur, utilisé par la collecte et les alertes). Le connecteur cœur expose seulement des méthodes génériques (`swarm*`, `listNodes/Services/Tasks/Secrets/Configs`, `serviceLogs`…) ; la validation métier reste dans le module.
+- **Jetons de join** (worker/manager) : lus et transmis serveur→serveur par l'assistant, **jamais** renvoyés (HTTP, MCP), journalisés ni audités. **Valeurs de secrets/configs** : jamais relues ; MCP `swarm_create_secret` utilise `approvalSecrets` (saisie humaine sur la carte d'approbation).
+- Lecture d'inventaire (état, nœuds, services, stacks, réseaux) : tout rôle ; détails de service, tâches, logs, secrets/configs et **toutes les mutations** : `admin`/`operator`. Suppressions (service, stack, nœud, secret, config, réseau, leave) : nom exact retapé (`confirm`). Dernier manager : `demote`/`remove`/`leave` refusés (`last_manager`) sauf `force` pour `leave`.
+- `swarm_join` (MCP) s'appelle sur l'instance qui rejoint (`instanceIds` pour plusieurs) avec `managerInstanceId` ; le manager est résolu via `ctx.getInstance` du module (`swarm-ctx.js`).
+- Alertes sur **transition** (`alerts.js` `swarmTransitions`) : nœud hors ligne, service dégradé (running < desired) et leurs retours ; collecte réalisée seulement depuis un manager.
+- Non validé contre un vrai démon Docker (aucun en CI) : tests via faux démon Swarm en mémoire (`core/backend/src/docker-manager-swarm.test.js`).
 
 ## Tests
 `npm test` → `core/backend/src/docker-manager.test.js` (faux connecteur) et `connectors/docker.test.js` (dont un vrai serveur SSH ssh2 + dockerode). UI : `npm test -w @ologicos/frontend` (`ui/docker-manager.test.tsx`). Non validé contre un vrai démon Docker (aucun disponible en CI).

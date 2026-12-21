@@ -11,6 +11,8 @@
       "password": "Mot de passe (chiffré)",
       "sslMode": "Mode TLS (sslmode)",
       "allowWriteQueries": "Autoriser les requêtes d'écriture dans la console SQL (sinon lecture seule imposée par PostgreSQL)",
+      "backupStorage": "Dépôt de sauvegarde par défaut (référence, ex. file-manager:<id>)",
+      "backupPath": "Dossier de sauvegarde par défaut (chemin absolu dans le dépôt)",
       "pollingIntervalSec": "Intervalle de collecte (s)",
       "connectionsWarnPct": "Alerte connexions (% de max_connections)",
       "blockWarnSec": "Alerte verrou bloquant (s)",

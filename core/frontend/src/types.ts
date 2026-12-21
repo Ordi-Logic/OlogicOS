@@ -56,6 +56,8 @@ export interface User {
   notifications?: { inApp: boolean; email: boolean; sound: boolean; minSeverity: 'info' | 'warning' | 'error' | 'critical' };
   smbPasswordSet?: boolean;
   serviceOnly?: boolean; groupIds?: string[];
+  /** `local` ou identifiant du fournisseur d'identité externe (LDAP/OIDC). */
+  authSource?: string;
 }
 
 export type FieldType = 'string' | 'number' | 'boolean' | 'select' | 'secret' | 'url' | 'duration';

@@ -31,6 +31,7 @@ Fonctionnalités (402 `LICENSE_FEATURE_REQUIRED` si absente) — seuls la **cré
 | `incident-escalation` | `POST/PUT …/incident-center/policies` (les politiques existantes continuent d'escalader) |
 | `auto-updater` | modes de mise à jour automatiques (la mise à jour manuelle reste libre) |
 | `integrations-pro` | création/duplication d'intégrations de stockage distant `s3`, `google-drive`, `sftp` (notifications et courriel libres) |
+| `external-auth` | fournisseurs d'identité externes LDAP/AD et OIDC (Pro et Enterprise ; `docs/fournisseurs-identite.md`) |
 
 Un module protège ses propres fonctions via `ctx.license.hasFeature()` (permission `license:read`) ; le cœur via `app.requireFeature()`.
 Les instances des modules `singleton` ne comptent pas dans le quota.

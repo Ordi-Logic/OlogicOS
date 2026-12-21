@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, login, serviceSsoLogin } from './session';
+import { ApiError, fetchLoginProviders, login, serviceSsoLogin, type LoginProvider } from './session';
 import { ssoParams } from './SsoPage';
 import { LOCALES, setLanguage } from '../i18n';
 import { Button, inputClass } from '../components/ui';
@@ -16,6 +16,20 @@ export function LoginScreen() {
   const sso = window.location.pathname === '/sso' ? ssoParams(window.location.search) : null;
   const [service, setService] = useState(false);
   const [challenge, setChallenge] = useState<{ token: string; days: number } | null>(null);
+  // Fournisseurs externes : LDAP/AD (identifiant + mot de passe, choisi dans la liste) et OIDC (redirection).
+  const [providers, setProviders] = useState<LoginProvider[]>([]);
+  const [source, setSource] = useState('local');
+  const ldap = providers.filter((p) => p.type === 'ldap');
+  const oidc = providers.filter((p) => p.type === 'oidc');
+  const external = ldap.some((p) => p.id === source);
+  useEffect(() => {
+    let live = true;
+    void fetchLoginProviders().then((p) => { if (live) { setProviders(p); const last = localStorage.getItem('ologicos_login_source'); if (last && p.some((x) => x.type === 'ldap' && x.id === last)) setSource(last); } });
+    // Retour d'un fournisseur OIDC en échec : `?auth_error=<code>`.
+    const code = new URLSearchParams(window.location.search).get('auth_error');
+    if (code) { setError(t(`auth.providerErrors.${code}`, { defaultValue: t('auth.invalid') })); window.history.replaceState(null, '', window.location.pathname); }
+    return () => { live = false; };
+  }, [t]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -26,10 +40,11 @@ export function LoginScreen() {
         if (/^https?:\/\//i.test(url)) { window.location.replace(url); return; }
         throw new Error('bad redirect');
       }
-      const r = await login(email.trim(), password);
+      const r = await login(email.trim(), password, external ? source : undefined);
+      try { localStorage.setItem('ologicos_login_source', external ? source : 'local'); } catch { /* stockage indisponible */ }
       if (r.requires2FA) { setPassword(''); setChallenge({ token: r.challengeToken, days: r.trustedDeviceDays }); }
     } catch (err) {
-      setError(err instanceof ApiError ? (err.status === 401 ? t('auth.invalid') : err.status === 429 ? t('auth.tooMany') : t('auth.generic')) : t('auth.generic'));
+      setError(err instanceof ApiError ? (err.status === 401 ? t('auth.invalid') : err.status === 429 ? t('auth.tooMany') : t(`auth.providerErrors.${err.code ?? ''}`, { defaultValue: t('auth.generic') })) : t('auth.generic'));
     } finally {
       setBusy(false);
     }
@@ -56,12 +71,23 @@ export function LoginScreen() {
           <TwoFactorPrompt challengeToken={challenge.token} trustedDays={challenge.days} onBack={() => setChallenge(null)}
             onExpired={() => { setChallenge(null); setError(t('auth.twoFactor.expired')); }} />
         ) : (<>
-        <label className="mb-3 flex flex-col gap-1"><span className="hud-label">{t('auth.email')}</span>
-          <input className={inputClass} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></label>
+        {ldap.length > 0 && !service && (
+          <label className="mb-3 flex flex-col gap-1"><span className="hud-label">{t('auth.source')}</span>
+            <select data-testid="login-source" className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
+              <option value="local">{t('auth.localAccount')}</option>{ldap.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select></label>
+        )}
+        <label className="mb-3 flex flex-col gap-1"><span className="hud-label">{external ? t('auth.username') : t('auth.email')}</span>
+          <input className={inputClass} type={external ? 'text' : 'email'} autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></label>
         <label className="mb-4 flex flex-col gap-1"><span className="hud-label">{t('auth.password')}</span>
           <input className={inputClass} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {error && <p role="alert" className="mb-3 text-sm text-hud-danger">{error}</p>}
         <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? t('auth.submitting') : t('auth.submit')}</Button>
+        {oidc.length > 0 && !service && (
+          <div className="mt-4 flex flex-col gap-2 border-t border-hud-border pt-4" data-testid="login-oidc">
+            {oidc.map((p) => <a key={p.id} href={`/api/auth/oidc/${encodeURIComponent(p.id)}/start`} className="block w-full rounded-md border border-hud-border px-3 py-2 text-center text-sm text-hud-primary hover:bg-hud-accent/15">{t('auth.loginWith', { name: p.name })}</a>)}
+          </div>
+        )}
         {sso && <button type="button" className="mt-3 w-full text-center text-xs text-hud-primary underline" onClick={() => { setService(!service); setError(null); }}>{service ? t('auth.serviceAccount.back') : t('auth.serviceAccount.use')}</button>}
         {sso && service && <p className="mt-2 text-xs text-hud-muted">{t('auth.serviceAccount.hint')}</p>}
         </>)}

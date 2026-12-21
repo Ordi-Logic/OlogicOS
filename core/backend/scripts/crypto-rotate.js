@@ -21,6 +21,8 @@ import { createSettingsRepo } from '../src/repos/settings.js';
 import { rotateSettingsSecrets } from '../src/system/rotate.js';
 import { createUsersRepo } from '../src/repos/users.js';
 import { rotateTwoFactorSecrets } from '../src/auth/rotate.js';
+import { createIdentityProvidersRepo } from '../src/repos/identity-providers.js';
+import { rotateIdentitySecrets } from '../src/auth/external/rotate.js';
 import { createVaultRepo } from '../src/vault/repo.js';
 import { rotateVaultKeys } from '../src/vault/rotate.js';
 
@@ -53,7 +55,10 @@ try {
   const rv = await rotateVaultKeys({ repo: createVaultRepo(db), crypto, dryRun });
   console.log(`coffre-fort : ${rv.credentials} entrée(s) · clés d'enveloppe rechiffrées : ${rv.rotated} · déjà à jour : ${rv.upToDate} · conflits : ${rv.conflicts} · échecs : ${rv.failed.length}`);
   for (const f of rv.failed) console.error(`  ÉCHEC coffre-fort entrée ${f.id} : ${f.reason}`);
-  r.failed.push(...ri.failed, ...rs.failed, ...rt.failed, ...rv.failed); r.conflicts += ri.conflicts + rs.conflicts + rv.conflicts;
+  const rp = await rotateIdentitySecrets({ repo: createIdentityProvidersRepo(db), crypto, dryRun });
+  console.log(`fournisseurs d'identité : ${rp.providers} · secrets : ${rp.secrets} · rechiffrés : ${rp.rotated} · déjà à jour : ${rp.upToDate} · conflits : ${rp.conflicts} · échecs : ${rp.failed.length}`);
+  for (const f of rp.failed) console.error(`  ÉCHEC fournisseur ${f.id} champ ${f.field} : ${f.reason}`);
+  r.failed.push(...ri.failed, ...rs.failed, ...rt.failed, ...rv.failed, ...rp.failed); r.conflicts += ri.conflicts + rs.conflicts + rv.conflicts + rp.conflicts;
   if (r.failed.length || r.conflicts) { code = 1; console.error('Relancez la commande après correction ; ne retirez pas l\'ancienne clé tant que le rapport n\'est pas propre.'); }
   else if (!dryRun && existsSync(runtimeFile(dataDir)) && runtime.mongoUri) {
     writeRuntimeConfig({ dataDir, masterKey: config.masterKey, masterKeyId: config.masterKeyId, oldKeys: config.oldKeys, mongoUri: runtime.mongoUri, mongoDb: runtime.mongoDb });

@@ -24,6 +24,8 @@ const COLLECTIONS = {
     indexes: [
       [{ email: 1 }, { unique: true }],
       [{ username: 1 }, { unique: true, partialFilterExpression: { username: { $type: 'string' } }, name: 'username_unique' }],
+      // Comptes issus d'un fournisseur d'identité externe : une identité externe = une seule fiche.
+      [{ authSource: 1, externalId: 1 }, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } }, name: 'external_identity_unique' }],
     ],
   },
   user_groups: {
@@ -44,6 +46,11 @@ const COLLECTIONS = {
       [{ expiresAt: 1 }, { expireAfterSeconds: 0 }], // TTL : purge automatique
     ],
   },
+};
+
+COLLECTIONS.identity_providers = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['id', 'type', 'name'], properties: { id: { bsonType: 'string' }, type: { enum: ['ldap', 'oidc'] }, name: { bsonType: 'string' } } } },
+  indexes: [[{ id: 1 }, { unique: true }], [{ nameKey: 1 }, { unique: true }]],
 };
 
 COLLECTIONS.user_trusted_devices = {

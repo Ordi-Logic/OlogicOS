@@ -11,6 +11,7 @@ import { groupsRoutes } from './system/groups-routes.js';
 import { createRefreshTokensRepo } from './repos/refresh-tokens.js';
 import { createTrustedDevicesRepo, createTwoFactorChallengesRepo } from './repos/trusted-devices.js';
 import { authPlugin } from './auth/index.js';
+import { createIdentityProvidersRepo } from './repos/identity-providers.js';
 import { rbacPlugin } from './auth/rbac.js';
 import { seedAdmin } from './auth/seed.js';
 import { createBus } from './events/bus.js';
@@ -141,6 +142,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     repos = {
       users: createUsersRepo(db),
       groups: createGroupsRepo(db),
+      identityProviders: createIdentityProvidersRepo(db),
       refreshTokens: createRefreshTokensRepo(db),
       trustedDevices: createTrustedDevicesRepo(db),
       twoFactorChallenges: createTwoFactorChallengesRepo(db),

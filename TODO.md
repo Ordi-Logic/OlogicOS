@@ -36,7 +36,6 @@
 
 ## 🔐 Sécurité, Utilisateurs & Authentification
 - [ ] **Récupération de compte** : Prévoir un système de récupération de mot de passe.
-- [x] **MFA** : Ajouter le support de **Duo Mobile**.
 - [ ] **Authentification avancée** : Ajouter l'identification faciale avec NIP (roulette contrôlée à la main).
 
 ---
@@ -100,3 +99,5 @@
 - [ ] **Serveur NFS, TFTP, S3** (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor**
 - [ ] **WordPress**
+- [ ] **Connecteur Slack**
+- [ ] **SFTPGo**

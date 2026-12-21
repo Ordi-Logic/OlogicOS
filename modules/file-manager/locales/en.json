@@ -7,7 +7,8 @@
       "operatorAccess": "Operator access",
       "aiAccess": "AI access",
       "serveAccess": "Web publishing (servers)",
-      "shareAccess": "SMB file sharing (ceiling)",
+      "shareAccess": "File servers (ceiling)",
+      "shareModules": "Allowed servers",
       "basePath": "Root folder",
       "host": "Host",
       "port": "Port",
@@ -26,6 +27,8 @@
       "mongoUri": "MongoDB URI",
       "dbName": "Database",
       "bucketName": "GridFS bucket name",
+      "serviceAccountJson": "Service account JSON key",
+      "folderId": "Root folder ID",
       "tlsMode": "Encryption",
       "allowSelfSigned": "Accept a self-signed certificate",
       "share": "Share name",
@@ -170,11 +173,15 @@
       "sftp": "Password or private key. Pin the host key to protect against impersonation.",
       "s3": "AWS S3, MinIO, R2, B2. Leave the endpoint empty for AWS.",
       "gridfs": "Files stored in a MongoDB database, in GridFS format.",
+      "google-drive": "Google service account: paste its JSON key and give the root folder ID, shared with the service account's email. To write, the folder must live in a shared drive (a service account has no storage quota of its own).",
       "ftp": "FTP server, with or without TLS. Without a start folder, the account’s own is used.",
       "smb": "Windows, Samba or NAS share. Requires smbclient on the OlogicOS server. Names containing ; \" * ? < > | : \\ cannot be accessed.",
       "webdav": "Nextcloud, ownCloud, a NAS or any WebDAV server. Enter the full URL of the root folder.",
       "nfs": "NFSv3 export, without mounting it on the OlogicOS server. UID and GID decide the rights on files. Not supported: NFSv4-only, Kerberos. A “secure” export must be set to “insecure” to accept the connection."
-    }
+    },
+    "shareModuleAdd": "Add a server…",
+    "shareModulesNone": "No server allowed",
+    "shareModuleRemove": "Remove {{name}}"
   },
   "errors": {
     "NOT_FOUND": "Not found.",

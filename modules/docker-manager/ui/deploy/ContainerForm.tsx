@@ -10,12 +10,15 @@ export interface EnvFormRow { key: string; value: string; isSecret: boolean }
 export interface ContainerState { name: string; image: string; pullPolicy: 'always' | 'if-not-present'; restartPolicy: string; networkMode: string; ports: PortRow[]; volumes: VolRow[]; env: EnvFormRow[]; memoryLimitMb: string; cpuLimit: string; autoStart: boolean }
 export const EMPTY_CONTAINER: ContainerState = { name: '', image: '', pullPolicy: 'always', restartPolicy: 'unless-stopped', networkMode: '', ports: [], volumes: [], env: [], memoryLimitMb: '', cpuLimit: '', autoStart: true };
 
+/** Port seul → nombre ; plage « 50000-50100 » → texte (dépliée côté serveur). */
+const portSpec = (v: string) => (/^\s*\d+\s*$/.test(v) ? Number(v) : v.replace(/\s+/g, ''));
+
 /** Corps de la requête de déploiement (champs vides omis). */
 export function toBody(s: ContainerState) {
   return {
     name: s.name.trim(), image: s.image.trim(), pullPolicy: s.pullPolicy, restartPolicy: s.restartPolicy, autoStart: s.autoStart,
     ...(s.networkMode ? { networkMode: s.networkMode } : {}),
-    ports: s.ports.filter((p) => p.hostPort && p.containerPort).map((p) => ({ hostPort: Number(p.hostPort), containerPort: Number(p.containerPort), protocol: p.protocol, ...(p.hostIp ? { hostIp: p.hostIp } : {}) })),
+    ports: s.ports.filter((p) => p.hostPort && p.containerPort).map((p) => ({ hostPort: portSpec(p.hostPort), containerPort: portSpec(p.containerPort), protocol: p.protocol, ...(p.hostIp ? { hostIp: p.hostIp } : {}) })),
     volumes: s.volumes.filter((v) => v.source && v.target).map((v) => ({ source: v.source, target: v.target, readOnly: v.readOnly })),
     env: s.env.filter((e) => e.key).map((e) => ({ key: e.key, value: e.value, isSecret: e.isSecret })),
     ...(s.memoryLimitMb ? { memoryLimitMb: Number(s.memoryLimitMb) } : {}), ...(s.cpuLimit ? { cpuLimit: Number(s.cpuLimit) } : {}),
@@ -50,8 +53,8 @@ export default function ContainerForm({ instanceId, value, onChange, networks, b
       </div>
       <ListEditor testId="dm-dc-ports" label={t('deploy.ports')} rows={value.ports} onChange={(ports) => set({ ports })} blank={{ hostPort: '', containerPort: '', protocol: 'tcp' as const, hostIp: '' }}
         render={(r, s) => (<>
-          <input className={f} aria-label={t('deploy.hostPort')} placeholder={t('deploy.hostPort')} inputMode="numeric" value={r.hostPort} onChange={(e) => s({ hostPort: e.target.value })} />
-          <input className={f} aria-label={t('deploy.containerPort')} placeholder={t('deploy.containerPort')} inputMode="numeric" value={r.containerPort} onChange={(e) => s({ containerPort: e.target.value })} />
+          <input className={f} aria-label={t('deploy.hostPort')} placeholder={t('deploy.hostPort')} value={r.hostPort} onChange={(e) => s({ hostPort: e.target.value })} />
+          <input className={f} aria-label={t('deploy.containerPort')} placeholder={t('deploy.containerPort')} value={r.containerPort} onChange={(e) => s({ containerPort: e.target.value })} />
           <select className={`${inputClass.replace('w-full', 'w-20')} shrink-0`} aria-label={t('deploy.protocol')} value={r.protocol} onChange={(e) => s({ protocol: e.target.value as 'tcp' | 'udp' })}><option>tcp</option><option>udp</option></select></>)} />
       <ListEditor testId="dm-dc-volumes" label={t('deploy.volumes')} rows={value.volumes} onChange={(volumes) => set({ volumes })} blank={{ source: '', target: '', readOnly: false }}
         render={(r, s) => (<>

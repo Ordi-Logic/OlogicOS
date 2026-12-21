@@ -10,12 +10,21 @@ type Pending = { kind: 'stack'; project: string; action: 'stop' | 'restart' } | 
 
 function PortBadges({ c, host }: { c: Ctr; host?: string }) {
   const seen = new Set<string>();
-  const ports = c.ports.filter((p) => p.hostPort && !(seen.has(`${p.hostPort}/${p.proto}`) || (seen.add(`${p.hostPort}/${p.proto}`), false)));
+  const single = c.ports.filter((p) => p.hostPort && !(seen.has(`${p.hostPort}/${p.proto}`) || (seen.add(`${p.hostPort}/${p.proto}`), false)));
+  // Ports consécutifs (hôte et conteneur) regroupés en plage : 50000→50000 … 50100→50100 devient 50000-50100→50000-50100.
+  const sorted = [...single].sort((a, b) => a.proto.localeCompare(b.proto) || (a.ip ?? '').localeCompare(b.ip ?? '') || (a.hostPort as number) - (b.hostPort as number));
+  const ports: { first: Ctr['ports'][number]; endH: number; endC: number }[] = [];
+  for (const p of sorted) {
+    const l = ports[ports.length - 1];
+    if (l && l.first.proto === p.proto && l.first.ip === p.ip && l.endH + 1 === p.hostPort && l.endC + 1 === p.containerPort) { l.endH = p.hostPort as number; l.endC = p.containerPort; }
+    else ports.push({ first: p, endH: p.hostPort as number, endC: p.containerPort });
+  }
   return (
     <span className="flex flex-wrap gap-1">
-      {ports.map((p) => {
-        const label = `${p.hostPort}→${p.containerPort}/${p.proto}`;
-        const href = portLink(host, p);
+      {ports.map(({ first: p, endH, endC }) => {
+        const range = endH !== p.hostPort;
+        const label = range ? `${p.hostPort}-${endH}→${p.containerPort}-${endC}/${p.proto}` : `${p.hostPort}→${p.containerPort}/${p.proto}`;
+        const href = range ? null : portLink(host, p);
         const cls = 'rounded border border-hud-border px-1.5 py-0.5 text-xs text-hud-primary';
         return href ? <a key={label} data-testid="dm-port" className={`${cls} hover:border-hud-accent`} href={href} target="_blank" rel="noopener noreferrer">{label}</a> : <span key={label} data-testid="dm-port" className={cls}>{label}</span>;
       })}

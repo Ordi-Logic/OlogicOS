@@ -329,7 +329,7 @@ async function auth(app, { config, repos, crypto }) {
     return view(updated);
   });
 
-  // Profil personnel : identité, contacts, préférences, notifications ; courriel et mot de passe exigent le mot de passe actuel. Tout rôle connecté.
+  // Profil personnel : identité, contacts, préférences, notifications ; seul le changement de courriel exige le mot de passe actuel. Tout rôle connecté.
   app.patch('/api/auth/profile', {
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: { body: profileSchema },
@@ -353,11 +353,14 @@ async function auth(app, { config, repos, crypto }) {
 
     if (!sensitive && currentPassword !== undefined) return reply.code(400).send({ error: 'bad_request', message: 'currentPassword requis avec newPassword ou email' });
     if (sensitive) {
-      if (!currentPassword) return reply.code(400).send({ error: 'bad_request', message: 'currentPassword requis' });
-      if (newPassword !== undefined && !newPassword) return reply.code(400).send({ error: 'bad_request', message: 'currentPassword et newPassword requis' });
-      if (!(await verifyPassword(me.passwordHash, currentPassword))) {
-        audit(req, newPassword !== undefined ? 'auth.password.change' : 'auth.profile.update', { outcome: 'failure', meta: { reason: 'bad_current_password' } });
-        return reply.code(403).send({ error: 'invalid_current_password' });
+      if (newPassword !== undefined && !newPassword) return reply.code(400).send({ error: 'bad_request', message: 'newPassword vide' });
+      // Le changement de mot de passe ne redemande pas l'ancien (session déjà authentifiée) ; le courriel (récupération de compte) l'exige.
+      if (emailChange) {
+        if (!currentPassword) return reply.code(400).send({ error: 'bad_request', message: 'currentPassword requis' });
+        if (!(await verifyPassword(me.passwordHash, currentPassword))) {
+          audit(req, 'auth.profile.update', { outcome: 'failure', meta: { reason: 'bad_current_password' } });
+          return reply.code(403).send({ error: 'invalid_current_password' });
+        }
       }
       if (newPassword !== undefined) {
         const bad = checkPassword(newPassword, policy());

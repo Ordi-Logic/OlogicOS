@@ -51,7 +51,7 @@
     }
   },
   "title": "FTP server",
-  "empty": "No FTP server. Add an instance from “Modules & instances”.",
+  "empty": "No FTP server yet. Add one with the button below.",
   "tabs": {
     "status": "Status",
     "traffic": "Activity",
@@ -212,6 +212,7 @@
     "PUBLIC_HOST": "Invalid announced address (IP or host name).",
     "TLS_CERT_MISSING": "FTPS enabled: pick a certificate from the vault.",
     "TLS_CERT_INVALID": "Unreadable certificate or private key.",
+    "PASV_ADDRESS_UNSET": "Passive address not set: the server announces the container IP. Set the announced address or OLOGICOS_PUBLIC_HOST on the satellite.",
     "CERT_EXPIRING": "The certificate expires soon.",
     "CERT_EXPIRED": "The certificate has expired.",
     "OLOGICOS_UNAVAILABLE": "OlogicOS accounts are not available on this node.",
@@ -248,5 +249,6 @@
     "SOURCE_UNAVAILABLE": "Storage unavailable.",
     "SOURCE_AUTH": "Source: authentication refused.",
     "OLOGICOS_ACCOUNT_ID": "Invalid OlogicOS account id."
-  }
+  },
+  "addInstance": "Add an instance"
 }

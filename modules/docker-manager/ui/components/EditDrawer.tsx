@@ -9,7 +9,7 @@ import DeployConsole from '../deploy/DeployConsole';
 interface Editable {
   id: string; name: string; savedStack: string | null; composeProject?: string | null; elevated?: boolean;
   image: string; restartPolicy: string; networkMode: string;
-  ports: { hostPort: number; containerPort: number; protocol: 'tcp' | 'udp'; hostIp: string }[];
+  ports: { hostPort: number | string; containerPort: number | string; protocol: 'tcp' | 'udp'; hostIp: string }[];
   volumes: ContainerState['volumes']; env: ContainerState['env']; memoryLimitMb: number | null; cpuLimit: number | null;
 }
 interface SavedStack { stackName: string; composeYaml: string; env: { key: string; value: string; isSecret: boolean }[] }

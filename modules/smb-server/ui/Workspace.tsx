@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, Button, HudPanel, InstancePicker, Sparkline, StatusDot, inputClass, useInstances } from '@ologicos/sdk';
+import { apiFetch, Button, HudPanel, InstancePicker, Sparkline, StatusDot, inputClass, useAuthRole, useInstances, useOpenInstanceCreator } from '@ologicos/sdk';
 import { base, errCode, fmtBytes, usePolled, type AuthLog, type ShareStatus, type Stats } from './api';
 
 type Tab = 'status' | 'traffic' | 'log';
@@ -29,7 +29,7 @@ function Status({ id }: { id: string }) {
       <div><h4 className="hud-label mb-1">{t('status.mounts')}</h4>
         <ul className="text-sm">{st.mounts.map((m) => (
           <li key={m.name} className="flex justify-between gap-2 border-t border-hud-border/50 py-1 first:border-0">
-            <span>\{m.name}</span>
+            <span>{m.name ? `\\${m.name}` : t('mount.rootTitle')}</span>
             <span className={m.state === 'ok' ? 'text-hud-muted' : 'text-hud-warn'}>{t(`module.options.access.${m.access}`)}{m.state !== 'ok' && ` · ${t(`errors.SOURCE_${m.state}`, { defaultValue: m.state })}`}</span>
           </li>
         ))}</ul>
@@ -83,6 +83,8 @@ function Log({ id }: { id: string }) {
 export default function Workspace({ initialInstanceId }: { initialInstanceId?: string }) {
   const { t } = useTranslation('mod:smb-server');
   const { data: instances = [] } = useInstances('smb-server');
+  const canAdd = useAuthRole(['admin', 'operator']);
+  const openCreator = useOpenInstanceCreator();
   const [picked, setPicked] = useState(initialInstanceId ?? '');
   const [tab, setTab] = useState<Tab>('status');
   const id = picked || instances[0]?.id || '';
@@ -91,7 +93,7 @@ export default function Workspace({ initialInstanceId }: { initialInstanceId?: s
     <HudPanel title={t('title')} className="h-full" actions={instances.length > 0 ? (
       <div className="w-60"><InstancePicker moduleId="smb-server" value={id} onChange={(v) => setPicked(v ?? '')} /></div>
     ) : undefined}>
-      {!id ? <p className="p-3 text-sm text-hud-muted">{t('empty')}</p> : (
+      {!id ? <div className="flex flex-col items-start gap-3 p-3"><p className="text-sm text-hud-muted">{t('empty')}</p>{canAdd && <Button variant="primary" onClick={() => openCreator('smb-server')} data-testid="smb-add-instance">{t('addInstance')}</Button>}</div> : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div role="tablist" className="flex gap-1 border-b border-hud-border px-2">
             {tabs.map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={`px-3 py-1.5 text-sm ${tab === k ? 'border-b-2 border-hud-accent text-hud-primary' : 'text-hud-muted'}`} onClick={() => setTab(k)}>{t(`tabs.${k}`)}</button>)}

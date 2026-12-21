@@ -80,6 +80,7 @@ modules/<module-id>/
 | `system:policy` | `ctx.policy.get()` | Lecture à chaud de `{ confirmDestructiveTools }`. |
 | `integrations:use` | `ctx.integrations.notify\|email\|storage.*` | Hub de connecteurs du cœur sans jamais exposer les secrets. |
 | `users:resolve` | `ctx.users.resolve(id)` | Droits courants d'un compte en lecture seule. |
+| `users:verify` | `ctx.users.verifyPassword(id, mdp)` | Vérifie le mot de passe du portail (protocoles en clair : FTP) ; `{ ok }` seulement, refus des comptes inactifs ou 2FA. |
 | `sso:portal` | `ctx.sso.register`, `redeem`, `resolve` | Identification par compte du portail (redirection + ticket à usage unique, maître seulement). Le module décide de l'accès. |
 | `metrics:read` | `ctx.metrics.listSources`, `collection` | Lecture seule des métriques inter-modules (`maxTimeMS`, pas d'écriture). |
 | `license:read` | `ctx.license.getStatus\|hasFeature\|canAddInstance` | Lecture seule de l'état de licence. |
@@ -115,6 +116,7 @@ modules/<module-id>/
 - **Impression réseau (`modules/printers`) :** interopérabilité via `ctx.mcp.callTool` (`printers_submit_document`). Détails : `modules/printers/CLAUDE.md`.
 - **Serveurs Web (`listeners/`) :** partage de port par `Host`/SNI, lecture locale de fichiers uniquement (`serveAccess: read`). Détails : `docs/serveurs-web.md`.
 - **Serveur SMB (`modules/smb-server`) :** écoute TCP brute (`ctx.listeners.bindTcp`), dossiers = sources du gestionnaire de fichiers avec droits par dossier bornés par `shareAccess` (appelant `{ share: true, node }`, écriture possible). Détails : `docs/serveur-smb.md`, `modules/smb-server/CLAUDE.md`.
+- **Serveur FTP/FTPS (`modules/ftp-server`) :** passif seulement (aucun `PORT`/`EPRT`), ports de contrôle et passifs via `ctx.listeners.bindTcp`, arbre = racine facultative + sous-montages (chacun avec `userFolder`), FTPS explicite, comptes portail via `users:verify`. Détails : `docs/serveur-ftp.md`, `modules/ftp-server/CLAUDE.md`.
 - **Satellites & Cluster — Enterprise (`satellites/`, `cluster/`) :** agent sortant HTTPS avec empreinte TLS épinglée (pas de MongoDB), délégation via `satelliteId` et `placement` (`single|failover|replicated`). Détails : `docs/satellites.md`, `docs/cluster.md`.
 
 ---

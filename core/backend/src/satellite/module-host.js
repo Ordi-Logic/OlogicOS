@@ -66,6 +66,17 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
     storage: createLocalServeStorage({ svc, base: storage.service, dataDir }),
     realtime: { emit: (moduleId, userId, type, payload) => send('rt', { moduleId, userId, type, payload }) },
     federation: (moduleId) => ({ list: () => svc('federation', 'list', moduleId), resolve: (id) => svc('federation', 'resolve', moduleId, { id }) }),
+    // Identification : le maître vérifie/relit (comptes autorisés des instances de CE satellite seulement) ; aucun hash de mot de passe du portail ne quitte le maître.
+    users: (moduleId) => ({
+      resolve: (id) => svc('users', 'resolve', moduleId, { id: String(id) }),
+      verifyPassword: (id, password, o = {}) => svc('users', 'verifyPassword', moduleId, { id: String(id), password, allowTwoFactor: o?.allowTwoFactor === true }),
+      getNtHash: (id) => svc('users', 'getNtHash', moduleId, { id: String(id) }),
+    }),
+    instances: (moduleId) => ({
+      update: (id, { config } = {}) => svc('instances', 'update', moduleId, { id: String(id), config }),
+      create: async () => { throw Object.assign(new Error('Création d\'instance : console du maître seulement'), { code: 'UNAVAILABLE_ON_SATELLITE' }); },
+      remove: async () => { throw Object.assign(new Error('Suppression d\'instance : console du maître seulement'), { code: 'UNAVAILABLE_ON_SATELLITE' }); },
+    }),
     instancesIndex: (moduleId) => ({
       installedModules: () => { if (Date.now() - installedAt > 30_000) refreshInstalled(moduleId).catch(() => {}); return installed; },
       list: ({ moduleId: only } = {}) => svc('instancesIndex', 'list', moduleId, { moduleId: only }),

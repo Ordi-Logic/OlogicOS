@@ -1,0 +1,10 @@
+{
+  "name": "@ologicos/module-ftp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "author": "Ordi-Logic",
+  "dependencies": {
+    "@peculiar/x509": "^1.14.0"
+  }
+}

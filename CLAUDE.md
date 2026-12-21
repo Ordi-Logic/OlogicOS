@@ -3,6 +3,12 @@
 Ce fichier définit l'architecture, les invariants et les conventions globales. **Toute modification ou création de code doit impérativement respecter ces règles.**
 *(Spécificités par module : `modules/<id>/CLAUDE.md` · Références API détaillées : `.claude/rules/`).*
 
+## Délégation aux sous-agents (Économie de tokens)
+
+- **Exploration / lecture (`ologicos-explorer`)** : Délègue systématiquement à `ologicos-explorer` toute recherche de fichiers, traçage de routes Express, vérification de schémas MongoDB ou inspection dépassant 2 fichiers avant d'éditer.
+- **Connecteurs / MCP (`ologicos-mcp-debugger`)** : Délègue systématiquement à `ologicos-mcp-debugger` le débogage, les tests isolés (`node --check`, `curl`) et la validation des paramètres (`instanceId`, schémas MCP) des connecteurs externes.
+- **Règle** : N'ouvre pas de gros fichiers ni n'exécute de tests bruyants dans le contexte principal si l'un de ces deux sous-agents peut synthétiser le résultat.
+
 ## 1. Vision & Architecture Monorepo (npm workspaces)
 
 Plateforme **OlogicOS** (éditeur **Ordi-Logic**) : **WebOS modulaire** doublée d'un **Serveur MCP (Model Context Protocol)** centralisé.

@@ -6,22 +6,8 @@ const REPO = 'Ordi-Logic/OlogicOS';
 const SEMVER = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
 const MODES = new Set(['systemd', 'pm2', 'docker']);
 const CONTAINER = 'ologicos-satellite';
-const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
-
-const ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\r/g;
-const SECRET = /(olenr_|olsat_|secretref:)[A-Za-z0-9._:-]+|(--enroll-token|OLOGICOS_ENROLL_TOKEN[=:]?)\s*'?[^\s']+'?/gi;
-const MAX_LINES = 200; const MAX_LINE = 300;
-/** Journal borné d'un déploiement : lignes sans séquences ANSI, jetons expurgés (jamais de secret persisté ni affiché). */
-export function createDeployLog() {
-  const lines = []; let partial = '';
-  const push = (l) => { const t = l.replace(ANSI, '').replace(SECRET, '[expurgé]').trimEnd().slice(0, MAX_LINE); if (t) { lines.push(t); if (lines.length > MAX_LINES) lines.shift(); } };
-  return {
-    add(text) { const parts = (partial + String(text ?? '')).split('\n'); partial = parts.pop() ?? ''; parts.forEach(push); },
-    flush() { if (partial) { push(partial); partial = ''; } },
-    snapshot() { return [...lines, ...(partial ? [partial.replace(ANSI, '').replace(SECRET, '[expurgé]').slice(0, MAX_LINE)] : [])]; },
-  };
-}
-
+import { shq, createDeployLog, DeployError } from '../deploy-common.js';
+export { createDeployLog, DeployError };
 const SERVICE_LOG = {
   systemd: 'journalctl -u ologicos-satellite -n 40 --no-pager 2>&1',
   pm2: 'pm2 logs ologicos-satellite --lines 40 --nostream 2>&1',
@@ -33,10 +19,6 @@ async function serviceLog(run, mode, jlog) {
   jlog.add('--- journal du service satellite ---\n');
   try { await run(`sh -c ${shq(`if [ "$(id -u)" = 0 ]; then ${cmd}; else sudo -n sh -c ${shq(cmd)}; fi`)}`, { timeoutMs: 20_000, maxBytes: 32 * 1024, onData: (t) => jlog.add(t) }); } catch { jlog.add('(journal du service indisponible)\n'); }
   jlog.flush();
-}
-
-export class DeployError extends Error {
-  constructor(code, statusCode = 502) { super(code); this.code = code; this.statusCode = statusCode; }
 }
 
 export function createSatelliteDeployer({

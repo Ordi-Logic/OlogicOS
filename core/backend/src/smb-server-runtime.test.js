@@ -75,6 +75,10 @@ test('configuration : validation des montages, comptes et mode', () => {
   const bad = parseMounts(mountsJson({ name: '..', source: 'file-manager:a', access: 'read' }, { name: 'ok', source: 'x', access: 'rw' }, { name: 'ok3', source: 'file-manager:a', access: 'read', rootPath: '../x' }));
   assert.deepEqual(bad.errors.sort(), ['MOUNT_ACCESS', 'MOUNT_NAME', 'MOUNT_ROOT', 'MOUNT_SOURCE'].sort());
   assert.deepEqual(parseMounts(mountsJson({ name: 'A', source: 'file-manager:a', access: 'read' }, { name: 'a', source: 'file-manager:b', access: 'read' })).errors, ['MOUNT_DUP']);
+  const root = parseMounts(mountsJson({ name: '', source: 'file-manager:a', access: 'read' }, { name: 'F1', source: 'file-manager:b', access: 'write' }));
+  assert.deepEqual(root.errors, [], 'racine du partage (nom vide) + dossier superposé');
+  assert.deepEqual(root.mounts.map((m) => m.name), ['', 'F1']);
+  assert.deepEqual(parseMounts(mountsJson({ name: '', source: 'file-manager:a', access: 'read' }, { name: '/', source: 'file-manager:b', access: 'read' })).errors, ['MOUNT_ROOT_DUP']);
   assert.ok(readConfig({ mounts: '[]' }).errors.includes('MOUNTS_EMPTY'));
   const ok = { mounts: mountsJson({ name: 'F1', source: 'file-manager:a', access: 'read' }) };
   assert.deepEqual(readConfig(ok).errors, []);

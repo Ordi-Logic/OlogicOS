@@ -208,7 +208,7 @@ export function handleConnection(socket, opts) {
       const mounts = await sh.mounts(principal);
       const writable = mounts.some((m) => m.level === 'write');
       body[2] = 1; body.writeUInt32LE(writable ? 0x001f01ff : 0x001200a9, 12);
-      session.trees.set(id, { id, kind: 'disk', share: sh, mounts: new Map(mounts.map((m) => [m.name.toLowerCase(), m])) });
+      session.trees.set(id, { id, kind: 'disk', share: sh, root: mounts.find((m) => m.name === '') ?? null, mounts: new Map(mounts.filter((m) => m.name !== '').map((m) => [m.name.toLowerCase(), m])) });
     }
     return ok(req, body, { treeId: id });
   }
@@ -250,23 +250,25 @@ export function handleConnection(socket, opts) {
     const id = nextFile++;
     const base = { id, tree, isDir: true, name: segs.at(-1) ?? '', size: 0, mtime: null, fullName: segs.join('\\'), level: 'read', rel: '', mount: null, spool: null, deleteOnClose: false, writable: false, enumerated: null };
     let action = 1;
-    if (segs.length === 0) { // racine virtuelle : liste des montages
+    // Racine du partage : montage au nom vide s'il existe (les autres montages s'y superposent), sinon liste virtuelle des montages.
+    const sub = segs.length ? tree.mounts.get(segs[0].toLowerCase()) : undefined;
+    const mount = sub ?? tree.root;
+    if (!sub && !tree.root && segs.length === 0) { // racine virtuelle : liste des montages
       if (wantFile) return fail(req, ST.FILE_IS_A_DIRECTORY);
       if (disp === 2) return fail(req, ST.OBJECT_NAME_COLLISION);
       if (wantsWrite || truncating) return fail(req, ST.ACCESS_DENIED);
       base.isRoot = true; base.mtime = new Date();
     } else {
-      const mount = tree.mounts.get(segs[0].toLowerCase());
       if (!mount) return fail(req, segs.length === 1 && !creating ? ST.OBJECT_NAME_NOT_FOUND : (creating && segs.length === 1 ? ST.ACCESS_DENIED : ST.OBJECT_PATH_NOT_FOUND));
-      base.mount = mount; base.level = mount.level; base.name = segs.at(-1);
+      base.mount = mount; base.level = mount.level; base.name = segs.at(-1) ?? '';
       const h = await mount.open();
       base.handle = h;
-      const rest = segs.slice(1);
-      if (rest.length === 0) { // racine d'un point de montage
+      const rest = sub ? segs.slice(1) : segs;
+      if (rest.length === 0) { // racine d'un point de montage (ou du partage si la racine est montée)
         if (wantFile) return fail(req, ST.FILE_IS_A_DIRECTORY);
         if (disp === 2) return fail(req, ST.OBJECT_NAME_COLLISION);
         if (truncating) return fail(req, ST.ACCESS_DENIED);
-        base.rel = ''; base.mtime = new Date(); base.name = mount.name;
+        base.rel = ''; base.mtime = new Date(); base.name = mount.name; base.atShareRoot = !sub;
         if (wantsWrite && mount.level !== 'write' && (desired & (0x2 | 0x4 | 0x10000 | 0x40000000 | 0x10000000)) !== 0) return fail(req, ST.ACCESS_DENIED);
       } else {
         const found = await lookup(h, rest);
@@ -389,7 +391,14 @@ export function handleConnection(socket, opts) {
       const re = patternToRegExp(pattern);
       let items;
       if (o.isRoot) items = [...o.tree.mounts.values()].map((m) => ({ name: m.name, type: 'dir', size: 0, modifiedAt: new Date() }));
-      else items = await o.handle.listAll(o.rel);
+      else {
+        items = await o.handle.listAll(o.rel);
+        if (o.atShareRoot) { // montages superposés à la racine : ils masquent l'entrée homonyme
+          const over = [...o.tree.mounts.values()];
+          const hidden = new Set(over.map((m) => m.name.toLowerCase()));
+          items = [...items.filter((x) => !hidden.has(x.name.toLowerCase())), ...over.map((m) => ({ name: m.name, type: 'dir', size: 0, modifiedAt: new Date() }))];
+        }
+      }
       const rows = items.filter((x) => x.type !== 'link').map((x, i) => ({ name: x.name, dir: x.type === 'dir', size: x.size ?? 0, mtime: x.modifiedAt, id: i + 3 }))
         .sort((p, q) => p.name.toLowerCase().localeCompare(q.name.toLowerCase()));
       const dots = [{ name: '.', dir: true, size: 0, mtime: o.mtime, id: 1 }, { name: '..', dir: true, size: 0, mtime: o.mtime, id: 2 }];
@@ -450,9 +459,10 @@ export function handleConnection(socket, opts) {
       const replace = buf[0] !== 0;
       const nameLen = buf.readUInt32LE(16);
       const target = splitPath(slice(buf, 20, nameLen).toString('utf16le'));
-      const tmount = o.tree.mounts.get(target[0]?.toLowerCase());
+      const tsub = o.tree.mounts.get(target[0]?.toLowerCase());
+      const tmount = tsub ?? o.tree.root;
       if (!tmount || tmount !== o.mount) return fail(req, ST.NOT_SAME_DEVICE);
-      const trel = target.slice(1);
+      const trel = tsub ? target.slice(1) : target;
       if (trel.length === 0) return fail(req, ST.ACCESS_DENIED);
       const found = await lookup(o.handle, trel);
       if (found.entry) {
@@ -463,7 +473,7 @@ export function handleConnection(socket, opts) {
       const dst = found.entry ? joinRel(found.segs) : joinRel([...found.parent, found.leaf]);
       if (o.spool?.dirty) await o.spool.flush(o.handle, o.rel);
       if (dst !== o.rel) await o.handle.rename(o.rel, dst);
-      o.rel = dst; o.name = dst.split('/').at(-1); o.fullName = `${o.mount.name}\\${dst.replaceAll('/', '\\')}`;
+      o.rel = dst; o.name = dst.split('/').at(-1); o.fullName = [o.mount.name, dst.replaceAll('/', '\\')].filter(Boolean).join('\\');
       return done();
     }
     return fail(req, ST.INVALID_INFO_CLASS);

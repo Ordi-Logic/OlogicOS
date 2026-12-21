@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual, X509Certificate } from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import fs from 'node:fs';
 import os from 'node:os';
 import tls from 'node:tls';
 import { readConfig, networkSignature, policySignature, ipMatcher } from './config.js';
@@ -24,6 +25,9 @@ const BIND_CODES = ['PORT_IN_USE', 'PORT_DENIED', 'BIND_FAILED', 'PORT_TAKEN', '
 const sha = (s) => createHash('sha256').update(String(s)).digest();
 const DUMMY = sha('ologicos-ftp-dummy');
 const stripV6 = (ip) => String(ip ?? '').replace(/^::ffff:/i, '');
+
+/** Processus en conteneur : l'adresse locale de la connexion n'est alors pas celle de l'hôte. */
+const inContainer = () => { try { return fs.existsSync('/.dockerenv'); } catch { return false; } };
 
 /**
  * État d'exécution des serveurs FTP du module (un par instance) : écoute du cœur (`ctx.listeners.bindTcp`), pool de ports passifs,
@@ -240,9 +244,11 @@ export function createRuntime() {
     } else if (cfg.authMode === 'ologicos') errors.push('OLOGICOS_UNAVAILABLE');
     const folderIds = new Map([...cfg.accounts.map((a) => [a.name.toLowerCase(), `acct-${a.name.toLowerCase()}`]), ...fids]);
     // Adresse annoncée en PASV : IPv4 fixe, ou nom résolu ; à défaut l'adresse locale de la connexion de contrôle.
+    // Priorité : réglage de l'instance, puis OLOGICOS_PUBLIC_HOST du processus (satellite Docker : l'adresse de l'hôte, propre à chaque nœud).
+    const announce = cfg.publicHost || String(process.env.OLOGICOS_PUBLIC_HOST ?? '').trim();
     let host = null;
-    if (net.isIPv4(cfg.publicHost)) host = cfg.publicHost;
-    else if (cfg.publicHost && !net.isIP(cfg.publicHost)) { try { host = (await dns.lookup(cfg.publicHost, { family: 4 })).address; } catch { host = st.publicIp; } }
+    if (net.isIPv4(announce)) host = announce;
+    else if (announce && !net.isIP(announce)) { try { host = (await dns.lookup(announce, { family: 4 })).address; } catch { host = st.publicIp; } }
     st.publicIp = host;
     // TLS : certificat du coffre-fort ou auto-signé ; contexte reconstruit à chaque `apply`, jamais journalisé ; illisible = configuration invalide.
     let secure = null; let notAfter = null;
@@ -283,6 +289,8 @@ export function createRuntime() {
     else if (st.bindError) { status = 'down'; issues.push(st.bindError); }
     else if (st.listen?.tcp && !st.listen.tcp.listening) { status = 'down'; issues.push(st.listen.tcp.code ?? 'BIND_FAILED'); }
     if (!st.errors.length) {
+      // Aucune adresse PASV configurée alors que l'adresse locale est celle d'un conteneur/réseau interne : les clients PASV ne pourront pas se connecter.
+      if (!st.publicIp && inContainer()) { if (status === 'ok') status = 'degraded'; issues.push('PASV_ADDRESS_UNSET'); }
       if (st.certNotAfter) {
         const days = (st.certNotAfter - now) / 86_400_000;
         if (days < 0) { if (status === 'ok') status = 'degraded'; issues.push('CERT_EXPIRED'); } else if (days < CERT_WARN_DAYS) { if (status === 'ok') status = 'degraded'; issues.push('CERT_EXPIRING'); }

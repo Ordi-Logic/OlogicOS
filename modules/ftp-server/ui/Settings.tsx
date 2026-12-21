@@ -125,7 +125,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       if (f.kind === 'number') { if (s.trim()) out[f.key] = Number(s); continue; }
       if (s.trim() || instance) out[f.key] = s.trim();
     }
-    out.mounts = JSON.stringify(mounts.map((m) => ({ ...m, name: m.name.trim(), rootPath: m.rootPath.trim() })));
+    out.mounts = JSON.stringify(mounts.map((m) => ({ ...m, name: m.name.trim(), rootPath: m.rootPath.trim(), userFolder: users && !!m.userFolder })));
     return out;
   };
   const describe = (e: unknown) => (e instanceof ApiError ? [e.message, ...e.details].join(' — ') : t('errors.FAILED'));

@@ -107,7 +107,7 @@ export async function createRoutes(ctx) {
   const normContainerCheck = (b, i) => normContainerSpec(b, policyOf(i.config)); // validation synchrone : 400 immédiat avant le 202
   const deployBody = obj({
     name: str(128), image: str(256), pullPolicy: { enum: ['always', 'if-not-present'] }, restartPolicy: { enum: ['unless-stopped', 'always', 'on-failure', 'no'] },
-    ports: arr(20, obj({ hostPort: { type: 'integer' }, containerPort: { type: 'integer' }, protocol: { enum: ['tcp', 'udp'] }, hostIp: str(45) }, ['hostPort', 'containerPort'])),
+    ports: arr(20, obj({ hostPort: { type: ['integer', 'string'], maxLength: 11 }, containerPort: { type: ['integer', 'string'], maxLength: 11 }, protocol: { enum: ['tcp', 'udp'] }, hostIp: str(45) }, ['hostPort', 'containerPort'])),
     volumes: arr(50, obj({ source: str(1024), target: str(1024), readOnly: { type: 'boolean' } }, ['source', 'target'])),
     env: arr(200, obj({ key: str(128), value: str(16384), isSecret: { type: 'boolean' } }, ['key', 'value'])),
     networkMode: str(128), labels: { type: 'object', additionalProperties: str(1024) }, memoryLimitMb: { type: 'number' }, cpuLimit: { type: 'number' }, autoStart: { type: 'boolean' },

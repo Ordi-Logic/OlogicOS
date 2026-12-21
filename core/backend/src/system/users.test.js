@@ -87,12 +87,11 @@ test('révocation : reset de mot de passe / désactivation invalident les JWT ex
   await app.close();
 });
 
-test('profil : ancien mot de passe obligatoire, rôle jamais modifiable', async () => {
+test('profil : changement de mot de passe sans l\'ancien, rôle jamais modifiable', async () => {
   const { app, repos, call } = await setup();
-  assert.equal((await call('view', 'PATCH', '/api/auth/profile', { newPassword: 'another-pass-1', currentPassword: 'wrong' })).statusCode, 403);
-  assert.equal((await call('view', 'PATCH', '/api/auth/profile', { newPassword: 'another-pass-1' })).statusCode, 400);
+  assert.equal((await call('view', 'PATCH', '/api/auth/profile', { newPassword: 'short' })).statusCode, 400, 'politique de mot de passe toujours appliquée');
   assert.equal((await call('view', 'PATCH', '/api/auth/profile', { role: 'admin' })).statusCode, 400);
-  const ok = await call('view', 'PATCH', '/api/auth/profile', { currentPassword: 'correct-horse', newPassword: 'another-pass-1', locale: 'en' });
+  const ok = await call('view', 'PATCH', '/api/auth/profile', { newPassword: 'another-pass-1', locale: 'en' });
   assert.equal(ok.statusCode, 200);
   assert.ok(ok.json().accessToken);
   assert.equal((await repos.users.findByEmail('view@x.io')).role, 'viewer');

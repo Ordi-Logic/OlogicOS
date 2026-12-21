@@ -14,7 +14,21 @@
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [
-      {"id": "api", "label": {"fr": "Jeton d'accès", "en": "Access token"}, "accepts": [{"type": "api_token", "map": {"token": "accessToken"}}]}
+      {
+        "id": "api",
+        "label": {
+          "fr": "Jeton d'accès",
+          "en": "Access token"
+        },
+        "accepts": [
+          {
+            "type": "api_token",
+            "map": {
+              "token": "accessToken"
+            }
+          }
+        ]
+      }
     ],
     "schema": [
       {
@@ -63,7 +77,51 @@
       }
     ]
   },
-  "deploy": {"docker": {"image": "ghcr.io/home-assistant/home-assistant", "tag": "stable", "ports": [{"container": 8123, "key": "port"}], "volumes": [{"name": "config", "path": "/config"}], "ready": {"type": "tcp", "portKey": "port", "timeoutSec": 240}}, "params": [{"key": "port", "type": "number", "label": {"fr": "Port publié sur l'hôte", "en": "Port published on the host"}, "default": 8123, "min": 1, "max": 65535}], "draft": true, "manual": {"fr": "Terminez l'assistant d'accueil de Home Assistant, créez un jeton d'accès longue durée (profil), puis saisissez-le dans l'instance (créée désactivée). Conteneur sans réseau hôte : la découverte automatique d'appareils est limitée.", "en": "Finish Home Assistant's onboarding, create a long-lived access token (profile), then enter it in the instance (created disabled). The container does not use host networking: automatic device discovery is limited."}, "instanceMap": {"instanceName": "{{name}}", "baseUrl": "http://{{host}}:{{param.port}}"}},
+  "deploy": {
+    "docker": {
+      "image": "ghcr.io/home-assistant/home-assistant",
+      "tag": "stable",
+      "ports": [
+        {
+          "container": 8123,
+          "key": "port"
+        }
+      ],
+      "volumes": [
+        {
+          "name": "config",
+          "path": "/config"
+        }
+      ],
+      "ready": {
+        "type": "tcp",
+        "portKey": "port",
+        "timeoutSec": 240
+      }
+    },
+    "params": [
+      {
+        "key": "port",
+        "type": "number",
+        "label": {
+          "fr": "Port publié sur l'hôte",
+          "en": "Port published on the host"
+        },
+        "default": 8123,
+        "min": 1,
+        "max": 65535
+      }
+    ],
+    "draft": true,
+    "manual": {
+      "fr": "Terminez l'assistant d'accueil de Home Assistant, créez un jeton d'accès longue durée (profil), puis saisissez-le dans l'instance (créée désactivée). Conteneur sans réseau hôte : la découverte automatique d'appareils est limitée.",
+      "en": "Finish Home Assistant's onboarding, create a long-lived access token (profile), then enter it in the instance (created disabled). The container does not use host networking: automatic device discovery is limited."
+    },
+    "instanceMap": {
+      "instanceName": "{{name}}",
+      "baseUrl": "http://{{host}}:{{param.port}}"
+    }
+  },
   "jobs": [
     {
       "id": "supervise",
@@ -73,13 +131,57 @@
     }
   ],
   "alertDefinitions": [
-    {"eventKey": "home-assistant.connection_lost", "label": {"fr": "Connexion Home Assistant perdue", "en": "Home Assistant connection lost"}, "description": {"fr": "La session WebSocket vers Home Assistant est interrompue.", "en": "The WebSocket session to Home Assistant was interrupted."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+    {
+      "eventKey": "home-assistant.connection_lost",
+      "label": {
+        "fr": "Connexion Home Assistant perdue",
+        "en": "Home Assistant connection lost"
+      },
+      "description": {
+        "fr": "La session WebSocket vers Home Assistant est interrompue.",
+        "en": "The WebSocket session to Home Assistant was interrupted."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "home-assistant.update.available",
+      "label": {
+        "fr": "Mise à jour Home Assistant disponible",
+        "en": "Home Assistant update available"
+      },
+      "description": {
+        "fr": "Une mise à jour (Core, OS, add-on, HACS…) est disponible.",
+        "en": "An update (Core, OS, add-on, HACS…) is available."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "info",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "home-assistant.update.failed",
+      "label": {
+        "fr": "Échec d'une mise à jour Home Assistant",
+        "en": "Home Assistant update failed"
+      },
+      "description": {
+        "fr": "L'installation d'une mise à jour s'est terminée sans changement de version.",
+        "en": "An update installation ended without a version change."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    }
   ],
   "events": [
     "home-assistant.entity_changed",
     "home-assistant.connection_lost",
     "home-assistant.connection_restored",
-    "home-assistant.action"
+    "home-assistant.action",
+    "home-assistant.update.available",
+    "home-assistant.update.installed",
+    "home-assistant.update.failed"
   ],
   "mcp": {
     "tools": [
@@ -168,7 +270,7 @@
       },
       {
         "name": "home_assistant_call_service",
-        "description": "Exécute une action Home Assistant sur UNE entité : switch/light/input_boolean (turn_on, turn_off, toggle ; lumière : brightness_pct, rgb_color, color_temp_kelvin), climate (set_temperature, set_hvac_mode), cover (open_cover, close_cover, stop_cover), scene/script (turn_on). Agit sur le monde physique (prise, porte de garage, volet) ou exécute un script : validation humaine requise. Tout autre service est refusé.",
+        "description": "Exécute une action Home Assistant sur UNE entité : switch/light/input_boolean (turn_on, turn_off, toggle ; lumière : brightness_pct, rgb_color, color_temp_kelvin), climate (set_temperature, set_hvac_mode), cover (open_cover, close_cover, stop_cover), scene/script (turn_on), automation (turn_on, turn_off, toggle, trigger). Agit sur le monde physique (prise, porte de garage, volet) ou exécute un script : validation humaine requise. Tout autre service est refusé.",
         "handler": "callService",
         "destructive": true,
         "inputSchema": {
@@ -192,7 +294,8 @@
                 "climate",
                 "cover",
                 "scene",
-                "script"
+                "script",
+                "automation"
               ]
             },
             "service": {
@@ -205,6 +308,206 @@
             },
             "serviceData": {
               "type": "object"
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_list_updates",
+        "description": "Liste les mises à jour disponibles ou en cours sur Home Assistant (Core, OS, Supervisor, add-ons, HACS, appareils) : version installée, dernière version, lien des notes de version, support de la sauvegarde avant installation. includeUpToDate=true ajoute les éléments à jour.",
+        "handler": "listUpdates",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "includeUpToDate": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_install_update",
+        "description": "Installe une mise à jour Home Assistant (entité update.* obtenue via home_assistant_list_updates). Par défaut, crée une sauvegarde avant si l'entité le supporte (backup=false pour l'éviter). Peut redémarrer ou interrompre Home Assistant ou un add-on : validation humaine requise. Le suivi se fait via home_assistant_list_updates (inProgress).",
+        "handler": "installUpdate",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId",
+            "entityId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "entityId": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,40}\\.[a-z0-9_]{1,100}$"
+            },
+            "backup": {
+              "type": "boolean"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._+\\-]{0,63}$"
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_skip_update",
+        "description": "Ignore (skip) la version proposée d'une mise à jour, ou lève l'ignorance avec clear=true. N'installe rien.",
+        "handler": "skipUpdate",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId",
+            "entityId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "entityId": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,40}\\.[a-z0-9_]{1,100}$"
+            },
+            "clear": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_list_backups",
+        "description": "Liste les sauvegardes Home Assistant (nom, date, taille) et la date de la dernière sauvegarde automatique.",
+        "handler": "listBackups",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_create_backup",
+        "description": "Déclenche une sauvegarde Home Assistant maintenant. Réponse immédiate : la sauvegarde se poursuit en arrière-plan.",
+        "handler": "createBackup",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_check_config",
+        "description": "Vérifie la validité de la configuration Home Assistant (erreurs par section), sans rien modifier. À faire avant un redémarrage.",
+        "handler": "checkConfig",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_restart",
+        "description": "Redémarre Home Assistant (coupure de quelques minutes de toutes les automations et appareils). Refusé si la configuration est invalide. Validation humaine requise.",
+        "handler": "restart",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_list_automations",
+        "description": "Liste les automations (état, dernier déclenchement) et les scripts de Home Assistant.",
+        "handler": "listAutomations",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "home_assistant_set_automation",
+        "description": "Active (enable), désactive (disable) ou déclenche (trigger) une automation, ou exécute un script (run). Un déclenchement ou un script peut agir sur le monde physique : validation humaine requise.",
+        "handler": "setAutomation",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "instanceId",
+            "entityId",
+            "action"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "entityId": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,40}\\.[a-z0-9_]{1,100}$"
+            },
+            "action": {
+              "enum": [
+                "enable",
+                "disable",
+                "trigger",
+                "run"
+              ]
             }
           }
         }
@@ -222,7 +525,97 @@
   },
   "copilot": {
     "recipes": [
-      {"id": "home-overview", "description": "Home status overview and entity history (consumption, temperature), then act on one entity on request", "triggers": ["état de la maison", "home assistant", "consommation électrique", "temperature de la", "allume la lumière", "éteins la prise", "turn off the light", "turn on the light", "energy usage"], "tools": ["home_assistant_get_summary", "home_assistant_search_entities", "home_assistant_get_entity_history", "home_assistant_call_service"], "steps": ["`home_assistant_get_summary`: connection state and pinned entities.", "To find an entity, `home_assistant_search_entities` by name or room (filter by domain); never guess an entity_id.", "For trends, `home_assistant_get_entity_history` (min, max, average over the last hours).", "To act, confirm the exact entity and service with the user, then `home_assistant_call_service` on that single entity (human approval) and re-read its state."]}
+      {
+        "id": "home-overview",
+        "description": "Home status overview and entity history (consumption, temperature), then act on one entity on request",
+        "triggers": [
+          "état de la maison",
+          "home assistant",
+          "consommation électrique",
+          "temperature de la",
+          "allume la lumière",
+          "éteins la prise",
+          "turn off the light",
+          "turn on the light",
+          "energy usage"
+        ],
+        "tools": [
+          "home_assistant_get_summary",
+          "home_assistant_search_entities",
+          "home_assistant_get_entity_history",
+          "home_assistant_call_service"
+        ],
+        "steps": [
+          "`home_assistant_get_summary`: connection state and pinned entities.",
+          "To find an entity, `home_assistant_search_entities` by name or room (filter by domain); never guess an entity_id.",
+          "For trends, `home_assistant_get_entity_history` (min, max, average over the last hours).",
+          "To act, confirm the exact entity and service with the user, then `home_assistant_call_service` on that single entity (human approval) and re-read its state."
+        ]
+      },
+      {
+        "id": "check-updates",
+        "description": "List pending Home Assistant updates and explain what they are",
+        "triggers": [
+          "mises à jour home assistant",
+          "home assistant update",
+          "y a-t-il des mises à jour",
+          "home assistant à jour"
+        ],
+        "tools": [
+          "home_assistant_list_updates",
+          "home_assistant_list_backups"
+        ],
+        "steps": [
+          "`home_assistant_list_updates`: pending updates (Core, OS, add-ons, HACS), installed vs latest version.",
+          "Mention the release notes link for each; flag skipped versions.",
+          "Optionally `home_assistant_list_backups` to show the last backup date."
+        ]
+      },
+      {
+        "id": "update-safely",
+        "description": "Install a Home Assistant update safely: config check, backup, install, verify",
+        "triggers": [
+          "mets à jour home assistant",
+          "installe la mise à jour home assistant",
+          "update home assistant",
+          "upgrade home assistant"
+        ],
+        "tools": [
+          "home_assistant_list_updates",
+          "home_assistant_check_config",
+          "home_assistant_create_backup",
+          "home_assistant_install_update"
+        ],
+        "steps": [
+          "`home_assistant_list_updates` to pick the exact update entity; never guess an entity_id.",
+          "`home_assistant_check_config` and stop if errors are reported.",
+          "Confirm with the user, then `home_assistant_install_update` (backup enabled by default; human approval).",
+          "Re-run `home_assistant_list_updates` to follow `inProgress`, then confirm the new installed version."
+        ]
+      },
+      {
+        "id": "ha-health",
+        "description": "Check Home Assistant health: configuration, backups, restart if needed",
+        "triggers": [
+          "santé home assistant",
+          "home assistant ne répond plus",
+          "redémarre home assistant",
+          "restart home assistant",
+          "vérifie la configuration home assistant"
+        ],
+        "tools": [
+          "home_assistant_get_summary",
+          "home_assistant_check_config",
+          "home_assistant_list_backups",
+          "home_assistant_restart"
+        ],
+        "steps": [
+          "`home_assistant_get_summary` for the connection state.",
+          "`home_assistant_check_config` for configuration errors.",
+          "`home_assistant_list_backups` to confirm a recent backup exists.",
+          "Only if the user asks, `home_assistant_restart` (human approval)."
+        ]
+      }
     ]
   }
 }

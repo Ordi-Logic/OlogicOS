@@ -33,14 +33,17 @@ const stateResp = (over: Partial<StateResp> = {}): StateResp => ({
 });
 let state = stateResp();
 let canAct = true;
-let handler: ((e: { type: string; payload: Record<string, unknown> }) => void) | null = null;
+type Ev = { type: string; payload: Record<string, unknown> };
+const handlers = new Set<(e: Ev) => void>();
+const handler = { call: (e: Ev) => handlers.forEach((h) => h(e)) };
+let updatesResp: unknown = { updates: [], count: 0 };
 const apiFetch = vi.fn();
 const openWorkspace = vi.fn();
 
 vi.mock('@ologicos/sdk', async (orig) => ({
   ...(await orig<typeof import('@ologicos/sdk')>()),
   apiFetch: (...a: unknown[]) => apiFetch(...a),
-  useModuleEvents: (_m: string, _i: string | undefined, h: typeof handler) => { handler = h; },
+  useModuleEvents: (_m: string, _i: string | undefined, h: (e: Ev) => void) => { handlers.add(h); },
   useAuthRole: () => canAct,
   useOpenWorkspace: () => openWorkspace,
   useWorkspaceHandoff: () => undefined,
@@ -57,12 +60,15 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  state = stateResp(); canAct = true; handler = null;
+  state = stateResp(); canAct = true; handlers.clear(); updatesResp = { updates: [], count: 0 };
   apiFetch.mockReset(); openWorkspace.mockReset();
   apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => {
     if (url.endsWith('/test-connection')) return { ok: true, version: '2026.1.0', locationName: 'Maison', timeZone: 'America/Toronto', entityCount: 312 };
     if (opts?.method && opts.method !== 'GET') return { ok: true, pinned: [] };
     if (url.endsWith('/state')) return state;
+    if (url.endsWith('/updates')) return updatesResp;
+    if (url.endsWith('/backups')) return { backups: [{ id: 'b1', name: 'Auto', date: '2026-01-02T00:00:00Z', size: 1 }] };
+    if (url.endsWith('/automations')) return { automations: [{ entityId: 'automation.nuit', name: 'Nuit', state: 'on', lastTriggered: null }], scripts: [] };
     if (url.includes('/entities')) {
       const u = new URL(url, 'http://x'); const d = u.searchParams.get('domain'); const q = (u.searchParams.get('q') ?? '').toLowerCase();
       const items = ALL.filter((e) => (!d || e.domain === d) && (!q || e.entityId.includes(q)));
@@ -96,6 +102,8 @@ describe('locales', () => {
     for (const k of ['heat', 'cool', 'auto', 'off', 'heat_cool', 'dry', 'fan_only']) expect(fr.hvac).toHaveProperty(k);
     for (const k of ['AUTH', 'TIMEOUT', 'TLS', 'CONNECT', 'NOT_CONNECTED', 'NOT_FOUND', 'SERVICE_FAILED', 'invalid_input', 'not_synced', 'token_required', 'error']) expect(fr.errors).toHaveProperty(k);
     for (const k of ['entity_changed', 'connection_lost', 'connection_restored', 'action']) expect(fr.events).toHaveProperty(k);
+    for (const k of ['available', 'installed', 'failed']) expect(fr.events.update).toHaveProperty(k);
+    for (const k of ['UNSUPPORTED', 'BUSY', 'CONFIG_INVALID']) expect(fr.errors).toHaveProperty(k);
   });
 });
 
@@ -119,7 +127,7 @@ describe('Widget', () => {
     fireEvent.click(sw);
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Lampe' })).toHaveAttribute('aria-checked', 'true'));
     expect(apiFetch).toHaveBeenCalledWith('/api/modules/home-assistant/instances/a/services/switch/toggle', { method: 'POST', json: { entityId: 'switch.bureau_lamp' } });
-    act(() => handler?.({ type: 'home-assistant.entity_changed', payload: { entityId: 'switch.bureau_lamp', domain: 'switch', state: 'on', attributes: { friendly_name: 'Lampe bureau' } } }));
+    act(() => handler.call({ type: 'home-assistant.entity_changed', payload: { entityId: 'switch.bureau_lamp', domain: 'switch', state: 'on', attributes: { friendly_name: 'Lampe bureau' } } }));
     expect(screen.getByRole('switch', { name: 'Lampe' })).toHaveAttribute('aria-checked', 'true');
   });
 
@@ -138,7 +146,7 @@ describe('Widget', () => {
     const { default: Widget } = await import('./Widget');
     render(<Widget instanceId="a" mode="single" />);
     await screen.findByTestId('ha-kpi-power');
-    act(() => handler?.({ type: 'home-assistant.entity_changed', payload: { entityId: 'sensor.ups_power', domain: 'sensor', state: '650', attributes: { unit_of_measurement: 'W', device_class: 'power' } } }));
+    act(() => handler.call({ type: 'home-assistant.entity_changed', payload: { entityId: 'sensor.ups_power', domain: 'sensor', state: '650', attributes: { unit_of_measurement: 'W', device_class: 'power' } } }));
     expect(screen.getByTestId('ha-kpi-power')).toHaveTextContent(/1[,.]85 kW/); // 1,2 kW + 650 W
     expect(apiFetch.mock.calls.filter((c) => String(c[0]).endsWith('/state'))).toHaveLength(1); // aucun repli sur du polling
   });
@@ -147,10 +155,10 @@ describe('Widget', () => {
     const { default: Widget } = await import('./Widget');
     render(<Widget instanceId="a" mode="single" />);
     await screen.findByTestId('ha-kpi-power');
-    act(() => handler?.({ type: 'home-assistant.connection_lost', payload: { code: 'CLOSED' } }));
+    act(() => handler.call({ type: 'home-assistant.connection_lost', payload: { code: 'CLOSED' } }));
     expect(screen.getByTestId('ha-conn')).toHaveTextContent('Reconnexion');
     expect(screen.getByText(/derniers états connus/)).toBeInTheDocument();
-    act(() => handler?.({ type: 'home-assistant.connection_restored', payload: {} }));
+    act(() => handler.call({ type: 'home-assistant.connection_restored', payload: {} }));
     await waitFor(() => expect(screen.getByTestId('ha-conn')).toHaveTextContent('Live'));
   });
 
@@ -187,7 +195,7 @@ describe('Workspace', () => {
     expect(await screen.findByTestId('ha-version')).toHaveTextContent('2026.1.0');
     expect(screen.getByTestId('ha-conn')).toHaveTextContent('Live');
     expect(screen.getByTestId('ha-count')).toHaveTextContent('9 entités synchronisées');
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Tableau de bord & Énergie', 'Explorateur d\'entités', 'Scènes & Scripts', 'Caméras & Sécurité']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Tableau de bord & Énergie', 'Explorateur d\'entités', 'Scènes & Scripts', 'Caméras & Sécurité', 'Mises à jour', 'Système']);
   });
 
   it('tableau de bord : puissance totale, graphique 24 h, environnement, commandes par pièce', async () => {
@@ -317,5 +325,57 @@ describe('Settings', () => {
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/Jeton d'accès longue durée/), { target: { value: 'tok' } });
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled();
+  });
+});
+
+describe('Mises à jour et système', () => {
+  const upd = { entityId: 'update.home_assistant_core_update', title: 'Home Assistant Core', installed: '2026.1.0', latest: '2026.2.0', available: true, skipped: null, releaseUrl: 'https://example.org/n', releaseSummary: null, inProgress: false, progress: null, canInstall: true, supportsBackup: true };
+
+  it('badge d\'onglet, versions, installation avec sauvegarde après confirmation', async () => {
+    updatesResp = { updates: [upd], count: 1 };
+    const { default: Workspace } = await import('./Workspace');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<Workspace initialInstanceId="a" />);
+    expect(await screen.findByTestId('ha-updates-badge')).toHaveTextContent('1');
+    fireEvent.click(screen.getByRole('tab', { name: /Mises à jour/ }));
+    expect(await screen.findByTestId('ha-update-versions')).toHaveTextContent('2026.1.0');
+    fireEvent.click(screen.getByRole('button', { name: 'Installer' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/home-assistant/instances/a/updates/update.home_assistant_core_update/install', { method: 'POST', json: { backup: true } }));
+    confirm.mockRestore();
+  });
+
+  it('à jour : message ; lecture seule : boutons désactivés', async () => {
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace initialInstanceId="a" />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Mises à jour/ }));
+    expect(await screen.findByTestId('ha-updates-none')).toBeInTheDocument();
+  });
+
+  it('lecture seule : installation désactivée', async () => {
+    canAct = false; updatesResp = { updates: [upd], count: 1 };
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace initialInstanceId="a" />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Mises à jour/ }));
+    expect(await screen.findByRole('button', { name: 'Installer' })).toBeDisabled();
+  });
+
+  it('système : sauvegardes, automations et vérification de configuration', async () => {
+    apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => {
+      if (url.endsWith('/check-config')) return { valid: false, errors: [{ section: 'core_config', error: 'bad' }] };
+      if (url.endsWith('/state')) return state;
+      if (url.endsWith('/updates')) return updatesResp;
+      if (url.endsWith('/backups')) return { backups: [{ id: 'b1', name: 'Auto', date: null, size: 1 }] };
+      if (url.endsWith('/automations')) return { automations: [{ entityId: 'automation.nuit', name: 'Nuit', state: 'on', lastTriggered: null }], scripts: [] };
+      return opts?.method ? { ok: true } : {};
+    });
+    const { default: Workspace } = await import('./Workspace');
+    render(<Workspace initialInstanceId="a" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Système' }));
+    expect(await screen.findByText('Auto')).toBeInTheDocument();
+    expect(await screen.findByText('Nuit')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Vérifier la configuration' }));
+    expect(await screen.findByText('Configuration invalide :')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Désactiver' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/home-assistant/instances/a/automations/automation.nuit', { method: 'POST', json: { action: 'disable' } }));
   });
 });

@@ -89,6 +89,7 @@ export function readConfig(config = {}) {
     authSso: bool(config.authSso),
     ssoPortalUrl: String(config.ssoPortalUrl ?? '').trim().replace(/\/+$/, ''),
     ssoUserIds: CSV(config.ssoUserIds),
+    ssoGroups: CSV(config.ssoGroups),
     ssoRoles: CSV(config.ssoRoles).filter((r) => ['admin', 'operator', 'viewer'].includes(r)),
     authMode: config.authMode === 'form' ? 'form' : 'basic',
     loginTemplate: TEMPLATE_IDS.includes(config.loginTemplate) ? config.loginTemplate : 'minimal',
@@ -141,7 +142,7 @@ export function readConfig(config = {}) {
   if (cfg.authSso) {
     let u = null; try { u = new URL(cfg.ssoPortalUrl); } catch { /* invalide */ }
     if (!u || !['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash) errors.push('SSO_PORTAL_URL'); else cfg.ssoPortalUrl = u.origin + u.pathname.replace(/\/+$/, '');
-    if (!cfg.ssoUserIds.length && !cfg.ssoRoles.length) errors.push('SSO_NO_ACCESS');
+    if (!cfg.ssoUserIds.length && !cfg.ssoRoles.length && !cfg.ssoGroups.length) errors.push('SSO_NO_ACCESS');
   }
   if (config.loginTemplate && !TEMPLATE_IDS.includes(config.loginTemplate)) errors.push('LOGIN_TEMPLATE');
   const loginErr = validateCustomHtml(cfg.loginCustomHtml, { local: cfg.loginLocal, sso: cfg.authSso });

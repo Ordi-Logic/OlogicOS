@@ -5,6 +5,7 @@ import { checkPassword, DEFAULT_PASSWORD_POLICY } from '../auth/policy.js';
 const ROLES = ['admin', 'operator', 'viewer'];
 const MODULE_ID = /^[a-z][a-z0-9-]{1,31}$/;
 const allowedModulesSchema = { anyOf: [{ const: '*' }, { type: 'array', maxItems: 100, items: { type: 'string', pattern: MODULE_ID.source } }] };
+const groupIdsSchema = { type: 'array', maxItems: 100, uniqueItems: true, items: { type: 'string', maxLength: 64 } };
 const idParams = { type: 'object', required: ['id'], properties: { id: { type: 'string', maxLength: 40 } } };
 
 const adminView = (u) => ({
@@ -17,6 +18,7 @@ const createSchema = {
     email: { type: 'string', format: 'email', maxLength: 254 }, username: { type: 'string', pattern: '^[a-zA-Z0-9._-]{2,40}$' },
     displayName: { type: 'string', minLength: 1, maxLength: 80 }, password: { type: 'string', maxLength: 512 },
     role: { enum: ROLES }, allowedModules: allowedModulesSchema, defaultLanguage: { enum: ['fr', 'en'] }, isActive: { type: 'boolean' },
+    groupIds: groupIdsSchema, serviceOnly: { type: 'boolean' },
   },
 };
 const patchSchema = {
@@ -25,6 +27,7 @@ const patchSchema = {
     displayName: { type: 'string', minLength: 1, maxLength: 80 }, username: { type: 'string', pattern: '^[a-zA-Z0-9._-]{2,40}$' },
     role: { enum: ROLES }, allowedModules: allowedModulesSchema, defaultLanguage: { enum: ['fr', 'en'] }, isActive: { type: 'boolean' },
     password: { type: 'string', maxLength: 512 },
+    groupIds: groupIdsSchema, serviceOnly: { type: 'boolean' },
   },
 };
 
@@ -33,7 +36,7 @@ const patchSchema = {
  * Aucune réponse n'expose `passwordHash` ni `tokenVersion`. Anti-verrouillage : on ne supprime / désactive / rétrograde
  * ni son propre compte, ni le dernier administrateur actif.
  */
-export async function usersRoutes(app, { users, refreshTokens, trustedDevices, twoFactorChallenges, registry, ownership = {} }) {
+export async function usersRoutes(app, { users, refreshTokens, trustedDevices, twoFactorChallenges, registry, groups = null, ownership = {} }) {
   const admin = { preHandler: app.requireRole('admin') };
   const policy = () => app.systemSettings?.get().security?.passwordPolicy ?? DEFAULT_PASSWORD_POLICY;
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
@@ -41,6 +44,7 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
   const dropDevices = async (id) => { await trustedDevices?.deleteAllForUser(id); await twoFactorChallenges?.deleteAllForUser(id); };
   const unknownModules = (list) => (Array.isArray(list) ? list.filter((m) => registry && !registry.has(m)) : []);
   const dup = (e) => e?.code === 11000;
+  const unknownGroups = async (ids) => { if (!Array.isArray(ids) || !ids.length) return []; const found = new Set(((await groups?.findByIds?.(ids)) ?? []).map((g) => g.id)); return ids.filter((i) => !found.has(i)); };
 
   app.get('/api/system/users', admin, async () => (await users.list()).map(adminView));
 
@@ -50,13 +54,17 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
     if (bad.length) return reply.code(400).send({ error: 'weak_password', message: 'mot de passe non conforme à la politique', details: bad });
     const unknown = unknownModules(b.allowedModules);
     if (unknown.length) return reply.code(400).send({ error: 'bad_request', message: `modules inconnus : ${unknown.join(', ')}` });
+    const badGroups = await unknownGroups(b.groupIds);
+    if (badGroups.length) return reply.code(400).send({ error: 'bad_request', message: 'groupes inconnus' });
+    if (b.serviceOnly && b.role !== undefined && b.role !== 'viewer') return reply.code(400).send({ error: 'service_only_role', message: 'un compte de service est en lecture seule' });
     if (await users.findByEmail(b.email)) return reply.code(409).send({ error: 'email_taken' });
     try {
       const u = await users.create({
-        email: b.email, username: b.username, displayName: b.displayName, passwordHash: await hashPassword(b.password), role: b.role,
-        allowedModules: b.role === 'admin' ? '*' : (b.allowedModules ?? '*'), locale: b.defaultLanguage ?? 'fr', isActive: b.isActive ?? true,
+        email: b.email, username: b.username, displayName: b.displayName, passwordHash: await hashPassword(b.password), role: b.serviceOnly ? 'viewer' : b.role,
+        allowedModules: b.serviceOnly ? [] : b.role === 'admin' ? '*' : (b.allowedModules ?? '*'), locale: b.defaultLanguage ?? 'fr', isActive: b.isActive ?? true,
+        groupIds: b.groupIds ?? [], serviceOnly: b.serviceOnly === true,
       });
-      audit(req, 'users.create', { target: { type: 'user', id: u._id }, meta: { email: u.email, role: u.role } });
+      audit(req, 'users.create', { target: { type: 'user', id: u._id }, meta: { email: u.email, role: u.role, serviceOnly: u.serviceOnly === true } });
       return reply.code(201).send(adminView(u));
     } catch (e) {
       if (dup(e)) return reply.code(409).send({ error: 'email_taken' });
@@ -69,6 +77,12 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
     if (!target) return reply.code(404).send({ error: 'not_found' });
     const { password, defaultLanguage, ...rest } = req.body;
     const self = String(target._id) === String(req.currentUser._id);
+    const nextService = rest.serviceOnly ?? (target.serviceOnly === true);
+    if (nextService) {
+      if (self) return reply.code(409).send({ error: 'cannot_demote_self' });
+      if (rest.role !== undefined && rest.role !== 'viewer') return reply.code(400).send({ error: 'service_only_role', message: 'un compte de service est en lecture seule' });
+      if (rest.serviceOnly === true) { rest.role = 'viewer'; rest.allowedModules = []; }
+    }
     const nextRole = rest.role ?? target.role;
     const nextActive = rest.isActive ?? (target.isActive !== false);
 
@@ -80,6 +94,8 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
     if (self && rest.isActive === false) return reply.code(409).send({ error: 'cannot_demote_self' });
     const unknown = unknownModules(rest.allowedModules);
     if (unknown.length) return reply.code(400).send({ error: 'bad_request', message: `modules inconnus : ${unknown.join(', ')}` });
+    const badGroups = await unknownGroups(rest.groupIds);
+    if (badGroups.length) return reply.code(400).send({ error: 'bad_request', message: 'groupes inconnus' });
 
     const set = { ...rest };
     if (defaultLanguage) set.locale = defaultLanguage;
@@ -93,7 +109,8 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
     let updated;
     try { updated = await users.update(target._id, set); } catch (e) { if (dup(e)) return reply.code(409).send({ error: 'username_taken' }); throw e; }
     // Droits, état ou mot de passe modifiés : les sessions existantes de la cible sont révoquées immédiatement.
-    if (password !== undefined || rest.role !== undefined || rest.isActive !== undefined || rest.allowedModules !== undefined) { await revoke(target._id); if (password !== undefined || rest.isActive === false) await dropDevices(target._id); }
+    if (password !== undefined || rest.role !== undefined || rest.isActive !== undefined || rest.allowedModules !== undefined || rest.groupIds !== undefined || rest.serviceOnly !== undefined) { await revoke(target._id); if (password !== undefined || rest.isActive === false) await dropDevices(target._id); }
+    app.groupResolver?.invalidate();
     audit(req, password !== undefined ? 'users.password_reset' : 'users.update', {
       target: { type: 'user', id: target._id },
       meta: { fields: Object.keys({ ...rest, ...(defaultLanguage ? { defaultLanguage } : {}), ...(password !== undefined ? { password: 1 } : {}) }), email: target.email, role: nextRole },

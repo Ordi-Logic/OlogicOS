@@ -10,6 +10,15 @@ const MOD = 'smb-server';
 const SOURCE_TTL_MS = 60_000;
 const HEALTH_EVERY_MS = 30_000;
 const RANGES = { '1h': [3_600_000, 60_000], '24h': [86_400_000, 900_000], '7d': [7 * 86_400_000, 3_600_000], '30d': [30 * 86_400_000, 21_600_000] };
+// Comptes OlogicOS retenus : ceux listés + les membres actifs des groupes sélectionnés (dédoublonnés).
+async function ologicosIds(ctx, cfg) {
+  const ids = new Set(cfg.ologicosUsers);
+  for (const gid of cfg.ologicosGroups ?? []) {
+    try { for (const m of (await ctx.users.resolveGroup?.(gid))?.memberIds ?? []) ids.add(String(m)); } catch { /* groupe non résolu : aucun accès */ }
+  }
+  return [...ids];
+}
+
 export const RANGE_KEYS = Object.keys(RANGES);
 const RANK = { none: 0, read: 1, write: 2 };
 const minLevel = (a, b) => (RANK[a] <= RANK[b] ? a : b);
@@ -225,7 +234,7 @@ export function createRuntime() {
     // Comptes OlogicOS : le compte doit exister et être actif ; mot de passe SMB = celui de sa fiche (hash NT chiffré par le cœur).
     const olo = new Map(); const fids = new Map();
     if (cfg.authMode === 'ologicos' && ctx.users?.resolve && ctx.users?.getNtHash) {
-      for (const id of cfg.ologicosUsers) {
+      for (const id of await ologicosIds(ctx, cfg)) {
         try {
           const u = await ctx.users.resolve(id);
           const login = u?.username ?? u?.email; // identifiant OlogicOS, ou l'email à défaut

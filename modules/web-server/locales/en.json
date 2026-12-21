@@ -48,6 +48,7 @@
       "authSso": "OlogicOS portal account (additional sign-in)",
       "ssoPortalUrl": "OlogicOS portal public address",
       "ssoUserIds": "Allowed portal accounts",
+      "ssoGroups": "Allowed portal groups",
       "ssoRoles": "Allowed portal roles"
     },
     "options": {
@@ -211,6 +212,8 @@
       "title": "OlogicOS portal account",
       "hint": "Visitors are sent to the portal to sign in (2FA included); their password is never typed on this site. Master only, not on a satellite. The portal address must be reachable by visitors.",
       "users": "Allowed accounts",
+      "groups": "Allowed groups",
+      "noGroups": "No group defined (Users app).",
       "roles": "Allowed roles",
       "noUsers": "Account list unavailable.",
       "portalHere": "Use the current portal address",

@@ -101,6 +101,17 @@ export async function login(email: string, password: string): Promise<LoginResul
   return { requires2FA: false };
 }
 
+/** Compte de service via le portail SSO d'un site : pas de session de console, le serveur renvoie directement l'URL de retour (ticket inclus). */
+export async function serviceSsoLogin(email: string, password: string, params: { moduleId: string; instanceId: string; state: string }): Promise<string> {
+  const res = await fetch('/api/sso/service-login', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, ...params }),
+  });
+  const body = await parse(res);
+  if (!res.ok) throw toError(res, body);
+  return (body as { redirect: string }).redirect;
+}
+
 /** Étape 2 du login : code TOTP (6 chiffres) ou code de secours ; `trustDevice` mémorise ce poste (cookie httpOnly). */
 export async function login2fa(challengeToken: string, code: string, trustDevice: boolean): Promise<void> {
   const res = await fetch('/api/auth/login/2fa', {

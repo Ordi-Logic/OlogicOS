@@ -10,7 +10,7 @@ const TICKET_TTL_MS = 60_000;
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
 const err = (code) => Object.assign(new Error(code), { code });
 
-export function createSsoService({ db, users, now = () => Date.now() }) {
+export function createSsoService({ db, users, groupResolver = null, now = () => Date.now() }) {
   const providers = new Map(); // moduleId → { callback(instanceId, state) → { url } | null }
   const col = db.collection('sso_tickets');
   col.createIndex?.({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch?.(() => {});
@@ -44,8 +44,8 @@ export function createSsoService({ db, users, now = () => Date.now() }) {
 
   async function resolve(userId) {
     const u = await users.findById(String(userId));
-    if (!u || u.isActive === false) return null;
-    return { id: String(u._id), email: u.email ?? null, displayName: u.displayName ?? null, role: u.role, allowedModules: u.allowedModules ?? '*' };
+    if (!u || u.isActive === false) return null; // un compte de service est admis : le SSO ne donne aucun accès à la console
+    return { id: String(u._id), email: u.email ?? null, displayName: u.displayName ?? null, role: u.role, groupIds: u.groupIds ?? [], allowedModules: groupResolver ? await groupResolver.allowedModules(u) : (u.allowedModules ?? '*') };
   }
 
   return {

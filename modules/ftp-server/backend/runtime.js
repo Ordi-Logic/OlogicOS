@@ -18,6 +18,15 @@ const CERT_WARN_DAYS = 14;
 const SELF_SIGNED_RENEW_DAYS = 30;
 const MAX_VERIFY = 4; // vérifications argon2 simultanées (chaque mot de passe de portail coûte de la mémoire et du CPU)
 const RANGES = { '1h': [3_600_000, 60_000], '24h': [86_400_000, 900_000], '7d': [7 * 86_400_000, 3_600_000], '30d': [30 * 86_400_000, 21_600_000] };
+// Comptes OlogicOS retenus : ceux listés + les membres actifs des groupes sélectionnés (dédoublonnés).
+async function ologicosIds(ctx, cfg) {
+  const ids = new Set(cfg.ologicosUsers);
+  for (const gid of cfg.ologicosGroups ?? []) {
+    try { for (const m of (await ctx.users.resolveGroup?.(gid))?.memberIds ?? []) ids.add(String(m)); } catch { /* groupe non résolu : aucun accès */ }
+  }
+  return [...ids];
+}
+
 export const RANGE_KEYS = Object.keys(RANGES);
 const RANK = { none: 0, read: 1, write: 2 };
 const minLevel = (a, b) => (RANK[a] <= RANK[b] ? a : b);
@@ -234,7 +243,7 @@ export function createRuntime() {
     // Comptes OlogicOS : le compte doit exister et être actif ; le mot de passe est celui du portail, vérifié par le cœur à chaque connexion.
     const olo = new Map(); const fids = new Map();
     if (cfg.authMode === 'ologicos' && ctx.users?.resolve && ctx.users?.verifyPassword) {
-      for (const uid of cfg.ologicosUsers) {
+      for (const uid of await ologicosIds(ctx, cfg)) {
         try {
           const u = await ctx.users.resolve(uid);
           const login = u?.username ?? u?.email;

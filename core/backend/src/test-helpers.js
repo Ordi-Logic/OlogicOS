@@ -12,12 +12,15 @@ import { createMemoryVaultRepo } from './vault/repo.js';
 import { createMemoryVaultAuditRepo } from './vault/audit.js';
 import { createMemorySatellitesRepo } from './repos/satellites.js';
 import { createMemoryAccessRepo } from './storage/access.js';
+import { createMemoryGroupsRepo } from './repos/groups.js';
 
 export function memoryRepos() {
   const users = []; const insts = []; const jobs = []; const events = []; const keys = []; const audits = [];
   const tokens = new Map();
   return {
+    groups: createMemoryGroupsRepo(),
     users: {
+      removeGroup: async (gid) => { for (const u of users) if (u.groupIds) u.groupIds = u.groupIds.filter((x) => x !== String(gid)); },
       count: async () => users.length,
       findByEmail: async (e) => users.find((u) => u.email === String(e).trim().toLowerCase()) ?? null,
       findById: async (id) => users.find((u) => String(u._id) === String(id)) ?? null,

@@ -67,7 +67,7 @@ function readBody(req, max) {
 }
 
 /** Compte du portail admis sur ce site : identifiant listé ou rôle listé (un compte suspendu n'est jamais retourné par le cœur). */
-export const ssoAllowed = (cfg, who) => !!who && (cfg.ssoUserIds.includes(String(who.id)) || cfg.ssoRoles.includes(who.role));
+export const ssoAllowed = (cfg, who) => !!who && (cfg.ssoUserIds.includes(String(who.id)) || cfg.ssoRoles.includes(who.role) || cfg.ssoGroups.some((g) => (who.groupIds ?? []).includes(g)));
 
 export function createSiteHandler(deps) {
   const { stats, log } = deps;

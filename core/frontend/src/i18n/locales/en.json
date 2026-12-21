@@ -30,6 +30,11 @@
       "trust": "This device is secure (don’t ask again for {{days}} days)",
       "back": "Back to sign-in",
       "expired": "Verification expired or too many attempts: please sign in again."
+    },
+    "serviceAccount": {
+      "use": "Sign in with a service account",
+      "back": "Standard sign-in",
+      "hint": "A service account gives no console access: it only identifies you to the requesting site."
     }
   },
   "common": {
@@ -208,7 +213,8 @@
       "preferences": "Language, theme and display",
       "mcpkeys": "MCP server access keys",
       "system": "Users, roles and global settings",
-      "vault": "Credentials shared across your instances"
+      "vault": "Credentials shared across your instances",
+      "users": "Accounts, groups and service access"
     },
     "categories": {
       "network": "Network",
@@ -254,7 +260,8 @@
     "mcpkeys": "MCP keys",
     "system": "System settings",
     "vault": "Vault",
-    "profile": "My profile"
+    "profile": "My profile",
+    "users": "Users & groups"
   },
   "instances": {
     "modules": "Modules",
@@ -604,7 +611,10 @@
       "voipms_target_required": "A voip-ms instance and a destination number are required.",
       "settings_conflict": "Settings were changed elsewhere: reload and retry.",
       "forbidden": "Administrator-only action.",
-      "unauthorized": "Session expired."
+      "unauthorized": "Session expired.",
+      "group_in_use": "This group is used by module instances (servers). Deleting it will remove their access.",
+      "name_taken": "This group name is already in use.",
+      "service_only_role": "A service account is read-only."
     },
     "pwRules": {
       "min_length": "minimum length",
@@ -698,7 +708,8 @@
         "role": "Role",
         "modules": "Modules",
         "status": "Status",
-        "lastLogin": "Last sign-in"
+        "lastLogin": "Last sign-in",
+        "groups": "Groups"
       },
       "reset2fa": "Reset 2FA",
       "reset2faTitle": "Reset 2FA",
@@ -1811,6 +1822,33 @@
         "critical": "Critical",
         "error": "Error"
       }
+    }
+  },
+  "usersApp": {
+    "tabs": {
+      "users": "Users",
+      "groups": "Groups"
+    },
+    "groups": "Groups",
+    "serviceOnly": "Service account only",
+    "serviceOnlyHint": "No access to the OlogicOS console: the account cannot sign in there, but its password stays valid for services (FTP, SMB…) that allow it.",
+    "serviceBadge": "Service",
+    "groupsIntro": "A group gathers users (a user can belong to several groups). It can be picked in server modules instead of individual accounts, and can grant access to modules.",
+    "groupNew": "New group",
+    "groupEdit": "Edit \"{{name}}\"",
+    "groupName": "Group name",
+    "groupDescription": "Description",
+    "groupModules": "Modules granted by the group",
+    "groupModulesHint": "Added to each member's allowed modules. No module ticked: the group is only used for services.",
+    "groupMembers": "Members",
+    "groupsEmpty": "No group.",
+    "groupDeleteTitle": "Delete group",
+    "groupDeleteConfirm": "Delete group \"{{name}}\"? Its members are kept but lose the access it granted.",
+    "groupDeleteForce": "Delete anyway",
+    "col": {
+      "name": "Group",
+      "members": "Members",
+      "modules": "Modules"
     }
   }
 }

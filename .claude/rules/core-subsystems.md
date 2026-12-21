@@ -1,0 +1,27 @@
+---
+paths:
+  - "core/backend/**"
+  - "modules/smb-server/**"
+  - "modules/ftp-server/**"
+  - "modules/web-server/**"
+  - "modules/printers/**"
+---
+
+# Référence — Sous-systèmes du cœur
+
+Contexte : `CLAUDE.md` §5 (index).
+
+- **Hub d'intégrations (`core/backend/src/integrations/`) :** SMTP, S3, Drive, SFTP, notifications chiffrés (`crypto:rotate`). UI : `IntegrationPicker`.
+- **Mises à jour GitHub (`core/backend/src/updater/`) :** SemVer strict, build en staging + chien de garde `updater-watchdog.mjs`. Docker : webhook uniquement. Détails : `docs/mise-a-jour.md`.
+- **Règles d'alertes (`core/backend/src/alerts/`) :** `alertDefinitions[]` dans le manifeste, Gatekeeper anti-battement dans `incident-center`. Détails : `docs/regles-alertes.md`.
+- **Scalabilité (`core/backend/src/events/`, `write-buffer.js`) :** étalement déterministe, concurrence par protocole, circuit breaker, buffer d'écriture groupé. Détails : `docs/scalabilite.md`.
+- **Vue mobile Pocket PWA :** contribution via `ui.pocket` et `useIsPocket()`. Détails : `docs/pocket-pwa.md`.
+- **Premier démarrage & Setup Mode (`bootstrap/`, `setup/`) :** zéro config, `autoSecrets.js`, mode `setup-only` si Mongo injoignable, verrou atomique dès qu'un admin existe.
+- **Licences hors-ligne Ed25519 (`licensing/`) :** `community` (5 instances actives), `pro`, `enterprise`. Quota 402 sur ajouts/réactivations uniquement (existant jamais coupé). Détails : `docs/licences.md`.
+- **2FA TOTP & Coffre-fort (`auth/totp.js`, `vault/`) :** TOTP RFC 6238, postes de confiance, chiffrement enveloppe DEK par entrée (`vaultBindings`). Détails : `docs/2fa.md`, `docs/coffre-fort.md`.
+- **Fichiers & Ouverture inter-modules (`storage/`, `ui.fileOpener`) :** pilotes unifiés avec suite `conformance.js`. Détails : `docs/gestionnaire-fichiers.md`, `docs/editeur-de-fichiers.md`.
+- **Impression réseau (`modules/printers`) :** interopérabilité via `ctx.mcp.callTool` (`printers_submit_document`). Détails : `modules/printers/CLAUDE.md`.
+- **Serveurs Web (`listeners/`) :** partage de port par `Host`/SNI, lecture locale de fichiers uniquement (`serveAccess: read`). Détails : `docs/serveurs-web.md`.
+- **Serveur SMB (`modules/smb-server`) :** écoute TCP brute (`ctx.listeners.bindTcp`), dossiers = sources du gestionnaire de fichiers avec droits par dossier bornés par `shareAccess` (appelant `{ share: true, node }`, écriture possible). Détails : `docs/serveur-smb.md`, `modules/smb-server/CLAUDE.md`.
+- **Serveur FTP/FTPS (`modules/ftp-server`) :** passif seulement (aucun `PORT`/`EPRT`), ports de contrôle et passifs via `ctx.listeners.bindTcp`, arbre = racine facultative + sous-montages (chacun avec `userFolder`), FTPS explicite, comptes portail via `users:verify`. Détails : `docs/serveur-ftp.md`, `modules/ftp-server/CLAUDE.md`.
+- **Satellites & Cluster — Enterprise (`satellites/`, `cluster/`) :** agent sortant HTTPS avec empreinte TLS épinglée (pas de MongoDB), délégation via `satelliteId` et `placement` (`single|failover|replicated`). Détails : `docs/satellites.md`, `docs/cluster.md`.

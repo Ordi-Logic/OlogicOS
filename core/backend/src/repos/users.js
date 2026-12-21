@@ -14,7 +14,7 @@ export function createUsersRepo(db) {
         return null;
       }
     },
-    async create({ email, passwordHash, role = 'viewer', locale = 'fr', theme = 'ologicos-dark', displayName, username, allowedModules = '*', isActive = true }) {
+    async create({ email, passwordHash, role = 'viewer', locale = 'fr', theme = 'ologicos-dark', displayName, username, allowedModules = '*', isActive = true, groupIds = [], serviceOnly = false }) {
       const doc = {
         email: String(email).trim().toLowerCase(),
         passwordHash,
@@ -24,6 +24,8 @@ export function createUsersRepo(db) {
         displayName: displayName ?? String(email).split('@')[0],
         allowedModules,
         isActive,
+        groupIds,
+        serviceOnly,
         desktopLayout: [],
         twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 },
         tokenVersion: 0,
@@ -65,12 +67,16 @@ export function createUsersRepo(db) {
       const r = await col.updateOne({ _id: toId(id), 'twoFactor.enabled': true, 'twoFactor.lastStep': { $lt: step } }, { $set: { 'twoFactor.lastStep': step } });
       return r.modifiedCount === 1;
     },
+    /** Retire un groupe de toutes les fiches. */
+    removeGroup: (groupId) => col.updateMany({ groupIds: String(groupId) }, { $pull: { groupIds: String(groupId) } }),
     touchLogin: (id) => col.updateOne({ _id: toId(id) }, { $set: { lastLoginAt: new Date() } }),
     bumpTokenVersion: (id) => col.updateOne({ _id: toId(id) }, { $inc: { tokenVersion: 1 } }),
     /** Migration idempotente : champs ajoutés par la gestion des utilisateurs. */
     async backfill() {
       await col.updateMany({ isActive: { $exists: false } }, { $set: { isActive: true } });
       await col.updateMany({ allowedModules: { $exists: false } }, { $set: { allowedModules: '*' } });
+      await col.updateMany({ groupIds: { $exists: false } }, { $set: { groupIds: [] } });
+      await col.updateMany({ serviceOnly: { $exists: false } }, { $set: { serviceOnly: false } });
       await col.updateMany({ twoFactor: { $exists: false } }, { $set: { twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } } });
       const missing = await col.find({ displayName: { $exists: false } }).project({ email: 1 }).toArray();
       for (const u of missing) await col.updateOne({ _id: u._id }, { $set: { displayName: String(u.email).split('@')[0] } });

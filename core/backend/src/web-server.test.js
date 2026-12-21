@@ -14,7 +14,7 @@ import { createMemoryAccessRepo } from './storage/access.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
 import { createRuntime } from '../../../modules/web-server/backend/runtime.js';
 import { readConfig } from '../../../modules/web-server/backend/config.js';
-import { parseRange, decodePath } from '../../../modules/web-server/backend/site.js';
+import { parseRange, decodePath, ssoAllowed } from '../../../modules/web-server/backend/site.js';
 import { hashPassword, verifyPassword, signLink, verifyLink, createLockout, parseBasic } from '../../../modules/web-server/backend/auth.js';
 import { createStats, aggregate, percentile } from '../../../modules/web-server/backend/stats.js';
 import * as mcp from '../../../modules/web-server/backend/mcp.js';
@@ -499,4 +499,13 @@ test('SSO portail : avec comptes locaux, hôte inconnu, configuration invalide, 
   assert.deepEqual(readConfig({ source: 'a:b', httpPort: 80, authSso: true, ssoPortalUrl: 'https://p.test/', ssoRoles: 'admin,root' }).cfg.ssoRoles, ['admin']);
   const sat = await ssoSite({}, { withSso: false });
   assert.ok(sat.st.errors.includes('SSO_UNAVAILABLE'), 'pas de ctx.sso (satellite) : erreur de configuration explicite');
+});
+
+test('SSO : un groupe du portail suffit (groupIds du compte), le groupe seul est une règle d\'accès valide', () => {
+  const { cfg, errors } = readConfig({ source: 'a:b', httpPort: 80, authSso: true, ssoPortalUrl: 'https://p.test/', ssoGroups: 'g1, g2' });
+  assert.ok(!errors.includes('SSO_NO_ACCESS'));
+  assert.equal(ssoAllowed(cfg, { id: 'x', role: 'viewer', groupIds: ['g2'] }), true);
+  assert.equal(ssoAllowed(cfg, { id: 'x', role: 'viewer', groupIds: ['g9'] }), false);
+  assert.equal(ssoAllowed(cfg, { id: 'x', role: 'viewer' }), false);
+  assert.equal(ssoAllowed(cfg, null), false);
 });

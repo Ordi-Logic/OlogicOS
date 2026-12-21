@@ -5,7 +5,7 @@
   "name": "module.name",
   "description": "module.description",
   "icon": "cpu",
-  "category": "monitoring",
+  "category": "system",
   "connectors": [],
   "instanceConfig": {
     "autoGenerateFromSchema": true,

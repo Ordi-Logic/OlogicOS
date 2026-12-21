@@ -6,6 +6,8 @@ import { connectDb, getDb, pingDb, closeDb } from './config/db.js';
 import { initDb } from './config/db-init.js';
 import { createCrypto } from './crypto/index.js';
 import { createUsersRepo } from './repos/users.js';
+import { createGroupsRepo } from './repos/groups.js';
+import { groupsRoutes } from './system/groups-routes.js';
 import { createRefreshTokensRepo } from './repos/refresh-tokens.js';
 import { createTrustedDevicesRepo, createTwoFactorChallengesRepo } from './repos/trusted-devices.js';
 import { authPlugin } from './auth/index.js';
@@ -138,6 +140,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     await initDb(db, app.log, { eventsTtlDays: config.eventsTtlDays });
     repos = {
       users: createUsersRepo(db),
+      groups: createGroupsRepo(db),
       refreshTokens: createRefreshTokensRepo(db),
       trustedDevices: createTrustedDevicesRepo(db),
       twoFactorChallenges: createTwoFactorChallengesRepo(db),
@@ -171,7 +174,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   if (repos?.audit) app.decorate('audit', createAuditor({ repo: repos.audit, log: app.log }));
   if (repos) { await app.register(authPlugin, { config, repos, crypto }); await app.register(rbacPlugin, { registry }); }
   // Administration des comptes (admin uniquement, appliqué côté serveur).
-  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, registry, ownership: { instances: repos.instances, desktops: repos.desktops, vault: repos.vault } });
+  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, registry, groups: repos.groups, ownership: { instances: repos.instances, desktops: repos.desktops, vault: repos.vault } });
+  if (repos?.groups && repos.users?.list && repos.refreshTokens) await app.register(groupsRoutes, { users: repos.users, groups: repos.groups, refreshTokens: repos.refreshTokens, instances: repos.instances, registry });
   // Bureaux virtuels de l'utilisateur (cœur) : l'auth est enregistrée avant, son hook global protège la route.
   if (repos?.desktops && repos.users) await app.register(desktopsRoutes, { desktopsRepo: repos.desktops, usersRepo: repos.users, instancesRepo: repos.instances });
 
@@ -320,16 +324,16 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const listeners = createListenerManager({ log: app.log, policy: { minPort: config.serverPortRange?.min ?? 1, maxPort: config.serverPortRange?.max ?? 65535, denyPorts: [config.port, config.satellitePort, config.snmpTrapPort, 27017, 27018, 5432, 3306].filter(Boolean) } });
     app.addHook('onClose', async () => listeners.closeAll());
     // Identification par compte du portail (`ctx.sso`, permission `sso:portal`) : tickets à usage unique en base.
-    const sso = repos.users && injectedDb ? createSsoService({ db: injectedDb, users: repos.users }) : null;
+    const sso = repos.users && injectedDb ? createSsoService({ db: injectedDb, users: repos.users, groupResolver: app.groupResolver }) : null;
     await loadModules({
       listeners, app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getRemote: () => satelliteHub, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
-      integrations: integrations?.service ?? null, alerts, license, instancesService: service, users: repos.users ?? null, storage, sso,
+      integrations: integrations?.service ?? null, alerts, license, instancesService: service, users: repos.users ?? null, storage, sso, groups: repos.groups ?? null, groupResolver: app.groupResolver ?? null,
     });
-    if (sso) await app.register(ssoRoutes, { sso, registry });
+    if (sso) await app.register(ssoRoutes, { sso, registry, users: repos.users });
     // Modules à instance unique (manifeste `singleton`) : l'instance est semée au démarrage.
     for (const e of registry.values()) {
       if (e.status === 'loaded' && e.manifest.singleton && !(await repos.instances.list({ moduleId: e.moduleId })).length) {
@@ -411,7 +415,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.addHook('onClose', async () => satelliteListener.close());
       dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
       satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
-        serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, usersFacade: repos.users ? createUsersFacade({ users: repos.users, crypto }) : null, instancesService: service, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
+        serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, usersFacade: repos.users ? createUsersFacade({ users: repos.users, crypto, groups: repos.groups, groupResolver: app.groupResolver }) : null, instancesService: service, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
       satelliteDeployer = createSatelliteDeployer({
         service: satService, hub: satelliteHub, bus, connectors, version: readProductVersion(), log: app.log,
         sshFederation: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),

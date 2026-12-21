@@ -14,11 +14,11 @@ const SECTIONS: { id: string; fields: Field[] }[] = [
   { id: 'tls', fields: [F('tlsSource', 'select', { default: 'vault', options: ['vault', 'selfsigned'] }), F('certificatePem', 'textarea'), F('privateKeyPem', 'secret'), F('passphrase', 'secret')] },
   { id: 'content', fields: [F('source', 'select', { required: true }), F('rootPath'), F('indexFiles', 'text', { default: 'index.html,index.htm' }), F('defaultPage'), F('directoryListing', 'boolean'), F('spaFallback', 'boolean'), F('errorPage404'), F('errorPage403'), F('serveDotfiles', 'boolean'), F('denyGlobs', 'textarea')] },
   { id: 'http', fields: [F('compression', 'boolean', { default: true }), F('defaultCacheSeconds', 'number'), F('cacheRules', 'textarea'), F('customHeaders', 'textarea'), F('corsOrigins'), F('downloadGlobs', 'textarea'), F('maxResponseMb', 'number')] },
-  { id: 'access', fields: [F('authBasic', 'boolean'), F('authToken', 'boolean'), F('authRealm'), F('authSso', 'boolean'), F('ssoPortalUrl'), F('ssoUserIds'), F('ssoRoles'), F('authMode', 'select', { default: 'basic', options: ['basic', 'form'] }), F('loginTemplate', 'select', { default: 'minimal', options: ['minimal', 'card', 'split', 'dark'] }), F('loginTitle'), F('loginMessage'), F('sessionHours', 'number'), F('publicGlobs', 'textarea'), F('ipAllow'), F('ipDeny'), F('rateLimitPerMin', 'number')] },
+  { id: 'access', fields: [F('authBasic', 'boolean'), F('authToken', 'boolean'), F('authRealm'), F('authSso', 'boolean'), F('ssoPortalUrl'), F('ssoUserIds'), F('ssoGroups'), F('ssoRoles'), F('authMode', 'select', { default: 'basic', options: ['basic', 'form'] }), F('loginTemplate', 'select', { default: 'minimal', options: ['minimal', 'card', 'split', 'dark'] }), F('loginTitle'), F('loginMessage'), F('sessionHours', 'number'), F('publicGlobs', 'textarea'), F('ipAllow'), F('ipDeny'), F('rateLimitPerMin', 'number')] },
 ];
 const ALL = SECTIONS.flatMap((s) => s.fields);
 const LOGIN_FIELDS = new Set(['loginTemplate', 'loginTitle', 'loginMessage', 'sessionHours']);
-const SSO_FIELDS = new Set(['ssoPortalUrl', 'ssoUserIds', 'ssoRoles']);
+const SSO_FIELDS = new Set(['ssoPortalUrl', 'ssoUserIds', 'ssoGroups', 'ssoRoles']);
 const ROLES = ['admin', 'operator', 'viewer'];
 interface PortalUser { id: string; email: string; displayName?: string; role: string; isActive?: boolean }
 const csv = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
@@ -39,6 +39,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [check, setCheck] = useState<{ ok: boolean; problems: string[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [portalGroups, setPortalGroups] = useState<{ id: string; name: string }[]>([]);
   const [portalUsers, setPortalUsers] = useState<PortalUser[] | null>(null);
   const [customHtml, setCustomHtml] = useState<string>(typeof c.loginCustomHtml === 'string' ? c.loginCustomHtml : '');
   const [preview, setPreview] = useState<string | null>(null);
@@ -46,6 +47,10 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const vault = useVaultBindings(instance);
   const draftNode = useRunOnDraft();
   const node = instance ? (instance.satelliteId ?? '') : (draftNode ?? '');
+
+  useEffect(() => {
+    apiFetch<{ id: string; name: string }[]>('/api/system/groups').then((r) => setPortalGroups(Array.isArray(r) ? r : [])).catch(() => setPortalGroups([]));
+  }, []);
 
   useEffect(() => {
     apiFetch<PortalUser[]>('/api/system/users').then((r) => setPortalUsers(Array.isArray(r) ? r : [])).catch(() => setPortalUsers([]));
@@ -121,11 +126,12 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
     if (f.key === 'authSso') {
       return <label key={f.key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sso} data-testid="ws-field-authSso" onChange={(e) => { set(f.key, e.target.checked); if (e.target.checked && !String(valueOf(F('ssoPortalUrl'))).trim()) set('ssoPortalUrl', window.location.origin); }} />{t('module.fields.authSso')}</label>;
     }
-    if (f.key === 'ssoUserIds' || f.key === 'ssoRoles') {
+    if (f.key === 'ssoUserIds' || f.key === 'ssoGroups' || f.key === 'ssoRoles') {
       const chosen = csv(String(valueOf(f)));
-      const items = f.key === 'ssoRoles' ? ROLES.map((r) => ({ id: r, label: t(`settings.sso.roleNames.${r}`) })) : (portalUsers ?? []).filter((u) => u.isActive !== false || chosen.includes(u.id)).map((u) => ({ id: u.id, label: `${u.displayName ? `${u.displayName} — ` : ''}${u.email}` }));
+      const items = f.key === 'ssoRoles' ? ROLES.map((r) => ({ id: r, label: t(`settings.sso.roleNames.${r}`) })) : f.key === 'ssoGroups' ? portalGroups.map((g) => ({ id: g.id, label: g.name })) : (portalUsers ?? []).filter((u) => u.isActive !== false || chosen.includes(u.id)).map((u) => ({ id: u.id, label: `${u.displayName ? `${u.displayName} — ` : ''}${u.email}` }));
       return (
-        <div key={f.key} className="flex flex-col gap-1 text-sm" data-testid={`ws-field-${f.key}`}>{t(f.key === 'ssoRoles' ? 'settings.sso.roles' : 'settings.sso.users')}
+        <div key={f.key} className="flex flex-col gap-1 text-sm" data-testid={`ws-field-${f.key}`}>{t(f.key === 'ssoRoles' ? 'settings.sso.roles' : f.key === 'ssoGroups' ? 'settings.sso.groups' : 'settings.sso.users')}
+          {f.key === 'ssoGroups' && !items.length && <p className="text-xs text-hud-muted">{t('settings.sso.noGroups')}</p>}
           {f.key === 'ssoUserIds' && portalUsers !== null && !items.length && <p className="text-xs text-hud-muted">{t('settings.sso.noUsers')}</p>}
           <div className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-md border border-hud-border p-2">
             {items.map((i) => <label key={i.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={chosen.includes(i.id)} onChange={() => toggleCsv(f.key, i.id)} />{i.label}</label>)}

@@ -7,7 +7,8 @@
       "operatorAccess": "Accès des opérateurs",
       "aiAccess": "Accès de l'IA",
       "serveAccess": "Publication web (serveurs)",
-      "shareAccess": "Partage de fichiers SMB (plafond)",
+      "shareAccess": "Serveurs de fichiers (plafond)",
+      "shareModules": "Serveurs autorisés",
       "basePath": "Dossier racine",
       "host": "Hôte",
       "port": "Port",
@@ -26,6 +27,8 @@
       "mongoUri": "URI MongoDB",
       "dbName": "Base de données",
       "bucketName": "Nom du bucket GridFS",
+      "serviceAccountJson": "Clé JSON du compte de service",
+      "folderId": "ID du dossier racine",
       "tlsMode": "Chiffrement",
       "allowSelfSigned": "Accepter un certificat auto-signé",
       "share": "Nom du partage",
@@ -170,11 +173,15 @@
       "sftp": "Mot de passe ou clé privée. Épinglez la clé d’hôte pour vous protéger d’une usurpation.",
       "s3": "AWS S3, MinIO, R2, B2. Laissez le point d’accès vide pour AWS.",
       "gridfs": "Fichiers stockés dans une base MongoDB, au format GridFS.",
+      "google-drive": "Compte de service Google : collez sa clé JSON et indiquez l’ID du dossier racine, partagé avec l’e-mail du compte de service. Pour écrire, ce dossier doit se trouver dans un Drive partagé (un compte de service n’a pas de quota propre).",
       "ftp": "Serveur FTP, avec ou sans TLS. Sans dossier de départ, celui du compte est utilisé.",
       "smb": "Partage Windows, Samba ou NAS. Nécessite smbclient sur le serveur OlogicOS. Les noms contenant ; \" * ? < > | : \\ ne sont pas accessibles.",
       "webdav": "Nextcloud, ownCloud, NAS ou tout serveur WebDAV. Indiquer l’URL complète du dossier racine.",
       "nfs": "Export NFSv3, sans montage sur le serveur OlogicOS. L’UID et le GID déterminent les droits sur les fichiers. Non pris en charge : NFSv4 seul, Kerberos. Un export en mode « secure » doit être passé en « insecure » pour accepter la connexion."
-    }
+    },
+    "shareModuleAdd": "Ajouter un serveur…",
+    "shareModulesNone": "Aucun serveur autorisé",
+    "shareModuleRemove": "Retirer {{name}}"
   },
   "errors": {
     "NOT_FOUND": "Introuvable.",

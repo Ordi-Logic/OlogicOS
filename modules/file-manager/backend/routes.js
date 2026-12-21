@@ -4,8 +4,8 @@ import { PassThrough } from 'node:stream';
 
 const STATUS = { NOT_FOUND: 404, EXISTS: 409, NOT_EMPTY: 409, NOT_DIR: 400, IS_DIR: 400, INVALID_INPUT: 400, INVALID_TARGET: 400, FORBIDDEN: 403, READ_ONLY: 403, DISABLED: 409, NOT_CONFIGURED: 409, TOO_LARGE: 413, UNSUPPORTED: 422, QUOTA: 429, ABORTED: 409 };
 const MASK = '********';
-const SECRETS = ['password', 'privateKey', 'passphrase', 'secretAccessKey', 'mongoUri'];
-const TARGETS = ['transport', 'host', 'port', 'endpoint', 'tlsMode', 'allowSelfSigned', 'share', 'exportPath'];
+const SECRETS = ['password', 'privateKey', 'passphrase', 'secretAccessKey', 'mongoUri', 'serviceAccountJson'];
+const TARGETS = ['transport', 'host', 'port', 'endpoint', 'tlsMode', 'allowSelfSigned', 'share', 'exportPath', 'folderId'];
 const TICKET_TTL_MS = 60_000;
 
 const str = (max = 4096) => ({ type: 'string', maxLength: max });

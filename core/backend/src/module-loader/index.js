@@ -367,7 +367,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           if (perms.has('storage:access') && (storage || bridges?.storage)) {
             /** Interface de fichiers standard : list / open / test / transfer + politiques. Droits appliqués par le cœur selon l'appelant ({ role } ou { role, ai: true }). */
             const bridged = bridges?.storage; // satellite : `test()` + publication locale (`serve`) ; les autres sources sont servies par le maître
-            ctx.storage = typeof bridged === 'function' ? bridged(manifest.id) : bridged ?? storage;
+            const base = typeof bridged === 'function' ? bridged(manifest.id) : bridged ?? storage;
+            // Identité du module appelant posée par le cœur pour le partage (`share`) : un module ne peut pas se faire passer pour un autre.
+            const by = (c) => (c?.share === true ? { ...c, by: manifest.id } : c);
+            ctx.storage = { ...base, list: (c, ...r) => base.list(by(c), ...r), open: (c, ...r) => base.open(by(c), ...r), ...(base.levelOf ? { levelOf: (c, ...r) => base.levelOf(by(c), ...r) } : {}) };
           }
           if (perms.has('sso:portal') && sso) {
             /** Identification par compte du portail (redirection + ticket à usage unique) : `register({ callback })`, `redeem({ code, instanceId, state })`, `resolve(userId)`. Absent sur un satellite. */

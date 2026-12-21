@@ -1,7 +1,7 @@
 // Formulaire d'un stockage : les champs affichés dépendent du type choisi. Secrets jamais pré-remplis : un champ vide à l'édition conserve la valeur stockée.
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings, useModules } from '@ologicos/sdk';
 import { base } from './api';
 
 type Kind = 'text' | 'number' | 'secret' | 'textarea' | 'boolean' | 'select';
@@ -18,8 +18,9 @@ export const TRANSPORTS: Record<string, Field[]> = {
   webdav: [F('endpoint', 'text', R), F('allowSelfSigned', 'boolean', { default: false }), F('username'), F('password', 'secret')],
   s3: [F('endpoint'), F('region', 'text', { default: 'us-east-1' }), F('bucket', 'text', R), F('accessKeyId', 'text', R), F('secretAccessKey', 'secret', R), F('forcePathStyle', 'boolean', { default: true }), F('basePrefix')],
   gridfs: [F('mongoUri', 'secret', R), F('dbName'), F('bucketName', 'text', { default: 'fs' })],
+  'google-drive': [F('serviceAccountJson', 'secret', R), F('folderId', 'text', R)],
 };
-const SECRET_KEYS = new Set(['password', 'privateKey', 'passphrase', 'secretAccessKey', 'mongoUri']);
+const SECRET_KEYS = new Set(['password', 'privateKey', 'passphrase', 'secretAccessKey', 'mongoUri', 'serviceAccountJson']);
 const LEVELS = ['none', 'read', 'write'];
 
 export default function Settings({ moduleId, instance, defaults, onClose }: SettingsProps) {
@@ -34,6 +35,11 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [aiAccess, setAiAccess] = useState(String(c.aiAccess ?? 'none'));
   const [serveAccess, setServeAccess] = useState(String(c.serveAccess ?? 'none'));
   const [shareAccess, setShareAccess] = useState(String(c.shareAccess ?? 'none'));
+  // Serveurs de fichiers (SMB, FTP…) autorisés : liste d'ids. Instance existante sans le champ = tous (comportement d'avant) ; nouvelle = aucun.
+  const modules = useModules().data ?? [];
+  const clients = modules.filter((m) => m.status === 'loaded' && m.manifest?.federation?.shareClient === true).map((m) => m.id);
+  const [shareModules, setShareModules] = useState<string[] | null>(typeof c.shareModules === 'string' ? c.shareModules.split(',').filter(Boolean) : null);
+  const allowed = shareModules ?? (instance ? clients : []);
   const [test, setTest] = useState<{ state: 'idle' | 'running' } | { state: 'done'; ok: boolean; code?: string }>({ state: 'idle' });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -46,7 +52,7 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const invalid = !name.trim() || fields.some(missing);
 
   const config = () => {
-    const out: Record<string, unknown> = { transport, operatorAccess, aiAccess, serveAccess, shareAccess };
+    const out: Record<string, unknown> = { transport, operatorAccess, aiAccess, serveAccess, shareAccess, shareModules: allowed.join(',') };
     for (const f of fields) {
       const v = valueOf(f);
       if (f.kind === 'boolean') { out[f.key] = v === true; continue; }
@@ -120,6 +126,26 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
         {level(aiAccess, setAiAccess, 'aiAccess')}
         {level(serveAccess, setServeAccess, 'serveAccess', ['none', 'read'])}
         {level(shareAccess, setShareAccess, 'shareAccess')}
+        {shareAccess !== 'none' && (
+          <div className="col-span-2 flex flex-col gap-1 text-sm" data-testid="fm-share-modules">
+            <span>{t('module.fields.shareModules')}</span>
+            <div className="flex flex-wrap items-center gap-1">
+              {allowed.map((id) => (
+                <span key={id} className="inline-flex items-center gap-1 rounded-md border border-hud-accent px-2 py-0.5 text-xs text-hud-primary">
+                  {t('module.name', { ns: `mod:${id}`, defaultValue: id })}
+                  <button type="button" aria-label={t('settings.shareModuleRemove', { name: t('module.name', { ns: `mod:${id}`, defaultValue: id }) })} onClick={() => setShareModules(allowed.filter((x) => x !== id))}>×</button>
+                </span>
+              ))}
+              {allowed.length === 0 && <span className="text-xs text-hud-muted">{t('settings.shareModulesNone')}</span>}
+            </div>
+            {clients.some((id) => !allowed.includes(id)) && (
+              <select className={inputClass} value="" onChange={(e) => e.target.value && setShareModules([...allowed, e.target.value])} data-testid="fm-share-add">
+                <option value="">{t('settings.shareModuleAdd')}</option>
+                {clients.filter((id) => !allowed.includes(id)).map((id) => <option key={id} value={id}>{t('module.name', { ns: `mod:${id}`, defaultValue: id })}</option>)}
+              </select>
+            )}
+          </div>
+        )}
         <p className="col-span-2 text-xs text-hud-muted">{t('access.hint')}</p>
       </fieldset>
       <div className="flex items-center gap-2">

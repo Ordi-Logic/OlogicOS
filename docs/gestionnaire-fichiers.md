@@ -24,7 +24,7 @@ Les stockages ajoutés dans le module lui appartiennent : ils n'apparaissent pas
 | GridFS | Community | Les dossiers sont déduits des noms de fichiers. |
 | SFTP | Pro (`integrations-pro`) | Mot de passe, clé privée ou coffre-fort ; empreinte de clé d'hôte optionnelle. |
 | S3 | Pro (`integrations-pro`) | AWS ou compatible (MinIO…). Renommer = copier puis effacer. |
-| Google Drive | Pro | Uniquement comme connecteur du système. |
+| Google Drive | Pro (`integrations-pro`) | Compte de service : clé JSON + ID du dossier racine, partagé avec ce compte. Pour écrire, le dossier doit être dans un Drive partagé. Disponible comme stockage du module ou connecteur du système. |
 
 ## Droits
 
@@ -80,4 +80,4 @@ Pour exposer les instances d'un autre module comme sources de fichiers, déclare
 
 Chaque source peut être marquée **« Publication web »** (`serveAccess: read`, champ de l'instance ; colonne dédiée pour les connecteurs système et machines SSH). Seules ces sources sont visibles du module `web-server`, en lecture seule, et uniquement depuis leur propre nœud (maître ou satellite). Voir `docs/serveurs-web.md`.
 
-Les stockages ajoutés dans le module (instances `file-manager`) portent aussi un plafond **« Partage de fichiers SMB »** (`shareAccess` : `none` par défaut, `read`, `write`) qui borne les droits que le module `smb-server` peut donner sur cette source, depuis son propre nœud. Ni les connecteurs système ni les machines SSH ne sont partageables. Voir `docs/serveur-smb.md`.
+Les stockages ajoutés dans le module (instances `file-manager`) portent aussi un plafond **« Serveurs de fichiers »** (`shareAccess` : `none` par défaut, `read`, `write`) et une liste **« Serveurs autorisés »** (`shareModules`, ids séparés par des virgules ; menu déroulant + pastilles dans l'interface) : seuls les modules serveurs choisis (`smb-server`, `ftp-server`…, ceux qui déclarent `federation.shareClient: true`) peuvent partager cette source, au plus au niveau du plafond, depuis leur propre nœud. Une instance créée avant ce champ (clé absente) reste partagée avec tous ; une liste vide = aucun serveur. Le cœur identifie lui-même le module appelant (`caller.by`). Ni les connecteurs système ni les machines SSH ne sont partageables. Voir `docs/serveur-smb.md`.

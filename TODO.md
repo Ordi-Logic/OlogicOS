@@ -38,7 +38,6 @@
 - [ ] **Récupération de compte** : Prévoir un système de récupération de mot de passe.
 - [ ] **MFA** : Ajouter le support de **Duo Mobile**.
 - [ ] **Authentification avancée** : Ajouter l'identification faciale avec NIP (roulette contrôlée à la main).
-- [ ] **Authentification par LDAP/AD** : Permettre de connecter à l'aide d'un compte LDAP ou AD
 
 ---
 

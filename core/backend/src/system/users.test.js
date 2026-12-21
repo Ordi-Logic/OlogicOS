@@ -107,7 +107,7 @@ test('RBAC modules : viewer en lecture seule, allowedModules filtre catalogue / 
   const dir = mkdtempSync(path.join(tmpdir(), 'rbac-'));
   for (const id of ['alpha', 'beta']) {
     mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
-    writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify({ id, version: '1.0.0', apiVersion: 1, name: id, connectors: [], instanceConfig: { autoGenerateFromSchema: true, schema: [{ key: 'host', type: 'string', label: 'h' }] } }));
+    writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify({ id, version: '1.0.0', apiVersion: 1, category: 'test', name: id, connectors: [], instanceConfig: { autoGenerateFromSchema: true, schema: [{ key: 'host', type: 'string', label: 'h' }] } }));
     writeFileSync(path.join(dir, id, 'backend', 'index.js'), `export function register(ctx){ ctx.router.get('/ping', async()=>({ok:true})); ctx.router.post('/act', async()=>({done:true})); }`);
   }
   const repos = memoryRepos();

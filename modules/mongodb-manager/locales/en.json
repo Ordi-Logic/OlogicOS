@@ -8,6 +8,8 @@
       "tlsEnabled": "Enable TLS",
       "allowInvalidCertificates": "Allow invalid certificates (self-signed)",
       "readOnlyMode": "Read-only mode (blocks index changes and killOp)",
+      "backupStorage": "Default backup storage (reference, e.g. file-manager:<id>)",
+      "backupPath": "Default backup folder (absolute path in the storage)",
       "pollingIntervalSec": "Polling interval (s)",
       "replLagWarnSec": "Replication lag alert threshold (s)",
       "connUsagePct": "Connection pool alert threshold (%)",

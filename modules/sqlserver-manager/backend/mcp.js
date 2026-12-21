@@ -6,6 +6,8 @@ import { stateOf, loadLatest, audit } from './state.js';
 import { assertWritable } from './routes.js';
 import * as M from './maintenance.js';
 import * as V from './validate.js';
+import { runBackup } from './backup.js';
+import { backupJobs, summary } from './backupJobs.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
 const notSystem = (name) => { if (V.SYSTEM_DBS.has(V.checkDbName(name).toLowerCase())) throw new V.SqlErr('FORBIDDEN'); return name; };
@@ -67,6 +69,28 @@ export const killSession = (args, ctx) => guard(async () => {
     await audit(ctx, ctx.instance, 'mcp.session.kill', target, 'ok');
     return { instanceId: ctx.instance.id, ...r };
   } catch (e) { await audit(ctx, ctx.instance, 'mcp.session.kill', target, e.code ?? 'error'); throw e; }
+});
+
+// Sauvegarde native écrite sur le serveur SQL (pas de copie vers le stockage système). Non mutante pour la base : autorisée même en readOnlyMode.
+export const backupDatabase = (args, ctx) => guard(async () => {
+  const database = notSystem(args.database);
+  const instance = ctx.instance;
+  const { view, done } = backupJobs.start(ctx, {
+    instanceId: instance.id, database,
+    run: (jctx) => runBackup(jctx, instance.config, { database, path: args.path }),
+    onDone: (v) => audit(ctx, instance, 'mcp.backup', database, v.status === 'done' ? 'ok' : v.error),
+  });
+  return { instanceId: instance.id, ...summary(await backupJobs.waitFor(view.id, done)) };
+});
+
+export const getBackupStatus = (args, ctx) => guard(async () => {
+  const instanceId = ctx.instance.id;
+  if (args.backupId) {
+    const v = await backupJobs.get(ctx, instanceId, String(args.backupId));
+    if (!v) throw new V.SqlErr('NOT_FOUND');
+    return { instanceId, ...summary(v) };
+  }
+  return { instanceId, backups: (await backupJobs.list(ctx, instanceId)).map(summary) };
 });
 
 // Services internes de report-builder (déclarés `internal` : jamais exposés à /mcp ni au Co-Pilote).

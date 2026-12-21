@@ -13,6 +13,7 @@
       "trustServerCertificate": "Trust the server certificate (self-signed)",
       "readOnlyMode": "Read-only mode (blocks KILL, ALTER INDEX, jobs and modifying T-SQL)",
       "backupAlertThresholdHours": "Full backup alert threshold (hours)",
+      "backupPath": "Backup folder on the SQL Server host (absolute server-side path)",
       "pollingIntervalSec": "Polling interval (s)",
       "pleWarnSec": "Page Life Expectancy alert threshold (s)",
       "blockWarnSec": "Blocking alert threshold (s)"

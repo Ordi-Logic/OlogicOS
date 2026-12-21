@@ -21,7 +21,7 @@ const manifests = readdirSync(dir).filter((d) => !d.startsWith('_') && existsSyn
 const withSlots = manifests.filter(([, m]) => slotsOf(m).length);
 
 test('les modules à secrets déclarent des credentialSlots', () => {
-  assert.equal(withSlots.length, 26);
+  assert.equal(withSlots.length, 28);
 });
 
 for (const [id, m] of withSlots) {

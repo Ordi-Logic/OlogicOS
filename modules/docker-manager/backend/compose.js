@@ -114,6 +114,7 @@ export function parseCompose(yamlText, { stackName, vars = {}, policy = { roots:
       memoryBytes: memRaw === undefined ? undefined : parseBytes(memRaw), cpus: cpuRaw === undefined ? undefined : Number(cpuRaw),
       user: s.user === undefined ? undefined : String(s.user), workingDir: s.working_dir, hostname: s.hostname, capAdd: caps, capDrop: asList(s.cap_drop).map(String),
       tty: s.tty === true, stdinOpen: s.stdin_open === true, extraHosts: asList(s.extra_hosts).map(String),
+      deploy: { mode: s.deploy?.mode === 'global' ? 'global' : 'replicated', replicas: s.deploy?.replicas, constraints: asList(s.deploy?.placement?.constraints).map(String) }, // utilisé par le déploiement Swarm
     };
   });
   if (services.some((s) => s.cpus !== undefined && (!Number.isFinite(s.cpus) || s.cpus <= 0 || s.cpus > 256))) throw bad('invalid_limit');

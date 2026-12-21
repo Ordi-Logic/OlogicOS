@@ -42,5 +42,20 @@ export function onSuccess(st, snapshot, now = Date.now()) {
   }
   for (const id of [...st.restartHist.keys()]) if (!seen.has(id)) { st.restartHist.delete(id); st.restartingPolls.delete(id); }
   st.unhealthy = unhealthyNow; st.crashLoop = crashNow;
+  out.push(...swarmTransitions(st, snapshot.swarm));
+  return out;
+}
+
+/** Swarm (manager seulement) : un événement par TRANSITION de l'ensemble des nœuds hors ligne / services dégradés. */
+export function swarmTransitions(st, sw) {
+  const out = [];
+  const nodesNow = new Set(sw?.isManager ? sw.downNodes : []);
+  const svcNow = new Set(sw?.isManager ? sw.degradedServices : []);
+  const prevNodes = st.swarmDownNodes ?? new Set(); const prevSvc = st.swarmDegraded ?? new Set();
+  for (const n of nodesNow) if (!prevNodes.has(n)) out.push({ type: 'docker-manager.swarm-node-down', severity: 'warning', payload: { node: n } });
+  for (const n of prevNodes) if (!nodesNow.has(n)) out.push({ type: 'docker-manager.swarm-node-recovered', severity: 'info', payload: { node: n } });
+  for (const n of svcNow) if (!prevSvc.has(n)) out.push({ type: 'docker-manager.swarm-service-degraded', severity: 'warning', payload: { service: n } });
+  for (const n of prevSvc) if (!svcNow.has(n)) out.push({ type: 'docker-manager.swarm-service-recovered', severity: 'info', payload: { service: n } });
+  st.swarmDownNodes = nodesNow; st.swarmDegraded = svcNow;
   return out;
 }

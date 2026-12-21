@@ -17,7 +17,7 @@ const SECRET = 'TOP-SECRET-TOKEN-42';
 
 // ---------- Modules fictifs ----------
 const opsManifest = {
-  id: 'ops', version: '1.0.0', apiVersion: 1, name: 'ops', connectors: ['rest'],
+  id: 'ops', version: '1.0.0', apiVersion: 1, category: 'test', name: 'ops', connectors: ['rest'],
   instanceConfig: { schema: [{ key: 'host', type: 'string', required: true }, { key: 'token', type: 'secret', required: true }] },
   events: ['ops.did'],
   copilot: { aliases: ['opsdb'], provisioning: { images: [{ match: ['opsdb'], image: 'ops:1', port: 9000, env: [{ key: 'OPS_PASSWORD', value: '{secret}' }] }], instanceConfig: { host: '{host}', token: '{secret}' }, healthTool: 'ops_status' } },
@@ -52,7 +52,7 @@ export async function register() {
   } };
 }`;
 const otherManifest = {
-  id: 'other', version: '1.0.0', apiVersion: 1, name: 'other',
+  id: 'other', version: '1.0.0', apiVersion: 1, category: 'test', name: 'other',
   instanceConfig: { schema: [{ key: 'host', type: 'string' }] },
   mcp: { tools: [{ name: 'other_ping', description: 'Ping', handler: 'ping', readOnly: true }], resources: [{ uriTemplate: 'other://{instanceId}/info', name: 'Autre', handler: 'info' }] },
 };

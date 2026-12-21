@@ -47,13 +47,12 @@
 - [ ] **Spécialistes** : Ajouter un éditeur de spécialiste (onglet *Spécialiste*).
 - [ ] **Vocal** : Intégrer TTS & STT.
 - [ ] **Instance disable** : Dans les outils MCP si un instanceId est passé dans instanceIds et qu'il est désactivé simplement pas en tenir compte plutot que de généré un erreur.
+- [ ] **Automatisation** : Les fonctions MCP de base de données ne sont pas accessible dans l'automatisation.
 
 ### Automatisation
 - [ ] **IA & Planification** : Ajouter des outils dans le moteur d'automatisation pour permettre à l'IA de planifier des tâches.
 - [ ] **UX de création** : Faciliter la préparation des tâches (formulaire CRON, meilleur accompagnement à l'étape d'action — ex. sélection directe d'un rapport à produire).
 - [ ] **Mode avancé** : Version avancée style Node-RED.
-
----
 
 ## 🔧 Améliorations des modules existants
 
@@ -65,7 +64,6 @@
   - Affichage console.
   - Rendre les templates disponibles éditables (ajout de nouveaux modèles).
   - Déploiement sur le système au besoin et vérifier si des sous-services peuvent être déployés.
-  - Docker Swarm
 - [ ] **Proxmox** : Permettre la création et la modification de conteneurs LXC et de VM.
 - [ ] **Bastion SSH** : Remplacer par un module **Remote** unifié (RDP, Telnet, SSH, VNC).
 
@@ -75,13 +73,13 @@
 - [ ] **Web Server** :
   - Ajouter ACME / Let's Encrypt, reverse-proxy et HTTP/2.
   - Ajouter une option pour rattacher une API basée sur les BD du système.
+  - Ajouter un interprêteur côté serveur pour chargé des données dans la page avant l'envoie (Balise API style PHP)
 - [ ] **Home Assistant** :
   - Vérifier les mises à jour et l'état des applications (afficher la notification de mise à jour dans le Widget).
   - Étendre aux autres modules la mise à jour dynamique des Widgets lors d'un changement de configuration.
 
 ### Données & Visualisation
 - [ ] **Base de données (MongoDB, MySQL, SQL Server, MariaDB)** : Enrichir les fonctionnalités disponibles.
-- [ ] **MongoDB** : Ajouter la validation de syntaxe des filtres.
 - [ ] **Studio Graphique** : Utiliser les données provenant des bases de données.
 
 ### Améliorations diverses
@@ -94,8 +92,7 @@
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js**
 - [ ] **Serveur NFS, TFTP, S3, SFTP** (basé sur les dépôts de fichiers configurés, compatible satellite)
-- [ ] **Web Editor**
-- [ ] **WordPress**
+- [ ] **Web Editor** : Style pour monté un site avec des blocs.
 - [ ] **Connecteur Slack**
 - [ ] **SFTPGo**
 - [ ] **SeaweedFS** Déployable automatiquement avec configuration

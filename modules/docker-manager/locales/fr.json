@@ -33,7 +33,8 @@
   "tabs": {
     "containers": "Conteneurs & Stacks",
     "logs": "Logs",
-    "resources": "Images, volumes & réseaux"
+    "resources": "Images, volumes & réseaux",
+    "swarm": "Swarm"
   },
   "header": {
     "version": "Docker {{version}}",
@@ -244,7 +245,16 @@
     "update_rolled_back": "La modification a échoué. Le conteneur d'origine a été rétabli.",
     "rollback_failed": "La modification a échoué et le conteneur d'origine n'a pas pu être rétabli automatiquement. Vérifiez l'hôte.",
     "not_running": "Le conteneur a été créé mais ne reste pas démarré. Consultez ses logs.",
-    "invalid_volume_name": "Nom de volume invalide"
+    "invalid_volume_name": "Nom de volume invalide",
+    "invalid_input": "Saisie invalide",
+    "NOT_IN_SWARM": "Cet hôte ne fait pas partie d'un swarm",
+    "NOT_SWARM_MANAGER": "Cet hôte n'est pas un manager du swarm",
+    "ALREADY_IN_SWARM": "Cet hôte fait déjà partie d'un swarm",
+    "last_manager": "Action refusée : c'est le dernier manager du swarm",
+    "invalid_address": "Adresse invalide (hôte ou hôte:port)",
+    "invalid_replicas": "Nombre de réplicas invalide (0 à 1000)",
+    "invalid_constraint": "Contrainte de placement invalide",
+    "no_previous_spec": "Aucune version précédente à restaurer"
   },
   "events": {
     "metrics": "Métriques collectées",
@@ -258,7 +268,11 @@
     "log-line": "Lignes de logs",
     "logs-subscribe": "Abonnement aux logs",
     "logs-unsubscribe": "Désabonnement des logs",
-    "deploy-progress": "Progression de déploiement"
+    "deploy-progress": "Progression de déploiement",
+    "swarm-node-down": "Nœud Swarm hors ligne",
+    "swarm-node-recovered": "Nœud Swarm rétabli",
+    "swarm-service-degraded": "Service Swarm dégradé",
+    "swarm-service-recovered": "Service Swarm rétabli"
   },
   "deploy": {
     "button": "+ Déployer",
@@ -372,5 +386,140 @@
     "deploy.container": "Déploiement du conteneur {{target}}",
     "deploy.stack": "Déploiement de la pile {{target}}",
     "reveal-env": "Consultation des variables d'environnement de {{target}}"
+  },
+  "swarm": {
+    "typeName": "Retapez « {{name}} » pour confirmer",
+    "none": "Aucun élément.",
+    "close": "Fermer",
+    "inactive": "Hors swarm",
+    "counts": "{{nodes}} nœud(s) · {{managers}} manager(s)",
+    "nodesDown": "{{count}} nœud(s) hors ligne",
+    "servicesDegraded": "{{count}} service(s) dégradé(s)",
+    "notInSwarm": "Cet hôte n'appartient à aucun swarm. Initialisez-en un, ou utilisez l'assistant pour relier plusieurs instances Docker en un swarm.",
+    "workerNote": "Cet hôte est un nœud worker : le swarm se gère depuis une instance manager ({{managers}}).",
+    "leader": "leader",
+    "role": {
+      "worker": "Worker",
+      "manager": "Manager"
+    },
+    "tabs": {
+      "overview": "Aperçu",
+      "nodes": "Nœuds",
+      "services": "Services",
+      "stacks": "Stacks",
+      "resources": "Secrets, configs & réseaux"
+    },
+    "wizard": {
+      "open": "Former un swarm…",
+      "title": "Former un swarm",
+      "help": "Cette instance devient manager (initialisation si besoin) ; les instances cochées rejoignent le swarm. Les jetons de jonction restent côté serveur et ne sont jamais affichés.",
+      "advertise": "Adresse annoncée du manager (facultatif)",
+      "autolock": "Verrouiller automatiquement les managers (autolock)",
+      "join": "Instances à faire rejoindre",
+      "noOthers": "Aucune autre instance Docker n'est configurée.",
+      "role": "Rôle de {{name}}",
+      "skip": "Ne pas joindre",
+      "ports": "Ports à ouvrir entre les hôtes : 2377/tcp, 7946/tcp+udp, 4789/udp.",
+      "submit": "Former le swarm",
+      "status": {
+        "initialized": "swarm initialisé",
+        "joined": "a rejoint",
+        "already_member": "déjà membre",
+        "other_swarm": "appartient à un autre swarm",
+        "failed": "échec"
+      }
+    },
+    "init": {
+      "open": "Initialiser un swarm",
+      "title": "Initialiser un swarm",
+      "warning": "Cet hôte deviendra manager d'un nouveau swarm et ouvrira le port 2377.",
+      "confirm": "Initialiser"
+    },
+    "leave": {
+      "open": "Quitter le swarm",
+      "title": "Quitter le swarm",
+      "warning": "Cet hôte quittera le swarm ; ses tâches seront replanifiées sur les autres nœuds. Retapez le nom de l'instance.",
+      "confirm": "Quitter",
+      "force": "Forcer (obligatoire pour un manager)"
+    },
+    "rotate": {
+      "worker": "Renouveler le jeton worker",
+      "manager": "Renouveler le jeton manager",
+      "title": "Renouveler le jeton {{kind}}",
+      "warning": "L'ancien jeton ne permettra plus de rejoindre le swarm. Les nœuds déjà membres ne sont pas affectés.",
+      "confirm": "Renouveler"
+    },
+    "autolock": {
+      "on": "Activer l'autolock",
+      "off": "Désactiver l'autolock"
+    },
+    "node": {
+      "drain": "Vider (drain)",
+      "activate": "Activer",
+      "demote": "Rétrograder",
+      "promote": "Promouvoir",
+      "removeTitle": "Retirer le nœud {{name}}",
+      "removeWarning": "Le nœud sera retiré du swarm (il doit être hors ligne). Retapez son nom d'hôte."
+    },
+    "service": {
+      "create": "Nouveau service",
+      "name": "Nom",
+      "image": "Image",
+      "mode": "Mode",
+      "replicated": "Répliqué",
+      "global": "Global",
+      "replicas": "Réplicas",
+      "ports": "Ports publiés (publié:cible[/udp], séparés par des virgules)",
+      "invalidPorts": "Format de ports invalide",
+      "env": "Variables d'environnement (CLÉ=valeur, une par ligne)",
+      "invalidEnv": "Clé de variable invalide",
+      "networks": "Réseaux overlay (séparés par des virgules)",
+      "constraints": "Contraintes de placement (une par ligne)",
+      "createSubmit": "Créer le service",
+      "logs": "Afficher les logs",
+      "noLogs": "Aucune ligne de log.",
+      "scale": "Ajuster",
+      "updateImage": "Mettre à jour l'image",
+      "restart": "Redémarrer",
+      "rollback": "Retour arrière",
+      "scaleTitle": "Réplicas de {{name}}",
+      "imageTitle": "Mettre à jour {{name}}",
+      "imageWarning": "Mise à jour progressive : les tâches seront remplacées une à une.",
+      "removeTitle": "Supprimer le service {{name}}",
+      "removeWarning": "Toutes les tâches du service seront arrêtées."
+    },
+    "stack": {
+      "services": "{{count}} service(s)",
+      "deploy": "Déployer une stack Compose",
+      "name": "Nom de la stack",
+      "compose": "Fichier docker-compose.yml",
+      "env": "Variables (CLÉ=valeur, une par ligne ; les clés sensibles sont chiffrées)",
+      "validate": "Valider",
+      "deployButton": "Déployer",
+      "action": {
+        "created": "créé",
+        "updated": "mis à jour"
+      },
+      "orphans": "Services de la stack absents du fichier (conservés) : {{names}}",
+      "removeTitle": "Supprimer la stack {{name}}",
+      "removeWarning": "Les services et réseaux de la stack seront supprimés ; les volumes sont conservés."
+    },
+    "res": {
+      "secrets": "Secrets",
+      "configs": "Configs",
+      "networks": "Réseaux overlay",
+      "new": {
+        "secrets": "Nouveau secret",
+        "configs": "Nouvelle config",
+        "networks": "Nouveau réseau"
+      },
+      "valueNote": "Les valeurs ne sont jamais relues après création.",
+      "attachable": "attachable",
+      "ingress": "ingress",
+      "create": "Créer",
+      "value": "Valeur",
+      "removeTitle": "Supprimer {{name}}",
+      "removeWarning": "Un élément utilisé par un service peut être refusé par Docker."
+    }
   }
 }

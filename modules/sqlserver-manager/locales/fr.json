@@ -13,6 +13,7 @@
       "trustServerCertificate": "Faire confiance au certificat du serveur (auto-signé)",
       "readOnlyMode": "Mode lecture seule (bloque KILL, ALTER INDEX, jobs et T-SQL de modification)",
       "backupAlertThresholdHours": "Seuil d'alerte de sauvegarde Full (heures)",
+      "backupPath": "Dossier de sauvegarde sur le serveur SQL (chemin absolu côté serveur)",
       "pollingIntervalSec": "Intervalle de collecte (s)",
       "pleWarnSec": "Seuil d'alerte Page Life Expectancy (s)",
       "blockWarnSec": "Seuil d'alerte de blocage (s)"

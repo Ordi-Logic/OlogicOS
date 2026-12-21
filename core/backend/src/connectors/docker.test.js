@@ -185,3 +185,33 @@ test('buildImage : un build muet dépasse le plafond → flux détruit, erreur B
   assert.ok(destroyed);
   await c.close();
 });
+
+test('swarm : appels transmis avec version en query et spec en corps ; identifiants validés ; logs de service démultiplexés', async () => {
+  const calls = [];
+  const rec = (n) => async (...a) => { calls.push([n, ...a]); return { ID: 'x' }; };
+  const { c } = mk({});
+  const make = () => ({
+    ...fakeDocker({}), swarmInit: rec('swarmInit'), swarmJoin: rec('swarmJoin'), swarmLeave: rec('swarmLeave'), swarmUpdate: rec('swarmUpdate'), swarmInspect: rec('swarmInspect'), listNodes: rec('listNodes'),
+    getNode: (id) => ({ update: rec(`node.update:${id}`), remove: rec(`node.remove:${id}`), inspect: rec('node.inspect') }),
+    getService: (id) => ({ update: rec(`service.update:${id}`), remove: rec(`service.remove:${id}`), inspect: rec('service.inspect'), logs: async () => Buffer.concat([frame(1, 'a\nb\n'), frame(2, 'e\n')]) }),
+    listTasks: rec('listTasks'), createService: async (s) => { calls.push(['createService', s]); return { id: 'svc1', Warnings: [] }; },
+  });
+  const cc = createDockerConnector({ dockerFactory: make, idleMs: 20 });
+  const cl = cc.client(sock);
+  await cl.swarmLeave({ force: true });
+  await cl.updateNode('node1', 7, { Role: 'worker' });
+  await cl.updateService('svc1', 3, { Name: 'web' }, { rollback: true });
+  await cl.swarmUpdate({ version: 4, spec: { a: 1 }, rotateWorkerToken: true });
+  await cl.listTasks({ service: 'svc1' });
+  assert.deepEqual(calls.find((x) => x[0] === 'swarmLeave')[1], { force: true });
+  assert.deepEqual(calls.find((x) => x[0] === 'node.update:node1')[1], { _query: { version: 7 }, _body: { Role: 'worker' } });
+  assert.deepEqual(calls.find((x) => x[0] === 'service.update:svc1')[1], { _query: { version: 3, rollback: 'previous' }, _body: { Name: 'web' } });
+  assert.deepEqual(calls.find((x) => x[0] === 'swarmUpdate')[1], { _query: { version: 4, rotateWorkerToken: true, rotateManagerToken: false }, _body: { a: 1 } });
+  assert.deepEqual(calls.find((x) => x[0] === 'listTasks')[1], { filters: { service: ['svc1'] } });
+  assert.deepEqual(await cl.createService({ Name: 'web' }), { id: 'svc1', warnings: [] });
+  const logs = await cl.serviceLogs('svc1', { tail: 10 });
+  assert.deepEqual(logs.lines, [{ stream: 'stdout', text: 'a' }, { stream: 'stdout', text: 'b' }, { stream: 'stderr', text: 'e' }]);
+  await assert.rejects(() => cl.updateNode('bad id;', 1, {}), { code: 'INVALID_TARGET' });
+  await assert.rejects(() => cl.serviceLogs('../x'), { code: 'INVALID_TARGET' });
+  await cc.close(); await c.close();
+});

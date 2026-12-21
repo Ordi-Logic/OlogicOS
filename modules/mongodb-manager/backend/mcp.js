@@ -7,6 +7,8 @@ import { stateOf, loadLatest, audit } from './state.js';
 import * as A from './admin.js';
 import * as V from './validate.js';
 import { prepare, execute } from './query.js';
+import { runBackup } from './backup.js';
+import { backupJobs, summary } from './backupJobs.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
 const denied = (name) => { if (V.SYSTEM_DBS.has(name)) throw Object.assign(new Error('FORBIDDEN'), { code: 'FORBIDDEN' }); return name; };
@@ -73,6 +75,30 @@ export const killOperation = (args, ctx) => guard(async () => {
     await audit(ctx, ctx.instance, 'mcp.op.kill', target, 'ok');
     return { instanceId: ctx.instance.id, ...r };
   } catch (e) { await audit(ctx, ctx.instance, 'mcp.op.kill', target, e.code ?? 'error'); throw e; }
+});
+
+// Sauvegarde asynchrone : renvoie le résultat si elle se termine en moins de WAIT_MS, sinon un `backupId` à suivre via get_backup_status.
+export const backupDatabase = (args, ctx) => guard(async () => {
+  const database = denied(V.checkDbName(args.database));
+  const instance = ctx.instance;
+  if (!(args.storage ?? instance.config?.backupStorage)) throw new MongoErr('NO_STORAGE');
+  const caller = { role: ctx.principal?.role ?? null, ai: true }; // droits effectifs du dépôt appliqués par ctx.storage
+  const { view, done } = backupJobs.start(ctx, {
+    instanceId: instance.id, database,
+    run: (jctx) => runBackup(jctx, instance, { ...args, database }, caller),
+    onDone: (v) => audit(ctx, instance, 'backup', `${database}:${v.storage ?? '-'}`, v.status === 'done' ? 'ok' : v.error, 'mcp'),
+  });
+  return { instanceId: instance.id, ...summary(await backupJobs.waitFor(view.id, done)) };
+});
+
+export const getBackupStatus = (args, ctx) => guard(async () => {
+  const instanceId = ctx.instance.id;
+  if (args.backupId) {
+    const v = await backupJobs.get(ctx, instanceId, String(args.backupId));
+    if (!v) throw new MongoErr('NOT_FOUND');
+    return { instanceId, ...summary(v) };
+  }
+  return { instanceId, backups: (await backupJobs.list(ctx, instanceId)).map(summary) };
 });
 
 // Services internes de report-builder (déclarés `internal` : jamais exposés à /mcp ni au Co-Pilote).

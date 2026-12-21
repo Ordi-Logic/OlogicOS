@@ -13,7 +13,7 @@ import { parseDuration } from './duration.js';
 
 // ---------- Module fictif piloté par globalThis.__ticker ----------
 const manifest = {
-  id: 'ticker', version: '1.0.0', apiVersion: 1, name: 'ticker',
+  id: 'ticker', version: '1.0.0', apiVersion: 1, category: 'test', name: 'ticker',
   instanceConfig: { schema: [{ key: 'host', type: 'string', default: 'h' }] },
   jobs: [{ id: 'tick', handler: 'tick', defaultInterval: '20ms', configurable: true }],
   events: ['ticker.tick'],

@@ -48,8 +48,7 @@
 - [ ] **Automatisation** : Les fonctions MCP de base de données ne sont pas accessible dans l'automatisation.
 
 ### Automatisation
-- [ ] **IA & Planification** : Ajouter des outils dans le moteur d'automatisation pour permettre à l'IA de planifier des tâches.
-- [ ] **UX de création** : Faciliter la préparation des tâches (formulaire CRON, meilleur accompagnement à l'étape d'action — ex. sélection directe d'un rapport à produire).
+- [x] **UX de création** : Faciliter la préparation des tâches (Sélection directe d'un rapport à produire).
 - [ ] **Mode avancé** : Version avancée style Node-RED.
 
 ## 🔧 Améliorations des modules existants
@@ -59,12 +58,10 @@
   - Détecter les services gérés par d'autres modules (ex. : Docker).
   - Ajouter le déploiement de certains systèmes (comme dans Docker).
 - [ ] **Docker** :
-  - Affichage console.
   - Rendre les templates disponibles éditables (ajout de nouveaux modèles).
   - Déploiement sur le système au besoin et vérifier si des sous-services peuvent être déployés.
 - [ ] **Proxmox** : Permettre la création et la modification de conteneurs LXC et de VM.
 - [ ] **Bastion SSH** : Remplacer par un module **Remote** unifié (RDP, Telnet, SSH, VNC).
-- [ ] **Linux monitor** : Manque d'outils MCP pour lire les process par exemple
 
 ### Réseau, Web & Domotique
 - [ ] **Appareils réseau** : Rendre les modèles d'appareils sous forme de templates importables.
@@ -78,20 +75,19 @@
 
 ### Données & Visualisation
 - [ ] **Base de données (MongoDB, MySQL, SQL Server, MariaDB)** : Enrichir les fonctionnalités disponibles.
-- [ ] **Studio Graphique** : Utiliser les données provenant des bases de données.
 
 ### Améliorations diverses
 - [ ] **Catégories de module** : Revoir les catégorie de certain module (Linux et Windows sont dans des catégories différente, Santé système est dans supervision...)
-- [ ] **Menu modules** : Afficher que les modules ayant un instance. (avec option pour tout afficher)
 
 ## ✨ Nouveaux modules à ajouter
 - [ ] **API Builder**
 - [ ] **Ceph**
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
-- [ ] **Node.js**
+- [ ] **Node.js / PM2**
 - [ ] **S3, DHCP, DNS** (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor** : Style pour monté un site avec des blocs. Récupère les balises du Server Web
 - [ ] **SFTPGo**
 - [ ] **MQTT** : Publish et abonnement
 - [ ] **DIDWW**
+- [ ] **Immich**

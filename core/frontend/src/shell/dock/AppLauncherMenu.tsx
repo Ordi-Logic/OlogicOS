@@ -16,6 +16,9 @@ const SYSTEM = '__system';
 const FAVORITES = '__favorites';
 const favKey = (e: Pick<Entry, 'kind' | 'id'>) => `${e.kind}:${e.id}`;
 const NONE: string[] = [];
+const SHOW_ALL_KEY = 'ologicos.launcher.showAll';
+const readShowAll = () => { try { return localStorage.getItem(SHOW_ALL_KEY) === '1'; } catch { return false; } };
+const writeShowAll = (v: boolean) => { try { localStorage.setItem(SHOW_ALL_KEY, v ? '1' : '0'); } catch { /* stockage indisponible : préférence non persistée */ } };
 
 /** Bascule un favori : affichage immédiat, retour arrière si l'enregistrement échoue. */
 async function toggleFavorite(key: string, errorMessage: string) {
@@ -42,7 +45,7 @@ interface Props { open: boolean; onClose: () => void; triggerRef?: RefObject<HTM
 export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
   const { t } = useTranslation();
   const { data: modules = [] } = useModules();
-  const { data: instances = [] } = useInstances();
+  const { data: instances = [], isSuccess: instancesLoaded } = useInstances();
   const isAdmin = useAuth((s) => s.user?.role === 'admin');
   const role = useAuth((s) => s.user?.role);
   const openWindow = useWindows((s) => s.open);
@@ -50,6 +53,7 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
   const addWidget = useDesktop((s) => s.add);
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('all');
+  const [showAll, setShowAll] = useState(readShowAll);
   const [pinned, setPinned] = useState<Record<string, 'ok' | 'full'>>({});
   const panel = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -71,7 +75,9 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
   const entries = useMemo<Entry[]>(() => {
     // Le libellé brut de la catégorie reste cherchable (« supervision », « virtualisation »…).
     const rawLabel = (c?: string) => (c ? t(`launcher.categories.${c}`, { defaultValue: c }) : '');
-    const mods = modules.filter((m) => m.status === 'loaded' && m.manifest && !m.hidden).map<Entry>((m) => {
+    const used = new Set(instances.map((i) => i.moduleId));
+    // Par défaut, seuls les modules ayant au moins une instance sont listés (tout, tant que les instances ne sont pas chargées).
+    const mods = modules.filter((m) => m.status === 'loaded' && m.manifest && !m.hidden && (showAll || !instancesLoaded || used.has(m.id))).map<Entry>((m) => {
       const ui = getModuleUi(m.id);
       const man = m.manifest!;
       const category = groupOf(man.category);
@@ -86,7 +92,7 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
       category: SYSTEM, categoryLabel: t('launcher.system'), instances: 0, hasWorkspace: true, canPin: false,
     }));
     return [...mods.sort((a, b) => a.name.localeCompare(b.name)), ...core];
-  }, [modules, instances, isAdmin, role, t]);
+  }, [modules, instances, instancesLoaded, showAll, isAdmin, role, t]);
 
   const categories = useMemo(() => POCKET_GROUPS.filter((g) => entries.some((e) => e.category === g)), [entries]);
   const q = norm(query.trim());
@@ -115,6 +121,7 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
     setPinned((p) => ({ ...p, [e.id]: id ? 'ok' : 'full' }));
   };
 
+  const toggleShowAll = () => setShowAll((v) => { writeShowAll(!v); return !v; });
   const pill = (id: string, label: string) => (
     <button key={id} role="tab" aria-selected={cat === id} onClick={() => setCat(id)}
       className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs leading-none transition ${cat === id ? 'border-hud-accent bg-hud-accent/20 text-hud-primary' : 'border-hud-border text-hud-muted hover:border-hud-accent/60'}`}>{label}</button>
@@ -134,6 +141,8 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
         {pill('all', t('launcher.all'))}
         {categories.map((c) => pill(c, groupLabel(c)))}
         {pill(SYSTEM, t('launcher.system'))}
+        <button type="button" onClick={toggleShowAll} aria-pressed={showAll} data-testid="launcher-show-all" title={t('launcher.showAllHint')}
+          className={`ml-auto shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs leading-none transition ${showAll ? 'border-hud-accent bg-hud-accent/20 text-hud-primary' : 'border-hud-border text-hud-muted hover:border-hud-accent/60'}`}>{t('launcher.showAll')}</button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         {shown.length === 0 && <p className="p-4 text-center text-sm text-hud-muted">{t('launcher.empty')}</p>}

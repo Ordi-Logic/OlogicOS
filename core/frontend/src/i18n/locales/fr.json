@@ -215,6 +215,8 @@
     "minimizedTag": "réduite"
   },
   "launcher": {
+    "showAll": "Afficher tous les modules",
+    "showAllHint": "Afficher aussi les modules sans instance",
     "search": "Rechercher une application…",
     "all": "Tous",
     "system": "Système",

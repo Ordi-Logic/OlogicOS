@@ -31,11 +31,11 @@ export async function createOrAddChart({ title, chartType = 'line', timeRange = 
   const board = await loadBoard(ctx, ctx.instance.id);
   if (board.charts.length >= MAX_CHARTS) throw fail('too_many_charts');
   const catalog = await buildCatalog(ctx);
-  for (const s of series) if (!catalogHas(catalog, s)) throw fail('unknown_metric');
+  for (const s of series) if (!s.db && !catalogHas(catalog, s)) throw fail('unknown_metric');
   const id = `ai${Date.now().toString(36)}`;
   const chart = validateChart({
     id, title: { fr: title, en: title }, chartType, gridSpan: 1, height: 'normal',
-    series: series.map((s, i) => ({ ...s, label: s.label ?? s.metricPath, color: `series-${(i % 6) + 1}`, ...(s.collection ? {} : { collection: catalog.modules.find((m) => m.moduleId === s.moduleId)?.instances.find((x) => x.id === String(s.instanceId))?.metrics.find((x) => x.path === s.metricPath)?.collection }) })),
+    series: series.map((s, i) => ({ ...s, label: s.label ?? s.metricPath, color: `series-${(i % 6) + 1}`, ...(s.collection || s.db ? {} : { collection: catalog.modules.find((m) => m.moduleId === s.moduleId)?.instances.find((x) => x.id === String(s.instanceId))?.metrics.find((x) => x.path === s.metricPath)?.collection }) })),
   }, board.cols);
   chart.series = chart.series.map((s, j) => ({ ...s, id: `${id}s${j + 1}` }));
   const saved = await saveBoard(ctx, ctx.instance.id, { ...board, charts: [...board.charts, chart] });

@@ -316,7 +316,7 @@ test('loader réel : manifeste valide, outils MCP, secrets masqués, RBAC, doubl
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('linux_host_monitor_')).sort();
-  assert.deepEqual(names, ['linux_host_monitor_apply_all_updates', 'linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_get_topology_facts', 'linux_host_monitor_manage_service', 'linux_host_monitor_reboot_host']);
+  assert.deepEqual(names, ['linux_host_monitor_apply_all_updates', 'linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_get_topology_facts', 'linux_host_monitor_list_processes', 'linux_host_monitor_manage_service', 'linux_host_monitor_reboot_host', 'linux_host_monitor_signal_process']);
 
   const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'linux-host-monitor', name: 'web01', config: { instanceName: 'web01', host: '10.0.0.5', username: 'ologicos-mon', authType: 'password', password: 'SECRET-PW-1', sudoPassword: 'SECRET-SUDO-2', privateKey: 'SECRET-KEY-3' } } });
   assert.equal(mk.statusCode, 201, mk.body);
@@ -411,4 +411,18 @@ test('handler MCP reboot : nom d\'hôte exact exigé, aucune commande sinon ; au
   const audits = events.filter((e) => e.type === 'linux-host-monitor.action').map((e) => e.payload.result);
   assert.deepEqual(audits, [...Array(5).fill('FORBIDDEN'), 'ok']);
   assert.ok(!JSON.stringify(events).includes(SUDO_PW));
+});
+
+test('handlers MCP : processus (lecture) et signal (confirm exigé, protégés refusés, audité sans secret)', async () => {
+  const { ctx, events, instance } = setup();
+  const mctx = { ...ctx, instance: instance() };
+  const top = await M.listProcesses({ sort: 'mem', limit: 2 }, mctx);
+  assert.deepEqual([top.count, top.sort, top.processes[0].command, top.processes[0].pid], [2, 'mem', 'mongod', 88]);
+  assert.equal((await M.listProcesses({}, mctx)).sort, 'cpu');
+  await assert.rejects(M.signalProcess({ pid: 77, signal: 'TERM' }, mctx), { message: 'CONFIRM_REQUIRED' });
+  await assert.rejects(M.signalProcess({ pid: 1, confirm: true }, mctx), { message: 'invalid_pid' });
+  await assert.rejects(M.signalProcess({ pid: 77, signal: 'HUP', confirm: true }, mctx), { message: 'invalid_signal' });
+  assert.deepEqual(await M.signalProcess({ pid: 77, confirm: true }, mctx), { instanceId: mctx.instance.id, pid: 77, signal: 'TERM' });
+  const audits = events.filter((e) => e.type === 'linux-host-monitor.action');
+  assert.ok(audits.some((e) => /signal/.test(JSON.stringify(e))) && audits.every((e) => !JSON.stringify(e).includes(SUDO_PW)));
 });

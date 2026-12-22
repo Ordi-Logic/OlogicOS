@@ -48,3 +48,18 @@ export function nextAfter(cron, from = new Date()) {
   }
   return null;
 }
+
+/** Prochaines occurrences (ISO) d'une expression, ou null si elle est invalide. */
+export function nextRuns(expr, count = 5) {
+  let parsed;
+  try { parsed = parseCron(expr); } catch { return null; }
+  const out = [];
+  let from = new Date();
+  while (out.length < count) {
+    const d = nextAfter(parsed, from);
+    if (!d) break;
+    out.push(d.toISOString());
+    from = d;
+  }
+  return out;
+}

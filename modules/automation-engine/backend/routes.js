@@ -3,6 +3,7 @@ import { validateRule } from './validate.js';
 import { mergeMasked, seal, open, toPublic, sha256 } from './store.js';
 import { BLUEPRINTS, blueprintMeta, placeholderUrl } from './blueprints.js';
 import { checkArgs } from './actions.js';
+import { nextRuns } from './cron.js';
 
 const httpError = (statusCode, error, details) => Object.assign(new Error(error), { statusCode, details });
 const idParams = { type: 'object', required: ['id'], properties: { id: { type: 'string', maxLength: 64 } } };
@@ -34,6 +35,29 @@ export function enableProblems(rule, catalog) {
   return out;
 }
 
+/**
+ * Valide, scelle et enregistre une règle (création si `prev` est null), puis rafraîchit le moteur. Partagé par les routes HTTP et les
+ * outils MCP. Lève `invalid_rule` (400) avec les détails de validation ; les secrets sont chiffrés par `seal`.
+ */
+export async function persistRule(ctx, input, prev, by) {
+  const { engine, store } = ctx;
+  const catalog = buildCatalog(ctx, engine);
+  const merged = mergeMasked(input, prev ? open(ctx, prev) : null);
+  const { rule, errors } = validateRule(merged, catalog);
+  if (rule.enabled) errors.push(...enableProblems(rule, catalog));
+  if (errors.length) throw httpError(400, 'invalid_rule', errors.slice(0, 30));
+  const _id = prev?._id ?? store.newId();
+  const doc = { ...rule, _id, createdAt: prev?.createdAt ?? new Date(), createdBy: prev?.createdBy ?? by, updatedAt: new Date(), stats: prev?.stats ?? { runs: 0, lastRunAt: null, lastStatus: null, lastTriggeredAt: null }, ...(prev?.blueprintId ? { blueprintId: prev.blueprintId, confirmOnEnable: prev.confirmOnEnable === true } : {}) };
+  let hookToken = null;
+  if (doc.trigger.type === 'webhook') {
+    if (prev?.trigger?.type === 'webhook') doc.trigger = { ...doc.trigger, tokenHash: prev.trigger.tokenHash, tokenHint: prev.trigger.tokenHint };
+    else { hookToken = newToken(); doc.trigger = { ...doc.trigger, tokenHash: sha256(hookToken), tokenHint: hookToken.slice(-4) }; }
+  }
+  await store.saveRule(seal(ctx, doc));
+  await engine.refresh(_id);
+  return { ruleId: _id, name: doc.name, result: { rule: toPublic(await store.getRule(_id)), ...(hookToken ? { hookToken, hookPath: `/api/modules/${ctx.moduleId}/hooks/${hookToken}` } : {}) } };
+}
+
 export async function createRoutes(ctx, { engine, store }) {
   const { router } = ctx;
   // Erreurs de ce module : code court + détails de validation ; jamais de message interne pour les 5xx.
@@ -48,23 +72,10 @@ export async function createRoutes(ctx, { engine, store }) {
   const changed = (ruleId, kind) => ctx.events.emit('automation-engine.rule-changed', { ruleId, kind }, {});
 
   async function save(req, input, prev) {
-    const catalog = buildCatalog(ctx, engine);
-    const merged = mergeMasked(input, prev ? open(ctx, prev) : null);
-    const { rule, errors } = validateRule(merged, catalog);
-    if (rule.enabled) errors.push(...enableProblems(rule, catalog));
-    if (errors.length) throw httpError(400, 'invalid_rule', errors.slice(0, 30));
-    const _id = prev?._id ?? store.newId();
-    const doc = { ...rule, _id, createdAt: prev?.createdAt ?? new Date(), createdBy: prev?.createdBy ?? String(req.currentUser?._id ?? ''), updatedAt: new Date(), stats: prev?.stats ?? { runs: 0, lastRunAt: null, lastStatus: null, lastTriggeredAt: null }, ...(prev?.blueprintId ? { blueprintId: prev.blueprintId, confirmOnEnable: prev.confirmOnEnable === true } : {}) };
-    let hookToken = null;
-    if (doc.trigger.type === 'webhook') {
-      if (prev?.trigger?.type === 'webhook') doc.trigger = { ...doc.trigger, tokenHash: prev.trigger.tokenHash, tokenHint: prev.trigger.tokenHint };
-      else { hookToken = newToken(); doc.trigger = { ...doc.trigger, tokenHash: sha256(hookToken), tokenHint: hookToken.slice(-4) }; }
-    }
-    await store.saveRule(seal(ctx, doc));
-    await engine.refresh(_id);
-    changed(_id, prev ? 'updated' : 'created');
-    audit(prev ? 'rule-updated' : 'rule-created', req, { ruleId: _id, name: doc.name });
-    return { rule: toPublic(await store.getRule(_id)), ...(hookToken ? { hookToken, hookPath: `/api/modules/${ctx.moduleId}/hooks/${hookToken}` } : {}) };
+    const r = await persistRule(ctx, input, prev, String(req.currentUser?._id ?? ''));
+    changed(r.ruleId, prev ? 'updated' : 'created');
+    audit(prev ? 'rule-updated' : 'rule-created', req, { ruleId: r.ruleId, name: r.name });
+    return r.result;
   }
   const getOr404 = async (id) => { const d = await store.getRule(id); if (!d) throw httpError(404, 'rule_not_found'); return d; };
 
@@ -75,6 +86,13 @@ export async function createRoutes(ctx, { engine, store }) {
       events: ctx.catalog.listEvents().filter((e) => !e.type.startsWith('automation-engine.')).map((e) => ({ ...e, sample: samples[e.type] ?? null })),
       tools: [...tools.values()].map((t) => ({ name: t.name, moduleId: t.moduleId, description: t.description, inputSchema: t.inputSchema, readOnly: t.readOnly, destructive: t.destructive })),
     };
+  });
+
+  // Aperçu d'une planification : prochaines occurrences dans le fuseau du serveur (celui qui exécute réellement les règles).
+  router.get('/cron/preview', { schema: { querystring: { type: 'object', required: ['cron'], properties: { cron: { type: 'string', maxLength: 100 }, count: { type: 'integer', minimum: 1, maximum: 10, default: 5 } } } } }, async (req) => {
+    const next = nextRuns(req.query.cron, req.query.count ?? 5);
+    if (!next) throw httpError(400, 'invalid_cron');
+    return { cron: req.query.cron.trim(), next, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
   });
 
   router.get('/rules', async () => {
@@ -148,6 +166,25 @@ export async function createRoutes(ctx, { engine, store }) {
       lastRun: lastRun && { id: lastRun._id, ruleName: lastRun.ruleName, status: lastRun.status, startedAt: lastRun.startedAt },
       pinned: rules.filter((r) => r.pinned && r.enabled && r.trigger.type === 'manual').map((r) => ({ id: r._id, name: r.name, destructive: JSON.stringify(r.actions).includes('"mcp_tool"') })),
     };
+  });
+
+  // Sélecteur de rapports (action « produire un rapport ») : instances du module report-builder et leurs modèles, via le MCP interne.
+  router.get('/report-templates', async (req) => {
+    const allowed = req.currentUser?.role === 'admin' ? '*' : req.currentUser?.allowedModules ?? '*';
+    if (allowed !== '*' && !(Array.isArray(allowed) && allowed.includes('report-builder'))) return [];
+    const call = async (name, args, modules) => {
+      const r = await ctx.mcp.callTool(name, args, { actor: 'engine', modules, readOnly: true });
+      if (!r?.found || r.isError) return null;
+      try { return typeof r.value === 'string' ? JSON.parse(r.value) : r.value; } catch { return null; }
+    };
+    const list = await call('ologicos_list_instances', { moduleId: 'report-builder' }, ['*']);
+    const insts = (Array.isArray(list) ? list : list?.instances ?? []).filter((i) => i.enabled !== false);
+    return Promise.all(insts.map(async (i) => {
+      const instanceId = String(i.instanceId ?? i.id);
+      const txt = (v) => (v && typeof v === 'object' ? String(v.fr ?? v.en ?? Object.values(v)[0] ?? '') : String(v ?? ''));
+      const t = await call('report_builder_list_templates', { instanceId }, ['report-builder']);
+      return { instanceId, name: txt(i.name), templates: (Array.isArray(t) ? t : t?.templates ?? []).map((x) => ({ id: x.id, name: txt(x.name) })) };
+    }));
   });
 
   router.get('/blueprints', async () => blueprintMeta());

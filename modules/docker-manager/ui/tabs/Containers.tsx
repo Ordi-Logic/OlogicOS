@@ -33,7 +33,7 @@ function PortBadges({ c, host }: { c: Ctr; host?: string }) {
 }
 
 function Row({ c, host, canAct, busy, onAct, onLogs, onInspect, onEdit, onRemove }: {
-  c: Ctr; host?: string; canAct: boolean; busy: boolean; onEdit: (c: Ctr) => void; onAct: (c: Ctr, a: string) => void; onLogs: (c: Ctr) => void; onInspect: (c: Ctr) => void; onRemove: (c: Ctr) => void;
+  c: Ctr; host?: string; canAct: boolean; busy: boolean; onEdit: (c: Ctr) => void; onAct: (c: Ctr, a: string) => void; onLogs: (c: Ctr, live?: boolean) => void; onInspect: (c: Ctr) => void; onRemove: (c: Ctr) => void;
 }) {
   const { t } = useTranslation('mod:docker-manager');
   const running = c.state === 'running' || c.state === 'restarting';
@@ -52,6 +52,7 @@ function Row({ c, host, canAct, busy, onAct, onLogs, onInspect, onEdit, onRemove
           <Button className={b} data-testid="dm-restart" disabled={!canAct || busy || !running} onClick={() => onAct(c, 'restart')}>{t('actions.restart')}</Button>
           <Button className={b} disabled={!canAct || busy || !running} onClick={() => onAct(c, c.state === 'paused' ? 'unpause' : 'pause')}>{c.state === 'paused' ? t('actions.unpause') : t('actions.pause')}</Button>
           <Button className={b} data-testid="dm-logs" disabled={!canAct} onClick={() => onLogs(c)}>{t('actions.logs')}</Button>
+          {running && <Button className={b} data-testid="dm-open-console" disabled={!canAct} onClick={() => onLogs(c, true)}>{t('actions.console')}</Button>}
           <Button className={b} disabled={!canAct} onClick={() => onInspect(c)}>{t('actions.inspect')}</Button>
           <Button className={b} data-testid="dm-edit" disabled={!canAct || busy} onClick={() => onEdit(c)}>{t('actions.edit')}</Button>
           <Button className={b} variant="danger" data-testid="dm-remove" disabled={!canAct || busy} onClick={() => onRemove(c)}>{t('actions.remove')}</Button>
@@ -70,7 +71,7 @@ function Row({ c, host, canAct, busy, onAct, onLogs, onInspect, onEdit, onRemove
 }
 
 export default function Containers({ instanceId, snapshot, host, canAct, onLogs, onInspect, onEdit, onChanged }: {
-  instanceId: string; snapshot: Snapshot; host?: string; canAct: boolean; onEdit: (c: Ctr) => void; onLogs: (c: Ctr) => void; onInspect: (c: Ctr) => void; onChanged: () => void;
+  instanceId: string; snapshot: Snapshot; host?: string; canAct: boolean; onEdit: (c: Ctr) => void; onLogs: (c: Ctr, live?: boolean) => void; onInspect: (c: Ctr) => void; onChanged: () => void;
 }) {
   const { t } = useTranslation('mod:docker-manager');
   const [view, setView] = useState<View>('stacks');

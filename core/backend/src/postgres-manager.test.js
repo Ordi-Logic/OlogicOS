@@ -51,14 +51,14 @@ const mcpClient = async (url) => {
   return c;
 };
 
-test('loader réel : manifeste valide, 7 outils postgres_manager_*, terminate destructif, mot de passe chiffré et masqué', async () => {
+test('loader réel : manifeste valide, 8 outils postgres_manager_*, terminate destructif, mot de passe chiffré et masqué', async () => {
   const { app, admin, url } = await setup();
   const m = (await app.inject({ url: '/api/modules', headers: admin })).json().find((x) => x.id === 'postgres-manager');
   assert.equal(m?.status, 'loaded', m?.error);
   assert.deepEqual(m.manifest.connectors, ['pg']);
   const c = await mcpClient(url);
   const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('postgres_manager_'));
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['postgres_manager_backup_database', 'postgres_manager_get_active_queries_and_locks', 'postgres_manager_get_backup_status', 'postgres_manager_get_server_health', 'postgres_manager_inspect_schema', 'postgres_manager_run_readonly_query', 'postgres_manager_terminate_session']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['postgres_manager_backup_database', 'postgres_manager_get_active_queries_and_locks', 'postgres_manager_get_backup_status', 'postgres_manager_get_server_health', 'postgres_manager_inspect_schema', 'postgres_manager_run_readonly_query', 'postgres_manager_run_write_query', 'postgres_manager_terminate_session']);
   for (const t of tools) assert.ok(t.inputSchema.properties?.instanceId && t.inputSchema.properties?.instanceIds, `${t.name} : instanceId ou instanceIds injecté par le cœur`);
   const ann = Object.fromEntries(tools.map((t) => [t.name, t.annotations ?? {}]));
   assert.equal(ann.postgres_manager_terminate_session.destructiveHint, true);

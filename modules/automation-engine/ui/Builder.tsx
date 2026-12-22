@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, HudPanel, IconButton, IntegrationPicker, inputClass, useInstances } from '@ologicos/sdk';
+import CronBuilder from './CronBuilder';
+import ReportAction from './ReportAction';
 import ArgsForm, { VarInsert, type Variable } from './ArgsForm';
 import { emptyDraft, parseDetail, post, put, toFailure, type ActionStep, type Catalog, type Condition, type Failure, type Rule, type RuleDraft, type StepType, type ToolDef, type Trigger } from './api';
 
 const OPS = ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'startsWith', 'endsWith', 'in', 'exists'];
 const CATEGORIES = ['energy', 'thermal', 'security', 'maintenance', 'network', 'custom'];
 const TRIGGERS: Trigger['type'][] = ['module_event', 'schedule', 'webhook', 'manual'];
-const STEP_TYPES: StepType[] = ['mcp_tool', 'delay', 'notification', 'notify', 'send_email', 'store_file', 'http_webhook', 'parallel'];
+const STEP_TYPES: StepType[] = ['mcp_tool', 'delay', 'notification', 'notify', 'send_email', 'store_file', 'http_webhook', 'generate_report', 'parallel'];
 
 const Connector = () => <div aria-hidden className="mx-auto flex flex-col items-center"><div className="h-4 w-px bg-hud-accent" /><div className="h-2 w-2 rotate-45 border-b border-r border-hud-accent" /></div>;
 const flatten = (o: unknown, prefix = '', depth = 0): string[] => (o && typeof o === 'object' && !Array.isArray(o) && depth < 3
@@ -55,13 +57,10 @@ function TriggerBlock({ draft, set, catalog }: { draft: RuleDraft; set: (t: Trig
           </Field>
         </>)}
         {tr.type === 'schedule' && (<>
-          <Field label={t('builder.cron')}>
-            <input className={inputClass} value={tr.cron ?? ''} placeholder="0 3 * * *" disabled={tr.everySec !== undefined} onChange={(e) => set({ type: 'schedule', cron: e.target.value })} />
-          </Field>
+          {tr.everySec === undefined ? <CronBuilder value={tr.cron ?? ''} onChange={(cron) => set({ type: 'schedule', cron })} /> : <p className="text-xs text-hud-muted sm:col-span-2">{t('builder.cronDisabledByInterval')}</p>}
           <Field label={t('builder.everySec')}>
             <input className={inputClass} type="number" min={10} value={tr.everySec ?? ''} onChange={(e) => set(e.target.value ? { type: 'schedule', everySec: Number(e.target.value) } : { type: 'schedule', cron: '0 3 * * *' })} />
           </Field>
-          <p className="text-xs text-hud-muted sm:col-span-2">{t('builder.cronHint')}</p>
         </>)}
         {tr.type === 'webhook' && <p className="text-xs text-hud-muted sm:col-span-2">{draft.id ? t('builder.webhookSaved', { hint: tr.tokenHint ?? '' }) : t('builder.webhookNew')}</p>}
         {tr.type === 'manual' && <p className="text-xs text-hud-muted sm:col-span-2">{t('builder.manualHint')}</p>}
@@ -223,6 +222,7 @@ function StepEditor({ step, onChange, catalog, vars }: { step: ActionStep; onCha
         <div className="sm:col-span-2"><Field label={t('builder.bodyJson')}><input className={inputClass} value={bodyText} onChange={(e) => { setBodyText(e.target.value); try { onChange({ ...step, body: e.target.value ? JSON.parse(e.target.value) : undefined }); } catch { /* saisie en cours */ } }} /></Field></div>
       </div>
     );
+    case 'generate_report': return <ReportAction step={step} onChange={onChange} />;
     case 'parallel': return (
       <div className="flex flex-col gap-2 border-l-2 border-hud-accent pl-3">
         <p className="text-xs text-hud-muted">{t('builder.parallelHint')}</p>
@@ -240,7 +240,7 @@ function StepEditor({ step, onChange, catalog, vars }: { step: ActionStep; onCha
 
 const newStep = (type: StepType, stepId: string): ActionStep => ({
   stepId, name: '', type, onError: 'stop',
-  ...(type === 'delay' ? { seconds: 15 } : type === 'notification' ? { severity: 'info' as const, title: '', message: '' } : type === 'http_webhook' ? { method: 'POST' as const, url: '', headers: {} } : type === 'notify' ? { severity: 'info' as const, instanceId: '', title: '', message: '' } : type === 'send_email' ? { instanceId: '', to: '', subject: '', body: '', severity: 'info' as const } : type === 'store_file' ? { instanceId: '', path: '', filename: '', content: '', contentType: 'text/plain' } : type === 'mcp_tool' ? { toolName: '', instanceId: '', arguments: {} } : { steps: [] }),
+  ...(type === 'generate_report' ? { instanceId: '', templateId: '', periodDays: 7 } : type === 'delay' ? { seconds: 15 } : type === 'notification' ? { severity: 'info' as const, title: '', message: '' } : type === 'http_webhook' ? { method: 'POST' as const, url: '', headers: {} } : type === 'notify' ? { severity: 'info' as const, instanceId: '', title: '', message: '' } : type === 'send_email' ? { instanceId: '', to: '', subject: '', body: '', severity: 'info' as const } : type === 'store_file' ? { instanceId: '', path: '', filename: '', content: '', contentType: 'text/plain' } : type === 'mcp_tool' ? { toolName: '', instanceId: '', arguments: {} } : { steps: [] }),
 });
 
 function StepCard({ step, onChange, onRemove, onMove, catalog, vars }: { step: ActionStep; onChange: (s: ActionStep) => void; onRemove: () => void; onMove?: (d: -1 | 1) => void; catalog: Catalog; vars: Variable[] }) {

@@ -7,7 +7,7 @@ Conventions locales (en plus du CLAUDE.md racine, qui prime).
   `userQuery(sql, { readOnly, database })` pour tout SQL d'origine utilisateur, `utility('ANALYZE|OPTIMIZE TABLE `db`.`t`')` (motif strict), `kill(id, 'query'|'connection')`.
 - **SQL d'origine utilisateur** (console, MCP, aperçu de table) : toujours `prepareReadOnly()` (`sqlscan.js`) puis `userQuery({ readOnly: true })`
   (SET SESSION TRANSACTION READ ONLY → START TRANSACTION READ ONLY → requête → ROLLBACK, commandes envoyées séparément ; jamais de concaténation `a; b`).
-  Écriture : uniquement `allowWriteQueries === true` ET rôle `admin` (route), jamais depuis MCP.
+  Écriture : uniquement `allowWriteQueries === true` ET rôle `admin` (route), ou via l'outil MCP `mysql_manager_run_write_query` (`destructive: true`, `confirm: true`, validation humaine, audité par empreinte). `run_readonly_query` reste toujours en lecture seule.
 - **Identifiants** (base, table) : jamais interpolés tels quels — `RESOLVE_DB`/`RESOLVE_TABLE` (paramétrées) prouvent l'existence, puis `quoteIdent` (backticks) sur les noms renvoyés.
 - **MySQL ≠ MariaDB** : écarts isolés dans `queries.js` (`lockWaits(flavor)`, `replicaStatus`) et `client.js` (`detectEngine`, `preferReplicaSyntax`).
   MySQL 8.4 a supprimé `SHOW SLAVE STATUS` ; `information_schema.TABLES` est mis en cache 24 h sous MySQL 8 (d'où `SET_VAR(information_schema_stats_expiry=0)`).

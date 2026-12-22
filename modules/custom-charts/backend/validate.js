@@ -1,5 +1,6 @@
 // Validation stricte de ChartBoardConfig : toute clé inconnue est rejetée, toutes les bornes sont vérifiées.
 import { isValidPath } from './paths.js';
+import { isDbModule, validateDb } from './dbSource.js';
 
 export const RANGES = { '15m': 900_000, '1h': 3_600_000, '6h': 21_600_000, '24h': 86_400_000, '7d': 604_800_000, '30d': 2_592_000_000 };
 /** Bucket par défaut par fenêtre (≤ 720 points). */
@@ -28,22 +29,27 @@ const num = (v, where, { optional = false, min = -1e12, max = 1e12 } = {}) => {
 const oneOf = (v, list, where, def) => { if (v === undefined && def !== undefined) return def; if (!list.includes(v)) throw err('invalid_input', where); return v; };
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
 
-const SERIES_KEYS = ['id', 'label', 'moduleId', 'instanceId', 'metricPath', 'collection', 'aggregation', 'color', 'yAxisId', 'unit', 'multiplier', 'offset', 'thresholdValue', 'thresholdColor'];
+const SERIES_KEYS = ['id', 'label', 'moduleId', 'instanceId', 'metricPath', 'collection', 'aggregation', 'color', 'yAxisId', 'unit', 'multiplier', 'offset', 'thresholdValue', 'thresholdColor', 'db'];
 
 export function validateSeries(s, where = 'series') {
   if (!isObj(s)) throw err('invalid_input', where);
   only(s, SERIES_KEYS, where);
   const moduleId = str(s.moduleId, 40, `${where}.moduleId`);
   if (!/^[a-z][a-z0-9-]{1,31}$/.test(moduleId)) throw err('invalid_input', `${where}.moduleId`);
-  const metricPath = str(s.metricPath, 120, `${where}.metricPath`);
-  if (!metricPath.startsWith('probe:') && !isValidPath(metricPath)) throw err('invalid_path', `${where}.metricPath`);
-  if (metricPath.startsWith('probe:') && !/^probe:[A-Za-z0-9_-]{1,40}$/.test(metricPath)) throw err('invalid_path', `${where}.metricPath`);
+  // Série « base de données » : le chemin est synthétique, la source est décrite par `db` (aucun chemin de métrique à valider).
+  const isDb = s.db !== undefined;
+  if (isDb && !isDbModule(moduleId)) throw err('invalid_input', `${where}.db`);
+  if (!isDb && isDbModule(moduleId)) throw err('invalid_input', `${where}.metricPath`);
+  const metricPath = isDb ? 'db:query' : str(s.metricPath ?? '', 120, `${where}.metricPath`);
+  if (!isDb && !metricPath.startsWith('probe:') && !isValidPath(metricPath)) throw err('invalid_path', `${where}.metricPath`);
+  if (!isDb && metricPath.startsWith('probe:') && !/^probe:[A-Za-z0-9_-]{1,40}$/.test(metricPath)) throw err('invalid_path', `${where}.metricPath`);
   return clean({
     id: str(s.id, 40, `${where}.id`, { optional: true }),
-    label: str(s.label ?? metricPath, 60, `${where}.label`),
+    label: str(s.label ?? (isDb ? s.db?.valueField ?? 'count' : metricPath), 60, `${where}.label`),
     moduleId,
     instanceId: str(s.instanceId, 64, `${where}.instanceId`),
     metricPath,
+    db: isDb ? validateDb(moduleId, s.db, `${where}.db`) : undefined,
     collection: s.collection === undefined ? undefined : (/^[a-z][a-z0-9_]{0,40}$/.test(s.collection) ? s.collection : (() => { throw err('invalid_input', `${where}.collection`); })()),
     aggregation: oneOf(s.aggregation, AGGS, `${where}.aggregation`, 'avg'),
     color: oneOf(s.color, COLORS, `${where}.color`, 'series-1'),

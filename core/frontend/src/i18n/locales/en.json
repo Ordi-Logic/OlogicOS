@@ -215,6 +215,8 @@
     "minimizedTag": "minimized"
   },
   "launcher": {
+    "showAll": "Show all modules",
+    "showAllHint": "Also show modules without any instance",
     "search": "Search applications…",
     "all": "All",
     "system": "System",

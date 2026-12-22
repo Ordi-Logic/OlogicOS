@@ -23,6 +23,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
   const { snapshot, error, status, reload } = useDocker(instanceId);
   const canAct = useAuthRole(['admin', 'operator']);
   const [logTarget, setLogTarget] = useState<string | null>(null);
+  const [logLive, setLogLive] = useState(false);
   const [inspected, setInspected] = useState<Ctr | null>(null);
   const [pruning, setPruning] = useState(false);
   const [deploying, setDeploying] = useState(false);
@@ -30,7 +31,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
   useEffect(() => { setLogTarget(null); setInspected(null); setEditing(null); }, [instanceId]);
 
   const e = snapshot?.engine;
-  const openLogs = (c: Ctr) => { setLogTarget(c.name); setTab('logs'); };
+  const openLogs = (c: Ctr, live = false) => { setLogTarget(c.name); setLogLive(live); setTab('logs'); };
   const unused = snapshot?.images.filter((i) => i.dangling).length ?? 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -58,7 +59,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
           </div>
           <div id="dm-panel-main" role="tabpanel" aria-labelledby={`dm-tab-${tab}`} className="flex min-h-0 flex-1 flex-col overflow-auto">
             {tab === 'containers' ? <Containers instanceId={instanceId} snapshot={snapshot} host={host} canAct={canAct} onLogs={openLogs} onInspect={setInspected} onEdit={setEditing} onChanged={() => void reload()} />
-              : tab === 'logs' ? <Logs instanceId={instanceId} containers={snapshot.containers} target={logTarget} onTarget={(n) => setLogTarget(n || null)} />
+              : tab === 'logs' ? <Logs instanceId={instanceId} containers={snapshot.containers} target={logTarget} onTarget={(n) => setLogTarget(n || null)} autoLive={logLive} />
               : tab === 'swarm' ? <Swarm instanceId={instanceId} name={inst?.name ?? ''} sw={snapshot.swarm ?? null} canAct={canAct} onChanged={() => void reload()} />
               : <Resources instanceId={instanceId} snapshot={snapshot} canAct={canAct} onChanged={() => void reload()} />}
           </div>

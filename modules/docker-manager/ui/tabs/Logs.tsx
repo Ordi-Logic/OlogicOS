@@ -10,7 +10,7 @@ type LevelFilter = 'all' | 'warn' | 'error';
 const prep = (l: Wire): Line => { const text = l.text.replace(ANSI, ''); return { ...l, text, level: levelOf(text) }; };
 const fmtLine = (l: Line) => `${l.ts ? `${l.ts} ` : ''}${l.text}`;
 
-export default function Logs({ instanceId, containers, target, onTarget }: { instanceId: string; containers: Ctr[]; target: string | null; onTarget: (name: string) => void }) {
+export default function Logs({ instanceId, containers, target, onTarget, autoLive = false }: { instanceId: string; containers: Ctr[]; target: string | null; onTarget: (name: string) => void; autoLive?: boolean }) {
   const { t } = useTranslation('mod:docker-manager');
   const [lines, setLines] = useState<Line[]>([]);
   const [tail, setTail] = useState(200);
@@ -24,6 +24,9 @@ export default function Logs({ instanceId, containers, target, onTarget }: { ins
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const cid = target;
+
+  // Ouverture via le bouton « Console » d'un conteneur démarré : le suivi en direct démarre immédiatement.
+  useEffect(() => { if (autoLive) setLive(true); }, [cid, autoLive]);
 
   const append = useCallback((add: Line[]) => setLines((cur) => { const n = [...cur, ...add]; return n.length > MAX_LINES ? n.slice(n.length - MAX_LINES) : n; }), []);
 

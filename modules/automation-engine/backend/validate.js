@@ -180,6 +180,15 @@ export function validateRule(input, catalog = null) {
         tpl(a.filename, `${path}.filename`); tpl(a.path, `${path}.path`); tpl(a.content, `${path}.content`);
         return { ...base, type: 'store_file', instanceId: a.instanceId ?? '', path: a.path ?? '', filename: a.filename, content: a.content ?? '', contentType: a.contentType ?? 'text/plain' };
       }
+      case 'generate_report': {
+        // Produit un rapport du module report-builder à partir d'un de ses modèles (archive créée, livraison du modèle facultative).
+        if (!str(a.templateId, 64) || !a.templateId) err(`${path}.templateId`, 'required');
+        if (!INSTANCE_ID.test(a.instanceId ?? '')) err(`${path}.instanceId`, 'invalid');
+        else if (rule.enabled && !a.instanceId) err(`${path}.instanceId`, 'required');
+        const days = a.periodDays ?? 7;
+        if (!Number.isInteger(days) || days < 1 || days > 90) err(`${path}.periodDays`, 'out_of_range');
+        return { ...base, type: 'generate_report', instanceId: a.instanceId ?? '', templateId: a.templateId, periodDays: days, includeAiSummary: a.includeAiSummary === true, deliver: a.deliver === true };
+      }
       case 'parallel': {
         if (nested) { err(`${path}.type`, 'parallel_nested'); return null; }
         if (!Array.isArray(a.steps) || !a.steps.length || a.steps.length > 10) { err(`${path}.steps`, 'invalid'); return { ...base, type: 'parallel', steps: [] }; }

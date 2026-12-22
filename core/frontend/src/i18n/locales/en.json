@@ -2042,6 +2042,12 @@
       "smbRemove": "Remove",
       "smbSaved": "SMB password saved.",
       "smbRemoved": "SMB password removed.",
+      "sshTitle": "SSH public keys (SFTP server)",
+      "sshHint": "Let you sign in to the portal's SFTP servers with a key instead of a password. Paste the public key (a line from id_ed25519.pub); the private key never leaves your machine.",
+      "sshNone": "No public key registered.",
+      "sshNew": "New public key (authorized_keys format)",
+      "sshAdd": "Add key",
+      "sshRemove": "Remove",
       "currentPassword": "Current OlogicOS password (confirmation)"
     },
     "preferences": {

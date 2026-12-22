@@ -5,7 +5,7 @@ import { useSatellites } from '../apps/system/satellitesApi';
 import type { Manifest } from '../types';
 
 /** Permissions que le satellite sait servir par un pont vers le maître (miroir de `SATELLITE_BRIDGED`, côté serveur : `satellites/delegable.js`). */
-const BRIDGED = new Set(['instances:read', 'mcp:invoke', 'realtime:user', 'realtime:session', 'ssh:federate', 'storage:access', 'satellites:fanout', 'net:listen', 'sso:portal', 'users:resolve', 'users:verify', 'users:credential', 'instances:manage']);
+const BRIDGED = new Set(['instances:read', 'mcp:invoke', 'realtime:user', 'realtime:session', 'ssh:federate', 'storage:access', 'satellites:fanout', 'net:listen', 'ssh:serve', 'sso:portal', 'users:resolve', 'users:verify', 'users:credential', 'instances:manage']);
 
 /** Un module est exécutable sur un satellite si toutes ses permissions sont pontées (miroir de `delegable()` côté serveur). */
 export const isDelegable = (m?: Manifest | null): boolean => Boolean(m) && !m!.singleton && (m!.permissions ?? []).every((p) => BRIDGED.has(p)) && m!.satellite?.supported !== false;

@@ -2,7 +2,7 @@ import { createPublicKey } from 'node:crypto';
 
 /**
  * Clé publique Ed25519 officielle d'Ordi-Logic (PEM SPKI). À renseigner avec la sortie de
- * `node scripts/generate-license.js --init-keys`. Tant qu'elle est vide, aucune clé de licence n'est acceptée
+ * `node scripts-private/generate-license.js --init-keys`. Tant qu'elle est vide, aucune clé de licence n'est acceptée
  * (le produit reste en édition Community : jamais de blocage).
  * Aucune surcharge par l'environnement : un client pourrait sinon signer ses propres licences. Les tests injectent
  * leur clé en code avec `overridePublicKeyForTests`.

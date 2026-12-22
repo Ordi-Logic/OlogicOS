@@ -19,15 +19,15 @@
     "start": "npm run start -w @ologicos/backend",
     "build": "npm run build -w @ologicos/frontend",
     "test": "npm run test --workspaces --if-present",
-    "test:postgres-real": "bash scripts/test-postgres-real.sh",
+    "test:postgres-real": "bash scripts-private/test-postgres-real.sh",
     "lint": "echo \"lint: configuré en phase 0b\"",
     "crypto:rotate": "npm run crypto:rotate -w @ologicos/backend --",
-    "bench:scheduler": "node scripts/bench-scheduler.mjs",
+    "bench:scheduler": "node scripts-private/bench-scheduler.mjs",
     "new-module": "node scripts/new-module.js",
     "catalog": "node scripts/generate-catalog.js",
-    "release:assets": "node scripts/release-assets.mjs",
-    "license:generate": "node scripts/generate-license.js",
-    "oui:update": "node scripts/update-oui.mjs"
+    "release:assets": "node scripts-private/release-assets.mjs",
+    "license:generate": "node scripts-private/generate-license.js",
+    "oui:update": "node scripts-private/update-oui.mjs"
   },
   "license": "ISC",
   "author": "Ordi-Logic"

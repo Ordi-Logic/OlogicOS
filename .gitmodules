@@ -1,0 +1,3 @@
+[submodule "scripts-private"]
+	path = scripts-private
+	url = https://github.com/Ordi-Logic/OlogicOS-scripts-private.git

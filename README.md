@@ -99,7 +99,7 @@ OlogicOS ships in three editions. The edition is set by an Ed25519-signed licens
 **After expiry**, a 14-day *grace period* keeps all rights and shows an amber banner in *System settings → License & Edition*. Afterwards Community limits apply to new additions only: supervision, alerts and backups are never interrupted.
 
 - **Activate**: *System settings → License & Edition* (admin) — paste the key; it applies immediately, no restart.
-- **Issue keys** (publisher): `node scripts/generate-license.js --client "Acme" --tier pro --instances 25 --months 12` — see [docs/licences.md](docs/licences.md).
+- **Issue keys** (publisher): `node scripts-private/generate-license.js --client "Acme" --tier pro --instances 25 --months 12` — see [docs/licences.md](docs/licences.md).
 
 ---
 

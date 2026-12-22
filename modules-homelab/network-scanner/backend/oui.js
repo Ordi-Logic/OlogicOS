@@ -1,5 +1,5 @@
 // Fabricant d'après l'adresse MAC. Ordre de résolution : surcharges homelab → base mise à jour depuis l'interface (MongoDB) → base embarquée
-// (oui-data.json, registres IEEE MA-L/MA-M/MA-S générés par scripts/update-oui.mjs). Un préfixe inconnu donne `vendor: null`, jamais une hypothèse.
+// (oui-data.json, registres IEEE MA-L/MA-M/MA-S générés par scripts-private/update-oui.mjs). Un préfixe inconnu donne `vendor: null`, jamais une hypothèse.
 import { readFileSync } from 'node:fs';
 import { parseIeeeCsv, REGISTRIES } from './oui-parse.js';
 

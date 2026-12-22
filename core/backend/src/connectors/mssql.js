@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import sql from 'mssql';
+import { lazyDriver } from './lazy.js';
 import { ConnectorError, assertHost, assertPort, redact } from './errors.js';
 
 const INSTANCE_RE = /^[A-Za-z0-9_$#-]{1,64}$/;
 const DB_RE = /^[^\u0000-\u001f\]\[;'"`\\]{1,128}$/;
 const PARAM_RE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-const TYPES = { int: sql.Int, bigint: sql.BigInt, bit: sql.Bit, float: sql.Float, nvarchar: sql.NVarChar, datetime: sql.DateTime2 };
+const loadSql = lazyDriver('mssql', () => import('mssql'));
+const typesOf = (sql) => ({ int: sql.Int, bigint: sql.BigInt, bit: sql.Bit, float: sql.Float, nvarchar: sql.NVarChar, datetime: sql.DateTime2 });
 
 /** Convertit une erreur du driver en ConnectorError (le message brut n'est jamais exposé par les modules). */
 export function mapError(err) {
@@ -23,9 +24,9 @@ export function mapError(err) {
   return e;
 }
 
-function toInput(value) {
+function toInput(value, sql) {
   if (value && typeof value === 'object' && 'value' in value && 'type' in value) {
-    const t = TYPES[value.type];
+    const t = typesOf(sql)[value.type];
     if (!t) throw new ConnectorError('INVALID_TARGET', 'type de paramètre inconnu');
     return [t, value.value];
   }
@@ -40,7 +41,7 @@ function toInput(value) {
  * par base (le contexte de base est porté par le pool, jamais par un `USE` dans un lot). Fermeture après `idleMs` d'inactivité.
  * target : { host, port?, instanceName?, username, password, database?, encrypt?, trustServerCertificate?, timeoutMs? }
  */
-export function createMssqlConnector({ idleMs = 60_000, defaultTimeoutMs = 8000, poolFactory = (config) => new sql.ConnectionPool(config) } = {}) {
+export function createMssqlConnector({ idleMs = 60_000, defaultTimeoutMs = 8000, poolFactory = async (config) => { const sql = await loadSql(); return new sql.ConnectionPool(config); } } = {}) {
   const pool = new Map();
 
   function validate(t) {
@@ -68,20 +69,25 @@ export function createMssqlConnector({ idleMs = 60_000, defaultTimeoutMs = 8000,
     const key = createHash('sha256').update([t.host, t.port ?? '', t.instanceName ?? '', t.username, t.password, t.database ?? '', t.encrypt !== false, t.trustServerCertificate === true, t.timeoutMs ?? ''].join('|')).digest('hex');
     let e = pool.get(key);
     if (!e) {
-      const p = poolFactory(configOf(t));
-      p.on?.('error', () => {}); // une erreur de socket ne doit jamais faire tomber le processus
-      e = { p, key, timer: null, busy: 0, connecting: null };
-      e.connecting = p.connect().catch((err) => { pool.delete(key); p.close?.().catch?.(() => {}); throw err; });
+      // Entrée posée AVANT tout await (pas de doublon de pool sous concurrence) ; le driver n'est chargé qu'ici.
+      e = { p: null, key, timer: null, busy: 0, connecting: null };
+      e.connecting = (async () => {
+        const p = await poolFactory(configOf(t));
+        e.p = p;
+        p.on?.('error', () => {}); // une erreur de socket ne doit jamais faire tomber le processus
+        try { await p.connect(); } catch (err) { pool.delete(key); p.close?.().catch?.(() => {}); throw err; }
+      })();
+      e.connecting.catch(() => { if (pool.get(key) === e) pool.delete(key); });
       pool.set(key, e);
     }
     clearTimeout(e.timer);
-    try { await e.connecting; } catch (err) { throw mapError(err); }
+    try { await e.connecting; } catch (err) { throw err instanceof ConnectorError ? err : mapError(err); }
     return e;
   }
 
   const schedule = (e) => {
     if (e.busy > 0) return;
-    e.timer = setTimeout(() => { pool.delete(e.key); e.p.close().catch(() => {}); }, idleMs);
+    e.timer = setTimeout(() => { pool.delete(e.key); e.p?.close().catch(() => {}); }, idleMs);
     e.timer.unref?.();
   };
 
@@ -90,11 +96,12 @@ export function createMssqlConnector({ idleMs = 60_000, defaultTimeoutMs = 8000,
     if (typeof text !== 'string' || !text.trim()) throw new ConnectorError('INVALID_TARGET', 'requête vide');
     let tx = null;
     try {
+      const sql = await loadSql();
       let req;
       if (rollback) { tx = e.p.transaction(); await tx.begin(); req = tx.request(); } else req = e.p.request();
       for (const [name, v] of Object.entries(params)) {
         if (!PARAM_RE.test(name)) throw new ConnectorError('INVALID_TARGET', 'nom de paramètre invalide');
-        req.input(name, ...toInput(v));
+        req.input(name, ...toInput(v, sql));
       }
       req.stream = true;
       return await new Promise((resolve, reject) => {
@@ -127,7 +134,7 @@ export function createMssqlConnector({ idleMs = 60_000, defaultTimeoutMs = 8000,
       return this.withPool(target, async ({ query }) => { const t0 = Date.now(); await query('SELECT 1 AS ok'); return { ok: true, ms: Date.now() - t0 }; });
     },
     async close() {
-      await Promise.all([...pool.values()].map((e) => { clearTimeout(e.timer); return e.p.close().catch(() => {}); }));
+      await Promise.all([...pool.values()].map((e) => { clearTimeout(e.timer); return e.p?.close().catch(() => {}); }));
       pool.clear();
     },
     /** Pour les tests : nombre de pools ouverts. */

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { createPool } from 'mysql2/promise';
+import { lazyDriver } from './lazy.js';
 import { ConnectorError, assertHost, assertPort, redact } from './errors.js';
 
+const loadMysql = lazyDriver('mysql2', () => import('mysql2/promise'));
 const MAX_CONN = 3; // connectionLimit du pool, donc plafond de connexions simultanées par instance
 const DB_RE = /^[^\u0000-\u001f`\\]{1,64}$/;
 const QI = '`(?:[^`]|``)+`';
@@ -56,7 +57,7 @@ const shape = (res, maxRows) => {
  * instance (la base se change par `USE`). Pools fermés après `idleMs` d'inactivité.
  * target : { host, port?, username, password, database?, sslEnabled?, ignoreSslErrors?, timeoutMs? }
  */
-export function createMysqlConnector({ idleMs = 30_000, defaultTimeoutMs = 8000, poolFactory = (config) => createPool(config) } = {}) {
+export function createMysqlConnector({ idleMs = 30_000, defaultTimeoutMs = 8000, poolFactory = null } = {}) {
   const pools = new Map();
 
   function validate(t) {
@@ -77,12 +78,13 @@ export function createMysqlConnector({ idleMs = 30_000, defaultTimeoutMs = 8000,
     };
   }
 
-  function entry(t) {
+  async function entry(t) {
     validate(t);
+    const make = poolFactory ?? (await loadMysql()).createPool; // seul await : le reste est synchrone (pas de doublon de pool)
     const key = createHash('sha256').update([t.host, t.port ?? '', t.username, t.password, t.database ?? '', t.sslEnabled ? '1' : '0', t.ignoreSslErrors === false ? 'v' : 'i', t.timeoutMs ?? ''].join('|')).digest('hex');
     let e = pools.get(key);
     if (!e) {
-      const p = poolFactory(configOf(t));
+      const p = make(configOf(t));
       p.on?.('error', () => {}); // une erreur de socket inactive ne doit jamais faire tomber le processus
       e = { key, p, timer: null, busy: 0, flavor: null, threads: new Set(), defaultDb: t.database || null };
       p.on?.('connection', (c) => { const id = c?.threadId; if (id) e.threads.add(id); });
@@ -217,7 +219,7 @@ export function createMysqlConnector({ idleMs = 30_000, defaultTimeoutMs = 8000,
   return {
     /** Exécute fn({ query, userQuery, utility, kill, ownThreadIds }) avec le pool de la cible. Valeurs toujours paramétrées (?). */
     async withPool(target, fn) {
-      const e = entry(target);
+      const e = await entry(target);
       const timeoutMs = target.timeoutMs ? Math.max(target.timeoutMs, 1000) : undefined;
       try {
         return await fn({

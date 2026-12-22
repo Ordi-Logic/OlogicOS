@@ -1,13 +1,13 @@
-# Module `custom-charts` — spécificités
+# custom-charts
 
-- **Rôle** : tableaux de graphiques composites multi-modules. 1 instance = 1 tableau (`mod_custom_charts_boards`, doc `{key:'board', value}` par instance), 1–6 graphiques × 1–6 séries.
-- **Lecture des métriques d'autres modules** : uniquement via `ctx.metrics` (permission `metrics:read`, `core/backend/src/module-loader/metrics.js`) : collections déclarées dans `module.json › collections` des modules `loaded`, lecture seule, `maxTimeMS` 5 s, étapes `$out/$merge/$lookup/$function…` refusées. Jamais `ctx.db` pour une collection étrangère.
-- **Chemins de métriques** (`backend/paths.js`) : `totals.cpu`, `nodes[pve1].cpu` (tableau d'objets indexé par `name|id|key|label`), `probe:<id>`. Le chemin est parsé en AST puis traduit en expression Mongo (`$getField`/`$filter`) : aucune interpolation de chaîne dans un pipeline.
-- **Agrégation** (`backend/query.js`) : `$match → $project → $group` par `$dateTrunc` (minute × binSize), grille commune, `fill: null|linear`, puis `valeur*multiplier+offset`. Fenêtre → bucket : 15m/1h→1 m, 6h→5 m, 24h→15 m, 7d/30d→1 h. `partial: true` si l'historique conservé (TTL des collections source, 7 j par défaut) est plus court que la fenêtre.
-- **Sondes** (`backend/probes.js`) : événement du bus (`eventName` + `jsonPath` + filtre `equals`) → `{probeId, ts, v}` dans `mod_custom_charts_series` (TTL 30 j). Valeurs `"123.4"` (Home Assistant) coercées ; `minIntervalSec` limite le débit. Seule solution pour les modules sans `samples` (Home Assistant).
-- **Couleurs** : stockées comme `series-1…6` (tokens `--hud-series-N` de `themes.css`) ; seuils `warn|danger|series-N`. Aucun hex dans l'UI (test dédié).
-- **RBAC** : `viewerWrite: true` (le `POST /query` est une lecture) ; toute mutation exige `admin|operator`. `allowedModules` de l'utilisateur filtre catalogue, modèles et requêtes (`routes.js#canReadFor`). L'outil MCP `create_or_add_chart` valide chaque série contre le catalogue.
-- **MCP** : `custom_charts_list_boards` (retourne TOUS les tableaux ; `instanceId` requis par le cœur = n'importe quelle instance du module), `custom_charts_get_board_data`, `custom_charts_create_or_add_chart` (ajout seulement, 6 graphiques max).
-- **MCP de création IA** : `custom_charts_get_catalog` (readOnly), `custom_charts_create_configured_dashboard` (`destructive`, `noInstance`, perm. `instances:manage` : valide tout AVANT d'écrire, crée l'instance via `ctx.instances`, sauvegarde le tableau, **rollback** de l'instance si l'écriture échoue), `custom_charts_add_charts_to_instance` (`destructive`, 6 graphiques max au total). `backend/layout.js` : `stat`→`stat-sparkline`, pie/donut refusés, 1 seuil par série (`critical` prioritaire), grille = ordre + `gridSpan` 1|2 sur `cols` (pas de x/y).
-- **Modèles** (`backend/templates.js`) : données déclaratives (`moduleId` + regex de chemin) résolues contre le catalogue réel ; aucun import.
-- **Tests** : `core/backend/src/custom-charts.test.js`, `custom-charts-real.test.js` (`TEST_MONGO_URI`, bases `ologicos_test_*` jetables uniquement), `modules/custom-charts/ui/custom-charts.test.tsx`.
+Tableaux de graphiques composites multi-modules ; 1 instance = 1 tableau (`mod_custom_charts_boards`), 1–6 graphiques × 1–6 séries.
+
+- **Métriques d'autres modules** : uniquement `ctx.metrics` (`metrics:read`) : collections déclarées dans `module.json › collections`, lecture seule, `maxTimeMS` 5 s, `$out/$merge/$lookup/$function` refusés. Jamais `ctx.db` sur une collection étrangère.
+- **Chemins** (`paths.js`) : `totals.cpu`, `nodes[pve1].cpu`, `probe:<id>` parsés en AST → `$getField`/`$filter` ; aucune interpolation de chaîne dans un pipeline.
+- **Agrégation** (`query.js`) : `$match → $project → $group` (`$dateTrunc`), grille commune, `fill`, `valeur*multiplier+offset` ; `partial: true` si l'historique (TTL source, 7 j) est plus court que la fenêtre.
+- **Sondes** (`probes.js`) : événement bus (`eventName` + `jsonPath` + filtre) → `mod_custom_charts_series` (TTL 30 j) ; pour les modules sans `samples` (Home Assistant).
+- **Couleurs** : `series-1…6` (`--hud-series-N`), aucun hex.
+- **RBAC** : `viewerWrite: true` (`POST /query` = lecture) ; mutations `admin|operator` ; `allowedModules` filtre catalogue, modèles, requêtes (`canReadFor`) ; `create_or_add_chart` valide chaque série contre le catalogue.
+- **MCP** : `custom_charts_list_boards` (tous les tableaux ; `instanceId` = n'importe quelle instance), `get_board_data`, `create_or_add_chart` (6 max), `get_catalog` (readOnly), `create_configured_dashboard` (`destructive`, `noInstance`, `instances:manage` : valide TOUT avant d'écrire, rollback de l'instance si échec), `add_charts_to_instance` (`destructive`). `layout.js` : `stat`→`stat-sparkline`, pie/donut refusés, 1 seuil par série, grille par ordre + `gridSpan` 1|2.
+- **Modèles** (`templates.js`) : données déclaratives résolues contre le catalogue réel.
+- **Tests** : `core/backend/src/custom-charts{,-real}.test.js` (`TEST_MONGO_URI`, bases `ologicos_test_*` jetables), `modules/custom-charts/ui/custom-charts.test.tsx`.

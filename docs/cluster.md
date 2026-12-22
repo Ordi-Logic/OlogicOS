@@ -10,7 +10,7 @@ Une instance peut être placée sur **plusieurs nœuds** (console maître et/ou 
 | `failover` | **Un seul nœud actif** ; si le nœud actif reste hors ligne plus de `graceSeconds` (défaut 30 s), le nœud suivant en ligne (ordre de la liste = priorité) est promu. `failback: true` : retour au nœud prioritaire une fois celui-ci stable en ligne pendant `graceSeconds`. |
 | `replicated` | L'instance s'exécute **en même temps sur tous les nœuds en ligne**. La répartition de charge se fait **hors OlogicOS** (DNS round-robin, HAProxy, keepalived…). |
 
-Un module déclare les modes qu'il accepte : `"satellite": { "placement": { "modes": ["failover", "replicated"] } }` (`single` est toujours permis). Sans cette clé, un module reste mono-nœud. Aujourd'hui : `web-server`, `smb-server` et `file-manager`.
+Un module déclare les modes qu'il accepte : `"satellite": { "placement": { "modes": ["failover", "replicated"] } }` (`single` est toujours permis). Sans cette clé, un module reste mono-nœud. Aujourd'hui : `web-server`, `smb-server`, `nfs-server` et `file-manager`.
 
 ## Modèle de données
 `placement: { mode, nodes: [string|null], failback, graceSeconds }` — `null` = console maître, sinon id de satellite. Le champ historique `satelliteId` reste le **nœud actif / de référence** (failover : nœud actif courant ; réplication : premier nœud en ligne, cible des relais HTTP/MCP de contrôle). Une instance sans `placement` est lue comme `single` sur `satelliteId` : aucune migration.
@@ -26,7 +26,7 @@ Le **maître est le coordinateur** (`core/backend/src/cluster/coordinator.js`) :
 
 ## Stockage : « le nœud est responsable de sa connexion »
 La disponibilité d'une source de fichiers sur plusieurs nœuds se déclare **dans l'instance `file-manager`** : son `placement.nodes` = nœuds depuis lesquels la source est accessible (« Disponible sur les nœuds »). Chaque nœud ouvre lui-même la connexion au backend (SFTP, SMB, NFS, S3, WebDAV, disque local) ; les identifiants déchiffrés ne vont qu'aux nœuds listés.
-- Un `smb-server` déclare ses sources dans une liste de dossiers (`mounts`, champ `storageSources`) : la même règle s'applique à **chaque** source de la liste.
+- Un `smb-server` (ou `nfs-server`, champ `exports`) déclare ses sources dans une liste de dossiers (`mounts`, champ `storageSources`) : la même règle s'applique à **chaque** source de la liste.
 - Un `web-server` garde **un seul** champ `source`. Champ de manifeste `storageSource: true` : en placement multi-nœuds, le cœur exige `nœuds(web-server) ⊆ nœuds(source)` (`400 SOURCE_NOT_ON_NODES`), et refuse de retirer à une source un nœud encore utilisé (`409 SOURCE_IN_USE_ON_NODES`). Mono-nœud : inchangé.
 - Le maître lit une source locale **localement** (jamais de relais vers le satellite de référence) ; un satellite la lit via son agent (`satellite/storage-local.js`).
 - **Disque local** sur plusieurs nœuds : le contenu n'est pas synchronisé par OlogicOS (avertissement dans l'UI). Préférer un stockage réseau partagé ou une synchronisation externe.

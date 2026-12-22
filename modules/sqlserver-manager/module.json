@@ -51,6 +51,7 @@
       "healthTool": "sqlserver_manager_get_instance_health"
     }
   },
+  "federation": { "database": { "engine": "mssql", "hostKey": "host", "portKey": "port", "instanceKey": "sqlInstance", "usernameKey": "username", "passwordKey": "password", "encryptKey": "encrypt", "trustCertKey": "trustServerCertificate" } },
   "connectors": [
     "mssql"
   ],

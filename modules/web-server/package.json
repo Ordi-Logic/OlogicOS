@@ -5,6 +5,7 @@
   "type": "module",
   "author": "Ordi-Logic",
   "dependencies": {
-    "@peculiar/x509": "^1.14.0"
+    "@peculiar/x509": "^1.14.0",
+    "swagger-ui-dist": "^5.36.0"
   }
 }

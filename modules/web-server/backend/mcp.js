@@ -50,3 +50,19 @@ export async function listApiTokens(_args, ctx) {
   const rows = await ctx.db.forInstance(ctx.instance.id).collection('tokens').find({}).sort({ createdAt: -1 }).limit(200).toArray();
   return { tokens: rows.map((t) => ({ name: t.name, prefix: t.prefix, expiresAt: t.expiresAt ?? null, createdAt: t.createdAt })) };
 }
+
+/** Configuration « données » du site : bases attachées (alias, moteur, tables/colonnes exposées) sans identifiant ni hôte. */
+export async function listDataSources(_args, ctx) {
+  const { cfg } = readConfig(ctx.instance.config);
+  const view = (d) => ({ alias: d.alias || undefined, tables: d.tables.map((t) => ({ name: t.name, columns: t.columns })), maxRows: d.maxRows });
+  return { instanceId: String(ctx.instance.id), templates: { enabled: cfg.tplEnabled, maxTags: cfg.tplMaxTags }, databases: cfg.dataDbs.map(view), api: cfg.apiEnabled && cfg.apiDb ? view(cfg.apiDb) : null };
+}
+
+/** Endpoints d'API déclarés (aucune donnée de la base, aucun secret). */
+export async function listApiEndpoints(_args, ctx) {
+  const { cfg } = readConfig(ctx.instance.config);
+  return {
+    instanceId: String(ctx.instance.id), enabled: cfg.apiEnabled, prefix: cfg.apiPrefix, docs: cfg.apiDocs,
+    endpoints: cfg.apiEndpoints.map((e) => ({ id: e.id, method: e.method, path: `${cfg.apiPrefix}${e.path}`, op: e.op, table: e.table, summary: e.summary || undefined })),
+  };
+}

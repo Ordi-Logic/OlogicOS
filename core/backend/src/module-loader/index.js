@@ -336,7 +336,9 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
               },
             };
           }
-          if (perms.has('databases:resolve') && listInstances && getInstanceAny) {
+          if (perms.has('databases:resolve') && bridges?.databases) {
+            ctx.databases = bridges.databases(manifest.id); // satellite : relayé par le maître (bases référencées par les instances de ce satellite)
+          } else if (perms.has('databases:resolve') && listInstances && getInstanceAny) {
             /** Bases PostgreSQL/MongoDB déclarées par `federation.database` : `list()` sans secret, `resolve(id)` avec identifiants déchiffrés (backend uniquement, jamais renvoyés ni journalisés). Non délégable aux satellites. */
             ctx.databases = createDbFederation({ registry, listInstances, getInstanceAny });
           }

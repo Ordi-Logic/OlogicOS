@@ -1,5 +1,6 @@
 import net from 'node:net';
 import { TEMPLATE_IDS, validateCustomHtml } from './login-templates.js';
+import { readDataConfig } from './data-config.js';
 
 /** Configuration d'un site : lecture tolérante de `instance.config` (champs plats du manifeste) → objet validé. Aucune E/S. */
 
@@ -147,6 +148,8 @@ export function readConfig(config = {}) {
   if (config.loginTemplate && !TEMPLATE_IDS.includes(config.loginTemplate)) errors.push('LOGIN_TEMPLATE');
   const loginErr = validateCustomHtml(cfg.loginCustomHtml, { local: cfg.loginLocal, sso: cfg.authSso });
   if (loginErr) { errors.push(loginErr); cfg.loginCustomHtml = ''; }
+  const dc = readDataConfig(config, { authRequired: cfg.authRequired });
+  Object.assign(cfg, dc.data); errors.push(...dc.errors);
   if (cfg.httpsPort && cfg.tlsSource === 'vault' && !(cfg.certificatePem && cfg.privateKeyPem)) errors.push('CERT_MISSING');
   return { cfg, errors: [...new Set(errors)] };
 }

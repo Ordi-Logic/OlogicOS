@@ -49,6 +49,34 @@ Permission `sso:portal` (`ctx.sso`, service `core/backend/src/sso/`). Le visiteu
 - Sécurité : l'état de la demande est signé par le site (origine = l'un de ses FQDN, expiration 10 min) et lié au navigateur par un cookie `olws-sso` (un ticket intercepté est inutilisable ailleurs) ; l'URL de retour vient de cet état signé, jamais d'un paramètre libre ; essais invalides comptés par le verrouillage progressif ; événement d'audit `sso.ticket` côté cœur.
 - **Maître seulement** : `ctx.sso` n'existe pas sur un satellite ; un site satellite avec `authSso` est en erreur de configuration `SSO_UNAVAILABLE`. Une page personnalisée doit contenir `{{ssoUrl}}` (lien) ; `{{#local}}…{{/local}}`, `{{#sso}}…{{/sso}}` et `{{#both}}…{{/both}}` affichent un bloc selon les méthodes actives.
 
+## Balises de données (onglet « Modèles & données »)
+
+Avant l'envoi d'une page `.html`/`.htm` (`tplEnabled`, motifs `tplGlobs`, ≤ `tplMaxBytes`), les balises `<ol-…>` connues sont remplacées. Première balise : `<ol-data>`, qui lit une **base attachée** au site (PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB : instances des modules `*-manager`, permission `databases:resolve`, sur un satellite : pont du maître limité aux bases **référencées par une instance du site exécutée sur CE satellite** (`satellite.databaseRefs`), la connexion à la base se faisant depuis le satellite ; identifiants transmis par le tunnel TLS épinglé, gardés en mémoire seulement ; `DB_UNAVAILABLE` si le maître est injoignable) et renvoie les données en JSON dans un bloc inerte (compatible CSP `script-src 'self'`).
+
+```html
+<ol-data source="main" table="orders" where="status = :q.status AND customer_id = :q.cid"
+         fields="id,total,created_at" order="-created_at" offset="100" limit="20"
+         var="orders" default.status="open" />
+```
+→ `<script type="application/json" id="orders">[…]</script>`. Attributs : `source` (alias de la base ; facultatif s'il n'y en a qu'une), `table` (collection pour MongoDB), `where`, `fields`, `order` (`-champ` = décroissant), `offset` (rang du 1er enregistrement, base 0 : `offset="100" limit="20"` → enregistrements 100 à 119 ; ≤ 100 000), `limit` (≤ plafond de la base), `one="true"` (objet au lieu de tableau), `var` (id du script), `cache` (0–300 s), `default.<param>`. `offset`/`limit` acceptent `:q.<nom>` (pagination pilotée par l'URL).
+
+- **Paramètres** du filtre, toujours *liés* (jamais concaténés) : `:q.<nom>` (query string), `:path.<n>` (segment du chemin, base 1), `:user` (compte authentifié).
+- **Filtre `where`** : mini-langage unique (comparaisons, `AND`/`OR`/`NOT`, parenthèses, `IN (…)`, `LIKE`, `IS [NOT] NULL`, littéraux, paramètres) compilé en SQL paramétré ou en filtre MongoDB ; ni SQL libre, ni sous-requête, ni opérateur Mongo.
+- **Liste blanche** : une balise ne lit que les tables et colonnes cochées pour la base attachée ; plafonds de lignes (≤ 1000) et de durée (≤ 5 s) ; lecture en transaction `READ ONLY` quand le moteur le permet. Utilisez un compte de base à moindre privilège.
+- **Erreur** (table interdite, paramètre manquant, base injoignable…) : `<script … id="x" data-error="CODE">null</script>`, code générique, jamais de détail ni de secret.
+- Une page transformée n'a ni ETag, ni `304`, ni `Range` ; `Cache-Control: private, no-store` dès qu'une balise est remplacée. Le JSON est échappé (`<`, `>`, `&`, U+2028/9) : aucune rupture de `</script>` possible.
+- **Générateur** : l'onglet propose un formulaire (table, colonnes, conditions, tri, `offset`/`limit`…) qui produit la balise à copier, avec un bouton d'essai (20 lignes max).
+- Code : `backend/tags/` (registre extensible `{ nom: render(attrs, rc) }`), `where-dsl.js`, `query-builder.js`, `db-access.js`.
+
+## API REST (onglet « API »)
+
+`apiEnabled` : API REST au-dessus d'une base **dédiée** (liste blanche propre). **Réservée aux sites authentifiés** (`authBasic`/`authToken`/`authSso`, sinon `API_REQUIRES_AUTH`) ; le HTTPS n'est pas exigé (proxy TLS) mais un avertissement signale l'HTTP clair. `publicGlobs` ne peut jamais ouvrir l'API ; un lien signé de fichier non plus.
+
+- **Endpoints explicites** (`apiEndpoints`) : `{ id, op: list|get|insert|update|delete, method, path (/orders/:id), table, where, fields, order, maxLimit, body[], summary }`. Seul ce qui est déclaré existe. `list` accepte `?offset=` et `?limit=` ; réponses `{ data, meta }`, `{ error: CODE }`.
+- **Écriture** : corps JSON ≤ `apiBodyMaxBytes`, champs limités à `body` (valeurs scalaires seulement) ; `update`/`delete` **doivent épingler la clé unique** de la table dans `where` (`id = :path.id`) → une seule ligne ; `insert` → `201`. Défense CSRF : `Content-Type: application/json` obligatoire et, hors jeton Bearer, en-tête `X-Requested-With`. Événement `web-server.api_write` (sans valeurs).
+- **OpenAPI/Swagger** (`apiDocs`) : `{préfixe}/openapi.json` (OpenAPI 3.1 générée, sans hôte ni secret) et `{préfixe}/docs` (Swagger UI embarqué `swagger-ui-dist`, CSP `script-src 'self'`), derrière la même authentification.
+- Limite par IP : `apiRateLimitPerMin`. Code : `backend/api.js`, `openapi.js`, `data-config.js`.
+
 ## Statistiques
 
 Compteurs mémoire O(1) par requête, écrits par minute (`mod_web-server_stats`, 30 j) ; journal d'accès (`mod_web-server_access`, 14 j, sans en-tête ni jeton). `GET /api/modules/web-server/instances/:id/stats?range=1h|24h|7d|30d`, onglet **Trafic** (requêtes, octets, codes, p50/p95/p99, visiteurs uniques approximatifs par empreinte salée, top fichiers/chemins, top IP **admin seulement**, export CSV), widget, événement `web-server.stats`, outil MCP `web_server_get_stats` (sans IP). Collections lisibles par `metrics:read` (rapports, graphiques).

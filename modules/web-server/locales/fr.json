@@ -49,7 +49,19 @@
       "ssoPortalUrl": "Adresse publique du portail OlogicOS",
       "ssoUserIds": "Comptes du portail autorisés",
       "ssoGroups": "Groupes du portail autorisés",
-      "ssoRoles": "Rôles du portail autorisés"
+      "ssoRoles": "Rôles du portail autorisés",
+      "tplEnabled": "Remplacer les balises <ol-…> dans les pages HTML",
+      "tplGlobs": "Pages concernées (motifs, un par ligne ; vide = toutes les .html/.htm)",
+      "tplMaxBytes": "Taille maximale d’une page (octets)",
+      "tplMaxTags": "Balises maximum par page",
+      "dataDatabases": "Bases de données attachées (JSON)",
+      "apiEnabled": "Activer l’API REST du site",
+      "apiPrefix": "Préfixe de l’API",
+      "apiDocs": "Exposer la documentation (OpenAPI + Swagger)",
+      "apiDatabase": "Base de l’API (JSON)",
+      "apiEndpoints": "Endpoints de l’API (JSON)",
+      "apiRateLimitPerMin": "Limite de requêtes API par minute et par IP (0 = aucune)",
+      "apiBodyMaxBytes": "Taille maximale du corps JSON (octets)"
     },
     "options": {
       "tlsSource": {
@@ -89,7 +101,23 @@
     "token": "Jeton",
     "public": "Public",
     "cert": "Certificat",
-    "connections": "Connexions actives"
+    "connections": "Connexions actives",
+    "data": {
+      "title": "Données (balises)",
+      "sources": "Bases attachées",
+      "tables": "{{count}} table(s)"
+    },
+    "api": {
+      "title": "API REST",
+      "prefix": "Préfixe",
+      "tables": "Tables autorisées",
+      "rate": "Limite de débit",
+      "perMin": "{{count}} req/min",
+      "noLimit": "Aucune",
+      "docs": "Swagger",
+      "docsOff": "Désactivé",
+      "noEndpoints": "Aucun endpoint défini"
+    }
   },
   "actions": {
     "apply": "Appliquer maintenant",
@@ -194,7 +222,8 @@
       "ipDeny": "203.0.113.0/24",
       "corsOrigins": "https://app.exemple.com",
       "downloadGlobs": "**.iso\n**.zip",
-      "certificatePem": "-----BEGIN CERTIFICATE-----"
+      "certificatePem": "-----BEGIN CERTIFICATE-----",
+      "tplGlobs": "**/*.html"
     },
     "login": {
       "title": "Page de connexion",
@@ -221,6 +250,100 @@
         "admin": "Administrateur",
         "operator": "Opérateur",
         "viewer": "Lecteur"
+      }
+    },
+    "tabs": {
+      "site": "Site",
+      "data": "Modèles & données",
+      "api": "API"
+    },
+    "data": {
+      "title": "Remplacement de balises",
+      "intro": "Avant l’envoi d’une page .html/.htm, les balises <ol-data …/> sont remplacées par un bloc <script type=\"application/json\"> contenant les données lues dans une base attachée. Les pages concernées ne sont jamais mises en cache partagé.",
+      "databases": "Bases attachées",
+      "databasesHint": "Une balise ne peut lire que les tables et colonnes cochées ici (liste blanche). Utilisez de préférence un compte de base en lecture seule.",
+      "addDb": "Attacher une base",
+      "removeDb": "Retirer cette base",
+      "alias": "Alias (utilisé par l’attribut source)",
+      "dbInstance": "Instance de base de données",
+      "pickDb": "— choisir une base —",
+      "noDb": "Aucune instance PostgreSQL, MySQL, SQL Server ou MongoDB disponible (module requis sur le serveur maître).",
+      "engines": {
+        "postgres": "PostgreSQL",
+        "mysql": "MySQL / MariaDB",
+        "mssql": "SQL Server",
+        "mongodb": "MongoDB"
+      },
+      "database": "Nom de la base",
+      "maxRows": "Lignes max.",
+      "timeoutMs": "Délai max. (ms)",
+      "discover": "Découvrir les tables",
+      "allowlistHint": "Cochez les tables et colonnes exposées.",
+      "key": "Clé unique",
+      "manualTable": "Ajouter une table / collection",
+      "manualColumns": "Colonnes (séparées par des virgules)",
+      "manualAdd": "Ajouter",
+      "manualInvalid": "Nom de table ou de colonne invalide.",
+      "gen": {
+        "panel": "Générateur de balise",
+        "title": "Générer une balise <ol-data>",
+        "hint": "Choisissez la table, les colonnes et le filtre : copiez la balise obtenue dans votre page HTML.",
+        "needDb": "Attachez d’abord une base (alias, table et colonnes autorisées) pour générer une balise.",
+        "table": "Table / collection",
+        "columns": "Colonnes retournées",
+        "filter": "Filtre (toutes les conditions doivent être vraies)",
+        "addCond": "Ajouter une condition",
+        "valueHint": "valeur ou :q.paramètre",
+        "defaults": "Valeurs par défaut des paramètres de l’URL",
+        "order": "Tri",
+        "desc": "Décroissant",
+        "offset": "À partir de l’enregistrement",
+        "limit": "Nombre maximum",
+        "rangeHint": "Exemple : à partir de 100 avec un maximum de 20 retourne les enregistrements 100 à 119 (le premier est le 0).",
+        "one": "Un seul enregistrement",
+        "var": "Nom de la variable (id du script)",
+        "cache": "Cache (secondes, 0–300)",
+        "result": "Balise à copier",
+        "copy": "Copier la balise",
+        "copied": "Copié",
+        "copyFailed": "Copie impossible : sélectionnez le texte manuellement.",
+        "test": "Tester",
+        "testParams": "Paramètres d’essai (nom=valeur, un par ligne)"
+      }
+    },
+    "api": {
+      "title": "API REST",
+      "intro": "Expose une API REST au-dessus d’une base de données : seuls les endpoints déclarés ci-dessous existent. L’API suit l’authentification du site et n’est jamais publique.",
+      "needsAuth": "L’API n’est disponible que pour un site protégé : activez d’abord l’authentification (Basic, jeton ou compte du portail) dans l’onglet Site.",
+      "proxyHint": "Le HTTPS n’est pas exigé (le site peut être derrière un proxy qui le fournit), mais sans HTTPS les identifiants circulent en clair : utilisez un proxy TLS ou le port HTTPS du site.",
+      "docsHint": "Documentation : {{docs}} (interface Swagger) et {{spec}} (OpenAPI 3.1), protégées par la même authentification.",
+      "database": "Base de l’API",
+      "databaseHint": "Base et liste blanche propres à l’API (indépendantes des balises). Un compte à privilèges minimaux est fortement conseillé : l’API peut écrire.",
+      "endpoints": "Endpoints",
+      "endpointsHint": "Chaque endpoint cible une table. Variables de chemin : /orders/:id puis :path.id dans le filtre ; paramètres d’URL : :q.nom. La liste accepte ?offset= et ?limit=.",
+      "ops": {
+        "list": "Lister",
+        "get": "Lire un enregistrement",
+        "insert": "Créer",
+        "update": "Modifier",
+        "delete": "Supprimer"
+      },
+      "ep": {
+        "id": "Identifiant",
+        "op": "Opération",
+        "method": "Méthode",
+        "table": "Table",
+        "path": "Chemin (après le préfixe)",
+        "where": "Filtre",
+        "keyHint": "Le filtre doit fixer la clé unique « {{key}} » (ex. {{key}} = :path.id) : une seule ligne est touchée.",
+        "noKey": "Cette table n’a pas de clé unique : définissez-en une dans la liste blanche.",
+        "fields": "Colonnes retournées",
+        "order": "Tri",
+        "maxLimit": "Limite max.",
+        "body": "Champs acceptés dans le corps JSON",
+        "summary": "Description (OpenAPI)",
+        "add": "Ajouter un endpoint",
+        "remove": "Supprimer cet endpoint"
       }
     }
   },
@@ -267,7 +390,28 @@
     "LOGIN_HTML_INVALID": "Page de connexion invalide : il faut un formulaire POST avec les champs username, password et csrf.",
     "SSO_PORTAL_URL": "Adresse du portail invalide (http:// ou https:// requis).",
     "SSO_NO_ACCESS": "Choisissez au moins un compte ou un rôle du portail autorisé.",
-    "SSO_UNAVAILABLE": "L'identification par le portail n'est pas disponible sur ce nœud (satellite)."
+    "SSO_UNAVAILABLE": "L'identification par le portail n'est pas disponible sur ce nœud (satellite).",
+    "DATA_DATABASES": "Bases attachées invalides (alias, instance, tables et colonnes).",
+    "API_REQUIRES_AUTH": "L’API exige un site protégé : activez l’authentification.",
+    "API_PREFIX": "Préfixe d’API invalide (ex. /api).",
+    "API_DATABASE": "Base de l’API manquante ou invalide.",
+    "API_ENDPOINTS": "Endpoint invalide : méthode/opération, chemin, table, filtre ou clé unique (modifier/supprimer doivent fixer la clé).",
+    "DB_UNAVAILABLE": "L’accès aux bases de données n’est pas disponible sur ce nœud (serveur maître seulement).",
+    "DATA_DB_DOWN": "Une base de données attachée est injoignable.",
+    "TAG_INVALID": "Balise invalide.",
+    "TABLE_FORBIDDEN": "Table non autorisée.",
+    "COLUMN_FORBIDDEN": "Colonne non autorisée.",
+    "SOURCE_UNKNOWN": "Base source inconnue.",
+    "PARAM_MISSING": "Paramètre manquant.",
+    "PARAM_INVALID": "Paramètre invalide.",
+    "WHERE_INVALID": "Filtre invalide.",
+    "DB_NOT_CONFIGURED": "Aucune base attachée.",
+    "DB_SOURCE_NOT_FOUND": "Base introuvable.",
+    "DB_TIMEOUT": "La base a mis trop de temps à répondre.",
+    "DB_ERROR": "Erreur de base de données.",
+    "TOO_MANY_TAGS": "Trop de balises dans la page.",
+    "BODY_INVALID": "Corps invalide.",
+    "ENGINE_UNSUPPORTED": "Moteur non pris en charge."
   },
   "events": {
     "site_down": "Site hors service",
@@ -283,6 +427,7 @@
     "error_rate_high": "Taux d'erreurs 5xx élevé",
     "error_rate_recovered": "Taux d'erreurs 5xx rétabli",
     "bind_recovered": "Port rétabli",
-    "cert_restored": "Certificat rétabli"
+    "cert_restored": "Certificat rétabli",
+    "api_write": "Écriture via l’API"
   }
 }

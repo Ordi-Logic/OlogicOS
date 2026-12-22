@@ -6,6 +6,9 @@ import { createLockout, createRateLimiter, verifyPassword, sha256, verifyState }
 import { ssoAllowed } from './site.js';
 import { SSO_CALLBACK_PATH } from './login-templates.js';
 import { generateSelfSigned } from './selfsigned.js';
+import { createDbAccess } from './db-access.js';
+import { createApi } from './api.js';
+import { renderTags } from './tags/index.js';
 
 const MOD = 'web-server';
 const SOURCE_TTL_MS = 60_000;
@@ -29,9 +32,13 @@ export function createRuntime() {
       src: null, srcAt: 0, srcP: null, srcKey: '', health: { status: 'unknown', source: null, tlsDays: null }, lastHealthAt: 0, flags: new Set(),
       stats: createStats({ salt: randomBytes(8).toString('hex') }), lockout: createLockout(), limiter: createRateLimiter(),
       okCache: new Map(), activeCache: new Map(), tokenCache: new Map(), linkSecret: null, logBuf: 0, handler: null,
+      access: createDbAccess({ ctx }), dbSig: '',
     };
+    const emitInfo = (type, payload) => { try { ctx.events.emit(`${MOD}.${type}`, { instanceId: id, ...payload }, { instanceId: id, severity: 'info' }); } catch { /* jamais fatal */ } };
     st.handler = createSiteHandler({
-      instanceId: id, sso: ctx.sso ? { redeem: (a) => ctx.sso.redeem(a) } : null,
+      instanceId: id, api: createApi({ access: st.access, limiter: createRateLimiter(), emit: emitInfo }),
+      render: (html, rc) => renderTags(html, { ...rc, dbs: st.cfg.dataDbs, access: st.access, onError: () => { st.dataErrors = (st.dataErrors ?? 0) + 1; } }, { maxTags: st.cfg.tplMaxTags }),
+      sso: ctx.sso ? { redeem: (a) => ctx.sso.redeem(a) } : null,
       cfg: () => st.cfg, stats: st.stats, lockout: st.lockout, limiter: st.limiter,
       source: () => source(st), dropSource: () => dropSource(st),
       log: (e) => { try { db(id).collection('access').insertOne({ ...e, node: st.node ?? 'master' }).catch(() => {}); } catch { /* journal indisponible : jamais fatal pour une requête */ } },
@@ -156,6 +163,10 @@ export function createRuntime() {
       cfg.certificatePem = c.certificatePem; cfg.privateKeyPem = c.privateKeyPem; certStamp = c.stamp;
     } else if (cfg.httpsPort && cfg.tlsSource === 'selfsigned') errors.push('CERT_PENDING'); // config invalide par ailleurs : pas de génération
     if (cfg.authSso && !ctx.sso) errors.push('SSO_UNAVAILABLE'); // satellite : le service d'identité du portail n'y est pas disponible
+    const usesDb = (cfg.tplEnabled && cfg.dataDbs.length > 0) || cfg.apiEnabled;
+    if (usesDb && !ctx.databases) errors.push('DB_UNAVAILABLE'); // satellite : `ctx.databases` n'y existe que si le pont du maître est actif (bases référencées par les instances de CE satellite)
+    const dbSig = JSON.stringify([instance.config?.dataDatabases, instance.config?.apiDatabase]);
+    if (dbSig !== st.dbSig) { st.access.forget(); st.dbSig = dbSig; }
     const fatal = errors.filter((e) => e !== 'CERT_PENDING');
     st.cfg = cfg; st.errors = [...new Set([...errors.filter((e) => e !== 'CERT_MISSING' || cfg.tlsSource === 'vault')])];
     if (fatal.length) { await ctx.listeners.unbind(id).catch(() => {}); st.sig = null; st.listen = null; st.bindError = 'INVALID_CONFIG'; return st; }
@@ -189,6 +200,11 @@ export function createRuntime() {
     if (!st.errors.length) {
       try { const h = await source_(st); await h.stat(st.cfg.rootPath); } catch (e) { source = e?.code === 'NOT_FOUND' || e?.code === 'NOT_CONFIGURED' ? 'NOT_FOUND' : (['UNSUPPORTED', 'UNAVAILABLE', 'AUTH'].includes(e?.code) ? e.code : 'UNREACHABLE'); dropSource(st); if (status === 'ok') status = 'degraded'; issues.push(`SOURCE_${source}`); }
     } else { status = 'down'; issues.push(...st.errors); }
+    if (!st.errors.length && ctx.databases) {
+      const dbs = [...(st.cfg.tplEnabled ? st.cfg.dataDbs : []), ...(st.cfg.apiEnabled && st.cfg.apiDb ? [st.cfg.apiDb] : [])];
+      const seen = new Set();
+      for (const d of dbs) { if (seen.has(d.dbInstanceId)) continue; seen.add(d.dbInstanceId); if (!(await st.access.ping(d))) { if (status === 'ok') status = 'degraded'; issues.push('DATA_DB_DOWN'); break; } }
+    }
     let tlsDays = null;
     if (st.certNotAfter) {
       tlsDays = Math.floor((Date.parse(st.certNotAfter) - now) / 86_400_000);
@@ -262,7 +278,10 @@ export function createRuntime() {
       const c = st.cfg;
       return {
         instanceId: st.id, name: st.name, node: st.node, state: st.health.status, issues: st.health.issues ?? [], errors: st.errors,
-        hosts: c?.hosts ?? [], isDefault: !!c?.isDefault, source: c?.source ?? '', auth: c ? { basic: c.authBasic, token: c.authToken } : null,
+        hosts: c?.hosts ?? [], isDefault: !!c?.isDefault, source: c?.source ?? '', auth: c ? { basic: c.authBasic, token: c.authToken, sso: c.authSso === true } : null,
+        // Résumé sans secret des fonctions « données » : aucun identifiant de base, seulement alias, tables et points d'accès déclarés.
+        data: c ? { enabled: !!c.tplEnabled, sources: (c.dataDbs ?? []).map((d) => ({ alias: d.alias, tables: d.tables.length })) } : null,
+        api: c ? { enabled: !!c.apiEnabled, prefix: c.apiPrefix, docs: !!c.apiDocs, tables: c.apiDb?.tables?.length ?? 0, rateLimitPerMin: c.apiRateLimitPerMin, endpoints: (c.apiEndpoints ?? []).map((e) => ({ method: e.method, path: e.path, op: e.op, table: e.table })) } : null,
         http: st.listen?.http ?? null, https: st.listen?.https ?? null, certNotAfter: st.certNotAfter, tlsDays: st.health.tlsDays ?? null,
         connections: st.stats.activeConnections(), live: st.stats.current() && { req: st.stats.current().req, bytes: st.stats.current().bytes },
       };

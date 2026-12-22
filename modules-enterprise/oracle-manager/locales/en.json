@@ -1,0 +1,218 @@
+{
+  "module": {
+    "name": "Oracle Manager",
+    "description": "Monitoring (sessions, tablespaces, blocking, costly SQL), SQL console and data source for Oracle Database",
+    "fields": {
+      "instanceName": "Instance name",
+      "host": "Host (IP or FQDN)",
+      "port": "TCP port (listener)",
+      "serviceName": "Service name (e.g. FREEPDB1)",
+      "sid": "SID (alternative to service)",
+      "username": "Oracle account",
+      "password": "Password (encrypted)",
+      "tls": "TLS connection (TCPS)",
+      "readOnlyMode": "Read-only mode (blocks KILL SESSION and modifying SQL)",
+      "pollingIntervalSec": "Collection interval (s)",
+      "tablespaceWarnPct": "Tablespace alert threshold (%)",
+      "sessionWarnPct": "Session alert threshold (% of SESSIONS)",
+      "blockWarnSec": "Blocking threshold (s)"
+    }
+  },
+  "title": "Oracle",
+  "empty": "No Oracle instance configured.",
+  "loading": "Loading…",
+  "loadError": "Unable to load data.",
+  "forbidden": "Reserved to operators and administrators.",
+  "refresh": "Refresh",
+  "cancel": "Cancel",
+  "save": "Save",
+  "never": "No collection yet",
+  "lastCollect": "Last collection: {{time}}",
+  "live": {
+    "on": "Live",
+    "off": "Offline"
+  },
+  "readOnly": {
+    "badge": "Read-only"
+  },
+  "mode": {
+    "readOnly": "Read-only",
+    "readWrite": "Read/write"
+  },
+  "header": {
+    "sessions": "{{count}} active session(s)"
+  },
+  "tabs": {
+    "overview": "Overview",
+    "tablespaces": "Tablespaces",
+    "sessions": "Sessions",
+    "topsql": "Costly SQL",
+    "console": "SQL console"
+  },
+  "stats": {
+    "instance": "Instance",
+    "performance": "Performance",
+    "version": "Version",
+    "database": "Database",
+    "role": "Role",
+    "openMode": "Open mode",
+    "logMode": "Log mode",
+    "uptime": "Uptime",
+    "sessions": "Sessions",
+    "activeSessions": "Active sessions",
+    "cpu": "Host CPU",
+    "tps": "Transactions/s",
+    "execPerSec": "Executions/s",
+    "activeAvg": "Active sessions (avg)",
+    "bufferHit": "Buffer cache hit",
+    "physReads": "Physical reads/s",
+    "logicalReads": "Logical reads/s",
+    "openCursors": "Open cursors",
+    "sessionsLimit": "Sessions / limit",
+    "unavailable": "Metrics unavailable (privileges on v$sysmetric?)"
+  },
+  "widget": {
+    "sessions": "sessions",
+    "tps": "tx/s",
+    "tablespace": "Fullest tablespace",
+    "blocked": "{{count}} blocked session(s)",
+    "tablespaceFull": "{{count}} tablespace(s) nearly full",
+    "summary": "{{count}} instance(s), {{down}} unreachable"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "none": "No active alert.",
+    "unavailable": "Unavailable sections: {{sections}}",
+    "tablespace-full": "Tablespace {{tablespace}} is {{usedPct}} % full (threshold {{thresholdPct}} %).",
+    "blocking": "Blocking: {{blocked}} blocked session(s), max wait {{maxWaitSec}} s.",
+    "sessions-high": "Sessions at {{pct}} % of the limit (threshold {{thresholdPct}} %)."
+  },
+  "tablespaces": {
+    "title": "Tablespaces",
+    "name": "Name",
+    "kind": "Type",
+    "used": "Used",
+    "size": "Size",
+    "pct": "Usage",
+    "empty": "No tablespace.",
+    "unavailable": "Unavailable ({{code}}): the account must read dba_tablespace_usage_metrics."
+  },
+  "blocking": {
+    "title": "Blocking chains",
+    "none": "No blocked session.",
+    "head": "blocks {{count}} session(s)",
+    "cycle": "deadlock"
+  },
+  "sessions": {
+    "title": "User sessions ({{count}})",
+    "sid": "SID",
+    "user": "User",
+    "status": "Status",
+    "program": "Program",
+    "machine": "Machine",
+    "event": "Wait",
+    "wait": "Duration",
+    "sql": "SQL",
+    "kill": "Terminate",
+    "confirmKill": "Confirm termination of {{sid}}",
+    "readOnlyHint": "Read-only instance: session termination is disabled.",
+    "empty": "No session."
+  },
+  "topsql": {
+    "title": "Costliest SQL (cumulative elapsed time)",
+    "sqlId": "SQL_ID",
+    "schema": "Schema",
+    "elapsed": "Elapsed (s)",
+    "cpu": "CPU (s)",
+    "executions": "Execs",
+    "gets": "Buffer gets",
+    "reads": "Disk reads",
+    "sql": "SQL",
+    "empty": "No statement."
+  },
+  "console": {
+    "readOnlyHint": "Read-only: SELECT / WITH only, READ ONLY transaction rolled back, capped rows.",
+    "writeHint": "Read/write: one statement per run (no PL/SQL), actions are audited.",
+    "writeForbidden": "Write mode is reserved to administrators.",
+    "editor": "SQL editor",
+    "run": "Run",
+    "running": "Running…",
+    "exportCsv": "Export CSV",
+    "exportJson": "Export JSON",
+    "rows": "{{count}} row(s) in {{ms}} ms",
+    "truncated": "Result truncated to {{max}} rows.",
+    "noRows": "No rows."
+  },
+  "settings": {
+    "required": "Required field.",
+    "invalid": "Invalid value.",
+    "range": "Between {{min}} and {{max}}.",
+    "secretUnchanged": "Leave empty to keep",
+    "serviceHint": "Provide the service name OR the SID.",
+    "targetNeeded": "A service name or a SID (not both) is required.",
+    "tlsHint": "TLS with server certificate verification (TCPS listener).",
+    "writeWarning": "Warning: modifying SQL and session termination will be allowed.",
+    "privileges": "Recommended monitoring account: CREATE SESSION + SELECT_CATALOG_ROLE (read access to v$ and dba_ views). Without these privileges some sections are unavailable.",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testOk": "Connection successful (Oracle {{version}}, {{ms}} ms).",
+    "testFail": "Failed: {{reason}}",
+    "saveError": "Unable to save."
+  },
+  "errors": {
+    "AUTH": "Authentication failed.",
+    "TIMEOUT": "Timed out.",
+    "CONNECT": "Unable to reach the server.",
+    "TLS": "TLS error (certificate).",
+    "DRIVER": "Oracle driver unavailable.",
+    "INVALID_TARGET": "Invalid target.",
+    "invalid_input": "Invalid query or parameter (SELECT/WITH only in read-only mode).",
+    "read_only": "Instance is read-only.",
+    "READ_ONLY": "Operation refused by the database (read-only transaction).",
+    "FORBIDDEN": "Action forbidden.",
+    "PERMISSION": "Insufficient database privileges.",
+    "NOT_FOUND": "Not found.",
+    "INVALID_OBJECT": "Unknown object.",
+    "SYNTAX": "SQL syntax error.",
+    "DEADLOCK": "Deadlock detected.",
+    "LOCK_TIMEOUT": "Resource locked.",
+    "CONFIRM_REQUIRED": "Confirmation required.",
+    "error": "Error."
+  },
+  "events": {
+    "metrics": "Metrics",
+    "down": "Instance unreachable",
+    "recovered": "Instance recovered",
+    "tablespace-full": "Tablespace nearly full",
+    "tablespace-recovered": "Tablespace recovered",
+    "blocking": "Blocked sessions",
+    "blocking-cleared": "Blocking cleared",
+    "sessions-high": "Sessions near limit",
+    "sessions-recovered": "Sessions back to normal",
+    "action": "Administrative action"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "tablespace-full": "{{tablespace}} ({{usedPct}} %)",
+    "tablespace-recovered": "{{id}}",
+    "blocking": "{{blocked}} blocked session(s)",
+    "blocking-cleared": "{{id}}",
+    "sessions-high": "{{pct}} %",
+    "sessions-recovered": "{{id}}"
+  },
+  "eventActions": {
+    "session.kill": "Session {{target}} terminated",
+    "query.write": "Write query {{target}}",
+    "mcp.session.kill": "Session {{target}} terminated (AI)"
+  },
+  "unit": {
+    "mb": "MB",
+    "gb": "GB",
+    "tb": "TB",
+    "day": "d",
+    "hour": "h",
+    "min": "min",
+    "sec": "s",
+    "ms": "ms"
+  }
+}

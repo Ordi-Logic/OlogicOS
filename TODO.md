@@ -81,7 +81,7 @@
 
 ## ✨ Nouveaux modules à ajouter
 - [ ] **API Builder**
-- [ ] **Ceph**
+- [X] **Ceph**
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js / PM2**
@@ -90,5 +90,3 @@
 - [ ] **SFTPGo**
 - [ ] **MQTT** : Publish et abonnement
 - [ ] **DIDWW**
-- [ ] **Immich**
-- [ ] **Base de données Oracle**

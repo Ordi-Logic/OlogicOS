@@ -56,7 +56,7 @@
               "items": {
                 "type": "object", "required": ["moduleId", "instanceId"], "additionalProperties": false,
                 "properties": {
-                  "db": { "type": "object", "description": "Série alimentée par une base de données (moduleId = postgres-manager|mysql-manager|sqlserver-manager|mongodb-manager, instanceId = instance de base). Remplace metricPath. Forme : { database, query: {mode:'table',schema?,name,whereFilters?} | {mode:'sql',sql} | {mode:'find',collection,filterJson?} | {mode:'aggregate',collection,aggregationPipeline}, timeField, valueField? } ; sans valueField, compte les lignes par intervalle." },
+                  "db": { "type": "object", "description": "Série alimentée par une base de données (moduleId = postgres-manager|mysql-manager|sqlserver-manager|oracle-manager|mongodb-manager, instanceId = instance de base). Remplace metricPath. Forme : { database, query: {mode:'table',schema?,name,whereFilters?} | {mode:'sql',sql} | {mode:'find',collection,filterJson?} | {mode:'aggregate',collection,aggregationPipeline}, timeField, valueField? } ; sans valueField, compte les lignes par intervalle." },
                   "label": { "type": "string", "maxLength": 60 }, "moduleId": { "type": "string" }, "instanceId": { "type": "string" },
                   "metricPath": { "type": "string", "maxLength": 120 }, "aggregation": { "enum": ["avg", "max", "min", "sum", "last"] },
                   "unit": { "type": "string", "maxLength": 12 }, "yAxisId": { "enum": ["left", "right"] },

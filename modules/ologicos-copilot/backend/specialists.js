@@ -28,7 +28,7 @@ const DEFAULTS = Object.freeze({
   },
   infra: {
     id: 'infra', icon: 'server', recipeIds: ['provision-test-service'], categories: ['virtualization', 'infrastructure', 'system', 'hardware', 'storage', 'admin'],
-    moduleIds: ['proxmox-ve', 'docker-manager', 'linux-host-monitor', 'windows', 'server-oob', 'truenas', 'ssh-bastion'],
+    moduleIds: ['proxmox-ve', 'docker-manager', 'linux-host-monitor', 'windows', 'server-oob', 'truenas', 'ceph', 'ssh-bastion'],
     prompt: [
       'Specialist role: infrastructure, virtualisation and containers expert.',
       'Scope: Proxmox VE (nodes, VMs, LXC, storage, tasks), Docker/Portainer, Kubernetes, CPU/RAM/disk capacity, Linux and Windows hosts (services, event logs, pending updates, pending reboots), out-of-band management and storage arrays.',
@@ -39,11 +39,11 @@ const DEFAULTS = Object.freeze({
   },
   database: {
     id: 'database', icon: 'database', categories: ['database'],
-    moduleIds: ['postgres-manager', 'mysql-manager', 'sqlserver-manager', 'mongodb-manager'],
+    moduleIds: ['postgres-manager', 'mysql-manager', 'sqlserver-manager', 'oracle-manager', 'mongodb-manager'],
     toolNames: ['report_builder_list_database_schemas'],
     prompt: [
       'Specialist role: database and storage expert.',
-      'Scope: PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, MongoDB — diagnostics, locks, indexes, slow queries, replication, sizes.',
+      'Scope: PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, Oracle Database, MongoDB — diagnostics, locks, indexes, slow queries, replication, sizes.',
       'Method: strictly read-only diagnostics first (never run a query that writes). Report the evidence (counts, durations, blocking sessions) before recommending any change.',
       'Reports from database data: discover tables/collections and fields with report_builder_list_database_schemas (never invent names), then create a `database_query_report` section with report_builder_create_template (human approval).',
     ].join('\n'),

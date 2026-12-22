@@ -50,7 +50,7 @@ export async function getAvailableSources(_args, ctx) {
       database_query_report: {
         description: 'Tabular report from a PostgreSQL, MySQL/MariaDB, SQL Server or MongoDB instance (read-only). Discover instances, databases, tables/collections and fields with report_builder_list_database_schemas first.',
         config: {
-          source: '{ moduleId: postgres-manager|mysql-manager|sqlserver-manager|mongodb-manager, instanceId, database }',
+          source: '{ moduleId: postgres-manager|mysql-manager|sqlserver-manager|oracle-manager|mongodb-manager, instanceId, database }',
           query: [
             'SQL visual: { mode: "table", schema (not for MySQL), name, whereFilters?: [{ field, op: eq|ne|gt|gte|lt|lte|contains|isNull|notNull, value }], periodField? }',
             'SQL custom: { mode: "sql", sql: "SELECT … | WITH …" }',

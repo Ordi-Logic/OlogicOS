@@ -5,7 +5,7 @@
  * (le scheduler y démarre son minuteur de timeout : l'attente en file n'est jamais comptée).
  */
 export const DEFAULT_PROTOCOL_LIMITS = { ssh: 4, snmp: 6, http: 8, db: 6 };
-const PROTOCOL_OF = { ssh: 'ssh', telnet: 'ssh', snmp: 'snmp', rest: 'http', websocket: 'http', winrm: 'http', docker: 'http', pg: 'db', mysql: 'db', mssql: 'db', mongo: 'db' };
+const PROTOCOL_OF = { ssh: 'ssh', telnet: 'ssh', snmp: 'snmp', rest: 'http', websocket: 'http', winrm: 'http', docker: 'http', pg: 'db', mysql: 'db', mssql: 'db', oracle: 'db', mongo: 'db' };
 
 /** Protocole « de plafonnement » d'un module d'après son manifeste `connectors` (le plus contraint d'abord) ; null = non borné. */
 export function protocolOf(connectors) {

@@ -1,0 +1,8 @@
+import { collect } from './collect.js';
+
+// Tick fixe (10 s) ; l'espacement réel suit pollingIntervalSec de l'instance (voir collect.js).
+export async function collectMetrics(instance, ctx) {
+  const r = await collect(instance, ctx);
+  // Tick sauté : on garde le dernier état connu.
+  return r.status === 'unknown' || r.skipped ? undefined : { status: r.status };
+}

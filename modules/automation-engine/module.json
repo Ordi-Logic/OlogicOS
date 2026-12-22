@@ -44,6 +44,41 @@
         "inputSchema": { "type": "object", "required": ["ruleId"], "properties": { "ruleId": { "type": "string", "maxLength": 64 }, "dryRun": { "type": "boolean", "default": false }, "payload": { "type": "object" } }, "additionalProperties": false }
       },
       {
+        "name": "automation_engine_get_catalog",
+        "description": "Catalogue pour PROGRAMMER une automatisation : types de déclencheurs/actions, événements disponibles et outils MCP (nom, module, readOnly/destructive, paramètres requis). Filtre texte facultatif. À appeler avant automation_engine_save_rule pour ne référencer que des événements et outils existants.",
+        "handler": "getCatalog",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "properties": { "query": { "type": "string", "maxLength": 80 }, "limit": { "type": "integer", "minimum": 1, "maximum": 100 } }, "additionalProperties": false }
+      },
+      {
+        "name": "automation_engine_get_rule",
+        "description": "Définition complète d'une règle (déclencheur, conditions, actions ; secrets masqués) pour la relire ou la modifier.",
+        "handler": "getRule",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "required": ["ruleId"], "properties": { "ruleId": { "type": "string", "maxLength": 64 } }, "additionalProperties": false }
+      },
+      {
+        "name": "automation_engine_preview_schedule",
+        "description": "Prochaines exécutions d'une expression cron à 5 champs (minute heure jour-du-mois mois jour-de-semaine), dans le fuseau du serveur. À vérifier avant d'enregistrer une planification.",
+        "handler": "previewSchedule",
+        "readOnly": true,
+        "inputSchema": { "type": "object", "required": ["cron"], "properties": { "cron": { "type": "string", "maxLength": 100 }, "count": { "type": "integer", "minimum": 1, "maximum": 10 } }, "additionalProperties": false }
+      },
+      {
+        "name": "automation_engine_save_rule",
+        "description": "Crée (sans ruleId) ou remplace (avec ruleId) une règle d'automatisation. rule = { name, description?, category?, trigger: {type:'schedule', cron:'0 3 * * *'|everySec} | {type:'module_event', eventType, sourceModuleId?, sourceInstanceId?} | {type:'manual'}, conditions?, actions:[{stepId, type, name?, onError?, ...}], cooldownSec?, maxExecutionsPerHour?, enabled? }. Types d'actions : mcp_tool {toolName, instanceId, arguments}, notification, notify, send_email, store_file, http_webhook, generate_report {instanceId (module report-builder), templateId, periodDays?, includeAiSummary?}, delay, parallel. Désactivée par défaut (enabled=true pour activer). Les déclencheurs webhook ne sont pas créables par l'IA. Utiliser get_catalog et preview_schedule d'abord. Validation humaine requise.",
+        "handler": "saveRule",
+        "destructive": true,
+        "inputSchema": { "type": "object", "required": ["rule"], "properties": { "ruleId": { "type": "string", "maxLength": 64 }, "rule": { "type": "object" } }, "additionalProperties": false }
+      },
+      {
+        "name": "automation_engine_delete_rule",
+        "description": "Supprime définitivement une règle d'automatisation (son historique d'exécutions est conservé). Validation humaine requise.",
+        "handler": "deleteRule",
+        "destructive": true,
+        "inputSchema": { "type": "object", "required": ["ruleId"], "properties": { "ruleId": { "type": "string", "maxLength": 64 } }, "additionalProperties": false }
+      },
+      {
         "name": "automation_engine_get_recent_runs",
         "description": "Historique des dernières exécutions (étapes, durées, erreurs), filtrable par statut (ex. failed) ou par règle, pour diagnostiquer une automatisation en erreur.",
         "handler": "getRecentRuns",

@@ -18,7 +18,7 @@ const PASSWORD = 'SuperSecret!42';
 const CFG = { host: 'pg1.lab', port: 5432, defaultDatabase: 'postgres', username: 'ologicos_monitor', password: PASSWORD, sslMode: 'prefer', allowWriteQueries: false, pollingIntervalSec: 10 };
 
 // ── Manifeste ───────────────────────────────────────────────────────────────────────────────────────
-test('manifeste : connecteur pg, mot de passe chiffré, écritures désactivées par défaut, 5 outils MCP typés', () => {
+test('manifeste : connecteur pg, mot de passe chiffré, écritures désactivées par défaut, 8 outils MCP typés', () => {
   const m = JSON.parse(readFileSync(new URL('../module.json', import.meta.url), 'utf8'));
   const f = Object.fromEntries(m.instanceConfig.schema.map((x) => [x.key, x]));
   assert.equal(m.id, 'postgres-manager');
@@ -30,11 +30,12 @@ test('manifeste : connecteur pg, mot de passe chiffré, écritures désactivées
   assert.equal(f.allowWriteQueries.default, false);
   assert.equal(f.pollingIntervalSec.default, 30); assert.equal(f.pollingIntervalSec.min, 10); assert.equal(f.pollingIntervalSec.max, 3600);
   for (const k of ['instanceName', 'host', 'username', 'password']) assert.equal(f[k].required, true);
-  assert.equal(m.mcp.tools.filter((t) => !t.internal).length, 7);
+  assert.equal(m.mcp.tools.filter((t) => !t.internal).length, 8);
   assert.deepEqual(m.mcp.tools.filter((t) => t.internal).map((t) => [t.name, t.readOnly]), [['postgres_manager_report_extract', true], ['postgres_manager_report_introspect', true]]);
   const byName = Object.fromEntries(m.mcp.tools.map((t) => [t.name, t]));
   for (const t of m.mcp.tools) { assert.match(t.name, /^postgres_manager_/); assert.ok(!('instanceId' in (t.inputSchema.properties ?? {}))); assert.ok(!('dangerous' in t)); assert.ok(t.readOnly === true || typeof t.destructive === "boolean"); }
   assert.equal(byName.postgres_manager_terminate_session.destructive, true);
+  assert.equal(byName.postgres_manager_run_write_query.destructive, true);
   assert.equal(byName.postgres_manager_terminate_session.readOnly, undefined);
   for (const n of ['get_server_health', 'get_active_queries_and_locks', 'inspect_schema', 'run_readonly_query']) assert.equal(byName[`postgres_manager_${n}`].readOnly, true);
   assert.deepEqual(byName.postgres_manager_run_readonly_query.inputSchema.required, ['database', 'sql']);

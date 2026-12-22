@@ -14,7 +14,7 @@ import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
 import { resolveString, resolveDeep, parsePath, TemplateError } from '../../../modules/automation-engine/backend/template.js';
 import { compare, inTimeWindow, evaluate } from '../../../modules/automation-engine/backend/conditions.js';
-import { parseCron, nextAfter } from '../../../modules/automation-engine/backend/cron.js';
+import { parseCron, nextAfter, nextRuns } from '../../../modules/automation-engine/backend/cron.js';
 import { validateRule, isBlockedHost } from '../../../modules/automation-engine/backend/validate.js';
 import { redact } from '../../../modules/automation-engine/backend/redact.js';
 import { runAction } from '../../../modules/automation-engine/backend/actions.js';
@@ -349,7 +349,8 @@ test('MCP : outils exposés, clé lecture seule limitée aux outils de lecture, 
   for (const n of ['automation_engine_list_rules', 'automation_engine_toggle_rule', 'automation_engine_trigger_rule', 'automation_engine_get_recent_runs']) assert.ok(names.includes(n), n);
   const key = (await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ro' } })).json().key;
   const ro = (await (await client(key)).listTools()).tools.map((x) => x.name).filter((n) => n.startsWith('automation_engine_'));
-  assert.deepEqual(ro.sort(), ['automation_engine_get_recent_runs', 'automation_engine_list_rules']);
+  assert.deepEqual(ro.sort(), ['automation_engine_get_catalog', 'automation_engine_get_recent_runs', 'automation_engine_get_rule', 'automation_engine_list_rules', 'automation_engine_preview_schedule']);
+  for (const n of ['automation_engine_save_rule', 'automation_engine_delete_rule']) assert.ok(names.includes(n) && !ro.includes(n), n);
   const inst = (await app.inject({ url: '/api/instances', headers: admin })).json().find((i) => i.moduleId === 'automation-engine');
   const out = (r) => JSON.parse(r.content[0].text);
   const list = out(await c.callTool({ name: 'automation_engine_list_rules', arguments: { instanceId: inst.id } }));
@@ -405,4 +406,37 @@ test('actions du hub : notify / send_email / store_file — validation, dry-run,
   assert.equal(fail.error, 'CONNECT'); assert.ok(!JSON.stringify(fail).includes('secret-host'));
   assert.equal((await runAction(n, scope, run, {})).error, 'INTEGRATIONS_UNAVAILABLE');
   assert.equal((await runAction({ ...f, content: 'x'.repeat(5) }, scope, run, ctx)).status, 'ok');
+});
+
+test('action generate_report : validation, dry-run, appel de report_builder_generate (causalité, erreurs génériques)', async () => {
+  const base = { name: 'r', trigger: { type: 'manual' } };
+  const step = { stepId: 'rep', type: 'generate_report', instanceId: 'rb1', templateId: 'tpl1', periodDays: 30, includeAiSummary: true, deliver: true };
+  const ok = validateRule({ ...base, actions: [step] });
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.rule.actions[0], { stepId: 'rep', name: '', onError: 'stop', type: 'generate_report', instanceId: 'rb1', templateId: 'tpl1', periodDays: 30, includeAiSummary: true, deliver: true });
+  for (const bad of [{ ...step, templateId: '' }, { ...step, periodDays: 0 }, { ...step, periodDays: 91 }, { ...step, instanceId: 'A B' }]) {
+    assert.ok(validateRule({ ...base, actions: [bad] }).errors.length, JSON.stringify(bad));
+  }
+  assert.ok(validateRule({ ...base, enabled: true, actions: [{ ...step, instanceId: '' }] }).errors.some((e) => e.endsWith('instanceId: required')), 'instance obligatoire à l\'activation');
+
+  const calls = [];
+  const ctx = {
+    causality: { run: (_c, fn) => fn() },
+    mcp: { callTool: async (name, args, o) => { calls.push([name, args, o.actor]); return args.templateId === 'boom' ? { found: true, isError: true, message: 'TIMEOUT' } : { found: true, value: { archiveId: 'a1', status: 'ok' } }; } },
+  };
+  const run = { id: 'run1', ruleId: 'rule1', depth: 0, tools: new Map([['report_builder_generate', {}]]) };
+  const full = { onError: 'stop', name: '', ...step };
+  const dry = await runAction(full, { trigger: {} }, { ...run, dryRun: true }, ctx);
+  assert.equal(dry.status, 'would_run'); assert.deepEqual(calls, []);
+  const r = await runAction(full, { trigger: {} }, run, ctx);
+  assert.equal(r.status, 'ok'); assert.deepEqual(r.raw, { archiveId: 'a1', status: 'ok' });
+  assert.deepEqual(calls[0], ['report_builder_generate', { instanceId: 'rb1', templateId: 'tpl1', periodDays: 30, includeAiSummary: true, deliver: true }, 'rule:rule1']);
+  assert.equal((await runAction({ ...full, templateId: 'boom' }, { trigger: {} }, run, ctx)).status, 'error');
+  assert.equal((await runAction(full, { trigger: {} }, { ...run, tools: new Map() }, ctx)).error, 'REPORT_BUILDER_UNAVAILABLE');
+});
+
+test('nextRuns : prochaines occurrences d\'une expression cron, null si invalide', () => {
+  const n = nextRuns('*/15 * * * *', 3);
+  assert.equal(n.length, 3); assert.ok(n.every((d, i) => i === 0 || Date.parse(d) - Date.parse(n[i - 1]) === 900_000));
+  assert.equal(nextRuns('pas un cron', 3), null); assert.equal(nextRuns('61 * * * *', 3), null);
 });

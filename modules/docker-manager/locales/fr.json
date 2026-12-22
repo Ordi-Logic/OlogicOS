@@ -32,7 +32,7 @@
   "save": "Enregistrer",
   "tabs": {
     "containers": "Conteneurs & Stacks",
-    "logs": "Logs",
+    "logs": "Console / Logs",
     "resources": "Images, volumes & réseaux",
     "swarm": "Swarm"
   },
@@ -90,6 +90,7 @@
     "partial": "Hôte très chargé : métriques limitées aux premiers conteneurs."
   },
   "actions": {
+    "console": "Console en direct",
     "start": "Démarrer",
     "stop": "Arrêter",
     "restart": "Redémarrer",

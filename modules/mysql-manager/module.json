@@ -257,6 +257,22 @@
         }
       },
       {
+        "name": "mysql_manager_run_write_query",
+        "description": "Exécute UNE requête d'ÉCRITURE (INSERT, UPDATE, DELETE, DDL) sur une base MySQL/MariaDB. Refusée (WRITE_DISABLED) tant que l'instance n'a pas activé « allowWriteQueries ». confirm=true obligatoire. Pour lire, utiliser mysql_manager_run_readonly_query. Action destructive : validation humaine requise, auditée (empreinte de la requête).",
+        "handler": "runWriteQuery",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": ["database", "sql", "confirm"],
+          "additionalProperties": false,
+          "properties": {
+            "database": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "sql": { "type": "string", "minLength": 1, "maxLength": 20000 },
+            "confirm": { "type": "boolean" }
+          }
+        }
+      },
+      {
         "name": "mysql_manager_run_readonly_query",
         "description": "Exécute UNE requête SELECT/WITH/VALUES/TABLE/SHOW/EXPLAIN/DESCRIBE dans START TRANSACTION READ ONLY (annulée par ROLLBACK, 15 s max, 100 lignes max). Toujours en lecture seule, quelle que soit la configuration de l'instance.",
         "handler": "runReadonlyQuery",

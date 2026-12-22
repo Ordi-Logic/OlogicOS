@@ -239,6 +239,36 @@
         }
       },
       {
+        "name": "linux_host_monitor_list_processes",
+        "description": "Liste les processus de l'hôte Linux (PID, utilisateur, %CPU, %mémoire, durée, commande), triés par CPU ou mémoire. Lecture seule.",
+        "handler": "listProcesses",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sort": { "enum": ["cpu", "mem"] },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "linux_host_monitor_signal_process",
+        "description": "Envoie un signal (TERM par défaut, ou KILL) à un processus de l'hôte via son PID (voir linux_host_monitor_list_processes). sshd/systemd/init sont protégés. confirm=true obligatoire. Action destructive : validation humaine requise.",
+        "handler": "signalProcess",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": ["pid", "confirm"],
+          "properties": {
+            "pid": { "type": "integer", "minimum": 2, "maximum": 4194304 },
+            "signal": { "enum": ["TERM", "KILL"] },
+            "confirm": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
         "name": "linux_host_monitor_get_topology_facts",
         "description": "Faits de topologie (contrat factsVersion 1) pour le module network-topology. Lecture seule.",
         "handler": "getTopologyFacts",

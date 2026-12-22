@@ -68,7 +68,8 @@
       "parallel": "Parallèle",
       "notify": "Envoyer une notification",
       "send_email": "Envoyer un courriel",
-      "store_file": "Sauvegarder un fichier"
+      "store_file": "Sauvegarder un fichier",
+      "generate_report": "Produire un rapport"
     }
   },
   "category": {
@@ -256,7 +257,8 @@
     "filePath": "Dossier",
     "fileName": "Nom du fichier",
     "fileType": "Type de contenu",
-    "fileContent": "Contenu (variables {{…}} acceptées)"
+    "fileContent": "Contenu (variables {{…}} acceptées)",
+    "cronDisabledByInterval": "La planification par intervalle fixe est utilisée : videz-la pour choisir une fréquence."
   },
   "errors": {
     "generic": "Une erreur est survenue.",
@@ -314,5 +316,41 @@
       "{{kind}}"
     ],
     "notification": "{{title}}"
+  },
+  "cron": {
+    "frequency": "Fréquence",
+    "every": "Toutes les",
+    "minutesN": "{{count}} minute(s)",
+    "atMinute": "À la minute",
+    "atTime": "À l'heure",
+    "dayOfMonth": "Jour du mois",
+    "days": "Jours de la semaine",
+    "invalid": "Expression cron invalide.",
+    "nextRuns": "Prochaines exécutions (fuseau du serveur : {{tz}})",
+    "mode": {
+      "minutes": "Toutes les N minutes",
+      "hourly": "Toutes les heures",
+      "daily": "Tous les jours",
+      "weekly": "Certains jours de la semaine",
+      "monthly": "Une fois par mois",
+      "custom": "Avancé (expression cron)"
+    },
+    "summary": {
+      "minutes": "Toutes les {{count}} minute(s).",
+      "hourly": "Toutes les heures, à la minute {{minute}}.",
+      "daily": "Tous les jours à {{time}}.",
+      "weekly": "Chaque semaine : {{days}}, à {{time}}.",
+      "monthly": "Le {{day}} de chaque mois à {{time}}."
+    }
+  },
+  "report": {
+    "instance": "Instance de rapports",
+    "template": "Rapport à produire",
+    "periodDays": "Période couverte (jours)",
+    "aiSummary": "Inclure le résumé IA",
+    "deliver": "Appliquer aussi la livraison du modèle (courriel, stockage…)",
+    "loadError": "Impossible de lister les rapports.",
+    "none": "Aucun modèle de rapport disponible : créez-en un dans le module Rapports.",
+    "hint": "Génère et archive le rapport choisi à chaque exécution de la règle."
   }
 }

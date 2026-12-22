@@ -7,6 +7,7 @@ Conventions locales (en plus du CLAUDE.md racine, qui prime).
   `utility('VACUUM (ANALYZE) "s"."t"')` pour la maintenance (motif strict côté connecteur).
 - **SQL d'origine utilisateur** (console, MCP, aperçu de table) : toujours `prepareReadOnly()` (`sqlscan.js`) puis `readOnlyQuery`. Ne jamais
   concaténer `BEGIN READ ONLY; …` ni appeler `client.query({ text, values: [] })` (protocole simple = instructions multiples).
+- **Écriture par l'IA** : `postgres_manager_run_write_query` (`destructive: true`) exige `allowWriteQueries === true` sur l'instance ET `confirm: true` ; audité (`query.write`, empreinte, jamais le SQL). `run_readonly_query` reste toujours en lecture seule.
 - **Identifiants** (schéma, table) : jamais interpolés tels quels — `RESOLVE_RELATION` (paramétrée) prouve l'existence, puis `quoteIdent` sur les noms renvoyés.
 - **Catalogue compatible 13 → 17+** : n'ajouter que des vues/colonnes présentes en 13 (pas de `pg_stat_io`, `query_id`, `pg_stat_checkpointer`,
   `pg_stat_database.session_*`) ; `queries.js` est testé pour cela. Compteurs 64 bits castés en `float8`.

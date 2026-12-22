@@ -223,6 +223,20 @@ test('instanceIds : un appel, plusieurs instances, échecs partiels isolés, exc
   assert.equal(bad.isError, true, 'arguments invalides rejetés avant tout appel');
 });
 
+test('instanceIds : une instance désactivée est ignorée sans erreur', async () => {
+  const { client, ops1, ops2, app, admin } = await setup();
+  const c = await client();
+  const off = await app.inject({ method: 'PATCH', url: `/api/instances/${ops2.id}`, headers: admin, payload: { enabled: false } });
+  assert.ok(off.statusCode < 300);
+  const r = await call(c, 'ops_status', { instanceIds: [ops1.id, ops2.id] });
+  assert.equal(r.isError, undefined);
+  const v = json(r);
+  assert.deepEqual([v.okCount, v.errorCount, v.skippedDisabled], [1, 0, 1]);
+  assert.equal(v.results.length, 1);
+  const none = await call(c, 'ops_status', { instanceIds: [ops2.id] });
+  assert.equal(none.isError, true);
+});
+
 test('validation : instanceId manquant/inconnu/désactivé/autre module, arguments invalides', async () => {
   const { client, ops1, oth, app, admin } = await setup();
   const c = await client();

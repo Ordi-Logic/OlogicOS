@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { getI18n } from 'react-i18next';
 import fr from '../../locales/fr.json';
 import en from '../../locales/en.json';
@@ -313,5 +313,169 @@ describe('sélecteur de workflow du chat', () => {
     render(<WorkflowPicker value="supprime" onChange={() => {}} />);
     const select = await screen.findByTestId('chat-workflow') as HTMLSelectElement;
     expect(select.value).toBe('supprime');
+  });
+});
+
+describe('onglets Routeur et Spécialistes', () => {
+  const spec = (o: Record<string, unknown>) => ({ id: 'general', builtin: true, icon: 'layers', name: null, enabled: true, moduleIds: [], categories: [], prompt: 'P', defaultPrompt: 'P', toolNames: [], recipeIds: [], customized: false, model: null, ...o });
+  it('le routeur : charge les réglages globaux, clé jamais affichée, enregistre, teste et réinitialise', async () => {
+    apiFetch.mockImplementation(async (url: string, o?: { method?: string }) => {
+      if (url.includes('/router') && !o?.method) return { config: { routingEnabled: true, routingMinConfidence: 0.3, intentSameAsMain: false, intentProviderType: 'ollama', intentBaseUrl: 'http://10.0.0.6:11434', intentApiKey: '********', intentModelName: 'qwen', intentTemperature: 0, intentTimeoutSec: 30, routerPrompt: '' }, custom: true, defaultPrompt: 'DEF' };
+      if (url.endsWith('/test-connection')) return { ok: true, reachable: true, modelFound: true, jsonOutput: true, code: null };
+      return { ok: true };
+    });
+    const { RouterTab } = await import('./RouterTab');
+    render(<RouterTab />);
+    const key = await screen.findByLabelText(fr.workflow.router.apiKey) as HTMLInputElement;
+    expect(key.value).toBe('');
+    fireEvent.change(screen.getByLabelText(fr.workflow.router.prompt), { target: { value: 'Route {max}' } });
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.router.save }));
+    await waitFor(() => expect(apiFetch.mock.calls.some((c) => c[1]?.method === 'PUT')).toBe(true));
+    const put = apiFetch.mock.calls.find((c) => c[1]?.method === 'PUT')![1].json;
+    expect(put.routerPrompt).toBe('Route {max}'); expect(put.intentApiKey).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: fr.settings.intent.test }));
+    await waitFor(() => expect(screen.getByTestId('intent-test-result').textContent).toMatch(/oui/));
+    expect(apiFetch.mock.calls.find((c) => String(c[0]).endsWith('/test-connection'))![1].json.target).toBe('intent');
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.router.reset }));
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.router.confirmReset }));
+    await waitFor(() => expect(apiFetch.mock.calls.some((c) => String(c[0]).endsWith('/router/reset'))).toBe(true));
+  });
+  it('le périmètre se choisit dans des listes, s\'affiche en chips et détaille les recettes', async () => {
+    const list = [spec({ id: 'general' }), spec({ id: 'infra', recipeIds: ['ops.backup'], moduleIds: ['ops'] })];
+    apiFetch.mockImplementation(async (url: string, o?: { method?: string }) => {
+      if (url.endsWith('/tools')) return { tools: [{ name: 'ops_status' }, { name: 'ops_restart' }], modules: [{ id: 'ops' }, { id: 'core' }] };
+      if (url.endsWith('/recipes')) return { recipes: [{ id: 'ops.backup', moduleId: 'ops', category: 'infra', builtin: false, description: 'Sauvegarde', triggers: ['sauvegarde'], tools: ['ops_status'], steps: ['Vérifier', 'Lancer'] }], modules: [{ id: 'ops', category: 'infra' }], categories: ['infra'] };
+      if (url.endsWith('/specialists') && !o?.method) return { specialists: list, max: 20 };
+      return { ok: true, specialist: list[0] };
+    });
+    const { SpecialistsTab } = await import('./SpecialistsTab');
+    render(<SpecialistsTab onChanged={() => {}} />);
+    fireEvent.click(await screen.findByTestId('spec-item-infra'));
+    expect(await screen.findByTestId('spec-modules-chip-ops')).toBeTruthy();
+    const tools = within(screen.getByTestId('spec-tools')).getByRole('combobox');
+    fireEvent.focus(tools); fireEvent.change(tools, { target: { value: 'restart' } });
+    fireEvent.click(await screen.findByRole('button', { name: /ops_restart/ }));
+    expect(screen.getByTestId('spec-tools-chip-ops_restart')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Retirer ops_restart/ }));
+    expect(screen.queryByTestId('spec-tools-chip-ops_restart')).toBeNull();
+    const det = await screen.findByTestId('spec-recipe-ops.backup');
+    expect(det.textContent).toMatch(/Sauvegarde/); expect(det.textContent).toMatch(/sauvegarde/); expect(det.textContent).toMatch(/Lancer/); expect(det.textContent).toMatch(/ops_status/);
+  });
+  it('les spécialistes : liste dynamique, ajout, validation, suppression et réinitialisation avec confirmation', async () => {
+    let list = [spec({ id: 'general' }), spec({ id: 'infra', customized: true, name: null }), spec({ id: 'backups', builtin: false, name: { fr: 'Sauvegardes', en: 'Backups' }, defaultPrompt: null })];
+    apiFetch.mockImplementation(async (url: string, o?: { method?: string; json?: Record<string, unknown> }) => {
+      if (url.endsWith('/tools')) return { tools: [{ name: 'ops_status' }], modules: [{ id: 'ops' }] };
+      if (url.endsWith('/specialists') && !o?.method) return { specialists: list, max: 20 };
+      if (o?.method === 'DELETE') { list = list.filter((s) => !url.endsWith(`/${s.id}`)); return { ok: true }; }
+      return { ok: true, specialist: list[0] };
+    });
+    const { SpecialistsTab } = await import('./SpecialistsTab');
+    render(<SpecialistsTab onChanged={() => {}} />);
+    expect(await screen.findByTestId('spec-item-backups')).toBeTruthy();
+    expect(screen.getByTestId('spec-item-backups').textContent).toMatch(/Sauvegardes/);
+    // Nouveau : identifiant invalide ⇒ enregistrement bloqué.
+    fireEvent.click(screen.getByTestId('spec-add'));
+    fireEvent.change(screen.getByLabelText(/^Identifiant \(a-z/), { target: { value: 'Bad Id' } });
+    expect((screen.getByRole('button', { name: fr.workflow.specialists.save }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Identifiant \(a-z/), { target: { value: 'nouveau' } });
+    fireEvent.change(screen.getByLabelText(/^Nom \(français\)/), { target: { value: 'Nouveau' } });
+    fireEvent.change(screen.getByLabelText(fr.workflow.specialists.prompt), { target: { value: 'Specialist role: x' } });
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.specialists.save }));
+    await waitFor(() => expect(apiFetch.mock.calls.some((c) => String(c[0]).endsWith('/specialists/nouveau') && c[1]?.method === 'PUT')).toBe(true));
+    const body = apiFetch.mock.calls.find((c) => String(c[0]).endsWith('/specialists/nouveau'))![1].json;
+    expect(body.name).toEqual({ fr: 'Nouveau', en: 'Nouveau' }); expect(body.model).toBeNull();
+    // Suppression d'un personnalisé : confirmation requise.
+    fireEvent.click(await screen.findByTestId('spec-item-backups'));
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.specialists.delete }));
+    expect(apiFetch.mock.calls.some((c) => c[1]?.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.specialists.confirmDelete }));
+    await waitFor(() => expect(apiFetch.mock.calls.some((c) => String(c[0]).endsWith('/specialists/backups') && c[1]?.method === 'DELETE')).toBe(true));
+    // Réinitialisation d'un défaut modifié.
+    fireEvent.click(await screen.findByTestId('spec-item-infra'));
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.specialists.reset }));
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.specialists.confirmReset }));
+    await waitFor(() => expect(apiFetch.mock.calls.some((c) => String(c[0]).endsWith('/specialists/infra/reset'))).toBe(true));
+  });
+  it('l\'éditeur expose les quatre onglets et garde le canevas monté', async () => {
+    apiFetch.mockImplementation(async (url: string) => (url.endsWith('/workflows') ? { workflows: [] } : url.includes('/workflows/') ? { workflow: wf(), published: true, builtin: true } : url.endsWith('/specialists') ? { specialists: [], max: 20 } : { tools: [], modules: [] }));
+    const { WorkflowEditor } = await import('./WorkflowEditor');
+    render(<WorkflowEditor onClose={() => {}} />);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([fr.workflow.tabs.workflow, fr.workflow.tabs.router, fr.workflow.tabs.specialists, fr.workflow.tabs.recipes]);
+    fireEvent.click(screen.getByTestId('wf-tab-specialists'));
+    expect(await screen.findByTestId('specialists-tab')).toBeTruthy();
+    expect(screen.getByTestId('workflow-editor')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('wf-tab-workflow'));
+    await waitFor(() => expect(screen.queryByTestId('specialists-tab')).toBeNull());
+  });
+});
+
+describe('onglet Recettes', () => {
+  const cat = (extra: Record<string, unknown>[] = []) => ({
+    recipes: [
+      { id: 'provision-test-service', moduleId: null, category: null, builtin: true, description: 'Déployer', triggers: ['sandbox'], tools: ['core_create_instance'], steps: ['Choisir', 'Déployer'] },
+      ...extra,
+    ], modules: [], categories: [],
+  });
+  it('liste en lecture seule les recettes intégrées, duplique en copie personnalisée et enregistre', async () => {
+    let list: Record<string, unknown>[] = [];
+    apiFetch.mockImplementation(async (url: string, o?: { method?: string; json?: Record<string, unknown> }) => {
+      if (url.endsWith('/tools')) return { tools: [{ name: 'ops_status' }, { name: 'core_create_instance' }], modules: [] };
+      if (url.endsWith('/recipes') && !o?.method) return cat(list);
+      if (url.includes('/recipes/custom/') && o?.method === 'PUT') {
+        list = [{ id: `custom.${url.split('/').pop()}`, moduleId: null, category: null, builtin: false, custom: true, enabled: true, description: String(o.json?.description), triggers: o.json?.triggers, tools: o.json?.tools, steps: o.json?.steps }];
+        return { ok: true };
+      }
+      return { ok: true };
+    });
+    const { RecipesTab } = await import('./RecipesTab');
+    render(<RecipesTab />);
+    // Recette intégrée : lecture seule (aucun bouton Enregistrer), détails visibles.
+    expect((await screen.findByTestId('recipe-readonly')).textContent).toMatch(/Déployer|Choisir/);
+    expect(screen.queryByRole('button', { name: fr.workflow.recipes.save })).toBeNull();
+    fireEvent.click(screen.getByTestId('recipe-duplicate'));
+    // Copie : identifiant dérivé conforme, champs éditables, étapes reprises.
+    const slug = (await screen.findByPlaceholderText('backup-check')) as HTMLInputElement;
+    expect(slug.value).toBe('provision-test-service-copy');
+    expect((screen.getByLabelText(fr.workflow.recipes.stepN.replace('{{n}}', '1')) as HTMLTextAreaElement).value).toBe('Choisir');
+    // Identifiant invalide ou aucune étape ⇒ enregistrement bloqué.
+    fireEvent.change(slug, { target: { value: 'Bad Id' } });
+    expect((screen.getByRole('button', { name: fr.workflow.recipes.save }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(slug, { target: { value: 'my-recipe' } });
+    expect((screen.getByRole('button', { name: fr.workflow.recipes.save }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.recipes.save }));
+    await waitFor(() => expect(apiFetch.mock.calls.some((c) => c[1]?.method === 'PUT')).toBe(true));
+    const call = apiFetch.mock.calls.find((c) => c[1]?.method === 'PUT')!;
+    expect(String(call[0])).toMatch(/\/recipes\/custom\/my-recipe$/);
+    expect(call[1].json.steps).toEqual(['Choisir', 'Déployer']); expect(call[1].json.persistent).toBeUndefined();
+    // Après rechargement la recette est listée sous `custom.` et reste éditable.
+    expect(await screen.findByTestId('recipe-item-custom.my-recipe')).toBeTruthy();
+  });
+  it('ajouter, réordonner et retirer des étapes ; supprimer demande une confirmation', async () => {
+    let list: Record<string, unknown>[] = [{ id: 'custom.a-b', moduleId: null, category: null, builtin: false, custom: true, enabled: true, description: 'd', triggers: [], tools: [], steps: ['un', 'deux'] }];
+    apiFetch.mockImplementation(async (url: string, o?: { method?: string }) => {
+      if (url.endsWith('/tools')) return { tools: [], modules: [] };
+      if (url.endsWith('/recipes') && !o?.method) return cat(list);
+      if (o?.method === 'DELETE') { list = []; return { ok: true }; }
+      return { ok: true };
+    });
+    const { RecipesTab } = await import('./RecipesTab');
+    render(<RecipesTab />);
+    fireEvent.click(await screen.findByTestId('recipe-item-custom.a-b'));
+    const step = (n: number) => screen.getByLabelText(fr.workflow.recipes.stepN.replace('{{n}}', String(n))) as HTMLTextAreaElement;
+    fireEvent.click(screen.getAllByRole('button', { name: fr.workflow.recipes.moveDown })[0]);
+    expect(step(1).value).toBe('deux'); expect(step(2).value).toBe('un');
+    fireEvent.click(screen.getByTestId('recipe-add-step'));
+    expect(step(3).value).toBe('');
+    fireEvent.click(screen.getAllByRole('button', { name: fr.workflow.recipes.removeStep })[2]);
+    expect(screen.queryByLabelText(fr.workflow.recipes.stepN.replace('{{n}}', '3'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.recipes.delete }));
+    expect(apiFetch.mock.calls.some((c) => c[1]?.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: fr.workflow.recipes.confirmDelete }));
+    await waitFor(() => expect(apiFetch.mock.calls.some((c) => c[1]?.method === 'DELETE' && /\/recipes\/custom\/a-b$/.test(String(c[0])))).toBe(true));
+  });
+  it('FR et EN : mêmes clés workflow.recipes et onglet déclaré', () => {
+    expect(Object.keys(en.workflow.recipes).sort()).toEqual(Object.keys(fr.workflow.recipes).sort());
+    expect(en.workflow.tabs.recipes).toBeTruthy(); expect(fr.workflow.tabs.recipes).toBeTruthy();
+    for (const k of ['invalid_recipe', 'too_many_recipes', 'recipe_in_use']) { expect((en.workflow.errors as Record<string, string>)[k]).toBeTruthy(); expect((fr.workflow.errors as Record<string, string>)[k]).toBeTruthy(); }
   });
 });

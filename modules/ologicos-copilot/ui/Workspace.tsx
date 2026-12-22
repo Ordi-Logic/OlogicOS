@@ -8,6 +8,7 @@ import { ChatFlow } from './components/ChatFlow';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { MemoryPanel } from './components/MemoryPanel';
 import { WorkflowEditor } from './workflow/WorkflowEditor';
+import { registerSpecialistNames } from './specialistNames';
 import { WorkflowPicker } from './components/WorkflowPicker';
 
 /** OlogicOS Co-Pilot : historique | discussion | inspecteur MCP. */
@@ -37,7 +38,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const refreshList = useCallback(() => { void api.conversations().then((r) => setList(r.conversations)).catch(() => {}); }, []);
   const refreshCatalog = useCallback(() => { void api.tools().then(setCatalog).catch(() => {}); }, []);
   const chat = useChat(refreshList);
-  useEffect(() => { refreshList(); refreshCatalog(); }, [refreshList, refreshCatalog]);
+  useEffect(() => { refreshList(); refreshCatalog(); void api.specialists().then((r) => registerSpecialistNames(r.specialists)).catch(() => {}); }, [refreshList, refreshCatalog]);
 
   useEffect(() => { if (chat.conv.id) setWorkflowChoice(chat.conv.workflowId ?? ''); }, [chat.conv.id, chat.conv.workflowId]);
 

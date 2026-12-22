@@ -12,8 +12,7 @@
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [
-      {"id": "api", "label": {"fr": "Clé API du modèle", "en": "Model API key"}, "accepts": [{"type": "api_token", "map": {"token": "apiKey"}}]},
-      {"id": "intent", "label": {"fr": "Clé API du routeur d'intention", "en": "Intent router API key"}, "accepts": [{"type": "api_token", "map": {"token": "intentApiKey"}}]}
+      {"id": "api", "label": {"fr": "Clé API du modèle", "en": "Model API key"}, "accepts": [{"type": "api_token", "map": {"token": "apiKey"}}]}
     ],
     "schema": [
       { "key": "instanceName", "type": "string", "label": "module.fields.instanceName", "required": true },
@@ -25,15 +24,6 @@
       { "key": "maxToolIterations", "type": "number", "label": "module.fields.maxToolIterations", "min": 1, "max": 20, "default": 8 },
       { "key": "requireApprovalForDangerousTools", "type": "boolean", "label": "module.fields.requireApprovalForDangerousTools", "default": true },
       { "key": "systemPromptOverride", "type": "string", "label": "module.fields.systemPromptOverride" },
-      { "key": "routingEnabled", "type": "boolean", "label": "module.fields.routingEnabled", "default": true },
-      { "key": "routingMinConfidence", "type": "number", "label": "module.fields.routingMinConfidence", "min": 0, "max": 1, "default": 0.3 },
-      { "key": "intentSameAsMain", "type": "boolean", "label": "module.fields.intentSameAsMain", "default": true },
-      { "key": "intentProviderType", "type": "select", "label": "module.fields.intentProviderType", "options": ["ollama", "openai-compatible", "anthropic"] },
-      { "key": "intentBaseUrl", "type": "string", "label": "module.fields.intentBaseUrl" },
-      { "key": "intentApiKey", "type": "secret", "label": "module.fields.intentApiKey", "encrypted": true },
-      { "key": "intentModelName", "type": "string", "label": "module.fields.intentModelName" },
-      { "key": "intentTemperature", "type": "number", "label": "module.fields.intentTemperature", "min": 0, "max": 0.1, "default": 0 },
-      { "key": "intentTimeoutSec", "type": "number", "label": "module.fields.intentTimeoutSec", "min": 3, "max": 120, "default": 30 },
       { "key": "ignoreSslErrors", "type": "boolean", "label": "module.fields.ignoreSslErrors", "default": false },
       { "key": "showPipelineDefault", "type": "boolean", "label": "module.fields.showPipelineDefault", "default": false },
       { "key": "workflowId", "type": "string", "label": "module.fields.workflowId" }
@@ -42,7 +32,7 @@
   "events": [
     "ologicos-copilot.stream-chunk", "ologicos-copilot.stream-done", "ologicos-copilot.tool-executing", "ologicos-copilot.tool-result",
     "ologicos-copilot.approval-required", "ologicos-copilot.approval-resolved", "ologicos-copilot.error", "ologicos-copilot.tool-audit", "ologicos-copilot.pipeline-step",
-    "ologicos-copilot.run-started", "ologicos-copilot.question-required", "ologicos-copilot.question-resolved", "ologicos-copilot.tasks-updated", "ologicos-copilot.followups-changed", "ologicos-copilot.workflow-saved"
+    "ologicos-copilot.run-started", "ologicos-copilot.question-required", "ologicos-copilot.question-resolved", "ologicos-copilot.tasks-updated", "ologicos-copilot.followups-changed", "ologicos-copilot.workflow-saved", "ologicos-copilot.recipe-saved"
   ],
   "mcp": {
     "tools": [

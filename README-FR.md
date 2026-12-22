@@ -99,7 +99,7 @@ OlogicOS existe en trois éditions. L'édition est définie par une clé de lice
 **Après expiration**, une *période de grâce* de 14 jours conserve tous les droits et affiche un bandeau ambre dans *Paramètres système → Licence & Édition*. Ensuite, les limites Community s'appliquent aux nouveaux ajouts uniquement : supervision, alertes et sauvegardes ne sont jamais interrompues.
 
 - **Activer** : *Paramètres système → Licence & Édition* (admin) — collez la clé ; elle s'applique immédiatement, sans redémarrage.
-- **Émettre des clés** (éditeur) : `node scripts/generate-license.js --client "Acme" --tier pro --instances 25 --months 12` — voir [docs/licences.md](docs/licences.md).
+- **Émettre des clés** (éditeur) : `node scripts-private/generate-license.js --client "Acme" --tier pro --instances 25 --months 12` — voir [docs/licences.md](docs/licences.md).
 
 ---
 

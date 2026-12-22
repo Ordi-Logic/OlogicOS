@@ -1,5 +1,5 @@
 // Registres IEEE (MA-L 24 bits, MA-M 28 bits, MA-S 36 bits) : CSV « Registry,Assignment,Organization Name,Organization Address ».
-// Fonctions pures, partagées par le script de génération (scripts/update-oui.mjs) et la mise à jour depuis l'interface.
+// Fonctions pures, partagées par le script de génération (scripts-private/update-oui.mjs) et la mise à jour depuis l'interface.
 export const REGISTRIES = {
   l: { bits: 24, hex: 6, url: 'https://standards-oui.ieee.org/oui/oui.csv' },
   m: { bits: 28, hex: 7, url: 'https://standards-oui.ieee.org/oui28/mam.csv' },

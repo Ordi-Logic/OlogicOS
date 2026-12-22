@@ -1,6 +1,6 @@
 // Intégration RÉELLE du module postgres-manager contre un vrai PostgreSQL (opt-in).
 //   TEST_PG_URI=postgres://superuser:pw@127.0.0.1:5432/postgres [TEST_PG_MAJOR=17] node --test src/postgres-real.test.js
-// Lancé par scripts/test-postgres-real.sh sur des conteneurs jetables (13 et 17). Sans TEST_PG_URI : tout est ignoré.
+// Lancé par scripts-private/test-postgres-real.sh sur des conteneurs jetables (13 et 17). Sans TEST_PG_URI : tout est ignoré.
 // Ne crée et ne supprime QUE le rôle et la base `ologicos_test_<aléa>`. Aucune autre base n'est touchée.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

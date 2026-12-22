@@ -1,17 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPublicKey, createPrivateKey } from 'node:crypto';
 import { verifyLicenseKey } from './format.js';
 
-const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../scripts/generate-license.js');
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../scripts-private/generate-license.js');
+const HAS_CLI = existsSync(CLI); // sous-module privé : absent des clones publics
 const run = (...args) => execFileSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
 
-test('CLI éditeur : init-keys (0600) → génération → clé acceptée par le vérificateur du produit', () => {
+test('CLI éditeur : init-keys (0600) → génération → clé acceptée par le vérificateur du produit', { skip: !HAS_CLI && 'sous-module scripts-private absent' }, () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'lic-'));
   const key = path.join(dir, 'sub', 'priv.pem');
   const out = path.join(dir, 'license.txt');

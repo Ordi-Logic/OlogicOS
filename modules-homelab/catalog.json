@@ -1,0 +1,265 @@
+{
+  "edition": "homelab",
+  "modules": [
+    {
+      "id": "adguard-home",
+      "name": {
+        "fr": "AdGuard Home",
+        "en": "AdGuard Home"
+      },
+      "description": {
+        "fr": "Supervision et administration d'instances AdGuard Home : DNS, journal des requêtes, réécritures locales, listes de filtrage",
+        "en": "Monitoring and administration of AdGuard Home instances: DNS, query log, local rewrites, filter lists"
+      },
+      "version": "1.0.0",
+      "category": "network"
+    },
+    {
+      "id": "cloudflare",
+      "name": {
+        "fr": "Cloudflare",
+        "en": "Cloudflare"
+      },
+      "description": {
+        "fr": "Gestion des zones et enregistrements DNS Cloudflare, DNS dynamique (DDNS), cache, sécurité de zone, tunnels et journal d'audit via l'API Cloudflare",
+        "en": "Manage Cloudflare DNS zones and records, dynamic DNS (DDNS), cache, zone security, tunnels and the audit log through the Cloudflare API"
+      },
+      "version": "1.0.0",
+      "category": "network"
+    },
+    {
+      "id": "docker-manager",
+      "name": {
+        "fr": "Docker Manager (multi-hôtes)",
+        "en": "Docker Manager (multi-host)"
+      },
+      "description": {
+        "fr": "Supervision et administration de moteurs Docker locaux ou distants (SSH, socket local, proxy TCP) : conteneurs, stacks Compose, logs, images, volumes et réseaux",
+        "en": "Monitor and administer local or remote Docker engines (SSH, local socket, TCP proxy): containers, Compose stacks, logs, images, volumes and networks"
+      },
+      "version": "1.0.0",
+      "category": "virtualization"
+    },
+    {
+      "id": "ftp-server",
+      "name": {
+        "fr": "Serveur FTP / FTPS",
+        "en": "FTP / FTPS server"
+      },
+      "description": {
+        "fr": "Serveur FTP (mode passif) avec FTPS explicite : une racine et des sous-dossiers montés depuis les sources du gestionnaire de fichiers, chacun avec ses droits. Public ou protégé par comptes.",
+        "en": "FTP server (passive mode) with explicit FTPS: a root and sub-folders mounted from file manager sources, each with its own rights. Public or protected by accounts."
+      },
+      "version": "0.1.0",
+      "category": "server"
+    },
+    {
+      "id": "home-assistant",
+      "name": {
+        "fr": "Home Assistant",
+        "en": "Home Assistant"
+      },
+      "description": {
+        "fr": "Domotique, énergie et environnement en temps réel : capteurs, prises connectées, thermostats, ouvrants, caméras, scènes et scripts d'instances Home Assistant via WebSocket persistant (sans polling)",
+        "en": "Real-time home automation, energy and environment: sensors, smart plugs, thermostats, covers, cameras, scenes and scripts from Home Assistant instances over a persistent WebSocket (no polling)"
+      },
+      "version": "1.0.0",
+      "category": "iot"
+    },
+    {
+      "id": "it-tools",
+      "name": {
+        "fr": "Boîte à Outils TI",
+        "en": "IT Toolbox"
+      },
+      "description": {
+        "fr": "Utilitaires réseau, sécurité et développement, sans aucun service tiers",
+        "en": "Network, security and developer utilities, with no third-party service"
+      },
+      "version": "1.0.0",
+      "category": "tools"
+    },
+    {
+      "id": "jellyfin",
+      "name": {
+        "fr": "Jellyfin",
+        "en": "Jellyfin"
+      },
+      "description": {
+        "fr": "Supervision des lectures en direct, du transcodage, des bibliothèques et des tâches planifiées de serveurs Jellyfin",
+        "en": "Monitoring of live playback, transcoding, libraries and scheduled tasks on Jellyfin servers"
+      },
+      "version": "1.0.0",
+      "category": "media"
+    },
+    {
+      "id": "linux-host-monitor",
+      "name": {
+        "fr": "Linux Host Monitor (hôtes distants)",
+        "en": "Linux Host Monitor (remote hosts)"
+      },
+      "description": {
+        "fr": "Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus et redémarrage",
+        "en": "Agentless (SSH) monitoring and maintenance of Linux machines: metrics, updates, systemd services, processes and reboot"
+      },
+      "version": "1.0.0",
+      "category": "system"
+    },
+    {
+      "id": "network-scanner",
+      "name": {
+        "fr": "Découverte réseau & scanner de ports",
+        "en": "Network discovery & port scanner"
+      },
+      "description": {
+        "fr": "Inventaire des hôtes, scan de ports, identification de services et détection de dérive par segment réseau.",
+        "en": "Host inventory, port scan, service identification and drift detection per network segment."
+      },
+      "version": "1.0.0",
+      "category": "network"
+    },
+    {
+      "id": "opnsense",
+      "name": {
+        "fr": "OPNsense",
+        "en": "OPNsense"
+      },
+      "description": {
+        "fr": "Supervision et configuration de pare-feux OPNsense via l'API REST",
+        "en": "Monitoring and configuration of OPNsense firewalls through the REST API"
+      },
+      "version": "1.1.0",
+      "category": "network"
+    },
+    {
+      "id": "ping-monitor",
+      "name": {
+        "fr": "Surveillance réseau",
+        "en": "Network monitor"
+      },
+      "description": {
+        "fr": "Disponibilité et latence de cibles HTTP(S), TCP et ICMP",
+        "en": "Availability and latency of HTTP(S), TCP and ICMP targets"
+      },
+      "version": "1.0.0",
+      "category": "network"
+    },
+    {
+      "id": "plex",
+      "name": {
+        "fr": "Plex Media Server",
+        "en": "Plex Media Server"
+      },
+      "description": {
+        "fr": "Supervision des lectures en direct, du transcodage, des bibliothèques et de la maintenance de serveurs Plex Media Server",
+        "en": "Live playback, transcoding, library and maintenance monitoring for Plex Media Server instances"
+      },
+      "version": "1.0.0",
+      "category": "media"
+    },
+    {
+      "id": "printers",
+      "name": {
+        "fr": "Imprimantes réseau",
+        "en": "Network printers"
+      },
+      "description": {
+        "fr": "Supervision et impression sur imprimantes réseau (SNMP Printer-MIB, IPP/IPPS, JetDirect) : consommables, bacs, compteurs, alertes et impression de rapports PDF",
+        "en": "Network printer monitoring and printing (SNMP Printer-MIB, IPP/IPPS, JetDirect): supplies, trays, counters, alerts and PDF report printing"
+      },
+      "version": "1.0.0",
+      "category": "network"
+    },
+    {
+      "id": "proxmox-ve",
+      "name": {
+        "fr": "Proxmox VE",
+        "en": "Proxmox VE"
+      },
+      "description": {
+        "fr": "Supervision et administration de serveurs et clusters Proxmox VE via l'API REST",
+        "en": "Monitoring and administration of Proxmox VE servers and clusters through the REST API"
+      },
+      "version": "1.1.0",
+      "category": "virtualization"
+    },
+    {
+      "id": "qbittorrent",
+      "name": {
+        "fr": "qBittorrent",
+        "en": "qBittorrent"
+      },
+      "description": {
+        "fr": "Supervision et pilotage de clients qBittorrent (WebUI API v2) : débits, torrents, mode vitesse alternative, ajout et contrôle",
+        "en": "Monitor and control qBittorrent clients (WebUI API v2): speeds, torrents, alternative speed mode, adding and managing downloads"
+      },
+      "version": "1.0.0",
+      "category": "media"
+    },
+    {
+      "id": "seaweedfs",
+      "name": {
+        "fr": "SeaweedFS",
+        "en": "SeaweedFS"
+      },
+      "description": {
+        "fr": "Stockage objet distribué : supervision, identités S3, buckets, volumes et installation Docker ou native.",
+        "en": "Distributed object storage: monitoring, S3 identities, buckets, volumes and Docker or native install."
+      },
+      "version": "0.1.0",
+      "category": "storage"
+    },
+    {
+      "id": "truenas",
+      "name": {
+        "fr": "TrueNAS",
+        "en": "TrueNAS"
+      },
+      "description": {
+        "fr": "Supervision et administration de serveurs TrueNAS Scale / Core : pools ZFS, datasets, disques, snapshots, services et alertes",
+        "en": "Monitoring and administration of TrueNAS Scale / Core servers: ZFS pools, datasets, disks, snapshots, services and alerts"
+      },
+      "version": "1.0.0",
+      "category": "storage"
+    },
+    {
+      "id": "voip-ms",
+      "name": {
+        "fr": "VoIP.ms",
+        "en": "VoIP.ms"
+      },
+      "description": {
+        "fr": "Téléphonie IP et passerelle SMS : solde, sous-comptes SIP, numéros DID, appels, messagerie vocale",
+        "en": "IP telephony and SMS gateway: balance, SIP sub-accounts, DID numbers, calls, voicemail"
+      },
+      "version": "1.0.0",
+      "category": "telephony"
+    },
+    {
+      "id": "web-server",
+      "name": {
+        "fr": "Serveur web",
+        "en": "Web server"
+      },
+      "description": {
+        "fr": "Publie en HTTP/HTTPS les fichiers d'une source du gestionnaire de fichiers : FQDN, ports, certificats, authentification et statistiques.",
+        "en": "Publishes the files of a file-manager source over HTTP/HTTPS: FQDN, ports, certificates, authentication and statistics."
+      },
+      "version": "0.1.0",
+      "category": "server"
+    },
+    {
+      "id": "wordpress",
+      "name": {
+        "fr": "WordPress",
+        "en": "WordPress"
+      },
+      "description": {
+        "fr": "Gérez et surveillez des sites WordPress via leur API REST native : articles, brouillons, commentaires, extensions, santé et latence.",
+        "en": "Manage and monitor WordPress sites through their native REST API: posts, drafts, comments, plugins, health and latency."
+      },
+      "version": "1.0.0",
+      "category": "operations"
+    }
+  ]
+}

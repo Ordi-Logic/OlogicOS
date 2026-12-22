@@ -9,17 +9,17 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as V from '../../../modules/network-devices/backend/validate.js';
-import * as P from '../../../modules/network-devices/backend/drivers/common.js';
-import * as D from '../../../modules/network-devices/backend/drivers/dhcp.js';
-import { resolveEndpoints } from '../../../modules/network-devices/backend/endpoints.js';
-import { candidateFeatures, driverFor } from '../../../modules/network-devices/backend/drivers/index.js';
-import { snmpMac } from '../../../modules/network-devices/backend/snmp.js';
-import { SEED_MODELS } from '../../../modules/network-devices/backend/seed.js';
-import { buildSnapshot, collect, rate } from '../../../modules/network-devices/backend/collect.js';
-import * as A from '../../../modules/network-devices/backend/actions.js';
-import * as Mo from '../../../modules/network-devices/backend/models.js';
-import { stateOf, forget } from '../../../modules/network-devices/backend/state.js';
+import * as V from '../../../modules-pro/network-devices/backend/validate.js';
+import * as P from '../../../modules-pro/network-devices/backend/drivers/common.js';
+import * as D from '../../../modules-pro/network-devices/backend/drivers/dhcp.js';
+import { resolveEndpoints } from '../../../modules-pro/network-devices/backend/endpoints.js';
+import { candidateFeatures, driverFor } from '../../../modules-pro/network-devices/backend/drivers/index.js';
+import { snmpMac } from '../../../modules-pro/network-devices/backend/snmp.js';
+import { SEED_MODELS } from '../../../modules-pro/network-devices/backend/seed.js';
+import { buildSnapshot, collect, rate } from '../../../modules-pro/network-devices/backend/collect.js';
+import * as A from '../../../modules-pro/network-devices/backend/actions.js';
+import * as Mo from '../../../modules-pro/network-devices/backend/models.js';
+import { stateOf, forget } from '../../../modules-pro/network-devices/backend/state.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const cleanups = [];
@@ -544,7 +544,7 @@ test('TIMEOUT CLI : l\'étape bloquée est renvoyée (ici : attente du prompt ap
 });
 
 test('prompts : fins de ligne « \\n\\r » du vrai SG350X (régression : « Délai dépassé » après terminal datadump)', async () => {
-  const { driverFor } = await import('../../../modules/network-devices/backend/drivers/index.js');
+  const { driverFor } = await import('../../../modules-pro/network-devices/backend/drivers/index.js');
   const old = /(?:^|\n)[^\s\n]*(?:\([\w\-/. ]+\))?[>#]\s*$/; // ancien motif
   const captured = ['\r\n\r\r\n\r\nSG350X-48FP-01#', 'terminal datadump\r\n\n\rSG350X-48FP-01#', 'show vlan\r\nout\r\n\n\rSG350X-48FP-01(config-if)#', '\r\n\rSG350X-48FP-01>'];
   assert.equal(old.test(captured[1]), false, 'l\'ancien motif ne reconnaissait pas ce prompt');

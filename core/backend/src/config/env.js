@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import { resolveModuleRoots } from './module-roots.js';
 
 const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
 const bool = (v, d) => (v === undefined || v === '' ? d : ['1', 'true', 'yes'].includes(String(v).toLowerCase()));
@@ -55,7 +56,8 @@ export function loadConfig(env = process.env) {
     masterKeyId: env.MASTER_ENCRYPTION_KEY_ID ?? 'k1',
     // Anciennes clés pour la rotation : "k0:<hex>,k-1:<hex>"
     oldKeys: env.OLD_ENCRYPTION_KEYS ?? '',
-    modulesDir: env.MODULES_DIR ?? fileURLToPath(new URL('../../../../modules', import.meta.url)),
+    // Liste de racines de modules (par édition) : `MODULES_DIRS` > `MODULES_DIR` > modules, modules-homelab, modules-pro, modules-enterprise.
+    modulesDir: resolveModuleRoots(env),
     // Application web compilée à servir (vide ou absente = API seule). Défaut : core/frontend/dist du dépôt.
     frontendDir: env.FRONTEND_DIR ?? fileURLToPath(new URL('../../../frontend/dist', import.meta.url)),
     corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),

@@ -1,9 +1,9 @@
 // Les collecteurs qui lisent un seuil via ctx.getInstanceAlertThreshold gardent leur valeur historique en repli.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normFiltering } from '../../../../modules/adguard-home/backend/collectors.js';
-import { buildSnapshot as backupSnapshot } from '../../../../modules/backup-monitor/backend/collect.js';
-import { transitions as truenasTransitions } from '../../../../modules/truenas/backend/collect.js';
+import { normFiltering } from '../../../../modules-homelab/adguard-home/backend/collectors.js';
+import { buildSnapshot as backupSnapshot } from '../../../../modules-pro/backup-monitor/backend/collect.js';
+import { transitions as truenasTransitions } from '../../../../modules-homelab/truenas/backend/collect.js';
 
 test('adguard-home : ancienneté maximale des listes (7 j par défaut, surchargeable)', () => {
   const now = Date.parse('2026-01-20T00:00:00Z');
@@ -37,7 +37,7 @@ test('truenas : température disque (50 °C par défaut, surchargeable)', () => 
 });
 
 test('linux-host-monitor : seuil d\'occupation disque (85 % par défaut, surchargeable)', async () => {
-  const { transitions } = await import('../../../../modules/linux-host-monitor/backend/collect.js');
+  const { transitions } = await import('../../../../modules-homelab/linux-host-monitor/backend/collect.js');
   const run = (diskHighPct) => {
     const emitted = [];
     const st = { diskHigh: new Set(), rebootRequired: false, failedUnits: new Set(), ...(diskHighPct ? { diskHighPct } : {}) };

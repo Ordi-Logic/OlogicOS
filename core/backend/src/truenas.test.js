@@ -9,9 +9,9 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as V from '../../../modules/truenas/backend/validate.js';
-import * as C from '../../../modules/truenas/backend/collectors.js';
-import { baseUrlOf, enc } from '../../../modules/truenas/backend/client.js';
+import * as V from '../../../modules-homelab/truenas/backend/validate.js';
+import * as C from '../../../modules-homelab/truenas/backend/collectors.js';
+import { baseUrlOf, enc } from '../../../modules-homelab/truenas/backend/client.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const KEY = '1-TN-very-secret-api-key';

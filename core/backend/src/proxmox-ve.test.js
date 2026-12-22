@@ -16,10 +16,10 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as C from '../../../modules/proxmox-ve/backend/collectors.js';
-import * as V from '../../../modules/proxmox-ve/backend/validate.js';
-import { buildSnapshot } from '../../../modules/proxmox-ve/backend/collect.js';
-import { baseUrlOf } from '../../../modules/proxmox-ve/backend/client.js';
+import * as C from '../../../modules-homelab/proxmox-ve/backend/collectors.js';
+import * as V from '../../../modules-homelab/proxmox-ve/backend/validate.js';
+import { buildSnapshot } from '../../../modules-homelab/proxmox-ve/backend/collect.js';
+import { baseUrlOf } from '../../../modules-homelab/proxmox-ve/backend/client.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const TOKEN_ID = 'root@pam!ologicos'; const SECRET = 'PVESECRET-very-secret-value';

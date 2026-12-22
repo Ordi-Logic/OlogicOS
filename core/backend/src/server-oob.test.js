@@ -13,9 +13,9 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as V from '../../../modules/server-oob/backend/validate.js';
-import * as R from '../../../modules/server-oob/backend/redfish.js';
-import * as I from '../../../modules/server-oob/backend/ipmi.js';
+import * as V from '../../../modules-pro/server-oob/backend/validate.js';
+import * as R from '../../../modules-pro/server-oob/backend/redfish.js';
+import * as I from '../../../modules-pro/server-oob/backend/ipmi.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const PASS = 'BMC-SECRET-pass-123';

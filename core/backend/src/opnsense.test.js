@@ -14,12 +14,12 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as C from '../../../modules/opnsense/backend/collectors.js';
-import * as A from '../../../modules/opnsense/backend/actions.js';
-import * as P from '../../../modules/opnsense/backend/plugins.js';
-import * as Acme from '../../../modules/opnsense/backend/acme.js';
-import * as Haproxy from '../../../modules/opnsense/backend/haproxy.js';
-import * as F from '../../../modules/opnsense/backend/firmware.js';
+import * as C from '../../../modules-homelab/opnsense/backend/collectors.js';
+import * as A from '../../../modules-homelab/opnsense/backend/actions.js';
+import * as P from '../../../modules-homelab/opnsense/backend/plugins.js';
+import * as Acme from '../../../modules-homelab/opnsense/backend/acme.js';
+import * as Haproxy from '../../../modules-homelab/opnsense/backend/haproxy.js';
+import * as F from '../../../modules-homelab/opnsense/backend/firmware.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const KEY = 'AKEY-test-key'; const SECRET = 'ASECRET-very-secret-value';

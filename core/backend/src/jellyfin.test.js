@@ -9,10 +9,10 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as V from '../../../modules/jellyfin/backend/validate.js';
-import * as P from '../../../modules/jellyfin/backend/parse.js';
-import { baseUrlOf } from '../../../modules/jellyfin/backend/client.js';
-import { transitions } from '../../../modules/jellyfin/backend/collect.js';
+import * as V from '../../../modules-homelab/jellyfin/backend/validate.js';
+import * as P from '../../../modules-homelab/jellyfin/backend/parse.js';
+import { baseUrlOf } from '../../../modules-homelab/jellyfin/backend/client.js';
+import { transitions } from '../../../modules-homelab/jellyfin/backend/collect.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const KEY = 'JF-very-secret-api-key';

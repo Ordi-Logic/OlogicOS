@@ -8,7 +8,7 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import { mapError, normalizeBaseUrl } from '../../../modules/wordpress/backend/client.js';
+import { mapError, normalizeBaseUrl } from '../../../modules-homelab/wordpress/backend/client.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const USER = 'editor';

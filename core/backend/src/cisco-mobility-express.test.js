@@ -9,13 +9,13 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as V from '../../../modules/cisco-mobility-express/backend/validate.js';
-import * as P from '../../../modules/cisco-mobility-express/backend/parsers.js';
-import { modelInfo, modelKey } from '../../../modules/cisco-mobility-express/backend/models.js';
-import { collect } from '../../../modules/cisco-mobility-express/backend/collect.js';
-import * as A from '../../../modules/cisco-mobility-express/backend/actions.js';
-import { openAireos } from '../../../modules/cisco-mobility-express/backend/session.js';
-import { stateOf } from '../../../modules/cisco-mobility-express/backend/state.js';
+import * as V from '../../../modules-pro/cisco-mobility-express/backend/validate.js';
+import * as P from '../../../modules-pro/cisco-mobility-express/backend/parsers.js';
+import { modelInfo, modelKey } from '../../../modules-pro/cisco-mobility-express/backend/models.js';
+import { collect } from '../../../modules-pro/cisco-mobility-express/backend/collect.js';
+import * as A from '../../../modules-pro/cisco-mobility-express/backend/actions.js';
+import { openAireos } from '../../../modules-pro/cisco-mobility-express/backend/session.js';
+import { stateOf } from '../../../modules-pro/cisco-mobility-express/backend/state.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const cleanups = [];
@@ -426,7 +426,7 @@ test('MCP : outils d\'action masqués aux clés en lecture seule', async () => {
 });
 
 test('handlers MCP : statut, filtres clients, recherche, actions auditées (instance résolue)', async () => {
-  const M = await import('../../../modules/cisco-mobility-express/backend/mcp.js');
+  const M = await import('../../../modules-pro/cisco-mobility-express/backend/mcp.js');
   const { w, ctx, events, instance } = setup();
   const mctx = { ...ctx, instance: instance() };
   const st = await M.getControllerStatus({}, mctx);

@@ -1,6 +1,6 @@
 ---
 paths:
-  - "modules/**"
+  - "modules*/**"
   - "core/backend/src/module-loader/**"
   - "core/shared/**"
 ---

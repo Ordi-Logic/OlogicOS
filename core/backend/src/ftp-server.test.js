@@ -12,9 +12,9 @@ import { createListenerManager } from './listeners/index.js';
 import { createStorageService } from './storage/service.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
-import { createRuntime } from '../../../modules/ftp-server/backend/runtime.js';
-import { readConfig, parseMounts, parseAccounts } from '../../../modules/ftp-server/backend/config.js';
-import { createTree, resolvePath, FtpError } from '../../../modules/ftp-server/backend/ftp/vfs.js';
+import { createRuntime } from '../../../modules-homelab/ftp-server/backend/runtime.js';
+import { readConfig, parseMounts, parseAccounts } from '../../../modules-homelab/ftp-server/backend/config.js';
+import { createTree, resolvePath, FtpError } from '../../../modules-homelab/ftp-server/backend/ftp/vfs.js';
 
 const cleanups = [];
 afterEach(async () => { while (cleanups.length) await cleanups.pop()(); });

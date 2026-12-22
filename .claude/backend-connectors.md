@@ -1,7 +1,7 @@
 ---
 paths:
   - "core/backend/**"
-  - "modules/*/backend/**"
+  - "modules*/*/backend/**"
   - "core/shared/**"
 ---
 

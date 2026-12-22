@@ -9,10 +9,10 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as V from '../../../modules/qbittorrent/backend/validate.js';
-import * as P from '../../../modules/qbittorrent/backend/parse.js';
-import { baseUrlOf, formBody, multipartBody, usesStopStart } from '../../../modules/qbittorrent/backend/client.js';
-import { transitions } from '../../../modules/qbittorrent/backend/collect.js';
+import * as V from '../../../modules-homelab/qbittorrent/backend/validate.js';
+import * as P from '../../../modules-homelab/qbittorrent/backend/parse.js';
+import { baseUrlOf, formBody, multipartBody, usesStopStart } from '../../../modules-homelab/qbittorrent/backend/client.js';
+import { transitions } from '../../../modules-homelab/qbittorrent/backend/collect.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const USER = 'admin'; const PASS = 'qbit-very-secret-pass';

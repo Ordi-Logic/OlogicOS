@@ -13,4 +13,4 @@ Calqué sur `plex` (REST `ctx.connectors.rest`, tick 5 s espacé par `pollingInt
 - **Erreurs HTTP** : jamais 401 vers le navigateur ; mauvais identifiants → 502 `AUTH`.
 - **MCP** : `qbittorrent_control_torrents` `destructive: true`.
 - **Mongo** : `samples` (7 j), `state` (sans `torrents` au-delà de 2000), `actions` (30 j).
-- **Tests** : `core/backend/src/qbittorrent.test.js` (faux serveur), `modules/qbittorrent/ui/qbittorrent.test.tsx`.
+- **Tests** : `core/backend/src/qbittorrent.test.js` (faux serveur), `modules-homelab/qbittorrent/ui/qbittorrent.test.tsx`.

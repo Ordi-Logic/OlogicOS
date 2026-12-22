@@ -5,8 +5,9 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import Ajv from 'ajv';
 import { semanticErrors } from '../module-loader/index.js';
 import { applySlot, slotsOf } from './slots.js';
+import path from 'node:path';
+import { listModuleDirs } from '../test-module-paths.js';
 
-const dir = new URL('../../../../modules/', import.meta.url);
 const validate = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(readFileSync(new URL('../../../shared/schemas/module.schema.json', import.meta.url))));
 const sample = {
   username_password: { username: 'u', password: 'p' },
@@ -16,8 +17,7 @@ const sample = {
   certificate: { certificatePem: 'c', privateKeyPem: 'k' },
   secure_note: { content: 'mongodb://u:p@h/db' },
 };
-const manifests = readdirSync(dir).filter((d) => !d.startsWith('_') && existsSync(new URL(`${d}/module.json`, dir)))
-  .map((d) => [d, JSON.parse(readFileSync(new URL(`${d}/module.json`, dir)))]);
+const manifests = listModuleDirs().map(({ id, dir }) => [id, JSON.parse(readFileSync(path.join(dir, 'module.json')))]);
 const withSlots = manifests.filter(([, m]) => slotsOf(m).length);
 
 test('les modules à secrets déclarent des credentialSlots', () => {

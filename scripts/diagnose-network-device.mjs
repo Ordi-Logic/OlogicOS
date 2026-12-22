@@ -5,9 +5,9 @@
 // Variables : ND_HOST, ND_USER, ND_PASSWORD, ND_ENABLE (optionnel), ND_MODEL (défaut cisco-sg350x-48p), ND_PORT (22), ND_TELNET=1.
 import { createSshConnector } from '../core/backend/src/connectors/ssh.js';
 import { createTelnetConnector } from '../core/backend/src/connectors/telnet.js';
-import { SEED_MODELS } from '../modules/network-devices/backend/seed.js';
-import { driverFor } from '../modules/network-devices/backend/drivers/index.js';
-import { openCli } from '../modules/network-devices/backend/session.js';
+import { SEED_MODELS } from '../modules-pro/network-devices/backend/seed.js';
+import { driverFor } from '../modules-pro/network-devices/backend/drivers/index.js';
+import { openCli } from '../modules-pro/network-devices/backend/session.js';
 
 const env = process.env;
 if (!env.ND_HOST || !env.ND_USER || !env.ND_PASSWORD) { console.error('ND_HOST, ND_USER et ND_PASSWORD sont requis.'); process.exit(2); }

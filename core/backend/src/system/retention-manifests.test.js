@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { applyRetention } from './retention.js';
+import { listModuleDirs } from '../test-module-paths.js';
 
-const root = fileURLToPath(new URL('../../../../modules/', import.meta.url));
-const ids = readdirSync(root).filter((d) => !d.startsWith('_') && existsSync(`${root}${d}/module.json`));
-const manifests = ids.map((id) => JSON.parse(readFileSync(`${root}${id}/module.json`, 'utf8')));
+const dirs = Object.fromEntries(listModuleDirs().map(({ id, dir }) => [id, dir]));
+const ids = Object.keys(dirs);
+const manifests = ids.map((id) => JSON.parse(readFileSync(`${dirs[id]}/module.json`, 'utf8')));
 
 test('aucun manifeste ne fixe ttlDays sur samples', () => {
   const pinned = manifests.filter((m) => (m.collections ?? []).some((c) => c.name === 'samples' && c.ttlDays !== undefined)).map((m) => m.id);
@@ -16,7 +17,7 @@ test('aucun manifeste ne fixe ttlDays sur samples', () => {
 
 test('aucun module ne purge samples avec une durée en dur', () => {
   const offenders = ids.filter((id) => {
-    const f = `${root}${id}/backend/state.js`;
+    const f = `${dirs[id]}/backend/state.js`;
     return existsSync(f) && /samples['\)]*\?\.deleteMany\(\{ ts: \{ \$lt/.test(readFileSync(f, 'utf8'));
   });
   assert.deepEqual(offenders, []);

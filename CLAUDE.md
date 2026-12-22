@@ -1,6 +1,6 @@
 # CLAUDE.md — Constitution technique OlogicOS (Ordi-Logic)
 
-Architecture, invariants et conventions globales : **toute modification de code doit les respecter**. Spécificités par module : `modules/<id>/CLAUDE.md` · API détaillées : `.claude/rules/` · Détail étendu : `docs/`.
+Architecture, invariants et conventions globales : **toute modification de code doit les respecter**. Spécificités par module : `modules*/<id>/CLAUDE.md` · API détaillées : `.claude/rules/` · Détail étendu : `docs/`.
 
 ## Délégation aux sous-agents (économie de tokens)
 - `ologicos-explorer` : toute recherche de fichiers, traçage de routes, vérification de schémas MongoDB ou inspection de > 2 fichiers avant d'éditer.
@@ -8,14 +8,14 @@ Architecture, invariants et conventions globales : **toute modification de code 
 - N'ouvre pas de gros fichiers ni ne lance de tests bruyants dans le contexte principal si l'un d'eux peut synthétiser.
 
 ## 1. Vision & monorepo (npm workspaces)
-**OlogicOS** : WebOS modulaire + Serveur MCP centralisé. `core/` est un chef d'orchestre **agnostique** : aucune logique métier d'équipement/service dans le cœur, tout est dans `/modules/*`.
+**OlogicOS** : WebOS modulaire + Serveur MCP centralisé. `core/` est un chef d'orchestre **agnostique** : aucune logique métier d'équipement/service dans le cœur, tout est dans les dossiers de modules (`modules*/`).
 - Identité : scope npm `@ologicos/*`, serveur MCP `ologicos-mcp-server`, outils du cœur `ologicos_*`, module `ologicos-copilot`, env `OLOGICOS_*`. Aucune référence à l'ancien nom provisoire.
 - `core/backend` : Node.js ESM, Fastify, driver `mongodb` natif (**Mongoose interdit**), Socket.io, Event Bus, Scheduler, MCP, connecteurs mutualisés.
 - `core/frontend` : React, TypeScript strict, Vite, Tailwind, Zustand, i18next. `core/shared` : JSON Schemas (`module.schema.json`) et types.
-- `modules/*` : autonomes, auto-découverts au démarrage (backend) et via `import.meta.glob` (frontend).
+- `modules/` (requis par le système, pour tous), `modules-homelab/`, `modules-pro/`, `modules-enterprise/` : modules autonomes répartis par édition, chacun avec un `catalog.json` (`npm run catalog`) ; auto-découverts au démarrage (backend, `MODULES_DIRS`) et via `import.meta.glob` (frontend). Détail : `docs/organisation-modules.md`.
 
 ## 2. Règles d'Or (non négociables)
-1. **Isolation Core/Modules** : aucun import en dur `core ↔ module` (hors `@ologicos/sdk` en UI) ; découverte par scan de `/modules/*/module.json` (sauf `_template`). Un module n'importe **jamais** de driver brut (`ssh2`, `net-snmp`, `mongodb`, `mssql`…) ni de socket direct : tout passe par `ctx`.
+1. **Isolation Core/Modules** : aucun import en dur `core ↔ module` (hors `@ologicos/sdk` en UI) ; découverte par scan de `modules*/*/module.json` (sauf `_template`). Un module n'importe **jamais** de driver brut (`ssh2`, `net-snmp`, `mongodb`, `mssql`…) ni de socket direct : tout passe par `ctx`.
 2. **Multi-instance** : 1 à N instances en base (`ModuleInstance`) sauf `"singleton": true`. Aucune config d'équipement en dur ni dans `.env`.
 3. **Sécurité & moindre privilège**
    - **Chiffrement** : champs `"encrypted": true` / `"type": "secret"` en AES-256-GCM (`{v: keyId, iv, tag, ct}`) avant insertion, masqués `"********"` en `GET` (jamais réutilisés si l'hôte/URL change).
@@ -26,7 +26,7 @@ Architecture, invariants et conventions globales : **toute modification de code 
 4. **FR/EN & multi-thème** : zéro texte en dur en React (`useTranslation('mod:<id>')`, `locales/fr.json` + `en.json`) ; zéro couleur hex en dur (tokens `hud-*` : `bg-hud-surface`, `text-hud-primary`, `border-hud-accent`, `shadow-hud-glow`, `text-hud-ok|warn|danger`…).
 
 ## 3. Contrat d'un module
-`modules/<id>/` : `module.json` (validé par `core/shared/schemas/module.schema.json`), `backend/{index,routes,jobs,mcp}.js` (`index.js` exporte `register(ctx)`), `ui/{Widget,Workspace,Settings?}.tsx`, `locales/{fr,en}.json`. Création : `npm run new-module <id>` (`docs/creer-un-module.md`).
+`modules*/<id>/` : `module.json` (validé par `core/shared/schemas/module.schema.json`), `backend/{index,routes,jobs,mcp}.js` (`index.js` exporte `register(ctx)`), `ui/{Widget,Workspace,Settings?}.tsx`, `locales/{fr,en}.json`. Création : `npm run new-module <id> [-- --edition homelab|pro|enterprise]` (`docs/creer-un-module.md`).
 - `ctx` de base : `{ moduleId, router, connectors, db, events, scheduler, crypto, logger, getInstance, getInstanceAlertThreshold }`. `db` préfixe `mod_<moduleId>_*` + filtre `instanceId` ; `getInstance(id)` déchiffre les secrets côté backend uniquement.
 - Cycle de vie : `register()` peut retourner `onInstanceDisabled(id)`, `onInstanceRemoved(id)`, `instanceHostname(id)`.
 - Manifeste invalide : ignoré avec log, jamais de crash du cœur. IDs réservés : `ologicos`, `core`, `system`, `api`, `mcp`.

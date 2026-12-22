@@ -2,6 +2,7 @@ import { createInstancesIndex } from './instances-index.js';
 import { readdir, readFile, access } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { normalizeRoots } from '../config/module-roots.js';
 import { Readable } from 'node:stream';
 import Ajv from 'ajv';
 import { createUsersFacade } from './users-facade.js';
@@ -119,7 +120,8 @@ export function semanticErrors(manifest, dirName) {
 }
 
 /**
- * Auto-découverte de modulesDir/*. Un module invalide est consigné en erreur,
+ * Auto-découverte de <racine>/* pour chaque racine de `modulesDir` (string ou liste : modules, modules-homelab, modules-pro…).
+ * Un id présent dans deux racines : la première gagne, la seconde est ignorée (erreur journalisée). Un module invalide est consigné en erreur,
  * jamais fatal pour le cœur. Retourne le registre (Map moduleId → entrée).
  */
 /** Principal d'un appel `ctx.mcp` : borné par `modules` / `role` quand le module agit pour un utilisateur ou une clé. */
@@ -143,14 +145,24 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
   const log = app.log;
   const usersFacade = users ? createUsersFacade({ users, crypto, groups, groupResolver }) : null;
 
-  const dirs = (await readdir(modulesDir, { withFileTypes: true }).catch(() => []))
-    .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.') && (!include || include.includes(d.name)))
-    .map((d) => d.name)
-    .sort();
+  const found = new Map(); // id → { dir, root }
+  const perRoot = {};
+  for (const root of normalizeRoots(modulesDir)) {
+    const names = (await readdir(root, { withFileTypes: true }).catch(() => []))
+      .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.') && (!include || include.includes(d.name)))
+      .map((d) => d.name);
+    for (const name of names) {
+      if (found.has(name)) { log.error({ moduleId: name, ignored: path.join(root, name), kept: found.get(name).dir }, 'module en double entre racines : ignoré'); continue; }
+      found.set(name, { dir: path.join(root, name), root: path.basename(root) });
+      perRoot[path.basename(root)] = (perRoot[path.basename(root)] ?? 0) + 1;
+    }
+  }
+  if (!include) log.info({ perRoot }, 'modules découverts par racine');
+  const dirs = [...found.keys()].sort();
 
   for (const dirName of dirs) {
-    const dir = path.join(modulesDir, dirName);
-    const entry = { moduleId: dirName, dir, manifest: null, status: 'error', error: null, handlers: { jobs: {}, mcp: {} } };
+    const { dir, root: rootName } = found.get(dirName);
+    const entry = { moduleId: dirName, dir, root: rootName, manifest: null, status: 'error', error: null, handlers: { jobs: {}, mcp: {} } };
     registry.set(dirName, entry);
     try {
       const manifestPath = path.join(dir, 'module.json');

@@ -9,12 +9,12 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as V from '../../../modules/docker-manager/backend/validate.js';
-import * as S from '../../../modules/docker-manager/backend/stacks.js';
-import * as AL from '../../../modules/docker-manager/backend/alerts.js';
-import * as M from '../../../modules/docker-manager/backend/mcp.js';
-import { registerLogStreams } from '../../../modules/docker-manager/backend/logs.js';
-import { stateOf } from '../../../modules/docker-manager/backend/state.js';
+import * as V from '../../../modules-homelab/docker-manager/backend/validate.js';
+import * as S from '../../../modules-homelab/docker-manager/backend/stacks.js';
+import * as AL from '../../../modules-homelab/docker-manager/backend/alerts.js';
+import * as M from '../../../modules-homelab/docker-manager/backend/mcp.js';
+import { registerLogStreams } from '../../../modules-homelab/docker-manager/backend/logs.js';
+import { stateOf } from '../../../modules-homelab/docker-manager/backend/state.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const KEY = '-----BEGIN OPENSSH PRIVATE KEY-----\nSECRET-KEY-MATERIAL\n-----END OPENSSH PRIVATE KEY-----';
@@ -317,7 +317,7 @@ test('logs en direct : privé par utilisateur, rôles, plafond, fermeture à la 
 });
 
 // ── Déploiement ────────────────────────────────────────────────────────────────────────
-import { parseCompose } from '../../../modules/docker-manager/backend/compose.js';
+import { parseCompose } from '../../../modules-homelab/docker-manager/backend/compose.js';
 
 const YAML_OK = 'services:\n  db:\n    image: postgres:16\n    environment:\n      POSTGRES_PASSWORD: ${PW}\n    volumes:\n      - data:/var/lib/postgresql/data\n  app:\n    image: nginx:alpine\n    depends_on: [db]\n    ports:\n      - "8088:80"\nvolumes:\n  data:\n';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -372,7 +372,7 @@ test('stack : validation des ports, déploiement, secrets masqués en lecture', 
 });
 
 test('stacks-store : secrets chiffrés en base, masqués en lecture, déchiffrés pour le redéploiement', async () => {
-  const { saveStack, loadStack } = await import('../../../modules/docker-manager/backend/stacks-store.js');
+  const { saveStack, loadStack } = await import('../../../modules-homelab/docker-manager/backend/stacks-store.js');
   const docs = new Map();
   const col = { updateOne: async (f, u) => { docs.set(f.stackName, { ...u.$set }); }, findOne: async (f) => docs.get(f.stackName) ?? null };
   const crypto = createCrypto({ masterKey: 'e'.repeat(64) });
@@ -428,7 +428,7 @@ test('MCP : prune sans confirm refusé par le handler lui-même (hors validation
 });
 
 // ── Modification d'un conteneur existant ────────────────────────────────────────────────────
-const RC = await import('../../../modules/docker-manager/backend/recreate.js');
+const RC = await import('../../../modules-homelab/docker-manager/backend/recreate.js');
 const OLD_ID = 'ddd'.padEnd(64, '0');
 function editWorld({ host = {}, config = {}, mounts, running = true, fail = {}, newRunning = true, labels = {} } = {}) {
   const calls = [];
@@ -572,7 +572,7 @@ test('modification HTTP : RBAC et 202', async () => {
 
 test('déploiement : conteneur qui ne reste pas démarré → événement final « error » avec code (conteneur et stack)', async () => {
   process.env.DEPLOY_VERIFY_MS = '0';
-  const { startDeploy } = await import('../../../modules/docker-manager/backend/deployer.js');
+  const { startDeploy } = await import('../../../modules-homelab/docker-manager/backend/deployer.js');
   for (const [kind, input] of [['container', { name: 'crashy', image: 'busybox' }], ['stack', { stackName: 'demo', composeYaml: 'services:\n  a:\n    image: busybox\n' }]]) {
     const dock = fakeConnector(); const orig = dock.client;
     dock.client = (t) => ({ ...orig(t), inspect: async (id) => ({ ...INSPECT(id), State: { Running: false, Status: 'exited', ExitCode: 1 } }) });
@@ -588,7 +588,7 @@ test('déploiement : conteneur qui ne reste pas démarré → événement final 
 });
 
 test('ports : plages 50000-50100 dépliées (hôte et conteneur), erreurs sur plages incohérentes', async () => {
-  const { normContainerSpec } = await import('../../../modules/docker-manager/backend/deploy-validate.js');
+  const { normContainerSpec } = await import('../../../modules-homelab/docker-manager/backend/deploy-validate.js');
   const spec = normContainerSpec({ name: 'a', image: 'nginx', ports: [{ hostPort: '50000-50100', containerPort: '50000-50100', protocol: 'udp' }, { hostPort: 80, containerPort: 8080 }] }, {});
   assert.equal(spec.ports.length, 102);
   assert.deepEqual([spec.ports[0].hostPort, spec.ports[100].containerPort, spec.ports[100].protocol], [50000, 50100, 'udp']);

@@ -12,11 +12,11 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import { sanitizeFacts } from '../../../modules/network-topology/backend/facts.js';
-import { validateLayout } from '../../../modules/network-topology/backend/validate.js';
+import { sanitizeFacts } from '../../../modules-pro/network-topology/backend/facts.js';
+import { validateLayout } from '../../../modules-pro/network-topology/backend/validate.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
-const REAL = fileURLToPath(new URL('../../../modules/network-topology', import.meta.url));
+const REAL = fileURLToPath(new URL('../../../modules-pro/network-topology', import.meta.url));
 const cleanups = [];
 afterEach(async () => { while (cleanups.length) await cleanups.pop()(); });
 

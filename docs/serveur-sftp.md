@@ -1,4 +1,4 @@
-# Serveur SFTP (`modules/sftp-server`)
+# Serveur SFTP (`modules-pro/sftp-server`)
 
 Serveur SFTP (SSH File Transfer Protocol) qui expose des sources du gestionnaire de fichiers. Calqué sur le [Serveur FTP](serveur-ftp.md) : mêmes montages (racine facultative + sous-dossiers, droits et comptes par montage, option « sous-dossier par utilisateur »), mêmes plafonds de partage des sources, mêmes comptes — avec en plus l'**authentification par clé SSH**.
 

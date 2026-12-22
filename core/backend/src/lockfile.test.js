@@ -7,13 +7,16 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const json = (p) => JSON.parse(readFileSync(root + p, 'utf8'));
 
-test('chaque workspace de modules/ figure dans package-lock.json', () => {
+const ROOTS = ['modules', 'modules-homelab', 'modules-pro', 'modules-enterprise'];
+
+test('chaque workspace de modules*/ figure dans package-lock.json', () => {
   const lock = json('package-lock.json').packages;
-  const dirs = readdirSync(root + 'modules').filter((d) => d !== '_template' && existsSync(`${root}modules/${d}/package.json`));
+  const dirs = ROOTS.filter((r) => existsSync(root + r))
+    .flatMap((r) => readdirSync(root + r).filter((d) => d !== '_template' && existsSync(`${root}${r}/${d}/package.json`)).map((d) => `${r}/${d}`));
   assert.ok(dirs.length > 10);
   const missing = dirs.filter((d) => {
-    const { name } = json(`modules/${d}/package.json`);
-    return !lock[`modules/${d}`] || lock[`node_modules/${name}`]?.resolved !== `modules/${d}`;
+    const { name } = json(`${d}/package.json`);
+    return !lock[d] || lock[`node_modules/${name}`]?.resolved !== d;
   });
   assert.deepEqual(missing, [], 'lancez `npm install --package-lock-only`');
 });

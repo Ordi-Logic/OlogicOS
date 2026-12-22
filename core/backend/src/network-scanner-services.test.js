@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createInstancesIndex, portsOf, targetsOfUri } from './module-loader/instances-index.js';
-import { detectServices, createSemaphore, matches, SERVICE_SIGNATURES } from '../../../modules/network-scanner/backend/serviceFingerprinter.js';
-import { deduplicateWithConfiguredInstances, ignoreKey } from '../../../modules/network-scanner/backend/dedup.js';
+import { detectServices, createSemaphore, matches, SERVICE_SIGNATURES } from '../../../modules-homelab/network-scanner/backend/serviceFingerprinter.js';
+import { deduplicateWithConfiguredInstances, ignoreKey } from '../../../modules-homelab/network-scanner/backend/dedup.js';
 
 const mkCtx = ({ http = {}, tcp = {} } = {}) => ({
   connectors: {
@@ -91,7 +91,7 @@ test('imprimantes : IPP (631) → module printers + modèle ; JetDirect 9100 seu
 });
 
 test('index : URI secrète (targetUriKey) → hôtes/ports seulement, l\'instance Mongo existante est « managed »', async () => {
-  const manifest = JSON.parse(await readFile(new URL('../../../modules/mongodb-manager/module.json', import.meta.url)));
+  const manifest = JSON.parse(await readFile(new URL('../../../modules-pro/mongodb-manager/module.json', import.meta.url)));
   const uris = { a: 'mongodb://admin:p%40ss@192.168.40.146:27017/?authSource=admin', b: 'mongodb://u:x@10.0.0.1:27017,10.0.0.2:27018/db?replicaSet=rs0' };
   const idx = createInstancesIndex({
     registry: new Map([['mongodb-manager', { status: 'loaded', manifest }]]),

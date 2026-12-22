@@ -1,7 +1,7 @@
 // Une imprimante qui ne répond pas ne doit ni bloquer les notifications, ni masquer les canaux déjà livrés.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deliverArchive } from '../../../modules/report-builder/backend/delivery.js';
+import { deliverArchive } from '../../../modules-pro/report-builder/backend/delivery.js';
 
 test('impression bloquée : notifications envoyées, seul le canal print est en TIMEOUT', async () => {
   const sent = [];

@@ -9,6 +9,7 @@ import { createCrypto } from '../crypto/index.js';
 import { hashPassword } from '../auth/password.js';
 import { createScopedDb } from './scoped-db.js';
 import { validateConfig } from '../instances/validate.js';
+import { moduleUrl } from '../test-module-paths.js';
 
 // ---------- Modules fictifs ----------
 const manifest = (id, extra = {}) => ({
@@ -247,14 +248,14 @@ export async function register() {
 });
 
 test('cycle de vie : home-assistant ferme sa session, les modules à état purgent le leur', async () => {
-  const root = new URL('../../../../modules/', import.meta.url);
+  const modUrl = (id, rel) => moduleUrl(id, rel);
   const ctx = { router: new Proxy({}, { get: () => () => () => {} }), events: { on() {} }, realtime: { onClientMessage() {}, onSocketDisconnect() {} }, logger: { warn() {}, info() {}, child() { return this; } } };
-  const ha = await (await import(new URL('home-assistant/backend/index.js', root))).register(ctx);
-  const state = await import(new URL('home-assistant/backend/state.js', root));
+  const ha = await (await import(modUrl('home-assistant', 'backend/index.js'))).register(ctx);
+  const state = await import(modUrl('home-assistant', 'backend/state.js'));
   assert.equal(ha.onInstanceDisabled, state.forgetSession);
   assert.equal(ha.onInstanceRemoved, state.forgetInstance);
   for (const id of ['adguard-home', 'backup-monitor', 'cisco-mobility-express', 'docker-manager', 'jellyfin', 'linux-host-monitor', 'mongodb-manager', 'mysql-manager', 'network-devices', 'network-scanner', 'opnsense', 'ping-monitor', 'plex', 'postgres-manager', 'printers', 'proxmox-ve', 'qbittorrent', 'server-oob', 'sqlserver-manager', 'truenas', 'voip-ms', 'windows']) {
-    const reg = await (await import(new URL(`${id}/backend/index.js`, root))).register(ctx);
-    assert.equal(reg.onInstanceRemoved, (await import(new URL(`${id}/backend/state.js`, root))).forget, id);
+    const reg = await (await import(modUrl(id, 'backend/index.js'))).register(ctx);
+    assert.equal(reg.onInstanceRemoved, (await import(modUrl(id, 'backend/state.js'))).forget, id);
   }
 });

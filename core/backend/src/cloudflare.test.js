@@ -8,10 +8,10 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as D from '../../../modules/cloudflare/backend/dns.js';
-import * as Z from '../../../modules/cloudflare/backend/zone.js';
-import { parseNames } from '../../../modules/cloudflare/backend/ddns.js';
-import { mapError, setThrottle } from '../../../modules/cloudflare/backend/client.js';
+import * as D from '../../../modules-homelab/cloudflare/backend/dns.js';
+import * as Z from '../../../modules-homelab/cloudflare/backend/zone.js';
+import { parseNames } from '../../../modules-homelab/cloudflare/backend/ddns.js';
+import { mapError, setThrottle } from '../../../modules-homelab/cloudflare/backend/client.js';
 
 setThrottle(0);
 const ROOT = 'root-key-0123456789-abcdefghij';

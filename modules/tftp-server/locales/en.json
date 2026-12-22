@@ -1,0 +1,266 @@
+{
+  "module": {
+    "name": "TFTP server",
+    "description": "TFTP server (UDP) exposing a single file manager source, built for PXE/iPXE network boot: ready-to-deploy templates (netboot.xyz, iPXE, pxelinux, GRUB, WinPE) and DHCP configuration help.",
+    "fields": {
+      "port": "UDP listen port (69 = standard TFTP)",
+      "bindAddress": "Listen address (default 0.0.0.0)",
+      "source": "Exposed file source",
+      "rootPath": "Root folder inside the source (optional)",
+      "readOnly": "Read-only (recommended)",
+      "publicHost": "Server address announced to DHCP (IP or name)",
+      "httpBaseUrl": "HTTP base URL for iPXE/WinPE menus (optional)",
+      "ipAllow": "Allowed addresses (IP/CIDR, comma-separated)",
+      "ipDeny": "Denied addresses (IP/CIDR)",
+      "maxBlksize": "Maximum negotiable block size (bytes)",
+      "maxWindowsize": "Maximum window size (blocks, 1 = classic)",
+      "timeoutSec": "Retransmission timeout (seconds)",
+      "retries": "Retransmissions before giving up",
+      "maxSessions": "Maximum simultaneous transfers",
+      "maxPerIp": "Simultaneous transfers per IP (0 = unlimited)",
+      "maxFileMb": "Maximum received file size (MB)",
+      "allowNetascii": "Accept netascii mode"
+    }
+  },
+  "title": "TFTP server",
+  "empty": "No TFTP server yet. Add one with the button below.",
+  "addInstance": "Add an instance",
+  "tabs": {
+    "status": "Server",
+    "templates": "Templates",
+    "dhcp": "DHCP",
+    "log": "Log"
+  },
+  "status": {
+    "port": "port {{port}}",
+    "address": "Address",
+    "host": "<server>",
+    "satellite": "satellite",
+    "portLabel": "Listening",
+    "listening": "listening",
+    "source": "Exposed source",
+    "mode": "Mode",
+    "readOnly": "read-only",
+    "readWrite": "read/write",
+    "transfers": "Transfers in progress"
+  },
+  "actions": {
+    "apply": "Apply now"
+  },
+  "widget": {
+    "transfers": "transfers",
+    "summary": "{{read}} served · {{denied}} denied · {{errors}} errors",
+    "servers": "{{count}} server(s) · {{down}} down"
+  },
+  "chart": {
+    "transfer": "Bytes transferred"
+  },
+  "traffic": {
+    "range": "Period",
+    "ranges": {
+      "1h": "1 hour",
+      "24h": "24 hours",
+      "7d": "7 days",
+      "30d": "30 days"
+    },
+    "transfers": "Transfers",
+    "peak": "Peak concurrent",
+    "read": "Bytes served",
+    "written": "Bytes received",
+    "reads": "Reads",
+    "writes": "Writes",
+    "denied": "Denied",
+    "errors": "Errors"
+  },
+  "log": {
+    "time": "Time",
+    "op": "Operation",
+    "file": "Requested file",
+    "result": "Result",
+    "bytes": "Size",
+    "ok": "OK",
+    "empty": "No transfers yet.",
+    "ops": {
+      "read": "read",
+      "write": "write"
+    },
+    "codes": {
+      "NOT_FOUND": "not found",
+      "PATH": "path refused",
+      "READ_ONLY": "read-only",
+      "EXISTS": "already exists",
+      "BUSY": "server busy",
+      "MODE": "mode refused",
+      "SOURCE": "source error",
+      "TIMEOUT": "timed out",
+      "TOO_LARGE": "too large",
+      "CLIENT_ERROR": "aborted by client",
+      "ERROR": "error"
+    }
+  },
+  "templates": {
+    "intro": "Deploy network boot files into the exposed source in one click. Binaries are downloaded from the official sites (HTTPS only); menus are generated for this server. Requires a write « File sharing » ceiling on the source.",
+    "overwrite": "Replace existing files",
+    "deploy": "Deploy",
+    "deploying": "Deploying…",
+    "result": "Deployment result",
+    "missing": "To add yourself in the source: {{files}}",
+    "kind": {
+      "download": "downloaded",
+      "generated": "generated",
+      "user": "to provide"
+    },
+    "status": {
+      "written": "written",
+      "exists": "already present",
+      "hash_mismatch": "hash mismatch, not written",
+      "error": "error"
+    },
+    "items": {
+      "netbootxyz": {
+        "name": "netboot.xyz",
+        "desc": "Online install and rescue menu (Linux, utilities). The simplest way to start: BIOS, UEFI x64 and ARM64. Clients need Internet access."
+      },
+      "ipxe": {
+        "name": "iPXE + custom menu",
+        "desc": "Official iPXE (BIOS, UEFI x64, ARM64) and a generated autoexec.ipxe script (menu, netboot.xyz, shell, optional HTTP menu). Best for a custom menu."
+      },
+      "pxelinux": {
+        "name": "pxelinux / syslinux (BIOS)",
+        "desc": "Classic text menu for BIOS: generated pxelinux.cfg/default (local disk, Memtest86+, Linux example). You supply the syslinux binaries."
+      },
+      "grub": {
+        "name": "Network GRUB (UEFI)",
+        "desc": "Generated grub/grub.cfg (local disk, Memtest86+, Linux example). You supply the grubnetx64.efi binary (signed for Secure Boot)."
+      },
+      "winpe": {
+        "name": "WinPE via wimboot",
+        "desc": "Windows PE boot: official wimboot and a generated winpe.ipxe script. BCD, boot.sdi and boot.wim are best served over HTTP (set the HTTP base URL). Also requires the iPXE template."
+      }
+    }
+  },
+  "dhcp": {
+    "intro": "Your DHCP server (not this module) must tell clients where to boot from: the TFTP server and the boot file matching their architecture. Pick the deployed template and copy the snippet for your DHCP.",
+    "template": "Boot template",
+    "serverIp": "TFTP server IP",
+    "serverIpHint": "e.g. 192.168.1.10",
+    "noIp": "Server address unknown (listening on 0.0.0.0): enter the IP clients will use, or set « Announced address » in the settings.",
+    "options": "DHCP options",
+    "optionNames": {
+      "66": "TFTP server name/IP (next-server)",
+      "67": "Boot file name",
+      "93": "Client architecture",
+      "175": "iPXE extensions"
+    },
+    "archSelect": "per architecture (see below)",
+    "ipxeDetect": "detects a client already running iPXE",
+    "bootfiles": "Boot file per architecture",
+    "arch": {
+      "bios": "BIOS (option 93 = 0)",
+      "uefi64": "UEFI x64 (option 93 = 7 or 9)",
+      "arm64": "UEFI ARM64 (option 93 = 11)",
+      "ipxeScript": "Client already in iPXE (avoids a loop)"
+    },
+    "snippets": {
+      "isc": "ISC dhcpd",
+      "dnsmasq": "dnsmasq",
+      "windows": "Windows Server",
+      "opnsense": "OPNsense",
+      "pfsense": "pfSense",
+      "mikrotik": "MikroTik"
+    },
+    "copy": "Copy",
+    "copied": "Copied",
+    "notesTitle": "Things to check",
+    "notes": {
+      "sameNetwork": "PXE clients must reach the TFTP server over UDP: same network, or routing allowed.",
+      "relay": "Clients on another subnet: the DHCP relay (ip helper-address) must forward options 66/67; check that it keeps them.",
+      "firewall": "Firewall: allow UDP {{port}} to the server, and ephemeral UDP ports in return (each transfer answers from a random port). With Docker, publish {{port}}:{{port}}/udp and prefer host networking if transfers fail.",
+      "chainLoop": "Without an « iPXE client » rule, an iPXE client keeps re-downloading the same binary: keep the rule that serves it the script.",
+      "secureBoot": "Secure Boot: only signed binaries boot (distro grub/shim); iPXE and netboot.xyz require Secure Boot to be disabled.",
+      "noAuth": "TFTP has no authentication: restrict access by address (settings) and never expose this port to the Internet."
+    }
+  },
+  "settings": {
+    "title": "TFTP server settings",
+    "name": "Name",
+    "cancel": "Cancel",
+    "save": "Save",
+    "check": "Check configuration",
+    "checkOk": "Configuration is valid",
+    "pickSource": "— pick a source —",
+    "access": {
+      "read": "read",
+      "write": "write",
+      "none": "none"
+    },
+    "sourceHint": "A single source is exposed. Only sources whose « File sharing » ceiling is not « none » are listed; « write » is required to deploy templates or allow uploads.",
+    "writeWarning": "Writes enabled: any allowed client can create new files (never overwrite). Restrict allowed addresses.",
+    "serverHint": "Announced address: the one PXE clients will use (option 66). The HTTP base URL is used by the generated iPXE/WinPE menus.",
+    "accessHint": "Without an allowed-address list, any client on the network can read the files: enter your clients' subnet.",
+    "browse": "Browse…",
+    "browseFail": "Cannot read folders",
+    "up": "parent folder",
+    "noDirs": "No sub-folder",
+    "pick": "Use this folder",
+    "close": "Close",
+    "sections": {
+      "source": "Source and access mode",
+      "server": "Network",
+      "access": "Address restrictions",
+      "limits": "Limits and protocol"
+    },
+    "hints": {
+      "port": "69",
+      "bindAddress": "0.0.0.0",
+      "publicHost": "192.168.1.10",
+      "httpBaseUrl": "http://192.168.1.10:8080/boot",
+      "ipAllow": "192.168.1.0/24"
+    }
+  },
+  "events": {
+    "server_down": "TFTP server down",
+    "server_recovered": "TFTP server recovered",
+    "bind_failed": "TFTP port unusable",
+    "bind_recovered": "TFTP port recovered",
+    "source_unreachable": "File source unreachable",
+    "source_recovered": "File source recovered",
+    "transfer_errors": "Burst of failed transfers",
+    "stats": "TFTP statistics",
+    "operation": "TFTP server operation"
+  },
+  "errors": {
+    "FAILED": "Operation failed.",
+    "NOT_FOUND": "Not found.",
+    "UNREACHABLE": "Source unreachable.",
+    "INVALID_INPUT": "Invalid value.",
+    "INVALID": "Invalid value.",
+    "ERROR": "Error.",
+    "PORT": "Invalid port.",
+    "BIND_ADDRESS": "Invalid listen address.",
+    "SOURCE": "Pick a file source.",
+    "ROOT_PATH": "Invalid root folder.",
+    "HTTP_BASE_URL": "Invalid HTTP base URL.",
+    "PUBLIC_HOST": "Invalid announced address.",
+    "IP": "Invalid address or CIDR in restrictions.",
+    "INVALID_CONFIG": "Invalid configuration.",
+    "PORT_IN_USE": "UDP port already in use on this machine.",
+    "PORT_DENIED": "Port refused by the server policy.",
+    "BIND_FAILED": "Could not open the UDP port.",
+    "PORT_TAKEN": "Port already taken by another OlogicOS UDP server.",
+    "PORT_PROTOCOL_MISMATCH": "Port conflicts with another service.",
+    "INVALID_PORT": "Port out of range.",
+    "INVALID_ADDRESS": "Invalid listen address.",
+    "SOURCE_NOT_FOUND": "Root folder not found in the source.",
+    "SOURCE_UNREACHABLE": "File source unreachable.",
+    "SOURCE_UNSUPPORTED": "Unsupported source.",
+    "SOURCE_UNAVAILABLE": "File service unavailable.",
+    "SOURCE_AUTH": "Source authentication refused.",
+    "SOURCE_READ_ONLY": "The source is read-only: raise its « File sharing » ceiling to write.",
+    "SOURCE_NOT_SHAREABLE": "This source is not shareable (« File sharing » ceiling = none).",
+    "SOURCE_NOT_ON_NODES": "Source not available on all of the instance's nodes.",
+    "HOST_NOT_ALLOWED": "Download refused: host not allowed.",
+    "DOWNLOAD_FAILED": "Download failed.",
+    "TOO_LARGE": "File too large."
+  }
+}

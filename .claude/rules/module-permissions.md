@@ -31,6 +31,6 @@ Contexte : `CLAUDE.md` §3. À déclarer dans `permissions` de `module.json` ; l
 | `metrics:read` | `ctx.metrics.listSources`, `collection` | Lecture seule des métriques inter-modules (`maxTimeMS`, pas d'écriture). |
 | `license:read` | `ctx.license.getStatus\|hasFeature\|canAddInstance` | Lecture seule de l'état de licence. |
 | `storage:access` | `ctx.storage.list\|open\|transfer` | Interface de fichiers unifiée (défaut `none` pour opérateur/IA). |
-| `net:listen` | `ctx.listeners.bind(siteId, opts)` | Partage d'écouteur HTTP/HTTPS (ports bornés, aucun socket direct). |
+| `net:listen` | `ctx.listeners.bind(siteId, opts)`, `bindTcp`, `bindUdp` | Partage d'écouteur HTTP/HTTPS ; TCP/UDP brut (un propriétaire par port) ; ports bornés, aucun socket direct (UDP : `udp.send`, `udp.openSession()` plafonnés). |
 | `ssh:serve` | `ctx.sshServer.create`, `generateHostKey`, `fingerprint`, `parsePublicKey`, `publicKeyMatches` | Serveur SSH/SFTP porté par le cœur (`ssh2`) ; sockets fournis par `ctx.listeners` (`net:listen` requis) ; sous-système SFTP seulement (shell/exec/forward refusés). Pontée vers les satellites (façade locale au nœud, sans état global). |
 | `satellites:fanout` | `ctx.satellites.fanout` | Vues globales multi-sites (service maître uniquement). |

@@ -46,8 +46,6 @@
 - [ ] **Permissions MCP** : Permettre de modifier le type d'outil (`read`, `write`, `destructive` — envisager de renommer *destructif* en *modification*).
 - [ ] **Vocal** : Intégrer TTS & STT.
 - [ ] **Automatisation** : Les fonctions MCP de base de données ne sont pas accessible dans l'automatisation.
-- [ ] **Validation Tools** : Lors de l'utilisation d'outils Copilot doit s'assuré que l'outils a fonctionner. (Erreur non prit en compte).
-- [ ] **Tools** : Si on appel un tools sans instanceId mais que le module contient un seul instance, ne pas généré d'erreur et utilisé l'instance existante.
 
 ### Automatisation
 - [ ] **IA & Planification** : Ajouter des outils dans le moteur d'automatisation pour permettre à l'IA de planifier des tâches.
@@ -92,6 +90,7 @@
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js**
-- [ ] **Serveur TFTP, S3** (basé sur les dépôts de fichiers configurés, compatible satellite)
+- [x] **Serveur TFTP** (`tftp-server`, boot réseau PXE/iPXE, modèles + aide DHCP) — fait
+- [ ] **S3, DHCP, DNS** (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor** : Style pour monté un site avec des blocs.
 - [ ] **SFTPGo**

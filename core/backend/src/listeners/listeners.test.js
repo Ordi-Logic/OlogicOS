@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import dgram from 'node:dgram';
 import tls from 'node:tls';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -209,5 +210,74 @@ test('TCP brut : port occupé = résultat, erreur du handler ferme la connexion'
   assert.equal((await m.retry('o')).tcp.listening, true);
   const closed = await new Promise((resolve) => { const c = net.connect(port, '127.0.0.1'); c.on('close', () => resolve(true)); c.on('error', () => {}); });
   assert.equal(closed, true);
+  await m.closeAll();
+});
+
+const udpAsk = (port, buf, { wait = 1 } = {}) => new Promise((resolve) => {
+  const c = dgram.createSocket('udp4'); const got = [];
+  c.on('message', (m, ri) => got.push({ m: m.toString(), port: ri.port }));
+  c.send(buf, port, '127.0.0.1', () => setTimeout(() => { c.close(); resolve(got); }, 150 * wait));
+});
+
+test('UDP : bindUdp échange des datagrammes, session éphémère sur un autre port, un propriétaire par port, unbind ferme', async () => {
+  const m = createListenerManager({ log: quiet, policy });
+  const port = await freePort();
+  const handler = async (msg, rinfo, udp) => {
+    if (msg.toString() === 'echo') { await udp.send(Buffer.from(`pong|${udp.clientIp}`)); return; }
+    const s = await udp.openSession();
+    s.onMessage((d) => s.send(Buffer.from(`s:${d}`)));
+    await s.send(Buffer.from('hello'));
+  };
+  const st = await m.forModule('tftp').bindUdp('a', { port, bindAddress: '127.0.0.1', handler });
+  assert.equal(st.udp.listening, true);
+  assert.deepEqual((await udpAsk(port, 'echo')).map((r) => [r.m, r.port]), [['pong|127.0.0.1', port]]);
+  const sess = await udpAsk(port, 'rrq');
+  assert.equal(sess[0].m, 'hello'); assert.notEqual(sess[0].port, port);
+  await assert.rejects(m.forModule('tftp').bindUdp('b', { port, bindAddress: '127.0.0.1', handler }), { code: 'PORT_TAKEN' });
+  await assert.rejects(m.forModule('tftp').bindUdp('c', { port: 70000, handler }), { code: 'INVALID_PORT' });
+  await assert.rejects(m.forModule('tftp').bindUdp('c', { port, handler: 'x' }), { code: 'INVALID_INPUT' });
+  // TCP et UDP ont des espaces de ports distincts (même numéro autorisé pour un autre propriétaire).
+  assert.equal((await m.bindTcp('t', { port, bindAddress: '127.0.0.1', handler: (s) => s.end() })).tcp.listening, true);
+  await m.unbindTcp('t');
+  await m.forModule('tftp').unbindUdp('a');
+  assert.deepEqual(await udpAsk(port, 'echo'), []);
+  await m.closeAll();
+});
+
+test('UDP : session ignore un autre pair, port occupé = résultat, plafond de sessions et de débit', async () => {
+  const blocker = dgram.createSocket('udp4'); await new Promise((r) => blocker.bind(0, '127.0.0.1', r));
+  const busy = blocker.address().port;
+  const m0 = createListenerManager({ log: quiet, policy });
+  assert.equal((await m0.bindUdp('o', { port: busy, bindAddress: '127.0.0.1', handler() {} })).udp.code, 'PORT_IN_USE');
+  await new Promise((r) => blocker.close(r));
+  assert.equal((await m0.retry('o')).udp.listening, true);
+  await m0.closeAll();
+
+  const port = await freePort();
+  const m = createListenerManager({ log: quiet, policy, limits: { maxUdpSessions: 1, udpRatePerIp: 3 } });
+  let sessions = []; let calls = 0;
+  await m.bindUdp('o', { port, bindAddress: '127.0.0.1', handler: async (msg, ri, udp) => { calls++; sessions.push(await udp.openSession()); } });
+  await udpAsk(port, 'a'); await udpAsk(port, 'b');
+  assert.equal(sessions[0] !== null, true); assert.equal(sessions[1], null); // plafond atteint
+  sessions[0].close();
+  // pair étranger : la session n'écoute que son pair
+  const heard = [];
+  sessions = [];
+  const peer = dgram.createSocket('udp4'); await new Promise((r) => peer.bind(0, '127.0.0.1', r));
+  const other = dgram.createSocket('udp4');
+  peer.send('x', port, '127.0.0.1');
+  await new Promise((r) => setTimeout(r, 100));
+  const s = sessions[0]; s.onMessage((d) => heard.push(String(d)));
+  other.send('intrus', s.port, '127.0.0.1');
+  peer.send('legit', s.port, '127.0.0.1');
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual(heard, ['legit']);
+  s.close(); peer.close(); other.close();
+  // débit : au plus 3 datagrammes/s acceptés par IP source
+  const before = calls;
+  const flood = dgram.createSocket('udp4');
+  for (let i = 0; i < 20; i++) flood.send('f', port, '127.0.0.1');
+  await new Promise((r) => setTimeout(r, 200)); flood.close();
+  assert.ok(calls - before <= 3, `acceptés: ${calls - before}`);
   await m.closeAll();
 });

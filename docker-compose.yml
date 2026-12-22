@@ -13,6 +13,7 @@ services:
       - "${OLOGICOS_SATELLITE_PUBLISH_PORT:-3001}:3001"
       # Modules « serveur » (web-server, smb-server, nfs-server, ftp-server, sftp-server) : publiez ici les ports de vos sites, ex. "8080-8090:8080-8090" (plage autorisée : OLOGICOS_SERVER_PORT_RANGE).
       # Ports standard (web-server 80/443, smb-server 445, nfs-server 2049/111…) : autorisés par défaut, publiez-les ici, ex. "80:80", "443:443", "445:445", "2049:2049".
+      # tftp-server (UDP, boot réseau PXE) : "69:69/udp" (le /udp est obligatoire). Chaque transfert répond depuis un port UDP éphémère : si les clients expirent, utilisez le réseau hôte (network_mode: host).
     env_file:
       - path: .env
         required: false

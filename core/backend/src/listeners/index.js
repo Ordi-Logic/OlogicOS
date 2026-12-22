@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import tls from 'node:tls';
 import net from 'node:net';
+import dgram from 'node:dgram';
 import { X509Certificate } from 'node:crypto';
 
 /**
@@ -19,6 +20,8 @@ const HOST_RE = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9
 const DEFAULT_LIMITS = {
   maxHeaderSize: 16 * 1024, headersTimeoutMs: 15_000, requestTimeoutMs: 300_000, keepAliveTimeoutMs: 5_000,
   maxConnections: 2000, maxConnectionsPerIp: 100,
+  // UDP : débit par IP source (datagrammes/s), taille max d'une requête sur le port d'écoute, sessions éphémères (TFTP…).
+  udpRatePerIp: 200, udpMaxRequest: 2048, maxUdpSessions: 256, udpSessionIdleMs: 30_000,
 };
 const DEFAULT_POLICY = { minPort: 1, maxPort: 65535, denyPorts: [27017, 27018, 5432, 3306] };
 
@@ -72,6 +75,8 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
   const lim = { ...DEFAULT_LIMITS, ...limits };
   const desired = new Map(); // owner -> spec normalisée
   const tcpDesired = new Map(); // owner -> { port, address, handler } (socket TCP brut, un propriétaire par port)
+  const udpDesired = new Map(); // owner -> { port, address, handler } (socket UDP, un propriétaire par port)
+  const udpSessions = new Set(); // sessions UDP éphémères ouvertes (plafonnées globalement)
   const servers = new Map(); // `${proto}:${port}` -> { server, proto, port, address, sites: Map(owner -> site), perIp: Map, state }
   const failures = new Map(); // `${owner}:${proto}` -> code
 
@@ -126,6 +131,14 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
     const address = spec.bindAddress ? String(spec.bindAddress) : '0.0.0.0';
     if (!net.isIP(address)) throw new ListenerError('INVALID_ADDRESS');
     return { port, address, handler: spec.handler, isTrusted: proxyList(spec.trustedProxies) };
+  }
+
+  const normalizeUdp = normalizeTcp; // mêmes bornes de port/adresse ; l'UDP et le TCP ont des espaces de ports distincts
+
+  /** Un port UDP ne se partage pas : un seul propriétaire. */
+  function udpConflictOf(owner, t) {
+    for (const [o, d] of udpDesired) if (o !== owner && d.port === t.port) return 'PORT_TAKEN';
+    return null;
   }
 
   /** Un port TCP brut ne se partage pas : un seul propriétaire, et jamais le port d'un site HTTP(S). */
@@ -188,8 +201,78 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
     };
   }
 
+  /** Anti-abus UDP : plafond de datagrammes par seconde et par IP source. */
+  function udpAllow(entry, ip) {
+    const now = Date.now();
+    let r = entry.rate.get(ip);
+    if (!r || now - r.t >= 1000) { r = { t: now, n: 0 }; entry.rate.set(ip, r); }
+    r.n++;
+    if (entry.rate.size > 10_000) for (const [k, v] of entry.rate) if (now - v.t >= 1000) entry.rate.delete(k);
+    return r.n <= lim.udpRatePerIp;
+  }
+
+  const sendOn = (sock, buf, port, addr) => new Promise((resolve) => {
+    try { sock.send(buf, port, addr, (e) => resolve(!e)); } catch { resolve(false); }
+  });
+
+  /**
+   * Session UDP éphémère liée à UN pair (adresse + port) : socket sur port aléatoire (le TID du TFTP), fermé après inactivité.
+   * Le module ne reçoit jamais le socket : `send`, `onMessage`, `onClose`, `close`. Les datagrammes d'un autre pair sont ignorés.
+   */
+  function openUdpSession(entry, rinfo) {
+    if (udpSessions.size >= lim.maxUdpSessions) return Promise.resolve(null);
+    const sock = dgram.createSocket(net.isIPv6(entry.address) ? 'udp6' : 'udp4');
+    const sess = { sock, entry, closed: false };
+    const msgCbs = []; const closeCbs = [];
+    const idle = () => { clearTimeout(sess.timer); sess.timer = setTimeout(() => api.close(), lim.udpSessionIdleMs); sess.timer.unref?.(); };
+    const api = {
+      remote: { address: stripV6(rinfo.address), port: rinfo.port },
+      port: 0,
+      send: (buf) => { if (sess.closed) return Promise.resolve(false); idle(); return sendOn(sock, buf, rinfo.port, rinfo.address); },
+      onMessage: (fn) => { msgCbs.push(fn); },
+      onClose: (fn) => { closeCbs.push(fn); },
+      close: () => {
+        if (sess.closed) return; sess.closed = true; clearTimeout(sess.timer);
+        udpSessions.delete(sess); entry.sessions.delete(sess);
+        try { sock.close(); } catch { /* déjà fermé */ }
+        for (const f of closeCbs) { try { f(); } catch { /* callback module */ } }
+      },
+    };
+    sock.on('error', () => api.close());
+    sock.on('message', (msg, ri) => {
+      if (ri.port !== rinfo.port || stripV6(ri.address) !== stripV6(rinfo.address)) return; // TID invalide : ignoré
+      idle();
+      for (const f of msgCbs) { try { f(msg); } catch { /* callback module */ } }
+    });
+    udpSessions.add(sess); entry.sessions.add(sess);
+    return new Promise((resolve) => {
+      sock.once('listening', () => { api.port = sock.address().port; idle(); resolve(api); });
+      sock.once('error', () => resolve(null));
+      sock.bind(0, entry.address);
+    });
+  }
+
   function createEntry(proto, port, address) {
     const entry = { proto, port, address, sites: new Map(), perIp: new Map(), server: null, listening: false };
+    if (proto === 'udp') {
+      entry.rate = new Map(); entry.sessions = new Set();
+      entry.server = dgram.createSocket(net.isIPv6(address) ? 'udp6' : 'udp4');
+      entry.server.on('message', (msg, rinfo) => {
+        const site = entry.sites.values().next().value;
+        if (!site || msg.length > lim.udpMaxRequest) return;
+        const clientIp = stripV6(rinfo.address);
+        if (!udpAllow(entry, clientIp)) return;
+        const udp = {
+          clientIp, siteId: site.owner,
+          send: (buf) => sendOn(entry.server, buf, rinfo.port, rinfo.address),
+          openSession: () => openUdpSession(entry, rinfo),
+        };
+        Promise.resolve().then(() => site.handler(msg, rinfo, udp)).catch((e) => {
+          log.warn?.({ owner: site.owner, code: e?.code }, 'Listener : erreur du handler UDP');
+        });
+      });
+      return entry;
+    }
     if (proto === 'tcp') {
       entry.server = net.createServer({ allowHalfOpen: false }, (sock) => {
         const site = entry.sites.values().next().value;
@@ -223,6 +306,14 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
   }
 
   function listen(entry) {
+    if (entry.proto === 'udp') {
+      return new Promise((resolve) => {
+        const onError = (e) => { entry.server.off('listening', onOk); resolve(e.code === 'EADDRINUSE' ? 'PORT_IN_USE' : e.code === 'EACCES' ? 'PORT_DENIED' : 'BIND_FAILED'); };
+        const onOk = () => { entry.server.off('error', onError); entry.listening = true; entry.server.on('error', (e) => log.warn?.({ port: entry.port, code: e?.code }, 'Listener : erreur UDP')); resolve(null); };
+        entry.server.once('error', onError); entry.server.once('listening', onOk);
+        try { entry.server.bind(entry.port, entry.address); } catch { entry.server.off('listening', onOk); entry.server.off('error', onError); resolve('BIND_FAILED'); }
+      });
+    }
     return new Promise((resolve) => {
       const onError = (e) => { entry.server.off('listening', onOk); resolve(e.code === 'EADDRINUSE' ? 'PORT_IN_USE' : e.code === 'EACCES' ? 'PORT_DENIED' : 'BIND_FAILED'); };
       const onOk = () => { entry.server.off('error', onError); entry.listening = true; entry.server.on('error', (e) => log.warn?.({ port: entry.port, code: e?.code }, 'Listener : erreur serveur')); resolve(null); };
@@ -234,6 +325,8 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
   const close = (entry) => new Promise((resolve) => {
     if (!entry.listening) { resolve(); return; }
     entry.listening = false;
+    for (const sess of [...(entry.sessions ?? [])]) { try { sess.sock.close(); } catch { /* déjà fermé */ } udpSessions.delete(sess); }
+    entry.sessions?.clear();
     entry.server.close(() => resolve());
     entry.server.closeIdleConnections?.();
     const t = setTimeout(() => entry.server.closeAllConnections?.(), 2000); t.unref?.();
@@ -253,6 +346,11 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
     for (const [owner, t] of tcpDesired) {
       const key = `tcp:${t.port}`;
       if (!want.has(key)) want.set(key, { proto: 'tcp', port: t.port, address: t.address, sites: new Map() });
+      want.get(key).sites.set(owner, { ...t, owner });
+    }
+    for (const [owner, t] of udpDesired) {
+      const key = `udp:${t.port}`;
+      if (!want.has(key)) want.set(key, { proto: 'udp', port: t.port, address: t.address, sites: new Map() });
       want.get(key).sites.set(owner, { ...t, owner });
     }
     for (const [key, entry] of [...servers]) {
@@ -277,6 +375,8 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
   function statusOf(owner) {
     const t = tcpDesired.get(owner);
     if (t) return { address: t.address, tcp: { port: t.port, listening: servers.get(`tcp:${t.port}`)?.listening === true, code: failures.get(`${owner}:tcp`) ?? null } };
+    const u = udpDesired.get(owner);
+    if (u) return { address: u.address, udp: { port: u.port, listening: servers.get(`udp:${u.port}`)?.listening === true, code: failures.get(`${owner}:udp`) ?? null } };
     const d = desired.get(owner);
     if (!d) return null;
     const one = (proto, port) => (port === null ? null : { port, listening: servers.get(`${proto}:${port}`)?.listening === true, code: failures.get(`${owner}:${proto}`) ?? null });
@@ -303,14 +403,25 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
     bindTcp: (owner, spec) => serial(async () => {
       const t = normalizeTcp(spec);
       const c = tcpConflictOf(owner, t); if (c) throw new ListenerError(c);
-      if (desired.has(owner)) throw new ListenerError('INVALID_INPUT');
+      if (desired.has(owner) || udpDesired.has(owner)) throw new ListenerError('INVALID_INPUT');
       tcpDesired.set(owner, t);
       await reconcile();
       return statusOf(owner);
     }),
     unbindTcp: (owner) => serial(async () => { if (tcpDesired.delete(owner)) await reconcile(); }),
+    /** Écoute UDP (TFTP…) : un seul propriétaire par port, `handler(datagram, rinfo, { clientIp, siteId, send(buf), openSession() })`. */
+    validateUdp(owner, spec) { const t = normalizeUdp(spec); const c = udpConflictOf(owner, t); if (c) throw new ListenerError(c); return { ok: true }; },
+    bindUdp: (owner, spec) => serial(async () => {
+      const t = normalizeUdp(spec);
+      const c = udpConflictOf(owner, t); if (c) throw new ListenerError(c);
+      if (desired.has(owner) || tcpDesired.has(owner)) throw new ListenerError('INVALID_INPUT');
+      udpDesired.set(owner, t);
+      await reconcile();
+      return statusOf(owner);
+    }),
+    unbindUdp: (owner) => serial(async () => { if (udpDesired.delete(owner)) await reconcile(); }),
     /** Retente les ports qui ont échoué (job de santé). */
-    retry: (owner) => serial(async () => { if (desired.has(owner) || tcpDesired.has(owner)) await reconcile(); return statusOf(owner); }),
+    retry: (owner) => serial(async () => { if (desired.has(owner) || tcpDesired.has(owner) || udpDesired.has(owner)) await reconcile(); return statusOf(owner); }),
     status: statusOf,
     /** Connexions actives d'un site (somme des serveurs qui le portent). */
     connections(owner) {
@@ -318,7 +429,7 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
       for (const e of servers.values()) if (e.sites.has(owner)) for (const c of e.perIp.values()) n += c;
       return n;
     },
-    closeAll: () => serial(async () => { desired.clear(); tcpDesired.clear(); await reconcile(); }),
+    closeAll: () => serial(async () => { desired.clear(); tcpDesired.clear(); udpDesired.clear(); await reconcile(); }),
     /** Ports d'écoute effectivement ouverts (diagnostic admin). */
     listening: () => [...servers.values()].filter((e) => e.listening).map((e) => ({ proto: e.proto, port: e.port, address: e.address, sites: e.sites.size })),
     /** Service limité à un module : les propriétaires sont préfixés, un module ne voit ni ne touche les sites des autres. */
@@ -331,6 +442,9 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
         validateTcp: (id, spec) => self.validateTcp(key(id), spec),
         bindTcp: (id, spec) => self.bindTcp(key(id), spec),
         unbindTcp: (id) => self.unbindTcp(key(id)),
+        validateUdp: (id, spec) => self.validateUdp(key(id), spec),
+        bindUdp: (id, spec) => self.bindUdp(key(id), spec),
+        unbindUdp: (id) => self.unbindUdp(key(id)),
         retry: (id) => self.retry(key(id)),
         status: (id) => self.status(key(id)),
         connections: (id) => self.connections(key(id)),

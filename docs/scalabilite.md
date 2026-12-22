@@ -27,5 +27,8 @@ Les événements `info` non persistés d'un module sont envoyés en `metrics.bat
 - Intégration MongoDB réelle (tampon d'écriture, simulateur, TTL) : `TEST_MONGO_URI=mongodb://hôte:27017 node --test src/mongo-real.test.js` dans `core/backend` (base jetable `ologicos_test_<aléa>`).
 - E2E : `npx playwright test -c playwright.poc.config.ts e2e/performance.spec.ts` dans `core/frontend`.
 
+## Chargement paresseux des pilotes (mémoire / démarrage)
+Les pilotes npm lourds (connecteurs mutualisés : `ssh2`, `net-snmp`, `mssql`, `pg`+`pg-cursor`, `mysql2`, `dockerode` ; cœur : `ldapts` dans `auth/external/ldap.js`, `ssh2` dans `ssh-server/index.js`) ne sont **pas** évalués au démarrage : `connectors/lazy.js` (`lazyDriver` async mémoïsé, `lazyRequire` synchrone pour `docker.client()`) les charge à la première utilisation réelle (job, route ou outil MCP d'une instance active). Les routes et outils MCP des modules restent enregistrés au boot (les modules n'importent aucun pilote). Un paquet absent donne un `ConnectorError('DRIVER')` générique. Règle : ne jamais importer un pilote en statique dans le code de production. Test : `connectors/lazy.test.js`.
+
 ## Limites connues
 - Les connexions poolées (SSH, pg, mysql, mssql, mongo) d'une instance supprimée ou désactivée se ferment à l'expiration de leur délai d'inactivité (`idleMs`), pas immédiatement : la clé de cible est construite par chaque module, le cœur ne peut pas la déduire de façon générique.

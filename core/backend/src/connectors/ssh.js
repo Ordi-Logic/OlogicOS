@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { Client } from 'ssh2';
+import { lazyDriver } from './lazy.js';
 import { ConnectorError, assertHost, assertPort, redact } from './errors.js';
 
+const ssh2 = lazyDriver('ssh2', () => import('ssh2'));
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 /** Quote un argument pour un shell POSIX : à utiliser pour toute valeur variable insérée dans une commande. */
@@ -45,7 +46,7 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
     };
   }
 
-  function open(t, key) {
+  function open(t, key, Client) {
     const client = new Client();
     const entry = { client, channels: 0, waiters: [], idleTimer: null, dead: false, ready: null };
     const pin = t.hostKeySha256 ? normalizeFingerprint(t.hostKeySha256) : null;
@@ -83,8 +84,10 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
     let entry = pool.get(key);
     if (!entry || entry.dead) {
       if (pool.size >= maxConnections) throw new ConnectorError('CONNECT', `pool SSH plein (${maxConnections})`);
-      entry = open(t, key);
-      pool.set(key, entry);
+      const { Client } = await ssh2();
+      if (closed) throw new ConnectorError('CLOSED', 'connecteur SSH fermé');
+      entry = pool.get(key);
+      if (!entry || entry.dead) { entry = open(t, key, Client); pool.set(key, entry); }
     }
     clearTimeout(entry.idleTimer);
     await entry.ready; // lève si la connexion échoue (et l'entrée morte est retirée au 'close')
@@ -229,8 +232,9 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
   }
 
   /** Récupère l'empreinte SHA-256 (hex) de la clé d'hôte, sans s'authentifier — pour l'épingler en configuration. */
-  function hostKey(target) {
+  async function hostKey(target) {
     assertHost(target?.host); assertPort(target?.port, 22);
+    const { Client } = await ssh2();
     return new Promise((resolve, reject) => {
       const c = new Client();
       let seen = null;

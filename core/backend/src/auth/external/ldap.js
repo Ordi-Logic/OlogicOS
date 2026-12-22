@@ -1,4 +1,4 @@
-import { Client } from 'ldapts';
+import { lazyDriver } from '../../connectors/lazy.js';
 import { ExternalAuthError } from './errors.js';
 import { assertSafeHost } from '../../integrations/net-guard.js';
 
@@ -35,7 +35,9 @@ export function validateLdapConfig(c) {
   return null;
 }
 
-const defaultFactory = (opts) => new Client(opts);
+// ldapts n'est évalué que si un fournisseur LDAP est réellement utilisé (login ou test).
+const loadLdapts = lazyDriver('ldapts', () => import('ldapts'));
+const defaultFactory = async (opts) => { const { Client } = await loadLdapts(); return new Client(opts); };
 
 function clientOptions(cfg) {
   const timeout = Math.min(Math.max(Number(cfg.timeoutMs) || 8000, 1000), 30000);
@@ -48,7 +50,7 @@ function clientOptions(cfg) {
 }
 
 async function open(cfg, factory) {
-  const client = factory(clientOptions(cfg));
+  const client = await factory(clientOptions(cfg));
   if (cfg.startTls) await client.startTLS(clientOptions(cfg).tlsOptions ?? {});
   return client;
 }

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import pg from 'pg';
-import Cursor from 'pg-cursor';
+import { lazyDriver } from './lazy.js';
 import { ConnectorError, assertHost, assertPort, redact } from './errors.js';
 
+const loadPg = lazyDriver('pg', () => import('pg'));
+const loadCursor = lazyDriver('pg-cursor', () => import('pg-cursor'));
 const DB_RE = /^[^\u0000-\u001f"\\]{1,63}$/;
 const SSL_MODES = new Set(['disable', 'prefer', 'require', 'verify-ca']);
 const MAX_CONN = 3; // plafond de connexions simultanées par (hôte, port, compte), toutes bases confondues
@@ -47,8 +48,8 @@ const isSslRefusal = (err) => /does not support SSL|SSL connection|server does n
  */
 export function createPgConnector({
   idleMs = 30_000, defaultTimeoutMs = 8000,
-  poolFactory = (config) => new pg.Pool(config),
-  cursorFactory = (text, values) => new Cursor(text, values),
+  poolFactory = async (config) => { const pg = await loadPg(); return new pg.Pool(config); },
+  cursorFactory = async (text, values) => { const Cursor = await loadCursor(); return new Cursor(text, values); },
 } = {}) {
   const pools = new Map();
   const sems = new Map();
@@ -109,7 +110,7 @@ export function createPgConnector({
 
   /** `held` : l'appelant détient déjà un créneau du sémaphore (réouverture depuis withClient). */
   async function open(t, sslMode, s, held = false) {
-    const p = poolFactory(configOf(t, sslOf(sslMode)));
+    const p = await poolFactory(configOf(t, sslOf(sslMode)));
     p.on?.('error', () => {}); // une erreur de socket inactive ne doit jamais faire tomber le processus
     if (!held) await acquire(s); // la connexion d'amorçage compte aussi dans le plafond
     try { const c = await gated(s, async () => { await makeRoom(s); return p.connect(); }); c.release(); } catch (err) { await p.end?.().catch?.(() => {}); throw err; } finally { if (!held) release(s); }
@@ -157,7 +158,7 @@ export function createPgConnector({
    */
   async function readRows(client, text, values, maxRows) {
     const limit = Number.isInteger(maxRows) && maxRows > 0 ? maxRows : 5000;
-    const cur = client.query(cursorFactory(text, values));
+    const cur = client.query(await cursorFactory(text, values));
     try {
       const rows = await cur.read(limit + 1);
       const columns = (cur._result?.fields ?? []).map((f) => f.name);

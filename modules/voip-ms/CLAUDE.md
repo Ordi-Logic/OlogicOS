@@ -1,15 +1,16 @@
-# Module `voip-ms` — spécificités
+# voip-ms
 
-- **Modèle** : calqué sur `plex` (client REST, tick fixe 30 s espacé par `pollingIntervalSec`, état mémoire + Mongo best-effort, audit). Cible fixe `https://voip.ms/api/v1/rest.php` (non configurable : pas de SSRF).
-- **API VoIP.ms** : répond **HTTP 200 même en erreur** ; le résultat est le champ JSON `status` (`success` ou un code). `client.js#mapStatus` le traduit en codes bornés (`AUTH`, `ip_not_enabled`, `api_disabled`, `invalid_request`, `api_<status>`). `no_sms`/`no_cdr`/`no_did`… = liste vide, pas une erreur. Aucun texte distant brut dans les erreurs/événements.
-- **Identifiants / méthode HTTP** : VoIP.ms n'accepte **que le GET** (vérifié : un POST renvoie HTTP 500 avec une faute SOAP). `api_username`/`api_password` voyagent donc en query ; le connecteur REST ne journalise pas les URL et le module n'expose que des codes d'erreur. File sérielle par instance, 500 ms minimum entre deux appels.
-- **Whitelist IP** : `POST /test-connection` (admin) renvoie `{ ok:false, error:'ip_not_enabled', ip }` ; l'IP sortante est obtenue **uniquement à l'échec** via `api.ipify.org` (aucune donnée envoyée). Le mot de passe stocké n'est réutilisé que si `apiUsername` est inchangé.
-- **Noms imposés par le chargeur** : outils `voip_ms_*` et événements `voip-ms.*` (le préfixe doit être l'id du module ; `voipms_*`/`voipms.*` rendraient le manifeste invalide). `voip_ms_send_sms` est `destructive: true` (la clé `dangerous` n'existe pas) → approbation humaine dans le Co-Pilote, appel direct possible depuis le Moteur d'Automatisation.
-- **SMS** : `getSMS` renvoie l'heure de **New York** → converti en UTC (`sms.js#easternToDate`). Fenêtre incrémentale (curseur − 1 j ; 14 j au premier import), upsert `$setOnInsert` sur `(instanceId, id)` + index unique → polling, webhook et envoi sont idempotents. Le **premier import n'émet pas** `voip-ms.sms.received`. L'événement porte le texte (≤ 160 car.) mais **`persist: false`** (jamais dans `system_events`).
-- **Collection `messages` non déclarée au manifeste** : `collections[]` applique un TTL (7 j par défaut) ; l'historique SMS est durable, ses index sont créés par `store.js#ensureIndexes`. `calls` et `actions` : TTL 90 j.
-- **Segments** : 160 car. (GSM-7) ou 70 (UCS-2 dès un caractère hors alphabet GSM) ; message ≤ 1600 car., découpé en appels `sendSMS` successifs ; lot ≤ 50 destinataires dédupliqués, pause 500 ms. Erreur `AUTH`/IP/réseau : le reste du lot est abandonné.
-- **Webhook** (`publicRoutes` GET+POST `/webhook/:instanceId/sms`) : exige `webhookToken` (config, secret) en `?token=` ou `X-Webhook-Token` (comparaison `timingSafeEqual` sur condensats) ; **404 uniforme** sinon. Le contenu de l'appel est **ignoré** : il déclenche seulement `getSMS` (coalescé 3 s) → aucune usurpation possible. Répond `ok`.
-- **Routage DID** : `setDIDRouting` avec `type:valeur` (liste blanche `account|fwd|vm|ivr|queue|sys`, valeur `[A-Za-z0-9_.@-]`) ; `fwd` + `phoneNumber` crée d'abord un renvoi (`setForwarding`). Le format exact de `routing` est celui de `getDIDsInfo` ; à vérifier contre un compte réel.
-- **Messagerie vocale** : la route renvoie du base64 (≤ 7 Mo) ; le Workspace crée un `Blob` + `URL.createObjectURL` (le JWT est en mémoire, un `<audio src=route>` ne peut pas s'authentifier). Nécessite `media-src 'self' blob:` dans la CSP du cœur (`server.js`).
-- **Sécurité des données** : `getSubAccounts` renvoie le mot de passe SIP → `collect.js#parseSubAccount` est une liste blanche de champs. Le corps des SMS n'est ni audité ni émis (hors événement non persisté ci-dessus).
-- **Tests** : `core/backend/src/voip-ms.test.js` (connecteur REST substitué, Mongo en mémoire), `modules/voip-ms/ui/voipms.test.tsx`.
+Calqué sur `plex` (REST, tick 30 s espacé par `pollingIntervalSec`, état mémoire + Mongo best-effort, audit). Cible fixe `https://voip.ms/api/v1/rest.php` (pas de SSRF).
+
+- **API** : HTTP 200 même en erreur ; le résultat est le JSON `status` → `client.js#mapStatus` (`AUTH`, `ip_not_enabled`, `api_disabled`, `invalid_request`, `api_<status>`). `no_sms`/`no_cdr`/`no_did` = liste vide. Jamais de texte distant brut.
+- **GET uniquement** (un POST renvoie HTTP 500) : `api_username`/`api_password` en query ; le connecteur ne journalise pas les URL. File sérielle, 500 ms entre appels.
+- **Whitelist IP** : `POST /test-connection` (admin) → `ip_not_enabled` + IP sortante (via `api.ipify.org`, seulement à l'échec). Mot de passe stocké réutilisé seulement si `apiUsername` inchangé.
+- **Noms imposés** : outils `voip_ms_*`, événements `voip-ms.*` (sinon manifeste invalide). `voip_ms_send_sms` `destructive: true`.
+- **SMS** : `getSMS` en heure de New York → UTC (`sms.js#easternToDate`) ; upsert idempotent `$setOnInsert` sur `(instanceId, id)` ; le 1ᵉʳ import n'émet pas `sms.received` ; événement avec texte ≤ 160 car. mais `persist: false`. Le corps des SMS n'est jamais audité.
+- **Collection `messages` non déclarée au manifeste** (TTL 7 j par défaut) : index via `store.js#ensureIndexes`. `calls`/`actions` : TTL 90 j.
+- **Envoi** : 160 car. GSM-7 / 70 UCS-2 ; ≤ 1600 car. ; lot ≤ 50 destinataires dédupliqués ; erreur `AUTH`/IP/réseau abandonne le lot.
+- **Webhook** (`publicRoutes` `/webhook/:instanceId/sms`) : `webhookToken` (secret, `?token=` ou `X-Webhook-Token`, `timingSafeEqual`), 404 uniforme sinon ; le contenu de l'appel est ignoré (déclenche seulement `getSMS`, coalescé 3 s).
+- **DID** : `setDIDRouting` `type:valeur` en liste blanche (`account|fwd|vm|ivr|queue|sys`) ; format de `routing` à vérifier sur un compte réel.
+- **Messagerie vocale** : base64 ≤ 7 Mo → `Blob` côté UI (JWT en mémoire) ; CSP `media-src 'self' blob:`.
+- **Données** : `collect.js#parseSubAccount` en liste blanche (le mot de passe SIP ne sort jamais).
+- **Tests** : `core/backend/src/voip-ms.test.js`, `modules/voip-ms/ui/voipms.test.tsx`.

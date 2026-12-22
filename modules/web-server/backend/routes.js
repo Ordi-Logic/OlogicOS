@@ -3,6 +3,10 @@ import { readConfig } from './config.js';
 import { hashPassword, newToken, signLink } from './auth.js';
 import { generateSelfSigned } from './selfsigned.js';
 import { RANGE_KEYS } from './runtime.js';
+import { readDb } from './data-config.js';
+import { createDbAccess, publicCode } from './db-access.js';
+import { olData } from './tags/ol-data.js';
+import { parseAttrs } from './tags/index.js';
 import { TEMPLATE_IDS, listTemplates, downloadableTemplate, previewPage, LOGIN_HEADERS } from './login-templates.js';
 
 // Routes montées sous /api/modules/web-server (JWT exigé par le cœur). Mutations : admin/operator + instance du module (404 sinon).
@@ -190,5 +194,30 @@ export async function createRoutes(ctx, runtime) {
       if (!sources.some((s) => s.ref === cfg.source)) problems.push('SOURCE_NOT_PUBLISHABLE');
     }
     return { ok: problems.length === 0, problems };
+  });
+
+  // --- bases de données attachées (balises <ol-data> et API) : admin seulement, aucun secret renvoyé ---------------------------
+  const dataAccess = createDbAccess({ ctx });
+  const noDb = (reply) => (ctx.databases ? null : reply.code(409).send({ error: 'DB_UNAVAILABLE' }));
+  router.get('/databases', { ...admin }, async (req, reply) => {
+    if (noDb(reply)) return;
+    return { databases: (await ctx.databases.list()).map((d) => ({ id: d.sourceInstanceId, name: d.name, engine: d.engine, module: d.sourceModule, host: d.host })) };
+  });
+  const dbBody = { type: 'object', required: ['dbInstanceId'], additionalProperties: false, properties: { dbInstanceId: { type: 'string', minLength: 1, maxLength: 80 }, database: { type: 'string', maxLength: 128 } } };
+  router.post('/databases/introspect', { ...admin, schema: { body: dbBody } }, async (req, reply) => {
+    if (noDb(reply)) return;
+    try { return { tables: await dataAccess.introspect({ dbInstanceId: req.body.dbInstanceId, database: req.body.database || undefined, tables: [], maxRows: 20000, timeoutMs: 5000 }) }; } catch (e) { return reply.code(502).send({ error: publicCode(e) }); }
+  });
+  // Essai d'une balise avec une définition de base NON enregistrée (formulaire en cours) : mêmes validations que le serveur, 20 lignes max.
+  router.post('/data/test', { ...admin, schema: { body: { type: 'object', required: ['db', 'tag'], additionalProperties: false, properties: { db: { type: 'object' }, tag: { type: 'string', maxLength: 2000 }, params: { type: 'object', additionalProperties: { type: 'string', maxLength: 200 } } } } } }, async (req, reply) => {
+    if (noDb(reply)) return;
+    const d = readDb({ ...req.body.db, alias: req.body.db.alias || 'draft' }, { needAlias: true });
+    if (!d) return reply.code(400).send({ error: 'DATA_DATABASES' });
+    const m = /^\s*<ol-data((?:\s+[A-Za-z][\w.:-]*\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*\/?>(?:\s*<\/ol-data>)?\s*$/.exec(req.body.tag);
+    if (!m) return reply.code(400).send({ error: 'TAG_INVALID' });
+    const attrs = parseAttrs(m[1]);
+    if (/^\d+$/.test(attrs.limit ?? '')) attrs.limit = String(Math.min(Number(attrs.limit), 20));
+    const rc = { dbs: [{ ...d, maxRows: Math.min(d.maxRows, 20) }], access: dataAccess, query: new URLSearchParams(req.body.params ?? {}), segs: [], user: null };
+    try { return { html: (await olData.render(attrs, rc)).html }; } catch (e) { return reply.code(400).send({ error: publicCode(e) }); }
   });
 }

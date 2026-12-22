@@ -3,6 +3,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, apiDownload, ApiError, Button, HudPanel, inputClass, type SettingsProps, CredentialSourcePicker, useVaultBindings, useRunOnDraft } from '@ologicos/sdk';
 import { base } from './api';
+import { DataTab } from './DataTab';
+import { ApiTab } from './ApiTab';
+import { emptyDb, parseJson, type DbDef, type EndpointDef } from './data-types';
 
 type Kind = 'text' | 'number' | 'secret' | 'textarea' | 'boolean' | 'select';
 interface Field { key: string; kind: Kind; required?: boolean; default?: string | number | boolean; options?: string[] }
@@ -16,7 +19,12 @@ const SECTIONS: { id: string; fields: Field[] }[] = [
   { id: 'http', fields: [F('compression', 'boolean', { default: true }), F('defaultCacheSeconds', 'number'), F('cacheRules', 'textarea'), F('customHeaders', 'textarea'), F('corsOrigins'), F('downloadGlobs', 'textarea'), F('maxResponseMb', 'number')] },
   { id: 'access', fields: [F('authBasic', 'boolean'), F('authToken', 'boolean'), F('authRealm'), F('authSso', 'boolean'), F('ssoPortalUrl'), F('ssoUserIds'), F('ssoGroups'), F('ssoRoles'), F('authMode', 'select', { default: 'basic', options: ['basic', 'form'] }), F('loginTemplate', 'select', { default: 'minimal', options: ['minimal', 'card', 'split', 'dark'] }), F('loginTitle'), F('loginMessage'), F('sessionHours', 'number'), F('publicGlobs', 'textarea'), F('ipAllow'), F('ipDeny'), F('rateLimitPerMin', 'number')] },
 ];
-const ALL = SECTIONS.flatMap((s) => s.fields);
+const DATA_FIELDS: Field[] = [
+  F('tplEnabled', 'boolean'), F('tplGlobs', 'textarea'), F('tplMaxBytes', 'number'), F('tplMaxTags', 'number'),
+  F('apiEnabled', 'boolean'), F('apiPrefix'), F('apiDocs', 'boolean'), F('apiRateLimitPerMin', 'number'), F('apiBodyMaxBytes', 'number'),
+];
+const ALL = [...SECTIONS.flatMap((s) => s.fields), ...DATA_FIELDS];
+type Tab = 'site' | 'data' | 'api';
 const LOGIN_FIELDS = new Set(['loginTemplate', 'loginTitle', 'loginMessage', 'sessionHours']);
 const SSO_FIELDS = new Set(['ssoPortalUrl', 'ssoUserIds', 'ssoGroups', 'ssoRoles']);
 const ROLES = ['admin', 'operator', 'viewer'];
@@ -44,6 +52,10 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
   const [customHtml, setCustomHtml] = useState<string>(typeof c.loginCustomHtml === 'string' ? c.loginCustomHtml : '');
   const [preview, setPreview] = useState<string | null>(null);
   const [loginErr, setLoginErr] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('site');
+  const [dataDbs, setDataDbs] = useState<DbDef[]>(() => parseJson<DbDef[]>(c.dataDatabases, []));
+  const [apiDb, setApiDb] = useState<DbDef>(() => parseJson<DbDef>(c.apiDatabase, emptyDb()));
+  const [endpoints, setEndpoints] = useState<EndpointDef[]>(() => parseJson<EndpointDef[]>(c.apiEndpoints, []));
   const vault = useVaultBindings(instance);
   const draftNode = useRunOnDraft();
   const node = instance ? (instance.satelliteId ?? '') : (draftNode ?? '');
@@ -81,6 +93,9 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       if (s.trim() || instance) out[f.key] = s.trim();
     }
     out.loginCustomHtml = customHtml;
+    out.dataDatabases = dataDbs.length ? JSON.stringify(dataDbs) : '';
+    out.apiDatabase = valueOf(F('apiEnabled', 'boolean')) === true ? JSON.stringify(apiDb) : '';
+    out.apiEndpoints = valueOf(F('apiEnabled', 'boolean')) === true && endpoints.length ? JSON.stringify(endpoints) : '';
     return out;
   };
   const describe = (e: unknown) => (e instanceof ApiError ? [e.message, ...e.details].join(' — ') : t('errors.FAILED'));
@@ -159,7 +174,15 @@ export default function Settings({ moduleId, instance, defaults, onClose }: Sett
       <label className="flex flex-col gap-1 text-sm">{t('settings.name')} *
         <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} data-testid="ws-field-name" />
       </label>
-      {SECTIONS.map((s) => (
+      <div role="tablist" className="flex gap-1 border-b border-hud-border" data-testid="ws-settings-tabs">
+        {(['site', 'data', 'api'] as Tab[]).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`ws-settings-tab-${k}`}
+            className={`px-3 py-1 text-sm ${tab === k ? 'border-b-2 border-hud-accent text-hud-primary' : 'text-hud-muted hover:text-hud-primary'}`}>{t(`settings.tabs.${k}`)}</button>
+        ))}
+      </div>
+      {tab === 'data' && <DataTab enabled={valueOf(F('tplEnabled')) === true} globs={String(valueOf(F('tplGlobs')))} maxBytes={String(valueOf(F('tplMaxBytes')))} maxTags={String(valueOf(F('tplMaxTags')))} dbs={dataDbs} onField={set} onDbs={(v) => { setDataDbs(v); setCheck(null); }} />}
+      {tab === 'api' && <ApiTab enabled={valueOf(F('apiEnabled')) === true} authRequired={valueOf(F('authBasic')) === true || valueOf(F('authToken')) === true || sso} prefix={String(valueOf(F('apiPrefix')))} docs={valueOf(F('apiDocs')) === true} rate={String(valueOf(F('apiRateLimitPerMin')))} bodyMax={String(valueOf(F('apiBodyMaxBytes')))} db={apiDb} endpoints={endpoints} onField={set} onDb={(v) => { setApiDb(v); setCheck(null); }} onEndpoints={(v) => { setEndpoints(v); setCheck(null); }} />}
+      {tab === 'site' && SECTIONS.map((s) => (
         <HudPanel key={s.id} title={t(`settings.sections.${s.id}`)} collapsible defaultOpen={OPEN_BY_DEFAULT.has(s.id)} className={PANEL}>
           <div className="flex flex-col gap-2" data-testid={`ws-section-${s.id}`}>
           {s.id === 'tls' && hasHttps && tlsSource === 'vault' && <CredentialSourcePicker vault={vault} />}

@@ -66,6 +66,7 @@
       "healthTool": "mysql_manager_get_server_health"
     }
   },
+  "federation": { "database": { "engine": "mysql", "hostKey": "host", "portKey": "port", "usernameKey": "username", "passwordKey": "password", "sslKey": "sslEnabled", "ignoreSslErrorsKey": "ignoreSslErrors" } },
   "connectors": [
     "mysql"
   ],

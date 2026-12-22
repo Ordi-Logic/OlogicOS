@@ -20,8 +20,8 @@ Contexte : `CLAUDE.md` §3. À déclarer dans `permissions` de `module.json` ; l
 | `alerts:read` | `ctx.alerts.resolve(mod, inst, evt)` | Lecture seule de la politique d'alerte effective. |
 | `users:credential` | `ctx.users.setNtHash\|getNtHash\|clearNtHash` | Hash NT d'un compte (NTLM), chiffré dans sa fiche ; jamais exposé par une API. |
 | `instances:manage` | `ctx.instances.create`, `update` (config seule), `remove` | Instances du module appelant uniquement (quota 402 + validation). |
-| `storage:provision` | `ctx.storageProvision.createS3Source(cfg, { user })` | Crée uniquement une instance `file-manager` (transport `s3`), privée, accès opérateur/IA/partage à `none`, secret chiffré, quota de licence (402). Non délégable aux satellites. |
-| `databases:resolve` | `ctx.databases.list({ engine })`, `resolve(instanceId)` | Instances PostgreSQL/MongoDB des modules déclarant `federation.database` ; `resolve` rend les identifiants déchiffrés, usage backend seul (jamais renvoyés, journalisés ni émis). Non délégable aux satellites. |
+| `storage:provision` | `ctx.storageProvision.createS3Source(cfg, { user })` | Crée uniquement une instance `file-manager` (transport `s3`), privée, accès opérateur/IA/partage à `none`, secret chiffré, quota de licence (402). Délégable : sur satellite, pont du maître borné aux bases référencées (`satellite.databaseRefs`) par une instance du module exécutée sur ce satellite. |
+| `databases:resolve` | `ctx.databases.list({ engine })`, `resolve(instanceId)` | Instances PostgreSQL/MongoDB/MySQL/SQL Server des modules déclarant `federation.database` ; `resolve` rend les identifiants déchiffrés, usage backend seul (jamais renvoyés, journalisés ni émis). Non délégable aux satellites. |
 | `instances:read` | `ctx.instancesIndex.list`, `installedModules` | Index lecture seule des cibles (sans config ni secret). |
 | `system:policy` | `ctx.policy.get()` | Lecture à chaud de `{ confirmDestructiveTools }`. |
 | `integrations:use` | `ctx.integrations.notify\|email\|storage.*` | Hub de connecteurs du cœur sans jamais exposer les secrets. |

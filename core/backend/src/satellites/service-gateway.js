@@ -2,6 +2,7 @@ import { principalFor } from '../module-loader/index.js';
 import { executionSatellites } from '../cluster/placement.js';
 import { createSshFederation } from '../module-loader/ssh-federation.js';
 import { createInstancesIndex } from '../module-loader/instances-index.js';
+import { createDbFederation } from '../module-loader/db-federation.js';
 import { dec, enc } from './wire.js';
 
 const MODULE = /^[a-z][a-z0-9-]{0,60}$/;
@@ -19,6 +20,32 @@ const cappedRole = (r) => (r === 'viewer' ? 'viewer' : 'operator');
 export function createServiceGateway({ registry, toolRuntime, listInstances, getInstanceAny = null, hostedModules, owns, getStorage = () => null, usersFacade = null, instancesService = null, now = Date.now }) {
   const index = createInstancesIndex({ registry, listInstances, getInstanceAny });
   const federation = createSshFederation({ registry, listInstances, getInstanceAny });
+  const dbFederation = createDbFederation({ registry, listInstances, getInstanceAny });
+
+  // Bases qu'un satellite peut résoudre : celles référencées (clés `satellite.databaseRefs` du manifeste, valeur JSON portant `dbInstanceId`)
+  // par une instance du module appelant exécutée SUR CE SATELLITE. Instantané court : une référence retirée cesse d'être servie en quelques secondes.
+  const dbRefCache = new Map();
+  async function referencedDbs(satelliteId, moduleId) {
+    const key = `${satelliteId}|${moduleId}`;
+    const hit = dbRefCache.get(key);
+    if (hit && now() - hit.at < 5_000) return hit.ids;
+    const ids = new Set();
+    const keys = registry.get(moduleId)?.manifest?.satellite?.databaseRefs ?? [];
+    if (getInstanceAny && keys.length) {
+      for (const i of await listInstances({ moduleId })) {
+        if (i.enabled === false || !executionSatellites(i).includes(String(satelliteId))) continue;
+        const cfg = (await getInstanceAny(String(i.id)).catch(() => null))?.config ?? {};
+        for (const k of keys) {
+          let v = cfg[k];
+          if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+          for (const d of Array.isArray(v) ? v : [v]) if (d && typeof d === 'object' && typeof d.dbInstanceId === 'string' && d.dbInstanceId) ids.add(d.dbInstanceId);
+        }
+      }
+    }
+    if (dbRefCache.size > 500) dbRefCache.clear();
+    dbRefCache.set(key, { at: now(), ids });
+    return ids;
+  }
 
   // Comptes OlogicOS qu'un satellite peut résoudre/vérifier : ceux listés (`ologicosUsers`) dans la configuration d'une instance du module
   // appelant qui s'exécute SUR CE SATELLITE. Instantané court : un compte retiré d'une instance cesse d'être servi en quelques secondes.
@@ -71,6 +98,16 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
           const iid = typeof args?.id === 'string' ? args.id : '';
           if (!iid || !(await owns(satelliteId, iid))) throw fail('FORBIDDEN');
           value = await federation.resolve(iid);
+        } else throw fail('BAD_REQUEST');
+      } else if (service === 'databases') {
+        // Bases attachées : uniquement celles référencées par une instance de CE module sur CE satellite. Les identifiants ne transitent que par le tunnel TLS épinglé.
+        if (!perms.includes('databases:resolve')) throw fail('FORBIDDEN');
+        const ids = await referencedDbs(satelliteId, moduleId);
+        if (op === 'list') value = (await dbFederation.list()).filter((d) => ids.has(String(d.sourceInstanceId)));
+        else if (op === 'resolve') {
+          const iid = typeof args?.id === 'string' ? args.id : '';
+          if (!iid || !ids.has(iid)) throw fail('FORBIDDEN');
+          value = await dbFederation.resolve(iid);
         } else throw fail('BAD_REQUEST');
       } else if (service === 'storage') {
         // Publication locale au satellite : uniquement les sources de CE satellite marquées « publiables », en lecture seule.

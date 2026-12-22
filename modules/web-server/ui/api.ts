@@ -6,7 +6,9 @@ export const base = '/api/modules/web-server';
 export interface Listen { port: number; listening: boolean; code: string | null }
 export interface SiteStatus {
   instanceId: string; name: string; node: string | null; state: 'ok' | 'degraded' | 'down' | 'unknown'; issues: string[]; errors: string[];
-  hosts: string[]; isDefault: boolean; source: string; auth: { basic: boolean; token: boolean } | null;
+  hosts: string[]; isDefault: boolean; source: string; auth: { basic: boolean; token: boolean; sso?: boolean } | null;
+  data?: { enabled: boolean; sources: { alias: string; tables: number }[] } | null;
+  api?: { enabled: boolean; prefix: string; docs: boolean; tables: number; rateLimitPerMin: number; endpoints: { method: string; path: string; op: string; table: string }[] } | null;
   http: Listen | null; https: Listen | null; certNotAfter: string | null; tlsDays: number | null; connections: number;
 }
 export interface Totals {

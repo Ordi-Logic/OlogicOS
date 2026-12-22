@@ -18,7 +18,16 @@ export interface PipelineStep {
 }
 export interface PipelinePart { type: 'pipeline'; steps: PipelineStep[] }
 export type Part = TextPart | ToolPart | PipelinePart;
-export interface Specialist { id: string; icon: string; enabled: boolean; moduleIds: string[]; addendum?: string }
+export interface SpecialistModel { sameAsMain: boolean; providerType: 'ollama' | 'openai-compatible' | 'anthropic'; baseUrl: string; modelName: string; temperature: number; apiKey?: string }
+/** `name` null = spécialiste intégré non renommé (nom traduit `specialists.<id>.name`). Les champs `full` ne sont renvoyés qu'à l'administrateur. */
+export interface Specialist {
+  id: string; builtin: boolean; icon: string; name: { fr: string; en: string } | null; enabled: boolean; moduleIds: string[]; categories: string[];
+  prompt?: string; defaultPrompt?: string | null; toolNames?: string[]; recipeIds?: string[]; customized?: boolean; model?: SpecialistModel | null;
+}
+export interface RouterConfig {
+  routingEnabled: boolean; routingMinConfidence: number; intentSameAsMain: boolean; intentProviderType: 'ollama' | 'openai-compatible' | 'anthropic';
+  intentBaseUrl: string; intentApiKey: string; intentModelName: string; intentTemperature: number; intentTimeoutSec: number; routerPrompt: string;
+}
 export type NodeType = 'input' | 'intent' | 'switch' | 'multiswitch' | 'specialist' | 'tools' | 'executor' | 'guard' | 'output';
 export interface WfNode { id: string; type: NodeType; params: Record<string, unknown>; pos?: { x: number; y: number } }
 /** `port` : `then`/`else` (aiguillage), identifiant d'un cas ou `default` (aiguillage multiple). */
@@ -65,6 +74,11 @@ export interface ToolCatalog {
   modules: { id: string; toolCount: number; activeCount: number; denied: boolean }[]; tools: ToolDef[];
 }
 
+export interface RecipeInfo { id: string; moduleId: string | null; category: string | null; builtin: boolean; custom?: boolean; enabled?: boolean; description: string; triggers: string[]; tools: string[]; steps: string[] }
+/** Recette personnalisée (admin) : `id` = slug de stockage ; l'id exposé au routeur est `custom.<slug>`. */
+export interface CustomRecipe { id: string; description: string; triggers: string[]; tools: string[]; steps: string[]; enabled: boolean }
+export interface ScopeCatalog { recipes: RecipeInfo[]; modules: { id: string; category: string | null }[]; categories: string[] }
+
 export const api = {
   conversations: () => apiFetch<{ conversations: ConvSummary[] }>(`${BASE}/conversations`),
   conversation: (id: string) => apiFetch<ConvDetail>(`${BASE}/conversations/${id}`),
@@ -82,8 +96,18 @@ export const api = {
   prompts: () => apiFetch<{ items: QuickPrompt[] | null }>(`${BASE}/prompts`),
   setPrompts: (items: QuickPrompt[] | null) => apiFetch(`${BASE}/prompts`, { method: 'PUT', json: { items } }),
   tools: () => apiFetch<ToolCatalog>(`${BASE}/tools`),
-  specialists: () => apiFetch<{ specialists: Specialist[] }>(`${BASE}/specialists`),
-  setSpecialists: (items: Record<string, { enabled?: boolean; addendum?: string }>) => apiFetch(`${BASE}/specialists`, { method: 'PUT', json: { items } }),
+  scopeCatalog: () => apiFetch<ScopeCatalog>(`${BASE}/recipes`),
+  saveCustomRecipe: (id: string, body: Omit<CustomRecipe, 'id'>) => apiFetch<{ ok: boolean; recipe: CustomRecipe }>(`${BASE}/recipes/custom/${id}`, { method: 'PUT', json: body }),
+  deleteCustomRecipe: (id: string) => apiFetch(`${BASE}/recipes/custom/${id}`, { method: 'DELETE' }),
+  specialists: () => apiFetch<{ specialists: Specialist[]; max: number }>(`${BASE}/specialists`),
+  saveSpecialist: (id: string, body: Partial<Specialist>) => apiFetch<{ ok: boolean; specialist: Specialist }>(`${BASE}/specialists/${id}`, { method: 'PUT', json: body }),
+  deleteSpecialist: (id: string) => apiFetch(`${BASE}/specialists/${id}`, { method: 'DELETE' }),
+  resetSpecialist: (id: string) => apiFetch(`${BASE}/specialists/${id}/reset`, { method: 'POST', json: {} }),
+  resetSpecialists: () => apiFetch(`${BASE}/specialists/reset`, { method: 'POST', json: {} }),
+  router: (instanceId?: string) => apiFetch<{ config: RouterConfig; custom: boolean; defaultPrompt: string }>(`${BASE}/router${instanceId ? `?instanceId=${encodeURIComponent(instanceId)}` : ''}`),
+  saveRouter: (config: Partial<RouterConfig>) => apiFetch(`${BASE}/router`, { method: 'PUT', json: config }),
+  resetRouter: () => apiFetch(`${BASE}/router/reset`, { method: 'POST', json: {} }),
+  testRouter: (instanceId: string, config: Partial<RouterConfig>) => apiFetch<{ ok: boolean; reachable: boolean; modelFound: boolean | null; jsonOutput?: boolean | null; code: string | null }>(`${BASE}/test-connection`, { method: 'POST', json: { instanceId, target: 'intent', config } }),
   workflows: () => apiFetch<{ workflows: WorkflowSummary[] }>(`${BASE}/workflows`),
   workflow: (id: string) => apiFetch<{ workflow: Workflow; published: boolean; builtin: boolean }>(`${BASE}/workflows/${id}`),
   saveWorkflow: (id: string, workflow: Workflow, published: boolean) => apiFetch<{ ok: boolean; workflow: Workflow }>(`${BASE}/workflows/${id}`, { method: 'PUT', json: { workflow, published } }),

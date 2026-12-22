@@ -147,6 +147,12 @@ test('email : SMTP (transport injecté, pool réutilisé), destinataires par dé
   await f.email.send({ instanceId: r.id, subject: 'S', html: '<b>x</b>', attachments: [{ filename: 'a.txt', content: Buffer.from('hello') }] });
   const c = calls.at(-1);
   assert.equal(c.url, 'https://api.resend.com/emails'); assert.equal(c.auth.token, 're_KEY'); assert.equal(c.json.attachments[0].content, Buffer.from('hello').toString('base64'));
+  const mg = await svc.create({ name: 'Mailgun', driver: 'mailgun', config: { apiKey: 'key-MG', domain: 'mg.ordi-logic.ca', apiRegion: 'eu', fromAddress: 'noc@ordi-logic.ca', defaultRecipients: 'a@x.io' } });
+  await f.email.send({ instanceId: mg.id, subject: 'Sujet', text: 'corps', attachments: [{ filename: 'a.txt', content: Buffer.from('hello') }] });
+  const g = calls.at(-1); const raw = g.body.toString('utf8');
+  assert.equal(g.url, 'https://api.eu.mailgun.net/v3/mg.ordi-logic.ca/messages'); assert.equal(g.auth.username, 'api'); assert.equal(g.auth.password, 'key-MG');
+  assert.match(g.headers['content-type'], /^multipart\/form-data; boundary=/); assert.match(raw, /name="to"\r\n\r\na@x\.io/); assert.match(raw, /name="attachment"; filename="a\.txt"/); assert.match(raw, /hello/);
+  await assert.rejects(() => svc.create({ name: 'Bad', driver: 'mailgun', config: { apiKey: 'k', domain: '../x', fromAddress: 'n@x.io' } }));
 });
 
 test('local-fs : upload/list/download/delete, traversal et lien symbolique refusés, écriture atomique', async () => {

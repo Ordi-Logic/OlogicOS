@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, Button, HudPanel, InstancePicker, Sparkline, StatusDot, inputClass, useAuthRole, useInstances, useOpenInstanceCreator } from '@ologicos/sdk';
+import { apiFetch, Button, InstancePicker, Sparkline, StatusDot, inputClass, useAuthRole, useInstances, useOpenInstanceCreator } from '@ologicos/sdk';
 import { base, errCode, fmtBytes, usePolled, type AccessLog, type ExportView, type IdmapView, type NfsStatus, type Stats } from './api';
 
 type Tab = 'status' | 'exports' | 'identity' | 'traffic' | 'log';
@@ -134,9 +134,8 @@ export default function Workspace({ initialInstanceId }: { initialInstanceId?: s
   const id = picked || instances[0]?.id || '';
   const tabs: Tab[] = ['status', 'exports', 'identity', 'traffic', 'log'];
   return (
-    <HudPanel title={t('title')} className="h-full" actions={instances.length > 0 ? (
-      <div className="w-60"><InstancePicker moduleId="nfs-server" value={id} onChange={(v) => setPicked(v ?? '')} /></div>
-    ) : undefined}>
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      {instances.length > 0 && <div className="w-60 px-3 pt-3"><InstancePicker moduleId="nfs-server" value={id} onChange={(v) => setPicked(v ?? '')} /></div>}
       {!id ? <div className="flex flex-col items-start gap-3 p-3"><p className="text-sm text-hud-muted">{t('empty')}</p>{canAdd && <Button variant="primary" onClick={() => openCreator('nfs-server')} data-testid="nfs-add-instance">{t('addInstance')}</Button>}</div> : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div role="tablist" className="flex gap-1 border-b border-hud-border px-2">
@@ -147,6 +146,6 @@ export default function Workspace({ initialInstanceId }: { initialInstanceId?: s
           </div>
         </div>
       )}
-    </HudPanel>
+    </div>
   );
 }

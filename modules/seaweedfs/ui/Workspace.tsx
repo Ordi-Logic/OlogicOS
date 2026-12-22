@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, Button, HudPanel, InstancePicker, StatusDot, inputClass, useAuthRole, useInstances, useOpenInstanceCreator } from '@ologicos/sdk';
+import { apiFetch, Button, InstancePicker, StatusDot, inputClass, useAuthRole, useInstances, useOpenInstanceCreator } from '@ologicos/sdk';
 import { base, errCode, fmtBytes, usePolled, type DatabaseSource, type Identity, type Install, type Snapshot, type SshTarget, type Volume } from './api';
 
 type Tab = 'status' | 'volumes' | 'buckets' | 'identities' | 'install';
@@ -248,7 +248,8 @@ export default function Workspace({ initialInstanceId }: { initialInstanceId?: s
   const tabs: Tab[] = ['status', 'volumes', 'buckets', ...(canEdit ? ['identities' as Tab] : []), ...(isAdmin ? ['install' as Tab] : [])];
   const active = tabs.includes(tab) ? tab : 'status';
   return (
-    <HudPanel title={t('workspace.title')} className="h-full" actions={instances.length > 0 ? <div className="w-60"><InstancePicker moduleId="seaweedfs" value={id} onChange={(v) => setPicked(v ?? '')} /></div> : undefined}>
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      {instances.length > 0 && <div className="w-60 px-3 pt-3"><InstancePicker moduleId="seaweedfs" value={id} onChange={(v) => setPicked(v ?? '')} /></div>}
       <div className="flex min-h-0 flex-1 flex-col">
         <div role="tablist" className="flex gap-1 border-b border-hud-border px-2">
           {tabs.map((k) => <button key={k} type="button" role="tab" aria-selected={active === k} className={`px-3 py-1.5 text-sm ${active === k ? 'border-b-2 border-hud-accent text-hud-primary' : 'text-hud-muted'}`} onClick={() => setTab(k)}>{t(`tabs.${k}`)}</button>)}
@@ -261,6 +262,6 @@ export default function Workspace({ initialInstanceId }: { initialInstanceId?: s
           </>)}
         </div>
       </div>
-    </HudPanel>
+    </div>
   );
 }

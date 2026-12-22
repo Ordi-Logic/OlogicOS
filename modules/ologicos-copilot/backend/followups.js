@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { buildCatalog, scopeOf } from './tools.js';
-import { normalizeConfig } from './validate.js';
+import { loadConfig } from './config.js';
 import { redactDeep } from './redact.js';
 import * as S from './store.js';
 
@@ -217,7 +217,7 @@ export function createFollowups(ctx, { runs, tickMs = Number(process.env.OLOGICO
     await finish('done');
     if (runs.isRunning(d.conversationId)) { await set(d, { status: 'pending' }); return changed(d); }
     runs.start({
-      conversation, instance, config: normalizeConfig(instance.config), user,
+      conversation, instance, config: await loadConfig(ctx, instance.config), user,
       mode: ['admin', 'operator'].includes(user.role) ? 'full' : 'readonly',
       language: d.language, text: wakeText(d, reason), disabledModules: d.disabledModules, origin: 'followup', chain: d.chain, preapproval: preapprovalFor(current, reason),
     });

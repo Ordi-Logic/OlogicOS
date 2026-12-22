@@ -1,9 +1,13 @@
-// Registre des spécialistes métier du Co-Pilote. Le rattachement d'un outil à un spécialiste se fait par identifiant de module
-// (simple donnée, aucun import) puis, à défaut, par `category` du manifeste ; un outil inconnu reste proposé au routeur.
-export const MAX_ADDENDUM = 2000;
+// Registre des spécialistes métier du Co-Pilote : défauts intégrés (réinitialisables) + spécialistes personnalisés créés par l'admin
+// (collection `settings`, `_id:'specialists'`). Le rattachement d'un outil à un spécialiste se fait par nom d'outil, puis identifiant de
+// module (simple donnée, aucun import), puis `category` du manifeste ; un outil inconnu reste proposé au routeur.
 export const GENERAL = 'general';
+export const MAX_PROMPT = 4000;
+export const MAX_SPECIALISTS = 20;
+export const SPECIALIST_ID = /^[a-z0-9][a-z0-9-]{1,31}$/;
+export const SPECIALIST_ICONS = Object.freeze(['layers', 'globe', 'server', 'database', 'activity', 'home', 'shield', 'cpu', 'cloud', 'wrench', 'bell', 'folder']);
 
-export const SPECIALISTS = Object.freeze({
+const DEFAULTS = Object.freeze({
   general: {
     id: 'general', icon: 'layers', categories: [], moduleIds: [],
     prompt: [
@@ -23,7 +27,7 @@ export const SPECIALISTS = Object.freeze({
     ].join('\n'),
   },
   infra: {
-    id: 'infra', icon: 'server', categories: ['virtualization', 'infrastructure', 'system', 'hardware', 'storage', 'admin'],
+    id: 'infra', icon: 'server', recipeIds: ['provision-test-service'], categories: ['virtualization', 'infrastructure', 'system', 'hardware', 'storage', 'admin'],
     moduleIds: ['proxmox-ve', 'docker-manager', 'linux-host-monitor', 'windows', 'server-oob', 'truenas', 'ssh-bastion'],
     prompt: [
       'Specialist role: infrastructure, virtualisation and containers expert.',
@@ -66,41 +70,107 @@ export const SPECIALISTS = Object.freeze({
   },
 });
 
-export const SPECIALIST_IDS = Object.keys(SPECIALISTS);
 
-/** Spécialiste « naturel » d'un outil (module puis catégorie) ; `general` pour les outils du cœur ou inconnus. */
-export function specialistOfTool(tool, categoryOf = () => null) {
+export const SPECIALISTS = DEFAULTS; // alias historique (défauts intégrés)
+export const SPECIALIST_IDS = Object.keys(DEFAULTS);
+
+const list = (v, max = 100) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 80))].slice(0, max) : []);
+const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+/** Modèle dédié d'un spécialiste : `null` = même modèle que l'assistant. La clé API est scellée par la couche de stockage. */
+export function normalizeModel(m) {
+  if (!m || typeof m !== 'object' || m.sameAsMain !== false) return null;
+  const t = Number(m.temperature);
+  return {
+    sameAsMain: false,
+    providerType: ['ollama', 'openai-compatible', 'anthropic'].includes(m.providerType) ? m.providerType : 'ollama',
+    baseUrl: text(m.baseUrl, 300), modelName: text(m.modelName, 120),
+    temperature: Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : 0.2,
+    ...(typeof m.apiKey === 'string' && m.apiKey ? { apiKey: m.apiKey.slice(0, 500) } : {}),
+  };
+}
+
+const withDefaults = (base, s = {}) => ({
+  id: base.id, builtin: true, icon: s.icon ?? base.icon, name: s.name ?? null,
+  prompt: typeof s.prompt === 'string' && s.prompt.trim() ? s.prompt : base.prompt,
+  categories: s.categories ?? base.categories, moduleIds: s.moduleIds ?? base.moduleIds,
+  toolNames: s.toolNames ?? base.toolNames ?? [], recipeIds: s.recipeIds ?? base.recipeIds ?? [],
+  enabled: base.id === GENERAL ? true : s.enabled !== false, model: normalizeModel(s.model), customized: Object.keys(s).length > 0,
+});
+
+/** Ancien format `{ id: { enabled, addendum } }` → entrées du nouveau format (l'addendum est ajouté au prompt du défaut). */
+export function legacyToList(items) {
+  if (!items || typeof items !== 'object') return [];
+  return Object.entries(items).filter(([id, v]) => DEFAULTS[id] && v && typeof v === 'object').map(([id, v]) => ({
+    id, enabled: v.enabled !== false,
+    ...(typeof v.addendum === 'string' && v.addendum.trim() ? { prompt: `${DEFAULTS[id].prompt}\n${v.addendum.trim()}`.slice(0, MAX_PROMPT) } : {}),
+  }));
+}
+
+/**
+ * Fusion défauts + document stocké. Ancien format `{ items: { id: { enabled, addendum } } }` converti à la lecture
+ * (l'addendum est ajouté au prompt du défaut). `general` ne peut pas être désactivé.
+ */
+export function resolveSpecialists(doc = {}) {
+  const stored = new Map();
+  if (Array.isArray(doc?.list)) {
+    for (const s of doc.list) if (s && typeof s.id === 'string') stored.set(s.id, s);
+  } else for (const e of legacyToList(doc?.items)) stored.set(e.id, e);
+  const out = SPECIALIST_IDS.map((id) => withDefaults(DEFAULTS[id], stored.get(id)));
+  for (const s of stored.values()) {
+    if (DEFAULTS[s.id]) continue;
+    out.push({
+      id: s.id, builtin: false, icon: s.icon ?? 'layers', name: s.name ?? null, prompt: text(s.prompt, MAX_PROMPT),
+      categories: list(s.categories), moduleIds: list(s.moduleIds), toolNames: list(s.toolNames, 200), recipeIds: list(s.recipeIds, 50),
+      enabled: s.enabled !== false, model: normalizeModel(s.model), customized: true,
+    });
+  }
+  return out;
+}
+
+/** Spécialiste « naturel » d'un outil (nom, module, puis catégorie) parmi `all` (défauts si omis) ; `general` pour les outils du cœur ou inconnus. */
+export function specialistOfTool(tool, categoryOf = () => null, all = Object.values(DEFAULTS)) {
   if (!tool.moduleId) return GENERAL;
-  for (const s of Object.values(SPECIALISTS)) if (s.toolNames?.includes(tool.name)) return s.id;
-  for (const s of Object.values(SPECIALISTS)) if (s.moduleIds.includes(tool.moduleId)) return s.id;
+  const act = all.filter((s) => s.enabled !== false);
+  for (const s of act) if (s.toolNames?.includes(tool.name)) return s.id;
+  for (const s of act) if (s.moduleIds.includes(tool.moduleId)) return s.id;
   const cat = categoryOf(tool.moduleId);
-  if (cat) for (const s of Object.values(SPECIALISTS)) if (s.categories.includes(cat)) return s.id;
+  if (cat) for (const s of act) if (s.categories.includes(cat)) return s.id;
   return GENERAL;
 }
 
-/** Fusion registre + réglages admin ({ items: { id: { enabled, addendum } } }). `general` ne peut pas être désactivé. */
-export function resolveSpecialists(settings = {}) {
-  const items = settings?.items ?? {};
-  return SPECIALIST_IDS.map((id) => {
-    const base = SPECIALISTS[id]; const s = items[id] ?? {};
-    return {
-      id, icon: base.icon, moduleIds: base.moduleIds, categories: base.categories, prompt: base.prompt,
-      enabled: id === GENERAL ? true : s.enabled !== false,
-      addendum: typeof s.addendum === 'string' ? s.addendum.slice(0, MAX_ADDENDUM) : '',
-    };
-  });
+/** Valide un spécialiste (corps de PUT /specialists/:id) ; retourne { specialist } normalisé ou { error }. */
+export function validateSpecialist(id, body, { builtin = false } = {}) {
+  if (!SPECIALIST_ID.test(id)) return { error: 'invalid_specialist_id' };
+  const b = body && typeof body === 'object' ? body : {};
+  if (b.prompt !== undefined && (typeof b.prompt !== 'string' || b.prompt.length > MAX_PROMPT)) return { error: 'invalid_specialist' };
+  if (!builtin && !(typeof b.prompt === 'string' && b.prompt.trim())) return { error: 'invalid_specialist' };
+  if (b.enabled !== undefined && typeof b.enabled !== 'boolean') return { error: 'invalid_specialist' };
+  let name = null;
+  if (b.name != null) {
+    if (typeof b.name !== 'object') return { error: 'invalid_specialist' };
+    name = { fr: text(b.name.fr, 60).trim(), en: text(b.name.en, 60).trim() };
+    if (!name.fr && !name.en) name = null;
+    else { name.fr ||= name.en; name.en ||= name.fr; }
+  }
+  if (!builtin && !name) return { error: 'invalid_specialist' };
+  const icon = SPECIALIST_ICONS.includes(b.icon) ? b.icon : undefined;
+  const s = {
+    id, ...(name ? { name } : {}), ...(icon ? { icon } : {}),
+    ...(b.prompt !== undefined ? { prompt: b.prompt.trim() } : {}),
+    categories: list(b.categories), moduleIds: list(b.moduleIds), toolNames: list(b.toolNames, 200), recipeIds: list(b.recipeIds, 50),
+    enabled: id === GENERAL ? true : b.enabled !== false,
+    ...(b.model !== undefined ? { model: normalizeModel(b.model) } : {}),
+  };
+  return { specialist: s };
 }
 
-/** Valide le corps de PUT /specialists ; retourne { items } normalisé ou null. */
-export function validateSpecialistSettings(body) {
-  const src = body?.items;
-  if (!src || typeof src !== 'object' || Array.isArray(src)) return null;
-  const items = {};
-  for (const [id, v] of Object.entries(src)) {
-    if (!SPECIALISTS[id] || !v || typeof v !== 'object') return null;
-    if (v.enabled !== undefined && typeof v.enabled !== 'boolean') return null;
-    if (v.addendum !== undefined && (typeof v.addendum !== 'string' || v.addendum.length > MAX_ADDENDUM)) return null;
-    items[id] = { enabled: id === GENERAL ? true : v.enabled !== false, addendum: (v.addendum ?? '').trim() };
-  }
-  return { items };
-}
+/** Vue publique (sans secret) : prompt et modèle réservés aux admin/opérateurs par l'appelant. */
+export const publicSpecialist = (s, { full = false } = {}) => ({
+  id: s.id, builtin: s.builtin, icon: s.icon, name: s.name, enabled: s.enabled, moduleIds: s.moduleIds, categories: s.categories,
+  ...(full ? {
+    prompt: s.prompt, toolNames: s.toolNames, recipeIds: s.recipeIds, customized: s.customized,
+    defaultPrompt: DEFAULTS[s.id]?.prompt ?? null,
+    model: s.model ? { ...s.model, apiKey: s.model.apiKey ? '********' : undefined } : null,
+  } : {}),
+});

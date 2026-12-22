@@ -1171,6 +1171,7 @@
         "voip-ms-bridge": "VoIP.ms SMS",
         "smtp": "SMTP",
         "resend": "Resend (API)",
+        "mailgun": "Mailgun (API)",
         "gridfs": "MongoDB GridFS",
         "local-fs": "Local folder / NFS-SMB",
         "s3": "S3 / MinIO / R2 / B2",
@@ -1202,6 +1203,8 @@
         "fromName": "Sender name",
         "fromAddress": "Sender address",
         "defaultRecipients": "Default recipients",
+        "domain": "Mailgun sending domain",
+        "apiRegion": "API region",
         "apiKey": "API key",
         "bucketName": "GridFS bucket name",
         "mongoUri": "Secondary MongoDB URI (empty = main database)",
@@ -1225,6 +1228,10 @@
           "starttls": "STARTTLS (587)",
           "tls": "Implicit TLS (465)",
           "none": "None (25)"
+        },
+        "apiRegion": {
+          "us": "United States (api.mailgun.net)",
+          "eu": "Europe (api.eu.mailgun.net)"
         },
         "authType": {
           "none": "None",

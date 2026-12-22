@@ -55,6 +55,12 @@ export const DRIVERS = {
     fields: [SECRET('apiKey', { required: true }), S('fromName', { default: 'OlogicOS', max: 100 }), S('fromAddress', { required: true, max: 254 }), S('defaultRecipients', { max: 1000 })],
     validate(c, e) { checkEmails('fromAddress', c.fromAddress, e, { required: true }); checkEmails('defaultRecipients', c.defaultRecipients, e); },
   },
+  mailgun: {
+    category: 'email',
+    fields: [SECRET('apiKey', { required: true }), S('domain', { required: true, target: true, pattern: /^[A-Za-z0-9.-]{3,253}$/ }), SEL('apiRegion', ['us', 'eu'], { default: 'us', target: true }),
+      S('fromName', { default: 'OlogicOS', max: 100 }), S('fromAddress', { required: true, max: 254 }), S('defaultRecipients', { max: 1000 })],
+    validate(c, e) { checkEmails('fromAddress', c.fromAddress, e, { required: true }); checkEmails('defaultRecipients', c.defaultRecipients, e); },
+  },
 
   gridfs: { category: 'storage', fields: [S('bucketName', { required: true, default: 'fs', pattern: /^[A-Za-z][A-Za-z0-9_]{0,59}$/ }), SECRET('mongoUri', { target: true }), S('dbName', { max: 63, pattern: /^[A-Za-z0-9_-]{1,63}$/ })], validate(c, e) { if (c.mongoUri && !/^mongodb(\+srv)?:\/\//.test(c.mongoUri)) e.push('mongoUri: invalid'); } },
   'local-fs': { category: 'storage', fields: [S('basePath', { required: true, target: true, max: 500 })], validate(c, e) { const x = c.basePath && validateAbsolutePath(c.basePath); if (x) e.push(`basePath: ${x}`); } },

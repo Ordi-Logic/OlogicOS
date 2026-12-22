@@ -14,6 +14,7 @@ import { slotErrors } from '../vault/slots.js';
 import { createFanout } from './fanout.js';
 import { sanitizeRelayAudits } from '../satellites/relay-audit.js';
 import { createSshFederation } from './ssh-federation.js';
+import { createDbFederation } from './db-federation.js';
 
 export const SUPPORTED_API_VERSION = 1;
 /** Types d'événements émis par le cœur (catalogue `ctx.catalog`). */
@@ -320,6 +321,24 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
                 return instancesService.remove(String(id));
               },
             };
+          }
+          if (perms.has('storage:provision') && instancesService) {
+            /** Crée UNIQUEMENT une source S3 du gestionnaire de fichiers (module `file-manager`, transport `s3`) : liste blanche des champs, accès opérateur/IA/partage forcés à `none` (à ouvrir par un administrateur), secret chiffré et quota de licence par le service d'instances. */
+            ctx.storageProvision = {
+              createS3Source: async ({ name, endpoint, region = 'us-east-1', bucket, accessKeyId, secretAccessKey, forcePathStyle = true, basePrefix } = {}, { user = null } = {}) => {
+                const str = (v, max) => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
+                const cfg = { transport: 's3', endpoint: str(endpoint, 300), region: str(region, 60), bucket: str(bucket, 80), accessKeyId: str(accessKeyId, 200), forcePathStyle: forcePathStyle !== false, operatorAccess: 'none', aiAccess: 'none', serveAccess: 'none', shareAccess: 'none' };
+                if (basePrefix) cfg.basePrefix = str(basePrefix, 200);
+                if (!str(name, 80) || !cfg.endpoint || !cfg.bucket || !cfg.accessKeyId || !str(secretAccessKey, 300)) throw Object.assign(new Error('Paramètres invalides'), { statusCode: 400 });
+                if (!/^https?:\/\//.test(cfg.endpoint)) throw Object.assign(new Error('Paramètres invalides'), { statusCode: 400 });
+                const creator = user && (user._id ?? user.id) ? { _id: user._id ?? user.id } : null;
+                return instancesService.create('file-manager', { name, config: { ...cfg, secretAccessKey }, visibility: 'private' }, creator);
+              },
+            };
+          }
+          if (perms.has('databases:resolve') && listInstances && getInstanceAny) {
+            /** Bases PostgreSQL/MongoDB déclarées par `federation.database` : `list()` sans secret, `resolve(id)` avec identifiants déchiffrés (backend uniquement, jamais renvoyés ni journalisés). Non délégable aux satellites. */
+            ctx.databases = createDbFederation({ registry, listInstances, getInstanceAny });
           }
           if (perms.has('system:policy')) {
             /** Politique globale (Paramètres système), lue à chaud : `{ confirmDestructiveTools }`. Lecture seule, sans secret. */

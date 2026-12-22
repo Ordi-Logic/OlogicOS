@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
-import { Client } from 'ssh2';
 import { Agent } from 'node:http';
-import Docker from 'dockerode';
+import { lazyRequire } from './lazy.js';
 import { ConnectorError, assertHost, assertPort, redact } from './errors.js';
 import { normalizeFingerprint } from './ssh.js';
+
+// ssh2 et dockerode (lourds) ne sont chargés qu'au premier client Docker réellement ouvert.
+const loadSsh2 = lazyRequire('ssh2');
+const loadDockerode = lazyRequire('dockerode');
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
@@ -86,6 +89,7 @@ function createSshTransport(t, { connectTimeoutMs, log }) {
   if (!pin) log.warn({ host: t.host }, 'Docker SSH : clé d\'hôte non épinglée (hostKeySha256 absent)');
 
   function connect() {
+    const { Client } = loadSsh2();
     const c = new Client();
     const p = new Promise((resolve, reject) => {
       c.once('ready', () => resolve(c));
@@ -111,7 +115,7 @@ function createSshTransport(t, { connectTimeoutMs, log }) {
   // keepAlive reste false : chaque socket est un canal `docker system dial-stdio` SSH, pas un socket TCP réutilisable.
   const agent = new Agent({ keepAlive: false, maxSockets: 20 });
   agent.createConnection = (_opts, cb) => {
-    getClient().then((c) => c.exec('docker system dial-stdio', (err, stream) => {
+    Promise.resolve().then(getClient).then((c) => c.exec('docker system dial-stdio', (err, stream) => {
       if (err) return cb(err);
       for (const m of ['setTimeout', 'setNoDelay', 'setKeepAlive', 'ref', 'unref']) if (typeof stream[m] !== 'function') stream[m] = () => stream;
       cb(null, stream);
@@ -129,7 +133,7 @@ function createSshTransport(t, { connectTimeoutMs, log }) {
  */
 export function createDockerConnector({
   idleMs = 60_000, connectTimeoutMs = 10_000, requestTimeoutMs = 30_000, maxClients = 50, maxFollow = 100,
-  maxLogBytes = 2 * 1024 * 1024, buildMaxMs = BUILD_MAX_MS, log = { warn() {} }, dockerFactory = (o) => new Docker(o), allowedSockets,
+  maxLogBytes = 2 * 1024 * 1024, buildMaxMs = BUILD_MAX_MS, log = { warn() {} }, dockerFactory = (o) => new (loadDockerode())(o), allowedSockets,
 } = {}) {
   const pool = new Map();
   let closed = false;
@@ -349,6 +353,7 @@ export function createDockerConnector({
   function hostKey(target) {
     assertHost(target?.host); assertPort(target?.port, 22);
     return new Promise((resolve, reject) => {
+      const { Client } = loadSsh2();
       const c = new Client(); let seen = null;
       c.on('error', () => (seen ? resolve(seen) : reject(new ConnectorError('CONNECT', 'connexion impossible'))));
       c.on('close', () => (seen ? resolve(seen) : reject(new ConnectorError('CONNECT', 'connexion fermée'))));

@@ -1,17 +1,25 @@
 import { createHash } from 'node:crypto';
-import snmp from 'net-snmp';
+import { lazyDriver } from './lazy.js';
 import { ConnectorError, assertHost, assertPort } from './errors.js';
 
+// net-snmp n'est évalué qu'à la première session / au démarrage du récepteur de traps (`loadSnmp`).
+// Les helpers synchrones ci-dessous ne sont atteints qu'avec des données issues d'une session : `snmp` est alors chargé.
+const loadSnmp = lazyDriver('net-snmp', () => import('net-snmp'));
+let snmp = null;
+const ensureSnmp = async () => { snmp ??= await loadSnmp(); return snmp; };
+// Types ASN.1 stables (net-snmp ObjectType) utilisés par convertValue, sans dépendre du chargement du paquet.
+const OBJECT_TYPE = { OctetString: 4, Counter64: 70 };
 // ObjectType expose aussi des alias (ex. « OCTET STRING ») : on garde les identifiants simples (OctetString, Counter32…).
-const TYPE_NAMES = Object.fromEntries(Object.entries(snmp.ObjectType).filter(([k, v]) => typeof v === 'number' && /^[A-Za-z0-9]+$/.test(k)).map(([k, v]) => [v, k]));
+let typeNames = null;
+const typeNameOf = (t) => (typeNames ??= Object.fromEntries(Object.entries(snmp.ObjectType).filter(([k, v]) => typeof v === 'number' && /^[A-Za-z0-9]+$/.test(k)).map(([k, v]) => [v, k])))[t];
 const OID = /^\d+(\.\d+)+$/;
 
 /** Convertit une valeur net-snmp en type sérialisable JSON. */
 export function convertValue(type, value) {
   if (Buffer.isBuffer(value)) {
     // net-snmp renvoie un Counter64 en entier big-endian de longueur variable (1 à 8 octets) : pas de readBigUInt64BE.
-    if (type === snmp.ObjectType.Counter64) return value.length ? BigInt(`0x${value.toString('hex')}`).toString() : '0';
-    if (type === snmp.ObjectType.OctetString) {
+    if (type === OBJECT_TYPE.Counter64) return value.length ? BigInt(`0x${value.toString('hex')}`).toString() : '0';
+    if (type === OBJECT_TYPE.OctetString) {
       const printable = value.every((b) => b === 9 || b === 10 || b === 13 || (b >= 32 && b < 127) || b >= 160);
       return printable ? value.toString('utf8') : `0x${value.toString('hex')}`;
     }
@@ -21,13 +29,13 @@ export function convertValue(type, value) {
 }
 
 function toVarbind(vb) {
-  const error = snmp.isVarbindError(vb) ? TYPE_NAMES[vb.type] ?? 'VarbindError' : null;
-  return { oid: vb.oid, type: TYPE_NAMES[vb.type] ?? String(vb.type), value: error ? null : convertValue(vb.type, vb.value), ...(error ? { error } : {}) };
+  const error = snmp.isVarbindError(vb) ? typeNameOf(vb.type) ?? 'VarbindError' : null;
+  return { oid: vb.oid, type: typeNameOf(vb.type) ?? String(vb.type), value: error ? null : convertValue(vb.type, vb.value), ...(error ? { error } : {}) };
 }
 
 function mapError(e) {
   if (e instanceof ConnectorError) return e;
-  if (e instanceof snmp.RequestTimedOutError || /timed out/i.test(e.message)) return new ConnectorError('TIMEOUT', 'SNMP : pas de réponse', { cause: e });
+  if ((snmp && e instanceof snmp.RequestTimedOutError) || /timed out/i.test(e.message)) return new ConnectorError('TIMEOUT', 'SNMP : pas de réponse', { cause: e });
   if (/auth|decrypt|unknown user|usm/i.test(e.message)) return new ConnectorError('AUTH', `SNMP : ${e.message}`, { cause: e });
   return new ConnectorError('SNMP_ERROR', `SNMP : ${e.message}`, { cause: e });
 }
@@ -84,6 +92,11 @@ export function createSnmpConnector({ defaultTimeoutMs = 3000, defaultRetries = 
     if (closed) throw new ConnectorError('CLOSED', 'connecteur SNMP fermé');
     const key = keyOf(target ?? {});
     let entry = cache.get(key);
+    if (!entry) {
+      await ensureSnmp();
+      if (closed) throw new ConnectorError('CLOSED', 'connecteur SNMP fermé');
+      entry = cache.get(key);
+    }
     if (!entry) {
       const s = session(target);
       entry = { s, uses: 0, timer: null };
@@ -156,7 +169,7 @@ export function createTrapReceiver({ port, address = '0.0.0.0', communities = []
   let receiver;
 
   return {
-    start: () => new Promise((resolve, reject) => {
+    start: async () => { await ensureSnmp(); return new Promise((resolve, reject) => {
       let settled = false;
       receiver = snmp.createReceiver({ port, address, disableAuthorization: false, includeAuthentication: false, transport: 'udp4' }, (err, n) => {
         if (err) { if (!settled) { settled = true; reject(err); } else log.warn({ err: err.message }, 'Trap SNMP rejeté'); return; }
@@ -170,7 +183,7 @@ export function createTrapReceiver({ port, address = '0.0.0.0', communities = []
       });
       for (const c of communities) receiver.getAuthorizer().addCommunity(c);
       setImmediate(() => { if (!settled) { settled = true; log.info({ port }, 'Récepteur de traps SNMP démarré'); resolve(); } });
-    }),
+    }); },
     stop: () => receiver?.close(),
     stats: () => ({ dropped }),
   };

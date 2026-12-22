@@ -64,7 +64,7 @@
   - Déploiement sur le système au besoin et vérifier si des sous-services peuvent être déployés.
 - [ ] **Proxmox** : Permettre la création et la modification de conteneurs LXC et de VM.
 - [ ] **Bastion SSH** : Remplacer par un module **Remote** unifié (RDP, Telnet, SSH, VNC).
-- [ ] **Linux monitor** : Manque d'ouitls MCP pour lire les process par exemple
+- [ ] **Linux monitor** : Manque d'outils MCP pour lire les process par exemple
 
 ### Réseau, Web & Domotique
 - [ ] **Appareils réseau** : Rendre les modèles d'appareils sous forme de templates importables.
@@ -83,6 +83,7 @@
 
 ### Améliorations diverses
 - [ ] **Catégories de module** : Revoir les catégorie de certain module (Linux et Windows sont dans des catégories différente, Santé système est dans supervision...)
+- [ ] **Menu modules** : Afficher que les modules ayant un instance. (avec option pour tout afficher)
 
 ## ✨ Nouveaux modules à ajouter
 - [ ] **API Builder**
@@ -90,7 +91,8 @@
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js**
-- [x] **Serveur TFTP** (`tftp-server`, boot réseau PXE/iPXE, modèles + aide DHCP) — fait
 - [ ] **S3, DHCP, DNS** (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor** : Style pour monté un site avec des blocs.
 - [ ] **SFTPGo**
+- [ ] **MQTT** : Publish et abonnement
+- [ ] **DIDWW**

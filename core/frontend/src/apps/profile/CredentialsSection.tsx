@@ -81,6 +81,35 @@ function SmbPassword() {
   );
 }
 
+/** Clés publiques SSH : authentification par clé des serveurs SFTP du portail. Seule la partie publique est saisie ; validée par le serveur. */
+function SshKeys() {
+  const { t } = useTranslation();
+  const user = useAuth((s) => s.user)!;
+  const save = useSaveProfile();
+  const keys = user.sshPublicKeys ?? [];
+  const [line, setLine] = useState('');
+  const valid = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]+( .*)?$/.test(line.trim());
+  return (
+    <Section title={t('profile.credentials.sshTitle')} hint={t('profile.credentials.sshHint')}>
+      {keys.length === 0 && <p className="text-sm text-hud-warn">{t('profile.credentials.sshNone')}</p>}
+      <ul className="flex max-w-2xl flex-col gap-1">
+        {keys.map((k) => (
+          <li key={k} className="flex items-center gap-2 text-sm">
+            <code className="min-w-0 flex-1 truncate text-hud-primary" title={k}>{k.split(' ').filter((_, i) => i !== 1).join(' ')} · …{k.split(' ')[1]?.slice(-12)}</code>
+            <Button type="button" variant="danger" disabled={save.isPending} onClick={() => save.mutate({ sshPublicKeys: keys.filter((x) => x !== k) })}>{t('profile.credentials.sshRemove')}</Button>
+          </li>
+        ))}
+      </ul>
+      <form className="flex max-w-2xl flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate({ sshPublicKeys: [...keys, line.trim()] }, { onSuccess: () => setLine('') }); }}>
+        <Field label={t('profile.credentials.sshNew')}><textarea className={`${inputClass} font-mono`} rows={3} value={line} maxLength={8192} spellCheck={false} placeholder="ssh-ed25519 AAAA… commentaire" onChange={(e) => { save.reset(); setLine(e.target.value); }} data-testid="ssh-new-key" /></Field>
+        {save.isError && <Notice kind="error">{errText(t, save.error)}</Notice>}
+        {save.isSuccess && !line && <Notice kind="ok">{t('profile.saved')}</Notice>}
+        <div><Button type="submit" variant="primary" disabled={!valid || save.isPending}>{t('profile.credentials.sshAdd')}</Button></div>
+      </form>
+    </Section>
+  );
+}
+
 export default function CredentialsSection() {
-  return (<><Username /><Password /><SmbPassword /></>);
+  return (<><Username /><Password /><SmbPassword /><SshKeys /></>);
 }

@@ -90,7 +90,7 @@
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js**
-- [ ] **Serveur NFS, TFTP, S3, SFTP** (basé sur les dépôts de fichiers configurés, compatible satellite)
+- [ ] **Serveur NFS, TFTP, S3** (SFTP : fait, `modules/sftp-server`) (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor** : Style pour monté un site avec des blocs.
 - [ ] **Connecteur Slack**
 - [ ] **SFTPGo**

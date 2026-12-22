@@ -13,7 +13,7 @@ export function createUsersFacade({ users, crypto, groups = null, groupResolver 
       const u = await users.findById(String(id)).catch(() => null);
       if (!u) return null;
       const allowedModules = groupResolver ? await groupResolver.allowedModules(u) : (u.allowedModules ?? '*');
-      return { id: String(u._id), role: u.role, allowedModules, isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, groupIds: u.groupIds ?? [], tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null, username: u.username ?? null, displayName: u.displayName ?? null };
+      return { id: String(u._id), role: u.role, allowedModules, isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, twoFactorEnabled: u.twoFactor?.enabled === true, groupIds: u.groupIds ?? [], tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null, sshPublicKeys: Array.isArray(u.sshPublicKeys) ? u.sshPublicKeys : [], username: u.username ?? null, displayName: u.displayName ?? null };
     },
     /** Groupe d'utilisateurs → `{ id, name, memberIds }` (comptes ACTIFS seulement) ou null. Les comptes de service en font partie (ils servent aux protocoles). */
     async resolveGroup(groupId) {

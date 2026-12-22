@@ -72,6 +72,7 @@ import { createIntegrationsRepo } from './integrations/repo.js';
 import { integrationsRoutes } from './integrations/routes.js';
 import { createStorageService } from './storage/service.js';
 import { createListenerManager } from './listeners/index.js';
+import { createSshServerService } from './ssh-server/index.js';
 import { createMongoAccessRepo } from './storage/access.js';
 import { storageRoutes } from './storage/routes.js';
 import { createSshFederation } from './module-loader/ssh-federation.js';
@@ -330,7 +331,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Identification par compte du portail (`ctx.sso`, permission `sso:portal`) : tickets à usage unique en base.
     const sso = repos.users && injectedDb ? createSsoService({ db: injectedDb, users: repos.users, groupResolver: app.groupResolver }) : null;
     await loadModules({
-      listeners, app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
+      listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),

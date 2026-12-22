@@ -85,6 +85,24 @@ export const manageService = (args, ctx) => guard(async () => {
   } catch (e) { await audit(ctx, ctx.instance, 'service', `${args.serviceName}:restart`, e.code ?? 'error', 'mcp'); throw e; }
 });
 
+/** Processus de l'hôte (ps), triés par CPU ou mémoire. Lecture seule. */
+export const listProcesses = (args, ctx) => guard(async () => {
+  const list = await A.topProcesses(ctx, cfgOf(ctx), { sort: args.sort ?? 'cpu', limit: args.limit ?? 20 });
+  return { instanceId: ctx.instance.id, sort: args.sort ?? 'cpu', count: list.length, processes: list };
+});
+
+/** Envoie TERM/KILL à un processus (sshd/systemd/init protégés), audité. */
+export const signalProcess = (args, ctx) => guard(async () => {
+  if (args.confirm !== true) throw Object.assign(new Error('x'), { code: 'CONFIRM_REQUIRED' });
+  const inst = ctx.instance;
+  const target = `${args.pid}:${args.signal ?? 'TERM'}`;
+  try {
+    const r = await A.signalProcess(ctx, cfgOf(ctx), args.pid, args.signal ?? 'TERM');
+    await audit(ctx, inst, 'signal', target, 'ok', 'mcp');
+    return { instanceId: inst.id, ...r };
+  } catch (e) { await audit(ctx, inst, 'signal', target, e.code ?? 'error', 'mcp'); throw e; }
+});
+
 /** Même confirmation que la route HTTP : le nom d'hôte (ou le nom de l'instance) doit être fourni à l'identique. */
 export const rebootHost = (args, ctx) => guard(async () => {
   const inst = ctx.instance;

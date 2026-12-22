@@ -4,12 +4,13 @@ import { apiFetch, ApiError, useModuleEvents } from '@ologicos/sdk';
 export const MODULE = 'automation-engine';
 export const B = `/api/modules/${MODULE}`;
 
-export type StepType = 'mcp_tool' | 'delay' | 'notification' | 'http_webhook' | 'notify' | 'send_email' | 'store_file' | 'parallel';
+export type StepType = 'mcp_tool' | 'delay' | 'notification' | 'http_webhook' | 'notify' | 'send_email' | 'store_file' | 'generate_report' | 'parallel';
 export interface ActionStep {
   stepId: string; name: string; type: StepType; onError: 'stop' | 'continue';
   toolName?: string; instanceId?: string; arguments?: Record<string, unknown>;
   seconds?: number; severity?: 'info' | 'warning' | 'critical'; title?: string; message?: string;
   method?: 'GET' | 'POST'; url?: string; headers?: Record<string, string>; body?: unknown; host?: string; steps?: ActionStep[];
+  templateId?: string; periodDays?: number; includeAiSummary?: boolean; deliver?: boolean;
   to?: string; subject?: string; path?: string; filename?: string; content?: string; contentType?: string;
 }
 export interface Condition {
@@ -76,7 +77,7 @@ export const emptyDraft = (): RuleDraft => ({
 export const statusTone = (s: string) => (s === 'success' || s === 'ok' ? 'text-hud-ok' : s === 'failed' || s === 'error' ? 'text-hud-danger' : s === 'partial' || s.startsWith('skipped') || s === 'interrupted' ? 'text-hud-warn' : 'text-hud-muted');
 export const targetModules = (r: { actions: ActionStep[] }, tools: ToolDef[]) => {
   const out = new Set<string>();
-  const visit = (steps: ActionStep[]) => steps.forEach((s) => { if (s.type === 'parallel') visit(s.steps ?? []); else if (s.type === 'mcp_tool') out.add(tools.find((t) => t.name === s.toolName)?.moduleId ?? s.toolName?.split('_')[0] ?? ''); else out.add(s.type); });
+  const visit = (steps: ActionStep[]) => steps.forEach((s) => { if (s.type === 'parallel') visit(s.steps ?? []); else if (s.type === 'generate_report') out.add('report-builder'); else if (s.type === 'mcp_tool') out.add(tools.find((t) => t.name === s.toolName)?.moduleId ?? s.toolName?.split('_')[0] ?? ''); else out.add(s.type); });
   visit(r.actions);
   return [...out].filter(Boolean);
 };

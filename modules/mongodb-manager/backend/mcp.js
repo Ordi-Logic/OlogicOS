@@ -59,6 +59,53 @@ export const runReadonlyQuery = (args, ctx) => guard(async () => {
   return { instanceId: ctx.instance.id, database: q.database, collection: q.collection, ...r };
 });
 
+const OPS = ['insert_one', 'insert_many', 'update_one', 'update_many', 'delete_one', 'delete_many'];
+const MAX_DOCS = 100;
+const badInput = () => Object.assign(new Error('invalid_input'), { code: 'invalid_input' });
+
+/** Écriture (insert/update/delete) : exige readOnlyMode=false ET confirm=true ; filtre non vide pour update/delete ; audité (sans contenu). */
+export const runWriteOperation = (args, ctx) => guard(async () => {
+  assertWritable(ctx.instance);
+  if (args.confirm !== true) throw Object.assign(new Error('CONFIRM_REQUIRED'), { code: 'CONFIRM_REQUIRED' });
+  const op = args.operation;
+  if (!OPS.includes(op)) throw badInput();
+  const database = denied(V.checkDbName(args.database));
+  const collection = V.checkCollName(args.collection);
+  const target = `${database}.${collection}:${op}`;
+  try {
+    let r;
+    if (op === 'insert_one' || op === 'insert_many') {
+      const docs = op === 'insert_one' ? [V.parseJson(args.document)] : V.parseJson(args.documents, { allow: 'array' });
+      if (!docs.length || docs.length > MAX_DOCS || docs.some((d) => d === null || typeof d !== 'object' || Array.isArray(d))) throw badInput();
+      r = await run(ctx, ctx.instance.config, async (db) => {
+        const res = await db.collection(collection).insertMany(docs);
+        return { insertedCount: res.insertedCount };
+      }, { db: database });
+    } else {
+      const filter = V.optObject(args.filter);
+      if (!Object.keys(filter).length) throw badInput(); // jamais de mise à jour/suppression sans filtre
+      if (op.startsWith('update')) {
+        const update = V.parseJson(args.update);
+        const keys = Object.keys(update);
+        if (!keys.length || keys.some((k) => !k.startsWith('$'))) throw badInput(); // opérateurs de mise à jour uniquement, pas de remplacement
+        r = await run(ctx, ctx.instance.config, async (db) => {
+          const c = db.collection(collection);
+          const res = op === 'update_one' ? await c.updateOne(filter, update) : await c.updateMany(filter, update);
+          return { matchedCount: res.matchedCount, modifiedCount: res.modifiedCount };
+        }, { db: database });
+      } else {
+        r = await run(ctx, ctx.instance.config, async (db) => {
+          const c = db.collection(collection);
+          const res = op === 'delete_one' ? await c.deleteOne(filter) : await c.deleteMany(filter);
+          return { deletedCount: res.deletedCount };
+        }, { db: database });
+      }
+    }
+    await audit(ctx, ctx.instance, 'write', target, 'ok', 'mcp');
+    return { instanceId: ctx.instance.id, database, collection, operation: op, ...r };
+  } catch (e) { await audit(ctx, ctx.instance, 'write', target, e.code ?? 'error', 'mcp'); throw e; }
+});
+
 /** L'opération doit être en cours, visible dans currentOp, et viser une base utilisateur (jamais admin/local/config ni un thread interne). */
 export const killOperation = (args, ctx) => guard(async () => {
   const target = String(args.opid);

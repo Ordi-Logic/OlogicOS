@@ -68,7 +68,8 @@
       "parallel": "Parallel",
       "notify": "Send a notification",
       "send_email": "Send an email",
-      "store_file": "Save a file"
+      "store_file": "Save a file",
+      "generate_report": "Generate a report"
     }
   },
   "category": {
@@ -256,7 +257,8 @@
     "filePath": "Folder",
     "fileName": "File name",
     "fileType": "Content type",
-    "fileContent": "Content ({{…}} variables allowed)"
+    "fileContent": "Content ({{…}} variables allowed)",
+    "cronDisabledByInterval": "A fixed interval is in use: clear it to pick a frequency."
   },
   "errors": {
     "generic": "Something went wrong.",
@@ -314,5 +316,41 @@
       "{{kind}}"
     ],
     "notification": "{{title}}"
+  },
+  "cron": {
+    "frequency": "Frequency",
+    "every": "Every",
+    "minutesN": "{{count}} minute(s)",
+    "atMinute": "At minute",
+    "atTime": "At time",
+    "dayOfMonth": "Day of month",
+    "days": "Days of the week",
+    "invalid": "Invalid cron expression.",
+    "nextRuns": "Next runs (server time zone: {{tz}})",
+    "mode": {
+      "minutes": "Every N minutes",
+      "hourly": "Every hour",
+      "daily": "Every day",
+      "weekly": "Selected weekdays",
+      "monthly": "Once a month",
+      "custom": "Advanced (cron expression)"
+    },
+    "summary": {
+      "minutes": "Every {{count}} minute(s).",
+      "hourly": "Every hour, at minute {{minute}}.",
+      "daily": "Every day at {{time}}.",
+      "weekly": "Every week: {{days}}, at {{time}}.",
+      "monthly": "On day {{day}} of every month at {{time}}."
+    }
+  },
+  "report": {
+    "instance": "Reports instance",
+    "template": "Report to generate",
+    "periodDays": "Period covered (days)",
+    "aiSummary": "Include AI summary",
+    "deliver": "Also apply the template delivery (email, storage…)",
+    "loadError": "Unable to list reports.",
+    "none": "No report template available: create one in the Reports module.",
+    "hint": "Generates and archives the selected report every time the rule runs."
   }
 }

@@ -92,7 +92,10 @@
     "offset": "Offset",
     "threshold": "Critical threshold",
     "thresholdColor": "Threshold color",
-    "color": "Color"
+    "color": "Color",
+    "source": "Data source",
+    "source_metric": "Metric",
+    "source_db": "Database"
   },
   "editor": {
     "save": "Save",
@@ -159,5 +162,26 @@
   },
   "events": {
     "updated": "Chart data refreshed"
+  },
+  "db": {
+    "instance": "Database instance",
+    "database": "Database",
+    "mode": "Query mode",
+    "modes": {
+      "table": "Table",
+      "sql": "SQL query (SELECT)",
+      "find": "Collection (find)",
+      "aggregate": "Aggregation"
+    },
+    "table": "Table",
+    "collection": "Collection",
+    "sql": "SQL query",
+    "sqlHint": "Read-only. Return at least a date/time column and a numeric column; add ORDER BY date DESC for large tables (5000 rows max).",
+    "pipeline": "Aggregation pipeline (JSON)",
+    "filterJson": "Filter (JSON)",
+    "timeField": "Date/time field",
+    "valueField": "Value field",
+    "count": "(row count)",
+    "error": "Unable to read the data source."
   }
 }

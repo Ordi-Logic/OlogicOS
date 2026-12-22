@@ -94,6 +94,16 @@ export async function runAction(step, scope, run, ctx) {
         if (r.isError) return done({ status: 'error', input, error: String(redact(r.message)).slice(0, 300) });
         return done({ status: 'ok', input, output: bound(r.value, 16_384), raw: r.value });
       }
+      case 'generate_report': {
+        const input = { instanceId: String(resolveString(step.instanceId ?? '', scope)), templateId: step.templateId, periodDays: step.periodDays ?? 7, includeAiSummary: step.includeAiSummary === true, deliver: step.deliver === true };
+        if (run.dryRun) return done({ status: 'would_run', input });
+        if (!run.tools.has('report_builder_generate')) return done({ status: 'error', input, error: 'REPORT_BUILDER_UNAVAILABLE' });
+        const r = await ctx.causality.run({ runId: run.id, depth: run.depth }, () =>
+          ctx.mcp.callTool('report_builder_generate', input, { actor: `rule:${run.ruleId}`, signal: run.signal }));
+        if (!r.found) return done({ status: 'error', input, error: 'REPORT_BUILDER_UNAVAILABLE' });
+        if (r.isError) return done({ status: 'error', input, error: String(redact(r.message)).slice(0, 300) });
+        return done({ status: 'ok', input, output: bound(r.value, 16_384), raw: r.value });
+      }
       case 'http_webhook': {
         const url = String(resolveString(step.url, scope));
         const parsed = new URL(url);

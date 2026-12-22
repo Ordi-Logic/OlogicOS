@@ -16,7 +16,7 @@ const acode = (p) => p.then(() => 'no-error', (e) => e.code ?? e.message);
 const PASSWORD = 'SuperSecret!42';
 const CFG = { host: 'sql1.lab', port: 1433, username: 'ologicos_monitor', password: PASSWORD, encrypt: true, trustServerCertificate: true, readOnlyMode: true, backupAlertThresholdHours: 24, pollingIntervalSec: 10 };
 
-test('manifeste : connecteur mssql, mot de passe chiffré, readOnlyMode vrai par défaut, un seul outil MCP destructif', () => {
+test('manifeste : connecteur mssql, mot de passe chiffré, readOnlyMode vrai par défaut, outils MCP destructifs (écriture + kill)', () => {
   const m = JSON.parse(readFileSync(new URL('../module.json', import.meta.url), 'utf8'));
   const f = Object.fromEntries(m.instanceConfig.schema.map((x) => [x.key, x]));
   assert.deepEqual(m.connectors, ['mssql']);
@@ -27,7 +27,7 @@ test('manifeste : connecteur mssql, mot de passe chiffré, readOnlyMode vrai par
   for (const k of ['instanceName', 'host', 'username', 'password']) assert.equal(f[k].required, true);
   assert.equal(m.mcp.tools.filter((t) => t.readOnly === true && !t.internal).length, 6);
   assert.deepEqual(m.mcp.tools.filter((t) => t.internal).map((t) => [t.name, t.readOnly]), [['sqlserver_manager_report_extract', true], ['sqlserver_manager_report_introspect', true]]);
-  assert.deepEqual(m.mcp.tools.filter((t) => t.destructive === true).map((t) => t.name), ['sqlserver_manager_kill_session']);
+  assert.deepEqual(m.mcp.tools.filter((t) => t.destructive === true).map((t) => t.name), ['sqlserver_manager_run_write_query', 'sqlserver_manager_kill_session']);
   for (const t of m.mcp.tools) { assert.match(t.name, /^sqlserver_manager_/); assert.ok(!('instanceId' in (t.inputSchema.properties ?? {}))); }
   for (const e of m.events) assert.match(e, /^sqlserver-manager\./);
 });

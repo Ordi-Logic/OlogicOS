@@ -3,6 +3,7 @@
 Tableaux de graphiques composites multi-modules ; 1 instance = 1 tableau (`mod_custom_charts_boards`), 1–6 graphiques × 1–6 séries.
 
 - **Métriques d'autres modules** : uniquement `ctx.metrics` (`metrics:read`) : collections déclarées dans `module.json › collections`, lecture seule, `maxTimeMS` 5 s, `$out/$merge/$lookup/$function` refusés. Jamais `ctx.db` sur une collection étrangère.
+- **Séries base de données** (`dbSource.js`, permission `mcp:invoke`) : `series.db = { database, query, timeField, valueField? }` avec `moduleId` = module BD (postgres/mysql/sqlserver/mongodb). Lecture seule via les outils internes `<module>_report_extract` / `_report_introspect` (comme report-builder), lignes agrégées par intervalle sur la grille commune, cache 30 s ; routes `/db-sources`. Jamais d'accès direct à une base.
 - **Chemins** (`paths.js`) : `totals.cpu`, `nodes[pve1].cpu`, `probe:<id>` parsés en AST → `$getField`/`$filter` ; aucune interpolation de chaîne dans un pipeline.
 - **Agrégation** (`query.js`) : `$match → $project → $group` (`$dateTrunc`), grille commune, `fill`, `valeur*multiplier+offset` ; `partial: true` si l'historique (TTL source, 7 j) est plus court que la fenêtre.
 - **Sondes** (`probes.js`) : événement bus (`eventName` + `jsonPath` + filtre) → `mod_custom_charts_series` (TTL 30 j) ; pour les modules sans `samples` (Home Assistant).

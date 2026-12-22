@@ -265,6 +265,23 @@
         }
       },
       {
+        "name": "sqlserver_manager_run_write_query",
+        "description": "Exécute UN lot T-SQL d'ÉCRITURE (INSERT, UPDATE, DELETE, DDL) sur une base utilisateur. Refusé tant que l'instance est en readOnlyMode (activer readOnlyMode=false). confirm=true obligatoire. Pour lire, utiliser sqlserver_manager_run_readonly_select. Action destructive : validation humaine requise, auditée (empreinte de la requête).",
+        "handler": "runWriteQuery",
+        "destructive": true,
+        "timeoutSec": 90,
+        "inputSchema": {
+          "type": "object",
+          "required": ["databaseName", "query", "confirm"],
+          "additionalProperties": false,
+          "properties": {
+            "databaseName": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "query": { "type": "string", "minLength": 1, "maxLength": 20000 },
+            "confirm": { "type": "boolean" }
+          }
+        }
+      },
+      {
         "name": "sqlserver_manager_run_readonly_select",
         "description": "Exécute une requête SELECT/WITH (une instruction, 50 lignes max, annulée par rollback) sur une base utilisateur pour investiguer des données ou des vues système. Toujours en lecture seule.",
         "handler": "runReadonlySelect",

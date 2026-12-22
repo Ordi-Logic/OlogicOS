@@ -32,7 +32,7 @@
   "save": "Save",
   "tabs": {
     "containers": "Containers & Stacks",
-    "logs": "Logs",
+    "logs": "Console / Logs",
     "resources": "Images, volumes & networks",
     "swarm": "Swarm"
   },
@@ -90,6 +90,7 @@
     "partial": "Busy host: metrics limited to the first containers."
   },
   "actions": {
+    "console": "Live console",
     "start": "Start",
     "stop": "Stop",
     "restart": "Restart",

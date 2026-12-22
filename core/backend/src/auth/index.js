@@ -1,3 +1,4 @@
+import { parsePublicKey } from '../ssh-server/index.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import fp from 'fastify-plugin';
@@ -30,7 +31,7 @@ export const publicUser = (u) => ({
   displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, authSource: u.authSource ?? 'local', groupIds: u.groupIds ?? [],
   customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], launcherFavorites: u.launcherFavorites ?? [], twoFactorEnabled: u.twoFactor?.enabled === true, totpEnabled: !!u.twoFactor?.secretEncrypted, duoEnabled: u.twoFactor?.duo?.enabled === true,
   // Profil personnel (jamais `ntHash` : seulement l'indicateur « défini »).
-  username: u.username ?? null, firstName: u.firstName ?? '', lastName: u.lastName ?? '', mobile: u.mobile ?? '', phone: u.phone ?? '',
+  sshPublicKeys: Array.isArray(u.sshPublicKeys) ? u.sshPublicKeys : [], username: u.username ?? null, firstName: u.firstName ?? '', lastName: u.lastName ?? '', mobile: u.mobile ?? '', phone: u.phone ?? '',
   jobTitle: u.jobTitle ?? '', organization: u.organization ?? '', avatar: u.avatar ?? '',
   timezone: u.timezone ?? '', dateFormat: u.dateFormat ?? 'auto', timeFormat: u.timeFormat ?? 'auto',
   notifications: { inApp: true, email: false, minSeverity: 'warning', sound: false, ...(u.notifications ?? {}) },
@@ -84,6 +85,8 @@ const profileSchema = {
     },
     locale: { enum: ['fr', 'en'] },
     theme: { enum: ['ologicos-dark', 'ologicos-light', 'custom'] },
+    // Clés publiques SSH (une ligne `authorized_keys` chacune) : authentification des serveurs SFTP du portail ; validées et normalisées côté serveur.
+    sshPublicKeys: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 8192 } },
   },
 };
 const smbPasswordSchema = {
@@ -447,6 +450,12 @@ async function auth(app, { config, repos, crypto }) {
     const prefs = { ...rest };
     if (prefs.timezone !== undefined && prefs.timezone !== '' && !TIMEZONES.has(prefs.timezone)) return reply.code(400).send({ error: 'bad_request', message: 'fuseau horaire inconnu' });
     if (username !== undefined) prefs.username = username.trim().toLowerCase();
+    if (prefs.sshPublicKeys !== undefined) {
+      const parsed = prefs.sshPublicKeys.map((l) => parsePublicKey(l));
+      if (parsed.some((k) => !k)) return reply.code(400).send({ error: 'bad_request', message: 'clé publique SSH invalide' });
+      const uniq = [...new Map(parsed.map((k) => [k.fingerprint, k])).values()];
+      prefs.sshPublicKeys = uniq.map((k) => `${k.line}${k.comment ? ` ${k.comment}` : ''}`);
+    }
     if (notifications) prefs.notifications = { ...(me.notifications ?? {}), ...notifications };
     // Nom d'affichage dérivé « prénom nom » quand l'utilisateur ne le fournit pas explicitement.
     if (prefs.displayName === undefined && (prefs.firstName !== undefined || prefs.lastName !== undefined)) {

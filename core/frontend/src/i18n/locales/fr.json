@@ -2042,6 +2042,12 @@
       "smbRemove": "Retirer",
       "smbSaved": "Mot de passe SMB enregistré.",
       "smbRemoved": "Mot de passe SMB retiré.",
+      "sshTitle": "Clés publiques SSH (serveur SFTP)",
+      "sshHint": "Permettent de vous connecter aux serveurs SFTP du portail par clé, sans mot de passe. Collez la clé publique (ligne de id_ed25519.pub) ; la clé privée ne quitte jamais votre poste.",
+      "sshNone": "Aucune clé publique enregistrée.",
+      "sshNew": "Nouvelle clé publique (format authorized_keys)",
+      "sshAdd": "Ajouter la clé",
+      "sshRemove": "Retirer",
       "currentPassword": "Mot de passe OlogicOS actuel (confirmation)"
     },
     "preferences": {

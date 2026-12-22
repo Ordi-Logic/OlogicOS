@@ -63,7 +63,10 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const current = picked ?? instances[0]?.id;
   return (
     <div className="flex h-full flex-col gap-3 bg-hud-surface p-4 text-hud-primary">
-      <InstancePicker moduleId={MODULE} value={current} onChange={setPicked} />
+      <div className="flex items-center gap-3">
+        <h2 className="text-hud-primary">{t('title')}</h2>
+        <div className="w-60"><InstancePicker moduleId={MODULE} value={current} onChange={setPicked} /></div>
+      </div>
       {current ? <One key={current} instanceId={current} /> : <p className="text-sm text-hud-muted">{t('empty')}</p>}
     </div>
   );

@@ -49,7 +49,19 @@
       "ssoPortalUrl": "OlogicOS portal public address",
       "ssoUserIds": "Allowed portal accounts",
       "ssoGroups": "Allowed portal groups",
-      "ssoRoles": "Allowed portal roles"
+      "ssoRoles": "Allowed portal roles",
+      "tplEnabled": "Replace <ol-…> tags in HTML pages",
+      "tplGlobs": "Pages concerned (patterns, one per line; empty = every .html/.htm)",
+      "tplMaxBytes": "Maximum page size (bytes)",
+      "tplMaxTags": "Maximum tags per page",
+      "dataDatabases": "Attached databases (JSON)",
+      "apiEnabled": "Enable the site REST API",
+      "apiPrefix": "API prefix",
+      "apiDocs": "Expose the documentation (OpenAPI + Swagger)",
+      "apiDatabase": "API database (JSON)",
+      "apiEndpoints": "API endpoints (JSON)",
+      "apiRateLimitPerMin": "API requests per minute and per IP (0 = unlimited)",
+      "apiBodyMaxBytes": "Maximum JSON body size (bytes)"
     },
     "options": {
       "tlsSource": {
@@ -89,7 +101,23 @@
     "token": "Token",
     "public": "Public",
     "cert": "Certificate",
-    "connections": "Active connections"
+    "connections": "Active connections",
+    "data": {
+      "title": "Data (tags)",
+      "sources": "Attached databases",
+      "tables": "{{count}} table(s)"
+    },
+    "api": {
+      "title": "REST API",
+      "prefix": "Prefix",
+      "tables": "Allowed tables",
+      "rate": "Rate limit",
+      "perMin": "{{count}} req/min",
+      "noLimit": "None",
+      "docs": "Swagger",
+      "docsOff": "Disabled",
+      "noEndpoints": "No endpoint defined"
+    }
   },
   "actions": {
     "apply": "Apply now",
@@ -194,7 +222,8 @@
       "ipDeny": "203.0.113.0/24",
       "corsOrigins": "https://app.example.com",
       "downloadGlobs": "**.iso\n**.zip",
-      "certificatePem": "-----BEGIN CERTIFICATE-----"
+      "certificatePem": "-----BEGIN CERTIFICATE-----",
+      "tplGlobs": "**/*.html"
     },
     "login": {
       "title": "Login page",
@@ -221,6 +250,100 @@
         "admin": "Administrator",
         "operator": "Operator",
         "viewer": "Viewer"
+      }
+    },
+    "tabs": {
+      "site": "Site",
+      "data": "Templates & data",
+      "api": "API"
+    },
+    "data": {
+      "title": "Tag replacement",
+      "intro": "Before an .html/.htm page is sent, <ol-data …/> tags are replaced by a <script type=\"application/json\"> block holding data read from an attached database. Pages concerned are never stored in a shared cache.",
+      "databases": "Attached databases",
+      "databasesHint": "A tag can only read the tables and columns ticked here (allow-list). Prefer a read-only database account.",
+      "addDb": "Attach a database",
+      "removeDb": "Remove this database",
+      "alias": "Alias (used by the source attribute)",
+      "dbInstance": "Database instance",
+      "pickDb": "— pick a database —",
+      "noDb": "No PostgreSQL, MySQL, SQL Server or MongoDB instance available (module required on the master server).",
+      "engines": {
+        "postgres": "PostgreSQL",
+        "mysql": "MySQL / MariaDB",
+        "mssql": "SQL Server",
+        "mongodb": "MongoDB"
+      },
+      "database": "Database name",
+      "maxRows": "Max rows",
+      "timeoutMs": "Max time (ms)",
+      "discover": "Discover tables",
+      "allowlistHint": "Tick the tables and columns to expose.",
+      "key": "Unique key",
+      "manualTable": "Add a table / collection",
+      "manualColumns": "Columns (comma-separated)",
+      "manualAdd": "Add",
+      "manualInvalid": "Invalid table or column name.",
+      "gen": {
+        "panel": "Tag generator",
+        "title": "Generate an <ol-data> tag",
+        "hint": "Pick the table, columns and filter, then copy the tag into your HTML page.",
+        "needDb": "Attach a database first (alias, allowed tables and columns) to generate a tag.",
+        "table": "Table / collection",
+        "columns": "Returned columns",
+        "filter": "Filter (all conditions must be true)",
+        "addCond": "Add a condition",
+        "valueHint": "value or :q.param",
+        "defaults": "Default values for URL parameters",
+        "order": "Sort",
+        "desc": "Descending",
+        "offset": "Starting from record",
+        "limit": "Maximum count",
+        "rangeHint": "Example: starting at 100 with a maximum of 20 returns records 100 to 119 (the first is 0).",
+        "one": "Single record",
+        "var": "Variable name (script id)",
+        "cache": "Cache (seconds, 0–300)",
+        "result": "Tag to copy",
+        "copy": "Copy tag",
+        "copied": "Copied",
+        "copyFailed": "Copy failed: select the text manually.",
+        "test": "Test",
+        "testParams": "Test parameters (name=value, one per line)"
+      }
+    },
+    "api": {
+      "title": "REST API",
+      "intro": "Exposes a REST API on top of a database: only the endpoints declared below exist. The API follows the site authentication and is never public.",
+      "needsAuth": "The API is only available for a protected site: enable authentication (Basic, token or portal account) in the Site tab first.",
+      "proxyHint": "HTTPS is not required (the site may sit behind a proxy that provides it), but without HTTPS credentials travel in clear text: use a TLS proxy or the site HTTPS port.",
+      "docsHint": "Documentation: {{docs}} (Swagger UI) and {{spec}} (OpenAPI 3.1), protected by the same authentication.",
+      "database": "API database",
+      "databaseHint": "Database and allow-list dedicated to the API (independent from the tags). A least-privilege account is strongly advised: the API can write.",
+      "endpoints": "Endpoints",
+      "endpointsHint": "Each endpoint targets one table. Path variables: /orders/:id then :path.id in the filter; URL parameters: :q.name. Lists accept ?offset= and ?limit=.",
+      "ops": {
+        "list": "List",
+        "get": "Read one record",
+        "insert": "Create",
+        "update": "Update",
+        "delete": "Delete"
+      },
+      "ep": {
+        "id": "Identifier",
+        "op": "Operation",
+        "method": "Method",
+        "table": "Table",
+        "path": "Path (after the prefix)",
+        "where": "Filter",
+        "keyHint": "The filter must pin the unique key \"{{key}}\" (e.g. {{key}} = :path.id): a single row is touched.",
+        "noKey": "This table has no unique key: define one in the allow-list.",
+        "fields": "Returned columns",
+        "order": "Sort",
+        "maxLimit": "Max limit",
+        "body": "Fields accepted in the JSON body",
+        "summary": "Description (OpenAPI)",
+        "add": "Add an endpoint",
+        "remove": "Remove this endpoint"
       }
     }
   },
@@ -267,7 +390,28 @@
     "LOGIN_HTML_INVALID": "Invalid login page: it needs a POST form with username, password and csrf fields.",
     "SSO_PORTAL_URL": "Invalid portal address (http:// or https:// required).",
     "SSO_NO_ACCESS": "Pick at least one allowed portal account or role.",
-    "SSO_UNAVAILABLE": "Portal sign-in is not available on this node (satellite)."
+    "SSO_UNAVAILABLE": "Portal sign-in is not available on this node (satellite).",
+    "DATA_DATABASES": "Invalid attached databases (alias, instance, tables and columns).",
+    "API_REQUIRES_AUTH": "The API requires a protected site: enable authentication.",
+    "API_PREFIX": "Invalid API prefix (e.g. /api).",
+    "API_DATABASE": "API database missing or invalid.",
+    "API_ENDPOINTS": "Invalid endpoint: method/operation, path, table, filter or unique key (update/delete must pin the key).",
+    "DB_UNAVAILABLE": "Database access is not available on this node (master server only).",
+    "DATA_DB_DOWN": "An attached database is unreachable.",
+    "TAG_INVALID": "Invalid tag.",
+    "TABLE_FORBIDDEN": "Table not allowed.",
+    "COLUMN_FORBIDDEN": "Column not allowed.",
+    "SOURCE_UNKNOWN": "Unknown source database.",
+    "PARAM_MISSING": "Missing parameter.",
+    "PARAM_INVALID": "Invalid parameter.",
+    "WHERE_INVALID": "Invalid filter.",
+    "DB_NOT_CONFIGURED": "No database attached.",
+    "DB_SOURCE_NOT_FOUND": "Database not found.",
+    "DB_TIMEOUT": "The database took too long to answer.",
+    "DB_ERROR": "Database error.",
+    "TOO_MANY_TAGS": "Too many tags in the page.",
+    "BODY_INVALID": "Invalid body.",
+    "ENGINE_UNSUPPORTED": "Unsupported engine."
   },
   "events": {
     "site_down": "Site down",
@@ -283,6 +427,7 @@
     "error_rate_high": "High 5xx rate",
     "error_rate_recovered": "5xx rate back to normal",
     "bind_recovered": "Port recovered",
-    "cert_restored": "Certificate restored"
+    "cert_restored": "Certificate restored",
+    "api_write": "API write"
   }
 }

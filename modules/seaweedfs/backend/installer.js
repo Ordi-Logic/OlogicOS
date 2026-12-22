@@ -31,14 +31,14 @@ export function makeInstaller(ctx, client) {
 
   /** Bases PostgreSQL/MongoDB des instances OlogicOS utilisables comme magasin du filer (sans secret). */
   async function listDatabases() {
-    return ctx.databases ? ctx.databases.list() : [];
+    return ctx.databases ? (await ctx.databases.list()).filter((d) => d.engine === 'postgres' || d.engine === 'mongodb') : [];
   }
 
   /** Identifiants du magasin (backend uniquement) : résolus depuis l'instance choisie, jamais renvoyés. */
   async function resolveStore(fs) {
     if (!ctx.databases) throw new SwError('DB_FEDERATION_UNAVAILABLE', 409);
     if (!fs || typeof fs.instanceId !== 'string' || !fs.instanceId || fs.instanceId.length > 80) throw new SwError('INVALID_INPUT', 400);
-    const known = (await ctx.databases.list()).find((d) => d.sourceInstanceId === fs.instanceId);
+    const known = (await ctx.databases.list()).find((d) => d.sourceInstanceId === fs.instanceId && (d.engine === 'postgres' || d.engine === 'mongodb'));
     if (!known) throw new SwError('DB_SOURCE_NOT_FOUND', 404);
     let db;
     try { db = await ctx.databases.resolve(fs.instanceId); } catch { throw new SwError('DB_SOURCE_NOT_FOUND', 404); }

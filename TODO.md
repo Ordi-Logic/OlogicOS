@@ -71,8 +71,7 @@
 - [ ] **OPNsense** : Dans l'onglet *Services & Systèmes*, donner plus de place à la section *Journaux* et moins à *Services & Démons*.
 - [ ] **Web Server** :
   - Ajouter ACME / Let's Encrypt, reverse-proxy et HTTP/2.
-  - Ajouter une option pour rattacher une API basée sur les BD du système.
-  - Ajouter un interprêteur côté serveur pour chargé des données dans la page avant l'envoie (Balise API style PHP)
+  - Ajouter un API d'envoi de courriel.
 - [ ] **Home Assistant** :
   - Étendre aux autres modules la mise à jour dynamique des Widgets lors d'un changement de configuration.
   - Je ne semble pas voir toutes les mise à jour disponible
@@ -92,7 +91,7 @@
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js**
 - [ ] **S3, DHCP, DNS** (basé sur les dépôts de fichiers configurés, compatible satellite)
-- [ ] **Web Editor** : Style pour monté un site avec des blocs.
+- [ ] **Web Editor** : Style pour monté un site avec des blocs. Récupère les balises du Server Web
 - [ ] **SFTPGo**
 - [ ] **MQTT** : Publish et abonnement
 - [ ] **DIDWW**

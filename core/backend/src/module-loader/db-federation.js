@@ -1,4 +1,5 @@
-const ENGINES = new Set(['postgres', 'mongodb']);
+const DEFAULT_PORT = { postgres: 5432, mysql: 3306, mssql: 1433 };
+const ENGINES = new Set(['postgres', 'mongodb', 'mysql', 'mssql']);
 
 /** Fédération de bases de données : seuls les modules qui déclarent `federation.database` (opt-in) exposent leurs instances comme magasins de données pour un autre module ; aucun nom codé en dur. */
 export function createDbFederation({ registry, listInstances, getInstanceAny }) {
@@ -13,9 +14,9 @@ export function createDbFederation({ registry, listInstances, getInstanceAny }) 
         for (const inst of await listInstances({ moduleId: e.moduleId })) {
           if (inst.enabled === false) continue;
           const c = inst.config ?? {};
-          if (m.engine === 'postgres' && !(c[m.hostKey] && c[m.usernameKey])) continue;
+          if (m.engine !== 'mongodb' && !(c[m.hostKey] && c[m.usernameKey])) continue;
           if (m.engine === 'mongodb' && !c[m.uriKey]) continue;
-          out.push({ sourceModule: e.moduleId, sourceInstanceId: inst.id, name: inst.name, engine: m.engine, host: m.engine === 'postgres' ? String(c[m.hostKey]) : null, port: m.engine === 'postgres' ? (Number(c[m.portKey]) || 5432) : null });
+          out.push({ sourceModule: e.moduleId, sourceInstanceId: inst.id, name: inst.name, engine: m.engine, host: m.engine === 'mongodb' ? null : String(c[m.hostKey]), port: m.engine === 'mongodb' ? null : (Number(c[m.portKey]) || DEFAULT_PORT[m.engine]) });
         }
       }
       return out;
@@ -29,7 +30,10 @@ export function createDbFederation({ registry, listInstances, getInstanceAny }) 
       const c = inst.config ?? {};
       if (m.engine === 'mongodb') return { engine: 'mongodb', name: inst.name, uri: c[m.uriKey], tls: m.tlsKey ? c[m.tlsKey] === true : false };
       const num = Number(c[m.portKey]);
-      return { engine: 'postgres', name: inst.name, host: c[m.hostKey], port: Number.isInteger(num) && num > 0 ? num : 5432, username: c[m.usernameKey], password: c[m.passwordKey] ?? '', sslMode: (m.sslModeKey && c[m.sslModeKey]) || 'prefer' };
+      const port = Number.isInteger(num) && num > 0 ? num : DEFAULT_PORT[m.engine];
+      if (m.engine === 'mysql') return { engine: 'mysql', name: inst.name, host: c[m.hostKey], port, username: c[m.usernameKey], password: c[m.passwordKey] ?? '', sslEnabled: m.sslKey ? c[m.sslKey] === true : false, ignoreSslErrors: m.ignoreSslErrorsKey ? c[m.ignoreSslErrorsKey] !== false : true };
+      if (m.engine === 'mssql') return { engine: 'mssql', name: inst.name, host: c[m.hostKey], port, instanceName: (m.instanceKey && c[m.instanceKey]) || undefined, username: c[m.usernameKey], password: c[m.passwordKey] ?? '', encrypt: m.encryptKey ? c[m.encryptKey] !== false : true, trustServerCertificate: m.trustCertKey ? c[m.trustCertKey] === true : false };
+      return { engine: 'postgres', name: inst.name, host: c[m.hostKey], port, username: c[m.usernameKey], password: c[m.passwordKey] ?? '', sslMode: (m.sslModeKey && c[m.sslModeKey]) || 'prefer' };
     },
   };
 }

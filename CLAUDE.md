@@ -65,7 +65,7 @@ modules/<module-id>/
 
 ### Permissions conditionnelles (`permissions` dans `module.json`)
 
-Chaque API `ctx.*` optionnelle n'est injectée que si la permission est déclarée. Table complète (permission → API → contrainte) : **`.claude/rules/module-permissions.md`**. Permissions : `mcp:invoke`, `realtime:user|session`, `ssh:federate`, `events:subscribe`, `catalog:read`, `alerts:read`, `users:credential|resolve|verify`, `instances:manage|read`, `system:policy`, `integrations:use`, `sso:portal`, `metrics:read`, `license:read`, `storage:access`, `net:listen`, `ssh:serve`, `satellites:fanout`.
+Chaque API `ctx.*` optionnelle n'est injectée que si la permission est déclarée. Table complète (permission → API → contrainte) : **`.claude/rules/module-permissions.md`**. Permissions : `mcp:invoke`, `realtime:user|session`, `ssh:federate`, `events:subscribe`, `catalog:read`, `alerts:read`, `users:credential|resolve|verify`, `instances:manage|read`, `storage:provision`, `databases:resolve`, `system:policy`, `integrations:use`, `sso:portal`, `metrics:read`, `license:read`, `storage:access`, `net:listen`, `ssh:serve`, `satellites:fanout`.
 
 ## 4. Conventions Événements, Jobs & MCP
 

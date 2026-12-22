@@ -66,6 +66,9 @@
   - Déploiement sur le système au besoin et vérifier si des sous-services peuvent être déployés.
 - [ ] **Proxmox** : Permettre la création et la modification de conteneurs LXC et de VM.
 - [ ] **Bastion SSH** : Remplacer par un module **Remote** unifié (RDP, Telnet, SSH, VNC).
+- [ ] **Linux monitor** : Manque d'ouitls MCP pour lire les process par exemple
+- [ ] **SeaweedFS** : 
+  - L'affichage du module montre une zone a l'intérieur de la fenêtre.
 
 ### Réseau, Web & Domotique
 - [ ] **Appareils réseau** : Rendre les modèles d'appareils sous forme de templates importables.
@@ -90,8 +93,7 @@
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js**
-- [ ] **Serveur NFS, TFTP, S3** (SFTP : fait, `modules/sftp-server`) (basé sur les dépôts de fichiers configurés, compatible satellite)
+- [ ] **Serveur TFTP, S3** (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor** : Style pour monté un site avec des blocs.
 - [ ] **Connecteur Slack**
 - [ ] **SFTPGo**
-- [ ] **SeaweedFS** Déployable automatiquement avec configuration

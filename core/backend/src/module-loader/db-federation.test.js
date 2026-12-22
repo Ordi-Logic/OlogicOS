@@ -30,3 +30,19 @@ test('resolve : identifiants pour un module déclarant, refus sinon', async () =
   assert.equal((await fed.resolve('m1')).uri, 'mongodb://u:secret-uri@h:27017');
   await assert.rejects(() => fed.resolve('o1'), (e) => e.statusCode === 404);
 });
+
+test('mysql et mssql : liste sans secret, résolution avec ports par défaut', async () => {
+  const my = { moduleId: 'my', status: 'loaded', manifest: { federation: { database: { engine: 'mysql', hostKey: 'host', portKey: 'port', usernameKey: 'username', passwordKey: 'password', sslKey: 'sslEnabled', ignoreSslErrorsKey: 'ignoreSslErrors' } } } };
+  const ms = { moduleId: 'ms', status: 'loaded', manifest: { federation: { database: { engine: 'mssql', hostKey: 'host', portKey: 'port', instanceKey: 'sqlInstance', usernameKey: 'username', passwordKey: 'password', encryptKey: 'encrypt', trustCertKey: 'trustServerCertificate' } } } };
+  const data = {
+    my: [{ id: 'y1', moduleId: 'my', name: 'MY', config: { host: 'h', username: 'u', password: 'secret-my', sslEnabled: true, ignoreSslErrors: false } }],
+    ms: [{ id: 's1', moduleId: 'ms', name: 'MS', config: { host: 'h2', username: 'sa', password: 'secret-ms', sqlInstance: 'SQLEXPRESS', trustServerCertificate: true } }],
+  };
+  const f = createDbFederation({ registry: new Map([['my', my], ['ms', ms]]), listInstances: async ({ moduleId }) => data[moduleId] ?? [], getInstanceAny: async (id) => Object.values(data).flat().find((x) => x.id === id) });
+  const l = await f.list();
+  assert.deepEqual(l.map((d) => [d.engine, d.port]), [['mysql', 3306], ['mssql', 1433]]);
+  assert.ok(!JSON.stringify(l).includes('secret'));
+  assert.deepEqual(await f.resolve('y1'), { engine: 'mysql', name: 'MY', host: 'h', port: 3306, username: 'u', password: 'secret-my', sslEnabled: true, ignoreSslErrors: false });
+  const r = await f.resolve('s1');
+  assert.equal(r.instanceName, 'SQLEXPRESS'); assert.equal(r.trustServerCertificate, true); assert.equal(r.encrypt, true);
+});

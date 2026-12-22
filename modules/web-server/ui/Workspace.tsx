@@ -28,7 +28,7 @@ function Status({ id }: { id: string }) {
         <Row k="HTTP">{listen(st.http)}</Row>
         <Row k="HTTPS">{listen(st.https)}</Row>
         <Row k={t('status.source')}>{st.source}{st.node ? ` (${t('status.satellite')})` : ''}</Row>
-        <Row k={t('status.auth')}>{[st.auth?.basic && 'Basic', st.auth?.token && t('status.token')].filter(Boolean).join(', ') || t('status.public')}</Row>
+        <Row k={t('status.auth')}>{[st.auth?.basic && 'Basic', st.auth?.token && t('status.token'), st.auth?.sso && 'SSO'].filter(Boolean).join(', ') || t('status.public')}</Row>
         <Row k={t('status.cert')}>{st.certNotAfter ? `${new Date(st.certNotAfter).toLocaleDateString()} (${t('widget.cert', { days: st.tlsDays })})` : '—'}</Row>
         <Row k={t('status.connections')}>{st.connections}</Row>
       </dl>
@@ -36,6 +36,23 @@ function Status({ id }: { id: string }) {
         {url(false) && <a className="text-sm text-hud-primary underline" href={url(false)!} target="_blank" rel="noreferrer noopener">{url(false)}</a>}
         {url(true) && <a className="text-sm text-hud-primary underline" href={url(true)!} target="_blank" rel="noreferrer noopener">{url(true)}</a>}
       </div>
+      {st.data?.enabled && (
+        <section data-testid="web-status-data"><h4 className="hud-label mb-1">{t('status.data.title')}</h4>
+          <dl><Row k={t('status.data.sources')}>{st.data.sources.map((d) => `${d.alias || '—'} (${t('status.data.tables', { count: d.tables })})`).join(', ') || '—'}</Row></dl>
+        </section>
+      )}
+      {st.api?.enabled && (
+        <section data-testid="web-status-api"><h4 className="hud-label mb-1">{t('status.api.title')}</h4>
+          <dl>
+            <Row k={t('status.api.prefix')}><code>{st.api.prefix}</code></Row>
+            <Row k={t('status.api.tables')}>{st.api.tables}</Row>
+            <Row k={t('status.api.rate')}>{st.api.rateLimitPerMin > 0 ? t('status.api.perMin', { count: st.api.rateLimitPerMin }) : t('status.api.noLimit')}</Row>
+            <Row k={t('status.api.docs')}>{st.api.docs ? [url(true) ?? url(false)].filter(Boolean).map((u) => <a key="d" className="text-hud-primary underline" href={`${u!.replace(/\/$/, '')}${st.api!.prefix}/docs`} target="_blank" rel="noreferrer noopener">{`${st.api!.prefix}/docs`}</a>) : t('status.api.docsOff')}</Row>
+          </dl>
+          <ul className="mt-1 text-sm">{st.api.endpoints.map((e, i) => <li key={i} className="flex gap-2 border-t border-hud-border/50 py-0.5 first:border-0"><span className="w-16 shrink-0 font-mono text-xs text-hud-accent">{e.method}</span><span className="min-w-0 flex-1 truncate font-mono" title={e.path}>{st.api!.prefix}{e.path}</span><span className="shrink-0 text-hud-muted">{t(`settings.api.ops.${e.op}`, { defaultValue: e.op })} · {e.table}</span></li>)}
+            {st.api.endpoints.length === 0 && <li className="text-hud-muted">{t('status.api.noEndpoints')}</li>}</ul>
+        </section>
+      )}
       <div className="flex gap-2">
         <Button onClick={() => void act('apply')}>{t('actions.apply')}</Button>
         {admin && <Button onClick={() => void act('self-signed')}>{t('actions.selfSigned')}</Button>}

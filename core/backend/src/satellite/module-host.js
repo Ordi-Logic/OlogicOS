@@ -68,6 +68,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
     storage: createLocalServeStorage({ svc, base: storage.service, dataDir }),
     realtime: { emit: (moduleId, userId, type, payload) => send('rt', { moduleId, userId, type, payload }) },
     federation: (moduleId) => ({ list: () => svc('federation', 'list', moduleId), resolve: (id) => svc('federation', 'resolve', moduleId, { id }) }),
+    databases: (moduleId) => ({ list: () => svc('databases', 'list', moduleId), resolve: (id) => svc('databases', 'resolve', moduleId, { id: String(id) }) }), // bornées par le maître aux bases référencées par les instances de CE satellite
     // Identification : le maître vérifie/relit (comptes autorisés des instances de CE satellite seulement) ; aucun hash de mot de passe du portail ne quitte le maître.
     users: (moduleId) => ({
       resolve: (id) => svc('users', 'resolve', moduleId, { id: String(id) }),

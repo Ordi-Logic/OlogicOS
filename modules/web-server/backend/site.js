@@ -4,6 +4,7 @@ import zlib from 'node:zlib';
 import { mimeOf } from './mime.js';
 import { parseBasic, parseBearer, verifyLink, sha256, signSession, verifySession, csrfToken, verifyCsrf, readCookie, signState, verifyState } from './auth.js';
 import { randomBytes } from 'node:crypto';
+import { inApi } from './data-config.js';
 import { LOGIN_PATH, LOGOUT_PATH, SSO_PATH, SSO_CALLBACK_PATH, LOGIN_HEADERS, loginVars, renderLoginPage } from './login-templates.js';
 
 /**
@@ -57,7 +58,7 @@ export function safeNext(v) {
 }
 
 /** Lit un corps borné ; `null` si la limite est dépassée (le flux est vidé, jamais détruit : la réponse reste possible). */
-function readBody(req, max) {
+export function readBody(req, max) {
   return new Promise((resolve, reject) => {
     let n = 0; let over = false; const chunks = [];
     req.on('data', (d) => { n += d.length; if (n > max) { over = true; return; } chunks.push(d); });
@@ -114,7 +115,8 @@ export function createSiteHandler(deps) {
       if (!req.url || req.url.length > MAX_URL) return fail(400);
       const rawPath = req.url.split('?')[0];
       const formPost = req.method === 'POST' && cfg.authForm && (rawPath === LOGIN_PATH || rawPath === LOGOUT_PATH); // seules routes acceptant POST
-      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !formPost) return fail(405, { allow: 'GET, HEAD, OPTIONS' });
+      const apiRaw = cfg.apiEnabled && (rawPath === cfg.apiPrefix || rawPath.startsWith(`${cfg.apiPrefix}/`)); // routes d'API : seules autres routes acceptant POST/PUT/PATCH/DELETE
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !formPost && !(apiRaw && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method))) return fail(405, { allow: 'GET, HEAD, OPTIONS' });
 
       // 1. HTTP → HTTPS
       if (!info.secure && cfg.redirectHttps && cfg.httpsPort) {
@@ -137,19 +139,27 @@ export function createSiteHandler(deps) {
       rec.path = `/${rel}${trailingSlash && rel ? '/' : ''}`.slice(0, 512);
 
       if (req.method === 'OPTIONS') {
-        return send(204, '', { allow: 'GET, HEAD, OPTIONS', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': 'Authorization, Range, Content-Type', 'access-control-max-age': '600', 'content-length': 0 });
+        const m = inApi(cfg, rel) ? 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS' : 'GET, HEAD, OPTIONS';
+        return send(204, '', { allow: m, 'access-control-allow-methods': m, 'access-control-allow-headers': 'Authorization, Range, Content-Type, X-Requested-With', 'access-control-max-age': '600', 'content-length': 0 });
       }
 
       // 2b. Routes réservées du mode formulaire (avant l'authentification ; jamais servies depuis la source)
       if (cfg.authForm && `${rel}/`.startsWith(FORM_PREFIX)) return await formRoute(req, res, url, rel, cfg, info, send, lang, rec, fail);
 
+      let via = null;
       // 3. Authentification (les globs publics et les liens signés valides en sont exemptés)
-      const isPublic = !cfg.authRequired || cfg.publicRe.some((re) => re.test(rel));
+      const apiPath = inApi(cfg, rel);
+      const isPublic = !apiPath && (!cfg.authRequired || cfg.publicRe.some((re) => re.test(rel))); // l'API n'est jamais publique
       if (!isPublic) {
         const a = await authorize(req, url, rel, cfg, info);
         if (a.blocked) return fail(429, { 'retry-after': String(a.blocked) });
         if (!a.ok) { rec.authFail = !!a.attempted; return unauthorized(cfg, send, req, url, a); }
-        rec.user = a.user ?? null;
+        rec.user = a.user ?? null; via = a.via ?? null;
+      }
+      if (apiPath) {
+        if (!deps.api || !cfg.authRequired) return fail(404);
+        rec.file = null;
+        return await deps.api.handle({ cfg, req, url, segs: segs.slice(cfg.apiPrefix.split('/').filter(Boolean).length), user: rec.user, via, ip: info.clientIp, send, lang, title: info.host || 'API' });
       }
 
       // 4. Règles de chemin (dotfiles, motifs interdits)
@@ -165,7 +175,7 @@ export function createSiteHandler(deps) {
       if (target.redirect) { const q = url.search ?? ''; return send(301, '', { location: `${encPath(`/${rel}`)}/${q}`, 'content-length': 0 }); }
       if (target.listing) return await listing(h, cfg, rel, target.dir, send, lang, req);
       if (!target.file) return await notFound(h, cfg, send, req, rec);
-      return await serveFile(h, cfg, target.file, target.st, { rel: target.rel ?? rel, req, res, rec, send, base, info, status: 200 });
+      return await serveFile(h, cfg, target.file, target.st, { rel: target.rel ?? rel, req, res, rec, send, base, info, status: 200, url, segs });
     } catch (e) {
       if (e?.code && !notFoundCode.has(e.code)) deps.dropSource();
       if (!res.headersSent) fail(502); else res.destroy();
@@ -205,10 +215,10 @@ export function createSiteHandler(deps) {
     const ip = info.clientIp;
     // lien signé
     const sig = url.searchParams.get('_olsig');
-    if (sig && deps.auth.linkSecret && verifyLink(await deps.auth.linkSecret(), `/${rel}`, sig)) return { ok: true, user: 'link' };
+    if (sig && deps.auth.linkSecret && verifyLink(await deps.auth.linkSecret(), `/${rel}`, sig)) return { ok: true, user: 'link', via: 'link' };
     if (cfg.authForm) {
       const user = verifySession(await deps.auth.linkSecret(), readCookie(req.headers.cookie, info.secure ? '__Host-olws' : 'olws'));
-      if (user && (!deps.auth.active || await deps.auth.active(user))) return { ok: true, user };
+      if (user && (!deps.auth.active || await deps.auth.active(user))) return { ok: true, user, via: 'session' };
     }
     const authz = req.headers.authorization;
     if (cfg.authToken) {
@@ -216,7 +226,7 @@ export function createSiteHandler(deps) {
       if (tok) {
         const key = `${ip}|token`; const b = deps.lockout.blockedFor(key); if (b) return { blocked: b };
         const name = await deps.auth.token(sha256(tok));
-        if (name) { deps.lockout.ok(key); return { ok: true, user: name }; }
+        if (name) { deps.lockout.ok(key); return { ok: true, user: name, via: 'token' }; }
         deps.lockout.fail(key); return { ok: false, attempted: true };
       }
     }
@@ -225,7 +235,7 @@ export function createSiteHandler(deps) {
       if (b) {
         const key = `${ip}|${b.user.toLowerCase()}`; const blocked = deps.lockout.blockedFor(key); if (blocked) return { blocked };
         const name = await deps.auth.basic(b.user, b.password);
-        if (name) { deps.lockout.ok(key); return { ok: true, user: name }; }
+        if (name) { deps.lockout.ok(key); return { ok: true, user: name, via: 'basic' }; }
         deps.lockout.fail(key); return { ok: false, attempted: true };
       }
     }
@@ -357,13 +367,16 @@ export function createSiteHandler(deps) {
     return send(200, html, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
   }
 
-  async function serveFile(h, cfg, full, st, { rel, req, res, rec, send, base, info, status }) {
+  async function serveFile(h, cfg, full, st, { rel, req, res, rec, send, base, info, status, url, segs }) {
     const size = st.size ?? 0;
     const mtime = st.modifiedAt ? new Date(st.modifiedAt) : null;
     if (cfg.maxResponseMb && size > cfg.maxResponseMb * 1048576) { rec.denied = true; return send(413, STATUS_TEXT[413]); }
     const name = full.slice(full.lastIndexOf('/') + 1);
     const { type, compressible } = mimeOf(name);
     rec.file = `/${rel}`.slice(0, 512);
+    if (url && deps.render && cfg.tplEnabled && type.startsWith('text/html') && ['GET', 'HEAD'].includes(req.method) && size <= cfg.tplMaxBytes && (!cfg.tplRe.length || cfg.tplRe.some((re) => re.test(rel)))) {
+      return await servePage(h, cfg, full, { rel, req, res, rec, send, base, url, segs, status, type, compressible });
+    }
     const etag = `W/"${size.toString(16)}-${mtime ? mtime.getTime().toString(16) : '0'}"`;
     const rule = cfg.cache.find(([re]) => re.test(rel));
     const maxAge = rule ? rule[1] : cfg.defaultCacheSeconds;
@@ -413,6 +426,29 @@ export function createSiteHandler(deps) {
     const abort = () => stream.destroy();
     res.once('close', abort);
     try { await pipeline(parts); } catch { if (!res.writableEnded) res.destroy(); } finally { res.off('close', abort); }
+  }
+
+  /** Page HTML avec balises remplacées : lue entièrement (≤ tplMaxBytes), jamais d'ETag/304/Range (le contenu dépend de la requête et de la base). */
+  async function servePage(h, cfg, full, { rel, req, res, rec, send, base, url, segs, status, type, compressible }) {
+    const { stream } = await h.read(full, {});
+    const chunks = []; let n = 0;
+    for await (const c of stream) { n += c.length; if (n > cfg.tplMaxBytes) { stream.destroy(); return send(413, STATUS_TEXT[413]); } chunks.push(c); }
+    const out = await deps.render(Buffer.concat(chunks).toString('utf8'), { query: url.searchParams, segs, user: rec.user });
+    let body = Buffer.from(out.html, 'utf8');
+    const rule = cfg.cache.find(([re]) => re.test(rel));
+    const maxAge = rule ? rule[1] : cfg.defaultCacheSeconds;
+    const priv = cfg.authRequired && !cfg.publicRe.some((re) => re.test(rel));
+    const headers = { ...base(), 'content-type': type, 'cache-control': out.count ? 'private, no-store' : `${priv ? 'private' : 'public'}, ${maxAge > 0 ? `max-age=${maxAge}` : 'no-cache'}` };
+    if (compressible) headers.vary = headers.vary ? `${headers.vary}, Accept-Encoding` : 'Accept-Encoding';
+    if (cfg.compression && body.length >= COMPRESS_MIN) {
+      const enc = acceptsEncoding(req.headers['accept-encoding'], 'br') ? 'br' : acceptsEncoding(req.headers['accept-encoding'], 'gzip') ? 'gzip' : null;
+      if (enc) { body = await new Promise((ok, ko) => (enc === 'br' ? zlib.brotliCompress : zlib.gzip)(body, (e, b) => (e ? ko(e) : ok(b)))); headers['content-encoding'] = enc; }
+    }
+    if (out.count) rec.data = out.count; // statistiques : page avec données
+    rec.status = status; rec.bytes += req.method === 'HEAD' ? 0 : body.length;
+    headers['content-length'] = body.length;
+    res.writeHead(status, headers);
+    res.end(req.method === 'HEAD' ? undefined : body);
   }
 
   return handle;

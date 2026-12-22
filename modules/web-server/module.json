@@ -9,7 +9,8 @@
   "permissions": [
     "net:listen",
     "storage:access",
-    "sso:portal"
+    "sso:portal",
+    "databases:resolve"
   ],
   "collections": [
     {
@@ -317,6 +318,74 @@
         "label": "module.fields.maxResponseMb",
         "min": 0,
         "max": 1048576
+      },
+      {
+        "key": "tplEnabled",
+        "type": "boolean",
+        "label": "module.fields.tplEnabled"
+      },
+      {
+        "key": "tplGlobs",
+        "type": "string",
+        "label": "module.fields.tplGlobs"
+      },
+      {
+        "key": "tplMaxBytes",
+        "type": "number",
+        "label": "module.fields.tplMaxBytes",
+        "min": 1024,
+        "max": 2097152
+      },
+      {
+        "key": "tplMaxTags",
+        "type": "number",
+        "label": "module.fields.tplMaxTags",
+        "min": 1,
+        "max": 20
+      },
+      {
+        "key": "dataDatabases",
+        "type": "string",
+        "label": "module.fields.dataDatabases"
+      },
+      {
+        "key": "apiEnabled",
+        "type": "boolean",
+        "label": "module.fields.apiEnabled"
+      },
+      {
+        "key": "apiPrefix",
+        "type": "string",
+        "label": "module.fields.apiPrefix"
+      },
+      {
+        "key": "apiDocs",
+        "type": "boolean",
+        "label": "module.fields.apiDocs"
+      },
+      {
+        "key": "apiDatabase",
+        "type": "string",
+        "label": "module.fields.apiDatabase"
+      },
+      {
+        "key": "apiEndpoints",
+        "type": "string",
+        "label": "module.fields.apiEndpoints"
+      },
+      {
+        "key": "apiRateLimitPerMin",
+        "type": "number",
+        "label": "module.fields.apiRateLimitPerMin",
+        "min": 0,
+        "max": 100000
+      },
+      {
+        "key": "apiBodyMaxBytes",
+        "type": "number",
+        "label": "module.fields.apiBodyMaxBytes",
+        "min": 256,
+        "max": 65536
       }
     ]
   },
@@ -460,7 +529,8 @@
     "web-server.error_rate_high",
     "web-server.error_rate_recovered",
     "web-server.bind_recovered",
-    "web-server.cert_restored"
+    "web-server.cert_restored",
+    "web-server.api_write"
   ],
   "mcp": {
     "tools": [
@@ -566,6 +636,28 @@
           "properties": {},
           "additionalProperties": false
         }
+      },
+      {
+        "name": "web_server_list_data_sources",
+        "description": "Bases de données attachées au site (balises <ol-data> et API) : alias, tables et colonnes exposées, plafonds. Aucun identifiant ni hôte.",
+        "handler": "listDataSources",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "web_server_list_api_endpoints",
+        "description": "Endpoints REST déclarés pour le site (méthode, chemin, opération, table) et état de l'API/Swagger. Aucune donnée de la base.",
+        "handler": "listApiEndpoints",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
       }
     ]
   },
@@ -634,6 +726,16 @@
         "failover",
         "replicated"
       ]
-    }
-  }
+    },
+    "databaseRefs": [
+      "dataDatabases",
+      "apiDatabase"
+    ]
+  },
+  "connectors": [
+    "pg",
+    "mysql",
+    "mssql",
+    "mongo"
+  ]
 }

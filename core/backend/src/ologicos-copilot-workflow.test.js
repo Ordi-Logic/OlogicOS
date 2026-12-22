@@ -186,3 +186,18 @@ test('normalizeConfig : workflowId optionnel, identifiant strict', () => {
   assert.equal(normalizeConfig({ workflowId: '../etc' }).workflowId, null);
   assert.equal(normalizeConfig({ workflowId: 12 }).workflowId, null);
 });
+
+test('aiguillage sur une recette : id qualifié accepté (un seul point), refusé pour les autres champs', () => {
+  const sw = (field, value) => wf(
+    [n('in', 'input'), n('i', 'intent'), n('sw', 'switch', { field, op: 'eq', value }), n('a', 'tools'), n('b', 'tools'), n('x', 'executor'), n('o', 'output')],
+    [e('in', 'i'), e('i', 'sw'), e('sw', 'a', 'then'), e('sw', 'b', 'else'), e('a', 'x'), e('b', 'x'), e('x', 'o')]);
+  assert.equal(ok(sw('recipe', 'custom.backup-check')).nodes.find((x) => x.id === 'sw').params.value, 'custom.backup-check');
+  ok(sw('recipe', 'provision-test-service'));
+  ko(sw('recipe', 'a.b.c'), 'invalid_params');
+  ko(sw('recipe', 'custom..x'), 'invalid_params');
+  ko(sw('specialist', 'custom.x'), 'invalid_params');
+  const multi = (value) => wf(
+    [n('in', 'input'), n('i', 'intent'), n('ms', 'multiswitch', { field: 'recipe', cases: [{ id: 'c1', value }] }), n('a', 'tools'), n('b', 'tools'), n('x', 'executor'), n('o', 'output')],
+    [e('in', 'i'), e('i', 'ms'), e('ms', 'a', 'c1'), e('ms', 'b', 'default'), e('a', 'x'), e('b', 'x'), e('x', 'o')]);
+  ok(multi('ops.backup')); ko(multi('ops.backup.x'), 'invalid_params');
+});

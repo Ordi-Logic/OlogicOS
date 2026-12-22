@@ -151,20 +151,15 @@ describe('Settings', () => {
   });
 });
 
-describe('Settings : routage', () => {
-  it('« même modèle » par défaut ; décocher révèle le modèle dédié, testé avec target=intent', async () => {
+describe('Settings : le routeur et les spécialistes ne sont plus des paramètres système', () => {
+  it('seuls le cheminement et le workflow par défaut restent ; renvoi vers l\'éditeur de workflow', async () => {
     const { default: Settings } = await import('./Settings');
-    apiFetch.mockImplementation((url: string) => Promise.resolve(url.endsWith('/specialists') ? { specialists: [{ id: 'general', icon: 'layers', enabled: true, moduleIds: [] }] } : { ok: true, reachable: true, modelFound: true, jsonOutput: true, models: [], warnings: [] }));
+    apiFetch.mockResolvedValue({ workflows: [] });
     render(<Settings moduleId="ologicos-copilot" onClose={() => {}} instance={{ id: 'llm1', name: 'L', config: { providerType: 'ollama', baseUrl: 'http://10.0.0.5:11434', modelName: 'big' } } as never} />);
+    expect(screen.getByTestId('pipeline-settings')).toBeTruthy();
+    expect(screen.queryByTestId('specialists-settings')).toBeNull();
+    expect(screen.queryByLabelText(/Utiliser le même modèle/)).toBeNull();
     expect(screen.queryByLabelText(/Modèle de routage rapide/)).toBeNull();
-    fireEvent.click(screen.getByLabelText(/Utiliser le même modèle/));
-    fireEvent.change(screen.getByLabelText(/URL de base du modèle de routage/), { target: { value: 'http://10.0.0.6:11434' } });
-    fireEvent.change(screen.getByLabelText(/Modèle de routage rapide/), { target: { value: 'qwen2.5:7b' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Tester le modèle de routage' }));
-    await waitFor(() => expect(screen.getByTestId('intent-test-result').textContent).toMatch(/JSON de routage valide : oui/));
-    const call = apiFetch.mock.calls.find((c) => String(c[0]).endsWith('/test-connection'))!;
-    expect(call[1].json.target).toBe('intent'); expect(call[1].json.config.intentApiKey).toBeUndefined();
-    expect(await screen.findByTestId('specialists-settings')).toBeTruthy();
   });
 });
 

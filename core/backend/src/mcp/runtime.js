@@ -210,9 +210,11 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const targets = new Map(); // id → { instanceId, name } ; références inconnues → erreur individuelle
     const results = [];
     const order = [];
+    let skipped = 0;
     for (const ref of instanceIds) {
       const inst = await publicInstanceByRef(principal, ref, tool.moduleId);
       if (!inst || inst.moduleId !== tool.moduleId) { order.push({ ref, error: `instance introuvable pour le module ${tool.moduleId}` }); continue; }
+      if (!inst.enabled) { skipped++; continue; } // instance désactivée : ignorée, les autres sont traitées
       if (!targets.has(String(inst.id))) { targets.set(String(inst.id), { instanceId: String(inst.id), name: inst.name }); order.push({ id: String(inst.id) }); }
     }
     const done = new Map();
@@ -225,7 +227,8 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     }));
     for (const o of order) results.push(o.error ? { instanceId: o.ref, ok: false, error: o.error } : done.get(o.id));
     const okCount = results.filter((x) => x.ok).length;
-    const value = { results, okCount, errorCount: results.length - okCount };
+    const value = { results, okCount, errorCount: results.length - okCount, ...(skipped ? { skippedDisabled: skipped } : {}) };
+    if (!results.length && skipped) return err('instance désactivée : aucune instance active parmi celles demandées');
     return okCount === 0 ? { found: true, isError: true, message: `échec sur toutes les instances : ${JSON.stringify(value)}`, value } : res(value);
   }
 
@@ -464,7 +467,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         const counts = {};
         for (const i of await service.list()) counts[i.moduleId] = (counts[i.moduleId] ?? 0) + 1;
         return res([...registry.values()].filter((e) => canAccessModule(principal, e.moduleId)).map((e) => ({
-          id: e.moduleId, status: e.status, version: e.manifest?.version ?? null, connectors: e.manifest?.connectors ?? [],
+          id: e.moduleId, status: e.status, category: e.manifest?.category ?? null, version: e.manifest?.version ?? null, connectors: e.manifest?.connectors ?? [],
           instances: counts[e.moduleId] ?? 0,
           ...(e.manifest?.copilot?.aliases?.length ? { aliases: e.manifest.copilot.aliases } : {}),
           ...(e.manifest?.copilot?.provisioning ? { provisionable: true } : {}),

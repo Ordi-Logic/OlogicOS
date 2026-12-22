@@ -13,6 +13,8 @@ const USER_MAX = 300;
 const RAW_MAX = 600; // extrait de la réponse brute du routeur, réservé à l'exécution à blanc d'un administrateur
 export const ROUTER_MAX_TOKENS = 1000; // 400 tronquait la réponse JSON des modèles bavards ou à raisonnement
 
+const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+
 const short = (s) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
   const first = t.split(/(?<=[.!?])\s/)[0] ?? t;
@@ -25,19 +27,26 @@ export function buildRoutingCatalog(tools, specialists, { aliases = {}, recipes:
   const groups = new Map(active.map((s) => [s.id, []]));
   for (const t of tools.values()) {
     if (BASE_TOOLS.includes(t.name)) continue; // toujours chargés
-    const sid = specialistOfTool(t);
+    const sid = specialistOfTool(t, () => null, specialists);
     (groups.get(groups.has(sid) ? sid : GENERAL) ?? groups.get(GENERAL)).push(`${t.name} — ${short(t.description)}${t.readOnly ? '' : ' [modifies]'}`);
   }
-  const specs = active.map((s) => `- ${s.id}`).join('\n');
+  const role = (s) => clip(String(s.prompt ?? '').split('\n')[0].replace(/^Specialist role:\s*/i, ''), 120);
+  const specs = active.map((s) => `- ${s.id}${role(s) ? ` — ${role(s)}` : ''}`).join('\n');
   const index = active.map((s) => `## ${s.id}\n${(groups.get(s.id) ?? []).join('\n') || '(none)'}`).join('\n');
   const recipes = Object.keys(RC).map((id) => `- ${id} — ${RC[id].description}`).join('\n');
   const kw = Object.entries(aliases).filter(([, a]) => a?.length).map(([id, a]) => `- ${id}: ${a.join(', ')}`).join('\n');
   return { text: `Specialists:\n${specs}\n\nRecipes (multi-step workflows):\n${recipes}${kw ? `\n\nProduct keywords → module:\n${kw}` : ''}\n\nTools:\n${index}`, total: tools.size };
 }
 
-const SYSTEM = (catalogText, max, loaded = [], extra = '') => [
+/** Consigne de base du routeur (éditable côté admin ; `{max}` = nombre maximal d'outils). Le format de sortie JSON n'est jamais modifiable. */
+export const DEFAULT_ROUTER_PROMPT = [
   'You are the intent router of an infrastructure assistant. You do NOT answer the user.',
-  `Pick the single best specialist and at most ${max} tools (only names listed below) needed to answer the request. A request may cross two domains: then pick tools from both.`,
+  'Pick the single best specialist and at most {max} tools (only names listed below) needed to answer the request. A request may cross two domains: then pick tools from both.',
+].join('\n');
+export const MAX_ROUTER_PROMPT = 2000;
+
+const SYSTEM = (catalogText, max, loaded = [], extra = '', head = '') => [
+  (head?.trim() ? head.trim() : DEFAULT_ROUTER_PROMPT).replaceAll('{max}', String(max)),
   'Core discovery tools (instances, modules, status, events, recipes, module configuration schemas, vault references) are always loaded: do not list them.',
   'Read the whole conversation, not only the last message: a short follow-up ("yes", "do it", "now the report") continues the earlier topic.',
   ...(loaded.length ? [`Tools already loaded in this conversation (kept available, do not list them again): ${loaded.join(', ')}. Return only the ADDITIONAL tools the new request needs; an empty list is valid.`] : []),
@@ -78,8 +87,6 @@ export function validateRouting(raw, { tools, specialists, minConfidence = 0, ha
   return { specialistId: spec.id, toolNames, recipeId, confidence, reasoning: typeof raw.reasoning === 'string' ? raw.reasoning.slice(0, 300) : '' };
 }
 
-const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-
 /** Contexte de conversation pour le routeur : derniers messages utilisateur + dernière réponse de l'assistant (les outils déjà chargés sont dans le prompt système). */
 export function contextText(history) {
   const lines = history.filter((m) => m.role === 'user').slice(-HISTORY_TURNS).map((m) => `Previous request: ${clip(m.content, USER_MAX)}`);
@@ -109,7 +116,7 @@ export async function routeIntent({ ctx, config, userText, history = [], tools, 
   const sig = signal ? AbortSignal.any([signal, timeout]) : timeout;
   try {
     const r = await providerOf(intent.providerType).chat({
-      ctx, config: intent, system: SYSTEM(catalog.text, MAX_ROUTED_TOOLS, loaded, extraPrompt), tools: [], maxTokens: ROUTER_MAX_TOKENS, signal: sig,
+      ctx, config: intent, system: SYSTEM(catalog.text, MAX_ROUTED_TOOLS, loaded, extraPrompt, config.routerPrompt), tools: [], maxTokens: ROUTER_MAX_TOKENS, signal: sig,
       messages: [{ role: 'user', content: [contextText(history), `User request: ${userText}`, 'Answer with the single JSON object only (no text before or after it).'].filter(Boolean).join('\n') }],
     });
     raw = clip(r.text, RAW_MAX);

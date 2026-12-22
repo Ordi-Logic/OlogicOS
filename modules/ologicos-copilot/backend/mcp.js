@@ -1,12 +1,13 @@
 import { runAgent } from './agent.js';
-import { normalizeConfig, langOf } from './validate.js';
+import { langOf } from './validate.js';
+import { loadConfig } from './config.js';
 
 /**
  * ologicos_copilot_ask_diagnostic : diagnostic croisé en LECTURE SEULE pour un agent externe.
  * Aucune diffusion Socket.io, aucune approbation possible : le catalogue est limité aux outils `readOnly`.
  */
 export async function askDiagnostic(args, ctx) {
-  const config = normalizeConfig(ctx.instance.config);
+  const config = await loadConfig(ctx, ctx.instance.config);
   // Le diagnostic hérite de la portée de l'appelant (clé MCP ou module) : jamais plus large que la sienne.
   const modules = ctx.principal?.modules;
   const r = await runAgent({

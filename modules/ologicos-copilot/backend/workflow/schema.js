@@ -19,6 +19,9 @@ export const NODE_TYPES = Object.freeze(Object.keys(RANK));
 const SWITCH_FIELDS = { confidence: ['lt', 'gte'], recipe: ['eq', 'neq', 'exists'], specialist: ['eq', 'neq'], mode: ['eq', 'neq'], role: ['eq', 'neq'], fallback: ['eq'] };
 const MULTI_FIELDS = ['specialist', 'recipe', 'mode', 'role'];
 const CASE_ID = /^[a-z0-9]{1,8}$/;
+// Valeur testée : un id de recette peut être qualifié (`<module>.<recette>`, `custom.<id>`) : un seul point autorisé, jamais pour les autres champs.
+const RECIPE_REF = /^[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_-]{1,64})?$/;
+const valueOk = (field, v) => typeof v === 'string' && (field === 'recipe' ? RECIPE_REF : ID).test(v);
 
 /** Ports de sortie d'un nœud à plusieurs sorties (`null` : sortie unique). Un lien d'un tel nœud porte toujours son `port`. */
 export const portsOf = (n) => (n.type === 'switch' ? ['then', 'else'] : n.type === 'multiswitch' ? [...n.params.cases.map((c) => c.id), 'default'] : null);
@@ -43,7 +46,7 @@ const PARAMS = {
     if (!MULTI_FIELDS.includes(p.field) || !Array.isArray(p.cases) || p.cases.length < 1 || p.cases.length > MAX_CASES) return null;
     const ids = new Set(); const values = new Set(); const cases = [];
     for (const c of p.cases) {
-      if (!c || typeof c.id !== 'string' || !CASE_ID.test(c.id) || c.id === 'default' || ids.has(c.id) || typeof c.value !== 'string' || !ID.test(c.value) || values.has(c.value)) return null;
+      if (!c || typeof c.id !== 'string' || !CASE_ID.test(c.id) || c.id === 'default' || ids.has(c.id) || !valueOk(p.field, c.value) || values.has(c.value)) return null;
       ids.add(c.id); values.add(c.value); cases.push({ id: c.id, value: c.value });
     }
     return { field: p.field, cases };
@@ -54,7 +57,7 @@ const PARAMS = {
     if (p.field === 'confidence') { const v = num(p.value, 0, 1); return v === null || Number.isNaN(v) ? null : { field: 'confidence', op: p.op, value: v }; }
     if (p.op === 'exists') return { field: p.field, op: 'exists', value: '' };
     if (p.field === 'fallback') return p.value === 'true' || p.value === 'false' ? { field: 'fallback', op: 'eq', value: p.value } : null;
-    return typeof p.value === 'string' && ID.test(p.value) ? { field: p.field, op: p.op, value: p.value } : null;
+    return valueOk(p.field, p.value) ? { field: p.field, op: p.op, value: p.value } : null;
   },
   specialist: (p) => {
     if (p.mode === 'router' || p.mode === undefined) return { mode: 'router', specialistId: null };

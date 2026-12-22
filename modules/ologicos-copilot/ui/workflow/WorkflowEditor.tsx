@@ -13,6 +13,10 @@ import { portLabel, WorkflowNodeView } from './WorkflowNode';
 import { NodeInspector } from './NodeInspector';
 import { TracePanel } from './TracePanel';
 import { RoutedEdge } from './RoutedEdge';
+import { RouterTab } from './RouterTab';
+import { SpecialistsTab } from './SpecialistsTab';
+import { RecipesTab } from './RecipesTab';
+import { registerSpecialistNames } from '../specialistNames';
 
 const nodeTypes = { step: WorkflowNodeView };
 const edgeTypes = { routed: RoutedEdge };
@@ -23,7 +27,7 @@ const SPECIALISTS_FALLBACK = ['general'];
 /** Position du canevas utilisable (le projeté d'un écran sans dimensions peut être NaN/Infinity). */
 const finite = (p: { x: number; y: number }): p is { x: number; y: number } => Number.isFinite(p.x) && Number.isFinite(p.y);
 
-function Canvas({ onClose }: { onClose: () => void }) {
+function Canvas({ onClose, onLoadSpecialists }: { onClose: () => void; onLoadSpecialists?: (fn: () => Promise<void>) => void }) {
   const { t } = useTranslation('mod:ologicos-copilot');
   const rf = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -58,11 +62,16 @@ function Canvas({ onClose }: { onClose: () => void }) {
     setTimeout(() => { try { void rf.fitView({ padding: 0.15 }); } catch { /* canevas non monté */ } }, 50);
   }, [setNodes, setEdges, rf]);
 
+  const loadSpecialists = useCallback(async () => {
+    const r = await api.specialists().catch(() => null);
+    if (r) { registerSpecialistNames(r.specialists); setSpecialists(r.specialists.filter((s) => s.enabled).map((s) => s.id)); }
+  }, []);
   useEffect(() => {
     void refresh().then((l) => { void load(l[0]?.id ?? 'default'); });
-    void api.specialists().then((r) => setSpecialists(r.specialists.map((s) => s.id))).catch(() => {});
+    void loadSpecialists();
     void api.tools().then((r) => setToolNames(r.tools.map((x) => x.name))).catch(() => {});
-  }, [refresh, load]);
+  }, [refresh, load, loadSpecialists]);
+  useEffect(() => { onLoadSpecialists?.(loadSpecialists); }, [onLoadSpecialists, loadSpecialists]);
 
   const touch = () => { setDirty(true); setState('idle'); setTrace(null); };
 
@@ -241,7 +250,33 @@ function Canvas({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Éditeur de workflows de raisonnement (administrateur) : palette (clic ou glisser-déposer), canevas Node-RED, propriétés, test. */
+type Tab = 'workflow' | 'router' | 'specialists' | 'recipes';
+
+/** Éditeur de workflows de raisonnement (administrateur) : onglets Workflow (canevas Node-RED), Routeur d'intention, Spécialistes et Recettes. */
 export function WorkflowEditor({ onClose }: { onClose: () => void }) {
-  return <ReactFlowProvider><Canvas onClose={onClose} /></ReactFlowProvider>;
+  const { t } = useTranslation('mod:ologicos-copilot');
+  const [tab, setTab] = useState<Tab>('workflow');
+  const [reloadSpecs, setReloadSpecs] = useState<(() => Promise<void>) | null>(null);
+  const tabs: Tab[] = ['workflow', 'router', 'specialists', 'recipes'];
+  const registerReload = useCallback((fn: () => Promise<void>) => setReloadSpecs(() => fn), []);
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-testid="workflow-editor-tabs">
+      <div role="tablist" aria-label={t('workflow.tabs.label')} className="flex gap-1 border-b border-hud-border px-3 pt-2">
+        {tabs.map((k) => (
+          <button key={k} type="button" role="tab" id={`wf-tab-${k}`} aria-selected={tab === k} aria-controls={`wf-panel-${k}`} data-testid={`wf-tab-${k}`}
+            onClick={() => { setTab(k); if (k === 'workflow') void reloadSpecs?.(); }}
+            className={`rounded-t-md border border-b-0 px-3 py-1 text-xs ${tab === k ? 'border-hud-accent bg-hud-surface text-hud-primary' : 'border-hud-border text-hud-muted hover:text-hud-primary'}`}>
+            {t(`workflow.tabs.${k}`)}
+          </button>
+        ))}
+      </div>
+      {/* Le canevas reste monté (travail non enregistré conservé) ; les autres onglets sont montés à la demande. */}
+      <div role="tabpanel" id="wf-panel-workflow" aria-labelledby="wf-tab-workflow" hidden={tab !== 'workflow'} className="min-h-0 flex-1">
+        <ReactFlowProvider><Canvas onClose={onClose} onLoadSpecialists={registerReload} /></ReactFlowProvider>
+      </div>
+      {tab === 'router' && <div role="tabpanel" id="wf-panel-router" aria-labelledby="wf-tab-router" className="flex min-h-0 flex-1 flex-col overflow-y-auto"><RouterTab /></div>}
+      {tab === 'specialists' && <div role="tabpanel" id="wf-panel-specialists" aria-labelledby="wf-tab-specialists" className="flex min-h-0 flex-1 flex-col"><SpecialistsTab onChanged={() => void reloadSpecs?.()} /></div>}
+      {tab === 'recipes' && <div role="tabpanel" id="wf-panel-recipes" aria-labelledby="wf-tab-recipes" className="flex min-h-0 flex-1 flex-col"><RecipesTab /></div>}
+    </div>
+  );
 }

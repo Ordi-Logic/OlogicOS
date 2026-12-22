@@ -1,10 +1,12 @@
 import { providerOf, LlmError } from './providers/index.js';
-import { buildCatalog } from './tools.js';
+import { buildCatalog, scopeOf } from './tools.js';
 import * as S from './store.js';
-import { validateMessage, validateBaseUrl, normalizeConfig, langOf, stringList, ID, TOOL_NAME } from './validate.js';
+import { validateMessage, validateBaseUrl, normalizeConfig, validateRouterSettings, ROUTER_KEYS, langOf, stringList, ID, TOOL_NAME } from './validate.js';
+import { loadConfig } from './config.js';
+import { RECIPES, RECIPE_ID, CUSTOM_PREFIX, MAX_CUSTOM_RECIPES, validateCustomRecipe } from './recipes.js';
 import { redactDeep, boundedJson, MASK } from './redact.js';
-import { resolveSpecialists, validateSpecialistSettings } from './specialists.js';
-import { parseRoutingJson, ROUTER_MAX_TOKENS } from './router.js';
+import { validateSpecialist, publicSpecialist, SPECIALIST_IDS, MAX_SPECIALISTS, SPECIALIST_ID } from './specialists.js';
+import { parseRoutingJson, ROUTER_MAX_TOKENS, DEFAULT_ROUTER_PROMPT } from './router.js';
 import { runAgent } from './agent.js';
 import { DEFAULT_WORKFLOW, BUILTIN_ID, MAX_WORKFLOWS, validateWorkflow } from './workflow/schema.js';
 
@@ -40,7 +42,7 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     if (!inst.enabled) throw httpError(409, 'instance_disabled');
     const bad = validateMessage(req.body.message);
     if (bad) throw httpError(400, bad);
-    const config = normalizeConfig(inst.config);
+    const config = await loadConfig(ctx, inst.config);
     const user = userOf(req);
     // Workflow de la conversation : `undefined` = inchangé ; vide/null = hériter de l'instance ; sinon intégré ou publié (404 sinon).
     let wid;
@@ -169,6 +171,33 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     };
   });
 
+  // Recettes (intégrées + manifestes) et catégories de modules : alimentent les sélecteurs de l'onglet Spécialistes (lecture seule, rien de secret).
+  router.get('/recipes', async (req) => {
+    const scope = { ...scopeOf(userOf(req)), readOnly: true };
+    const [rec, mods] = await Promise.all([
+      ctx.mcp.callTool('core_list_recipes', {}, scope).catch(() => ({ isError: true })),
+      ctx.mcp.callTool('ologicos_list_modules', {}, scope).catch(() => ({ isError: true })),
+    ]);
+    const cut = (v, n) => String(v ?? '').slice(0, n);
+    const strs = (a, n, m) => (Array.isArray(a) ? a : []).filter((x) => typeof x === 'string').slice(0, n).map((x) => cut(x, m));
+    const recipes = [
+      ...Object.values(RECIPES).map((r) => ({ id: r.id, moduleId: null, category: null, builtin: true, description: cut(r.description, 300), triggers: strs(r.triggers, 20, 80), tools: strs(r.tools, 30, 64), steps: String(r.steps).split('\n').slice(1).map((x) => cut(x.replace(/^\d+\.\s*/, ''), 300)) })),
+      ...((rec.isError ? [] : rec.value ?? []).filter((r) => r && typeof r.id === 'string' && !RECIPES[r.id]).map((r) => ({
+        id: cut(r.id, 100), moduleId: r.moduleId ?? null, category: r.category ?? null, builtin: false, description: cut(r.description, 300),
+        triggers: strs(r.triggers, 20, 80), tools: strs(r.tools, 30, 64), steps: strs(r.steps, 20, 300) }))),
+    ];
+    // Recettes personnalisées (admin) : lecture seule ici, `enabled` pour griser les désactivées ; l'édition passe par /recipes/custom.
+    for (const c of await S.getCustomRecipes(ctx)) {
+      recipes.push({ id: `${CUSTOM_PREFIX}${c.id}`, moduleId: null, category: null, builtin: false, custom: true, enabled: c.enabled !== false, description: cut(c.description, 300), triggers: strs(c.triggers, 20, 80), tools: strs(c.tools, 30, 64), steps: strs(c.steps, 20, 300) });
+    }
+    const loaded = (mods.isError ? [] : mods.value ?? []).filter((m) => m.status === 'loaded');
+    return {
+      recipes,
+      modules: loaded.map((m) => ({ id: m.id, category: m.category ?? null })),
+      categories: [...new Set(loaded.map((m) => m.category).filter(Boolean))].sort(),
+    };
+  });
+
   router.put('/tools/policy', {
     schema: { body: { type: 'object', required: ['deniedModules', 'deniedTools'], additionalProperties: false, properties: {
       deniedModules: { type: 'array', maxItems: 200, items: str(80) }, deniedTools: { type: 'array', maxItems: 500, items: str(80) } } } },
@@ -202,22 +231,79 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
       : { isError: false, result: boundedJson(redactDeep(r.value), 50_000), durationMs: r.durationMs ?? 0 };
   });
 
-  // ── Spécialistes (lecture : tous rôles, sans prompt interne ; addendum visible et modifiable par l'admin) ─────────
+  // ── Spécialistes (défauts intégrés + personnalisés) : lecture tous rôles (sans prompt ni modèle) ; édition réservée à l'admin ─────────
   router.get('/specialists', async (req) => {
-    const user = userOf(req);
-    const list = resolveSpecialists(await S.getSpecialistSettings(ctx));
-    return { specialists: list.map((x) => ({ id: x.id, icon: x.icon, enabled: x.enabled, moduleIds: x.moduleIds, ...(user.role === 'admin' ? { addendum: x.addendum } : {}) })) };
+    const full = userOf(req).role === 'admin';
+    return { specialists: (await S.getSpecialists(ctx)).map((x) => publicSpecialist(x, { full })), max: MAX_SPECIALISTS };
   });
-  router.put('/specialists', {
-    schema: { body: { type: 'object', required: ['items'], additionalProperties: false, properties: { items: { type: 'object', maxProperties: 20 } } } },
-    ...admin,
-  }, async (req) => {
-    const v = validateSpecialistSettings(req.body);
-    if (!v) throw httpError(400, 'invalid_specialists');
-    const current = await S.getSpecialistSettings(ctx);
-    await S.setSpecialistSettings(ctx, { items: { ...current.items, ...v.items } });
+  const usedBy = async (id) => (await S.listWorkflows(ctx)).filter((d) => d.workflow?.nodes?.some((n) => n.params?.specialistId === id || n.params?.cases?.some((c) => c.value === id))).map((d) => d.workflow.id);
+  const specParams = { type: 'object', required: ['id'], properties: { id: str(32) } };
+  router.post('/specialists/reset', admin, async () => { await S.resetSpecialists(ctx); return { ok: true }; });
+  router.put('/specialists/:id', { schema: { params: specParams, body: { type: 'object' } }, ...admin }, async (req) => {
+    const id = req.params.id; const builtin = SPECIALIST_IDS.includes(id);
+    const v = validateSpecialist(id, req.body, { builtin });
+    if (v.error) throw httpError(400, v.error);
+    const all = await S.getSpecialists(ctx);
+    if (!builtin && !all.some((x) => x.id === id) && all.length >= MAX_SPECIALISTS) throw httpError(400, 'too_many_specialists');
+    await S.putSpecialist(ctx, v.specialist);
+    return { ok: true, specialist: publicSpecialist((await S.getSpecialists(ctx)).find((x) => x.id === id), { full: true }) };
+  });
+  router.delete('/specialists/:id', { schema: { params: specParams }, ...admin }, async (req) => {
+    const id = req.params.id;
+    if (SPECIALIST_IDS.includes(id)) throw httpError(400, 'builtin_readonly');
+    if (!SPECIALIST_ID.test(id) || !(await S.getSpecialists(ctx)).some((x) => x.id === id)) throw httpError(404, 'specialist_not_found');
+    const used = await usedBy(id);
+    if (used.length) throw Object.assign(httpError(409, 'specialist_in_use'), { workflows: used });
+    await S.removeSpecialist(ctx, id);
     return { ok: true };
   });
+  router.post('/specialists/:id/reset', { schema: { params: specParams }, ...admin }, async (req) => {
+    if (!SPECIALIST_IDS.includes(req.params.id)) throw httpError(400, 'not_builtin');
+    await S.resetSpecialists(ctx, req.params.id);
+    return { ok: true };
+  });
+
+  // ── Recettes personnalisées (admin) : id de stockage = slug, id exposé = `custom.<slug>`. Jamais persistantes, jamais de secret. ──────────
+  const recipeParams = { type: 'object', required: ['id'], properties: { id: str(40) } };
+  const recipeUsedBy = async (slug) => (await S.listWorkflows(ctx)).filter((d) => d.workflow?.nodes?.some((n) => n.params?.field === 'recipe'
+    && (n.params.value === `${CUSTOM_PREFIX}${slug}` || n.params.cases?.some((c) => c.value === `${CUSTOM_PREFIX}${slug}`)))).map((d) => d.workflow.id);
+  router.get('/recipes/custom', admin, async () => ({ recipes: await S.getCustomRecipes(ctx), max: MAX_CUSTOM_RECIPES }));
+  router.put('/recipes/custom/:id', { schema: { params: recipeParams, body: { type: 'object' } }, ...admin }, async (req) => {
+    const v = validateCustomRecipe(req.params.id, req.body);
+    if (v.error) throw httpError(400, v.error);
+    const all = await S.getCustomRecipes(ctx);
+    if (!all.some((r) => r.id === v.recipe.id) && all.length >= MAX_CUSTOM_RECIPES) throw httpError(400, 'too_many_recipes');
+    await S.putCustomRecipe(ctx, v.recipe);
+    const user = userOf(req);
+    try { ctx.events.emit('ologicos-copilot.recipe-saved', { recipeId: `${CUSTOM_PREFIX}${v.recipe.id}`, userId: user.id, stepCount: v.recipe.steps.length }, { instanceId: null, severity: 'info', persist: true }); } catch { /* l'audit ne doit pas bloquer */ }
+    return { ok: true, recipe: v.recipe };
+  });
+  router.delete('/recipes/custom/:id', { schema: { params: recipeParams }, ...admin }, async (req) => {
+    const id = req.params.id;
+    if (!RECIPE_ID.test(id) || !(await S.getCustomRecipes(ctx)).some((r) => r.id === id)) throw httpError(404, 'recipe_not_found');
+    const used = await recipeUsedBy(id);
+    if (used.length) throw Object.assign(httpError(409, 'recipe_in_use'), { workflows: used });
+    await S.removeCustomRecipe(ctx, id);
+    return { ok: true };
+  });
+
+  // ── Routeur d'intention (réglages globaux du module, admin). Sans réglage enregistré, ceux de l'instance (anciens champs) restent actifs. ──────
+  router.get('/router', { schema: { querystring: { type: 'object', properties: { instanceId: str(64) } } }, ...admin }, async (req) => {
+    let cfg = await S.getRouterSettings(ctx); let custom = !!cfg;
+    if (!cfg && req.query.instanceId) { // migration : valeurs actuelles de l'instance
+      const inst = await getInstance(req.query.instanceId);
+      cfg = Object.fromEntries(ROUTER_KEYS.filter((k) => inst.config?.[k] !== undefined).map((k) => [k, inst.config[k]]));
+    }
+    const c = { routingEnabled: true, routingMinConfidence: 0.3, intentSameAsMain: true, intentProviderType: 'ollama', intentBaseUrl: '', intentModelName: '', intentTemperature: 0, intentTimeoutSec: 30, routerPrompt: '', ...(cfg ?? {}) };
+    return { config: { ...c, intentApiKey: c.intentApiKey ? MASK : '' }, custom, defaultPrompt: DEFAULT_ROUTER_PROMPT };
+  });
+  router.put('/router', { schema: { body: { type: 'object' } }, ...admin }, async (req) => {
+    const v = validateRouterSettings(req.body);
+    if (v.error) throw httpError(400, v.error);
+    await S.setRouterSettings(ctx, v.config);
+    return { ok: true };
+  });
+  router.post('/router/reset', admin, async () => { await S.resetRouterSettings(ctx); return { ok: true }; });
 
   // ── Workflows de raisonnement (lecture : admin/opérateur, qui choisissent celui d'une instance ; écriture : admin) ──────
   const summary = (w, published = true) => ({ id: w.id, name: w.name, description: w.description, published, builtin: w.id === BUILTIN_ID, nodeCount: w.nodes.length });
@@ -259,7 +345,7 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     const user = userOf(req);
     const started = Date.now();
     const r = await runAgent({
-      ctx, instance: inst, config: normalizeConfig(inst.config), userText: req.body.message.trim(), language: langOf(req.body.language),
+      ctx, instance: inst, config: await loadConfig(ctx, inst.config), userText: req.body.message.trim(), language: langOf(req.body.language),
       actor: user, mode: modeOf(user), signal: AbortSignal.timeout(130_000), planOnly: true, workflowOverride: v.workflow,
     });
     return { ...r, durationMs: Date.now() - started, path: r.steps.find((s) => s.step === 'intent')?.workflow?.path ?? [] };
@@ -293,11 +379,15 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     if (req.body.instanceId) stored = await getInstance(req.body.instanceId); // 404 si hors module
     // Le secret stocké n'est réutilisé que si l'URL de base est inchangée (jamais renvoyé).
     const reuse = stored && stored.config?.baseUrl === input.baseUrl && (!input.apiKey || input.apiKey === MASK);
+    // Test du routeur : le modèle principal vient de l'instance, le profil du routeur du formulaire (clé réutilisée si l'URL est inchangée).
+    const routerOnly = req.body.target === 'intent' && stored && !input.baseUrl;
+    const saved = routerOnly ? await S.getRouterSettings(ctx) : null;
+    const merged = routerOnly ? { ...stored.config, ...Object.fromEntries(ROUTER_KEYS.filter((k) => input[k] !== undefined).map((k) => [k, input[k]])) } : input;
     const normalized = normalizeConfig({
-      ...input, apiKey: reuse ? stored.config.apiKey : (input.apiKey === MASK ? undefined : input.apiKey),
-      // Clé du routeur : réutilisée seulement si l'URL du routeur est inchangée.
+      ...merged, apiKey: routerOnly ? stored.config.apiKey : reuse ? stored.config.apiKey : (input.apiKey === MASK ? undefined : input.apiKey),
       intentApiKey: input.intentApiKey && input.intentApiKey !== MASK ? input.intentApiKey
-        : (stored && stored.config?.intentBaseUrl === input.intentBaseUrl ? stored.config.intentApiKey : undefined),
+        : (saved?.intentApiKey && saved.intentBaseUrl === input.intentBaseUrl ? saved.intentApiKey
+          : (stored && stored.config?.intentBaseUrl === input.intentBaseUrl ? stored.config.intentApiKey : undefined)),
     });
     const probeIntent = req.body.target === 'intent';
     const config = probeIntent ? { ...normalized.intent } : normalized;

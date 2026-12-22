@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { resolveSpecialists, legacyToList, SPECIALISTS, SPECIALIST_IDS } from './specialists.js';
+import { MASK } from './redact.js';
+
+const DEFAULT_PROMPTS = Object.fromEntries(Object.values(SPECIALISTS).map((s) => [s.id, s.prompt]));
 
 // Persistance (ctx.db → collections mod_ologicos_copilot_*). Les identifiants sont des UUID (pas d'ObjectId).
 const RETENTION_DAYS = 90;
@@ -89,14 +93,74 @@ export async function deleteMemory(ctx, userId, id) {
 export const insertApproval = (ctx, doc) => col(ctx, 'approvals').insertOne(doc);
 export const updateApproval = (ctx, id, set) => col(ctx, 'approvals').updateOne({ _id: id }, { $set: set });
 
-// ── Réglages des spécialistes (activation + addendum de prompt, gérés par l'admin) ────────────────────
-export async function getSpecialistSettings(ctx) {
-  const d = await col(ctx, 'settings').findOne({ _id: 'specialists' });
-  return { items: d?.items ?? {} };
+// ── Spécialistes (défauts intégrés + personnalisés, gérés par l'admin ; clé API du modèle dédié scellée) ────────────
+const SPEC_ID = 'specialists';
+const keyAad = (id) => `copilot-specialist:${id}`;
+const unsealModel = (ctx, s) => {
+  if (!s?.model?.apiKeySealed) return s;
+  const { apiKeySealed, ...m } = s.model;
+  try { return { ...s, model: { ...m, apiKey: ctx.crypto.decrypt(apiKeySealed, keyAad(s.id)) } }; } catch { return { ...s, model: m }; }
+};
+async function readStoredList(ctx) {
+  const d = await col(ctx, 'settings').findOne({ _id: SPEC_ID });
+  return Array.isArray(d?.list) ? d.list : legacyToList(d?.items);
 }
-export async function setSpecialistSettings(ctx, { items }) {
-  await col(ctx, 'settings').updateOne({ _id: 'specialists' }, { $set: { items, updatedAt: new Date() } }, { upsert: true });
+const writeStoredList = (ctx, list) => col(ctx, 'settings').updateOne({ _id: SPEC_ID }, { $set: { list, updatedAt: new Date() }, $unset: { items: '' } }, { upsert: true });
+
+/** Liste résolue (défauts + personnalisés) ; la clé API du modèle dédié est déchiffrée (usage backend seul, jamais renvoyée). */
+export async function getSpecialists(ctx) {
+  return resolveSpecialists({ list: (await readStoredList(ctx)).map((s) => unsealModel(ctx, s)) });
 }
+export async function putSpecialist(ctx, spec) {
+  const list = await readStoredList(ctx);
+  const prev = list.find((s) => s.id === spec.id);
+  const entry = { ...spec };
+  if (DEFAULT_PROMPTS[spec.id] === entry.prompt) delete entry.prompt;
+  if (entry.model) {
+    const { apiKey, ...m } = entry.model;
+    const keep = prev?.model?.apiKeySealed && (!apiKey || apiKey === MASK) && prev.model.baseUrl === m.baseUrl;
+    entry.model = { ...m, ...(apiKey && apiKey !== MASK ? { apiKeySealed: ctx.crypto.encrypt(apiKey, keyAad(spec.id)) } : keep ? { apiKeySealed: prev.model.apiKeySealed } : {}) };
+  }
+  await writeStoredList(ctx, [...list.filter((s) => s.id !== spec.id), entry]);
+}
+// ── Recettes personnalisées (admin ; aucun secret, donc pas de scellage) ─────────────────────────────────────────────
+const RECIPES_ID = 'recipes';
+export async function getCustomRecipes(ctx) {
+  const d = await col(ctx, 'settings').findOne({ _id: RECIPES_ID });
+  return Array.isArray(d?.list) ? d.list : [];
+}
+export async function putCustomRecipe(ctx, recipe) {
+  const list = await getCustomRecipes(ctx);
+  await col(ctx, 'settings').updateOne({ _id: RECIPES_ID }, { $set: { list: [...list.filter((r) => r.id !== recipe.id), recipe], updatedAt: new Date() } }, { upsert: true });
+}
+export async function removeCustomRecipe(ctx, id) {
+  const list = await getCustomRecipes(ctx);
+  await col(ctx, 'settings').updateOne({ _id: RECIPES_ID }, { $set: { list: list.filter((r) => r.id !== id), updatedAt: new Date() } }, { upsert: true });
+}
+
+export async function removeSpecialist(ctx, id) { await writeStoredList(ctx, (await readStoredList(ctx)).filter((s) => s.id !== id)); }
+/** Réinitialise un défaut (`id`) ou tous les défauts (sans `id`) ; les personnalisés sont conservés. */
+export async function resetSpecialists(ctx, id = null) {
+  await writeStoredList(ctx, (await readStoredList(ctx)).filter((s) => !SPECIALIST_IDS.includes(s.id) || (id && s.id !== id)));
+}
+
+// ── Routeur d'intention (réglages globaux du module ; clé API scellée) ──────────────────────────────────────────
+export async function getRouterSettings(ctx) {
+  const d = await col(ctx, 'settings').findOne({ _id: 'router' });
+  if (!d?.config) return null;
+  const { apiKeySealed, ...c } = d.config;
+  let intentApiKey;
+  if (apiKeySealed) { try { intentApiKey = ctx.crypto.decrypt(apiKeySealed, 'copilot-router-key'); } catch { /* clé illisible : ignorée */ } }
+  return { ...c, ...(intentApiKey ? { intentApiKey } : {}) };
+}
+export async function setRouterSettings(ctx, config) {
+  const prev = await col(ctx, 'settings').findOne({ _id: 'router' });
+  const { intentApiKey, ...c } = config;
+  const keep = prev?.config?.apiKeySealed && (!intentApiKey || intentApiKey === MASK) && prev.config.intentBaseUrl === c.intentBaseUrl;
+  const sealed = intentApiKey && intentApiKey !== MASK ? ctx.crypto.encrypt(intentApiKey, 'copilot-router-key') : keep ? prev.config.apiKeySealed : undefined;
+  await col(ctx, 'settings').updateOne({ _id: 'router' }, { $set: { config: { ...c, ...(sealed ? { apiKeySealed: sealed } : {}) }, updatedAt: new Date() } }, { upsert: true });
+}
+export const resetRouterSettings = (ctx) => col(ctx, 'settings').deleteOne({ _id: 'router' });
 
 // ── Workflows de raisonnement (graphes JSON validés par workflow/schema.js, gérés par l'admin) ─────────
 export const listWorkflows = (ctx) => col(ctx, 'workflows').find({}, { sort: { updatedAt: -1 }, limit: 50 }).toArray();

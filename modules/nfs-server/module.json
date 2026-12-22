@@ -1,0 +1,400 @@
+{
+  "id": "nfs-server",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "folder",
+  "category": "server",
+  "federation": {
+    "shareClient": true
+  },
+  "permissions": [
+    "net:listen",
+    "storage:access",
+    "users:resolve",
+    "instances:manage"
+  ],
+  "collections": [
+    {
+      "name": "access",
+      "timeField": "ts",
+      "ttlDays": 14
+    },
+    {
+      "name": "stats",
+      "timeField": "ts",
+      "ttlDays": 30
+    }
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "port",
+        "type": "number",
+        "label": "module.fields.port",
+        "min": 1,
+        "max": 65535,
+        "default": 2049
+      },
+      {
+        "key": "portmapPort",
+        "type": "number",
+        "label": "module.fields.portmapPort",
+        "min": 0,
+        "max": 65535,
+        "default": 0
+      },
+      {
+        "key": "bindAddress",
+        "type": "string",
+        "label": "module.fields.bindAddress"
+      },
+      {
+        "key": "authMode",
+        "type": "select",
+        "label": "module.fields.authMode",
+        "options": [
+          "guest",
+          "idmap"
+        ],
+        "default": "guest"
+      },
+      {
+        "key": "squash",
+        "type": "select",
+        "label": "module.fields.squash",
+        "options": [
+          "root",
+          "all",
+          "none"
+        ],
+        "default": "root"
+      },
+      {
+        "key": "allowGuestWrite",
+        "type": "boolean",
+        "label": "module.fields.allowGuestWrite"
+      },
+      {
+        "key": "anonFallback",
+        "type": "boolean",
+        "label": "module.fields.anonFallback"
+      },
+      {
+        "key": "anonUid",
+        "type": "number",
+        "label": "module.fields.anonUid",
+        "min": 0,
+        "max": 4294967295,
+        "default": 65534
+      },
+      {
+        "key": "anonGid",
+        "type": "number",
+        "label": "module.fields.anonGid",
+        "min": 0,
+        "max": 4294967295,
+        "default": 65534
+      },
+      {
+        "key": "idmap",
+        "type": "string",
+        "label": "module.fields.idmap"
+      },
+      {
+        "key": "exports",
+        "type": "string",
+        "label": "module.fields.exports",
+        "required": true,
+        "storageSources": true
+      },
+      {
+        "key": "maxConnections",
+        "type": "number",
+        "label": "module.fields.maxConnections",
+        "min": 1,
+        "max": 2000,
+        "default": 100
+      },
+      {
+        "key": "connectionsPerMin",
+        "type": "number",
+        "label": "module.fields.connectionsPerMin",
+        "min": 0,
+        "max": 100000,
+        "default": 120
+      },
+      {
+        "key": "maxFileMb",
+        "type": "number",
+        "label": "module.fields.maxFileMb",
+        "min": 1,
+        "max": 1048576,
+        "default": 4096
+      },
+      {
+        "key": "ipAllow",
+        "type": "string",
+        "label": "module.fields.ipAllow"
+      },
+      {
+        "key": "ipDeny",
+        "type": "string",
+        "label": "module.fields.ipDeny"
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "sync",
+      "handler": "sync",
+      "defaultInterval": "10s",
+      "configurable": false
+    }
+  ],
+  "events": [
+    "nfs-server.server_down",
+    "nfs-server.server_recovered",
+    "nfs-server.bind_failed",
+    "nfs-server.bind_recovered",
+    "nfs-server.source_unreachable",
+    "nfs-server.source_recovered",
+    "nfs-server.access_denied",
+    "nfs-server.stats"
+  ],
+  "alertDefinitions": [
+    {
+      "eventKey": "nfs-server.server_down",
+      "label": {
+        "fr": "Serveur NFS hors service",
+        "en": "NFS server down"
+      },
+      "description": {
+        "fr": "Le serveur ne répond plus (port non ouvert ou configuration invalide).",
+        "en": "The server is not serving (port not open or invalid configuration)."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "nfs-server.bind_failed",
+      "label": {
+        "fr": "Port inutilisable",
+        "en": "Port unusable"
+      },
+      "description": {
+        "fr": "Le port est refusé (occupé, déjà pris, interdit).",
+        "en": "The port is refused (in use, already taken, not allowed)."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "nfs-server.source_unreachable",
+      "label": {
+        "fr": "Source de fichiers injoignable",
+        "en": "File source unreachable"
+      },
+      "description": {
+        "fr": "Un point de montage pointe vers une source qui ne répond pas.",
+        "en": "A mount points to a source that is not answering."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "nfs-server.access_denied",
+      "label": {
+        "fr": "Rafale d'accès NFS refusés",
+        "en": "Burst of denied NFS accesses"
+      },
+      "description": {
+        "fr": "Beaucoup d'accès NFS refusés en une minute (IP non autorisée, uid inconnu).",
+        "en": "Many NFS accesses denied within a minute (unauthorised IP, unknown uid)."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1,
+      "defaultThreshold": {
+        "value": 20,
+        "unit": "count",
+        "min": 3,
+        "max": 1000
+      }
+    }
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "nfs_server_get_status",
+        "description": "État d'un serveur NFS : ports à l'écoute, mode d'identification, état de chaque export, connexions.",
+        "handler": "getStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "nfs_server_get_stats",
+        "description": "Statistiques d'un serveur NFS : connexions, accès autorisés/refusés, octets lus et écrits.",
+        "handler": "getStats",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "range": {
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "default": "24h"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "nfs_server_check_config",
+        "description": "Valide la configuration d'un serveur NFS (ports, idmap, exports et leurs droits) et indique si le port est ouvert.",
+        "handler": "checkConfig",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "nfs_server_list_exports",
+        "description": "Liste les exports d'un serveur NFS tels que les voit un client (chemin à monter, source, droit, restrictions).",
+        "handler": "listExports",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "nfs_server_show_idmap",
+        "description": "Correspondances uid/gid → comptes OlogicOS d'un serveur NFS et état de chaque compte (aucun secret).",
+        "handler": "showIdmap",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "nfs_server_tail_access_log",
+        "description": "Derniers accès NFS autorisés ou refusés (adresses IP masquées, jamais de contenu de fichier).",
+        "handler": "tailAccessLog",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "nfs_server_reload_server",
+        "description": "Réapplique la configuration d'un serveur NFS (liaison des ports, sources) sans attendre le cycle de 10 s.",
+        "handler": "reloadServer",
+        "readOnly": false,
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "copilot": {
+    "recipes": [
+      {
+        "id": "export-health",
+        "description": "Diagnostiquer un export NFS : ports, sources, accès refusés et correspondances d'identité",
+        "triggers": [
+          "l'export nfs ne répond pas",
+          "impossible de monter le partage nfs",
+          "mount nfs permission denied",
+          "nfs export not working",
+          "can't mount the nfs share",
+          "partage nfs en échec"
+        ],
+        "tools": [
+          "ologicos_list_instances",
+          "nfs_server_get_status",
+          "nfs_server_check_config",
+          "nfs_server_list_exports",
+          "nfs_server_show_idmap",
+          "nfs_server_tail_access_log"
+        ],
+        "steps": [
+          "Identifier le serveur avec ologicos_list_instances (module nfs-server).",
+          "Lire nfs_server_get_status : port à l'écoute, état de chaque export.",
+          "Lancer nfs_server_check_config si la configuration est suspecte.",
+          "Vérifier avec nfs_server_list_exports le chemin à monter, puis nfs_server_show_idmap si l'uid du client n'est pas reconnu.",
+          "Consulter nfs_server_tail_access_log pour repérer une IP non autorisée ou un uid refusé."
+        ]
+      },
+      {
+        "id": "export-usage",
+        "description": "Résumer l'activité d'un serveur NFS : connexions, volumes lus et écrits, accès refusés",
+        "triggers": [
+          "activité du serveur nfs",
+          "qui utilise le partage nfs",
+          "trafic nfs",
+          "nfs usage",
+          "how busy is the nfs server"
+        ],
+        "tools": [
+          "ologicos_list_instances",
+          "nfs_server_get_stats"
+        ],
+        "steps": [
+          "Identifier le serveur avec ologicos_list_instances.",
+          "Appeler nfs_server_get_stats avec la période demandée (1h, 24h, 7d, 30d).",
+          "Résumer connexions, octets lus et écrits, et accès refusés."
+        ]
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  },
+  "satellite": {
+    "placement": {
+      "modes": [
+        "failover",
+        "replicated"
+      ]
+    }
+  }
+}

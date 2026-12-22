@@ -134,7 +134,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -379,6 +379,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           if (perms.has('net:listen') && listeners) {
             /** Sites HTTP(S) : le cœur possède les sockets (ports bornés, SNI/Host partagés), le module fournit hôtes, certificat et handler. */
             ctx.listeners = listeners.forModule(manifest.id);
+          }
+          if (perms.has('ssh:serve') && sshServer) {
+            /** Serveur SSH/SFTP : le cœur porte le protocole (ssh2), le module fournit authentification et vue de fichiers ; les sockets viennent de `ctx.listeners` (`net:listen`). Maître ou satellite (façade locale, sans état global). */
+            ctx.sshServer = sshServer.forModule(manifest.id);
           }
           if (perms.has('realtime:session') && clientMessages) {
             ctx.realtime ??= {};

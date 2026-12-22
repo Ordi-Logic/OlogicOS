@@ -481,7 +481,7 @@ Wants=network-online.target
 Type=simple
 User=$SVC_USER
 WorkingDirectory=$APP
-# Modules « serveur » (FTP 21, SMB 445, web 80/443…) : l'utilisateur non-root doit pouvoir ouvrir les ports < 1024.
+# Modules « serveur » (FTP 21, SFTP 22, SMB 445, web 80/443…) : l'utilisateur non-root doit pouvoir ouvrir les ports < 1024.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Environment=NODE_ENV=production
 ExecStart=$(command -v node) --env-file-if-exists=$APP/.env core/backend/src/server.js

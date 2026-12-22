@@ -51,7 +51,7 @@ export interface User {
   customTheme: CustomTheme | null; desktopLayout: WidgetEntry[]; launcherFavorites?: string[];
   twoFactorEnabled?: boolean; totpEnabled?: boolean; duoEnabled?: boolean; duoAvailable?: boolean; mustSetup2fa?: boolean;
   /** Profil personnel (« Mon profil »). */
-  username?: string | null; firstName?: string; lastName?: string; mobile?: string; phone?: string; jobTitle?: string; organization?: string; avatar?: string;
+  sshPublicKeys?: string[]; username?: string | null; firstName?: string; lastName?: string; mobile?: string; phone?: string; jobTitle?: string; organization?: string; avatar?: string;
   timezone?: string; dateFormat?: 'auto' | 'dmy' | 'mdy' | 'ymd'; timeFormat?: 'auto' | '24h' | '12h';
   notifications?: { inApp: boolean; email: boolean; sound: boolean; minSeverity: 'info' | 'warning' | 'error' | 'critical' };
   smbPasswordSet?: boolean;

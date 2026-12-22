@@ -10,6 +10,7 @@ import { dec, enc } from '../satellites/wire.js';
 import { createRemoteDb } from './remote-db.js';
 import { createSpool } from './spool.js';
 import { createStorageHost } from './storage-host.js';
+import { createSshServerService } from '../ssh-server/index.js';
 
 const MODULE_ID = /^[a-z][a-z0-9-]{0,60}$/;
 const MAX_RELAY_BYTES = 6 * 1024 * 1024; // au-delà : réponse retenue ici et tirée par morceaux par le maître
@@ -62,6 +63,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
   // Sites HTTP(S) hébergés par le satellite : sockets locales au site, plage de ports propre à l'agent (OLOGICOS_SERVER_PORT_RANGE).
   const range = portRange(env.OLOGICOS_SERVER_PORT_RANGE);
   const listeners = createListenerManager({ log, policy: { minPort: range.min, maxPort: range.max, denyPorts: [27017, 27018, 5432, 3306] } });
+  const sshServer = createSshServerService(); // SSH/SFTP local au site : seul le protocole est ici, l'identité passe par le pont `users`
   const bridges = {
     storage: createLocalServeStorage({ svc, base: storage.service, dataDir }),
     realtime: { emit: (moduleId, userId, type, payload) => send('rt', { moduleId, userId, type, payload }) },
@@ -110,7 +112,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
           if (typeof h === 'string') { try { req.currentUser = JSON.parse(Buffer.from(h, 'base64').toString('utf8')); } catch { /* anonyme */ } }
         });
         await refreshInstalled(moduleId).catch(() => {}); // amorce l'index (modules sans `instances:read` : refusé, ignoré)
-        await loadModules({ app, modulesDir, registry, bus, crypto, db, getInstance, connectors, include: [moduleId], toolRuntime, bridges, clientMessages, listeners });
+        await loadModules({ app, modulesDir, registry, bus, crypto, db, getInstance, connectors, include: [moduleId], toolRuntime, bridges, clientMessages, listeners, sshServer });
         const entry = registry.get(moduleId);
         if (entry?.status !== 'loaded') throw new Error('MODULE_UNAVAILABLE');
         return entry;

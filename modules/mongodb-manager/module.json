@@ -9,6 +9,7 @@
   "category": "database",
   "permissions": ["storage:access"],
   "targetUriKey": "connectionUri",
+  "federation": { "database": { "engine": "mongodb", "uriKey": "connectionUri", "tlsKey": "tlsEnabled" } },
   "connectors": ["mongo"],
   "instanceConfig": {
     "autoGenerateFromSchema": false,

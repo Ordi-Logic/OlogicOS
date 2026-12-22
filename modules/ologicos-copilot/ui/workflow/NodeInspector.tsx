@@ -7,6 +7,8 @@ type P = Record<string, unknown>;
 const numOrNull = (v: string): number | null => (v.trim() === '' ? null : Number(v));
 const TOOL_NAME = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
 const CASE_VALUE = /^[A-Za-z0-9_-]{1,64}$/;
+// Recette : id qualifié autorisé (`<module>.<recette>`, `custom.<id>`), un seul point (miroir de `RECIPE_REF`, workflow/schema.js).
+const RECIPE_VALUE = /^[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_-]{1,64})?$/;
 const FIXED_VALUES: Record<string, string[]> = { mode: ['full', 'readonly'], role: ['admin', 'operator', 'viewer'] };
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -54,7 +56,7 @@ export function NodeInspector({ nodeId, data, readOnly, specialists, toolNames, 
         const field = String(p.field); const cases = (p.cases as Case[] | undefined) ?? [];
         const options = field === 'specialist' ? specialists : FIXED_VALUES[field] ?? null; // `recipe` : saisie libre
         const taken = new Set(cases.map((c) => c.value));
-        const invalid = (c: Case) => !CASE_VALUE.test(c.value) || cases.filter((x) => x.value === c.value).length > 1;
+        const invalid = (c: Case) => !(field === 'recipe' ? RECIPE_VALUE : CASE_VALUE).test(c.value) || cases.filter((x) => x.value === c.value).length > 1;
         const patchCase = (id: string, value: string) => set({ cases: cases.map((c) => (c.id === id ? { ...c, value } : c)) });
         const nextValue = () => (options ? options.find((o) => !taken.has(o)) ?? '' : `recipe-${cases.length + 1}`);
         return (
@@ -74,7 +76,7 @@ export function NodeInspector({ nodeId, data, readOnly, specialists, toolNames, 
                       {!options.includes(c.value) && <option value={c.value}>{c.value}</option>}
                       {options.map((o) => <option key={o} value={o}>{field === 'specialist' ? t(`specialists.${o}.name`, { defaultValue: o }) : o}</option>)}
                     </select>
-                    : <input className={inputClass} maxLength={64} disabled={readOnly} aria-label={t('workflow.params.caseValue', { n: i + 1 })} aria-invalid={invalid(c)} value={c.value} onChange={(e) => patchCase(c.id, e.target.value)} />}
+                    : <input className={inputClass} maxLength={129} disabled={readOnly} aria-label={t('workflow.params.caseValue', { n: i + 1 })} aria-invalid={invalid(c)} value={c.value} onChange={(e) => patchCase(c.id, e.target.value)} />}
                   <button type="button" disabled={readOnly || cases.length <= 1} aria-label={t('workflow.removeCase', { n: i + 1 })} onClick={() => set({ cases: cases.filter((x) => x.id !== c.id) })}
                     className="rounded border border-hud-border px-1.5 text-hud-muted hover:text-hud-danger disabled:opacity-40">−</button>
                 </div>
@@ -94,7 +96,7 @@ export function NodeInspector({ nodeId, data, readOnly, specialists, toolNames, 
             : field === 'mode' ? <select className={inputClass} disabled={readOnly} value={String(p.value)} onChange={(e) => set({ value: e.target.value })}><option value="full">full</option><option value="readonly">readonly</option></select>
               : field === 'role' ? <select className={inputClass} disabled={readOnly} value={String(p.value)} onChange={(e) => set({ value: e.target.value })}>{['admin', 'operator', 'viewer'].map((r) => <option key={r} value={r}>{r}</option>)}</select>
                 : field === 'specialist' ? <select className={inputClass} disabled={readOnly} value={String(p.value)} onChange={(e) => set({ value: e.target.value })}>{specialists.map((s) => <option key={s} value={s}>{t(`specialists.${s}.name`, { defaultValue: s })}</option>)}</select>
-                  : <input className={inputClass} maxLength={64} disabled={readOnly || p.op === 'exists'} value={String(p.value ?? '')} onChange={(e) => set({ value: e.target.value })} />;
+                  : <input className={inputClass} maxLength={129} disabled={readOnly || p.op === 'exists'} value={String(p.value ?? '')} onChange={(e) => set({ value: e.target.value })} />;
         return (
           <>
             <Field label={t('workflow.params.field')}>

@@ -4,7 +4,7 @@
 export const RECIPES = Object.freeze({
   'provision-test-service': {
     id: 'provision-test-service',
-    specialist: 'infra',
+    specialist: 'infra', // défaut ; `recipeIds` d'un spécialiste actif prime (attachRecipes)
     persistent: true, // reste active d'un tour à l'autre jusqu'à core_create_instance
     description: 'Deploy a throw-away service container (database, etc.) then register it as an instance of the matching OlogicOS module',
     // Détection de repli côté serveur (indépendante du modèle de routage) ; minuscules, sous-chaînes.
@@ -32,13 +32,41 @@ export const RECIPES = Object.freeze({
 
 export const RECIPE_IDS = Object.keys(RECIPES);
 
+// ── Recettes personnalisées (gérées par l'admin, globales au module, jamais persistantes d'un tour à l'autre) ────────
+export const RECIPE_ID = /^[a-z0-9][a-z0-9-]{1,39}$/;
+export const CUSTOM_PREFIX = 'custom.';
+export const MAX_CUSTOM_RECIPES = 30;
+const TOOL = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
+const strList = (v, max, len, map = (x) => x) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, max).map((x) => map(x.trim().slice(0, len)));
+
+/** Valide le corps de `PUT /recipes/custom/:id` ; retourne { recipe } normalisé (champs inconnus supprimés) ou { error }. */
+export function validateCustomRecipe(id, body) {
+  if (!RECIPE_ID.test(String(id))) return { error: 'invalid_recipe_id' };
+  const b = body && typeof body === 'object' ? body : {};
+  if (b.description !== undefined && typeof b.description !== 'string') return { error: 'invalid_recipe' };
+  if (b.enabled !== undefined && typeof b.enabled !== 'boolean') return { error: 'invalid_recipe' };
+  for (const k of ['triggers', 'tools', 'steps']) if (b[k] !== undefined && !Array.isArray(b[k])) return { error: 'invalid_recipe' };
+  const tools = [...new Set(strList(b.tools, 30, 64))];
+  if (tools.some((t) => !TOOL.test(t))) return { error: 'invalid_recipe' };
+  const steps = strList(b.steps, 20, 300);
+  if (!steps.length) return { error: 'invalid_recipe' };
+  return { recipe: {
+    id, description: String(b.description ?? '').trim().slice(0, 240),
+    triggers: [...new Set(strList(b.triggers, 20, 80, (x) => x.toLowerCase()))], tools, steps, enabled: b.enabled !== false,
+  } };
+}
+
 /**
  * Recettes déclarées par les manifestes (`copilot.recipes`, lues via `core_list_recipes`) fusionnées aux recettes intégrées.
  * Le spécialiste est dérivé du module propriétaire (id puis catégorie) ; une recette intégrée garde son id en cas de collision.
  */
-export function buildRecipes(declared = [], specialistOf = () => 'general') {
+export function buildRecipes(declared = [], specialistOf = () => 'general', custom = []) {
   const out = { ...RECIPES };
-  for (const r of Array.isArray(declared) ? declared : []) {
+  // Recettes personnalisées (admin) : après intégrées et modules (une collision garde l'existante), id exposé `custom.<slug>`.
+  const own = (Array.isArray(custom) ? custom : []).filter((c) => c && c.enabled !== false && RECIPE_ID.test(String(c.id))).map((c) => ({
+    id: `${CUSTOM_PREFIX}${c.id}`, moduleId: null, category: null, description: c.description, triggers: c.triggers, tools: c.tools, steps: c.steps,
+  }));
+  for (const r of [...(Array.isArray(declared) ? declared : []), ...own]) {
     if (!r || typeof r.id !== 'string' || out[r.id] || !Array.isArray(r.steps) || !Array.isArray(r.tools)) continue;
     out[r.id] = {
       id: r.id, moduleId: r.moduleId ?? null, specialist: specialistOf(r),
@@ -60,4 +88,16 @@ export function detectRecipe(text, recipes = RECIPES) {
     for (const k of r.triggers) if (k.length > len && t.includes(k)) { best = id; len = k.length; }
   }
   return best;
+}
+
+/** Rattache chaque recette à son spécialiste : `recipeIds` d'un spécialiste actif d'abord, sinon le spécialiste dérivé s'il est actif, sinon `general`. */
+export function attachRecipes(recipes, specialists) {
+  const active = new Map(specialists.filter((s) => s.enabled).map((s) => [s.id, s]));
+  const out = {};
+  for (const [id, r] of Object.entries(recipes)) {
+    const owner = [...active.values()].find((s) => s.recipeIds?.includes(id));
+    const fallback = active.has(r.specialist) ? r.specialist : 'general';
+    out[id] = { ...r, specialist: owner?.id ?? fallback };
+  }
+  return out;
 }

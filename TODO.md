@@ -44,10 +44,10 @@
 - [ ] **Outils MCP autonomes** : Ajouter des outils non liés à un module (ex. : revenir dans quelques minutes avec un test, outils `http`, `tcp`, `udp`, sauvegarde de rapport).
 - [ ] **Mémoire IA** : Lors d'une erreur d'outil causée par l'IA, enregistrer la cause dans une mémoire dédiée pour éviter la récidive.
 - [ ] **Permissions MCP** : Permettre de modifier le type d'outil (`read`, `write`, `destructive` — envisager de renommer *destructif* en *modification*).
-- [ ] **Spécialistes** : Ajouter un éditeur de spécialiste (onglet *Spécialiste*).
 - [ ] **Vocal** : Intégrer TTS & STT.
-- [ ] **Instance disable** : Dans les outils MCP si un instanceId est passé dans instanceIds et qu'il est désactivé simplement pas en tenir compte plutot que de généré un erreur.
 - [ ] **Automatisation** : Les fonctions MCP de base de données ne sont pas accessible dans l'automatisation.
+- [ ] **Validation Tools** : Lors de l'utilisation d'outils Copilot doit s'assuré que l'outils a fonctionner. (Erreur non prit en compte).
+- [ ] **Tools** : Si on appel un tools sans instanceId mais que le module contient un seul instance, ne pas généré d'erreur et utilisé l'instance existante.
 
 ### Automatisation
 - [ ] **IA & Planification** : Ajouter des outils dans le moteur d'automatisation pour permettre à l'IA de planifier des tâches.
@@ -67,8 +67,6 @@
 - [ ] **Proxmox** : Permettre la création et la modification de conteneurs LXC et de VM.
 - [ ] **Bastion SSH** : Remplacer par un module **Remote** unifié (RDP, Telnet, SSH, VNC).
 - [ ] **Linux monitor** : Manque d'ouitls MCP pour lire les process par exemple
-- [ ] **SeaweedFS** : 
-  - L'affichage du module montre une zone a l'intérieur de la fenêtre.
 
 ### Réseau, Web & Domotique
 - [ ] **Appareils réseau** : Rendre les modèles d'appareils sous forme de templates importables.
@@ -79,6 +77,7 @@
   - Ajouter un interprêteur côté serveur pour chargé des données dans la page avant l'envoie (Balise API style PHP)
 - [ ] **Home Assistant** :
   - Étendre aux autres modules la mise à jour dynamique des Widgets lors d'un changement de configuration.
+  - Je ne semble pas voir toutes les mise à jour disponible
 
 ### Données & Visualisation
 - [ ] **Base de données (MongoDB, MySQL, SQL Server, MariaDB)** : Enrichir les fonctionnalités disponibles.
@@ -95,5 +94,4 @@
 - [ ] **Node.js**
 - [ ] **Serveur TFTP, S3** (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor** : Style pour monté un site avec des blocs.
-- [ ] **Connecteur Slack**
 - [ ] **SFTPGo**

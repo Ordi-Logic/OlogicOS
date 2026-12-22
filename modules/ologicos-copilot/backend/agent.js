@@ -6,10 +6,10 @@ import { redactDeep, boundedJson } from './redact.js';
 import { BASE_TOOLS } from './router.js';
 import { routeStep } from './workflow/steps/route-step.js';
 import { resolveWorkflow, workflowSettings } from './workflow/index.js';
-import { resolveSpecialists, specialistOfTool } from './specialists.js';
-import { buildRecipes } from './recipes.js';
+import { specialistOfTool } from './specialists.js';
+import { buildRecipes, attachRecipes } from './recipes.js';
 import { promisesLater } from './followups.js';
-import { getSpecialistSettings } from './store.js';
+import { getSpecialists, getCustomRecipes } from './store.js';
 import { MAX_MODULES, MAX_MODULE_TOOLS } from './module-scope.js';
 
 // Outil virtuel : permet au modèle principal de charger des outils du catalogue AUTORISÉ que le routeur n'avait pas retenus.
@@ -83,14 +83,15 @@ export async function runAgent({
   };
 
   // Étape 1 : routage d'intention (repli `general` + outils de base en cas d'échec). Le catalogue `allowed` reste la seule autorité.
-  const specialists = resolveSpecialists(await getSpecialistSettings(ctx));
+  const specialists = await getSpecialists(ctx);
   // Les outils de session sont réintersectés avec `allowed` à CHAQUE tour : droits, politique et mode lecture seule priment toujours.
   // Modules chargés (+ mots-clés produit déclarés par les manifestes) : utiles au routeur comme au prompt.
   const modsRes = await ctx.mcp.callTool('ologicos_list_modules', {}, { ...scope, readOnly: true });
   const modules = (modsRes.isError ? [] : modsRes.value ?? []).filter((m) => m.status === 'loaded' && !disabledModules.includes(m.id));
   // Recettes déclarées par les manifestes (`copilot.recipes`) + recettes intégrées ; échec de lecture = recettes intégrées seules.
   const recRes = await ctx.mcp.callTool('core_list_recipes', {}, { ...scope, readOnly: true }).catch(() => ({ isError: true }));
-  const recipes = buildRecipes(recRes.isError ? [] : recRes.value ?? [], (r) => specialistOfTool({ moduleId: r.moduleId }, () => r.category));
+  const customRecipes = await getCustomRecipes(ctx).catch(() => []); // recettes de l'admin ; lecture en erreur = aucune
+  const recipes = attachRecipes(buildRecipes(recRes.isError ? [] : recRes.value ?? [], (r) => specialistOfTool({ moduleId: r.moduleId }, () => r.category, specialists), customRecipes), specialists);
   const aliases = Object.fromEntries(modules.filter((m) => m.aliases?.length).map((m) => [m.id, m.aliases]));
   const sessionTools = (session.tools ?? []).filter((n) => allowed.has(n) && !BASE_TOOLS.includes(n));
   const previousSpecialistIds = session.specialistIds ?? [];
@@ -176,6 +177,13 @@ export async function runAgent({
   // Identifiants donnés d'emblée : l'historique ne conserve pas les résultats d'outils, le modèle les inventerait sinon.
   const toolModules = new Set([...allowed.values()].map((t) => t.moduleId));
   const instances = (await loadInstances().catch(() => [])).filter((i) => toolModules.has(i.moduleId));
+  // Modèle dédié du spécialiste retenu (optionnel) : n'affecte que la boucle d'exécution, jamais le routage ni les droits.
+  const dm = specialist?.model;
+  const sameHost = !dm?.baseUrl || dm.baseUrl === config.baseUrl;
+  const chatConfig = dm && dm.sameAsMain === false && dm.modelName && dm.baseUrl
+    ? { ...config, providerType: dm.providerType, baseUrl: dm.baseUrl, modelName: dm.modelName, temperature: dm.temperature ?? config.temperature, apiKey: dm.apiKey || (sameHost ? config.apiKey : undefined) }
+    : config;
+  const chatProvider = chatConfig === config ? provider : providerOf(chatConfig.providerType);
   const system = buildSystemPrompt({ instances, language, modules, now, mode, override: config.systemPromptOverride, workflowPrompt: exec?.systemPrompt ?? '', toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories });
 
   const nameOf = async (id) => (id ? (await loadInstances()).find((i) => i.instanceId === id)?.name ?? null : null);
@@ -199,9 +207,10 @@ export async function runAgent({
       const own = (await loadInstances()).filter((i) => i.moduleId === def.moduleId).map((i) => ({ instanceId: i.instanceId, name: i.name, ...(i.hostname ? { hostname: i.hostname } : {}), enabled: i.enabled }));
       const unknown = hits.filter((h) => !h.found).map((h) => h.r);
       if (unknown.length) return { error: 'unknown_instance', message: `instanceIds ${JSON.stringify(unknown)} do not exist for module ${def.moduleId}. Never invent identifiers. Use some of: ${JSON.stringify(own)}.` };
-      const off = hits.filter((h) => h.found.enabled === false).map((h) => h.found.name);
-      if (off.length) return { error: 'instance_disabled', message: `Instance(s) ${JSON.stringify(off)} are disabled: leave them out or ask the user to complete their secrets and enable them.` };
-      args.instanceIds = [...new Set(hits.map((h) => h.found.instanceId))];
+      // Instances désactivées : ignorées (le lot se poursuit avec les autres) ; erreur seulement si toutes le sont.
+      const active = hits.filter((h) => h.found.enabled !== false);
+      if (!active.length) return { error: 'instance_disabled', message: `Instance(s) ${JSON.stringify(hits.map((h) => h.found.name))} are disabled: ask the user to complete their secrets and enable them.` };
+      args.instanceIds = [...new Set(active.map((h) => h.found.instanceId))];
     }
     const needsInstance = !batch && ((schema.required ?? []).includes('instanceId') || (!!schema.properties?.instanceId && !!args.instanceId));
     const missing = (schema.required ?? []).filter((k) => k !== 'instanceId' && (args[k] === undefined || args[k] === null || args[k] === ''));
@@ -386,22 +395,22 @@ export async function runAgent({
     let live = '';
     let r;
     const turnStart = Date.now();
-    step('synthesis', 'running', { model: config.modelName });
+    step('synthesis', 'running', { model: chatConfig.modelName });
     try {
-      r = await provider.chat({
-        ctx, config, system, messages, tools: allowTools ? llmTools : [], signal,
+      r = await chatProvider.chat({
+        ctx, config: chatConfig, system, messages, tools: allowTools ? llmTools : [], signal,
         onText: (t) => { live += t; emit('stream-chunk', { text: t }); },
       });
     } catch (e) {
       if (live) parts.push({ type: 'text', text: live });
       if (signal?.aborted) { status = 'cancelled'; break; }
-      step('synthesis', 'error', { model: config.modelName, durationMs: Date.now() - turnStart, code: e.code ?? 'LLM_ERROR' });
+      step('synthesis', 'error', { model: chatConfig.modelName, durationMs: Date.now() - turnStart, code: e.code ?? 'LLM_ERROR' });
       throw e;
     }
     usage.in += r.usage?.in ?? 0; usage.out += r.usage?.out ?? 0;
     if (!r.toolCalls.length || !allowTools) {
       const estimated = !r.usage?.out;
-      step('synthesis', 'ok', { model: config.modelName, durationMs: Date.now() - turnStart, tokens: { in: r.usage?.in ?? 0, out: r.usage?.out || Math.ceil((r.text?.length ?? 0) / 4), estimated } });
+      step('synthesis', 'ok', { model: chatConfig.modelName, durationMs: Date.now() - turnStart, tokens: { in: r.usage?.in ?? 0, out: r.usage?.out || Math.ceil((r.text?.length ?? 0) / 4), estimated } });
     }
     if (r.text) { parts.push({ type: 'text', text: r.text }); finalText += (finalText ? '\n\n' : '') + r.text; }
 
@@ -428,6 +437,6 @@ export async function runAgent({
     iterations += 1;
   }
   const syn = steps.find((x) => x.step === 'synthesis');
-  if (syn?.status === 'running') step('synthesis', 'cancelled', { model: config.modelName });
+  if (syn?.status === 'running') step('synthesis', 'cancelled', { model: chatConfig.modelName });
   return { status, text: finalText, iterations, toolsUsed, usage, specialist: specialist?.id ?? null };
 }

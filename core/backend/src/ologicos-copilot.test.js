@@ -204,9 +204,18 @@ async function setup(env = {}) {
   const admin = await login('admin@x.io'); const op = await login('op@x.io'); const op2 = await login('op2@x.io'); const viewer = await login('viewer@x.io');
   const mk = async (moduleId, name, cfg = {}) => { const r = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId, name, config: cfg } }); assert.equal(r.statusCode, 201, r.body); return r.json(); };
   const prod = await mk('ops', 'Prod', { host: 'h1', token: SECRET });
-  const llm = (llmUrl, kind, extra = {}) => mk('ologicos-copilot', `LLM-${kind}`, {
-    instanceName: `LLM-${kind}`, providerType: { ollama: 'ollama', openai: 'openai-compatible', anthropic: 'anthropic' }[kind], baseUrl: llmUrl, apiKey: 'sk-test-KEY', modelName: 'm', routingEnabled: false, ...extra,
-  });
+  // Les réglages du routeur sont globaux au module (PUT /router) : les clés `routingEnabled`/`intent*`/`routerPrompt` passées en `extra` y sont envoyées.
+  const ROUTER_KEYS = ['routingEnabled', 'routingMinConfidence', 'intentSameAsMain', 'intentProviderType', 'intentBaseUrl', 'intentApiKey', 'intentModelName', 'intentTemperature', 'intentTimeoutSec', 'routerPrompt'];
+  const llm = async (llmUrl, kind, extra = {}) => {
+    const routerCfg = { routingEnabled: false, ...Object.fromEntries(Object.entries(extra).filter(([k]) => ROUTER_KEYS.includes(k))) };
+    const rest = Object.fromEntries(Object.entries(extra).filter(([k]) => !ROUTER_KEYS.includes(k)));
+    const inst = await mk('ologicos-copilot', `LLM-${kind}`, {
+      instanceName: `LLM-${kind}`, providerType: { ollama: 'ollama', openai: 'openai-compatible', anthropic: 'anthropic' }[kind], baseUrl: llmUrl, apiKey: 'sk-test-KEY', modelName: 'm', ...rest,
+    });
+    const r = await app.inject({ method: 'PUT', url: '/api/modules/ologicos-copilot/router', headers: admin, payload: routerCfg });
+    assert.equal(r.statusCode, 200, r.body);
+    return inst;
+  };
   // Écoute temps réel d'un utilisateur.
   const listen = async (email) => {
     const events = [];
@@ -1003,20 +1012,133 @@ test('pipeline : modèle de routage dédié (autre serveur), mode lecture seule 
   assert.ok(names.includes('ops_status') && !names.includes('ops_restart'), 'viewer : outil modificateur jamais exposé même si le routeur le demande');
 });
 
-test('spécialistes : lecture tous rôles, écriture admin, addendum injecté dans le prompt', async () => {
+test('spécialistes dynamiques : CRUD admin, défauts réinitialisables, prompt injecté, modèle dédié, secret masqué', async () => {
   const w = await setup();
-  assert.equal((await w.api(w.op, 'PUT', '/specialists', { items: { network: { enabled: false } } })).statusCode, 403);
-  assert.equal((await w.api(w.admin, 'PUT', '/specialists', { items: { nope: { enabled: false } } })).statusCode, 400);
-  assert.equal((await w.api(w.admin, 'PUT', '/specialists', { items: { general: { enabled: false }, infra: { addendum: 'Toujours citer le nœud.' } } })).statusCode, 200);
+  const custom = { name: { fr: 'Sauvegardes', en: 'Backups' }, icon: 'shield', prompt: 'Specialist role: backup expert. Toujours citer le nœud.', moduleIds: ['ops'], enabled: true };
+  assert.equal((await w.api(w.op, 'PUT', '/specialists/backups', custom)).statusCode, 403);
+  assert.equal((await w.api(w.admin, 'PUT', '/specialists/Bad_Id', custom)).statusCode, 400);
+  assert.equal((await w.api(w.admin, 'PUT', '/specialists/backups', { ...custom, prompt: '' })).statusCode, 400, 'prompt requis pour un spécialiste personnalisé');
+  assert.equal((await w.api(w.admin, 'PUT', '/specialists/backups', custom)).statusCode, 200);
+  // Lecture : tous rôles ; prompt/modèle réservés à l'admin.
+  const cat = (await w.api(w.op, 'GET', '/recipes')).json();
+  const rec = cat.recipes.find((r) => r.id === 'provision-test-service');
+  assert.ok(rec.builtin && rec.description && rec.triggers.length && rec.tools.length && rec.steps.length >= 5, 'détails de la recette intégrée');
+  assert.ok(Array.isArray(cat.categories) && Array.isArray(cat.modules));
+  const pub = (await w.api(w.op, 'GET', '/specialists')).json().specialists;
+  assert.equal(pub.length, 7); assert.equal(pub.find((s) => s.id === 'backups').prompt, undefined); assert.equal(pub.find((s) => s.id === 'backups').builtin, false);
   const adm = (await w.api(w.admin, 'GET', '/specialists')).json().specialists;
-  assert.equal(adm.find((s) => s.id === 'general').enabled, true); assert.equal(adm.find((s) => s.id === 'infra').addendum, 'Toujours citer le nœud.');
-  assert.equal((await w.api(w.op, 'GET', '/specialists')).json().specialists.find((s) => s.id === 'infra').addendum, undefined);
-  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({ specialist: 'infra', tools: ['ops_status'] }) : { text: 'ok' }));
-  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  assert.match(adm.find((s) => s.id === 'backups').prompt, /citer le nœud/);
+  // Défaut : `general` jamais désactivable ; modification puis réinitialisation ; suppression d'un défaut refusée.
+  assert.equal((await w.api(w.admin, 'PUT', '/specialists/general', { enabled: false })).statusCode, 200);
+  assert.equal((await w.api(w.admin, 'GET', '/specialists')).json().specialists.find((s) => s.id === 'general').enabled, true);
+  assert.equal((await w.api(w.admin, 'PUT', '/specialists/infra', { prompt: 'Specialist role: custom infra.', enabled: false })).statusCode, 200);
+  let infra = (await w.api(w.admin, 'GET', '/specialists')).json().specialists.find((s) => s.id === 'infra');
+  assert.equal(infra.enabled, false); assert.equal(infra.customized, true); assert.match(infra.defaultPrompt, /infrastructure/);
+  assert.equal((await w.api(w.admin, 'DELETE', '/specialists/infra')).statusCode, 400);
+  assert.equal((await w.api(w.admin, 'POST', '/specialists/backups/reset')).statusCode, 400);
+  assert.equal((await w.api(w.admin, 'POST', '/specialists/infra/reset')).statusCode, 200);
+  infra = (await w.api(w.admin, 'GET', '/specialists')).json().specialists.find((s) => s.id === 'infra');
+  assert.equal(infra.enabled, true); assert.equal(infra.prompt, infra.defaultPrompt);
+  // Suppression refusée tant qu'un workflow s'y réfère.
+  const flow = { name: 'Backups forcé', nodes: [
+    { id: 'in', type: 'input' }, { id: 'i', type: 'intent' }, { id: 's', type: 'specialist', params: { mode: 'fixed', specialistId: 'backups' } },
+    { id: 't', type: 'tools', params: {} }, { id: 'x', type: 'executor', params: {} }, { id: 'o', type: 'output' }],
+    edges: [['in', 'i'], ['i', 's'], ['s', 't'], ['t', 'x'], ['x', 'o']].map(([from, to]) => ({ from, to })) };
+  assert.equal((await w.api(w.admin, 'PUT', '/workflows/wf-backups', { workflow: flow })).statusCode, 200);
+  assert.equal((await w.api(w.admin, 'DELETE', '/specialists/backups')).statusCode, 409);
+  assert.equal((await w.api(w.admin, 'DELETE', '/workflows/wf-backups')).statusCode, 200);
+
+  // Routage vers le spécialiste personnalisé : son prompt est injecté et son modèle dédié sert l'exécution (clé jamais renvoyée).
+  const own = await fakeLlm('ollama', () => ({ text: 'dedie' }), { models: ['bk-model'] });
+  const mainSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({ specialist: 'backups', tools: ['ops_status'] }) : { text: 'principal' }));
+  const put = await w.api(w.admin, 'PUT', '/specialists/backups', { ...custom, model: { sameAsMain: false, providerType: 'ollama', baseUrl: own.url, modelName: 'bk-model', temperature: 0.3, apiKey: 'sk-spec-SECRET' } });
+  assert.equal(put.statusCode, 200); assert.doesNotMatch(put.body, /sk-spec-SECRET/);
+  const got = await w.api(w.admin, 'GET', '/specialists');
+  assert.doesNotMatch(got.body, /sk-spec-SECRET/); assert.equal(got.json().specialists.find((s) => s.id === 'backups').model.apiKey, '********');
+  const inst = await w.llm(mainSrv.url, 'ollama', { routingEnabled: true });
   const l = await w.listen('admin@x.io');
-  await w.chat(w.admin, inst, 'x');
+  await w.chat(w.admin, inst, 'état des sauvegardes');
   await done(l);
-  assert.match(parseReq('ollama', llmSrv.chats()[1].body).system, /Toujours citer le nœud\./);
+  assert.equal(mainSrv.chats().length, 1, 'seul le routeur appelle le modèle principal');
+  assert.equal(own.chats().length, 1); assert.equal(own.chats()[0].body.model, 'bk-model'); assert.equal(own.chats()[0].headers.authorization, 'Bearer sk-spec-SECRET');
+  assert.match(parseReq('ollama', own.chats()[0].body).system, /Toujours citer le nœud\./);
+  // Suppression d'un spécialiste personnalisé libre + réinitialisation globale.
+  assert.equal((await w.api(w.admin, 'DELETE', '/specialists/backups')).statusCode, 200);
+  assert.equal((await w.api(w.admin, 'DELETE', '/specialists/backups')).statusCode, 404);
+  assert.equal((await w.api(w.admin, 'POST', '/specialists/reset')).statusCode, 200);
+});
+
+test('recettes personnalisées : CRUD admin, validation, lecture seule du catalogue, fusion non persistante, 409 si un workflow y réfère', async () => {
+  const { buildRecipes, detectRecipe, validateCustomRecipe } = await import('../../../modules/ologicos-copilot/backend/recipes.js');
+  const w = await setup();
+  const body = { description: 'Vérifier les sauvegardes', triggers: ['Contrôle Sauvegardes', 'backup check'], tools: ['ops_status', 'ologicos_get_recent_events'], steps: ['`ops_status` : état général.', 'Résumer.'], enabled: true };
+  assert.equal((await w.api(w.op, 'PUT', '/recipes/custom/backup-check', body)).statusCode, 403);
+  assert.equal((await w.api(w.admin, 'PUT', '/recipes/custom/Bad_Id', body)).statusCode, 400);
+  assert.equal((await w.api(w.admin, 'PUT', '/recipes/custom/backup-check', { ...body, steps: [] })).statusCode, 400, 'au moins une étape');
+  assert.equal((await w.api(w.admin, 'PUT', '/recipes/custom/backup-check', { ...body, tools: ['bad tool!'] })).statusCode, 400);
+  const put = await w.api(w.admin, 'PUT', '/recipes/custom/backup-check', { ...body, persistent: true, extra: 1 });
+  assert.equal(put.statusCode, 200);
+  assert.deepEqual(put.json().recipe.triggers, ['contrôle sauvegardes', 'backup check'], 'déclencheurs en minuscules');
+  assert.equal(put.json().recipe.persistent, undefined, 'champs inconnus supprimés (jamais persistante)');
+  // Catalogue : lisible par tous les rôles, id exposé `custom.<slug>`.
+  const cat = (await w.api(w.op, 'GET', '/recipes')).json();
+  const mine = cat.recipes.find((r) => r.id === 'custom.backup-check');
+  assert.ok(mine && mine.custom && mine.enabled && !mine.builtin && mine.steps.length === 2);
+  assert.equal((await w.api(w.op, 'GET', '/recipes/custom')).statusCode, 403);
+  assert.equal((await w.api(w.admin, 'GET', '/recipes/custom')).json().recipes.length, 1);
+  // Fusion : après intégrées et modules, désactivée = ignorée, détectée par mots-clés, aucune persistance de tour.
+  const stored = (await w.api(w.admin, 'GET', '/recipes/custom')).json().recipes;
+  const built = buildRecipes([], () => 'general', stored);
+  assert.ok(built['custom.backup-check'] && !built['custom.backup-check'].persistent);
+  assert.match(built['custom.backup-check'].steps, /^Recipe "custom\.backup-check"/);
+  assert.equal(detectRecipe('lance un contrôle sauvegardes svp', built), 'custom.backup-check');
+  assert.equal(buildRecipes([], () => 'general', [{ ...stored[0], enabled: false }])['custom.backup-check'], undefined);
+  assert.ok(buildRecipes([], () => 'general', [{ ...stored[0], id: 'Bad Id' }])['custom.Bad Id'] === undefined);
+  assert.ok(validateCustomRecipe('ok-id', { steps: ['x'] }).recipe && validateCustomRecipe('x', { steps: ['x'] }).error === 'invalid_recipe_id');
+  // Suppression refusée tant qu'un workflow s'y réfère (aiguillage sur `recipe`), puis possible.
+  const flow = { name: 'Par recette', nodes: [
+    { id: 'in', type: 'input' }, { id: 'i', type: 'intent' }, { id: 'sw', type: 'switch', params: { field: 'recipe', op: 'eq', value: 'custom.backup-check' } },
+    { id: 't1', type: 'tools', params: {} }, { id: 't2', type: 'tools', params: {} }, { id: 'x', type: 'executor', params: {} }, { id: 'o', type: 'output' }],
+    edges: [{ from: 'in', to: 'i' }, { from: 'i', to: 'sw' }, { from: 'sw', to: 't1', port: 'then' }, { from: 'sw', to: 't2', port: 'else' }, { from: 't1', to: 'x' }, { from: 't2', to: 'x' }, { from: 'x', to: 'o' }] };
+  const wf = await w.api(w.admin, 'PUT', '/workflows/wf-recipe', { workflow: flow });
+  assert.equal(wf.statusCode, 200, wf.body);
+  assert.equal((await w.api(w.admin, 'DELETE', '/recipes/custom/backup-check')).statusCode, 409);
+  await w.api(w.admin, 'DELETE', '/workflows/wf-recipe');
+  assert.equal((await w.api(w.admin, 'DELETE', '/recipes/custom/backup-check')).statusCode, 200);
+  assert.equal((await w.api(w.admin, 'DELETE', '/recipes/custom/backup-check')).statusCode, 404);
+});
+
+test('spécialistes : ancien format { items } converti (addendum ajouté au prompt du défaut)', async () => {
+  const { resolveSpecialists } = await import('../../../modules/ologicos-copilot/backend/specialists.js');
+  const list = resolveSpecialists({ items: { infra: { enabled: false, addendum: 'Toujours citer le nœud.' }, nope: { enabled: false } } });
+  const infra = list.find((s) => s.id === 'infra');
+  assert.equal(infra.enabled, false); assert.match(infra.prompt, /infrastructure[\s\S]*Toujours citer le nœud\./); assert.equal(list.length, 6);
+});
+
+test('routeur : réglages globaux admin, clé masquée et scellée, prompt personnalisé, réinitialisation', async () => {
+  const w = await setup();
+  assert.equal((await w.api(w.op, 'GET', '/router')).statusCode, 403);
+  const d = (await w.api(w.admin, 'GET', '/router')).json();
+  assert.equal(d.custom, false); assert.equal(d.config.routingEnabled, true); assert.match(d.defaultPrompt, /intent router/);
+  assert.equal((await w.api(w.admin, 'PUT', '/router', { intentBaseUrl: 'ftp://x' })).statusCode, 400);
+  assert.equal((await w.api(w.admin, 'PUT', '/router', { routerPrompt: 'x'.repeat(2001) })).statusCode, 400);
+  const routerSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({}) : { text: 'x' }), { models: ['tiny'] });
+  const ok = await w.api(w.admin, 'PUT', '/router', { routingEnabled: true, intentSameAsMain: false, intentBaseUrl: routerSrv.url, intentModelName: 'tiny', intentApiKey: 'sk-router-SECRET', routerPrompt: 'You route requests for {max} tools. CUSTOM-ROUTER-HEAD' });
+  assert.equal(ok.statusCode, 200);
+  const g = await w.api(w.admin, 'GET', '/router');
+  assert.doesNotMatch(g.body, /sk-router-SECRET/); assert.equal(g.json().config.intentApiKey, '********'); assert.equal(g.json().custom, true);
+  // Une mise à jour sans nouvelle clé conserve la clé scellée.
+  assert.equal((await w.api(w.admin, 'PUT', '/router', { routingEnabled: true, intentSameAsMain: false, intentBaseUrl: routerSrv.url, intentModelName: 'tiny', routerPrompt: 'You route requests for {max} tools. CUSTOM-ROUTER-HEAD' })).statusCode, 200);
+  const mainSrv = await fakeLlm('ollama', () => ({ text: 'ok' }));
+  const inst = await w.llm(mainSrv.url, 'ollama', {}); // `llm` réécrit le routeur : on le rétablit juste après
+  await w.api(w.admin, 'PUT', '/router', { routingEnabled: true, intentSameAsMain: false, intentBaseUrl: routerSrv.url, intentModelName: 'tiny', intentApiKey: 'sk-router-SECRET', routerPrompt: 'You are the intent router. Route for {max} tools. CUSTOM-ROUTER-HEAD' });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'bonjour');
+  await done(l);
+  assert.equal(routerSrv.chats()[0].headers.authorization, 'Bearer sk-router-SECRET');
+  assert.match(parseReq('ollama', routerSrv.chats()[0].body).system, /Route for 8 tools\. CUSTOM-ROUTER-HEAD/);
+  assert.equal((await w.api(w.admin, 'POST', '/router/reset')).statusCode, 200);
+  assert.equal((await w.api(w.admin, 'GET', '/router')).json().custom, false);
 });
 
 test('workflows : lecture admin/opérateur, écriture admin validée, workflow d\'instance appliqué, repli sûr', async () => {

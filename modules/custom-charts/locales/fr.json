@@ -92,7 +92,10 @@
     "offset": "Décalage",
     "threshold": "Seuil critique",
     "thresholdColor": "Couleur du seuil",
-    "color": "Couleur"
+    "color": "Couleur",
+    "source": "Source des données",
+    "source_metric": "Métrique",
+    "source_db": "Base de données"
   },
   "editor": {
     "save": "Enregistrer",
@@ -159,5 +162,26 @@
   },
   "events": {
     "updated": "Données de graphiques actualisées"
+  },
+  "db": {
+    "instance": "Instance de base",
+    "database": "Base",
+    "mode": "Mode de requête",
+    "modes": {
+      "table": "Table",
+      "sql": "Requête SQL (SELECT)",
+      "find": "Collection (find)",
+      "aggregate": "Agrégation"
+    },
+    "table": "Table",
+    "collection": "Collection",
+    "sql": "Requête SQL",
+    "sqlHint": "Lecture seule. Retournez au moins un champ date/heure et un champ numérique ; ajoutez ORDER BY date DESC si la table est volumineuse (5000 lignes max).",
+    "pipeline": "Pipeline d'agrégation (JSON)",
+    "filterJson": "Filtre (JSON)",
+    "timeField": "Champ date/heure",
+    "valueField": "Champ valeur",
+    "count": "(nombre de lignes)",
+    "error": "Impossible de lire la source de données."
   }
 }

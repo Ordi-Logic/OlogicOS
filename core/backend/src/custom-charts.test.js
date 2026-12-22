@@ -124,3 +124,35 @@ test('ctx.metrics : collections déclarées seulement, étapes interdites refus�
   for (const st of ['$out', '$merge', '$lookup', '$unionWith']) assert.throws(() => c.aggregate([{ [st]: 'x' }]), { code: 'forbidden_stage' });
   assert.throws(() => assertSafePipeline([{ $match: { $expr: { $function: {} } } }]), { code: 'forbidden_stage' });
 });
+
+// ── Séries « base de données » ──────────────────────────────────────────────────────────────────────
+import { bucketRows, validateDb } from '../../../modules/custom-charts/backend/dbSource.js';
+
+test('séries base de données : validation (module BD obligatoire, requête typée, pas de metricPath)', () => {
+  const db = { database: 'app', query: { mode: 'table', schema: 'public', name: 'mesures' }, timeField: 'ts', valueField: 'temp' };
+  const board = validateBoard({ charts: [{ title: 'T', series: [{ moduleId: 'postgres-manager', instanceId: 'pg1', db }] }] });
+  const s = board.charts[0].series[0];
+  assert.equal(s.metricPath, 'db:query'); assert.deepEqual(s.db.query, { mode: 'table', schema: 'public', name: 'mesures', whereFilters: [] });
+  assert.throws(() => validateBoard({ charts: [{ title: 'T', series: [{ moduleId: 'proxmox', instanceId: 'x', db }] }] }), { code: 'invalid_input' });
+  assert.throws(() => validateBoard({ charts: [{ title: 'T', series: [{ moduleId: 'postgres-manager', instanceId: 'pg1', metricPath: 'totals.cpu' }] }] }), { code: 'invalid_input' });
+  assert.throws(() => validateDb('postgres-manager', { ...db, query: { mode: 'sql', sql: 'DELETE FROM t' } }), { code: 'invalid_input' });
+  assert.throws(() => validateDb('postgres-manager', { ...db, query: { mode: 'find', collection: 'c' } }), { code: 'invalid_input' }, 'mode find réservé à MongoDB');
+  assert.throws(() => validateDb('mongodb-manager', { database: 'a', timeField: 't', query: { mode: 'aggregate', collection: 'c', aggregationPipeline: [{ $out: 'x' }] } }), { code: 'invalid_input' });
+  assert.throws(() => validateDb('postgres-manager', { ...db, extra: 1 }), { code: 'invalid_input' });
+});
+
+test('séries base de données : lignes → points alignés (avg, sum, last, comptage), hors fenêtre ignoré', () => {
+  const grid = gridOf(0, 180_000, 60_000);
+  const rows = [
+    { ts: new Date(10_000).toISOString(), v: 10 }, { ts: new Date(20_000), v: 20 },
+    { ts: new Date(70_000).toISOString(), v: '5' }, { ts: new Date(80_000).toISOString(), v: null },
+    { ts: new Date(500_000).toISOString(), v: 99 }, { ts: 'pas une date', v: 1 },
+  ];
+  const f = { timeField: 'ts', valueField: 'v' };
+  assert.deepEqual(bucketRows(rows, f, 'avg', grid, 60_000, 180_000), [15, 5, null]);
+  assert.deepEqual(bucketRows(rows, f, 'sum', grid, 60_000, 180_000), [30, 5, null]);
+  assert.deepEqual(bucketRows(rows, f, 'last', grid, 60_000, 180_000), [20, 5, null]);
+  assert.deepEqual(bucketRows(rows, f, 'max', grid, 60_000, 180_000), [20, 5, null]);
+  assert.deepEqual(bucketRows(rows, { timeField: 'ts' }, 'avg', grid, 60_000, 180_000), [2, 2, null], 'sans champ valeur : nombre de lignes par intervalle');
+  assert.deepEqual(bucketRows([{ ts: 30, v: 7 }], f, 'avg', gridOf(0, 60_000, 60_000), 60_000, 60_000), [7], 'nombre < 1e11 = secondes epoch');
+});

@@ -73,6 +73,18 @@ export const runReadonlyQuery = (args, ctx) => guard(async () => {
   return { instanceId: ctx.instance.id, database, columns: r.columns, rows: r.rows, rowCount: r.rows.length, truncated: r.truncated, ms: r.ms };
 });
 
+// Écriture (INSERT/UPDATE/DELETE/DDL) : exige l'opt-in explicite de l'instance (allowWriteQueries) ET confirm=true ; audité (empreinte seule).
+export const runWriteQuery = (args, ctx) => guard(async () => {
+  if (ctx.instance.config?.allowWriteQueries !== true) throw new V.PgErr('WRITE_DISABLED');
+  if (args.confirm !== true) throw new V.PgErr('CONFIRM_REQUIRED');
+  const database = notTemplate(args.database);
+  try {
+    const r = await M.runQuery(ctx, ctx.instance.config, { database, sql: args.sql, readOnly: false, maxRows: V.MAX_MCP_ROWS });
+    await audit(ctx, ctx.instance, 'query.write', `${database}#${r.hash}`, 'ok', 'mcp');
+    return { instanceId: ctx.instance.id, database, columns: r.columns, rows: r.rows, rowCount: r.rows.length, truncated: r.truncated, ms: r.ms };
+  } catch (e) { await audit(ctx, ctx.instance, 'query.write', database, e.code ?? 'error', 'mcp'); throw e; }
+});
+
 export const terminateSession = (args, ctx) => guard(async () => {
   const pid = V.checkPid(args.pid);
   try {

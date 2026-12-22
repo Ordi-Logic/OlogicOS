@@ -1,6 +1,7 @@
 // Moteur d'agrégation temporelle : N séries hétérogènes → grille commune (time-bucketing MongoDB `$dateTrunc`).
 import { toExpr } from './paths.js';
 import { RANGES, BUCKETS } from './validate.js';
+import { runDbSeries } from './dbSource.js';
 
 const MAX_POINTS = 720;
 const CONCURRENCY = 4;
@@ -79,7 +80,7 @@ async function pool(items, n, fn) {
  * Exécute les graphiques d'un tableau. `canRead(moduleId)` applique le RBAC (allowedModules).
  * Retourne { from, to, bucketMs, range, coverage, charts:[{id, series:[{id, points, stats, error?}]}] }.
  */
-export async function runQuery(ctx, board, { range = '1h', from, to, chartIds, boardInstanceId, canRead = () => true, now = Date.now() } = {}) {
+export async function runQuery(ctx, board, { range = '1h', from, to, chartIds, boardInstanceId, canRead = () => true, actor = 'custom-charts', now = Date.now() } = {}) {
   const span = RANGES[range] ?? RANGES['1h'];
   const end = to ?? now;
   const start = from ?? end - span;
@@ -92,6 +93,14 @@ export async function runQuery(ctx, board, { range = '1h', from, to, chartIds, b
     const base = { id: s.id, chartId: c.id };
     try {
       if (!canRead(s.moduleId)) return { ...base, points: grid.times.map(() => null), stats: statsOf([]), error: 'forbidden' };
+      if (s.db) {
+        let dbPts = await runDbSeries(ctx, s, grid, { bucketMs, end, actor });
+        if (c.fill === 'linear') dbPts = fillLinear(dbPts);
+        dbPts = transform(dbPts, s.multiplier ?? 1, s.offset ?? 0);
+        const first = dbPts.findIndex((x) => x !== null);
+        if (first >= 0) coverage = coverage === null ? grid.times[first] : Math.min(coverage, grid.times[first]);
+        return { ...base, points: dbPts, stats: statsOf(dbPts) };
+      }
       const col = ctx.metrics.collection(s.moduleId, resolveCollection(ctx, s.moduleId, s.collection));
       const rows = await col.aggregate(buildPipeline(s, { timeField: col.timeField, from: grid.start, to: end, bucketMs, instanceId: boardInstanceId })).toArray();
       let pts = align(rows, grid, bucketMs);
@@ -100,7 +109,7 @@ export async function runQuery(ctx, board, { range = '1h', from, to, chartIds, b
       if (rows.length) { const first = new Date(rows[0]._id).getTime(); coverage = coverage === null ? first : Math.min(coverage, first); }
       return { ...base, points: pts, stats: statsOf(pts) };
     } catch (e) {
-      return { ...base, points: grid.times.map(() => null), stats: statsOf([]), error: e?.code === 'unknown_collection' ? 'unknown_source' : 'query_failed' };
+      return { ...base, points: grid.times.map(() => null), stats: statsOf([]), error: e?.code === 'unknown_collection' ? 'unknown_source' : (s.db && ['TIMEOUT', 'FORBIDDEN', 'UNAVAILABLE'].includes(e?.code)) ? e.code.toLowerCase() : 'query_failed' };
     }
   });
   return {

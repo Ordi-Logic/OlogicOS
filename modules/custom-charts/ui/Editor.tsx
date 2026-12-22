@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, IconButton, inputClass } from '@ologicos/sdk';
 import { BoardGrid } from './ChartPanel';
 import { fetchCatalog, fetchEvents, fetchTemplates, fetchValue, saveBoard, useQueryData } from './api';
+import { DbSeriesFields, emptyDb, isDbSeriesReady } from './DbSource';
 import { colorVar } from './charts/colors';
 import { fmt } from './charts/scale';
 import { COLORS, RANGES, UNITS, emptyChart, emptySeries, type Board, type Catalog, type ChartDef, type ChartType, type Probe, type Range, type SeriesDef, type TemplateInfo } from './types';
@@ -35,7 +36,15 @@ function SeriesEditor({ s, catalog, onChange, onRemove, onMove }: { s: SeriesDef
         <IconButton icon="chevronDown" label={t('editor.moveDown')} onClick={() => onMove(1)} />
         <IconButton icon="trash" label={t('editor.remove')} onClick={onRemove} />
       </div>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="flex gap-1" role="group" aria-label={t('series.source')}>
+        {(['metric', 'db'] as const).map((k) => (
+          <button key={k} type="button" aria-pressed={(k === 'db') === !!s.db} data-testid={`series-source-${k}`}
+            onClick={() => ((k === 'db') === !!s.db ? undefined : onChange(k === 'db' ? { ...s, db: emptyDb(), moduleId: '', instanceId: '', metricPath: 'db:query', collection: undefined } : { ...s, db: undefined, moduleId: '', instanceId: '', metricPath: '' }))}
+            className={`rounded-md border px-2 py-0.5 text-xs ${(k === 'db') === !!s.db ? 'border-hud-accent bg-hud-accent text-hud-accent-contrast' : 'border-hud-border text-hud-muted'}`}>{t(`series.source_${k}`)}</button>
+        ))}
+      </div>
+      {s.db && <DbSeriesFields s={s} onChange={(p) => set(p)} />}
+      {!s.db && <div className="grid grid-cols-3 gap-1.5">
         <label className={label}>{t('series.module')}
           <select className={selCls} value={s.moduleId} onChange={(e) => set({ moduleId: e.target.value, instanceId: '', metricPath: '', collection: undefined })}>
             <option value="">—</option>{catalog?.modules.map((m) => <option key={m.moduleId} value={m.moduleId}>{m.moduleId}</option>)}
@@ -54,9 +63,9 @@ function SeriesEditor({ s, catalog, onChange, onRemove, onMove }: { s: SeriesDef
             <option value="">—</option>{metrics.map((m) => <option key={`${m.collection}:${m.path}`} value={m.path}>{m.label ?? m.path}</option>)}
           </select>
         </label>
-      </div>
+      </div>}
       {inst && inst.metrics.length > 12 && <input className={`${inputClass} py-1`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('series.filterMetrics')} aria-label={t('series.filterMetrics')} />}
-      {s.metricPath && <p className="text-xs text-hud-muted" data-testid="live-value">{t('series.live')} : <span className="tabular-nums text-hud-text">{fmt(live)}</span></p>}
+      {!s.db && s.metricPath && <p className="text-xs text-hud-muted" data-testid="live-value">{t('series.live')} : <span className="tabular-nums text-hud-text">{fmt(live)}</span></p>}
       <div className="grid grid-cols-4 gap-1.5">
         <label className={label}>{t('series.aggregation')}
           <select className={selCls} value={s.aggregation} onChange={(e) => set({ aggregation: e.target.value as SeriesDef['aggregation'] })}>
@@ -146,7 +155,7 @@ export function Editor({ instanceId, initial, refreshSec, onSaved, onClose, lang
   const sel = Math.min(sel0, draft.charts.length - 1);
   const chart = draft.charts[sel] as ChartDef | undefined;
   useEffect(() => { void fetchCatalog().then(setCatalog).catch(() => setCatalog({ modules: [] })); void fetchTemplates().then(setTemplates).catch(() => setTemplates([])); }, []);
-  const preview = useMemo(() => ({ ...draft, charts: draft.charts.filter((c) => c.series.length && c.series.every((s) => s.moduleId && s.instanceId && s.metricPath)) }), [draft]);
+  const preview = useMemo(() => ({ ...draft, charts: draft.charts.filter((c) => c.series.length && c.series.every((s) => (s.db ? isDbSeriesReady(s) : s.moduleId && s.instanceId && s.metricPath))) }), [draft]);
   const { result } = useQueryData(instanceId, range, { refreshSec, draft: preview, enabled: preview.charts.length > 0 });
 
   const patchChart = (i: number, p: Partial<ChartDef>) => setDraft((d) => ({ ...d, charts: d.charts.map((c, k) => (k === i ? { ...c, ...p } : c)) }));

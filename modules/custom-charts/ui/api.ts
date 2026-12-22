@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, useModuleEvents } from '@ologicos/sdk';
-import type { Board, BoardResponse, Catalog, QueryResult, Range, TemplateInfo } from './types';
+import type { Board, BoardResponse, Catalog, DbInstance, DbModuleId, DbSchema, QueryResult, Range, TemplateInfo } from './types';
 
 const BASE = '/api/modules/custom-charts';
 
@@ -10,6 +10,9 @@ export const runQuery = (id: string, body: { range: Range; draft?: Board; from?:
   apiFetch<QueryResult>(`${BASE}/instances/${encodeURIComponent(id)}/query`, { method: 'POST', json: body });
 export const fetchCatalog = () => apiFetch<Catalog>(`${BASE}/catalog`);
 export const fetchTemplates = () => apiFetch<TemplateInfo[]>(`${BASE}/templates`);
+export const fetchDbSources = () => apiFetch<DbInstance[]>(`${BASE}/db-sources`);
+export const fetchDbSchema = (moduleId: DbModuleId, instanceId: string, p: { database?: string; schema?: string; name?: string }) =>
+  apiFetch<DbSchema>(`${BASE}/db-sources/${moduleId}/${encodeURIComponent(instanceId)}/schema?${new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][])}`);
 export const fetchEvents = () => apiFetch<string[]>(`${BASE}/events`);
 export const fetchValue = (q: { moduleId: string; instanceId: string; path: string; collection?: string }) =>
   apiFetch<{ value: number | null; ts: string | null }>(`${BASE}/catalog/value?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`);

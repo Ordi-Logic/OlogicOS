@@ -81,6 +81,27 @@
       },
       {"name": "mongodb_manager_get_backup_status", "description": "État d'une sauvegarde lancée par mongodb_manager_backup_database (running, done, failed, interrupted) avec chemin et taille ; sans `backupId`, liste les dernières sauvegardes de l'instance.", "handler": "getBackupStatus", "readOnly": true, "inputSchema": {"type": "object", "additionalProperties": false, "properties": {"backupId": {"type": "string", "description": "Identifiant renvoyé par l'outil de sauvegarde."}}}},
       {"name": "mongodb_manager_backup_database", "description": "Sauvegarde une base MongoDB (mongodump, archive .archive.gz restaurable avec mongorestore) directement dans un dépôt de stockage du système (références via file_manager_list_storages). Sans `storage`, utilise le dépôt de sauvegarde par défaut de l'instance. Asynchrone : si la sauvegarde dépasse ~20 s, renvoie un `backupId` à suivre avec mongodb_manager_get_backup_status. Écrit un nouveau fichier horodaté, sans jamais écraser ni modifier la base. Bases système (admin, local, config) refusées.", "handler": "backupDatabase", "destructive": false, "inputSchema": {"type": "object", "required": ["database"], "additionalProperties": false, "properties": {"database": {"type": "string", "description": "Nom de la base à sauvegarder."}, "storage": {"type": "string", "description": "Référence du dépôt de destination (ex. file-manager:<id>, system:<id>). Facultatif si un dépôt par défaut est configuré sur l'instance."}, "path": {"type": "string", "description": "Dossier de destination absolu dans le dépôt (défaut : dossier de sauvegarde de l'instance, sinon /)."}}}},
+      {
+        "name": "mongodb_manager_run_write_operation",
+        "description": "Écrit dans une collection MongoDB : insert_one/insert_many (document(s)), update_one/update_many (filter + update avec opérateurs $set, $inc…), delete_one/delete_many (filter). Un filtre non vide est obligatoire pour update/delete. Refusé tant que l'instance est en readOnlyMode (activer readOnlyMode=false). confirm=true obligatoire. Pour lire, utiliser mongodb_manager_run_readonly_query. Action destructive : validation humaine requise, auditée.",
+        "handler": "runWriteOperation",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "required": ["database", "collection", "operation", "confirm"],
+          "additionalProperties": false,
+          "properties": {
+            "database": { "type": "string", "minLength": 1, "maxLength": 63 },
+            "collection": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "operation": { "enum": ["insert_one", "insert_many", "update_one", "update_many", "delete_one", "delete_many"] },
+            "document": { "type": "object" },
+            "documents": { "type": "array", "maxItems": 100, "items": { "type": "object" } },
+            "filter": { "type": "object" },
+            "update": { "type": "object" },
+            "confirm": { "type": "boolean" }
+          }
+        }
+      },
       {"name": "mongodb_manager_kill_operation", "description": "Interrompt une opération MongoDB en cours (killOp), identifiée par l'opid renvoyé par mongodb_manager_analyze_slow_queries. Refusé si l'instance est en lecture seule (readOnlyMode), si l'opération n'est plus en cours ou si elle vise admin/local/config. Validation humaine requise.", "handler": "killOperation", "destructive": true, "inputSchema": {"type": "object", "required": ["opid"], "additionalProperties": false, "properties": {"opid": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "string", "maxLength": 80}]}}}},
       {"name": "mongodb_manager_report_extract", "description": "Service interne (report-builder) : extrait des lignes en lecture seule pour une section de rapport.", "handler": "reportExtract", "readOnly": true, "internal": true, "inputSchema": {"type": "object", "required": ["database", "query"], "additionalProperties": false, "properties": {"database": {"type": "string", "minLength": 1, "maxLength": 255}, "query": {"type": "object", "required": ["mode"], "properties": {"mode": {"enum": ["find", "aggregate"]}}}, "fields": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 255}}, "period": {"type": "object", "required": ["from", "to"], "additionalProperties": false, "properties": {"from": {"type": "string", "maxLength": 40}, "to": {"type": "string", "maxLength": 40}}}, "maxRows": {"type": "integer", "minimum": 1, "maximum": 10000}}}},
       {"name": "mongodb_manager_report_introspect", "description": "Service interne (report-builder) : bases, puis tables/vues ou collections, puis champs.", "handler": "reportIntrospect", "readOnly": true, "internal": true, "inputSchema": {"type": "object", "additionalProperties": false, "properties": {"database": {"type": "string", "minLength": 1, "maxLength": 255}, "schema": {"type": "string", "minLength": 1, "maxLength": 255}, "name": {"type": "string", "minLength": 1, "maxLength": 255}}}}

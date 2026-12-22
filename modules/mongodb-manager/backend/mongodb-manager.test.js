@@ -14,7 +14,7 @@ const code = (fn) => { try { fn(); return 'no-error'; } catch (e) { return e.cod
 const acode = (p) => p.then(() => 'no-error', (e) => e.code ?? e.message);
 const URI = 'mongodb://admin:SuperSecret@10.0.0.1:27017/?authSource=admin';
 
-test('manifeste : connecteur mongo, URI chiffrée, readOnlyMode vrai par défaut, un seul outil MCP destructif', () => {
+test('manifeste : connecteur mongo, URI chiffrée, readOnlyMode vrai par défaut, outils MCP destructifs (écriture + kill)', () => {
   const m = JSON.parse(readFileSync(new URL('../module.json', import.meta.url), 'utf8'));
   const f = Object.fromEntries(m.instanceConfig.schema.map((x) => [x.key, x]));
   assert.deepEqual(m.connectors, ['mongo']);
@@ -23,7 +23,7 @@ test('manifeste : connecteur mongo, URI chiffrée, readOnlyMode vrai par défaut
   for (const t of m.mcp.tools) assert.match(t.name, /^mongodb_manager_/);
   assert.equal(m.mcp.tools.filter((t) => t.readOnly === true && !t.internal).length, 5);
   assert.deepEqual(m.mcp.tools.filter((t) => t.internal).map((t) => [t.name, t.readOnly]), [['mongodb_manager_report_extract', true], ['mongodb_manager_report_introspect', true]]);
-  assert.deepEqual(m.mcp.tools.filter((t) => t.destructive === true).map((t) => t.name), ['mongodb_manager_kill_operation']);
+  assert.deepEqual(m.mcp.tools.filter((t) => t.destructive === true).map((t) => t.name), ['mongodb_manager_run_write_operation', 'mongodb_manager_kill_operation']);
   assert.ok(m.mcp.tools.find((t) => t.name.endsWith('run_readonly_query')).inputSchema.properties.limit.maximum === 25);
 });
 
@@ -284,4 +284,39 @@ test('MCP kill_operation : lecture seule, opid absent, base système et thread i
   assert.deepEqual(rw.kills(), [{ killOp: 1, op: 42 }]);
   assert.equal(rw.events.at(-1).result, 'ok');
   assert.ok(!JSON.stringify(rw.events).includes('SuperSecret'));
+});
+
+test('MCP run_write_operation : lecture seule refusée, confirm, filtre non vide, opérateurs de mise à jour, audit sans contenu', async () => {
+  const calls = []; const events = [];
+  const coll = (name) => ({
+    insertMany: async (docs) => { calls.push({ name, insertMany: docs }); return { insertedCount: docs.length }; },
+    updateMany: async (f, u) => { calls.push({ name, updateMany: [f, u] }); return { matchedCount: 2, modifiedCount: 2 }; },
+    updateOne: async (f, u) => { calls.push({ name, updateOne: [f, u] }); return { matchedCount: 1, modifiedCount: 1 }; },
+    deleteOne: async (f) => { calls.push({ name, deleteOne: f }); return { deletedCount: 1 }; },
+    deleteMany: async (f) => { calls.push({ name, deleteMany: f }); return { deletedCount: 3 }; },
+  });
+  const db = { collection: coll, client: { db: () => db } };
+  const make = (readOnly) => ({
+    instance: { id: 'w1', name: 'm', config: { connectionUri: 'mongodb://u:SuperSecret@h/x', readOnlyMode: readOnly } },
+    connectors: { mongo: { withDb: async (_t, fn) => fn(db) } },
+    events: { emit: (type, payload) => events.push(payload) }, db: null, logger: {},
+  });
+  const fail = (args, ctx) => mcp.runWriteOperation(args, ctx).then(() => 'no-error', (e) => e.message);
+  const base = { database: 'app', collection: 'users', confirm: true };
+
+  assert.equal(await fail({ ...base, operation: 'delete_one', filter: { a: 1 } }, make(true)), 'read_only');
+  const rw = make(false);
+  assert.equal(await fail({ ...base, confirm: false, operation: 'delete_one', filter: { a: 1 } }, rw), 'CONFIRM_REQUIRED');
+  assert.equal(await fail({ ...base, operation: 'delete_many', filter: {} }, rw), 'invalid_input', 'jamais de suppression sans filtre');
+  assert.equal(await fail({ ...base, operation: 'update_many', filter: {}, update: { $set: { a: 1 } } }, rw), 'invalid_input', 'jamais de mise à jour sans filtre');
+  assert.equal(await fail({ ...base, operation: 'update_one', filter: { a: 1 }, update: { a: 2 } }, rw), 'invalid_input', 'remplacement refusé : opérateurs $ obligatoires');
+  assert.equal(await fail({ ...base, operation: 'delete_one', filter: { $where: 'sleep(1)' } }, rw), 'invalid_input');
+  assert.equal(await fail({ ...base, database: 'admin', operation: 'delete_one', filter: { a: 1 } }, rw), 'FORBIDDEN');
+  assert.deepEqual(calls, []);
+
+  assert.deepEqual(await mcp.runWriteOperation({ ...base, operation: 'insert_one', document: { a: 1 } }, rw), { instanceId: 'w1', database: 'app', collection: 'users', operation: 'insert_one', insertedCount: 1 });
+  assert.deepEqual(await mcp.runWriteOperation({ ...base, operation: 'update_many', filter: { a: 1 }, update: { $set: { a: 2 } } }, rw), { instanceId: 'w1', database: 'app', collection: 'users', operation: 'update_many', matchedCount: 2, modifiedCount: 2 });
+  assert.equal((await mcp.runWriteOperation({ ...base, operation: 'delete_many', filter: { a: 2 } }, rw)).deletedCount, 3);
+  assert.ok(events.some((e) => e.result === 'ok'));
+  assert.ok(!JSON.stringify(events).includes('SuperSecret'));
 });

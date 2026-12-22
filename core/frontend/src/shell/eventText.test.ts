@@ -7,9 +7,9 @@ const ev = (type: string, payload: Record<string, unknown>, extra: Partial<Syste
   ({ id: '1', ts: '', type, severity: 'info', moduleId: type.split('.')[0]!, instanceId: '6b22b3d8aaaa', payload, ...extra });
 const say = (e: SystemEvent, name: string | null = null) => describeEvent(e, i18n.t, name);
 
-const modules = import.meta.glob<{ default: Record<string, unknown> }>('../../../../modules/*/locales/*.json', { eager: true });
+const modules = import.meta.glob<{ default: Record<string, unknown> }>('../../../../modules*/*/locales/*.json', { eager: true });
 const locales = Object.entries(modules).map(([path, m]) => {
-  const [, id, lng] = /modules\/([^/]+)\/locales\/(\w+)\.json$/.exec(path)!;
+  const [, id, lng] = /modules[^/]*\/([^/]+)\/locales\/(\w+)\.json$/.exec(path)!;
   return { id: id!, lng: lng as 'fr' | 'en', bundle: m.default };
 }).filter((l) => l.id !== '_template');
 

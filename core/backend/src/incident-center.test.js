@@ -13,7 +13,7 @@ import { createEngine } from '../../../modules/incident-center/backend/engine.js
 import { normalizePayload, redact, metricState } from '../../../modules/incident-center/backend/normalize.js';
 import { parseTriage } from '../../../modules/incident-center/backend/forensics.js';
 import * as mcp from '../../../modules/incident-center/backend/mcp.js';
-import { dependencies } from '../../../modules/network-topology/backend/graph.js';
+import { dependencies } from '../../../modules-pro/network-topology/backend/graph.js';
 
 const MODULES = fileURLToPath(new URL('../../../modules', import.meta.url));
 const ev = (type, payload = {}, extra = {}) => ({ type, payload, severity: 'warning', moduleId: type.split('.')[0], instanceId: 'i1', ...extra });

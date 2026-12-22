@@ -1,4 +1,5 @@
 import { ensureDataDir, resolveDataDir } from '../bootstrap/paths.js';
+import { resolveModuleRoots } from '../config/module-roots.js';
 import { createSatelliteAgent } from './agent.js';
 import { createModuleHost } from './module-host.js';
 import { enc } from '../satellites/wire.js';
@@ -39,7 +40,7 @@ export async function launchSatellite({ env = process.env, log = console } = {})
   const sat = createSatellite({
     masterUrl: env.OLOGICOS_MASTER_URL ?? '', enrollToken: env.OLOGICOS_ENROLL_TOKEN ?? '', dataDir, version: readProductVersion(), log,
     masterFingerprint: env.OLOGICOS_MASTER_FINGERPRINT ?? '', env,
-    modulesDir: env.MODULES_DIR ?? fileURLToPath(new URL('../../../../modules', import.meta.url)),
+    modulesDir: resolveModuleRoots(env),
   });
   await sat.updater.init();
   sat.updater.startHealth(() => sat.agent.status.connected);

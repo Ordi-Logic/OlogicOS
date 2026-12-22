@@ -1,10 +1,10 @@
 // Outils MCP de création IA : report-builder (modèle) et custom-charts (tableau préconfiguré), + dispense d'instanceId du cœur.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toTemplate, checkDeliveryIds } from '../../../modules/report-builder/backend/ai-template.js';
-import { createTemplate } from '../../../modules/report-builder/backend/mcp.js';
-import { buildChart, placeCharts, mapThresholds } from '../../../modules/custom-charts/backend/layout.js';
-import { createConfiguredDashboard } from '../../../modules/custom-charts/backend/mcp.js';
+import { toTemplate, checkDeliveryIds } from '../../../modules-pro/report-builder/backend/ai-template.js';
+import { createTemplate } from '../../../modules-pro/report-builder/backend/mcp.js';
+import { buildChart, placeCharts, mapThresholds } from '../../../modules-pro/custom-charts/backend/layout.js';
+import { createConfiguredDashboard } from '../../../modules-pro/custom-charts/backend/mcp.js';
 import { semanticErrors } from './module-loader/index.js';
 import { createToolRuntime } from './mcp/runtime.js';
 
@@ -125,7 +125,7 @@ test('runtime : outil noInstance, instanceId transmis seulement si l\'outil le d
 });
 
 test('ping_monitor_probe : cible en arguments, adresses locales/link-local refusées même via DNS', async () => {
-  const { probeTarget } = await import('../../../modules/ping-monitor/backend/check.js');
+  const { probeTarget } = await import('../../../modules-homelab/ping-monitor/backend/check.js');
   const lookup = (address) => ({ lookup: async () => [{ address, family: 4 }] });
   let seen = null;
   const ctx = { connectors: { rest: { request: async (o) => { seen = o; return { status: 204, ms: 7 }; } } } };

@@ -9,9 +9,9 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as V from '../../../modules/adguard-home/backend/validate.js';
-import * as C from '../../../modules/adguard-home/backend/collectors.js';
-import { baseUrlOf } from '../../../modules/adguard-home/backend/client.js';
+import * as V from '../../../modules-homelab/adguard-home/backend/validate.js';
+import * as C from '../../../modules-homelab/adguard-home/backend/collectors.js';
+import { baseUrlOf } from '../../../modules-homelab/adguard-home/backend/client.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const USER = 'admin'; const PASS = 'AGH-very-secret-pass';
@@ -177,7 +177,7 @@ test('alerte de protection coupée trop longtemps, puis retour', async () => {
   const inst = await mk('AGH-pause', port, { protectionPauseAlertMin: 1 });
   world.protection = false;
   await call(inst, 'POST', '/refresh');
-  const { stateOf } = await import('../../../modules/adguard-home/backend/state.js');
+  const { stateOf } = await import('../../../modules-homelab/adguard-home/backend/state.js');
   stateOf(inst.id).protOffSince -= 5 * 60_000; // simule 5 min de pause
   await call(inst, 'POST', '/refresh');
   world.protection = true;

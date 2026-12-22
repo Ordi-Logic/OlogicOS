@@ -16,8 +16,11 @@
     "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"],
     "paths": {
       "@ologicos/sdk": ["./src/sdk/index.ts"],
-      "@modules/*": ["../../modules/*"]
+      "@modules/*": ["../../modules/*"],
+      "@modules-homelab/*": ["../../modules-homelab/*"],
+      "@modules-pro/*": ["../../modules-pro/*"],
+      "@modules-enterprise/*": ["../../modules-enterprise/*"]
     }
   },
-  "include": ["src", "e2e", "playwright.config.ts", "playwright.poc.config.ts", "playwright.prod.config.ts", "../../modules/*/ui", "vite.config.ts"]
+  "include": ["src", "e2e", "playwright.config.ts", "playwright.poc.config.ts", "playwright.prod.config.ts", "../../modules/*/ui", "../../modules-homelab/*/ui", "../../modules-pro/*/ui", "../../modules-enterprise/*/ui", "vite.config.ts"]
 }

@@ -10,9 +10,9 @@ import { createListenerManager } from './listeners/index.js';
 import { createStorageService } from './storage/service.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
-import { createRuntime } from '../../../modules/smb-server/backend/runtime.js';
-import { readConfig, parseAccounts, parseMounts, parseOlogicosUsers } from '../../../modules/smb-server/backend/config.js';
-import { createLockout } from '../../../modules/smb-server/backend/lockout.js';
+import { createRuntime } from '../../../modules-pro/smb-server/backend/runtime.js';
+import { readConfig, parseAccounts, parseMounts, parseOlogicosUsers } from '../../../modules-pro/smb-server/backend/config.js';
+import { createLockout } from '../../../modules-pro/smb-server/backend/lockout.js';
 
 const HAS_CLIENT = (() => { try { execFileSync('smbclient', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 const skip = HAS_CLIENT ? false : 'smbclient absent';
@@ -181,7 +181,7 @@ test('comptes : visibilité par compte, verrouillage après 5 échecs, mot de pa
 
 test('comptes OlogicOS : mot de passe de la fiche utilisateur, commun à deux partages ; désactivé ou sans mot de passe refusé', { skip }, async () => {
   const { rt, instance, ctx } = await setup({ a: { files: { 'a.txt': 'A' }, shareAccess: 'write' } });
-  const { ntHash } = await import('../../../modules/smb-server/backend/smb/crypto.js');
+  const { ntHash } = await import('../../../modules-pro/smb-server/backend/smb/crypto.js');
   const active = { u1: true, u2: true };
   const hashes = { u1: ntHash('Alice-Pass-1').toString('hex') }; // u2 : aucun mot de passe SMB défini
   ctx.users = {
@@ -205,7 +205,7 @@ test('comptes OlogicOS : mot de passe de la fiche utilisateur, commun à deux pa
 
 test('sous-dossier utilisateur : identifiant stable (survit au changement de login), isolation, création à l\'accès, invité exclu', { skip }, async () => {
   const { rt, instance, dirs, ctx } = await setup({ a: { files: { 'base/.keep': '' }, shareAccess: 'write' } });
-  const { ntHash } = await import('../../../modules/smb-server/backend/smb/crypto.js');
+  const { ntHash } = await import('../../../modules-pro/smb-server/backend/smb/crypto.js');
   let login = 'alice';
   ctx.users = {
     resolve: async (id) => ({ id, isActive: true, username: id === 'u1' ? login : 'bob' }),

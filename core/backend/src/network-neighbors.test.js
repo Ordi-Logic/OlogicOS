@@ -1,12 +1,12 @@
 // Voisins LLDP / CDP : parseurs multi-constructeurs, fusion + classification, repli SNMP, exclusion des uplinks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as P from '../../../modules/network-devices/backend/drivers/common.js';
-import { mergeNeighbors, classifyDeviceType, capTokens, uplinkPorts, countNeighbors } from '../../../modules/network-devices/backend/neighbors.js';
-import { buildSnmpNeighbors } from '../../../modules/network-devices/backend/snmp.js';
-import { resolveEndpoints } from '../../../modules/network-devices/backend/endpoints.js';
-import { neighborFeatures } from '../../../modules/network-devices/backend/drivers/index.js';
-import { driverFor } from '../../../modules/network-devices/backend/drivers/index.js';
+import * as P from '../../../modules-pro/network-devices/backend/drivers/common.js';
+import { mergeNeighbors, classifyDeviceType, capTokens, uplinkPorts, countNeighbors } from '../../../modules-pro/network-devices/backend/neighbors.js';
+import { buildSnmpNeighbors } from '../../../modules-pro/network-devices/backend/snmp.js';
+import { resolveEndpoints } from '../../../modules-pro/network-devices/backend/endpoints.js';
+import { neighborFeatures } from '../../../modules-pro/network-devices/backend/drivers/index.js';
+import { driverFor } from '../../../modules-pro/network-devices/backend/drivers/index.js';
 
 const IOS_LLDP = `------------------------------------------------
 Local Intf: Gi1/0/48
@@ -198,7 +198,7 @@ test('corrélation : un port avec voisin switch/routeur est un uplink, même ave
   assert.equal(r.endpoints.find((e) => e.port === 'gi1/0/20').neighbor, 'AP3802i-Bureau');
 });
 
-import { tracePhysicalPath } from '../../../modules/network-devices/backend/path.js';
+import { tracePhysicalPath } from '../../../modules-pro/network-devices/backend/path.js';
 test('chemin physique : hôte → switch d\'accès → switch cœur → routeur (liens LLDP/CDP, anti-boucle)', () => {
   const nb = (localPort, name, remotePort, type, ip) => ({ localPort, remoteDeviceName: name, remotePort, remoteIp: ip, deviceType: type, protocols: ['LLDP'] });
   const nets = [

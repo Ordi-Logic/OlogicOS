@@ -6,7 +6,10 @@
   "type": "module",
   "workspaces": [
     "core/*",
-    "modules/*"
+    "modules/*",
+    "modules-homelab/*",
+    "modules-pro/*",
+    "modules-enterprise/*"
   ],
   "engines": {
     "node": ">=20"
@@ -21,6 +24,7 @@
     "crypto:rotate": "npm run crypto:rotate -w @ologicos/backend --",
     "bench:scheduler": "node scripts/bench-scheduler.mjs",
     "new-module": "node scripts/new-module.js",
+    "catalog": "node scripts/generate-catalog.js",
     "release:assets": "node scripts/release-assets.mjs",
     "license:generate": "node scripts/generate-license.js",
     "oui:update": "node scripts/update-oui.mjs"

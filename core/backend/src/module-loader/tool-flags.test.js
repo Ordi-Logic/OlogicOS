@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { semanticErrors } from './index.js';
+import { moduleUrl } from '../test-module-paths.js';
 
 const errorsFor = (flags) => semanticErrors({ id: 'demo', instanceConfig: { schema: [] }, mcp: { tools: [{ name: 'demo_act', handler: 'act', description: 'x', ...flags }] } }, 'demo').filter((e) => /demo_act/.test(e) && /destructive/.test(e));
 
@@ -19,7 +20,7 @@ const mustApprove = {
 };
 test('outils sensibles : approbation humaine exigée', () => {
   for (const [id, names] of Object.entries(mustApprove)) {
-    const { mcp } = JSON.parse(readFileSync(new URL(`../../../../modules/${id}/module.json`, import.meta.url), 'utf8'));
+    const { mcp } = JSON.parse(readFileSync(moduleUrl(id, 'module.json'), 'utf8'));
     for (const n of names) assert.equal(mcp.tools.find((t) => t.name === n)?.destructive, true, n);
   }
 });

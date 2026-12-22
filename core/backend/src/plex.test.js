@@ -9,10 +9,10 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as V from '../../../modules/plex/backend/validate.js';
-import * as P from '../../../modules/plex/backend/parse.js';
-import { baseUrlOf } from '../../../modules/plex/backend/client.js';
-import { transitions } from '../../../modules/plex/backend/collect.js';
+import * as V from '../../../modules-homelab/plex/backend/validate.js';
+import * as P from '../../../modules-homelab/plex/backend/parse.js';
+import { baseUrlOf } from '../../../modules-homelab/plex/backend/client.js';
+import { transitions } from '../../../modules-homelab/plex/backend/collect.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const TOKEN = 'PLEX-very-secret-token';

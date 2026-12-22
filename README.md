@@ -53,9 +53,9 @@ If OlogicOS saves you time, you can help keep the project alive with a coffee. T
 | `core/backend` | `@ologicos/backend` | Node.js (ESM), Fastify 5, native `mongodb` driver (no Mongoose), Socket.io, event bus, scheduler, MCP server (`ologicos-mcp-server`), shared connectors |
 | `core/frontend` | `@ologicos/frontend` | React 19, strict TypeScript, Vite, Tailwind CSS 4, Zustand, i18next |
 | `core/shared` | `@ologicos/shared` | JSON Schemas (`module.schema.json`) and shared TypeScript types |
-| `modules/*` | one package per module | Autonomous modules, auto-discovered |
+| `modules*/*` | one package per module | Autonomous modules, auto-discovered |
 
-**Core principle:** `core/` is an agnostic orchestrator. It contains no equipment- or service-specific logic: everything lives in `modules/*`. A module never imports the core (and vice versa); it only uses the services injected through `ctx` (`connectors`, `db`, `events`, `scheduler`, `crypto`, `logger`…) and, in the UI, the `@ologicos/sdk`. Modules are discovered by scanning `modules/*/module.json` at startup (backend) and at build time via `import.meta.glob` (frontend). An invalid manifest only disables that module — it never crashes the core.
+**Core principle:** `core/` is an agnostic orchestrator. It contains no equipment- or service-specific logic: everything lives in the module folders (`modules`, `modules-homelab`, `modules-pro`, `modules-enterprise`). A module never imports the core (and vice versa); it only uses the services injected through `ctx` (`connectors`, `db`, `events`, `scheduler`, `crypto`, `logger`…) and, in the UI, the `@ologicos/sdk`. Modules are discovered by scanning `modules/*/module.json` at startup (backend) and at build time via `import.meta.glob` (frontend). An invalid manifest only disables that module — it never crashes the core.
 
 ### Key features
 
@@ -243,7 +243,8 @@ Defaults come from [`.env.example`](.env.example) and `core/backend/src/config/e
 | `MCP_ALLOWED_ORIGINS` | — | Allowed browser origins for `/mcp` (native MCP clients send none) |
 | `BACKEND_URL` | `http://127.0.0.1:3000` | Vite dev proxy target for `/api` and `/socket.io` |
 | `FRONTEND_DIR` | `core/frontend/dist` | Built frontend served by the backend (empty = API only) |
-| `MODULES_DIR` | `./modules` | Backend modules directory |
+| `MODULES_DIR` | _(all `modules*`)_ | Single backend modules root (overrides the default list) |
+| `MODULES_DIRS` | _(all `modules*`)_ | Backend module roots, separated by `:` (`;` on Windows) |
 | `OLOGICOS_MODULES_DIR` | `./modules` | Modules directory scanned at build time by the frontend |
 
 > Several runtime settings (retention, scheduler, sessions, password policy…) can also be changed live in the admin *System settings* app and then override the environment defaults.

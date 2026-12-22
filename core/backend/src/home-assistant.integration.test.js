@@ -11,8 +11,8 @@ import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
 import { createConnectors } from './connectors/index.js';
-import { supervise, sweep } from '../../../modules/home-assistant/backend/jobs.js';
-import { sessionOf, closeAll } from '../../../modules/home-assistant/backend/state.js';
+import { supervise, sweep } from '../../../modules-homelab/home-assistant/backend/jobs.js';
+import { sessionOf, closeAll } from '../../../modules-homelab/home-assistant/backend/state.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const TOKEN = 'HA-very-secret-token';

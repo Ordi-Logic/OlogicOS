@@ -12,4 +12,4 @@ Calqué sur `voip-ms` (API cloud à cible fixe, file sérielle par instance, ét
 - **Routes** : `/instances/:id/…` ; `test-connection` admin (réutilise le jeton stocké si champ vide/masqué).
 - **Collecte** : tick 30 s, espacement `pollingIntervalSec` (60–3600) ; zones (25 max), jeton (`cloudflare.token.expiring` à 7 j), tunnels, DDNS ; injoignable = `down`.
 - **MCP** : `create_dns_record` `destructive: false` ; modification/suppression/import/purge/réglage/DDNS `destructive: true`.
-- **Tests** : `core/backend/src/cloudflare.test.js`, `modules/cloudflare/ui/cloudflare.test.tsx`.
+- **Tests** : `core/backend/src/cloudflare.test.js`, `modules-homelab/cloudflare/ui/cloudflare.test.tsx`.

@@ -48,7 +48,6 @@
 - [ ] **Automatisation** : Les fonctions MCP de base de données ne sont pas accessible dans l'automatisation.
 
 ### Automatisation
-- [x] **UX de création** : Faciliter la préparation des tâches (Sélection directe d'un rapport à produire).
 - [ ] **Mode avancé** : Version avancée style Node-RED.
 
 ## 🔧 Améliorations des modules existants
@@ -62,6 +61,7 @@
   - Déploiement sur le système au besoin et vérifier si des sous-services peuvent être déployés.
 - [ ] **Proxmox** : Permettre la création et la modification de conteneurs LXC et de VM.
 - [ ] **Bastion SSH** : Remplacer par un module **Remote** unifié (RDP, Telnet, SSH, VNC).
+- [ ] **Bastion SSH** : Permettre d'ajouter des exemples de commandes
 
 ### Réseau, Web & Domotique
 - [ ] **Appareils réseau** : Rendre les modèles d'appareils sous forme de templates importables.
@@ -91,3 +91,4 @@
 - [ ] **MQTT** : Publish et abonnement
 - [ ] **DIDWW**
 - [ ] **Immich**
+- [ ] **Base de données Oracle**

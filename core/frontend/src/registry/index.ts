@@ -51,14 +51,40 @@ export function createRegistry(src: GlobSources): Map<string, ModuleUi> {
 }
 
 // Découverte à la compilation : ajouter un module = ajouter un dossier, puis recompiler.
-// (`@modules` pointe sur /modules ; surchargé par OLOGICOS_MODULES_DIR pour les tests E2E.)
-// `[!_]*` : les dossiers commençant par « _ » (_template) ne sont jamais embarqués (la négation `!…` ne s'applique pas aux alias).
+// Un jeu de globs par racine d'édition (`@modules` = système, puis `-homelab`, `-pro`, `-enterprise`) ; OLOGICOS_MODULES_DIR
+// (tests E2E) remplace `@modules` et vide les autres. `[!_]*` : les dossiers commençant par « _ » (_template) ne sont jamais embarqués
+// (la négation `!…` ne s'applique pas aux alias). Les globs doivent rester des littéraux : un par racine.
 export const registry = createRegistry({
-  manifests: import.meta.glob<Manifest>('@modules/[!_]*/module.json', { eager: true, import: 'default' }),
-  widgets: import.meta.glob<{ default: ComponentType<WidgetProps> }>('@modules/[!_]*/ui/Widget.tsx') as GlobSources['widgets'],
-  workspaces: import.meta.glob<{ default: ComponentType<WorkspaceProps> }>('@modules/[!_]*/ui/Workspace.tsx') as GlobSources['workspaces'],
-  settings: import.meta.glob<{ default: ComponentType<SettingsProps> }>('@modules/[!_]*/ui/Settings.tsx') as GlobSources['settings'],
-  locales: import.meta.glob<object>('@modules/[!_]*/locales/*.json', { eager: true, import: 'default' }),
+  manifests: {
+    ...import.meta.glob<Manifest>('@modules/[!_]*/module.json', { eager: true, import: 'default' }),
+    ...import.meta.glob<Manifest>('@modules-homelab/[!_]*/module.json', { eager: true, import: 'default' }),
+    ...import.meta.glob<Manifest>('@modules-pro/[!_]*/module.json', { eager: true, import: 'default' }),
+    ...import.meta.glob<Manifest>('@modules-enterprise/[!_]*/module.json', { eager: true, import: 'default' }),
+  },
+  widgets: {
+    ...import.meta.glob<{ default: ComponentType<WidgetProps> }>('@modules/[!_]*/ui/Widget.tsx'),
+    ...import.meta.glob<{ default: ComponentType<WidgetProps> }>('@modules-homelab/[!_]*/ui/Widget.tsx'),
+    ...import.meta.glob<{ default: ComponentType<WidgetProps> }>('@modules-pro/[!_]*/ui/Widget.tsx'),
+    ...import.meta.glob<{ default: ComponentType<WidgetProps> }>('@modules-enterprise/[!_]*/ui/Widget.tsx'),
+  } as GlobSources['widgets'],
+  workspaces: {
+    ...import.meta.glob<{ default: ComponentType<WorkspaceProps> }>('@modules/[!_]*/ui/Workspace.tsx'),
+    ...import.meta.glob<{ default: ComponentType<WorkspaceProps> }>('@modules-homelab/[!_]*/ui/Workspace.tsx'),
+    ...import.meta.glob<{ default: ComponentType<WorkspaceProps> }>('@modules-pro/[!_]*/ui/Workspace.tsx'),
+    ...import.meta.glob<{ default: ComponentType<WorkspaceProps> }>('@modules-enterprise/[!_]*/ui/Workspace.tsx'),
+  } as GlobSources['workspaces'],
+  settings: {
+    ...import.meta.glob<{ default: ComponentType<SettingsProps> }>('@modules/[!_]*/ui/Settings.tsx'),
+    ...import.meta.glob<{ default: ComponentType<SettingsProps> }>('@modules-homelab/[!_]*/ui/Settings.tsx'),
+    ...import.meta.glob<{ default: ComponentType<SettingsProps> }>('@modules-pro/[!_]*/ui/Settings.tsx'),
+    ...import.meta.glob<{ default: ComponentType<SettingsProps> }>('@modules-enterprise/[!_]*/ui/Settings.tsx'),
+  } as GlobSources['settings'],
+  locales: {
+    ...import.meta.glob<object>('@modules/[!_]*/locales/*.json', { eager: true, import: 'default' }),
+    ...import.meta.glob<object>('@modules-homelab/[!_]*/locales/*.json', { eager: true, import: 'default' }),
+    ...import.meta.glob<object>('@modules-pro/[!_]*/locales/*.json', { eager: true, import: 'default' }),
+    ...import.meta.glob<object>('@modules-enterprise/[!_]*/locales/*.json', { eager: true, import: 'default' }),
+  },
 });
 
 /** Fusionne les traductions des modules dans i18next (espace `mod:<id>`). */

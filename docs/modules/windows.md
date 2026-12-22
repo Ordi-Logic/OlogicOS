@@ -1,4 +1,4 @@
-# Module windows — recette de validation (déport de modules/windows/CLAUDE.md)
+# Module windows — recette de validation (déport de modules-pro/windows/CLAUDE.md)
 
 ## Recette sur une VM Windows
 1. Ouvrir le port TCP 5986, générer le script depuis la modale d'instance, l'exécuter en administrateur **depuis la console** (il redémarre WinRM).

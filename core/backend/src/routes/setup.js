@@ -1,6 +1,7 @@
 import { MongoClient } from 'mongodb';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
+import { findModuleDir } from '../config/module-roots.js';
 import { createDiscovery, detectOllama, listInterfaces, isPrivateV4 } from '../setup/discovery.js';
 import { PROFILES } from '../setup/profiles.js';
 import { isLocalRequest, tokenMatches } from '../setup/token.js';
@@ -35,7 +36,7 @@ export async function testMongo(uri, dbName, { timeoutMs = 5000 } = {}) {
  */
 export async function setupRoutes(app, ctx) {
   const { config, dataDir, setupToken } = ctx;
-  const has = (id) => (ctx.registry ? ctx.registry.get(id)?.status === 'loaded' : existsSync(path.join(ctx.modulesDir ?? '', id, 'module.json')));
+  const has = (id) => (ctx.registry ? ctx.registry.get(id)?.status === 'loaded' : findModuleDir(ctx.modulesDir, id) !== null);
   const discovery = ctx.discovery ?? createDiscovery({ has });
   app.addHook('onClose', async () => discovery.stopAll());
   // Le marqueur sur disque prime (base vidée ou remplacée) ; sans base, on ne conclut jamais « non installé » d'une panne.

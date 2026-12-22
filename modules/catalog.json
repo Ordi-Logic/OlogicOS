@@ -1,0 +1,70 @@
+{
+  "edition": "core",
+  "modules": [
+    {
+      "id": "file-editor",
+      "name": {
+        "fr": "Éditeur de fichiers",
+        "en": "File editor"
+      },
+      "description": {
+        "fr": "Édite les fichiers texte et de configuration de vos stockages, avec coloration syntaxique",
+        "en": "Edit text and configuration files from your storages, with syntax highlighting"
+      },
+      "version": "1.0.0",
+      "category": "tools"
+    },
+    {
+      "id": "file-manager",
+      "name": {
+        "fr": "Gestionnaire de fichiers",
+        "en": "File manager"
+      },
+      "description": {
+        "fr": "Parcourir et transférer des fichiers entre stockages : SFTP, S3, GridFS, local, connecteurs du système et machines SSH.",
+        "en": "Browse and transfer files across storages: SFTP, S3, GridFS, local, system connectors and SSH hosts."
+      },
+      "version": "1.0.0",
+      "category": "storage"
+    },
+    {
+      "id": "incident-center",
+      "name": {
+        "fr": "Centre d'incidents",
+        "en": "Incident Center"
+      },
+      "description": {
+        "fr": "Console NOC : alertes dédupliquées, corrélation topologique, maintenances et escalade multi-niveaux.",
+        "en": "NOC console: deduplicated alerts, topology correlation, maintenance windows and multi-level escalation."
+      },
+      "version": "0.2.0",
+      "category": "operations"
+    },
+    {
+      "id": "ologicos-copilot",
+      "name": {
+        "fr": "OlogicOS Co-Pilot",
+        "en": "OlogicOS Co-Pilot"
+      },
+      "description": {
+        "fr": "Assistant IA et console MCP intégrée : interroge et pilote le homelab en langage naturel via les outils MCP des modules (Ollama, OpenAI-compatible, Anthropic)",
+        "en": "AI assistant and built-in MCP console: query and operate the homelab in natural language through the modules' MCP tools (Ollama, OpenAI-compatible, Anthropic)"
+      },
+      "version": "1.0.0",
+      "category": "ai"
+    },
+    {
+      "id": "system-health",
+      "name": {
+        "fr": "Santé système",
+        "en": "System health"
+      },
+      "description": {
+        "fr": "CPU, mémoire et disque de la machine qui héberge OlogicOS",
+        "en": "CPU, memory and disk of the machine hosting OlogicOS"
+      },
+      "version": "1.0.0",
+      "category": "system"
+    }
+  ]
+}

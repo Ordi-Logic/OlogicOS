@@ -7,7 +7,7 @@ Supervision, exploration, index management and diagnostics of external MongoDB i
 - **Requêtes** (`backend/validate.js`) : JSON ≤ 64 Kio, profondeur ≤ 20, `$where/$function/$accumulator` refusés, pipeline en liste blanche (ni `$out` ni `$merge`), `$limit` imposé (100 UI, 25 MCP), `maxTimeMS` 10 s. Les bases `admin/local/config` sont réservées aux admins (UI) et interdites au MCP.
 - **Événements** : `mongodb-manager.{metrics,down,recovered,member-down,member-recovered,replication-lag,replication-recovered,connections-high,connections-recovered,slow-op,action}` (transitions seulement ; commandes expurgées, aucun secret).
 - **Outils MCP** (tous `readOnly`) : `mongodb_manager_get_server_health`, `mongodb_manager_list_databases_and_collections`, `mongodb_manager_analyze_slow_queries`, `mongodb_manager_run_readonly_query`.
-- **Tests** : `node --test modules/mongodb-manager/backend` (faux Db, sans MongoDB) ; `npm test -w @ologicos/frontend -- mongodb-manager`.
+- **Tests** : `node --test modules-pro/mongodb-manager/backend` (faux Db, sans MongoDB) ; `npm test -w @ologicos/frontend -- mongodb-manager`.
 - **Non validé sur un vrai serveur** : `replSetGetStatus` multi-nœuds et lag réel, `currentOp`/`killOp` sur serveurs managés (permissions), `dbStats` sur très grosses bases, filtre EJSON étendu.
 
 ## Sauvegarde (outil MCP `mongodb_manager_backup_database`)

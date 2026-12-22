@@ -1,6 +1,7 @@
 // Régression : un secret d'instance stocké ne doit jamais partir vers une autre cible via `POST /test-connection`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { moduleUrl } from './test-module-paths.js';
 
 const SECRET = 'stored-SENTINEL-secret';
 const cases = [
@@ -31,7 +32,7 @@ async function handlerOf(moduleId, config) {
     getInstance: async () => ({ id: 'i1', moduleId, enabled: true, config: tracked }),
     db: new Proxy({}, { get: () => () => ({}) }), events: { emit: noop, on: noop }, logger: { warn: noop, info: noop, error: noop, child() { return this; } },
   };
-  const { createRoutes } = await import(`../../../modules/${moduleId}/backend/routes.js`);
+  const { createRoutes } = await import(moduleUrl(moduleId, 'backend/routes.js').href);
   await createRoutes(ctx);
   assert.ok(handler, `route /test-connection de ${moduleId}`);
   return { call: (body) => handler({ body: { instanceId: 'i1', ...body } }, {}).catch(() => null), reads };

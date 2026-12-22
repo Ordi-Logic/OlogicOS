@@ -1,8 +1,8 @@
 // network-topology : appareils absents = statut passif « offline », jamais d'alerte sur le bus.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEngine } from '../../../modules/network-topology/backend/engine.js';
-import { summarize, filterGraph } from '../../../modules/network-topology/backend/graph.js';
+import { createEngine } from '../../../modules-pro/network-topology/backend/engine.js';
+import { summarize, filterGraph } from '../../../modules-pro/network-topology/backend/graph.js';
 
 const node = (key, role, extra = {}) => ({ key, role, name: key, macs: [], ips: [], status: 'up', level: 1, vlans: [], sources: [], meta: {}, parent: null, children: 0, manual: false, ...extra });
 const edge = (a, b) => ({ id: `${a}||${b}`, a: { node: a, port: null }, b: { node: b, port: null }, kind: 'wifi', status: 'up', vlans: [], sources: [] });

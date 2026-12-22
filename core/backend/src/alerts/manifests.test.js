@@ -5,14 +5,13 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import Ajv from 'ajv';
+import { listModuleDirs } from '../test-module-paths.js';
 import { semanticErrors } from '../module-loader/index.js';
 import { classify } from '../../../../modules/incident-center/backend/classify.js';
 
-const MODULES = fileURLToPath(new URL('../../../../modules', import.meta.url));
 const schema = JSON.parse(readFileSync(fileURLToPath(new URL('../../../shared/schemas/module.schema.json', import.meta.url)), 'utf8'));
 const validate = new Ajv({ allErrors: true, strict: false }).compile(schema);
-const manifests = readdirSync(MODULES).filter((d) => !d.startsWith('_') && existsSync(path.join(MODULES, d, 'module.json')))
-  .map((d) => [d, JSON.parse(readFileSync(path.join(MODULES, d, 'module.json'), 'utf8'))]);
+const manifests = listModuleDirs().map(({ id, dir }) => [id, JSON.parse(readFileSync(path.join(dir, 'module.json'), 'utf8'))]);
 
 test('manifestes : schéma + sémantique valides (alertDefinitions incluses)', () => {
   for (const [dir, m] of manifests) {

@@ -13,8 +13,12 @@ export default defineConfig({
     alias: {
       // API stable que les modules peuvent importer depuis le cœur (jamais l'inverse).
       '@ologicos/sdk': here('./src/sdk/index.ts'),
-      // Dossier des modules découverts à la compilation (surchargé pour les tests E2E).
+      // Dossiers de modules découverts à la compilation, un par édition. OLOGICOS_MODULES_DIR (tests E2E) remplace
+      // @modules et neutralise les autres racines (dossier inexistant → aucun module).
       '@modules': process.env.OLOGICOS_MODULES_DIR ?? here('../../modules'),
+      '@modules-homelab': process.env.OLOGICOS_MODULES_DIR ? here('./e2e/.no-modules') : here('../../modules-homelab'),
+      '@modules-pro': process.env.OLOGICOS_MODULES_DIR ? here('./e2e/.no-modules') : here('../../modules-pro'),
+      '@modules-enterprise': process.env.OLOGICOS_MODULES_DIR ? here('./e2e/.no-modules') : here('../../modules-enterprise'),
     },
   },
   server: {
@@ -26,5 +30,5 @@ export default defineConfig({
     },
   },
   build: { chunkSizeWarningLimit: 700 },
-  test: { environment: 'jsdom', setupFiles: ['./src/test-setup.ts'], globals: true, css: false, include: ['src/**/*.test.{ts,tsx}', '../../modules/*/ui/**/*.test.{ts,tsx}'] },
+  test: { environment: 'jsdom', setupFiles: ['./src/test-setup.ts'], globals: true, css: false, include: ['src/**/*.test.{ts,tsx}', '../../modules*/*/ui/**/*.test.{ts,tsx}'] },
 });

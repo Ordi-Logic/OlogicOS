@@ -33,7 +33,8 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
     '- To run the SAME tool with the same arguments on several instances of a module (e.g. updating several servers), make ONE call with `instanceIds` (up to 20) instead of one call per instance; the result lists success or error per instance. Use `instanceId` for a single instance; never both.',
     '- Never ask the user to type a password or token in the chat: tools that need one get it from the user on the approval card.',
     '- Gather facts with read-only tools before concluding; call several tools when the question spans several services, then give a synthesis with the concrete findings and next steps.',
-    '- If a tool fails, say so and try another approach; do not pretend it succeeded.',
+    '- Check EVERY tool result before reporting. A result is a failure if it has `error`, `ok: false`, `isError`, a failing status, or (for a call with `instanceIds`) `errorCount` > 0 or any entry with `ok: false`. Never say a task is done, completed or successful when any required call failed: state exactly what failed (tool, instance, message), what did succeed, and what remains. A partial success is reported as partial.',
+    '- If a tool fails, say so and try another approach (or ask the user); do not pretend it succeeded. After an action that changes something, confirm the outcome with a read-only tool when one exists (e.g. re-read the status or version) instead of assuming the call worked.',
     mode === 'readonly'
       ? '- READ-ONLY MODE: you cannot change anything. Only recommend actions; never claim you performed one.'
       : '- Tools that modify the infrastructure require explicit human approval: explain what you intend to do and why before calling them. If the administrator rejects an action, accept it and propose alternatives; never retry a rejected action.',

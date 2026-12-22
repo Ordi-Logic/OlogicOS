@@ -4,10 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
-import ssh2 from 'ssh2';
+import { lazyRequire } from '../connectors/lazy.js';
 
-const { Server, utils } = ssh2;
-const { STATUS_CODE: SC, OPEN_MODE: OM } = utils.sftp;
+// ssh2 (lourd) n'est chargé qu'au premier usage réel (hôte SFTP démarré, clé SSH analysée) : accès synchrones via proxys paresseux.
+const loadSsh2 = lazyRequire('ssh2');
+const lazyView = (pick) => new Proxy({}, { get: (_, k) => pick(loadSsh2())[k] });
+const utils = lazyView((m) => m.utils);
+const SC = lazyView((m) => m.utils.sftp.STATUS_CODE);
+const OM = lazyView((m) => m.utils.sftp.OPEN_MODE);
 
 /**
  * Façade SSH/SFTP du cœur (permission `ssh:serve`) : `ctx.sshServer`. Le module fournit l'authentification et une vue de fichiers
@@ -296,7 +300,7 @@ function runSftp(sftp, { vfs, limits, hooks, onActivity, log }) {
  */
 export function createSshServer({ hostKeys, ident = 'OlogicOS-SFTP', authenticate, vfs, limits = {}, hooks = {}, log = null }) {
   if (!Array.isArray(hostKeys) || !hostKeys.length) throw new Error('hostKeys');
-  const server = new Server({ hostKeys, ident: `SSH-2.0-${ident}`, algorithms: undefined });
+  const server = new (loadSsh2().Server)({ hostKeys, ident: `SSH-2.0-${ident}`, algorithms: undefined });
   const live = new Set();
 
   server.on('connection', (client, info) => {

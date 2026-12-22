@@ -1,0 +1,146 @@
+{
+  "module": {
+    "name": "Ceph",
+    "description": "Supervision et administration d'un cluster Ceph via l'API REST du Manager : santé, OSD, pools, RBD, CephFS, RGW, orchestrateur.",
+    "fields": {
+      "host": "Hôte du Manager",
+      "port": "Port du dashboard",
+      "username": "Utilisateur du dashboard",
+      "password": "Mot de passe",
+      "ignoreSslErrors": "Ignorer les erreurs TLS (non recommandé)",
+      "caCert": "Certificat CA (PEM)",
+      "readOnlyMode": "Lecture seule (bloque toute modification)",
+      "pollingIntervalSec": "Intervalle de collecte (s)",
+      "capacityWarnPct": "Seuil d'alerte de capacité (%)"
+    }
+  },
+  "title": "Ceph",
+  "empty": "Aucune donnée.",
+  "loading": "Chargement…",
+  "loadError": "Chargement impossible.",
+  "refresh": "Actualiser",
+  "cancel": "Annuler",
+  "mode": {
+    "readOnly": "Lecture seule",
+    "readWrite": "Lecture/écriture"
+  },
+  "tabs": {
+    "overview": "Vue d'ensemble",
+    "osds": "OSD",
+    "pools": "Pools",
+    "rbd": "RBD",
+    "cephfs": "CephFS",
+    "rgw": "RGW",
+    "orch": "Démons",
+    "flags": "Flags",
+    "auth": "Clés cephx"
+  },
+  "stats": {
+    "health": "Santé",
+    "osd": "OSD",
+    "mon": "MON",
+    "pg": "PG",
+    "up": "up",
+    "clean": "clean",
+    "capacity": "Capacité",
+    "read": "Lecture",
+    "write": "Écriture"
+  },
+  "checks": {
+    "title": "Alertes de santé",
+    "none": "Aucune alerte active."
+  },
+  "col": {
+    "osd": "OSD",
+    "host": "Hôte",
+    "up": "Actif (up)",
+    "in": "Dans (in)",
+    "state": "État",
+    "pool_name": "Pool",
+    "type": "Type",
+    "size": "Taille",
+    "pg_num": "PG",
+    "application_metadata": "Application",
+    "name": "Nom",
+    "num_objs": "Objets",
+    "id": "ID",
+    "mdsmap": "MDS",
+    "bucket": "Bucket",
+    "owner": "Propriétaire",
+    "num_shards": "Shards",
+    "daemon_name": "Démon",
+    "hostname": "Hôte",
+    "status_desc": "Statut",
+    "version": "Version",
+    "flag": "Flag",
+    "entity": "Entité",
+    "caps": "Droits"
+  },
+  "act": {
+    "out": "Sortir (out)",
+    "in": "Réintégrer (in)",
+    "scrub": "Scrub",
+    "delete": "Supprimer",
+    "restart": "Redémarrer"
+  },
+  "confirm": {
+    "type": "Retapez « {{name}} » pour confirmer :",
+    "label": "Confirmation",
+    "ok": "Confirmer"
+  },
+  "errors": {
+    "error": "Erreur inattendue.",
+    "AUTH": "Authentification refusée.",
+    "FORBIDDEN": "Droits insuffisants sur le cluster.",
+    "TIMEOUT": "Délai dépassé.",
+    "CONNECT": "Connexion impossible.",
+    "TLS": "Certificat TLS refusé.",
+    "PROTOCOL": "Réponse inattendue du Manager.",
+    "NOT_FOUND": "Introuvable.",
+    "read_only": "Instance en lecture seule.",
+    "invalid_input": "Paramètres invalides.",
+    "invalid_target": "Cible invalide.",
+    "confirmation_required": "Confirmation requise : nom différent."
+  },
+  "widget": {
+    "title": "Ceph",
+    "aggregate": "Toutes les instances"
+  },
+  "events": {
+    "down": "Cluster injoignable",
+    "recovered": "Cluster rétabli",
+    "health_changed": "Santé modifiée",
+    "osd_down": "OSD arrêté",
+    "osd_up": "OSD revenu",
+    "capacity_high": "Capacité élevée",
+    "metrics": "Métriques",
+    "action": "Action d'administration"
+  },
+  "eventDetails": {
+    "down": "{{error}}",
+    "health_changed": "{{from}} → {{to}}",
+    "osd_down": "osd.{{osd}}",
+    "osd_up": "osd.{{osd}}",
+    "capacity_high": "{{usedPct}} %",
+    "action": "{{action}} {{target}}"
+  },
+  "eventActions": {
+    "osd_mark": "OSD {{target}} modifié",
+    "osd_reweight": "Poids de {{target}} modifié",
+    "osd_scrub": "Scrub {{target}}",
+    "flags_set": "Flags : {{target}}",
+    "pool_create": "Pool {{target}} créé",
+    "pool_edit": "Pool {{target}} modifié",
+    "pool_delete": "Pool {{target}} supprimé",
+    "rbd_snapshot_create": "Snapshot {{target}} créé",
+    "rbd_snapshot_delete": "Snapshot {{target}} supprimé",
+    "rbd_snapshot_rollback": "Retour au snapshot {{target}}",
+    "rbd_image_delete": "Image {{target}} supprimée",
+    "cephfs_client_evict": "Client CephFS {{target}} expulsé",
+    "rgw_user_create": "Utilisateur RGW {{target}} créé",
+    "rgw_user_delete": "Utilisateur RGW {{target}} supprimé",
+    "rgw_bucket_delete": "Bucket {{target}} supprimé",
+    "auth_user_delete": "Entité {{target}} supprimée",
+    "daemon_action": "Démon {{target}}"
+  }
+}

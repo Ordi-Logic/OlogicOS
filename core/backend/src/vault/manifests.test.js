@@ -21,7 +21,7 @@ const manifests = listModuleDirs().map(({ id, dir }) => [id, JSON.parse(readFile
 const withSlots = manifests.filter(([, m]) => slotsOf(m).length);
 
 test('les modules à secrets déclarent des credentialSlots', () => {
-  assert.equal(withSlots.length, 29);
+  assert.equal(withSlots.length, 32);
 });
 
 for (const [id, m] of withSlots) {

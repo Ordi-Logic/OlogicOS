@@ -5,7 +5,7 @@ export const WIDGET_RANGES: Range[] = ['1h', '6h', '24h', '7d'];
 export const COLORS = ['series-1', 'series-2', 'series-3', 'series-4', 'series-5', 'series-6'] as const;
 export const UNITS = ['W', 'kW', '°C', '%', 'Mbps', 'B/s', 'ms', 'GB'];
 
-export type DbModuleId = 'postgres-manager' | 'mysql-manager' | 'sqlserver-manager' | 'mongodb-manager';
+export type DbModuleId = 'postgres-manager' | 'mysql-manager' | 'sqlserver-manager' | 'oracle-manager' | 'mongodb-manager';
 export interface DbInstance { moduleId: DbModuleId; engine: string; modes: DbMode[]; instanceId: string; name: string }
 export type DbMode = 'table' | 'sql' | 'find' | 'aggregate';
 export interface DbQuery { mode: DbMode; schema?: string; name?: string; whereFilters?: never[]; sql?: string; collection?: string; filterJson?: string; aggregationPipeline?: string }

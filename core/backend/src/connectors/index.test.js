@@ -71,7 +71,7 @@ test('forModule : seuls les connecteurs déclarés sont accessibles', async () =
   assert.deepEqual(Object.keys(view).sort(), ['rest', 'snmp']);
   assert.equal(view.inexistant, undefined);
   assert.equal('ssh' in view, false);
-  assert.deepEqual(CONNECTOR_NAMES, ['rest', 'ssh', 'telnet', 'snmp', 'mongo', 'ipmi', 'mssql', 'pg', 'mysql', 'net', 'docker', 'websocket', 'winrm']);
+  assert.deepEqual(CONNECTOR_NAMES, ['rest', 'ssh', 'telnet', 'snmp', 'mongo', 'ipmi', 'mssql', 'pg', 'mysql', 'oracle', 'net', 'docker', 'websocket', 'winrm']);
   assert.deepEqual(Object.keys(all.forModule([])), []);
   await all.close();
 });

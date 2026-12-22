@@ -1,0 +1,713 @@
+{
+  "id": "immich",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "collections": [
+    {
+      "name": "samples",
+      "timeField": "ts"
+    }
+  ],
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "image",
+  "category": "media",
+  "connectors": [
+    "rest"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "credentialSlots": [
+      {
+        "id": "api",
+        "label": {
+          "fr": "Clé API",
+          "en": "API key"
+        },
+        "accepts": [
+          {
+            "type": "api_token",
+            "map": {
+              "token": "apiKey"
+            }
+          }
+        ]
+      }
+    ],
+    "schema": [
+      {
+        "key": "instanceName",
+        "type": "string",
+        "label": "module.fields.instanceName",
+        "required": true
+      },
+      {
+        "key": "baseUrl",
+        "type": "url",
+        "label": "module.fields.baseUrl",
+        "required": true
+      },
+      {
+        "key": "apiKey",
+        "type": "secret",
+        "label": "module.fields.apiKey",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "ignoreSslErrors",
+        "type": "boolean",
+        "label": "module.fields.ignoreSslErrors",
+        "default": true
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "min": 5,
+        "max": 3600,
+        "default": 30
+      },
+      {
+        "key": "storageAlertThreshold",
+        "type": "number",
+        "label": "module.fields.storageAlertThreshold",
+        "min": 1,
+        "max": 100,
+        "default": 90
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collect",
+      "handler": "collectMetrics",
+      "defaultInterval": "5s",
+      "configurable": true
+    }
+  ],
+  "alertDefinitions": [
+    {
+      "eventKey": "immich.server.offline",
+      "label": {
+        "fr": "Serveur Immich hors ligne",
+        "en": "Immich server offline"
+      },
+      "description": {
+        "fr": "Le serveur Immich ne répond plus.",
+        "en": "The Immich server stopped responding."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "immich.storage.high",
+      "label": {
+        "fr": "Stockage Immich presque plein",
+        "en": "Immich storage almost full"
+      },
+      "description": {
+        "fr": "L'occupation du disque dépasse le seuil configuré dans l'instance.",
+        "en": "Disk usage exceeds the threshold configured in the instance."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "immich.jobs.failed",
+      "label": {
+        "fr": "Jobs Immich en échec",
+        "en": "Immich jobs failed"
+      },
+      "description": {
+        "fr": "Au moins un job de traitement (miniatures, métadonnées, etc.) est en échec.",
+        "en": "At least one processing job (thumbnails, metadata, etc.) has failed."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    }
+  ],
+  "events": [
+    "immich.metrics",
+    "immich.server.offline",
+    "immich.server.recovered",
+    "immich.storage.high",
+    "immich.storage.recovered",
+    "immich.jobs.failed",
+    "immich.action"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "immich_get_status",
+        "description": "État d'une instance Immich : version, stockage (utilisé/total), totaux des files de jobs (actifs, en attente, échoués).",
+        "handler": "getStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      {
+        "name": "immich_get_statistics",
+        "description": "Statistiques de la photothèque : nombre de photos et vidéos, espace utilisé, détail par utilisateur (clé API administrateur requise).",
+        "handler": "getStatistics",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      {
+        "name": "immich_list_jobs",
+        "description": "Files de jobs Immich (miniatures, métadonnées, reconnaissance faciale, recherche intelligente…) : actifs, en attente, échoués, en pause.",
+        "handler": "listJobs",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      {
+        "name": "immich_list_albums",
+        "description": "Liste les albums (nom, nombre d'assets, partagé ou non, propriétaire).",
+        "handler": "listAlbums",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      {
+        "name": "immich_get_album",
+        "description": "Détail d'un album et de ses assets (nom de fichier, type, date).",
+        "handler": "getAlbum",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "albumId": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            }
+          },
+          "required": [
+            "albumId"
+          ]
+        }
+      },
+      {
+        "name": "immich_search_assets",
+        "description": "Recherche des photos/vidéos par nom de fichier d'origine (assetId utilisable pour l'ajout à un album ou la suppression).",
+        "handler": "searchAssets",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fileName": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "IMAGE",
+                "VIDEO"
+              ]
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 25,
+              "default": 10
+            }
+          }
+        }
+      },
+      {
+        "name": "immich_list_users",
+        "description": "Liste les utilisateurs Immich (nom, courriel, administrateur, quota). Clé API administrateur requise.",
+        "handler": "listUsers",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      {
+        "name": "immich_list_libraries",
+        "description": "Liste les bibliothèques externes Immich (nom, nombre d'assets, dossiers d'import).",
+        "handler": "listLibraries",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      {
+        "name": "immich_run_job",
+        "description": "Démarre, met en pause ou reprend une file de jobs Immich (start | pause | resume). Charge le serveur sans supprimer de données.",
+        "handler": "runJob",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "enum": [
+                "thumbnailGeneration",
+                "metadataExtraction",
+                "videoConversion",
+                "smartSearch",
+                "faceDetection",
+                "facialRecognition",
+                "duplicateDetection",
+                "storageTemplateMigration",
+                "migration",
+                "library",
+                "sidecar",
+                "backgroundTask",
+                "search",
+                "notifications",
+                "ocr"
+              ]
+            },
+            "command": {
+              "type": "string",
+              "enum": [
+                "start",
+                "pause",
+                "resume"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "command"
+          ]
+        }
+      },
+      {
+        "name": "immich_create_album",
+        "description": "Crée un album, éventuellement avec des assets existants.",
+        "handler": "createAlbum",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "assetIds": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 500,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+              }
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      },
+      {
+        "name": "immich_add_assets_to_album",
+        "description": "Ajoute des assets existants à un album (n'en supprime aucun).",
+        "handler": "addAssetsToAlbum",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "albumId": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            },
+            "assetIds": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 500,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+              }
+            }
+          },
+          "required": [
+            "albumId",
+            "assetIds"
+          ]
+        }
+      },
+      {
+        "name": "immich_share_album",
+        "description": "Partage un album avec des utilisateurs Immich (rôle viewer par défaut ou editor).",
+        "handler": "shareAlbum",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "albumId": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            },
+            "userIds": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+              }
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "viewer",
+                "editor"
+              ],
+              "default": "viewer"
+            }
+          },
+          "required": [
+            "albumId",
+            "userIds"
+          ]
+        }
+      },
+      {
+        "name": "immich_scan_library",
+        "description": "Lance l'analyse d'une bibliothèque externe pour importer les nouveaux fichiers. Charge le serveur.",
+        "handler": "scanLibrary",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "libraryId": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            }
+          },
+          "required": [
+            "libraryId"
+          ]
+        }
+      },
+      {
+        "name": "immich_create_user",
+        "description": "Crée un utilisateur Immich. Le mot de passe est saisi par l'humain sur la carte d'approbation (jamais dans le chat), ni relu ni journalisé.",
+        "handler": "createUser",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "email": {
+              "type": "string",
+              "maxLength": 254
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "password": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "email",
+            "name"
+          ]
+        },
+        "approvalSecrets": {
+          "fields": [
+            "password"
+          ],
+          "bind": [
+            "email",
+            "name"
+          ]
+        }
+      },
+      {
+        "name": "immich_update_user",
+        "description": "Modifie le nom ou le quota (en Go, null = illimité) d'un utilisateur Immich.",
+        "handler": "updateUser",
+        "destructive": false,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "userId": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "quotaGb": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "userId"
+          ]
+        }
+      },
+      {
+        "name": "immich_empty_job",
+        "description": "Vide une file de jobs Immich (empty) ou purge les jobs échoués (clear-failed) : les jobs en attente sont perdus. Validation humaine requise.",
+        "handler": "emptyJob",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "enum": [
+                "thumbnailGeneration",
+                "metadataExtraction",
+                "videoConversion",
+                "smartSearch",
+                "faceDetection",
+                "facialRecognition",
+                "duplicateDetection",
+                "storageTemplateMigration",
+                "migration",
+                "library",
+                "sidecar",
+                "backgroundTask",
+                "search",
+                "notifications",
+                "ocr"
+              ]
+            },
+            "command": {
+              "type": "string",
+              "enum": [
+                "empty",
+                "clear-failed"
+              ],
+              "default": "empty"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      },
+      {
+        "name": "immich_delete_album",
+        "description": "Supprime un album (les photos qu'il contient sont conservées). Validation humaine requise.",
+        "handler": "deleteAlbum",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "albumId": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            }
+          },
+          "required": [
+            "albumId"
+          ]
+        }
+      },
+      {
+        "name": "immich_delete_assets",
+        "description": "Supprime des photos/vidéos (corbeille par défaut ; force=true = suppression définitive et irréversible). Validation humaine requise.",
+        "handler": "deleteAssets",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "assetIds": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 500,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+              }
+            },
+            "force": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "assetIds"
+          ]
+        }
+      },
+      {
+        "name": "immich_delete_user",
+        "description": "Supprime un utilisateur Immich (force=true = suppression immédiate de ses données, irréversible). Validation humaine requise.",
+        "handler": "deleteUser",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "userId": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            },
+            "force": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "userId"
+          ]
+        }
+      },
+      {
+        "name": "immich_delete_library",
+        "description": "Supprime une bibliothèque externe Immich et ses assets référencés (les fichiers sources ne sont pas touchés). Validation humaine requise.",
+        "handler": "deleteLibrary",
+        "destructive": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "libraryId": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            }
+          },
+          "required": [
+            "libraryId"
+          ]
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  },
+  "copilot": {
+    "recipes": [
+      {
+        "id": "photo-library-health",
+        "description": "Check Immich health: storage, library totals, processing queues and failed jobs, restarting a queue on request",
+        "triggers": [
+          "immich",
+          "photos immich",
+          "état immich",
+          "immich jobs",
+          "stockage photos",
+          "immich storage"
+        ],
+        "tools": [
+          "immich_get_status",
+          "immich_get_statistics",
+          "immich_list_jobs",
+          "immich_run_job",
+          "immich_empty_job"
+        ],
+        "steps": [
+          "`immich_get_status`: version, disk usage and job totals.",
+          "`immich_get_statistics` for photo/video counts and usage per user.",
+          "`immich_list_jobs` to find paused or failed queues.",
+          "`immich_run_job` (start/resume) only on explicit request; `immich_empty_job` needs human approval."
+        ]
+      },
+      {
+        "id": "album-management",
+        "description": "Find photos, create and share albums, and clean up albums or assets on request",
+        "triggers": [
+          "album immich",
+          "partager un album",
+          "créer un album",
+          "share album",
+          "find photo immich"
+        ],
+        "tools": [
+          "immich_search_assets",
+          "immich_list_albums",
+          "immich_get_album",
+          "immich_create_album",
+          "immich_add_assets_to_album",
+          "immich_share_album",
+          "immich_list_users",
+          "immich_delete_album",
+          "immich_delete_assets"
+        ],
+        "steps": [
+          "`immich_search_assets` / `immich_list_albums` to locate content.",
+          "`immich_create_album` then `immich_add_assets_to_album`; `immich_list_users` + `immich_share_album` to share.",
+          "Deletions (`immich_delete_album`, `immich_delete_assets`) only on explicit request, trash first (force=false), human approval."
+        ]
+      },
+      {
+        "id": "user-and-library-admin",
+        "description": "Administer Immich users and external libraries: create/update users, scan or remove libraries",
+        "triggers": [
+          "utilisateur immich",
+          "bibliothèque externe",
+          "immich user",
+          "immich library scan"
+        ],
+        "tools": [
+          "immich_list_users",
+          "immich_create_user",
+          "immich_update_user",
+          "immich_delete_user",
+          "immich_list_libraries",
+          "immich_scan_library",
+          "immich_delete_library"
+        ],
+        "steps": [
+          "`immich_list_users` / `immich_list_libraries` for the current state.",
+          "`immich_create_user`: the password is typed by the human on the approval card, never in chat.",
+          "`immich_scan_library` to import new files; deletions only on explicit request (human approval)."
+        ]
+      }
+    ]
+  }
+}

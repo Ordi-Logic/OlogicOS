@@ -1,0 +1,856 @@
+{
+  "id": "ceph",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "database",
+  "category": "storage",
+  "copilot": {
+    "recipes": [
+      {
+        "id": "ceph-diagnostic",
+        "description": "Ceph cluster diagnosis: health checks, OSD, capacity and PG",
+        "triggers": [
+          "ceph health",
+          "santé ceph",
+          "ceph warn",
+          "ceph dégradé",
+          "ceph degraded",
+          "osd down",
+          "ceph plein",
+          "ceph full"
+        ],
+        "tools": [
+          "ceph_get_health",
+          "ceph_get_osds",
+          "ceph_get_pools",
+          "ceph_get_flags"
+        ],
+        "steps": [
+          "`ceph_get_health`: HEALTH status and active checks, quorum, PG states, capacity.",
+          "`ceph_get_osds` to locate down/out OSDs and their host.",
+          "`ceph_get_pools` for pools near capacity.",
+          "`ceph_get_flags` to spot leftover maintenance flags (noout, norebalance)."
+        ]
+      },
+      {
+        "id": "ceph-osd-maintenance",
+        "description": "Take an OSD out for maintenance, with approval",
+        "triggers": [
+          "sors l'osd",
+          "mark osd out",
+          "maintenance osd",
+          "osd out",
+          "remets l'osd"
+        ],
+        "tools": [
+          "ceph_get_osds",
+          "ceph_get_flags",
+          "ceph_set_flags",
+          "ceph_mark_osd"
+        ],
+        "steps": [
+          "`ceph_get_osds` then `ceph_get_flags`.",
+          "Propose `ceph_set_flags` (noout) before a short maintenance, or `ceph_mark_osd` out for a replacement; each action needs approval.",
+          "Verify afterwards with `ceph_get_health`."
+        ]
+      }
+    ]
+  },
+  "connectors": [
+    "rest"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "credentialSlots": [
+      {
+        "id": "auth",
+        "label": {
+          "fr": "Compte du dashboard Ceph",
+          "en": "Ceph dashboard account"
+        },
+        "accepts": [
+          {
+            "type": "username_password",
+            "map": {
+              "username": "username",
+              "password": "password"
+            }
+          }
+        ]
+      }
+    ],
+    "schema": [
+      {
+        "key": "host",
+        "type": "string",
+        "label": "module.fields.host",
+        "required": true
+      },
+      {
+        "key": "port",
+        "type": "number",
+        "label": "module.fields.port",
+        "default": 8443,
+        "min": 1,
+        "max": 65535
+      },
+      {
+        "key": "username",
+        "type": "string",
+        "label": "module.fields.username",
+        "required": true
+      },
+      {
+        "key": "password",
+        "type": "secret",
+        "label": "module.fields.password",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "ignoreSslErrors",
+        "type": "boolean",
+        "label": "module.fields.ignoreSslErrors",
+        "default": false
+      },
+      {
+        "key": "caCert",
+        "type": "string",
+        "label": "module.fields.caCert"
+      },
+      {
+        "key": "readOnlyMode",
+        "type": "boolean",
+        "label": "module.fields.readOnlyMode",
+        "default": true
+      },
+      {
+        "key": "pollingIntervalSec",
+        "type": "number",
+        "label": "module.fields.pollingIntervalSec",
+        "default": 30,
+        "min": 10,
+        "max": 3600
+      },
+      {
+        "key": "capacityWarnPct",
+        "type": "number",
+        "label": "module.fields.capacityWarnPct",
+        "default": 80,
+        "min": 1,
+        "max": 100
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "collectMetrics",
+      "handler": "collectMetrics",
+      "defaultInterval": "10s",
+      "configurable": false
+    }
+  ],
+  "events": [
+    "ceph.down",
+    "ceph.recovered",
+    "ceph.health_changed",
+    "ceph.osd_down",
+    "ceph.osd_up",
+    "ceph.capacity_high",
+    "ceph.metrics",
+    "ceph.action"
+  ],
+  "alertDefinitions": [
+    {
+      "eventKey": "ceph.down",
+      "label": {
+        "fr": "Cluster Ceph injoignable",
+        "en": "Ceph cluster unreachable"
+      },
+      "description": {
+        "fr": "Cluster Ceph injoignable",
+        "en": "Ceph cluster unreachable"
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "critical",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "ceph.health_changed",
+      "label": {
+        "fr": "Santé Ceph modifiée",
+        "en": "Ceph health changed"
+      },
+      "description": {
+        "fr": "Santé Ceph modifiée",
+        "en": "Ceph health changed"
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "ceph.osd_down",
+      "label": {
+        "fr": "OSD arrêté",
+        "en": "OSD down"
+      },
+      "description": {
+        "fr": "OSD arrêté",
+        "en": "OSD down"
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    },
+    {
+      "eventKey": "ceph.capacity_high",
+      "label": {
+        "fr": "Capacité Ceph élevée",
+        "en": "Ceph capacity high"
+      },
+      "description": {
+        "fr": "Capacité Ceph élevée",
+        "en": "Ceph capacity high"
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    }
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "ceph_get_health",
+        "description": "État de santé du cluster Ceph : HEALTH, checks actifs, OSD up/in, quorum MON, PG, capacité, débit.",
+        "handler": "getHealth",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_get_osds",
+        "description": "Liste des OSD (état up/in, poids, utilisation, hôte).",
+        "handler": "getOsds",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_get_pools",
+        "description": "Liste des pools (réplication, PG, application, utilisation).",
+        "handler": "getPools",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_get_flags",
+        "description": "Flags OSD du cluster actuellement positionnés (noout, norebalance…).",
+        "handler": "getFlags",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_get_monitors",
+        "description": "Moniteurs (MON) et état du quorum.",
+        "handler": "getMonitors",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_hosts",
+        "description": "Hôtes de l'orchestrateur cephadm.",
+        "handler": "listHosts",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_services",
+        "description": "Services de l'orchestrateur (mon, mgr, osd, rgw, mds…).",
+        "handler": "listServices",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_daemons",
+        "description": "Démons Ceph (état, hôte, version).",
+        "handler": "listDaemons",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_rbd_images",
+        "description": "Images RBD (pool, taille, features).",
+        "handler": "listRbdImages",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_rbd_snapshots",
+        "description": "Snapshots d'une image RBD.",
+        "handler": "listRbdSnapshots",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "image"
+          ],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_cephfs",
+        "description": "Systèmes de fichiers CephFS et leurs MDS.",
+        "handler": "listCephfs",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_cephfs_clients",
+        "description": "Clients connectés à un CephFS.",
+        "handler": "listCephfsClients",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "fsId": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "fsId"
+          ],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_rgw_users",
+        "description": "Utilisateurs RGW (S3/Swift).",
+        "handler": "listRgwUsers",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_rgw_buckets",
+        "description": "Buckets RGW.",
+        "handler": "listRgwBuckets",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_list_auth_users",
+        "description": "Entités d'authentification cephx (sans leurs clés).",
+        "handler": "listAuthUsers",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "name": "ceph_mark_osd",
+        "description": "Marque un OSD in, out ou down. Écriture : exige readOnlyMode=false.",
+        "handler": "osdMark",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "action": {
+              "enum": [
+                "in",
+                "out",
+                "down"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "action"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_reweight_osd",
+        "description": "Change le poids de réajustement (0–1) d'un OSD ; déclenche un rééquilibrage.",
+        "handler": "osdReweight",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "weight": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "id",
+            "weight"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_scrub_osd",
+        "description": "Lance un scrub (ou deep-scrub) sur un OSD.",
+        "handler": "osdScrub",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "deep": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": false
+      },
+      {
+        "name": "ceph_set_flags",
+        "description": "Remplace l'ensemble des flags OSD du cluster (liste complète voulue).",
+        "handler": "setFlags",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "flags": {
+              "type": "array",
+              "maxItems": 11,
+              "items": {
+                "type": "string",
+                "maxLength": 20
+              }
+            }
+          },
+          "required": [
+            "flags"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_create_pool",
+        "description": "Crée un pool (replicated ou erasure).",
+        "handler": "createPool",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "poolType": {
+              "enum": [
+                "replicated",
+                "erasure"
+              ]
+            },
+            "pgNum": {
+              "type": "integer"
+            },
+            "size": {
+              "type": "integer"
+            },
+            "application": {
+              "enum": [
+                "rbd",
+                "cephfs",
+                "rgw"
+              ]
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_edit_pool",
+        "description": "Modifie size ou pg_num d'un pool.",
+        "handler": "editPool",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "size": {
+              "type": "integer"
+            },
+            "pgNum": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_delete_pool",
+        "description": "Supprime un pool et ses données. `confirm` doit répéter le nom exact.",
+        "handler": "deletePool",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "confirm": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "name",
+            "confirm"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_create_rbd_snapshot",
+        "description": "Crée un snapshot d'une image RBD.",
+        "handler": "createRbdSnapshot",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "snapshot": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "image",
+            "snapshot"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": false
+      },
+      {
+        "name": "ceph_delete_rbd_snapshot",
+        "description": "Supprime un snapshot RBD.",
+        "handler": "deleteRbdSnapshot",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "snapshot": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "image",
+            "snapshot"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_rollback_rbd_snapshot",
+        "description": "Restaure une image RBD à l'état d'un snapshot (écrase les données courantes).",
+        "handler": "rollbackRbdSnapshot",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "snapshot": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "image",
+            "snapshot"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_delete_rbd_image",
+        "description": "Supprime une image RBD. `confirm` doit répéter la spec exacte pool/image.",
+        "handler": "deleteRbdImage",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "confirm": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "image",
+            "confirm"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_evict_cephfs_client",
+        "description": "Expulse un client CephFS.",
+        "handler": "evictCephfsClient",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "fsId": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "clientId": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "fsId",
+            "clientId"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_create_rgw_user",
+        "description": "Crée un utilisateur RGW (les clés générées ne sont pas renvoyées).",
+        "handler": "createRgwUser",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "uid": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "displayName": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "uid"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_delete_rgw_user",
+        "description": "Supprime un utilisateur RGW. `confirm` doit répéter l'uid.",
+        "handler": "deleteRgwUser",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "uid": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "confirm": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "uid",
+            "confirm"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_delete_rgw_bucket",
+        "description": "Supprime un bucket RGW (vide). `confirm` doit répéter le nom.",
+        "handler": "deleteRgwBucket",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "bucket": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "confirm": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "bucket",
+            "confirm"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_delete_auth_user",
+        "description": "Supprime une entité cephx (ex. client.app). `confirm` doit répéter le nom.",
+        "handler": "deleteAuthUser",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "entity": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "confirm": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          "required": [
+            "entity",
+            "confirm"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      },
+      {
+        "name": "ceph_daemon_action",
+        "description": "Démarre, arrête, redémarre ou redéploie un démon (orchestrateur cephadm).",
+        "handler": "daemonAction",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "daemon": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "action": {
+              "enum": [
+                "start",
+                "stop",
+                "restart",
+                "redeploy"
+              ]
+            }
+          },
+          "required": [
+            "daemon",
+            "action"
+          ],
+          "additionalProperties": false
+        },
+        "destructive": true
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {}
+  }
+}

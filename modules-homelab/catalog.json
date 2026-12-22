@@ -67,6 +67,19 @@
       "category": "iot"
     },
     {
+      "id": "immich",
+      "name": {
+        "fr": "Immich",
+        "en": "Immich"
+      },
+      "description": {
+        "fr": "Photothèque Immich : supervision, albums, utilisateurs, bibliothèques externes et files de traitement.",
+        "en": "Immich photo library: monitoring, albums, users, external libraries and processing queues."
+      },
+      "version": "1.0.0",
+      "category": "media"
+    },
+    {
       "id": "it-tools",
       "name": {
         "fr": "Boîte à Outils TI",

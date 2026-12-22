@@ -5,7 +5,7 @@ import https from 'node:https';
 import { randomUUID } from 'node:crypto';
 
 /** Ports sondés → type d'équipement probable (moduleId du catalogue). Le cœur reste agnostique : simple table de suggestion. */
-export const PROBE_PORTS = [22, 80, 443, 1433, 2375, 2376, 3306, 5432, 8006, 8096, 8123, 8080, 9090, 27017, 32400, 11434];
+export const PROBE_PORTS = [22, 80, 443, 1433, 1521, 2375, 2376, 3306, 5432, 8006, 8096, 8123, 8080, 9090, 27017, 32400, 11434];
 const WEB_PORTS = new Set([80, 443, 8006, 8096, 8123, 8080, 9090, 32400]);
 const TLS_PORTS = new Set([443, 8006]);
 const MAX_HOSTS = 1024; // /22
@@ -99,6 +99,7 @@ export function classify(openPorts, banners, has = () => true) {
   if (open.has(3306)) add('mysql-manager', 'port 3306');
   if (open.has(5432)) add('postgres-manager', 'port 5432');
   if (open.has(1433)) add('sqlserver-manager', 'port 1433');
+  if (open.has(1521)) add('oracle-manager', 'port 1521');
   if (open.has(27017)) add('mongodb-manager', 'port 27017');
   if (open.has(2375) || open.has(2376)) add('docker-manager', 'docker api');
   if (open.has(22) && !out.length) add('linux-host-monitor', 'ssh', 'low');

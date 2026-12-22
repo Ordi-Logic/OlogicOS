@@ -27,7 +27,7 @@ export interface Overview {
 }
 
 // ── Section « base de données » ──
-export type DbModuleId = 'postgres-manager' | 'mysql-manager' | 'sqlserver-manager' | 'mongodb-manager';
+export type DbModuleId = 'postgres-manager' | 'mysql-manager' | 'sqlserver-manager' | 'oracle-manager' | 'mongodb-manager';
 export type DbMode = 'table' | 'sql' | 'find' | 'aggregate';
 export interface DbInstance { moduleId: DbModuleId; engine: string; modes: DbMode[]; instanceId: string; name: string; status: string }
 export interface DbSchema { databases?: string[]; objects?: { schema?: string; name: string; kind: string }[]; fields?: { name: string; type: string }[] }

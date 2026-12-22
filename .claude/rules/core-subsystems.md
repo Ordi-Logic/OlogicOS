@@ -14,7 +14,7 @@ Contexte : `CLAUDE.md` §5 (index).
 - **Hub d'intégrations (`core/backend/src/integrations/`) :** SMTP, S3, Drive, SFTP, notifications chiffrés (`crypto:rotate`). UI : `IntegrationPicker`.
 - **Mises à jour GitHub (`core/backend/src/updater/`) :** SemVer strict, build en staging + chien de garde `updater-watchdog.mjs`. Docker : webhook uniquement. Détails : `docs/mise-a-jour.md`.
 - **Règles d'alertes (`core/backend/src/alerts/`) :** `alertDefinitions[]` dans le manifeste, Gatekeeper anti-battement dans `incident-center`. Détails : `docs/regles-alertes.md`.
-- **Pilotes paresseux (`connectors/lazy.js`) :** `ssh2`, `net-snmp`, `mssql`, `pg`, `mysql2`, `dockerode`, `ldapts` chargés à la première utilisation ; jamais d'import statique d'un pilote dans le code de production. Détails : `docs/scalabilite.md`.
+- **Pilotes paresseux (`connectors/lazy.js`) :** `ssh2`, `net-snmp`, `mssql`, `pg`, `mysql2`, `oracledb`, `dockerode`, `ldapts` chargés à la première utilisation ; jamais d'import statique d'un pilote dans le code de production. Détails : `docs/scalabilite.md`.
 - **Scalabilité (`core/backend/src/events/`, `write-buffer.js`) :** étalement déterministe, concurrence par protocole, circuit breaker, buffer d'écriture groupé. Détails : `docs/scalabilite.md`.
 - **Vue mobile Pocket PWA :** contribution via `ui.pocket` et `useIsPocket()`. Détails : `docs/pocket-pwa.md`.
 - **Premier démarrage & Setup Mode (`bootstrap/`, `setup/`) :** zéro config, `autoSecrets.js`, mode `setup-only` si Mongo injoignable, verrou atomique dès qu'un admin existe.

@@ -42,6 +42,10 @@ Un module n'accède qu'aux connecteurs déclarés dans la clé `connectors` de s
   - Garde-fous intégrés : IPv4 littérale uniquement ; `127/8`, `169.254/16`, `0/8`, multicast et réservés **toujours refusés** ; plages publiques refusées sauf `ALLOW_PUBLIC_SCAN=true` ; bannière ≤ 2 Kio nettoyée ; sémaphore global de 250. Tests : injecter `createNetConnector({ allowLoopback: true })` via `createConnectors({ overrides })`.
 - **`mongo`** :
   - Base MongoDB **externe** (`withDb(target, fn)`, `ping`). Ne pas confondre avec `ctx.db` (base interne isolée par module).
+- **`oracle`** :
+  - Oracle Database **externe** (12.1+), paquet npm officiel `oracledb` en mode **Thin** (JS pur, aucun Oracle Instant Client ; ne jamais appeler `initOracleClient`). `withPool(target { host, port?, serviceName | sid, username, password, tls?, timeoutMs }, ({ query, userQuery, kill }) => …)`.
+  - `query(sql, binds, { timeoutMs, maxRows })` : SQL interne (v$/dba_), liaisons nommées `:nom` ou positionnelles ; `userQuery(sql, { readOnly, maxRows, binds })` : SQL d'origine utilisateur, en lecture seule `SET TRANSACTION READ ONLY` puis ROLLBACK (le moteur refuse écritures et DDL, ORA-01456) ; `kill(sid, serial, inst?)` → `ALTER SYSTEM KILL SESSION` (entiers validés, session de supervision protégée). Colonnes en MAJUSCULES (casse native).
+  - Un pool borné (`poolMax` 3) par cible, fermé après `idleMs`. Erreurs : `ConnectorError` (`AUTH`, `TIMEOUT`, `CONNECT`, `TLS`, `PERMISSION`, `SYNTAX`, `READ_ONLY`, `DEADLOCK`…), jamais le message brut. Limite : le PL/SQL en transaction autonome n'est pas borné par `READ ONLY` → compte de supervision sans droit d'écriture.
 - **`mssql`** :
   - SQL Server **externe**. `withPool(target { host, port | instanceName, username, password, database?, encrypt, trustServerCertificate, timeoutMs }, ({ query }) => …)` ; `query(sql, params, { timeoutMs, maxRows, rollback })` → `{ rows, columns, truncated }` (paramètres `@nom` uniquement, `rollback: true` annule la transaction, jamais de `USE`).
 

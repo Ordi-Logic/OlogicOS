@@ -33,6 +33,7 @@ export const DB_MODULES = {
   'postgres-manager': { tool: 'postgres_manager', engine: 'PostgreSQL', modes: ['table', 'sql'] },
   'mysql-manager': { tool: 'mysql_manager', engine: 'MySQL / MariaDB', modes: ['table', 'sql'] },
   'sqlserver-manager': { tool: 'sqlserver_manager', engine: 'SQL Server', modes: ['table', 'sql'] },
+  'oracle-manager': { tool: 'oracle_manager', engine: 'Oracle', modes: ['table', 'sql'] },
   'mongodb-manager': { tool: 'mongodb_manager', engine: 'MongoDB', modes: ['find', 'aggregate'] },
 };
 export const FILTER_OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'isNull', 'notNull'];

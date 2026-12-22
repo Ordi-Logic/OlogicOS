@@ -1,5 +1,5 @@
-const DEFAULT_PORT = { postgres: 5432, mysql: 3306, mssql: 1433 };
-const ENGINES = new Set(['postgres', 'mongodb', 'mysql', 'mssql']);
+const DEFAULT_PORT = { postgres: 5432, mysql: 3306, mssql: 1433, oracle: 1521 };
+const ENGINES = new Set(['postgres', 'mongodb', 'mysql', 'mssql', 'oracle']);
 
 /** Fédération de bases de données : seuls les modules qui déclarent `federation.database` (opt-in) exposent leurs instances comme magasins de données pour un autre module ; aucun nom codé en dur. */
 export function createDbFederation({ registry, listInstances, getInstanceAny }) {
@@ -33,6 +33,7 @@ export function createDbFederation({ registry, listInstances, getInstanceAny }) 
       const port = Number.isInteger(num) && num > 0 ? num : DEFAULT_PORT[m.engine];
       if (m.engine === 'mysql') return { engine: 'mysql', name: inst.name, host: c[m.hostKey], port, username: c[m.usernameKey], password: c[m.passwordKey] ?? '', sslEnabled: m.sslKey ? c[m.sslKey] === true : false, ignoreSslErrors: m.ignoreSslErrorsKey ? c[m.ignoreSslErrorsKey] !== false : true };
       if (m.engine === 'mssql') return { engine: 'mssql', name: inst.name, host: c[m.hostKey], port, instanceName: (m.instanceKey && c[m.instanceKey]) || undefined, username: c[m.usernameKey], password: c[m.passwordKey] ?? '', encrypt: m.encryptKey ? c[m.encryptKey] !== false : true, trustServerCertificate: m.trustCertKey ? c[m.trustCertKey] === true : false };
+      if (m.engine === 'oracle') return { engine: 'oracle', name: inst.name, host: c[m.hostKey], port, serviceName: (m.serviceKey && c[m.serviceKey]) || undefined, sid: (m.sidKey && c[m.sidKey]) || undefined, username: c[m.usernameKey], password: c[m.passwordKey] ?? '', tls: m.tlsKey ? c[m.tlsKey] === true : false };
       return { engine: 'postgres', name: inst.name, host: c[m.hostKey], port, username: c[m.usernameKey], password: c[m.passwordKey] ?? '', sslMode: (m.sslModeKey && c[m.sslModeKey]) || 'prefer' };
     },
   };

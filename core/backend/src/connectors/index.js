@@ -7,12 +7,13 @@ import { createIpmiConnector } from './ipmi.js';
 import { createMssqlConnector } from './mssql.js';
 import { createPgConnector } from './pg.js';
 import { createMysqlConnector } from './mysql.js';
+import { createOracleConnector } from './oracle.js';
 import { createNetConnector } from './net.js';
 import { createDockerConnector } from './docker.js';
 import { createWebsocketConnector } from './websocket.js';
 import { createWinrmConnector } from './winrm/index.js';
 
-export const CONNECTOR_NAMES = ['rest', 'ssh', 'telnet', 'snmp', 'mongo', 'ipmi', 'mssql', 'pg', 'mysql', 'net', 'docker', 'websocket', 'winrm'];
+export const CONNECTOR_NAMES = ['rest', 'ssh', 'telnet', 'snmp', 'mongo', 'ipmi', 'mssql', 'pg', 'mysql', 'oracle', 'net', 'docker', 'websocket', 'winrm'];
 
 /** Passerelle mutualisée : un seul jeu de connecteurs (et de pools) partagé par tous les modules. */
 export function createConnectors({ log, overrides = {}, options = {} } = {}) {
@@ -26,6 +27,7 @@ export function createConnectors({ log, overrides = {}, options = {} } = {}) {
     mssql: createMssqlConnector(),
     pg: createPgConnector(),
     mysql: createMysqlConnector(),
+    oracle: createOracleConnector(),
     net: createNetConnector(),
     docker: createDockerConnector({ log }),
     websocket: createWebsocketConnector(),

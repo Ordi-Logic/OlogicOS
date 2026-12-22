@@ -1,4 +1,4 @@
-// Séries alimentées par une base de données (PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB).
+// Séries alimentées par une base de données (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, MongoDB).
 // Même contrat que le Report builder : outils MCP internes `<module>_report_extract` / `_report_introspect` (lecture seule),
 // appelés via `ctx.mcp` (permission `mcp:invoke`). Aucun accès direct à une base ; aucune requête ne modifie quoi que ce soit.
 
@@ -6,6 +6,7 @@ export const DB_MODULES = {
   'postgres-manager': { tool: 'postgres_manager', engine: 'PostgreSQL', modes: ['table', 'sql'] },
   'mysql-manager': { tool: 'mysql_manager', engine: 'MySQL / MariaDB', modes: ['table', 'sql'] },
   'sqlserver-manager': { tool: 'sqlserver_manager', engine: 'SQL Server', modes: ['table', 'sql'] },
+  'oracle-manager': { tool: 'oracle_manager', engine: 'Oracle', modes: ['table', 'sql'] },
   'mongodb-manager': { tool: 'mongodb_manager', engine: 'MongoDB', modes: ['find', 'aggregate'] },
 };
 export const isDbModule = (id) => Object.prototype.hasOwnProperty.call(DB_MODULES, id);

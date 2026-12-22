@@ -1,0 +1,178 @@
+{
+  "module": {
+    "name": "Immich",
+    "description": "Photothèque Immich : supervision, albums, utilisateurs, bibliothèques externes et files de traitement.",
+    "fields": {
+      "instanceName": "Nom de l'instance",
+      "baseUrl": "URL d'Immich",
+      "apiKey": "Clé API",
+      "ignoreSslErrors": "Ignorer les erreurs de certificat TLS",
+      "pollingIntervalSec": "Intervalle de collecte (s)",
+      "storageAlertThreshold": "Seuil d'alerte stockage (%)"
+    }
+  },
+  "title": "Immich",
+  "refresh": "Actualiser",
+  "cancel": "Annuler",
+  "confirm": "Confirmer",
+  "save": "Enregistrer",
+  "actions": "Actions",
+  "no": "Non",
+  "loading": "Chargement…",
+  "never": "Aucune collecte pour l'instant.",
+  "lastCollect": "Dernière collecte : {{time}}",
+  "loadError": "Impossible de charger les données.",
+  "empty": "Aucune instance Immich. Ajoutez-en une depuis le catalogue.",
+  "widget": {
+    "title": "Immich",
+    "aggregate": "Toutes les instances",
+    "photos": "Photos",
+    "videos": "Vidéos",
+    "storage": "Stockage",
+    "jobs": "Jobs : {{active}} actifs, {{waiting}} en attente",
+    "failed": "{{count}} en échec"
+  },
+  "workspace": {
+    "title": "Espace de travail"
+  },
+  "tabs": {
+    "overview": "Vue d'ensemble",
+    "albums": "Albums",
+    "users": "Utilisateurs",
+    "libraries": "Bibliothèques",
+    "jobs": "Jobs"
+  },
+  "sections": {
+    "storage": "stockage",
+    "statistics": "statistiques (clé administrateur requise)",
+    "jobs": "jobs"
+  },
+  "overview": {
+    "photos": "Photos",
+    "videos": "Vidéos",
+    "usage": "Espace utilisé",
+    "disk": "Disque",
+    "user": "Utilisateur",
+    "quota": "Quota",
+    "unlimited": "Illimité",
+    "unavailable": "Données indisponibles : {{sections}}."
+  },
+  "albums": {
+    "newName": "Nom du nouvel album",
+    "create": "Créer",
+    "empty": "Aucun album.",
+    "name": "Album",
+    "assets": "Éléments",
+    "owner": "Propriétaire",
+    "shared": "Partagé",
+    "sharedWith": "Avec {{count}} utilisateur(s)",
+    "delete": "Supprimer",
+    "deleteTitle": "Supprimer l'album",
+    "deleteWarning": "L'album « {{name}} » sera supprimé. Les photos qu'il contient sont conservées."
+  },
+  "users": {
+    "name": "Nom",
+    "email": "Courriel",
+    "password": "Mot de passe (8 caractères min.)",
+    "create": "Créer",
+    "role": "Rôle",
+    "admin": "Administrateur",
+    "user": "Utilisateur",
+    "quota": "Quota",
+    "delete": "Supprimer",
+    "deleteTitle": "Supprimer l'utilisateur",
+    "deleteWarning": "L'utilisateur « {{name}} » sera supprimé ; ses données seront purgées après le délai de rétention d'Immich."
+  },
+  "libraries": {
+    "empty": "Aucune bibliothèque externe.",
+    "name": "Bibliothèque",
+    "assets": "Éléments",
+    "paths": "Dossiers d'import",
+    "scan": "Analyser",
+    "scanStarted": "Analyse de « {{name}} » lancée.",
+    "delete": "Supprimer",
+    "deleteTitle": "Supprimer la bibliothèque",
+    "deleteWarning": "La bibliothèque « {{name}} » et ses éléments référencés seront retirés d'Immich. Les fichiers sources ne sont pas touchés."
+  },
+  "jobs": {
+    "name": "File",
+    "active": "Actifs",
+    "waiting": "En attente",
+    "failed": "Échecs",
+    "state": "État",
+    "paused": "En pause",
+    "running": "En cours",
+    "idle": "Inactive",
+    "pause": "Pause",
+    "resume": "Reprendre",
+    "start": "Lancer",
+    "empty": "Vider",
+    "clearFailed": "Purger les échecs",
+    "confirmTitle": "Confirmer l'action sur la file",
+    "confirmWarning": "Les jobs concernés de la file « {{name}} » seront perdus.",
+    "names": {
+      "thumbnailGeneration": "Miniatures",
+      "metadataExtraction": "Extraction des métadonnées",
+      "videoConversion": "Conversion vidéo",
+      "smartSearch": "Recherche intelligente",
+      "faceDetection": "Détection de visages",
+      "facialRecognition": "Reconnaissance faciale",
+      "duplicateDetection": "Détection de doublons",
+      "storageTemplateMigration": "Migration du modèle de stockage",
+      "migration": "Migration",
+      "library": "Bibliothèques",
+      "sidecar": "Fichiers sidecar",
+      "backgroundTask": "Tâches de fond",
+      "search": "Recherche",
+      "notifications": "Notifications",
+      "ocr": "OCR"
+    }
+  },
+  "settings": {
+    "title": "Paramètres",
+    "close": "Fermer",
+    "required": "Champ obligatoire",
+    "urlFormat": "URL http(s) valide, sans identifiants",
+    "range": "Entre {{min}} et {{max}}",
+    "secretUnchanged": "Laisser vide pour conserver la clé actuelle",
+    "test": "Tester la connexion",
+    "testing": "Test en cours…",
+    "testOk": "Connexion réussie — Immich {{version}}",
+    "testFail": "Échec : {{reason}}",
+    "saveError": "Enregistrement impossible."
+  },
+  "errors": {
+    "error": "Erreur inattendue",
+    "AUTH": "Clé API refusée",
+    "FORBIDDEN": "Droits insuffisants (clé administrateur requise)",
+    "NOT_FOUND": "Élément introuvable",
+    "TIMEOUT": "Délai dépassé",
+    "CONNECT": "Serveur injoignable",
+    "PROTOCOL": "Réponse inattendue du serveur",
+    "invalid_input": "Valeur invalide",
+    "invalid_target": "URL invalide",
+    "invalid_request": "Requête refusée par Immich",
+    "token_required": "Saisissez la clé API pour tester une autre URL"
+  },
+  "live": {
+    "on": "En direct",
+    "off": "Hors direct"
+  },
+  "events": {
+    "metrics": "Métriques collectées",
+    "server": {
+      "offline": "Serveur hors ligne",
+      "recovered": "Serveur rétabli"
+    },
+    "storage": {
+      "high": "Stockage presque plein",
+      "recovered": "Stockage normalisé"
+    },
+    "jobs": {
+      "failed": "Jobs en échec"
+    },
+    "action": "Action effectuée"
+  },
+  "eventDetails": {},
+  "eventActions": {}
+}

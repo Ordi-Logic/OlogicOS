@@ -1,0 +1,215 @@
+{
+  "module": {
+    "name": "SeaweedFS",
+    "description": "Stockage objet distribué : supervision, identités S3, buckets, volumes et installation Docker ou native.",
+    "fields": {
+      "masterUrl": "URL du maître (ex. http://hôte:9333)",
+      "filerUrl": "URL du filer (ex. http://hôte:8888)",
+      "s3Endpoint": "Point d'accès S3 (ex. http://hôte:8333)",
+      "s3Region": "Région S3",
+      "deployMode": "Exécution de weed shell",
+      "sshTarget": "Identifiant de la cible SSH (configuration)",
+      "containerName": "Nom du conteneur (mode Docker)",
+      "weedPath": "Chemin du binaire weed (mode natif)",
+      "useSudo": "Utiliser sudo",
+      "warnPct": "Seuil d'alerte capacité (%)",
+      "critPct": "Seuil critique capacité (%)",
+      "interval": "Intervalle de collecte"
+    },
+    "options": {
+      "deployMode": {
+        "external": "Externe (lecture seule)",
+        "docker": "Conteneur Docker (SSH)",
+        "native": "Natif (SSH)"
+      }
+    }
+  },
+  "widget": {
+    "title": "SeaweedFS",
+    "aggregate": "Toutes les instances",
+    "healthy": "en bonne santé"
+  },
+  "workspace": {
+    "title": "SeaweedFS",
+    "empty": "Aucune instance SeaweedFS.",
+    "add": "Ajouter une instance"
+  },
+  "tabs": {
+    "status": "État",
+    "volumes": "Volumes",
+    "buckets": "Buckets",
+    "identities": "Identités S3",
+    "install": "Installation"
+  },
+  "status": {
+    "leader": "Leader du maître",
+    "version": "Version",
+    "nodes": "Serveurs de volumes",
+    "used": "Occupation",
+    "volumes": "Volumes",
+    "files": "fichiers",
+    "filer": "Filer",
+    "s3": "Passerelle S3",
+    "up": "En ligne",
+    "down": "Hors ligne"
+  },
+  "issues": {
+    "MASTER_UNREACHABLE": "Maître injoignable",
+    "NO_VOLUME_SERVER": "Aucun serveur de volumes",
+    "CAPACITY_HIGH": "Capacité élevée",
+    "VOLUMES_READONLY": "Volumes en lecture seule",
+    "FILER_DOWN": "Filer injoignable",
+    "S3_DOWN": "S3 injoignable"
+  },
+  "volumes": {
+    "grow": "Créer un volume",
+    "vacuum": "Compacter",
+    "node": "Nœud",
+    "size": "Taille",
+    "replication": "Réplication",
+    "readOnly": "lecture seule"
+  },
+  "buckets": {
+    "name": "Nom du bucket",
+    "toFileManager": "Ajouter au gestionnaire de fichiers",
+    "confirmDelete": "Supprimer le bucket « {{bucket}} » et tout son contenu ?",
+    "sourceCreated": "Source créée dans le gestionnaire de fichiers pour « {{bucket}} » (accès opérateur/IA à ouvrir par un administrateur)."
+  },
+  "identities": {
+    "name": "Nom de l'identité",
+    "bucket": "Limiter à un bucket (facultatif)",
+    "keys": "clé(s)",
+    "showOnce": "Notez ces clés maintenant : le secret ne sera plus affiché.",
+    "confirmDelete": "Supprimer l'identité « {{name}} » ?"
+  },
+  "install": {
+    "hint": "Installe SeaweedFS sur des machines Linux déclarées (SSH), root ou sudo requis. Les binaires natifs sont téléchargés depuis GitHub sans vérification de somme.",
+    "name": "Nom de l'instance OlogicOS",
+    "topology": "Topologie",
+    "server": "Mono-nœud (weed server)",
+    "cluster": "Cluster (master, volume, filer, S3)",
+    "method": "Méthode de déploiement",
+    "native": "Natif (systemd)",
+    "version": "Version de SeaweedFS",
+    "replication": "Réplication par défaut",
+    "target": "Machine (cible SSH)",
+    "chooseTarget": "Choisir une machine",
+    "start": "Installer",
+    "status": {
+      "running": "En cours",
+      "completed": "Terminé",
+      "failed": "Échec"
+    },
+    "versionHint": "« latest » ou un numéro (ex. 3.80)",
+    "replicationHint": "3 chiffres : autre centre, autre rack, même rack (000 = aucune)",
+    "dataDir": "Dossier de données",
+    "maxVolumes": "Volumes max",
+    "maxVolumesHint": "Par serveur de volumes (défaut 100)",
+    "addMachine": "Ajouter une machine",
+    "removeMachine": "Retirer",
+    "roles": {
+      "empty": "Aucune machine pour ce rôle.",
+      "master": {
+        "title": "Maîtres (master)",
+        "hint": "Coordonnent le cluster et la topologie. Nombre impair requis : 1, 3 ou 5 (quorum)."
+      },
+      "volume": {
+        "title": "Serveurs de volumes (volume)",
+        "hint": "Stockent les données. Au moins un ; ajoutez des machines pour la capacité et la réplication."
+      },
+      "filer": {
+        "title": "Filers (filer)",
+        "hint": "Espace de noms (dossiers, buckets). Plusieurs filers exigent un magasin de métadonnées partagé (ci-dessous)."
+      },
+      "s3": {
+        "title": "Passerelles S3 (s3)",
+        "hint": "Point d'accès S3. Chaque passerelle utilise le filer de sa machine, sinon le premier de la liste."
+      }
+    },
+    "store": {
+      "title": "Magasin de métadonnées du filer",
+      "hint": "Par défaut chaque filer garde ses métadonnées en local (LevelDB). Pour plusieurs filers, choisissez une base PostgreSQL ou MongoDB déjà déclarée dans OlogicOS : ses identifiants sont lus côté serveur et écrits en lecture réservée sur les machines du filer.",
+      "source": "Base de données",
+      "embedded": "Intégré au filer (LevelDB local)",
+      "none": "Aucune instance PostgreSQL ou MongoDB disponible.",
+      "database": "Nom de la base",
+      "dbHint": {
+        "postgres": "La base doit déjà exister ; SeaweedFS crée ses tables.",
+        "mongodb": "Créée automatiquement par MongoDB."
+      }
+    },
+    "problems": {
+      "pickTargets": "Choisissez une machine pour chaque ligne.",
+      "masterCount": "Le nombre de maîtres doit être 1, 3 ou 5.",
+      "needVolume": "Ajoutez au moins un serveur de volumes.",
+      "s3NeedsFiler": "Une passerelle S3 nécessite au moins un filer.",
+      "filerStoreRequired": "Plusieurs filers exigent un magasin de métadonnées PostgreSQL ou MongoDB.",
+      "duplicate": "Un même rôle ne peut pas être placé deux fois sur la même machine.",
+      "dbName": "Nom de base invalide (lettres, chiffres, _ et - ; 63 max)."
+    }
+  },
+  "actions": {
+    "apply": "Appliquer",
+    "create": "Créer",
+    "delete": "Supprimer",
+    "close": "Fermer"
+  },
+  "settings": {
+    "title": "Configuration",
+    "close": "Fermer"
+  },
+  "errors": {
+    "FAILED": "Opération impossible.",
+    "UNREACHABLE": "Cluster injoignable.",
+    "NOT_FOUND": "Introuvable.",
+    "INVALID_INPUT": "Entrée invalide.",
+    "INVALID_CONFIG": "Configuration invalide.",
+    "NO_FILER": "Aucun filer configuré.",
+    "NO_S3": "Aucun point d'accès S3 configuré.",
+    "NO_SSH_TARGET": "Cible SSH introuvable (configurez « Identifiant de la cible SSH »).",
+    "SHELL_UNAVAILABLE": "Action indisponible : configurez l'exécution de weed shell (Docker ou natif) et la cible SSH.",
+    "SSH_UNREACHABLE": "Machine SSH injoignable.",
+    "SUDO_REQUIRED": "Droits root ou sudo requis.",
+    "SHELL_FAILED": "La commande SeaweedFS a échoué.",
+    "IDENTITY_EXISTS": "Identité déjà existante.",
+    "BUCKET_EXISTS": "Bucket déjà existant.",
+    "PROVISION_FAILED": "Création de la source impossible.",
+    "LICENSE_LIMIT": "Limite de licence atteinte.",
+    "UNSUPPORTED": "Non pris en charge.",
+    "INSTALL_IN_PROGRESS": "Une installation est déjà en cours.",
+    "SERVER_ALONE": "Le mode mono-nœud n'accepte qu'un composant.",
+    "MASTER_COUNT": "1, 3 ou 5 maîtres requis.",
+    "NEED_VOLUME": "Au moins un serveur de volumes requis.",
+    "S3_NEEDS_FILER": "S3 exige un filer.",
+    "DUPLICATE_COMPONENT": "Composant en double sur une même machine.",
+    "UNSUPPORTED_TARGET": "La cible doit être Linux.",
+    "DOCKER_MISSING": "Docker absent de la machine.",
+    "ALREADY_DEPLOYED": "Déjà installé sur cette machine.",
+    "PORT_IN_USE": "Port déjà utilisé.",
+    "UNSUPPORTED_ARCH": "Architecture non prise en charge.",
+    "SYSTEMD_MISSING": "systemd absent.",
+    "CURL_MISSING": "curl absent.",
+    "INSTALL_FAILED": "Installation échouée.",
+    "READY_TIMEOUT": "Le cluster n'a pas démarré à temps.",
+    "INSTANCE_CREATE_FAILED": "Création de l'instance impossible.",
+    "FILER_STORE_REQUIRED": "Plusieurs filers exigent un magasin de métadonnées PostgreSQL ou MongoDB.",
+    "STORE_NEEDS_FILER": "Un magasin de métadonnées nécessite un filer.",
+    "DB_FEDERATION_UNAVAILABLE": "Les bases de données OlogicOS ne sont pas accessibles depuis ce module.",
+    "DB_SOURCE_NOT_FOUND": "Instance de base de données introuvable."
+  },
+  "events": {
+    "cluster_down": "Cluster SeaweedFS injoignable",
+    "cluster_recovered": "Cluster SeaweedFS rétabli",
+    "capacity_high": "Capacité presque atteinte",
+    "node_lost": "Serveur de volumes perdu",
+    "volume_readonly": "Volume en lecture seule",
+    "s3_down": "Passerelle S3 injoignable",
+    "install_done": "Installation terminée",
+    "capacity_recovered": "Capacité rétablie",
+    "node_recovered": "Serveur de volumes rétabli",
+    "s3_recovered": "Passerelle S3 rétablie",
+    "install_aborted": "Installation interrompue"
+  },
+  "eventDetails": {},
+  "eventActions": {}
+}

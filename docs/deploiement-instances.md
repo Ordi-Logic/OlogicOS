@@ -36,5 +36,8 @@ Codes d'échec génériques : `POST_DEPLOY_FAILED`, `INVALID_METHOD`, `UNSUPPORT
 - Aucune désinstallation automatique ni « Nettoyer » : retirer les paquets reste une action manuelle. Le pare-feu de la machine n'est pas modifié.
 - Recettes natives : `docker-manager` (script officiel get.docker.com, groupe `docker` pour l'utilisateur SSH) et `mysql-manager` (MariaDB, écoute 0.0.0.0, utilisateur `ologicos` créé avec un mot de passe généré). MariaDB/Docker natifs n'ont pas été essayés sur un vrai hôte : seuls le script produit et la configuration d'instance sont testés.
 
+## SeaweedFS
+`seaweedfs` : recette Docker mono-nœud (`weed server -filer -s3`) ; natif et cluster via l'installeur du module (`docs/seaweedfs.md`).
+
 ## Limites actuelles
 État de suivi en mémoire (100 derniers, perdu au redémarrage) ; instance créée sur le maître (pas de `satelliteId`). Aucune des étapes ci-dessus n'a été essayée sur un vrai hôte (tests avec Docker/SSH/HTTP simulés).

@@ -2,6 +2,7 @@
   "id": "postgres-manager",
   "version": "1.0.0",
   "apiVersion": 1,
+  "federation": { "database": { "engine": "postgres", "hostKey": "host", "portKey": "port", "usernameKey": "username", "passwordKey": "password", "sslModeKey": "sslMode" } },
   "collections": [
     {
       "name": "samples",

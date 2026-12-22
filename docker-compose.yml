@@ -11,8 +11,8 @@ services:
       - "${OLOGICOS_PORT:-3000}:3000"
       # Canal des satellites (TLS, séparé de l'interface web) : à ouvrir uniquement vers les sites distants.
       - "${OLOGICOS_SATELLITE_PUBLISH_PORT:-3001}:3001"
-      # Modules « serveur » (web-server, smb-server, ftp-server, sftp-server) : publiez ici les ports de vos sites, ex. "8080-8090:8080-8090" (plage autorisée : OLOGICOS_SERVER_PORT_RANGE).
-      # Ports standard (web-server 80/443, smb-server 445…) : autorisés par défaut, publiez-les ici, ex. "80:80", "443:443", "445:445".
+      # Modules « serveur » (web-server, smb-server, nfs-server, ftp-server, sftp-server) : publiez ici les ports de vos sites, ex. "8080-8090:8080-8090" (plage autorisée : OLOGICOS_SERVER_PORT_RANGE).
+      # Ports standard (web-server 80/443, smb-server 445, nfs-server 2049/111…) : autorisés par défaut, publiez-les ici, ex. "80:80", "443:443", "445:445", "2049:2049".
     env_file:
       - path: .env
         required: false

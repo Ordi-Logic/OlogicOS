@@ -11,8 +11,8 @@ import { createStorageService } from './storage/service.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
 import { createSshServerService, generateHostKey, fingerprint, parsePublicKey, publicKeyMatches } from './ssh-server/index.js';
-import { createRuntime } from '../../../modules/sftp-server/backend/runtime.js';
-import { readConfig, parseAccountKeys } from '../../../modules/sftp-server/backend/config.js';
+import { createRuntime } from '../../../modules-pro/sftp-server/backend/runtime.js';
+import { readConfig, parseAccountKeys } from '../../../modules-pro/sftp-server/backend/config.js';
 
 const { Client, utils } = ssh2;
 const cleanups = [];

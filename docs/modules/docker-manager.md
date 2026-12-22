@@ -1,6 +1,6 @@
 # Module docker-manager — référence détaillée
 
-Déport de `modules/docker-manager/CLAUDE.md` (invariants condensés là-bas ; ce fichier n’est pas chargé automatiquement).
+Déport de `modules-homelab/docker-manager/CLAUDE.md` (invariants condensés là-bas ; ce fichier n’est pas chargé automatiquement).
 
 
 Supervision/administration d'hôtes Docker (1 instance = 1 hôte ; un swarm = plusieurs instances reliées, vue dérivée — voir « Swarm ») via le **connecteur cœur `docker`** (`core/backend/src/connectors/docker.js`, dockerode). Le module n'importe jamais `dockerode`/`ssh2`.

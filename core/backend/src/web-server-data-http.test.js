@@ -11,8 +11,8 @@ import { createListenerManager } from './listeners/index.js';
 import { createStorageService } from './storage/service.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
-import { createRuntime } from '../../../modules/web-server/backend/runtime.js';
-import { hashPassword } from '../../../modules/web-server/backend/auth.js';
+import { createRuntime } from '../../../modules-homelab/web-server/backend/runtime.js';
+import { hashPassword } from '../../../modules-homelab/web-server/backend/auth.js';
 
 const cleanups = [];
 afterEach(async () => { while (cleanups.length) await cleanups.pop()(); });

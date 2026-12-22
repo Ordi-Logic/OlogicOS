@@ -11,12 +11,12 @@ import { createListenerManager } from './listeners/index.js';
 import { createStorageService } from './storage/service.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
-import { createRuntime } from '../../../modules/tftp-server/backend/runtime.js';
-import { readConfig, serverAddressOf } from '../../../modules/tftp-server/backend/config.js';
-import { resolveRequestPath } from '../../../modules/tftp-server/backend/tftp/vfs.js';
-import { parseRequest, negotiate, toNetascii, fromNetascii, OP, errorPacket, ackPacket, oackPacket, dataPacket } from '../../../modules/tftp-server/backend/tftp/protocol.js';
-import { dhcpHints } from '../../../modules/tftp-server/backend/dhcp.js';
-import { TEMPLATES, templateById, download } from '../../../modules/tftp-server/backend/templates/index.js';
+import { createRuntime } from '../../../modules-pro/tftp-server/backend/runtime.js';
+import { readConfig, serverAddressOf } from '../../../modules-pro/tftp-server/backend/config.js';
+import { resolveRequestPath } from '../../../modules-pro/tftp-server/backend/tftp/vfs.js';
+import { parseRequest, negotiate, toNetascii, fromNetascii, OP, errorPacket, ackPacket, oackPacket, dataPacket } from '../../../modules-pro/tftp-server/backend/tftp/protocol.js';
+import { dhcpHints } from '../../../modules-pro/tftp-server/backend/dhcp.js';
+import { TEMPLATES, templateById, download } from '../../../modules-pro/tftp-server/backend/templates/index.js';
 
 const cleanups = [];
 afterEach(async () => { while (cleanups.length) await cleanups.pop()(); });

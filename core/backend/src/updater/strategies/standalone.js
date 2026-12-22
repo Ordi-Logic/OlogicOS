@@ -1,3 +1,4 @@
+import { MODULE_ROOT_NAMES } from '../../config/module-roots.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -112,9 +113,12 @@ export async function carryOver({ rootDir, staging }) {
   else await run('cp', ['-al', '--no-target-directory', path.join(rootDir, 'backups'), path.join(staging, 'backups')]).catch(() => run('cp', ['-a', '--no-target-directory', path.join(rootDir, 'backups'), path.join(staging, 'backups')])).catch(() => {});
   // Données locales (clés générées, configuration runtime, jeton d'installation) : jamais perdues par une mise à jour.
   await cp(path.join(rootDir, 'data'), path.join(staging, 'data'), { recursive: true, preserveTimestamps: true }).catch(() => {});
-  const local = await readdir(path.join(rootDir, 'modules')).catch(() => []);
-  const shipped = new Set(await readdir(path.join(staging, 'modules')).catch(() => []));
-  for (const m of local) if (!shipped.has(m)) await cp(path.join(rootDir, 'modules', m), path.join(staging, 'modules', m), { recursive: true });
+  // Modules ajoutés localement, dans chaque racine d'édition (modules, modules-homelab, modules-pro, modules-enterprise).
+  for (const root of MODULE_ROOT_NAMES) {
+    const local = await readdir(path.join(rootDir, root)).catch(() => []);
+    const shipped = new Set(await readdir(path.join(staging, root)).catch(() => []));
+    for (const m of local) if (!shipped.has(m)) await cp(path.join(rootDir, root, m), path.join(staging, root, m), { recursive: true });
+  }
 }
 
 /** Bascule par `rename` : courant → .previous, staging → courant. En cas d'échec de la 2e étape, la 1re est annulée. */

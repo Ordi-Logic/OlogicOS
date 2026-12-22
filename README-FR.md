@@ -53,9 +53,9 @@ Si OlogicOS vous fait gagner du temps, vous pouvez aider le projet à vivre en m
 | `core/backend` | `@ologicos/backend` | Node.js (ESM), Fastify 5, driver `mongodb` natif (pas de Mongoose), Socket.io, Event Bus, scheduler, serveur MCP (`ologicos-mcp-server`), connecteurs mutualisés |
 | `core/frontend` | `@ologicos/frontend` | React 19, TypeScript strict, Vite, Tailwind CSS 4, Zustand, i18next |
 | `core/shared` | `@ologicos/shared` | JSON Schemas (`module.schema.json`) et types TypeScript partagés |
-| `modules/*` | un paquet par module | Modules autonomes, auto-découverts |
+| `modules*/*` | un paquet par module | Modules autonomes, auto-découverts |
 
-**Principe fondamental :** `core/` est un chef d'orchestre agnostique. Aucune logique propre à un équipement ou service dans le cœur : tout vit dans `modules/*`. Un module n'importe jamais le cœur (et inversement) ; il n'utilise que les services injectés via `ctx` (`connectors`, `db`, `events`, `scheduler`, `crypto`, `logger`…) et, côté UI, le SDK `@ologicos/sdk`. Les modules sont découverts en scannant `modules/*/module.json` au démarrage (backend) et à la compilation via `import.meta.glob` (frontend). Un manifeste invalide désactive uniquement ce module — jamais le cœur.
+**Principe fondamental :** `core/` est un chef d'orchestre agnostique. Aucune logique propre à un équipement ou service dans le cœur : tout vit dans les dossiers de modules (`modules`, `modules-homelab`, `modules-pro`, `modules-enterprise`). Un module n'importe jamais le cœur (et inversement) ; il n'utilise que les services injectés via `ctx` (`connectors`, `db`, `events`, `scheduler`, `crypto`, `logger`…) et, côté UI, le SDK `@ologicos/sdk`. Les modules sont découverts en scannant `modules/*/module.json` au démarrage (backend) et à la compilation via `import.meta.glob` (frontend). Un manifeste invalide désactive uniquement ce module — jamais le cœur.
 
 ### Fonctionnalités principales
 
@@ -243,7 +243,8 @@ Valeurs par défaut issues de [`.env.example`](.env.example) et de `core/backend
 | `MCP_ALLOWED_ORIGINS` | — | Origines navigateur autorisées pour `/mcp` (les clients MCP natifs n'en envoient pas) |
 | `BACKEND_URL` | `http://127.0.0.1:3000` | Cible du proxy Vite (dev) pour `/api` et `/socket.io` |
 | `FRONTEND_DIR` | `core/frontend/dist` | Frontend compilé servi par le backend (vide = API seule) |
-| `MODULES_DIR` | `./modules` | Dossier des modules (backend) |
+| `MODULES_DIR` | _(tous les `modules*`)_ | Racine unique de modules (backend), remplace la liste par défaut |
+| `MODULES_DIRS` | _(tous les `modules*`)_ | Racines de modules (backend), séparées par `:` (`;` sous Windows) |
 | `OLOGICOS_MODULES_DIR` | `./modules` | Dossier de modules scanné à la compilation par le frontend |
 
 > Plusieurs réglages (rétention, scheduler, sessions, politique de mot de passe…) sont aussi modifiables à chaud dans l'application admin *Paramètres système* et surchargent alors les valeurs d'environnement.

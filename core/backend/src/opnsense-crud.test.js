@@ -1,8 +1,8 @@
 // CRUD des plugins OPNsense (crud.js, acme.js…) : face à un faux client { get, post } qui enregistre les appels.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFrom, flatten, fromApi, checkResult, f, MASK } from '../../../modules/opnsense/backend/crud.js';
-import * as Acme from '../../../modules/opnsense/backend/acme.js';
+import { buildFrom, flatten, fromApi, checkResult, f, MASK } from '../../../modules-homelab/opnsense/backend/crud.js';
+import * as Acme from '../../../modules-homelab/opnsense/backend/acme.js';
 
 const U1 = '11111111-2222-3333-4444-555555555555';
 const U2 = '22222222-2222-3333-4444-555555555555';
@@ -90,7 +90,7 @@ test('ACME : validation DNS-01 — secrets jamais relus, champs d\'un autre four
 });
 
 // ── HAProxy ───────────────────────────────────────────────────────────────────────────
-import * as Haproxy from '../../../modules/opnsense/backend/haproxy.js';
+import * as Haproxy from '../../../modules-homelab/opnsense/backend/haproxy.js';
 
 const FE = '99999999-2222-3333-4444-555555555555';
 const mk = (n) => `${String(n).padStart(8, '0')}-2222-3333-4444-555555555555`;
@@ -181,7 +181,7 @@ test('HAProxy : suppression d\'un real server membre d\'un backend ⇒ IN_USE sa
 });
 
 // ── Nginx ─────────────────────────────────────────────────────────────────────────────
-import * as Nginx from '../../../modules/opnsense/backend/nginx.js';
+import * as Nginx from '../../../modules-homelab/opnsense/backend/nginx.js';
 
 /** Faux Nginx avec état ; `running` pilote la réponse de service/status après reconfigure. */
 function fakeNginx({ running = true, configtest = 'nginx: configuration file test is successful', seed = {} } = {}) {

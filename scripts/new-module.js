@@ -1,4 +1,4 @@
-// Crée un module à partir de modules/_template : npm run new-module <id> [-- "Nom affiché"]
+// Crée un module à partir de modules/_template : npm run new-module <id> [-- "Nom affiché"] [--edition core|homelab|pro|enterprise]
 import { cp, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,11 +17,19 @@ async function* walk(dir) {
 }
 const titleOf = (id) => id.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 
-export async function scaffold({ id, label, modulesDir = path.join(root, 'modules') }) {
+const EDITIONS = { core: 'modules', homelab: 'modules-homelab', pro: 'modules-pro', enterprise: 'modules-enterprise' };
+
+export async function scaffold({ id, label, modulesDir = path.join(root, 'modules'), edition = 'core' }) {
+  if (!EDITIONS[edition]) throw new Error(`Édition inconnue « ${edition} » : ${Object.keys(EDITIONS).join(', ')}.`);
   if (!ID.test(id)) throw new Error(`Identifiant invalide « ${id} » : minuscules, chiffres et tirets, 2 à 32 caractères, commence par une lettre.`);
   if (RESERVED.has(id)) throw new Error(`Identifiant « ${id} » réservé au cœur.`);
   const source = path.join(modulesDir, '_template');
-  const target = path.join(modulesDir, id);
+  // Édition « core » (défaut) : dans modulesDir ; sinon dans le dossier frère modules-<édition> (même parent que modulesDir).
+  const editionDir = edition === 'core' ? modulesDir : path.join(path.dirname(modulesDir), EDITIONS[edition]);
+  const target = path.join(editionDir, id);
+  for (const r of Object.values(EDITIONS)) {
+    if (await exists(path.join(path.dirname(modulesDir), r, id))) throw new Error(`Le module « ${id} » existe déjà.`);
+  }
   if (!(await exists(source))) throw new Error(`Modèle introuvable : ${source}`);
   if (await exists(target)) throw new Error(`Le module « ${id} » existe déjà.`);
 
@@ -47,13 +55,16 @@ export async function scaffold({ id, label, modulesDir = path.join(root, 'module
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [id, label] = process.argv.slice(2).filter((a) => a !== '--');
-  if (!id) { console.error('Usage : npm run new-module <id> [-- "Nom affiché"]'); process.exit(2); }
+  const args = process.argv.slice(2).filter((a) => a !== '--');
+  const ei = args.indexOf('--edition');
+  const edition = ei >= 0 ? args.splice(ei, 2)[1] : 'core';
+  const [id, label] = args;
+  if (!id) { console.error('Usage : npm run new-module <id> [-- "Nom affiché"] [--edition core|homelab|pro|enterprise]'); process.exit(2); }
   try {
-    const r = await scaffold({ id, label });
+    const r = await scaffold({ id, label, edition });
     console.log(`Module créé : ${path.relative(root, r.dir)}`);
     console.log('Étapes suivantes :');
-    console.log(`  1. adapter modules/${id}/module.json (schéma de config, jobs, outils MCP) et ses handlers backend/`);
+    console.log(`  1. adapter ${path.relative(root, r.dir)}/module.json (schéma de config, jobs, outils MCP) et ses handlers backend/`);
     console.log(`  2. renseigner locales/fr.json et locales/en.json (aucun texte en dur)`);
     console.log('  3. npm install (rattache le workspace) · npm test · redémarrer le backend ; recompiler le frontend pour l\'UI');
   } catch (e) { console.error(`Erreur : ${e.message}`); process.exit(1); }

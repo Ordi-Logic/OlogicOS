@@ -11,9 +11,9 @@ import { createStorageService } from './storage/service.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { conformance, serviceFor, admin, put, text } from './storage/conformance.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
-import { createRuntime } from '../../../modules/nfs-server/backend/runtime.js';
-import { readConfig, parseIdmap, parseExports } from '../../../modules/nfs-server/backend/config.js';
-import { createHandles } from '../../../modules/nfs-server/backend/nfs/handles.js';
+import { createRuntime } from '../../../modules-pro/nfs-server/backend/runtime.js';
+import { readConfig, parseIdmap, parseExports } from '../../../modules-pro/nfs-server/backend/config.js';
+import { createHandles } from '../../../modules-pro/nfs-server/backend/nfs/handles.js';
 
 const cleanups = [];
 afterEach(async () => { while (cleanups.length) await cleanups.pop()(); });

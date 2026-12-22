@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { createMetrics } from './module-loader/metrics.js';
-import { runQuery } from '../../../modules/custom-charts/backend/query.js';
-import { buildCatalog, invalidateCatalog } from '../../../modules/custom-charts/backend/catalog.js';
+import { runQuery } from '../../../modules-pro/custom-charts/backend/query.js';
+import { buildCatalog, invalidateCatalog } from '../../../modules-pro/custom-charts/backend/catalog.js';
 
 const URI = process.env.TEST_MONGO_URI;
 const opts = { skip: URI ? false : 'TEST_MONGO_URI non défini' };

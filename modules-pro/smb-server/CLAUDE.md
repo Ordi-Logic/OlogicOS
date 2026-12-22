@@ -12,4 +12,4 @@ Partage SMB 2.1/3.0 ; chaque dossier = une source du gestionnaire de fichiers av
 - **`userFolder`** : identifiant stable (`user-<id>`, `acct-<nom>`), jamais le login ni une saisie client ; création seulement en droit `write`.
 - **Runtime** : job `sync` (10 s) seule voie d'application (+ route `apply`) ; port occupé/source injoignable = résultat `down`/`degraded`, jamais une exception ; changement de politique ferme les connexions.
 - **Cluster** : `mounts` en `storageSources: true` (`SOURCE_NOT_ON_NODES`) ; disque local non synchronisé : préférer stockage réseau ou lecture seule en réplication.
-- **Tests** : `core/backend/src/smb-server{,-runtime}.test.js` (vrai `smbclient`), `modules/smb-server/backend/smb/crypto.test.js`.
+- **Tests** : `core/backend/src/smb-server{,-runtime}.test.js` (vrai `smbclient`), `modules-pro/smb-server/backend/smb/crypto.test.js`.

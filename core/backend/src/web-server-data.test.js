@@ -1,8 +1,8 @@
 // web-server : filtre `where` (DSL), constructeur de requêtes, injection impossible.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseWhere, compileSql, compileMongo, inspectWhere, pinsColumn, DslError } from '../../../modules/web-server/backend/where-dsl.js';
-import { buildSelect, buildWrite, findTable } from '../../../modules/web-server/backend/query-builder.js';
+import { parseWhere, compileSql, compileMongo, inspectWhere, pinsColumn, DslError } from '../../../modules-homelab/web-server/backend/where-dsl.js';
+import { buildSelect, buildWrite, findTable } from '../../../modules-homelab/web-server/backend/query-builder.js';
 
 const table = { name: 'orders', columns: ['id', 'status', 'total', 'name'], key: 'id' };
 const res = (m) => (n) => m[n];

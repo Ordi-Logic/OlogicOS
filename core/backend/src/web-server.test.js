@@ -12,13 +12,13 @@ import { createListenerManager } from './listeners/index.js';
 import { createStorageService } from './storage/service.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
-import { createRuntime } from '../../../modules/web-server/backend/runtime.js';
-import { readConfig } from '../../../modules/web-server/backend/config.js';
-import { parseRange, decodePath, ssoAllowed } from '../../../modules/web-server/backend/site.js';
-import { hashPassword, verifyPassword, signLink, verifyLink, createLockout, parseBasic } from '../../../modules/web-server/backend/auth.js';
-import { createStats, aggregate, percentile } from '../../../modules/web-server/backend/stats.js';
-import * as mcp from '../../../modules/web-server/backend/mcp.js';
-import { runtime as moduleRuntime } from '../../../modules/web-server/backend/state.js';
+import { createRuntime } from '../../../modules-homelab/web-server/backend/runtime.js';
+import { readConfig } from '../../../modules-homelab/web-server/backend/config.js';
+import { parseRange, decodePath, ssoAllowed } from '../../../modules-homelab/web-server/backend/site.js';
+import { hashPassword, verifyPassword, signLink, verifyLink, createLockout, parseBasic } from '../../../modules-homelab/web-server/backend/auth.js';
+import { createStats, aggregate, percentile } from '../../../modules-homelab/web-server/backend/stats.js';
+import * as mcp from '../../../modules-homelab/web-server/backend/mcp.js';
+import { runtime as moduleRuntime } from '../../../modules-homelab/web-server/backend/state.js';
 
 const cleanups = [];
 afterEach(async () => { while (cleanups.length) await cleanups.pop()(); });
@@ -185,7 +185,7 @@ test('authentification : Basic (verrouillage), jeton, lien signé, IP, chemins p
   assert.equal((await get(port, '/a.txt', { headers: basic('alice', 's3cret-pass') })).body, 'hello world');
   assert.equal((await get(port, '/a.txt', { headers: basic('alice', 'mauvais') })).status, 401);
   // jeton d'API
-  const { newToken } = await import('../../../modules/web-server/backend/auth.js');
+  const { newToken } = await import('../../../modules-homelab/web-server/backend/auth.js');
   const t = newToken();
   await ctx.db.forInstance('s1').collection('tokens').insertOne({ tid: 'x', name: 'ci', hash: t.hash, prefix: t.prefix, expiresAt: null });
   assert.equal((await get(port, '/a.txt', { headers: { authorization: `Bearer ${t.token}` } })).body, 'hello world');
@@ -395,7 +395,7 @@ test('formulaire : mauvais mot de passe, verrouillage, CSRF, next hostile, compt
 
 test('formulaire : Bearer et lien signé restent valides ; mode basic inchangé', async () => {
   const { port, ctx, rt } = await formSite({ authToken: true });
-  const { newToken } = await import('../../../modules/web-server/backend/auth.js');
+  const { newToken } = await import('../../../modules-homelab/web-server/backend/auth.js');
   const t = newToken();
   await ctx.db.forInstance('s1').collection('tokens').insertOne({ tid: 'x', name: 'ci', hash: t.hash, prefix: t.prefix, expiresAt: null });
   assert.equal((await send(port, '/a.txt', { headers: { authorization: `Bearer ${t.token}` } })).body, 'hello world');
@@ -408,7 +408,7 @@ test('formulaire : Bearer et lien signé restent valides ; mode basic inchangé'
 });
 
 test('formulaire : modèles, page personnalisée, échappement et validation', async () => {
-  const tpl = await import('../../../modules/web-server/backend/login-templates.js');
+  const tpl = await import('../../../modules-homelab/web-server/backend/login-templates.js');
   for (const id of tpl.TEMPLATE_IDS) {
     assert.equal(tpl.validateCustomHtml(tpl.downloadableTemplate(id)), null, id);
     assert.doesNotMatch(tpl.templateSource(id), /#[0-9a-f]{3,8}\b|<script|https?:\/\//i, `${id} : ni hex, ni script, ni ressource externe`);

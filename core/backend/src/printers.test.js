@@ -1,11 +1,11 @@
 // Tests du module printers : codec IPP, décodage RFC 3805, collecteurs (connecteurs simulés), service d'impression.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeRequest, decodeResponse, OP, TAG, str, int, attrsOf, isSuccess } from '../../../modules/printers/backend/ipp/codec.js';
-import { decodeErrorState, supplyLevel, supplyKind, supplyColor, reasonsToErrors, deriveState } from '../../../modules/printers/backend/decode.js';
-import { buildSnapshot, collectSnmp, O } from '../../../modules/printers/backend/collectors/snmpPrinter.js';
-import { buildIppSnapshot, collectIpp } from '../../../modules/printers/backend/collectors/ippPrinter.js';
-import { normalizeConfig, snmpTarget, ippUrl, PrinterError } from '../../../modules/printers/backend/common.js';
+import { encodeRequest, decodeResponse, OP, TAG, str, int, attrsOf, isSuccess } from '../../../modules-homelab/printers/backend/ipp/codec.js';
+import { decodeErrorState, supplyLevel, supplyKind, supplyColor, reasonsToErrors, deriveState } from '../../../modules-homelab/printers/backend/decode.js';
+import { buildSnapshot, collectSnmp, O } from '../../../modules-homelab/printers/backend/collectors/snmpPrinter.js';
+import { buildIppSnapshot, collectIpp } from '../../../modules-homelab/printers/backend/collectors/ippPrinter.js';
+import { normalizeConfig, snmpTarget, ippUrl, PrinterError } from '../../../modules-homelab/printers/backend/common.js';
 
 test('IPP : requête Get-Printer-Attributes (octets exacts de l\'en-tête et des attributs)', () => {
   const b = encodeRequest({ operationId: OP.GET_PRINTER_ATTRIBUTES, requestId: 7, groups: [{ tag: TAG.OPERATION, attrs: [['attributes-charset', str(TAG.CHARSET, 'utf-8')], ['requested-attributes', [str(TAG.KEYWORD, 'a'), str(TAG.KEYWORD, 'b')]]] }] });
@@ -153,10 +153,10 @@ test('collectIpp : POST application/ipp via ctx.connectors.rest, TLS configurabl
 });
 
 // ── collect + printService (connecteurs et contexte simulés) ────────────────────────────────────────
-import { activeAlerts, collect } from '../../../modules/printers/backend/collect.js';
-import { createPrintService, normalizeJob } from '../../../modules/printers/backend/printService.js';
-import { buildTestPage } from '../../../modules/printers/backend/testpage.js';
-import { forget } from '../../../modules/printers/backend/state.js';
+import { activeAlerts, collect } from '../../../modules-homelab/printers/backend/collect.js';
+import { createPrintService, normalizeJob } from '../../../modules-homelab/printers/backend/printService.js';
+import { buildTestPage } from '../../../modules-homelab/printers/backend/testpage.js';
+import { forget } from '../../../modules-homelab/printers/backend/state.js';
 
 const mkCtx = ({ rest, snmp, net, inst } = {}) => {
   const events = []; const jobs = []; let n = 0;

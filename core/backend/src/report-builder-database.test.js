@@ -1,16 +1,16 @@
 // Section `database_query_report` : transformation, validation, moteur, exports et droits d'accès.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { transformDataset, sortRows, aggregate, shrinkTree } from '../../../modules/report-builder/backend/dataReportEngine.js';
-import { validateTemplate, validateDatabaseConfig } from '../../../modules/report-builder/backend/validate.js';
-import { generateReport, modulesOf } from '../../../modules/report-builder/backend/engine.js';
-import { buildDocument } from '../../../modules/report-builder/backend/doc.js';
-import { exportArchive } from '../../../modules/report-builder/backend/exporter.js';
-import { exportCsv } from '../../../modules/report-builder/backend/export-csv.js';
-import { buildDigest } from '../../../modules/report-builder/backend/digest.js';
-import { createRoutes } from '../../../modules/report-builder/backend/routes.js';
-import * as mcpTools from '../../../modules/report-builder/backend/mcp.js';
-import { printReport } from '../../../modules/printers/backend/mcp.js';
+import { transformDataset, sortRows, aggregate, shrinkTree } from '../../../modules-pro/report-builder/backend/dataReportEngine.js';
+import { validateTemplate, validateDatabaseConfig } from '../../../modules-pro/report-builder/backend/validate.js';
+import { generateReport, modulesOf } from '../../../modules-pro/report-builder/backend/engine.js';
+import { buildDocument } from '../../../modules-pro/report-builder/backend/doc.js';
+import { exportArchive } from '../../../modules-pro/report-builder/backend/exporter.js';
+import { exportCsv } from '../../../modules-pro/report-builder/backend/export-csv.js';
+import { buildDigest } from '../../../modules-pro/report-builder/backend/digest.js';
+import { createRoutes } from '../../../modules-pro/report-builder/backend/routes.js';
+import * as mcpTools from '../../../modules-pro/report-builder/backend/mcp.js';
+import { printReport } from '../../../modules-homelab/printers/backend/mcp.js';
 
 const SALES = [
   { region: 'Nord', vendeur: 'Zoé', ca: 100, date: '2026-03-02' },

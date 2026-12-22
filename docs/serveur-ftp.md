@@ -51,6 +51,6 @@ Alertes : `server_down`, `bind_failed`, `source_unreachable`, `auth_failures` (s
 
 ## Pour développeurs
 
-Permission `users:verify` → `ctx.users.verifyPassword(id, motDePasse)` → `{ ok }` (jamais de hash ; inactif/inconnu/2FA = `ok:false`, temps égalisé). Écoute : `ctx.listeners.bindTcp` pour le contrôle et chaque port passif. Détails d'architecture : `modules/ftp-server/CLAUDE.md`.
+Permission `users:verify` → `ctx.users.verifyPassword(id, motDePasse)` → `{ ok }` (jamais de hash ; inactif/inconnu/2FA = `ok:false`, temps égalisé). Écoute : `ctx.listeners.bindTcp` pour le contrôle et chaque port passif. Détails d'architecture : `modules-homelab/ftp-server/CLAUDE.md`.
 
 Voir aussi : [Serveur SFTP](serveur-sftp.md) (même modèle de montages, authentification par clé SSH).

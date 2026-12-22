@@ -3,9 +3,9 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocketServer } from 'ws';
 import { createWebsocketConnector } from './connectors/websocket.js';
-import { createEntityFilter, compilePatterns } from '../../../modules/home-assistant/backend/filter.js';
-import { createCache } from '../../../modules/home-assistant/backend/cache.js';
-import { createSession, wsUrlOf, fingerprintOf } from '../../../modules/home-assistant/backend/session.js';
+import { createEntityFilter, compilePatterns } from '../../../modules-homelab/home-assistant/backend/filter.js';
+import { createCache } from '../../../modules-homelab/home-assistant/backend/cache.js';
+import { createSession, wsUrlOf, fingerprintOf } from '../../../modules-homelab/home-assistant/backend/session.js';
 
 const TOKEN = 'HA-very-secret-token';
 const cleanups = [];
@@ -287,8 +287,8 @@ test('session : pong applicatif absent → fermeture puis reconnexion', async ()
 });
 
 // ---------- actions ----------
-import * as A from '../../../modules/home-assistant/backend/actions.js';
-import { createClient, baseUrlOf, reduceHistory, downsample, HaError } from '../../../modules/home-assistant/backend/client.js';
+import * as A from '../../../modules-homelab/home-assistant/backend/actions.js';
+import { createClient, baseUrlOf, reduceHistory, downsample, HaError } from '../../../modules-homelab/home-assistant/backend/client.js';
 import { createRestConnector } from './connectors/rest.js';
 import http from 'node:http';
 

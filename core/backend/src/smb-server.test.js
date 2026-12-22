@@ -8,9 +8,9 @@ import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import { makeHandle } from './storage/service.js';
 import { create as createLocal } from './storage/drivers/local.js';
-import { handleConnection } from '../../../modules/smb-server/backend/smb/connection.js';
-import { splitPath, patternToRegExp } from '../../../modules/smb-server/backend/smb/vfs.js';
-import { ntHash } from '../../../modules/smb-server/backend/smb/crypto.js';
+import { handleConnection } from '../../../modules-pro/smb-server/backend/smb/connection.js';
+import { splitPath, patternToRegExp } from '../../../modules-pro/smb-server/backend/smb/vfs.js';
+import { ntHash } from '../../../modules-pro/smb-server/backend/smb/crypto.js';
 
 const HAS_CLIENT = (() => { try { execFileSync('smbclient', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 const cleanups = [];
@@ -143,7 +143,7 @@ test('\\\\hôte\\ sans nom de partage : smbclient -L énumère les partages (srv
 });
 
 test('routes : un admin ne peut ni définir ni retirer le mot de passe SMB d’un autre compte (réservé à l’utilisateur, via « Mon profil »)', async () => {
-  const { createRoutes } = await import('../../../modules/smb-server/backend/routes.js');
+  const { createRoutes } = await import('../../../modules-pro/smb-server/backend/routes.js');
   const seen = [];
   const router = new Proxy({ requireRole: () => () => {} }, { get: (t, m) => t[m] ?? ((path) => { seen.push(`${String(m).toUpperCase()} ${path}`); }) });
   await createRoutes({ router, users: {}, instances: {}, storage: {}, logger: {} }, {});

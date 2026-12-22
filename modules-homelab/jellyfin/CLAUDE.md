@@ -12,4 +12,4 @@
 - **Alertes** : `jellyfin.server.offline` (2 échecs consécutifs de `GET /System/Info`) + `recovered`, `jellyfin.transcode.high_load` (≥ `transcodeAlertThreshold`) + `recovered`, `jellyfin.update.available` (une fois par version). Payload du bus `jellyfin.metrics` sans utilisateur ni titre.
 - **Actions** : message / pause / reprise / arrêt / scan / tâche en `POST` (rôle admin/operator, audit sans texte libre). `ErrorMessage` des tâches n'est jamais remonté (peut contenir des chemins).
 - **MCP** : `jellyfin_stop_session` est `destructive: true` (la clé `dangerous` n'existe pas dans le schéma) ; `instanceId` est injecté par le cœur.
-- **Tests** : `core/backend/src/jellyfin.test.js` (faux serveur HTTP), `modules/jellyfin/ui/jellyfin.test.tsx`.
+- **Tests** : `core/backend/src/jellyfin.test.js` (faux serveur HTTP), `modules-homelab/jellyfin/ui/jellyfin.test.tsx`.

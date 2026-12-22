@@ -10,8 +10,8 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import { getManager } from '../../../modules/ssh-bastion/backend/sessionManager.js';
-import { _resetForTests } from '../../../modules/ssh-bastion/backend/store.js';
+import { getManager } from '../../../modules-pro/ssh-bastion/backend/sessionManager.js';
+import { _resetForTests } from '../../../modules-pro/ssh-bastion/backend/store.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const cleanups = [];

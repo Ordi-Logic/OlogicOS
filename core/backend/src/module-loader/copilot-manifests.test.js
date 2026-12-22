@@ -5,15 +5,12 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import Ajv from 'ajv';
 import { semanticErrors } from './index.js';
+import { listModuleDirs } from '../test-module-paths.js';
 
-const MODULES = path.resolve(import.meta.dirname, '../../../../modules');
 const SCHEMA = JSON.parse(await readFile(path.resolve(import.meta.dirname, '../../../shared/schemas/module.schema.json'), 'utf8'));
 const validate = new Ajv({ allErrors: true, strict: false }).compile(SCHEMA);
 const manifests = [];
-for (const d of await readdir(MODULES, { withFileTypes: true })) {
-  if (!d.isDirectory() || d.name.startsWith('_')) continue;
-  manifests.push([d.name, JSON.parse(await readFile(path.join(MODULES, d.name, 'module.json'), 'utf8'))]);
-}
+for (const { id, dir } of listModuleDirs()) manifests.push([id, JSON.parse(await readFile(path.join(dir, 'module.json'), 'utf8'))]);
 
 test('manifestes avec `copilot` : schéma + sémantique valides', () => {
   const withCopilot = manifests.filter(([, m]) => m.copilot);

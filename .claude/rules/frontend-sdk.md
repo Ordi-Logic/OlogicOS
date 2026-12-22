@@ -1,14 +1,14 @@
 ---
 paths:
   - "core/frontend/**"
-  - "modules/*/ui/**"
+  - "modules*/*/ui/**"
 ---
 
 # Référence Frontend — OlogicOS, SDK & Composants de Module
 
 ## 1. Architecture & Isolation
-- **Découverte à la compilation :** `core/frontend/src/registry` scanne `@modules/[!_]*/…` via `import.meta.glob` (alias `@modules` = `/modules`, surchargeable par `OLOGICOS_MODULES_DIR` (ancien `OLOGICOS_MODULES_DIR` accepté)). Le motif `[!_]*` exclut `_template` (ne pas utiliser `!@modules/_template/**` avec un alias). Ajouter un module nécessite une recompilation.
-- **Import unique autorisé dans `modules/*/ui/` :** `@ologicos/sdk`. Aucun import relatif vers `core/frontend/src/*`.
+- **Découverte à la compilation :** `core/frontend/src/registry` scanne `@modules/[!_]*/…` via `import.meta.glob` (alias `@modules` = `/modules`, plus `@modules-homelab`, `@modules-pro`, `@modules-enterprise` ; `OLOGICOS_MODULES_DIR` (tests E2E) remplace `@modules` et vide les autres). Le motif `[!_]*` exclut `_template` (ne pas utiliser `!@modules/_template/**` avec un alias). Ajouter un module nécessite une recompilation.
+- **Import unique autorisé dans `modules*/*/ui/` :** `@ologicos/sdk`. Aucun import relatif vers `core/frontend/src/*`.
 - **Isolation par `ErrorBoundary` :** Chaque composant de module est encapsulé ; un plantage module n'affecte jamais le bureau OlogicOS.
 - **Sécurité & Session :**
   - Jeton d'accès JWT en mémoire uniquement (jamais `localStorage`), renouvellement *single-flight* via cookie `httpOnly`.

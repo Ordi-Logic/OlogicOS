@@ -16,6 +16,7 @@ import { KEY_PREFIX, b64urlEncode, signingInput } from '../licensing/format.js';
 import { randomBytes } from 'node:crypto';
 import { createSatellite } from '../satellite/runtime.js';
 import { io as ioClient } from 'socket.io-client';
+import { moduleDir } from '../test-module-paths.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 overridePublicKeyForTests(publicKey.export({ type: 'spki', format: 'pem' }));
@@ -231,7 +232,7 @@ async function setup({ real = [] } = {}) {
   addRealtimeModule(modulesDir, 'demo-rt');
   addFanoutModule(modulesDir, 'demo-fan');
   addRouteModule(modulesDir, 'demo-route');
-  for (const m of real) cpSync(path.resolve(import.meta.dirname, `../../../../modules/${m}`), path.join(modulesDir, m), { recursive: true });
+  for (const m of real) cpSync(moduleDir(m), path.join(modulesDir, m), { recursive: true });
   const repos = memoryRepos();
   await repos.users.create({ email: 'admin@x.io', passwordHash: await hashPassword('correct-horse'), role: 'admin' });
   const config = loadConfig({ OLOGICOS_SATELLITE_PORT: '0', JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: modulesDir });

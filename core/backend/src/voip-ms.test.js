@@ -8,9 +8,9 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
-import * as S from '../../../modules/voip-ms/backend/sms.js';
-import * as C from '../../../modules/voip-ms/backend/collect.js';
-import { mapStatus, setThrottle } from '../../../modules/voip-ms/backend/client.js';
+import * as S from '../../../modules-homelab/voip-ms/backend/sms.js';
+import * as C from '../../../modules-homelab/voip-ms/backend/collect.js';
+import { mapStatus, setThrottle } from '../../../modules-homelab/voip-ms/backend/client.js';
 
 setThrottle(0);
 const ROOT = 'root-key-0123456789-abcdefghij';

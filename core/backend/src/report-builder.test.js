@@ -4,19 +4,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import Ajv from 'ajv';
-import { validateTemplate, validatePeriod } from '../../../modules/report-builder/backend/validate.js';
-import { PRESETS } from '../../../modules/report-builder/backend/presets.js';
-import { lastSlot, nextSlot } from '../../../modules/report-builder/backend/schedule.js';
-import { generateReport, modulesOf } from '../../../modules/report-builder/backend/engine.js';
-import { exportArchive } from '../../../modules/report-builder/backend/exporter.js';
-import { buildDocument, parseMarkdown } from '../../../modules/report-builder/backend/doc.js';
-import { validateLogo, settingsOf } from '../../../modules/report-builder/backend/store.js';
-import { toExpr, parsePath, buildPipeline } from '../../../modules/report-builder/backend/chart-query.js';
-import { canReadFor, canSeeArchive } from '../../../modules/report-builder/backend/routes.js';
-import { evalKpi, SOURCES } from '../../../modules/report-builder/backend/sources.js';
-import * as jobs from '../../../modules/report-builder/backend/jobs.js';
+import { validateTemplate, validatePeriod } from '../../../modules-pro/report-builder/backend/validate.js';
+import { PRESETS } from '../../../modules-pro/report-builder/backend/presets.js';
+import { lastSlot, nextSlot } from '../../../modules-pro/report-builder/backend/schedule.js';
+import { generateReport, modulesOf } from '../../../modules-pro/report-builder/backend/engine.js';
+import { exportArchive } from '../../../modules-pro/report-builder/backend/exporter.js';
+import { buildDocument, parseMarkdown } from '../../../modules-pro/report-builder/backend/doc.js';
+import { validateLogo, settingsOf } from '../../../modules-pro/report-builder/backend/store.js';
+import { toExpr, parsePath, buildPipeline } from '../../../modules-pro/report-builder/backend/chart-query.js';
+import { canReadFor, canSeeArchive } from '../../../modules-pro/report-builder/backend/routes.js';
+import { evalKpi, SOURCES } from '../../../modules-pro/report-builder/backend/sources.js';
+import * as jobs from '../../../modules-pro/report-builder/backend/jobs.js';
+import { moduleUrl } from './test-module-paths.js';
 
-const ROOT = path.resolve(import.meta.dirname, '../../../modules/report-builder');
+const ROOT = path.resolve(import.meta.dirname, '../../../modules-pro/report-builder');
 const preset = (i) => { const { presetId, ...t } = PRESETS[i]; return t; };
 
 // ── Faux ctx : base en mémoire + outils MCP simulés ──────────────────────────
@@ -144,7 +145,7 @@ test('planification : dernier créneau échu et prochain', () => {
 
 test('moteur : sources hors ligne → blocs « indisponibles », rapport archivé ; appels MCP toujours en lecture seule', async () => {
   const ctx = fakeCtx({ tools: okTools, instances: { 'proxmox-ve': PVE } });
-  const tpl = await (await import('../../../modules/report-builder/backend/store.js')).saveTemplate(ctx, 'inst1', validateTemplate(mini()));
+  const tpl = await (await import('../../../modules-pro/report-builder/backend/store.js')).saveTemplate(ctx, 'inst1', validateTemplate(mini()));
   const a = await generateReport(ctx, INST, { templateId: tpl.id, period: { periodDays: 7 }, actor: { id: 'u', role: 'admin', allowedModules: '*' } });
   assert.equal(a.status, 'degraded');
   assert.deepEqual(a.failedSections, ['b']); // backup-monitor absent
@@ -163,7 +164,7 @@ test('moteur : outil en erreur n\'abat pas le rapport ; échec total → 502 san
   assert.ok(!JSON.stringify(a).includes('secret-token-123'), 'aucun message brut dans l\'archive');
   const dead = fakeCtx({});
   const t = { ...preset(0), sections: [{ id: 't', type: 'module-table', config: { sourceId: 'proxmox-guests', columns: ['name'] } }] };
-  const saved = await (await import('../../../modules/report-builder/backend/store.js')).saveTemplate(dead, 'inst1', validateTemplate(t));
+  const saved = await (await import('../../../modules-pro/report-builder/backend/store.js')).saveTemplate(dead, 'inst1', validateTemplate(t));
   await assert.rejects(generateReport(dead, INST, { templateId: saved.id, period: { periodDays: 1 } }), { code: 'all_sources_unavailable' });
   assert.equal(dead.cols.get('archives')?.rows.length ?? 0, 0);
 });
@@ -191,7 +192,7 @@ test('synthèse IA : via Co-Pilote en lecture seule, échec silencieux', async (
 
 test('tick : génération planifiée idempotente par créneau', async () => {
   const ctx = fakeCtx({ tools: okTools, instances: { 'proxmox-ve': PVE } });
-  const store = await import('../../../modules/report-builder/backend/store.js');
+  const store = await import('../../../modules-pro/report-builder/backend/store.js');
   await store.saveTemplate(ctx, 'inst1', validateTemplate({ ...mini(), schedule: { enabled: true, frequency: 'daily', hour: 0 } }));
   assert.equal((await jobs.tick(INST, ctx)).generated, 1);
   assert.equal((await jobs.tick(INST, ctx)).generated, 0);
@@ -305,7 +306,7 @@ test('livraison : stockage + courriel + notification via ctx.integrations, best-
     notify: async (o) => { sent.notify.push(o); return o.instanceId === 'bad' ? { ok: false, code: 'DISABLED' } : { ok: true }; },
   };
   const t = { ...mini(), delivery: { format: 'html', storage: ['drive-a', 'down'], email: { instanceId: 'smtp-1', to: ['a@x.io'] }, notify: ['bad'] } };
-  const store = await import('../../../modules/report-builder/backend/store.js');
+  const store = await import('../../../modules-pro/report-builder/backend/store.js');
   const saved = await store.saveTemplate(ctx, 'inst1', validateTemplate(t));
   assert.equal(saved.delivery.format, 'html');
   const a = await generateReport(ctx, INST, { templateId: saved.id, period: { periodDays: 7 }, delivery: saved.delivery });
@@ -342,7 +343,7 @@ test('livraison avec impression : PDF envoyé à printers_submit_document, sans 
   const tools = { ...okTools, printers_submit_document: async (a) => { submitted.push(a); return a.instanceId === 'prn-blocked' ? { ok: false, code: 'PRINTER_BLOCKED' } : { ok: true, ippJobId: 9 }; } };
   const ctx = fakeCtx({ tools, instances: { 'proxmox-ve': PVE } });
   ctx.integrations = { storage: { upload: async () => { throw Object.assign(new Error('x'), { code: 'CONNECT' }); } }, email: { send: async () => ({ ok: true }) }, notify: async () => ({ ok: true }) };
-  const store = await import('../../../modules/report-builder/backend/store.js');
+  const store = await import('../../../modules-pro/report-builder/backend/store.js');
   const saved = await store.saveTemplate(ctx, 'inst1', validateTemplate({ ...mini(), delivery: { format: 'html', storage: ['down'], print: { printerInstanceId: 'prn-1', copies: 2, duplex: false, colorMode: 'monochrome' } } }));
   const a = await generateReport(ctx, INST, { templateId: saved.id, period: { periodDays: 7 }, delivery: saved.delivery });
   const by = Object.fromEntries(a.deliveries.map((d) => [d.kind, d]));
@@ -366,7 +367,7 @@ test('livraison avec impression : PDF envoyé à printers_submit_document, sans 
 });
 
 test('imprimantes disponibles : actives, printEnabled, statut live (Prête / Hors ligne)', async () => {
-  const { listPrinters } = await import('../../../modules/report-builder/backend/printers.js');
+  const { listPrinters } = await import('../../../modules-pro/report-builder/backend/printers.js');
   const tools = { printers_get_status: async () => ({ printers: [{ instanceId: 'a1', status: 'ok', state: 'ready', location: 'Secrétariat', printEnabled: true }, { instanceId: 'b2', status: 'down', state: 'offline', printEnabled: true }, { instanceId: 'c3', status: 'ok', state: 'ready', printEnabled: false }] }) };
   const ctx = fakeCtx({ tools, instances: { printers: [{ instanceId: 'a1', name: 'Imp secrétariat', enabled: true }, { instanceId: 'b2', name: 'Imp compta', enabled: true }, { instanceId: 'c3', name: 'Imp privée', enabled: true }, { instanceId: 'd4', name: 'Off', enabled: false }] } });
   const l = await listPrinters(ctx);
@@ -376,11 +377,11 @@ test('imprimantes disponibles : actives, printEnabled, statut live (Prête / Hor
 });
 
 test('report_builder_print_archive : archive existante, un seul des deux identifiants exigé, journal sur l\'archive', async () => {
-  const mcp = await import('../../../modules/report-builder/backend/mcp.js');
+  const mcp = await import('../../../modules-pro/report-builder/backend/mcp.js');
   const tools = { ...okTools, printers_submit_document: async () => ({ ok: true }) };
   const ctx = fakeCtx({ tools, instances: { 'proxmox-ve': PVE } });
   ctx.instance = INST;
-  const store = await import('../../../modules/report-builder/backend/store.js');
+  const store = await import('../../../modules-pro/report-builder/backend/store.js');
   const saved = await store.saveTemplate(ctx, 'inst1', validateTemplate(mini()));
   const g = await generateReport(ctx, INST, { templateId: saved.id, period: { periodDays: 7 } });
   const r = await mcp.printArchiveTool({ archiveId: g.id, printerInstanceId: 'prn-1', copies: 3 }, ctx);
@@ -397,7 +398,7 @@ test('report_builder_print_archive : archive existante, un seul des deux identif
 test('sources Cloudflare / Web Server : outils existants et readOnly dans leur manifeste', async () => {
   const { readFileSync } = await import('node:fs');
   for (const mod of ['cloudflare', 'web-server']) {
-    const manifest = JSON.parse(readFileSync(new URL(`../../../modules/${mod}/module.json`, import.meta.url), 'utf8'));
+    const manifest = JSON.parse(readFileSync(moduleUrl(mod, 'module.json'), 'utf8'));
     const tools = new Map(manifest.mcp.tools.map((t) => [t.name, t]));
     const sources = SOURCES.filter((s) => s.moduleId === mod);
     assert.ok(sources.length >= 4);

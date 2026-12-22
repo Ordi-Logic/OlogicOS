@@ -13,4 +13,4 @@ Calqué sur `plex` (REST, tick 30 s espacé par `pollingIntervalSec`, état mém
 - **DID** : `setDIDRouting` `type:valeur` en liste blanche (`account|fwd|vm|ivr|queue|sys`) ; format de `routing` à vérifier sur un compte réel.
 - **Messagerie vocale** : base64 ≤ 7 Mo → `Blob` côté UI (JWT en mémoire) ; CSP `media-src 'self' blob:`.
 - **Données** : `collect.js#parseSubAccount` en liste blanche (le mot de passe SIP ne sort jamais).
-- **Tests** : `core/backend/src/voip-ms.test.js`, `modules/voip-ms/ui/voipms.test.tsx`.
+- **Tests** : `core/backend/src/voip-ms.test.js`, `modules-homelab/voip-ms/ui/voipms.test.tsx`.

@@ -1,13 +1,13 @@
 // Module custom-charts : logique pure (chemins, validation, alignement, sondes, modèles) + service cœur ctx.metrics.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePath, flattenNumeric, toExpr } from '../../../modules/custom-charts/backend/paths.js';
-import { validateBoard, validateProbe, validateQuery } from '../../../modules/custom-charts/backend/validate.js';
-import { gridOf, align, fillLinear, statsOf, transform, buildPipeline } from '../../../modules/custom-charts/backend/query.js';
-import { handleEvent, rebuildIndex, readPath, toNumber } from '../../../modules/custom-charts/backend/probes.js';
-import { unitHint } from '../../../modules/custom-charts/backend/catalog.js';
-import { TEMPLATES, resolveTemplate } from '../../../modules/custom-charts/backend/templates.js';
-import { canReadFor } from '../../../modules/custom-charts/backend/routes.js';
+import { parsePath, flattenNumeric, toExpr } from '../../../modules-pro/custom-charts/backend/paths.js';
+import { validateBoard, validateProbe, validateQuery } from '../../../modules-pro/custom-charts/backend/validate.js';
+import { gridOf, align, fillLinear, statsOf, transform, buildPipeline } from '../../../modules-pro/custom-charts/backend/query.js';
+import { handleEvent, rebuildIndex, readPath, toNumber } from '../../../modules-pro/custom-charts/backend/probes.js';
+import { unitHint } from '../../../modules-pro/custom-charts/backend/catalog.js';
+import { TEMPLATES, resolveTemplate } from '../../../modules-pro/custom-charts/backend/templates.js';
+import { canReadFor } from '../../../modules-pro/custom-charts/backend/routes.js';
 import { createMetrics, assertSafePipeline } from './module-loader/metrics.js';
 
 test('parsePath : chemins valides et rejet des injections', () => {
@@ -126,7 +126,7 @@ test('ctx.metrics : collections déclarées seulement, étapes interdites refus�
 });
 
 // ── Séries « base de données » ──────────────────────────────────────────────────────────────────────
-import { bucketRows, validateDb } from '../../../modules/custom-charts/backend/dbSource.js';
+import { bucketRows, validateDb } from '../../../modules-pro/custom-charts/backend/dbSource.js';
 
 test('séries base de données : validation (module BD obligatoire, requête typée, pas de metricPath)', () => {
   const db = { database: 'app', query: { mode: 'table', schema: 'public', name: 'mesures' }, timeField: 'ts', valueField: 'temp' };

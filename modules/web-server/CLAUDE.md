@@ -1,14 +1,13 @@
-# Module `web-server` (Serveur web, catégorie « Serveur ») — spécificités
+# web-server
 
-- **Rôle** : publier en lecture seule les fichiers d'une source du gestionnaire de fichiers. Une instance = un site. Détail : `docs/serveurs-web.md`.
-- **Aucun socket ici** : tout passe par `ctx.listeners` (cœur, `core/backend/src/listeners/`). Ne jamais importer `http`/`https`/`net` pour écouter.
-- **Source** : `ctx.storage.open({ serve: true, node }, ref)` avec `node = instance.satelliteId ?? null` ; le cœur refuse toute source non marquée « Publication web » ou d'un autre nœud. Ne jamais proposer l'écriture. Sur satellite, `ctx.storage` est la lecture locale de l'agent (`satellite/storage-local.js`).
-- **Runtime** (`backend/runtime.js`) : un état par instance ; le job `sync` (10 s) est la seule voie d'application de la configuration (+ route `apply`). Une cible qui échoue (port occupé, source injoignable) est un *résultat* `down`/`degraded`, jamais une exception.
-- **Chemin d'une requête** (`backend/site.js`) : méthode → HTTPS → IP → débit → décodage unique des segments (`%2f`, `%5c`, NUL, `..` = 400) → routes réservées `/_ologicos/*` (mode formulaire : seul endroit où `POST` est accepté, corps ≤ 4 Kio) → auth (cookie de session sans état, redirection 303 pour les navigateurs) → dotfiles/motifs → source. Les erreurs de la source sortent en 404/502/503 génériques.
-- **Secrets** : mots de passe `scrypt`, jetons SHA-256 (valeur jamais conservée), clé privée TLS chiffrée via `ctx.crypto` (volatile en mémoire sur satellite, qui n'a pas de clé maîtresse). Jamais dans journaux, événements, audit, MCP.
-- **Statistiques** : mémoire d'abord, écriture par minute ; visiteurs uniques = empreintes salées ; top IP réservé à l'admin ; l'IA ne reçoit jamais d'IP brute.
-- **Tests** : `core/backend/src/web-server.test.js` (vrais sockets, vrai pilote local), `satellite-serve.test.js`, `listeners/listeners.test.js`. HTTPS de test : certificats générés par openssl/`@peculiar/x509`.
-- **Pages de connexion** (`backend/login-templates.js`) : gabarits sans JS ni ressource externe, variables toujours échappées, CSP stricte même pour la page personnalisée (≤ 256 Kio, validée par `validateCustomHtml`). Ne jamais lire le HTML personnalisé comme du code.
-- **SSO portail** (`authSso`, permission `sso:portal`) : redirection + ticket à usage unique via `ctx.sso` (maître seulement ; `SSO_UNAVAILABLE` sur satellite). L'URL de retour provient toujours de l'état signé par le site, jamais d'un paramètre ; état lié au navigateur par le cookie `olws-sso`. Le module décide de l'accès (`ssoUserIds` / `ssoRoles`), le cœur ne fait que prouver l'identité.
-- **À ne pas faire** : demander ou vérifier un mot de passe du portail dans le site ; ajouter un outil MCP qui renvoie ou crée un secret en clair.
-- **Cluster** : en placement multi-nœuds, le job `sync` s'exécute sur chaque nœud avec `instance.satelliteId` = ce nœud (le code reste inchangé : `node = instance.satelliteId ?? null`). Statistiques et journaux d'accès portent `node` ; la route `endpoints` sert un répartiteur externe. `source` est marqué `storageSource` : le cœur vérifie qu'elle est disponible sur tous les nœuds du site.
+Publie en lecture seule les fichiers d'une source du gestionnaire de fichiers ; 1 instance = 1 site. Détail : `docs/serveurs-web.md`.
+
+- **Aucun socket ici** : tout via `ctx.listeners` ; jamais `http`/`https`/`net` pour écouter.
+- **Source** : `ctx.storage.open({ serve: true, node }, ref)`, `node = instance.satelliteId ?? null` ; jamais d'écriture. `source` en `storageSource` (disponible sur tous les nœuds).
+- **Runtime** : job `sync` (10 s) seule voie d'application (+ route `apply`) ; port occupé/source injoignable = résultat `down`/`degraded`. Multi-nœuds : `sync` par nœud ; stats et journaux portent `node` ; route `endpoints` pour un répartiteur.
+- **Requête** (`site.js`) : méthode → HTTPS → IP → débit → décodage unique des segments (`%2f`, `%5c`, NUL, `..` = 400) → `/_ologicos/*` (seul endroit acceptant `POST`, ≤ 4 Kio) → auth (cookie sans état) → dotfiles/motifs → source. Erreurs source = 404/502/503 génériques.
+- **Secrets** : mots de passe `scrypt`, jetons SHA-256 (valeur non conservée), clé TLS chiffrée `ctx.crypto` (volatile sur satellite). Jamais dans journaux/événements/audit/MCP ; aucun outil MCP ne renvoie/crée de secret en clair.
+- **Stats** : visiteurs = empreintes salées ; top IP admin seulement ; l'IA ne reçoit jamais d'IP brute.
+- **Pages de connexion** : gabarits sans JS ni ressource externe, variables échappées, CSP stricte, HTML perso ≤ 256 Kio (`validateCustomHtml`), jamais lu comme du code.
+- **SSO portail** (`sso:portal`, maître seulement, `SSO_UNAVAILABLE` sur satellite) : URL de retour tirée de l'état signé, jamais d'un paramètre ; état lié au cookie `olws-sso` ; le module décide de l'accès, jamais de mot de passe portail dans le site.
+- **Tests** : `core/backend/src/web-server.test.js`, `satellite-serve.test.js`, `listeners/listeners.test.js`.

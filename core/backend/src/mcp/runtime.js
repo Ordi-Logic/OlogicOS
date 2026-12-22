@@ -205,6 +205,13 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (!many && (typeof args.instanceId !== 'string' || !args.instanceId)) return 'instanceId (ou instanceIds) requis';
     return null;
   };
+  /** Ni instanceId ni instanceIds : si le module n'a qu'UNE instance visible, elle est utilisée par défaut. */
+  async function withDefaultInstance(principal, tool, args) {
+    if (tool.noInstance || tool.singleton || (args !== undefined && args !== null && typeof args !== 'object')) return args;
+    if (args?.instanceId !== undefined || args?.instanceIds !== undefined) return args;
+    const visibles = (await service.list({ moduleId: tool.moduleId })).filter((i) => seesInstance(principal, i));
+    return visibles.length === 1 ? { ...(args ?? {}), instanceId: String(visibles[0].id) } : args;
+  }
   async function callBatch(principal, name, tool, args, opts) {
     const { instanceIds, ...rest } = args;
     const targets = new Map(); // id → { instanceId, name } ; références inconnues → erreur individuelle
@@ -250,7 +257,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
           ...base, type: 'object',
           properties: {
             ...(base.properties ?? {}),
-            instanceId: { type: 'string', description: singleton ? 'Facultatif : ce module n\'a qu\'une instance, utilisée par défaut' : 'Identifiant de l\'instance cible, ou son nom exact, ou le hostname de la machine (voir ologicos_list_instances). Exclusif avec instanceIds.' },
+            instanceId: { type: 'string', description: singleton ? 'Facultatif : ce module n\'a qu\'une instance, utilisée par défaut' : 'Facultatif s\'il n\'existe qu\'une seule instance du module (utilisée par défaut). ' + 'Identifiant de l\'instance cible, ou son nom exact, ou le hostname de la machine (voir ologicos_list_instances). Exclusif avec instanceIds.' },
             ...(singleton ? {} : { instanceIds: { type: 'array', minItems: 1, maxItems: MAX_BATCH_INSTANCES, items: { type: 'string', maxLength: 200 }, description: `Alternative à instanceId : exécute le même outil, avec les mêmes autres arguments, sur plusieurs instances (${MAX_BATCH_INSTANCES} max) en UN seul appel. Résultat : { results: [{ instanceId, name, ok, value | error }] }. Exclusif avec instanceId.` } }),
           },
           required,
@@ -436,6 +443,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const validate = core ? ajv.compile(core.inputSchema) : validators.get(name);
     args = argsFor(tool, args);
     if (tool) {
+      args = await withDefaultInstance(principal, tool, args);
       const bErr = batchError(tool, args);
       if (bErr) return { ok: false, message: bErr };
       if (Array.isArray(args.instanceIds)) {
@@ -755,6 +763,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
 
     const validate = validators.get(name);
     args = argsFor(tool, args);
+    args = await withDefaultInstance(principal, tool, args);
     const bErr = batchError(tool, args);
     if (bErr) return err(bErr);
     if (Array.isArray(args?.instanceIds)) {

@@ -1,6 +1,6 @@
 {
   "name": "ologicos",
-  "version": "0.24.0",
+  "version": "0.24.1",
   "private": true,
   "description": "OlogicOS — WebOS modulaire et serveur MCP central, par Ordi-Logic",
   "type": "module",

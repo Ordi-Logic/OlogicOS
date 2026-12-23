@@ -94,6 +94,10 @@ export function loadConfig(env = process.env) {
     updaterDockerWebhookToken: env.UPDATER_DOCKER_WEBHOOK_TOKEN ?? '',
     updaterHealthTimeoutS: num(env.UPDATER_HEALTH_TIMEOUT_S, 30),
     updaterRootDir: env.UPDATER_ROOT_DIR ?? '',
+    // Docker : posés par scripts/docker-supervisor.mjs (builds de modules à côté de l'image).
+    supervised: env.OLOGICOS_SUPERVISED === '1',
+    imageId: env.OLOGICOS_IMAGE_ID ?? '',
+    buildsDir: env.OLOGICOS_BUILDS_DIR || '/srv/ologicos',
   });
 }
 

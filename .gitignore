@@ -1,5 +1,6 @@
 node_modules/
 dist/
+core/frontend/build-modules.json
 .env
 *.log
 

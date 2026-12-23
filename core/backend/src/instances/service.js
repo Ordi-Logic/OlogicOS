@@ -437,6 +437,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   return {
     create, validateCreate, checkSatellite, detachSatellite, update, setVaultBindings, remove, getDecrypted, toPublic,
     get: async (id) => toPublic(await getRaw(id)),
-    list: async (filter = {}) => (await instances.list(filter)).map(toPublic),
+    /** Les instances d'un module absent (retiré par le catalogue) restent en base mais ne sont pas listées : elles réapparaissent à sa réinstallation. */
+    list: async (filter = {}) => (await instances.list(filter)).filter((i) => registry.has(i.moduleId)).map(toPublic),
   };
 }

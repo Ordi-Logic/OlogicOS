@@ -72,6 +72,8 @@ import { createIntegrationsRepo } from './integrations/repo.js';
 import { integrationsRoutes } from './integrations/routes.js';
 import { createStorageService } from './storage/service.js';
 import { createListenerManager } from './listeners/index.js';
+import { createExposureService, createMongoIntentStore } from './exposure/index.js';
+import { exposureRoutes } from './exposure/routes.js';
 import { createSshServerService } from './ssh-server/index.js';
 import { createMongoAccessRepo } from './storage/access.js';
 import { storageRoutes } from './storage/routes.js';
@@ -256,10 +258,12 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const relayGone = (kind, moduleId, instanceId, satelliteId) => (satelliteId ? satelliteHub?.instanceGone(satelliteId, { moduleId, instanceId, kind }).catch(() => {}) : undefined);
     hooks.moved = (moduleId, instanceId, { satelliteId } = {}) => { dbGateway?.invalidate(); return relayGone('removed', moduleId, instanceId, satelliteId); };
     hooks.disabled = async (moduleId, instanceId, { satelliteId } = {}) => { await notifyModule('onInstanceDisabled', moduleId, instanceId); await relayGone('disabled', moduleId, instanceId, satelliteId); };
+    let exposureRef = null; // registre d'exposition, créé plus bas
     hooks.removed = async (moduleId, instanceId, { satelliteId } = {}) => {
       await relayGone('removed', moduleId, instanceId, satelliteId);
       await scheduler?.removeInstance(instanceId);
       await notifyModule('onInstanceRemoved', moduleId, instanceId);
+      await exposureRef?.removeInstance(moduleId, instanceId).catch(() => {});
       bus.emit({ type: 'core.instance.removed', severity: 'info', payload: { moduleId, instanceId } }); // nettoie les états dérivés (ex. observations d'alertes)
       if (injectedDb) await createScopedDb(injectedDb, moduleId).purgeInstance(instanceId);
     };
@@ -330,8 +334,11 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     app.addHook('onClose', async () => listeners.closeAll());
     // Identification par compte du portail (`ctx.sso`, permission `sso:portal`) : tickets à usage unique en base.
     const sso = repos.users && injectedDb ? createSsoService({ db: injectedDb, users: repos.users, groupResolver: app.groupResolver }) : null;
+    // Registre d'exposition (`ctx.exposure`, permission `exposure:read`) : intentions en base, expositions déclarées par les manifestes.
+    const exposure = injectedDb ? createExposureService({ registry, listInstances: service.list, store: createMongoIntentStore(injectedDb), bus }) : null;
+    exposureRef = exposure;
     await loadModules({
-      listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
+      exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
@@ -371,6 +378,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       emitProgress: (p) => { const { userId, ...pub } = p; if (userId) gateway?.io?.to(`user:${userId}`).emit('instances.deploy.progress', pub); },
     });
     await app.register(instanceDeployRoutes, { deployer: instanceDeployer });
+    if (exposureRef) await app.register(exposureRoutes, { exposure: exposureRef, service });
     await app.register(coreModuleRoutes, {
       registry, service,
       onVaultAttach: vault && vaultAudit ? async (req, credentialId, outcome, reason) => {
@@ -428,7 +436,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.addHook('onClose', async () => satelliteListener.close());
       dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
       satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
-        serviceGateway: createServiceGateway({ registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, usersFacade: repos.users ? createUsersFacade({ users: repos.users, crypto, groups: repos.groups, groupResolver: app.groupResolver }) : null, instancesService: service, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
+        serviceGateway: createServiceGateway({ exposure: exposureRef, registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, usersFacade: repos.users ? createUsersFacade({ users: repos.users, crypto, groups: repos.groups, groupResolver: app.groupResolver }) : null, instancesService: service, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
       satelliteDeployer = createSatelliteDeployer({
         service: satService, hub: satelliteHub, bus, connectors, version: readProductVersion(), log: app.log,
         sshFederation: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),

@@ -2118,5 +2118,13 @@
     },
     "externalBadge": "externe",
     "externalHint": "Compte géré par un fournisseur d'identité externe : le rôle et les groupes sont resynchronisés à chaque connexion et le mot de passe n'est pas géré ici."
+  },
+  "exposure": {
+    "title": "Reverse proxy",
+    "enable": "Exposer via reverse proxy ({{protocol}}, port {{port}})",
+    "subdomain": "Sous-domaine",
+    "hint": "Pris en compte par le module de reverse proxy installé (ex. Traefik).",
+    "host": "Adresse amont",
+    "publicPort": "Port d'écoute"
   }
 }

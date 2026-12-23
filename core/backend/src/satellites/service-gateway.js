@@ -1,4 +1,5 @@
 import { principalFor } from '../module-loader/index.js';
+import { createDockerFederation } from './docker-federation.js';
 import { executionSatellites } from '../cluster/placement.js';
 import { createSshFederation } from '../module-loader/ssh-federation.js';
 import { createInstancesIndex } from '../module-loader/instances-index.js';
@@ -17,7 +18,10 @@ const cappedRole = (r) => (r === 'viewer' ? 'viewer' : 'operator');
  * à `operator`, `internal` n'est jamais accordé, les erreurs sont génériques. La politique effective (droits, validation, approbation,
  * audit, masquage des secrets) reste celle de `toolRuntime`, côté maître.
  */
-export function createServiceGateway({ registry, toolRuntime, listInstances, getInstanceAny = null, hostedModules, owns, getStorage = () => null, usersFacade = null, instancesService = null, now = Date.now }) {
+export function createServiceGateway({ registry, toolRuntime, listInstances, getInstanceAny = null, hostedModules, owns, getStorage = () => null, usersFacade = null, instancesService = null, exposure = null, now = Date.now }) {
+  const dockerFederation = createDockerFederation({ registry, listInstances, getInstanceAny });
+  /** Ids des instances exécutées par ce satellite. */
+  const mineOf = async (satelliteId) => new Set((await listInstances({})).filter((i) => executionSatellites(i).includes(String(satelliteId))).map((i) => String(i.id)));
   const index = createInstancesIndex({ registry, listInstances, getInstanceAny });
   const federation = createSshFederation({ registry, listInstances, getInstanceAny });
   const dbFederation = createDbFederation({ registry, listInstances, getInstanceAny });
@@ -99,6 +103,22 @@ export function createServiceGateway({ registry, toolRuntime, listInstances, get
           if (!iid || !(await owns(satelliteId, iid))) throw fail('FORBIDDEN');
           value = await federation.resolve(iid);
         } else throw fail('BAD_REQUEST');
+      } else if (service === 'dockerHosts') {
+        // Hôtes Docker (équivalent root) : uniquement les instances assignées à CE satellite, comme les cibles SSH.
+        if (!perms.includes('docker:federate')) throw fail('FORBIDDEN');
+        if (op === 'list') {
+          const mine = await mineOf(satelliteId);
+          value = (await dockerFederation.list()).filter((t) => mine.has(String(t.sourceInstanceId)));
+        } else if (op === 'resolve') {
+          const iid = typeof args?.id === 'string' ? args.id : '';
+          if (!iid || !(await owns(satelliteId, iid))) throw fail('FORBIDDEN');
+          value = await dockerFederation.resolve(iid);
+        } else throw fail('BAD_REQUEST');
+      } else if (service === 'exposure') {
+        // Expositions du même site seulement : les instances exécutées par ce satellite.
+        if (!perms.includes('exposure:read') || !exposure || op !== 'list') throw fail('FORBIDDEN');
+        const mine = await mineOf(satelliteId);
+        value = (await exposure.list({ moduleId: typeof args?.moduleId === 'string' && MODULE.test(args.moduleId) ? args.moduleId : undefined })).filter((x) => mine.has(x.instanceId));
       } else if (service === 'databases') {
         // Bases attachées : uniquement celles référencées par une instance de CE module sur CE satellite. Les identifiants ne transitent que par le tunnel TLS épinglé.
         if (!perms.includes('databases:resolve')) throw fail('FORBIDDEN');

@@ -1,0 +1,112 @@
+{
+  "module": {
+    "name": "Traefik",
+    "description": "Install and manage the Traefik reverse proxy, and publish OlogicOS services automatically.",
+    "fields": {
+      "mode": "Install mode",
+      "hostRef": "Target host",
+      "apiHost": "API address (optional)",
+      "version": "Traefik version",
+      "httpPort": "HTTP port",
+      "httpsPort": "HTTPS port",
+      "apiPort": "API port",
+      "apiPassword": "API password (12 characters min.)",
+      "baseDomain": "Base domain",
+      "autoExpose": "Publish exposed services",
+      "insecureUpstream": "Accept self-signed upstream certificates",
+      "acmeChallenge": "Let's Encrypt certificates",
+      "acmeEmail": "ACME e-mail",
+      "dnsProvider": "DNS provider",
+      "dnsToken": "DNS token"
+    }
+  },
+  "options": {
+    "docker": "Docker container",
+    "native": "Native binary (Linux)",
+    "none": "None (default certificate)",
+    "http": "HTTP-01",
+    "tls": "TLS-ALPN-01",
+    "dns": "DNS-01"
+  },
+  "widget": {
+    "title": "Traefik",
+    "aggregate": "All instances",
+    "notInstalled": "Not installed",
+    "routes": "{{count}} published route(s)",
+    "errors": "{{count}} error(s)"
+  },
+  "workspace": {
+    "title": "Traefik",
+    "tabs": {
+      "overview": "Overview",
+      "exposure": "Exposed services",
+      "routes": "Manual routes",
+      "logs": "Logs"
+    },
+    "apply": "Install / apply",
+    "uninstall": "Uninstall",
+    "confirmUninstall": "Uninstall Traefik from the host? Certificates in the Docker volume are kept.",
+    "health": "Health",
+    "published": "Published services",
+    "skipped": "Not published",
+    "none": "Nothing to show.",
+    "noInstance": "Select an instance.",
+    "refresh": "Refresh",
+    "subdomain": "Subdomain",
+    "expose": "Expose",
+    "add": "Add route",
+    "delete": "Delete",
+    "name": "Name",
+    "hosts": "Host name",
+    "url": "Service URL",
+    "address": "Upstream address",
+    "publicPort": "Listening port",
+    "certs": "Certificates",
+    "certDays": "{{days}} day(s) left",
+    "middlewares": "Middlewares",
+    "addMiddleware": "Add middleware",
+    "type": "Type",
+    "username": "User",
+    "password": "Password (12 characters min.)",
+    "sourceRange": "Allowed networks (CIDR, comma separated)",
+    "average": "Requests per second",
+    "prefixes": "Prefixes (comma separated)"
+  },
+  "settings": {
+    "name": "Name",
+    "choose": "Choose a host…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "keep": "Leave empty to keep"
+  },
+  "reasons": {
+    "missing_service": "service not found",
+    "missing_middleware": "middleware not found",
+    "no_base_domain": "no base domain set",
+    "unreachable_host": "host not reachable from Traefik",
+    "duplicate_host": "host name already used",
+    "port_conflict": "listening port already used"
+  },
+  "health": {
+    "ok": "Healthy",
+    "degraded": "Degraded",
+    "down": "Unreachable"
+  },
+  "events": {
+    "applied": "Configuration applied",
+    "apply_failed": "Apply failed",
+    "unhealthy": "Traefik unhealthy",
+    "recovered": "Traefik recovered",
+    "cert_expiring": "Certificate expiring soon"
+  },
+  "eventDetails": {},
+  "eventActions": {},
+  "middlewareTypes": {
+    "basicAuth": "Basic auth",
+    "redirectHttps": "HTTPS redirect",
+    "ipAllowList": "IP allow list",
+    "rateLimit": "Rate limit",
+    "stripPrefix": "Strip prefix",
+    "securityHeaders": "Security headers"
+  }
+}

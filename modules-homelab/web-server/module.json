@@ -24,6 +24,10 @@
       "ttlDays": 30
     }
   ],
+  "exposes": [
+    { "id": "http", "protocol": "http", "portField": "httpPort", "subdomain": "web" },
+    { "id": "https", "protocol": "https", "portField": "httpsPort", "subdomain": "web-tls" }
+  ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [

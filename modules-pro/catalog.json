@@ -223,6 +223,19 @@
       "category": "server"
     },
     {
+      "id": "traefik",
+      "name": {
+        "fr": "Traefik",
+        "en": "Traefik"
+      },
+      "description": {
+        "fr": "Installer et administrer le reverse proxy Traefik, et publier automatiquement les services OlogicOS.",
+        "en": "Install and manage the Traefik reverse proxy, and publish OlogicOS services automatically."
+      },
+      "version": "0.1.0",
+      "category": "network"
+    },
+    {
       "id": "windows",
       "name": {
         "fr": "Windows",

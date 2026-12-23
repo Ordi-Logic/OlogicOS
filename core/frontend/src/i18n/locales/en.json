@@ -2118,5 +2118,13 @@
     },
     "externalBadge": "external",
     "externalHint": "Account managed by an external identity provider: role and groups are re-synchronised at every sign-in and the password is not managed here."
+  },
+  "exposure": {
+    "title": "Reverse proxy",
+    "enable": "Expose through reverse proxy ({{protocol}}, port {{port}})",
+    "subdomain": "Subdomain",
+    "hint": "Picked up by the installed reverse proxy module (e.g. Traefik).",
+    "host": "Upstream address",
+    "publicPort": "Listening port"
   }
 }

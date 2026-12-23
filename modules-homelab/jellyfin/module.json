@@ -8,6 +8,7 @@
   "icon": "film",
   "category": "media",
   "connectors": ["rest"],
+  "exposes": [{ "id": "ui", "protocol": "http", "urlField": "baseUrl", "subdomain": "jellyfin" }],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [

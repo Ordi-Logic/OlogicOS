@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { tarFiles } from './tar.js';
 import { Agent } from 'node:http';
 import { lazyRequire } from './lazy.js';
 import { ConnectorError, assertHost, assertPort, redact } from './errors.js';
@@ -128,7 +129,7 @@ function createSshTransport(t, { connectTimeoutMs, log }) {
  * Connecteur Docker : un client dockerode poolé par cible, 3 modes (socket local, SSH, proxy TCP/TLS).
  * target : { connectionType, socketPath | host, port, username, password | privateKey[, passphrase], hostKeySha256,
  *            tls: { enabled, ca, cert, key } }
- * Seule une liste blanche de méthodes est exposée (pas d'exec, de build ni d'accès brut ; création de conteneur/réseau/volume et pull pour le déploiement).
+ * Seule une liste blanche de méthodes est exposée (pas d'exec ni d'accès brut ; création de conteneur/réseau/volume, pull et dépôt de fichiers bornés pour le déploiement).
  * `dockerFactory(options)` est injectable pour les tests.
  */
 export function createDockerConnector({
@@ -261,6 +262,17 @@ export function createDockerConnector({
           }, (ev) => { if (ev?.stream) { try { onProgress(String(ev.stream).trim().slice(0, 200)); } catch { /* rappel défaillant */ } } });
         });
       }), { docker: entry.streamDocker }), // client SANS délai d'inactivité : une étape de build (chown -R, npm ci) peut rester muette plus de 30 s
+      /**
+       * Écrit des fichiers à plat dans un dossier d'un conteneur (créé ou démarré) : volumes compris. Pas de traversée ni de
+       * sous-dossier ; contenu borné (voir `tar.js`). Seul moyen offert d'écrire une configuration : pas d'exec.
+       */
+      putArchive: (id, { path, files }) => use(async () => {
+        if (typeof path !== 'string' || !/^\/[A-Za-z0-9._/-]{0,200}$/.test(path) || path.split('/').includes('..')) throw new ConnectorError('INVALID_TARGET', 'chemin invalide');
+        let archive;
+        try { archive = tarFiles(files); } catch (e) { throw new ConnectorError('INVALID_TARGET', e.message); }
+        await ctr(id).putArchive(archive, { path });
+        return { ok: true };
+      }),
       createContainer: (spec) => use(async (d) => { const c = await d.createContainer(spec); return { id: c.id }; }),
       createNetwork: (spec) => use(async (d) => { const n = await d.createNetwork(spec); return { id: n.id }; }),
       createVolume: (spec) => use((d) => d.createVolume(spec)),

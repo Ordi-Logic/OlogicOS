@@ -1,3 +1,12 @@
 [submodule "scripts-private"]
 	path = scripts-private
 	url = https://github.com/Ordi-Logic/OlogicOS-scripts-private.git
+[submodule "modules-homelab"]
+	path = modules-homelab
+	url = https://github.com/Ordi-Logic/OlogicOS-modules-homelab.git
+[submodule "modules-pro"]
+	path = modules-pro
+	url = https://github.com/Ordi-Logic/OlogicOS-modules-pro.git
+[submodule "modules-enterprise"]
+	path = modules-enterprise
+	url = https://github.com/Ordi-Logic/OlogicOS-modules-enterprise.git

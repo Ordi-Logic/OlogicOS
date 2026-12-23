@@ -27,6 +27,10 @@ export async function scaffold({ id, label, modulesDir = path.join(root, 'module
   // Édition « core » (défaut) : dans modulesDir ; sinon dans le dossier frère modules-<édition> (même parent que modulesDir).
   const editionDir = edition === 'core' ? modulesDir : path.join(path.dirname(modulesDir), EDITIONS[edition]);
   const target = path.join(editionDir, id);
+  // Dossier présent mais vide dans un dépôt à sous-modules : l'édition n'est pas initialisée, le module serait créé hors de son dépôt.
+  if (edition !== 'core' && await exists(path.join(path.dirname(modulesDir), '.gitmodules')) && (await readdir(editionDir).then((l) => l.length === 0, () => false))) {
+    throw new Error(`Sous-module non initialisé : git submodule update --init ${EDITIONS[edition]}`);
+  }
   for (const r of Object.values(EDITIONS)) {
     if (await exists(path.join(path.dirname(modulesDir), r, id))) throw new Error(`Le module « ${id} » existe déjà.`);
   }

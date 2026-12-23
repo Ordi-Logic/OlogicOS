@@ -10,6 +10,8 @@ core/frontend/test-results
 core/frontend/playwright-report
 core/frontend/e2e/screens
 .git
+# Sous-modules : leur fichier `.git` ferait prendre l'image pour un poste de développement (catalogue refusé).
+**/.git
 docker
 docs
 *.log

@@ -5,7 +5,7 @@ import semver from 'semver';
 import { UpdaterError } from '../updater/github.js';
 import { createHistory } from '../updater/history.js';
 import { switchover, resumePending } from '../updater/switchover.js';
-import { watchdogStrategy } from '../updater/watchdog.js';
+import { watchdogStrategy, readJson, pendingFile } from '../updater/watchdog.js';
 import * as standalone from '../updater/strategies/standalone.js';
 import { dockerDirs, dockerPreflight, activateBuild } from '../updater/strategies/docker-build.js';
 import { isWin } from '../updater/strategies/platform.js';
@@ -19,6 +19,7 @@ import { mergeCatalog, buildPlan, clusterActive, coreOk, hasUpdate } from './pla
 
 const STEPS = { checking: 5, downloading: 15, building: 30, verifying: 75, switching: 85, restarting: 90, completed: 100 };
 const REPAIR_DELAY_MS = 20_000;
+const CONFIRM_WAITS = 15; // 15 × 20 s : au-delà du délai du chien de garde
 
 /**
  * Catalogue de modules : installe, met à jour et retire des modules optionnels par lot. Un lot suit le pipeline des mises à jour du cœur
@@ -40,7 +41,8 @@ export function createModuleCatalog({
   const stateDir = docker ? dockerDirs(base).stateDir : standalone.dirsFor(rootDir).stateDir;
   const healthUrl = config.updaterHealthUrl || `http://127.0.0.1:${config.port ?? 3000}/api/health`;
   const coreVersion = () => readProductVersion(rootDir) ?? '0.0.0';
-  let running = null; let scan = null; let pollTimer = null; let repairTimer = null;
+  let running = null; let scan = null; let pollTimer = null; let repairTimer = null; let waits = 0;
+  const repairLater = (ms) => { if (!timers) return; clearTimeout(repairTimer); repairTimer = setTimeout(() => { void maybeRepair(); }, ms); repairTimer.unref?.(); };
 
   const installed = () => (scan ??= scanModules(rootDir).catch((e) => { scan = null; throw e; })); // le code en service ne change pas sans redémarrage
   const say = (line) => (running?.historyId ? history.update(running.historyId, { line }).catch(() => {}) : undefined);
@@ -230,7 +232,8 @@ export function createModuleCatalog({
         for (const h of await history.list({ limit: 5 })) if (h.status === 'running') { orphan = true; await history.update(h.id, { status: 'failed', line: 'Interrompu par un arrêt du serveur' }); }
         if (orphan) await state.releaseLock();
       }
-      if (timers && frontend && r !== 'polling' && r !== 'foreign') { repairTimer = setTimeout(() => { void maybeRepair(); }, REPAIR_DELAY_MS); repairTimer.unref?.(); }
+      // `foreign` : la bascule d'une mise à jour du cœur attend encore sa confirmation ; `maybeRepair` patientera.
+      if (frontend && r !== 'polling') repairLater(REPAIR_DELAY_MS);
     } catch (e) { log.warn?.({ code: e.code ?? 'INIT_FAILED' }, 'Initialisation du catalogue de modules dégradée'); }
   }
 
@@ -244,6 +247,8 @@ export function createModuleCatalog({
   async function maybeRepair() {
     try {
       if (running) return null;
+      // Mise à jour du cœur pas encore confirmée : elle écrira son lock en se terminant, qui écraserait le nôtre.
+      if (await readJson(pendingFile(stateDir)) && ++waits <= CONFIRM_WAITS) { repairLater(REPAIR_DELAY_MS); return null; }
       const marker = await readBuildMarker(rootDir);
       const disk = await installed(); const lock = await readLock(dataDir);
       const adopting = !!hasUsers && lock.adoption !== 'done';
@@ -278,23 +283,25 @@ export function createModuleCatalog({
       const needed = [...new Set([...wanted.map((id) => next.modules[id].edition), ...candidates.map(([, edition]) => edition)])];
       const editions = needed.length ? await source.read({ refresh: true }) : [];
       if (editions.some((e) => e.error && needed.includes(e.edition))) { // hors ligne : nouvel essai plus tard, sans consommer la tentative
-        if (timers) { repairTimer = setTimeout(() => { void maybeRepair(); }, 15 * 60_000); repairTimer.unref?.(); }
+        repairLater(15 * 60_000);
         return null;
       }
       const published = (edition, id) => { const e = editions.find((x) => x.edition === edition); const m = e?.modules.find((x) => x.id === id); return m && coreOk(m, coreVersion()) ? { id, edition, version: m.version, sha: e.sha, tree: m.tree } : null; };
       // Dernière version compatible, sinon exactement celle du lock (le SHA reste téléchargeable).
       const put = wanted.map((id) => published(next.modules[id].edition, id) ?? { id, ...next.modules[id] });
+      let deferred = false; // publié, absent, mais exige un cœur plus récent : à reprendre après une mise à jour
       for (const [id, edition] of candidates) {
         const av = published(edition, id); const d = disk.get(id);
-        if (!av) continue;
+        if (!av) { deferred ||= !d && !!editions.find((x) => x.edition === edition)?.modules.some((x) => x.id === id); continue; }
         if (d?.tree === av.tree) { const { id: _id, ...entry } = av; next = normalizeLock({ ...next, modules: { ...next.modules, [id]: entry } }); } else if (!d || hasUpdate(d, av)) put.push(av);
       }
       const nothing = !put.length && !remove.length && !stale;
-      if (adopting) await writeLock(dataDir, nothing ? { ...next, adoption: 'done' } : next);
+      if (adopting) await writeLock(dataDir, nothing && !deferred ? { ...next, adoption: 'done' } : next);
       if (nothing) return null;
+      const started = await start({ put, remove }, { trigger: 'repair', actor: 'system', adopting: adopting && !deferred });
       await state.set('modulesRepair', seen);
       log.warn?.({ missing: put.map((m) => m.id), remove, stale }, 'Modules à remettre en état : lot de réparation lancé');
-      return await start({ put, remove }, { trigger: 'repair', actor: 'system', adopting });
+      return started;
     } catch (e) { if (e.code !== 'UPDATE_IN_PROGRESS') log.warn?.({ code: e.code ?? 'ERROR' }, 'Réparation des modules non lancée'); return null; }
   }
 

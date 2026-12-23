@@ -331,3 +331,18 @@ test('liste des modules d\'avant la 0.23 : aucun module du cœur, et chacun publ
     if (existsSync(path.join(root, 'catalog.json'))) assert.ok(existsSync(path.join(root, id, 'module.json')), `${id} absent de ${edition}`);
   }
 });
+
+test('adoption : attend la confirmation d\'une mise à jour du cœur, sans consommer la tentative', async (t) => {
+  const h = await install(t); dropShipped(h);
+  const state = `${h.rootDir}.updater`; mkdirSync(state); writeFileSync(path.join(state, 'pending.json'), '{"kind":"core"}');
+  const c = adopter(h); assert.equal(await c.maybeRepair(), null); assert.equal((await readLock(h.dataDir)).adoption, undefined);
+  rmSync(state, { recursive: true });
+  assert.ok((await c.maybeRepair()).historyId); await waitFor(() => h.exited() > 0); await h.done();
+});
+
+test('adoption : module absent qui exige un cœur plus récent → reste en attente', async (t) => {
+  const h = await install(t); dropShipped(h);
+  assert.ok((await adopter(h, { legacy: { alpha: 'homelab', futur: 'homelab' } }).maybeRepair()).historyId);
+  await waitFor(() => h.exited() > 0); await h.done(); await h.mk().init();
+  assert.equal((await readLock(h.dataDir)).adoption, undefined); assert.ok(h.has('modules-homelab/alpha'));
+});

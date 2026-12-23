@@ -5,6 +5,10 @@
 - [ ] Phase 4 — Retrait du core (0.23)
 
 ## Décisions / écarts notables
+- Phase 1 : PR ouverte ; **publication des 3 dépôts en attente** (après fusion, `scripts-private/sync-module-repos.sh`).
+- Phase 1 : `lockfile.test.js` vérifie encore toutes les racines présentes (la 0.22 livre les modules et `npm ci` en dépend) ; la restriction à `modules/` passe en phase 4.
+- Phase 1 : historique des dépôts par `git subtree split` (depuis le déplacement des modules seulement).
+- Phase 1 : les tests de module importent le cœur ; ils ne tournent que dans un checkout d'OlogicOS. `npm test` exige Node ≥ 21 (globs).
 
 # Catalogue de modules OlogicOS
 

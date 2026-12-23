@@ -20,7 +20,7 @@ L'identifiant : minuscules, chiffres, tirets (2–32 caractères, commence par u
 | `connectors` | seuls ceux listés sont accessibles via `ctx.connectors` (`rest ssh telnet snmp mongo ipmi mssql pg mysql net docker websocket`) |
 | `jobs[]` | `{ id, handler, defaultInterval }` — handler `(instance, ctx, { signal })` ; peut retourner `{ status: 'ok'|'degraded'|'down' }` |
 | `events[]` | nommés `<id>.<événement>` ; `ctx.events.emit` refuse un type non déclaré |
-| `mcp.tools[]` | nommés `<id_avec_underscores>_<action>` ; `readOnly: true` si l'outil ne modifie rien (sinon audité et caché aux clés en lecture seule) ; `destructive: true` pour supprimer/redémarrer |
+| `mcp.tools[]` | nommés `<id_avec_underscores>_<action>` ; `readOnly: true` si l'outil ne modifie rien (sinon audité et caché aux clés en lecture seule) ; `destructive: true` pour supprimer/redémarrer ; `adminOnly: true` = rôle `admin` exigé (clé API refusée) |
 | `mcp.resources[]` | `uriTemplate` commence par `<id>://` et contient `{instanceId}` |
 
 Un manifeste invalide met **le module** en erreur (visible dans l'application) ; il ne fait jamais tomber le cœur.

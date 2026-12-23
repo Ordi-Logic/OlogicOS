@@ -24,9 +24,10 @@ Variables d'environnement : `DEPLOYMENT_MODE` (`docker`, `standalone`, `git` —
 1. **Vérification** du tag (regex stricte, release éligible), pré-contrôles (dossier parent inscriptible, `tar`/`git`).
 2. **Sauvegarde** (si activée).
 3. **Téléchargement** de l'archive (hôtes GitHub uniquement, taille bornée ; la release **doit** publier un asset `*.tar.gz` et son `*.sha256`/`SHA256SUMS`, sinon la mise à jour est refusée avec `CHECKSUM_MISSING`) ou `git fetch --tags` + `checkout` du tag (mode git).
-4. **Build en staging** (`<racine>.staging` : `npm ci`, `npm run build`, `npm prune --omit=dev`). Un échec supprime le staging : **l'instance en cours reste intacte**.
-5. **Bascule atomique** par `rename` : `<racine>` → `<racine>.previous`, staging → `<racine>`. `.env`, `backups/` et les modules ajoutés localement sont reportés.
-6. **Redémarrage** : le processus se termine (code 0) et le superviseur le relance. Un **chien de garde détaché** (`core/backend/scripts/updater-watchdog.mjs`, état dans `<racine>.updater/`) sonde `/api/health` pendant 30 s ; sans réponse saine il arrête le nouveau processus, restaure `<racine>.previous` (le code échoué est gardé dans `<racine>.failed`) et redémarre → statut `rolled_back`.
+4. **Modules optionnels** : le staging est rendu conforme au [catalogue de modules](catalogue-modules.md) (modules retirés, versions compatibles), avant le build.
+5. **Build en staging** (`<racine>.staging` : `npm ci`, ou `npm install` si les modules diffèrent de la release, `npm run build`, `npm prune --omit=dev`). Un échec supprime le staging : **l'instance en cours reste intacte**.
+6. **Bascule atomique** par `rename` : `<racine>` → `<racine>.previous`, staging → `<racine>`. `.env`, `backups/` et les modules ajoutés localement sont reportés.
+7. **Redémarrage** : le processus se termine (code 0) et le superviseur le relance. Un **chien de garde détaché** (`core/backend/scripts/updater-watchdog.mjs`, état dans `<racine>.updater/`) sonde `/api/health` pendant 30 s ; sans réponse saine il arrête le nouveau processus, restaure `<racine>.previous` (le code échoué est gardé dans `<racine>.failed`) et redémarre → statut `rolled_back`.
 
 Exigences : le **dossier parent** de l'application doit être inscriptible par l'utilisateur du service, sinon `NOT_WRITABLE` (ex. : installer dans `/opt/ologicos/app` avec `/opt/ologicos` appartenant à `ologicos`, et non directement dans `/opt/OlogicOS`) ; le service doit être relancé
 automatiquement après `exit 0` — systemd : `Restart=always`, et soit `KillMode=process` soit un service autorisé à utiliser `systemd-run` (sinon la mise à jour est refusée avec `WATCHDOG_UNAVAILABLE`, car le chien de garde serait tué avec le service) ; PM2 : `autorestart` (défaut) ; sinon `UPDATER_RESTART=systemd|pm2` + `UPDATER_RESTART_TARGET`.
@@ -58,7 +59,8 @@ Les releases GitHub du dépôt sont **immuables** : aucun asset ne peut être aj
 Une image est immuable et le conteneur n'a pas (et ne doit pas avoir) le socket Docker : OlogicOS **n'écrase pas** son propre conteneur.
 Configurez `UPDATER_DOCKER_WEBHOOK_URL` (Watchtower HTTP API, webhook Portainer…) : le bouton « Installer » appelle ce webhook (POST JSON
 `{ tag, version, repo }`, jeton optionnel `UPDATER_DOCKER_WEBHOOK_TOKEN`). Sans webhook : mise à jour manuelle (`docker compose pull && up -d`).
-Aucun rollback automatique dans ce mode (le `HEALTHCHECK` de l'image et l'orchestrateur gardent la main) ; l'historique est clos au
+Les modules, eux, s'installent sans recréer le conteneur : voir [catalogue-modules.md](catalogue-modules.md#docker).
+Aucun rollback automatique de l'image dans ce mode (le `HEALTHCHECK` de l'image et l'orchestrateur gardent la main) ; l'historique est clos au
 démarrage suivant si la version cible est atteinte.
 
 ## API et temps réel

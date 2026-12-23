@@ -98,6 +98,9 @@ export interface Manifest {
   connectors?: string[];
   instanceConfig: { autoGenerateFromSchema?: boolean; schema: FieldDef[]; credentialSlots?: CredentialSlot[] };
   alertDefinitions?: AlertDefinition[];
+  jobs?: { id: string; defaultInterval?: string; configurable?: boolean }[];
+  events?: string[];
+  mcp?: { tools?: { name: string; description: string; readOnly?: boolean; destructive?: boolean; adminOnly?: boolean; internal?: boolean }[] };
   /** Services publiables derrière un reverse proxy (registre d'exposition du cœur). */
   exposes?: { id: string }[];
   /** Recette de déploiement (service installé sur un hôte Docker/Linux puis instance créée automatiquement). */

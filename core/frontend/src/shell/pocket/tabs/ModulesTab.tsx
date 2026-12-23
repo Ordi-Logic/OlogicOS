@@ -4,7 +4,8 @@ import { Icon } from '../../../components/Icon';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
 import { StatusDot, inputClass } from '../../../components/ui';
 import { useInstances, useModules } from '../../../sdk/data';
-import { getModuleUi } from '../../../registry';
+import { getModuleUi, hasHelp } from '../../../registry';
+import { ModuleHelp } from '../../help/ModuleHelp';
 import { tm } from '../../../i18n';
 import { lazy } from 'react';
 import { POCKET_GROUPS, groupOf, visible, worstStatus, type PocketGroup } from '../model';
@@ -17,6 +18,7 @@ export function ModuleFullscreen({ moduleId, onClose }: { moduleId: string; onCl
   const { t } = useTranslation();
   const ui = getModuleUi(moduleId);
   const [config, setConfig] = useState(false);
+  const [help, setHelp] = useState(false);
   useEffect(() => {
     window.history.pushState({ pocketModule: moduleId }, '');
     const pop = () => onClose();
@@ -32,14 +34,20 @@ export function ModuleFullscreen({ moduleId, onClose }: { moduleId: string; onCl
       <div className="flex shrink-0 items-center gap-2 border-b border-hud-border px-2">
         <button className="inline-flex min-h-12 items-center gap-1 rounded-md px-2 text-sm text-hud-primary" data-testid="pocket-back" onClick={back}>{t('pocket.back')}</button>
         <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{name}</span>
+        {ui && hasHelp(ui) && (
+          <button className="grid h-11 w-11 place-items-center rounded-md text-hud-muted hover:text-hud-primary" aria-pressed={help} aria-label={t('moduleHelp.open')} data-testid="pocket-help" onClick={() => setHelp((v) => !v)}><Icon name="help" size={18} /></button>
+        )}
         <button className="grid h-11 w-11 place-items-center rounded-md text-hud-muted hover:text-hud-primary" aria-pressed={config} aria-label={t('pocket.modules.config')} onClick={() => setConfig((v) => !v)}><Icon name="sliders" size={18} /></button>
       </div>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      {ui && help && <ModuleHelp ui={ui} onClose={() => setHelp(false)} className="absolute inset-0" />}
       <div className="pocket-content min-h-0 flex-1 overflow-auto">
         <ErrorBoundary resetKey={`${moduleId}:${config}`} fallback={(err) => <p role="alert" className="p-4 text-sm text-hud-danger">{t('widgets.loadError')} {err.message}</p>}>
           <Suspense fallback={<p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>}>
             {config ? <InstancesApp initialModuleId={moduleId} /> : W ? <W /> : <p className="p-4 text-sm text-hud-muted">{t('pocket.modules.noWorkspace')}</p>}
           </Suspense>
         </ErrorBoundary>
+      </div>
       </div>
     </div>
   );

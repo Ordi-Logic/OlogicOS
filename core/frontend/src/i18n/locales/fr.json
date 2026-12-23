@@ -2208,5 +2208,38 @@
     "invalid_other": "Mot de passe incorrect. Encore {{count}} essais.",
     "tooMany": "Trop de tentatives. Patientez une minute.",
     "error": "Déverrouillage impossible."
+  },
+  "moduleHelp": {
+    "open": "Aide du module",
+    "title": "Aide — {{name}}",
+    "close": "Fermer l'aide",
+    "loadError": "Impossible de charger le guide.",
+    "reference": "Référence",
+    "config": "Champs de configuration",
+    "required": "obligatoire",
+    "secret": "secret chiffré",
+    "default": "défaut : {{value}}",
+    "options": "choix : {{value}}",
+    "range": "de {{min}} à {{max}}",
+    "min": "minimum {{min}}",
+    "max": "maximum {{max}}",
+    "yes": "oui",
+    "no": "non",
+    "vault": "Identifiants du coffre-fort",
+    "alerts": "Alertes",
+    "severity": {
+      "info": "information",
+      "warning": "avertissement",
+      "critical": "critique"
+    },
+    "jobs": "Tâches périodiques",
+    "interval": "toutes les {{value}}",
+    "configurable": "intervalle réglable",
+    "events": "Événements",
+    "tools": "Outils pour l'assistant IA",
+    "read": "lecture",
+    "write": "modification",
+    "destructive": "destructif",
+    "admin": "administrateur"
   }
 }

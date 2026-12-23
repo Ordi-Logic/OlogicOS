@@ -9,6 +9,11 @@ import { MIN_H, MIN_W, isOnDesktop, topWindowId, useWindows, type WinState } fro
 import { useDesktop } from '../store/desktop';
 import { useKiosk } from '../store/kiosk';
 import { Popover } from './Popover';
+import { ModuleHelp } from './help/ModuleHelp';
+import { getModuleUi, hasHelp } from '../registry';
+
+/** En dessous de cette largeur, l'aide recouvre le module au lieu de le partager. */
+const HELP_OVERLAY_BELOW = 560;
 
 interface Props { win: WinState; title: string; icon: string; children: ReactNode }
 
@@ -19,6 +24,8 @@ export function Window({ win, title, icon, children }: Props) {
   const desktops = useDesktop((s) => s.desktops);
   const activeDesktop = useDesktop((s) => s.activeId);
   const [moveMenu, setMoveMenu] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpUi = win.moduleId && hasHelp(getModuleUi(win.moduleId)) ? getModuleUi(win.moduleId) : undefined;
   // Mode Kiosque : barre de titre masquée, sauf quelques secondes après un mouvement de la souris.
   const hideHeader = useKiosk((s) => s.active && !s.chromeVisible);
   const here = isOnDesktop(win, activeDesktop);
@@ -50,6 +57,10 @@ export function Window({ win, title, icon, children }: Props) {
           <Icon name={icon} size={15} className="text-hud-primary" />
           <h2 className="flex-1 truncate text-sm font-medium tracking-wide">{title}</h2>
           <div className="win-nodrag flex items-center" role="group" aria-label={t('shell.windowControls')}>
+            {helpUi && (
+              <IconButton icon="help" label={t('moduleHelp.open')} aria-pressed={helpOpen} data-testid="win-help"
+                onClick={() => setHelpOpen((v) => !v)} className={helpOpen ? '!bg-hud-accent/25 !text-hud-primary' : ''} />
+            )}
             <IconButton icon="pin" label={win.sticky ? t('desktops.unpin') : t('desktops.pin')} aria-pressed={win.sticky} data-testid="win-sticky"
               onClick={() => toggleSticky(win.id)} className={win.sticky ? '!bg-hud-accent/25 !text-hud-primary' : ''} />
             {desktops.length > 1 && !win.sticky && (
@@ -75,15 +86,21 @@ export function Window({ win, title, icon, children }: Props) {
             <IconButton icon="x" label={t('common.close')} onClick={() => close(win.id)} className="hover:!bg-hud-danger/30 hover:!text-hud-danger" />
           </div>
         </header>
-        <div className="win-nodrag min-h-0 flex-1 overflow-auto">
-          <ErrorBoundary resetKey={win.id} fallback={(err, reset) => (
-            <div role="alert" className="grid h-full place-items-center p-6 text-center text-sm">
-              <div><p className="text-hud-danger">{t('common.error')}</p><p className="mt-1 text-xs text-hud-muted">{err.message}</p>
-                <button className="mt-3 underline" onClick={reset}>{t('common.retry')}</button></div>
-            </div>
-          )}>
-            <Suspense fallback={<p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>}>{children}</Suspense>
-          </ErrorBoundary>
+        <div className="win-nodrag relative flex min-h-0 flex-1">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+            <ErrorBoundary resetKey={win.id} fallback={(err, reset) => (
+              <div role="alert" className="grid h-full place-items-center p-6 text-center text-sm">
+                <div><p className="text-hud-danger">{t('common.error')}</p><p className="mt-1 text-xs text-hud-muted">{err.message}</p>
+                  <button className="mt-3 underline" onClick={reset}>{t('common.retry')}</button></div>
+              </div>
+            )}>
+              <Suspense fallback={<p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>}>{children}</Suspense>
+            </ErrorBoundary>
+          </div>
+          {helpUi && helpOpen && (
+            <ModuleHelp ui={helpUi} onClose={() => setHelpOpen(false)}
+              className={!max && win.w < HELP_OVERLAY_BELOW ? 'absolute inset-0' : 'w-2/5 max-w-md shrink-0 border-l'} />
+          )}
         </div>
       </div>
     </Rnd>

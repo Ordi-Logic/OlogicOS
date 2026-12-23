@@ -11,7 +11,7 @@
         "fr": "Supervision et administration de moteurs Docker locaux ou distants (SSH, socket local, proxy TCP) : conteneurs, stacks Compose, logs, images, volumes et réseaux",
         "en": "Monitor and administer local or remote Docker engines (SSH, local socket, TCP proxy): containers, Compose stacks, logs, images, volumes and networks"
       },
-      "version": "1.1.0",
+      "version": "1.1.1",
       "category": "virtualization",
       "minCoreVersion": "0.24.1",
       "singleton": false,
@@ -30,7 +30,7 @@
         "fr": "Édite les fichiers texte et de configuration de vos stockages, avec coloration syntaxique",
         "en": "Edit text and configuration files from your storages, with syntax highlighting"
       },
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "tools",
       "minCoreVersion": null,
       "singleton": true,
@@ -59,7 +59,7 @@
         "fr": "Parcourir et transférer des fichiers entre stockages : SFTP, S3, GridFS, local, connecteurs du système et machines SSH.",
         "en": "Browse and transfer files across storages: SFTP, S3, GridFS, local, system connectors and SSH hosts."
       },
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "storage",
       "minCoreVersion": null,
       "singleton": false,
@@ -76,7 +76,7 @@
         "fr": "Console NOC : alertes dédupliquées, corrélation topologique, maintenances et escalade multi-niveaux.",
         "en": "NOC console: deduplicated alerts, topology correlation, maintenance windows and multi-level escalation."
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "operations",
       "minCoreVersion": null,
       "singleton": true,
@@ -93,7 +93,7 @@
         "fr": "Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus et redémarrage",
         "en": "Agentless (SSH) monitoring and maintenance of Linux machines: metrics, updates, systemd services, processes and reboot"
       },
-      "version": "1.0.1",
+      "version": "1.0.2",
       "category": "system",
       "minCoreVersion": null,
       "singleton": false,
@@ -110,7 +110,7 @@
         "fr": "Installer, mettre à jour et retirer des modules OlogicOS par lot, avec retour arrière automatique",
         "en": "Install, update and remove OlogicOS modules in batches, with automatic rollback"
       },
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "system",
       "minCoreVersion": null,
       "singleton": true,
@@ -127,7 +127,7 @@
         "fr": "Assistant IA et console MCP intégrée : interroge et pilote le homelab en langage naturel via les outils MCP des modules (Ollama, OpenAI-compatible, Anthropic)",
         "en": "AI assistant and built-in MCP console: query and operate the homelab in natural language through the modules' MCP tools (Ollama, OpenAI-compatible, Anthropic)"
       },
-      "version": "1.1.1",
+      "version": "1.1.2",
       "category": "ai",
       "minCoreVersion": null,
       "singleton": false,
@@ -144,7 +144,7 @@
         "fr": "CPU, mémoire et disque de la machine qui héberge OlogicOS",
         "en": "CPU, memory and disk of the machine hosting OlogicOS"
       },
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "system",
       "minCoreVersion": null,
       "singleton": false,

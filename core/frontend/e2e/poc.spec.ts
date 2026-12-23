@@ -1,7 +1,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { openApp, launcherHas } from './helpers';
+import { openApp, launcherHas, selectModule } from './helpers';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -47,7 +47,7 @@ test('modules POC : 3 cibles, widgets, vérification, panne, santé système, MC
 
   await openApp(page, 'instances');
   const win = page.getByTestId('window-instances');
-  await win.getByRole('button', { name: /Surveillance réseau/ }).click();
+  await selectModule(page, 'Surveillance réseau');
   await page.getByRole('button', { name: 'Nouvelle instance' }).click();
   const dlg = page.getByRole('dialog').last();
   await dlg.getByLabel("Nom de l'instance").fill('site-a');
@@ -79,7 +79,7 @@ test('modules POC : 3 cibles, widgets, vérification, panne, santé système, MC
     await page.getByRole('button', { name: /Organiser le bureau|Terminer/ }).first().click();
     await page.getByRole('button', { name: 'Ajouter un widget' }).click();
     const d = page.getByRole('dialog').last();
-    await d.getByLabel('Module').selectOption({ label: (await d.getByLabel('Module').locator('option').allTextContents()).find((x) => moduleName.test(x))! });
+    await d.getByLabel('Module', { exact: true }).selectOption({ label: (await d.getByLabel('Module', { exact: true }).locator('option').allTextContents()).find((x) => moduleName.test(x))! });
     await d.getByLabel('Instance').selectOption({ label: instance });
     await d.getByRole('button', { name: 'Ajouter au bureau' }).click();
     await page.getByRole('button', { name: 'Terminer' }).click();

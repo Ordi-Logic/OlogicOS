@@ -82,10 +82,17 @@ function Confirm-Ask($q) {
   return ($a -match '^(o|oui|y|yes)$')
 }
 
+function Invoke-Soft([scriptblock]$Command) {
+  # PowerShell 5.1 : si stderr est redirigé (ISE, session distante, 2>&1), 'Stop' rend fatale la première
+  # ligne écrite par un exécutable natif, même un simple avertissement. Juger ensuite sur $LASTEXITCODE.
+  $ErrorActionPreference = 'Continue'
+  & $Command
+}
+
 function Invoke-Native {
   # Lance un exécutable natif et échoue sur un code de sortie non nul.
   param([string]$File, [string[]]$Arguments, [string]$Error_)
-  & $File @Arguments
+  Invoke-Soft { & $File @Arguments }
   if ($LASTEXITCODE -ne 0) { Die $Error_ }
 }
 
@@ -194,7 +201,7 @@ function Resolve-Version {
 # Contrainte de Vite : ^20.19 || >=22.12
 function Test-NodeOk {
   if (-not (Have 'node') -or -not (Have 'npm.cmd')) { return $false }
-  $v = (& node -v 2>$null) -replace '^v', ''
+  $v = (Invoke-Soft { & node -v 2>$null }) -replace '^v', ''
   if ($v -notmatch '^(\d+)\.(\d+)') { return $false }
   $a = [int]$Matches[1]; $b = [int]$Matches[2]
   return (($a -eq 20 -and $b -ge 19) -or ($a -eq 22 -and $b -ge 12) -or $a -gt 22)
@@ -230,14 +237,14 @@ function Install-NodeJs {
 
 function Initialize-Node {
   Step 'Node.js'
-  if (Test-NodeOk) { Ok "Node.js $(& node -v) ($((Get-Command node).Source))"; return }
-  if (Have 'node') { Warn "Node.js $(& node -v 2>$null) trouvé, mais OlogicOS exige 20.19+ ou 22.12+ (avec npm)." }
+  if (Test-NodeOk) { Ok "Node.js $(Invoke-Soft { & node -v }) ($((Get-Command node).Source))"; return }
+  if (Have 'node') { Warn "Node.js $(Invoke-Soft { & node -v 2>$null }) trouvé, mais OlogicOS exige 20.19+ ou 22.12+ (avec npm)." }
   else { Warn 'Node.js n''est pas installé (version requise : 20.19+ ou 22.12+).' }
   if ($DryRun) { Ok '[dry-run] installation de Node.js 22 LTS proposée'; return }
   if ($InstallNode -or (Confirm-Ask "Installer Node.js 22 LTS (nodejs.org, dans $env:ProgramFiles\nodejs) ?")) {
     Install-NodeJs
     if (-not (Test-NodeOk)) { Die 'Node.js a été installé mais reste inutilisable.' }
-    Ok "Node.js $(& node -v) installé"
+    Ok "Node.js $(Invoke-Soft { & node -v }) installé"
   } else { Die 'Installez Node.js 22 (https://nodejs.org) puis relancez, ou ajoutez -InstallNode.' }
 }
 
@@ -297,9 +304,9 @@ function Initialize-Docker {
   if (-not (Have 'docker')) {
     Die 'Docker n''est pas installé. Installez Docker Desktop (https://www.docker.com/products/docker-desktop/), démarrez-le, puis relancez.'
   }
-  & docker info *> $null
+  Invoke-Soft { & docker info *> $null }
   if ($LASTEXITCODE -ne 0) { Die 'Le démon Docker ne répond pas (démarrez Docker Desktop).' }
-  & docker compose version *> $null
+  Invoke-Soft { & docker compose version *> $null }
   if ($LASTEXITCODE -ne 0) { Die 'Docker Compose v2 est requis.' }
   if (& docker ps -aq --filter 'label=com.docker.compose.project=ologicos') { Die 'Des conteneurs du projet Compose « ologicos » existent déjà. Rien n''a été modifié.' }
   Ok (& docker --version)
@@ -402,7 +409,7 @@ function Build-Local {
     } else {
       Invoke-Native 'npm.cmd' @('ci', '--include=dev', '--no-audit', '--no-fund') 'La compilation a échoué (voir les messages ci-dessus).'
       Invoke-Native 'npm.cmd' @('run', 'build') 'La compilation a échoué (voir les messages ci-dessus).'
-      & npm.cmd prune --omit=dev --no-audit --no-fund
+      Invoke-Soft { & npm.cmd prune --omit=dev --no-audit --no-fund }
       if ($LASTEXITCODE -ne 0) { Warn 'npm prune ignoré' }
       if (-not (Test-Path -LiteralPath 'core\frontend\dist\index.html')) { Die 'La compilation n''a pas produit l''interface web.' }
     }
@@ -474,10 +481,10 @@ function Start-DockerStack {
   try {
     if ($Role -eq 'satellite') {
       $env:OLOGICOS_MASTER_URL = $MasterUrl; $env:OLOGICOS_MASTER_FINGERPRINT = $MasterFingerprint; $env:OLOGICOS_ENROLL_TOKEN = $EnrollToken
-      & docker compose -f docker-compose.satellite.yml up -d --build
+      Invoke-Soft { & docker compose -f docker-compose.satellite.yml up -d --build }
       if ($LASTEXITCODE -ne 0) { Die "docker compose a échoué. Après correction : cd $App ; docker compose -f docker-compose.satellite.yml up -d --build" }
     } else {
-      & docker compose up -d --build
+      Invoke-Soft { & docker compose up -d --build }
       if ($LASTEXITCODE -ne 0) { Die "docker compose a échoué. Après correction : cd $App ; docker compose up -d --build" }
     }
   } finally {
@@ -493,7 +500,7 @@ function Wait-Enrolled {
   for ($i = 0; $i -lt 45; $i++) {
     if ($Mode -eq 'docker') {
       Push-Location $App
-      try { & docker compose -f docker-compose.satellite.yml exec -T satellite test -s /data/ologicos/secrets/satellite.json *> $null; $done = ($LASTEXITCODE -eq 0) } finally { Pop-Location }
+      try { Invoke-Soft { & docker compose -f docker-compose.satellite.yml exec -T satellite test -s /data/ologicos/secrets/satellite.json *> $null }; $done = ($LASTEXITCODE -eq 0) } finally { Pop-Location }
     } else { $done = (Test-Path -LiteralPath (Join-Path $App 'data\secrets\satellite.json') -PathType Leaf) -and ((Get-Item (Join-Path $App 'data\secrets\satellite.json')).Length -gt 0) }
     if ($done) {
       # Le jeton d'enrôlement est consommé : on ne le garde pas sur le disque.

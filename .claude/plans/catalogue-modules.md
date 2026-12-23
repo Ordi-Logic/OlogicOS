@@ -17,6 +17,7 @@
 - Phase 2 : la mise à jour du cœur prend la dernière version publiée de chaque module compatible ; un module cassé sur `main` ferait échouer le build (sans dommage : staging supprimé). Vérifier les dépôts avant chaque release.
 - Phase 3 : l'étape « Modules » permet aussi le retrait (en 0.22 tous les modules sont livrés, il n'y a rien à installer). Présélection par profil = modules absents seulement. `recommended` (inutilisé) devient `modules` dans `setup/profiles.js`.
 - Phase 3 : validé en natif dans Chromium (retrait, réinstallation depuis le dépôt public, rechargement, fin de l'assistant).
+- Release 0.22 : mise à jour 0.21.0 → 0.22.0 validée en natif (vraie instance 0.21, faux GitHub local, base jetable). Docker et Windows réels toujours non validés.
 
 # Catalogue de modules OlogicOS
 

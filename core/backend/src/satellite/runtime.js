@@ -28,9 +28,11 @@ export function createSatellite({ masterUrl, enrollToken = '', dataDir, version 
   agent.handle('httpChunk', async (msg) => host.httpChunk(msg ?? {}));
   agent.handle('instanceGone', async (msg) => { await host.instanceGone(msg); return { ok: true }; });
   // Mise à jour pilotée par le maître (le maître choisit un tag, le satellite télécharge et vérifie lui-même la release officielle).
-  const updater = createSelfUpdater({ dataDir, env, log, send: agent.send, version, ...(selfUpdateOptions ? { options: selfUpdateOptions } : {}) });
+  const updater = createSelfUpdater({ dataDir, env, log, send: agent.send, version, isLinked: () => agent.status.connected, ...(selfUpdateOptions ? { options: selfUpdateOptions } : {}) });
   agent.handle('selfUpdate', async (msg) => { const r = await updater.apply(msg?.tag); return { ok: true, result: { tag: r.tag, version: r.version } }; });
   agent.onConnected(() => updater.resend());
+  agent.handle('modulesSync', async (msg) => { await updater.syncModules(msg); return { ok: true }; });
+  agent.onConnected(() => updater.announce());
   return { agent, host, updater, stop: async () => { updater.stop(); agent.stop(); await host.close(); } };
 }
 

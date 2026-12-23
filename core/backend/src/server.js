@@ -38,6 +38,7 @@ import { createDbGateway } from './satellites/db-gateway.js';
 import { createRealtimeRouter } from './module-loader/realtime-router.js';
 import { createServiceGateway } from './satellites/service-gateway.js';
 import { createUsersFacade } from './module-loader/users-facade.js';
+import { createModulesSync } from './satellites/modules-sync.js';
 import { createSatelliteHub } from './satellites/hub.js';
 import { createSatelliteListener } from './satellites/listener.js';
 import { satelliteRoutes } from './satellites/routes.js';
@@ -82,6 +83,9 @@ import { createSshFederation } from './module-loader/ssh-federation.js';
 import { resolveDataDir } from './bootstrap/paths.js';
 import { migrateLegacyNotifications } from './integrations/migrate.js';
 import { createUpdater } from './updater/index.js';
+import { createState as createUpdateState } from './updater/state.js';
+import { createModuleCatalog } from './modules-catalog/service.js';
+import { createSource } from './modules-catalog/source.js';
 import { updaterRoutes } from './routes/updater.js';
 import { pocketRoutes } from './routes/pocket.js';
 import { setupRoutes } from './routes/setup.js';
@@ -195,7 +199,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Licence signée hors ligne (Ed25519) : quota d'instances actives (hors modules `singleton`, semés par le système).
     let license = null;
     if (repos.license) {
-      const countActiveInstances = async () => (await repos.instances.list()).filter((i) => i.enabled !== false && !registry.get(i.moduleId)?.manifest?.singleton).length;
+      const countActiveInstances = async () => (await repos.instances.list()).filter((i) => i.enabled !== false && registry.has(i.moduleId) && !registry.get(i.moduleId).manifest?.singleton).length;
       license = createLicenseService({ repo: repos.license, countActiveInstances, publicKey: resolvePublicKey(), log: app.log });
       await license.load();
       app.decorate('license', license);
@@ -208,7 +212,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const vault = repos.vault ? createVaultService({ repo: repos.vault, crypto, instances: repos.instances, registry, hooks: vaultHooks, log: app.log }) : null;
     // Satellites : registre créé tôt (le service d'instances valide `satelliteId`), hub Socket.io attaché plus bas avec la passerelle.
     const satService = repos.satellites ? createSatellitesService({ repo: repos.satellites }) : null;
-    let satelliteHub = null; let satelliteDeployer = null; let instanceDeployer = null; let satelliteCascade = null; let satelliteListener = null;
+    let satelliteHub = null; let satelliteDeployer = null; let instanceDeployer = null; let satelliteCascade = null; let modulesSync = null; let satelliteListener = null;
     let dbGateway = null; let clusterCoordinator = null;
     const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService, isNodeOnline: (id) => satelliteHub?.isOnline(id) === true });
     let scheduler = null;
@@ -286,7 +290,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Hub d'intégrations (notifications / email / stockage) : créé avant les modules, qui le reçoivent via ctx.integrations.
     let integrations = null;
     let storage = null;
-    let updater = null;
+    let updater = null; let moduleCatalog = null;
     let gateway = null;
     const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub, getSatelliteDeployer: () => satelliteDeployer, getInstanceDeployer: () => instanceDeployer, getCluster: () => clusterCoordinator, hasLicenseFeature: (f) => license?.hasFeature(f) === true });
     if (repos.integrations) {
@@ -318,7 +322,17 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (config.schedulerEnabled !== false) { app.addHook('onReady', async () => clusterCoordinator.start()); app.addHook('onClose', async () => clusterCoordinator.stop()); }
     // Mises à jour GitHub Releases : progression diffusée aux administrateurs (salle Socket.io `system:updater`).
     if (settings) {
+      const updateState = createUpdateState({ db: injectedDb }); // verrou commun : jamais une mise à jour du cœur et un lot de modules en même temps
+      moduleCatalog = createModuleCatalog({
+        dataDir: setup?.dataDir ?? resolveDataDir(), state: updateState, db: injectedDb, bus, log: app.log, config, registry, listInstances: () => repos.instances.list({}),
+        onApplied: () => modulesSync?.syncAll(), timers: !!setup, // réparation automatique : démarrage réel seulement (jamais un serveur de test)
+        source: createSource({ getToken: () => settings.getGithubToken() }), emitProgress: (p) => gateway?.io?.to('system:updater').emit('system.modules.progress', p),
+        ...(config.moduleCatalogOptions ?? {}),
+      });
+      app.decorate('moduleCatalog', moduleCatalog);
+      app.addHook('onClose', async () => moduleCatalog.stop());
       updater = createUpdater({
+        state: updateState, getModules: () => moduleCatalog,
         settings, db: injectedDb, bus, integrations: integrations?.service ?? null, log: app.log, config,
         autoAllowed: () => license?.hasFeature('auto-updater') ?? true,
         emitProgress: (p) => gateway?.io?.to('system:updater').emit('system.update.progress', p),
@@ -340,7 +354,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       nodeAddress: async (nodeId) => (nodeId === null ? detectNodeAddress({ advertise: config.advertiseHost }) : (await satService?.get(nodeId))?.hostInfo?.address ?? null) }) : null;
     exposureRef = exposure;
     await loadModules({
-      exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
+      moduleCatalog, exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
@@ -437,8 +451,12 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.addHook('onReady', async () => { await satelliteListener.listen(); });
       app.addHook('onClose', async () => satelliteListener.close());
       dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
-      satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway,
+      satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway, getModulesSync: () => modulesSync,
         serviceGateway: createServiceGateway({ exposure: exposureRef, registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, usersFacade: repos.users ? createUsersFacade({ users: repos.users, crypto, groups: repos.groups, groupResolver: app.groupResolver }) : null, instancesService: service, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
+      if (moduleCatalog) {
+        modulesSync = createModulesSync({ hub: satelliteHub, service: satService, catalog: moduleCatalog, registry, bus, log: app.log, version: readProductVersion() });
+        app.addHook('onClose', async () => modulesSync.stop());
+      }
       satelliteDeployer = createSatelliteDeployer({
         service: satService, hub: satelliteHub, bus, connectors, version: readProductVersion(), log: app.log,
         sshFederation: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
@@ -472,6 +490,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     }
 
     await updater?.init();
+    await moduleCatalog?.init();
     await scheduler?.start();
     expiryWatcher?.start(); // après les modules : incident-center est abonné au bus
     app.addHook('onClose', async () => {

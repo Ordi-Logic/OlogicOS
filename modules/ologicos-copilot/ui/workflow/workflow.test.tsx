@@ -113,7 +113,7 @@ describe('modèle de l\'éditeur', () => {
   });
   it('freshId et paramètres par défaut', () => {
     expect(freshId('tools', ['tools-1', 'tools-2'])).toBe('tools-3');
-    expect(defaultParams('guard')).toEqual({ promiseGuard: true });
+    expect(defaultParams('guard')).toEqual({ promiseGuard: true, failureGuard: true });
     expect(defaultParams('executor')).toEqual({ maxToolIterations: null, systemPrompt: null });
     expect(defaultParams('input')).toEqual({});
   });
@@ -396,11 +396,11 @@ describe('onglets Routeur et Spécialistes', () => {
     fireEvent.click(screen.getByRole('button', { name: fr.workflow.specialists.confirmReset }));
     await waitFor(() => expect(apiFetch.mock.calls.some((c) => String(c[0]).endsWith('/specialists/infra/reset'))).toBe(true));
   });
-  it('l\'éditeur expose les quatre onglets et garde le canevas monté', async () => {
+  it('l\'éditeur expose les cinq onglets et garde le canevas monté', async () => {
     apiFetch.mockImplementation(async (url: string) => (url.endsWith('/workflows') ? { workflows: [] } : url.includes('/workflows/') ? { workflow: wf(), published: true, builtin: true } : url.endsWith('/specialists') ? { specialists: [], max: 20 } : { tools: [], modules: [] }));
     const { WorkflowEditor } = await import('./WorkflowEditor');
     render(<WorkflowEditor onClose={() => {}} />);
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([fr.workflow.tabs.workflow, fr.workflow.tabs.router, fr.workflow.tabs.specialists, fr.workflow.tabs.recipes]);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([fr.workflow.tabs.workflow, fr.workflow.tabs.router, fr.workflow.tabs.specialists, fr.workflow.tabs.recipes, fr.workflow.tabs.eval]);
     fireEvent.click(screen.getByTestId('wf-tab-specialists'));
     expect(await screen.findByTestId('specialists-tab')).toBeTruthy();
     expect(screen.getByTestId('workflow-editor')).toBeTruthy();
@@ -477,5 +477,22 @@ describe('onglet Recettes', () => {
     expect(Object.keys(en.workflow.recipes).sort()).toEqual(Object.keys(fr.workflow.recipes).sort());
     expect(en.workflow.tabs.recipes).toBeTruthy(); expect(fr.workflow.tabs.recipes).toBeTruthy();
     for (const k of ['invalid_recipe', 'too_many_recipes', 'recipe_in_use']) { expect((en.workflow.errors as Record<string, string>)[k]).toBeTruthy(); expect((fr.workflow.errors as Record<string, string>)[k]).toBeTruthy(); }
+  });
+});
+
+describe('onglet Évaluation', () => {
+  it('liste les cas, lance l\'évaluation et détaille les échecs', async () => {
+    apiFetch.mockReset();
+    apiFetch.mockImplementation(async (url: string) => {
+      if (url.endsWith('/eval/cases')) return { cases: [{ id: 'c1', message: 'Redémarre Prod', specialist: 'infra', tools: [], targets: [], action: null, enabled: true }], max: 60 };
+      if (url.endsWith('/metrics')) return { days: 30, totals: { runs: 3 } };
+      return { total: 1, run: 1, passed: 0, results: [{ id: 'c1', ok: false, failures: [{ check: 'specialist', expected: 'infra', got: 'general' }] }] };
+    });
+    const { EvalTab } = await import('./EvalTab');
+    render(<EvalTab />);
+    expect(await screen.findByText('Redémarre Prod')).toBeTruthy();
+    fireEvent.click(screen.getByText('Lancer l\'évaluation'));
+    expect(await screen.findByText('0 / 1 réussis')).toBeTruthy();
+    expect(screen.getByTestId('eval-case-c1').textContent).toContain('Spécialiste : infra (general)');
   });
 });

@@ -14,6 +14,7 @@ import { NodeInspector } from './NodeInspector';
 import { TracePanel } from './TracePanel';
 import { RoutedEdge } from './RoutedEdge';
 import { RouterTab } from './RouterTab';
+import { EvalTab } from './EvalTab';
 import { SpecialistsTab } from './SpecialistsTab';
 import { RecipesTab } from './RecipesTab';
 import { registerSpecialistNames } from '../specialistNames';
@@ -250,14 +251,14 @@ function Canvas({ onClose, onLoadSpecialists }: { onClose: () => void; onLoadSpe
   );
 }
 
-type Tab = 'workflow' | 'router' | 'specialists' | 'recipes';
+type Tab = 'workflow' | 'router' | 'specialists' | 'recipes' | 'eval';
 
 /** Éditeur de workflows de raisonnement (administrateur) : onglets Workflow (canevas Node-RED), Routeur d'intention, Spécialistes et Recettes. */
 export function WorkflowEditor({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('mod:ologicos-copilot');
   const [tab, setTab] = useState<Tab>('workflow');
   const [reloadSpecs, setReloadSpecs] = useState<(() => Promise<void>) | null>(null);
-  const tabs: Tab[] = ['workflow', 'router', 'specialists', 'recipes'];
+  const tabs: Tab[] = ['workflow', 'router', 'specialists', 'recipes', 'eval'];
   const registerReload = useCallback((fn: () => Promise<void>) => setReloadSpecs(() => fn), []);
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="workflow-editor-tabs">
@@ -276,6 +277,7 @@ export function WorkflowEditor({ onClose }: { onClose: () => void }) {
       </div>
       {tab === 'router' && <div role="tabpanel" id="wf-panel-router" aria-labelledby="wf-tab-router" className="flex min-h-0 flex-1 flex-col overflow-y-auto"><RouterTab /></div>}
       {tab === 'specialists' && <div role="tabpanel" id="wf-panel-specialists" aria-labelledby="wf-tab-specialists" className="flex min-h-0 flex-1 flex-col"><SpecialistsTab onChanged={() => void reloadSpecs?.()} /></div>}
+      {tab === 'eval' && <div role="tabpanel" id="wf-panel-eval" aria-labelledby="wf-tab-eval" className="flex min-h-0 flex-1 flex-col overflow-y-auto"><EvalTab /></div>}
       {tab === 'recipes' && <div role="tabpanel" id="wf-panel-recipes" aria-labelledby="wf-tab-recipes" className="flex min-h-0 flex-1 flex-col"><RecipesTab /></div>}
     </div>
   );

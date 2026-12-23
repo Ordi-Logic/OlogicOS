@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { providerOf, LlmError } from './providers/index.js';
 import { buildCatalog, scopeOf } from './tools.js';
 import * as S from './store.js';
@@ -8,6 +9,8 @@ import { redactDeep, boundedJson, MASK } from './redact.js';
 import { validateSpecialist, publicSpecialist, SPECIALIST_IDS, MAX_SPECIALISTS, SPECIALIST_ID } from './specialists.js';
 import { parseRoutingJson, ROUTER_MAX_TOKENS, DEFAULT_ROUTER_PROMPT } from './router.js';
 import { runAgent } from './agent.js';
+import { validateCase, scoreCase, MAX_CASES_EVAL } from './eval.js';
+import { readMetrics } from './metrics.js';
 import { DEFAULT_WORKFLOW, BUILTIN_ID, MAX_WORKFLOWS, validateWorkflow } from './workflow/schema.js';
 
 const str = (max = 255) => ({ type: 'string', maxLength: max });
@@ -350,6 +353,67 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     });
     return { ...r, durationMs: Date.now() - started, path: r.steps.find((s) => s.step === 'intent')?.workflow?.path ?? [] };
   });
+  // ── Banc d'évaluation du routage et métriques de qualité (admin) ─────────────────────────────────
+  router.get('/eval/cases', admin, async () => ({ cases: await S.getEvalCases(ctx), max: MAX_CASES_EVAL }));
+  router.put('/eval/cases/:caseId', { schema: { params: idParams('caseId'), body: { type: 'object' } }, ...admin }, async (req) => {
+    const v = validateCase(req.params.caseId, req.body);
+    if (v.error) throw httpError(400, v.error);
+    const all = await S.getEvalCases(ctx);
+    const known = all.some((c) => c.id === v.evalCase.id);
+    if (!known && all.length >= MAX_CASES_EVAL) throw httpError(400, 'too_many_cases');
+    await S.setEvalCases(ctx, known ? all.map((c) => (c.id === v.evalCase.id ? v.evalCase : c)) : [...all, v.evalCase]);
+    return { ok: true, case: v.evalCase };
+  });
+  router.delete('/eval/cases/:caseId', { schema: { params: idParams('caseId') }, ...admin }, async (req) => {
+    const all = await S.getEvalCases(ctx);
+    if (!all.some((c) => c.id === req.params.caseId)) throw httpError(404, 'not_found');
+    await S.setEvalCases(ctx, all.filter((c) => c.id !== req.params.caseId));
+    return { ok: true };
+  });
+  // Un appel au routeur par cas actif, en série ; ni modèle principal ni outil modificateur.
+  router.post('/eval/run', {
+    preHandler: [admin.preHandler, needs('ai-copilot')],
+    schema: { body: { type: 'object', required: ['instanceId'], additionalProperties: false, properties: { instanceId: str(64), workflowId: str(64), language: { enum: ['fr', 'en'] } } } },
+  }, async (req) => {
+    const inst = await getInstance(req.body.instanceId);
+    const user = userOf(req);
+    const cases = (await S.getEvalCases(ctx)).filter((c) => c.enabled);
+    const config = await loadConfig(ctx, inst.config);
+    const listed = await ctx.mcp.callTool('ologicos_list_instances', {}, { ...scopeOf(user), readOnly: true });
+    const instances = listed.isError ? [] : listed.value ?? [];
+    const results = [];
+    const deadline = AbortSignal.timeout(280_000);
+    for (const c of cases) {
+      if (deadline.aborted) break;
+      try {
+        const r = await runAgent({
+          ctx, instance: inst, config: req.body.workflowId ? { ...config, workflowId: req.body.workflowId } : config, userText: c.message,
+          language: langOf(req.body.language), actor: user, mode: modeOf(user), signal: deadline, planOnly: true,
+        });
+        results.push(scoreCase(c, r, instances));
+      } catch {
+        results.push({ id: c.id, ok: false, failures: [{ check: 'routing', got: 'error' }] });
+      }
+    }
+    const passed = results.filter((r) => r.ok).length;
+    return { total: cases.length, run: results.length, passed, results };
+  });
+  router.get('/metrics', admin, async () => readMetrics(ctx));
+
+  // « Mauvaise réponse » : la dernière demande de la conversation devient un cas DÉSACTIVÉ, à relire par un administrateur.
+  router.post('/conversations/:id/flag', { schema: { params: convParams } }, async (req) => {
+    const c = await owned(req);
+    const last = [...(c.messages ?? [])].reverse().find((m) => m.role === 'user' && !m.origin);
+    const all = await S.getEvalCases(ctx);
+    if (!last) throw httpError(400, 'invalid_case');
+    if (all.some((x) => x.message === last.content.slice(0, 2000))) return { ok: true, duplicate: true };
+    if (all.length >= MAX_CASES_EVAL) throw httpError(400, 'too_many_cases');
+    const v = validateCase(randomUUID(), { message: last.content.slice(0, 2000), enabled: false });
+    if (v.error) throw httpError(400, v.error);
+    await S.setEvalCases(ctx, [...all, v.evalCase]);
+    return { ok: true };
+  });
+
   router.delete('/workflows/:workflowId', { schema: { params: idParams('workflowId') }, ...admin }, async (req) => {
     if (req.params.workflowId === BUILTIN_ID) throw httpError(400, 'builtin_readonly');
     await S.deleteWorkflow(ctx, req.params.workflowId);
@@ -409,6 +473,7 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
       return { ...out, code: e instanceof LlmError ? e.code : 'CONNECT' };
     }
     if (out.modelFound === false) return { ...out, latencyMs: Date.now() - started, code: 'MODEL_NOT_FOUND' };
+    if (config.contextWindow && config.contextWindow < 8192) out.warnings.push('small_context');
     if (probeIntent) {
       // Le routeur n'utilise pas d'outils : on vérifie qu'il produit un JSON de routage exploitable.
       try {

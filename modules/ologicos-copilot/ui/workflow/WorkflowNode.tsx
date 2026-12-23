@@ -23,7 +23,9 @@ export function summaryOf(d: FlowData, t: TFunction): string {
     case 'specialist': return p.mode === 'fixed' ? t(`specialists.${String(p.specialistId)}.name`, { defaultValue: String(p.specialistId) }) : t('workflow.fromRouter');
     case 'tools': return [p.keepSession === false ? t('workflow.noSession') : t('workflow.keepSession'), Array.isArray(p.alwaysTools) && p.alwaysTools.length ? t('workflow.alwaysCount', { count: p.alwaysTools.length }) : ''].filter(Boolean).join(' · ');
     case 'executor': return [p.maxToolIterations != null ? t('workflow.maxIterShort', { count: Number(p.maxToolIterations) }) : t('workflow.inherit'), tag].filter(Boolean).join(' · ');
-    case 'guard': return p.promiseGuard === false ? t('workflow.off') : t('workflow.on');
+    case 'guard': return p.promiseGuard === false && p.failureGuard === false ? t('workflow.off') : t('workflow.on');
+    case 'plan': return t('workflow.minStepsShort', { count: Number(p.minSteps ?? 2) });
+    case 'verify': return t('workflow.attemptsShort', { count: Number(p.attempts ?? 3) });
     default: return '';
   }
 }

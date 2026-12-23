@@ -9,7 +9,7 @@ type Provider = 'ollama' | 'openai-compatible' | 'anthropic';
 interface Form {
   instanceName: string; providerType: Provider; baseUrl: string; apiKey: string; modelName: string; temperature: string; maxToolIterations: string;
   requireApprovalForDangerousTools: boolean; systemPromptOverride: string; ignoreSslErrors: boolean;
-  showPipelineDefault: boolean; workflowId: string;
+  showPipelineDefault: boolean; workflowId: string; contextWindow: string; fallbackModelName: string;
 }
 interface TestResult { jsonOutput?: boolean | null; ok: boolean; reachable: boolean; modelFound: boolean | null; toolCalling: boolean | null; latencyMs: number | null; code: string | null; models: string[]; warnings: string[] }
 const validUrl = (v: string) => { try { const u = new URL(v.trim()); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password; } catch { return false; } };
@@ -23,6 +23,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
     temperature: String(c.temperature ?? 0.2), maxToolIterations: String(c.maxToolIterations ?? 8), requireApprovalForDangerousTools: c.requireApprovalForDangerousTools !== false,
     systemPromptOverride: String(c.systemPromptOverride ?? ''), ignoreSslErrors: c.ignoreSslErrors === true,
     showPipelineDefault: c.showPipelineDefault === true, workflowId: String(c.workflowId ?? ''),
+    contextWindow: String(c.contextWindow ?? ''), fallbackModelName: String(c.fallbackModelName ?? ''),
   });
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   useEffect(() => { void api.workflows().then((r) => setWorkflows(r.workflows.filter((w) => !w.builtin && w.published))).catch(() => {}); }, []);
@@ -33,7 +34,9 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
 
   const temp = Number(f.temperature); const iters = Number(f.maxToolIterations);
+  const win = Number(f.contextWindow);
   const errors = {
+    contextWindow: f.contextWindow !== '' && !(Number.isInteger(win) && win >= 2048 && win <= 2_000_000),
     instanceName: !f.instanceName.trim(), baseUrl: !validUrl(f.baseUrl), modelName: !f.modelName.trim(),
     temperature: !Number.isFinite(temp) || temp < 0 || temp > 1, maxToolIterations: !Number.isInteger(iters) || iters < 1 || iters > 20,
   };
@@ -41,7 +44,8 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
   const config = () => ({
     instanceName: f.instanceName.trim(), providerType: f.providerType, baseUrl: f.baseUrl.trim(), modelName: f.modelName.trim(), temperature: temp, maxToolIterations: iters,
     requireApprovalForDangerousTools: f.requireApprovalForDangerousTools, systemPromptOverride: f.systemPromptOverride, ignoreSslErrors: f.ignoreSslErrors,
-    showPipelineDefault: f.showPipelineDefault, workflowId: f.workflowId,
+    showPipelineDefault: f.showPipelineDefault, workflowId: f.workflowId, fallbackModelName: f.fallbackModelName.trim(),
+    ...(f.contextWindow !== '' ? { contextWindow: win } : {}),
     ...(f.apiKey ? { apiKey: f.apiKey } : {}),
   });
 
@@ -87,6 +91,12 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
         <input className={inputClass} type="password" autoComplete="off" value={f.apiKey} placeholder={instance ? t('settings.secretUnchanged') : t('settings.optional')} onChange={(e) => set('apiKey', e.target.value)} /></label>}
       {text('modelName')}
       <div className="grid grid-cols-2 gap-3">{text('temperature', 'number', t('settings.range', { min: 0, max: 1 }))}{text('maxToolIterations', 'number', t('settings.range', { min: 1, max: 20 }))}</div>
+      <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.contextWindow')}</span>
+        <input className={inputClass} type="number" min={2048} value={f.contextWindow} placeholder={f.providerType === 'ollama' ? '16384' : t('settings.optional')} aria-invalid={errors.contextWindow} onChange={(e) => set('contextWindow', e.target.value)} />
+        {errors.contextWindow && <span className="text-xs text-hud-danger">{t('settings.range', { min: 2048, max: 2000000 })}</span>}
+        <span className="text-xs text-hud-muted">{t('settings.contextHelp')}</span></label>
+      <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.fallbackModelName')}</span>
+        <input className={inputClass} value={f.fallbackModelName} placeholder={t('settings.optional')} onChange={(e) => set('fallbackModelName', e.target.value)} /></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.requireApprovalForDangerousTools} onChange={(e) => set('requireApprovalForDangerousTools', e.target.checked)} />{t('module.fields.requireApprovalForDangerousTools')}</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ignoreSslErrors} onChange={(e) => set('ignoreSslErrors', e.target.checked)} />{t('module.fields.ignoreSslErrors')}</label>
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.systemPromptOverride')}</span>
@@ -100,6 +110,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
               <li>{t('settings.testModel')} : {mark(r.modelFound)}</li>
               <li>{t('settings.testTools')} : {mark(r.toolCalling)}</li>
               {r.code && <li>{t(`errors.${r.code}`, { defaultValue: r.code })}</li>}
+              {r.warnings.includes('small_context') && <li className="text-hud-warn">{t('settings.smallContext')}</li>}
               {r.warnings.includes('cleartext_api_key') && <li className="text-hud-warn">{t('settings.cleartextKey')}</li>}
             </ul>
           )}

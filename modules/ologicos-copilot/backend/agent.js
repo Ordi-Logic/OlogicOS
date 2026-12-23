@@ -1,6 +1,10 @@
 import { findInstance, CORE_INSTANCE_TOOLS } from './instance-ref.js';
 import { providerOf } from './providers/index.js';
-import { buildCatalog, scopeOf, toLlmTools } from './tools.js';
+import { buildCatalog, scopeOf, toLlmTools, llmSchema } from './tools.js';
+import { fitContext } from './context.js';
+import { callKey, admitsFailure, failureNotice, verifyAction, chatWithRetry, MAX_CONSECUTIVE_FAILURES } from './reliability.js';
+import { clarifyForm, clarifyNote } from './workflow/steps/clarify-step.js';
+import { planOf } from './workflow/steps/plan-step.js';
 import { buildSystemPrompt } from './prompt.js';
 import { redactDeep, boundedJson } from './redact.js';
 import { BASE_TOOLS } from './router.js';
@@ -23,6 +27,7 @@ const requestToolDef = {
   inputSchema: { type: 'object', additionalProperties: false, properties: { tools: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 64 } }, modules: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 64 } }, search: { type: 'string', maxLength: 80 } } },
 };
 
+const BROKEN_NOTICE = '\n[SYSTEM NOTICE: several tool calls failed in a row. Stop calling tools and tell the user what was done, what failed and what they can do.]';
 const LIMIT_NOTICE = '\n[SYSTEM NOTICE: the tool-call budget is exhausted. Answer now with what you have, without calling any more tools.]';
 const MAX_HISTORY = 30;
 const SCHEDULERS = ['copilot_schedule_check', 'copilot_wait_for'];
@@ -61,7 +66,7 @@ export function mergeSessionTools(previous, touched, max = MAX_SESSION_TOOLS) {
  */
 export async function runAgent({
   ctx, instance, config, history = [], userText, language = 'fr', actor, mode = 'full', disabledModules = [],
-  signal, emit = () => {}, approve = null, parts = [], now = new Date(),
+  signal, emit = () => {}, approve = null, parts = [], now = new Date(), trace = [], interactive = true,
   isGranted = () => false, // autorisations de session : (outil, instanceId) → bool
   preapproval = () => null, // réveil : (outil, args) → { decision:'preapproved', by, at } (consommée) | 'ask' | null
   localTools = null, memories = [], // outils locaux `copilot_*` (conversation interactive uniquement) et notes de l'utilisateur
@@ -112,11 +117,11 @@ export async function runAgent({
   // Workflow de l'instance (jamais bloquant : repli sur le workflow intégré = pipeline historique).
   const workflow = workflowOverride ?? await resolveWorkflow(ctx, config);
   const wfs = workflowSettings(workflow);
-  let active = allowed; let specialist = null; let routed = false; let otherSpecialists = []; let recipe = null; let nodeOutputs = {};
+  let active = allowed; let specialist = null; let routed = false; let otherSpecialists = []; let recipe = null; let nodeOutputs = {}; let intent = null;
   let exec = wfs.executor; // exécuteur du chemin : connu d'avance sans routeur, sinon fixé par le parcours du graphe
   if (config.routingEnabled && wfs.routing && allowed.size > 0) {
     routed = true;
-    ({ active, specialist, otherSpecialists, recipe, executor: exec, outputs: nodeOutputs } = await routeStep({
+    ({ active, specialist, otherSpecialists, recipe, executor: exec, outputs: nodeOutputs, intent } = await routeStep({
       ctx, config, userText, history, signal, step, allowed, specialists, recipes, aliases, modules,
       session, sessionTools, previousSpecialistIds, loadInstances, moduleTools, expandable, rememberModule, viaModule,
       maxSessionTools: MAX_SESSION_TOOLS, maxSpecialists: MAX_SESSION_SPECIALISTS, requestToolDef,
@@ -184,7 +189,7 @@ export async function runAgent({
     ? { ...config, providerType: dm.providerType, baseUrl: dm.baseUrl, modelName: dm.modelName, temperature: dm.temperature ?? config.temperature, apiKey: dm.apiKey || (sameHost ? config.apiKey : undefined) }
     : config;
   const chatProvider = chatConfig === config ? provider : providerOf(chatConfig.providerType);
-  const system = buildSystemPrompt({ instances, language, modules, now, mode, override: config.systemPromptOverride, workflowPrompt: exec?.systemPrompt ?? '', toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories });
+  const system = buildSystemPrompt({ instances, language, modules, now, mode, override: config.systemPromptOverride, workflowPrompt: exec?.systemPrompt ?? '', toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories, trace });
 
   const nameOf = async (id) => (id ? (await loadInstances()).find((i) => i.instanceId === id)?.name ?? null : null);
 
@@ -252,7 +257,13 @@ export async function runAgent({
     return null;
   }
 
-  const messages = [...history, { role: 'user', content: userText }];
+  // Fenêtre du modèle : on écarte d'abord les outils venus du module entier, puis ceux de la session, puis le vieil historique.
+  const past = [...history];
+  const droppable = [...[...viaModule].reverse(), ...sessionTools].filter((n) => !BASE_TOOLS.includes(n));
+  const fit = fitContext({ contextWindow: chatConfig.contextWindow, system, active: (active = new Map(active)), history: past, userText, droppable, schemaOf: (t) => ({ name: t.name, description: t.description, parameters: llmSchema(t) }) });
+  if (fit.droppedTools.length || fit.droppedMessages) step('context', 'ok', { dropped: fit.droppedTools.length, droppedMessages: fit.droppedMessages, tokens: { in: fit.estimated, out: 0, estimated: true } });
+  if (fit.droppedTools.length) active.set(REQUEST_TOOL, requestToolDef);
+  const messages = [...past, { role: 'user', content: userText }];
   const maxIter = exec?.maxToolIterations ?? config.maxToolIterations;
   const usage = { in: 0, out: 0 };
   let iterations = 0; let status = 'done'; let finalText = '';
@@ -293,6 +304,13 @@ export async function runAgent({
     tc.args = { ...rest, ...(inner && typeof inner === 'object' && !Array.isArray(inner) ? inner : {}) };
   }
 
+  // Garde-fous de la boucle : appels déjà en échec, échecs consécutifs, actions non abouties, plan à valider.
+  const failedCalls = new Set(); let failures = 0; const unresolved = new Map(); let pendingPlan = null; let planRejected = false;
+  const read = (tool, args) => ctx.mcp.callTool(tool, args, { ...scope, readOnly: true, signal });
+
+  /** Lit le résultat d'un outil local (formulaire) : objet, ou {} s'il est illisible. */
+  const parsed = (text) => { try { return JSON.parse(text); } catch { return {}; } };
+
   async function executeCall(tc) {
     unwrapDispatcherCall(tc);
     const { def, error: unavailable } = resolveCall(tc.name);
@@ -316,6 +334,11 @@ export async function runAgent({
 
     if (unavailable) return finish('error', unavailable);
     if (tc.argsError) return finish('error', { error: 'invalid_arguments', message: 'Tool arguments were not valid JSON.' });
+    const signature = def.virtual ? null : callKey(tc.name, tc.args);
+    if (signature && failedCalls.has(signature)) {
+      failures += 1;
+      return finish('error', { error: 'repeated_call', message: 'This exact call already failed. Do not repeat it: change the arguments, use another tool, or tell the user.' });
+    }
     if (def.virtual && def.handler) {
       const started = Date.now();
       let out;
@@ -332,8 +355,19 @@ export async function runAgent({
     }
 
     const bad = await preflight(def, tc);
-    if (bad) return finish('error', bad);
+    if (bad) { failedCalls.add(signature); failures += 1; return finish('error', bad); }
     argsMasked = part.args = redactDeep(tc.args); // le contrôle préalable a pu remplacer un nom d'instance par son id
+
+    if (!def.readOnly && (pendingPlan || planRejected)) {
+      if (pendingPlan) {
+        const plan = pendingPlan; pendingPlan = null;
+        const answer = parsed(await executeCall({ id: `${tc.id}-plan`, name: 'copilot_ask_user', args: plan.form }));
+        planRejected = answer.answers?.go !== plan.go;
+      }
+      if (planRejected) return finish('rejected', { error: 'plan_rejected', message: 'The user did not approve the plan: nothing that modifies the infrastructure was executed. Do not retry; ask what they want to change.' });
+    }
+    const failureKey = `${tc.name} ${tc.args?.instanceId ?? (tc.args?.instanceIds ?? []).join(',')}`;
+    const fail = () => { if (!def.readOnly) unresolved.set(failureKey, tc.name); };
 
     // Politique globale (Paramètres système) : par défaut, tout outil destructif exige une confirmation humaine ; l'option
     // d'instance peut, en plus, l'exiger pour tous les outils modificateurs.
@@ -354,6 +388,7 @@ export async function runAgent({
       part.approval = { decision: decision.decision, by: decision.by, at: decision.at };
       if (decision.decision !== 'approved') {
         const why = decision.decision === 'rejected' ? 'rejected_by_admin' : decision.decision === 'expired' ? 'approval_expired' : 'cancelled';
+        fail();
         return finish('rejected', { error: why, message: 'The administrator did not approve this action: it was NOT executed. Do not retry it; propose alternatives.' });
       }
       secrets = decision.secrets ?? null;
@@ -381,38 +416,90 @@ export async function runAgent({
         }, { instanceId: tc.args?.instanceId ?? null, severity: 'warning', persist: true });
       } catch { /* l'audit ne doit jamais casser la boucle */ }
     }
+    if (!r.found || r.isError) { failedCalls.add(signature); failures += 1; fail(); } else {
+      failures = 0;
+      if (!def.readOnly) failedCalls.clear(); // l'état a changé : un appel refusé auparavant peut réussir
+      if (r.value?.errorCount > 0) fail(); else unresolved.delete(failureKey);
+    }
     if (!r.found) return finish('error', { error: 'unknown_or_disabled_tool' }, durationMs);
     if (!r.isError && tc.name === 'core_get_module_provisioning' && typeof r.value?.healthTool === 'string') extend({ tools: [r.value.healthTool] });
     if (!r.isError && tc.name === 'core_create_instance') session.recipeId = null; // recette terminée
-    return r.isError ? finish('error', { error: 'tool_error', message: r.message }, durationMs) : finish('ok', r.value, durationMs);
+    if (r.isError) return finish('error', { error: 'tool_error', message: r.message }, durationMs);
+    const verification = !def.readOnly && wfs.verify ? await verify(def, tc.args ?? {}, r.value) : null;
+    if (!verification) return finish('ok', r.value, durationMs);
+    if (!verification.ok) unresolved.set(failureKey, tc.name);
+    part.verification = { ok: verification.ok, tool: verification.tool };
+    return finish('ok', { result: r.value, verification }, durationMs);
   }
+
+  /** Vérification après action (une par instance du lot) ; état non confirmé ⇒ attente programmée quand c'est possible. */
+  async function verify(def, args, value) {
+    const ids = Array.isArray(args.instanceIds) ? args.instanceIds : [args.instanceId];
+    const failed = new Set((value?.results ?? []).filter((x) => x?.ok === false).map((x) => x.instanceId));
+    let outcome = null;
+    for (const instanceId of ids) {
+      if (failed.has(instanceId)) continue;
+      const one = await verifyAction({ def, args: { ...args, instanceId }, allowed, read, signal, ...wfs.verify });
+      if (one && (!outcome || !one.ok)) outcome = one;
+    }
+    if (!outcome || outcome.ok) return outcome && { ...outcome, message: 'The new state was read back and confirmed.' };
+    const wait = localTools?.get('copilot_wait_for');
+    if (wait) {
+      const scheduledWait = await wait.handler({ tool: outcome.tool, args: outcome.args, condition: outcome.condition, instruction: `Confirm the result of ${def.name} and report it to the user.` }, { allowed }).catch(() => ({ error: 'tool_error' }));
+      if (!scheduledWait?.error) {
+        scheduled = true;
+        return { ok: false, tool: outcome.tool, message: 'The expected state is NOT confirmed yet. A background wait is now active and will wake you up: say so, do not claim success, do not poll.' };
+      }
+    }
+    return { ok: false, tool: outcome.tool, message: 'The expected state is NOT confirmed. Do not claim success: check again or tell the user.' };
+  }
+
+  // Étapes préalables du workflow (conversation interactive seulement : elles interrogent l'utilisateur).
+  if (interactive && localTools?.has('copilot_ask_user')) {
+    const clarify = clarifyForm(intent, language);
+    if (clarify) {
+      const answer = parsed(await executeCall({ id: 'clarify', name: 'copilot_ask_user', args: clarify.form }));
+      messages[messages.length - 1].content += clarifyNote(answer.answers, clarify.labels, language);
+    }
+    const plan = mode !== 'readonly' ? planOf(intent, language) : null;
+    if (plan && localTools.has('copilot_update_tasks')) {
+      await executeCall({ id: 'plan', name: 'copilot_update_tasks', args: { items: plan.tasks } });
+      pendingPlan = plan;
+      messages[messages.length - 1].content += plan.note;
+    }
+  }
+  let failNudged = false; let activeConfig = chatConfig;
 
   for (;;) {
     if (signal?.aborted) { status = 'cancelled'; break; }
     awaitingSchema.clear(); // les outils chargés jusqu'ici partent avec leur schéma dans cette requête
     const llmTools = toLlmTools(active);
-    const allowTools = iterations < maxIter && llmTools.length > 0;
+    const broken = failures >= MAX_CONSECUTIVE_FAILURES;
+    // La correction d'un échec passé sous silence ne doit rien relancer (ni une action refusée) : sans outils.
+    const allowTools = !broken && !failNudged && iterations < maxIter && llmTools.length > 0;
     let live = '';
     let r;
     const turnStart = Date.now();
-    step('synthesis', 'running', { model: chatConfig.modelName });
+    step('synthesis', 'running', { model: activeConfig.modelName });
     try {
-      r = await chatProvider.chat({
-        ctx, config: chatConfig, system, messages, tools: allowTools ? llmTools : [], signal,
-        onText: (t) => { live += t; emit('stream-chunk', { text: t }); },
-      });
+      ({ result: r, config: activeConfig } = await chatWithRetry({
+        provider: chatProvider, config: activeConfig, signal, streamed: () => !!live,
+        request: { ctx, system, messages, tools: allowTools ? llmTools : [], onText: (t) => { live += t; emit('stream-chunk', { text: t }); } },
+        onRetry: ({ code, model }) => step('synthesis', 'running', { model: model ?? activeConfig.modelName, code }),
+      }));
     } catch (e) {
       if (live) parts.push({ type: 'text', text: live });
       if (signal?.aborted) { status = 'cancelled'; break; }
-      step('synthesis', 'error', { model: chatConfig.modelName, durationMs: Date.now() - turnStart, code: e.code ?? 'LLM_ERROR' });
+      step('synthesis', 'error', { model: activeConfig.modelName, durationMs: Date.now() - turnStart, code: e.code ?? 'LLM_ERROR' });
       throw e;
     }
     usage.in += r.usage?.in ?? 0; usage.out += r.usage?.out ?? 0;
     if (!r.toolCalls.length || !allowTools) {
       const estimated = !r.usage?.out;
-      step('synthesis', 'ok', { model: chatConfig.modelName, durationMs: Date.now() - turnStart, tokens: { in: r.usage?.in ?? 0, out: r.usage?.out || Math.ceil((r.text?.length ?? 0) / 4), estimated } });
+      step('synthesis', 'ok', { model: activeConfig.modelName, durationMs: Date.now() - turnStart, tokens: { in: r.usage?.in ?? 0, out: r.usage?.out || Math.ceil((r.text?.length ?? 0) / 4), estimated } });
     }
     if (r.text) { parts.push({ type: 'text', text: r.text }); finalText += (finalText ? '\n\n' : '') + r.text; }
+    const truncated = r.stopReason === 'length' || r.stopReason === 'max_tokens';
 
     if (!r.toolCalls.length) {
       if (wfs.promiseGuard && !nudged && !scheduled && allowTools && SCHEDULERS.some((n) => active.has(n)) && promisesLater(r.text)) {
@@ -421,22 +508,28 @@ export async function runAgent({
         iterations += 1;
         continue;
       }
+      if (wfs.failureGuard && !failNudged && unresolved.size && !admitsFailure(r.text)) {
+        failNudged = true;
+        messages.push({ role: 'assistant', content: r.text }, { role: 'user', content: failureNotice([...new Set(unresolved.values())]) });
+        continue;
+      }
       if (iterations >= maxIter) status = 'limit';
+      if (truncated) status = 'truncated';
       break;
     }
-    if (!allowTools) { status = 'limit'; break; } // le modèle insiste malgré l'absence d'outils
+    if (!allowTools) { if (!failNudged) status = 'limit'; break; } // le modèle insiste malgré l'absence d'outils
 
     messages.push({ role: 'assistant', content: r.text, toolCalls: r.toolCalls });
     const last = r.toolCalls.length - 1;
     for (const [i, tc] of r.toolCalls.entries()) {
       if (signal?.aborted) { status = 'cancelled'; break; }
       const text = await executeCall(tc);
-      messages.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: text + (i === last && iterations + 1 >= maxIter ? LIMIT_NOTICE : '') });
+      messages.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: text + (i !== last ? '' : failures >= MAX_CONSECUTIVE_FAILURES ? BROKEN_NOTICE : iterations + 1 >= maxIter ? LIMIT_NOTICE : '') });
     }
     if (status === 'cancelled') break;
     iterations += 1;
   }
   const syn = steps.find((x) => x.step === 'synthesis');
-  if (syn?.status === 'running') step('synthesis', 'cancelled', { model: chatConfig.modelName });
+  if (syn?.status === 'running') step('synthesis', 'cancelled', { model: activeConfig.modelName });
   return { status, text: finalText, iterations, toolsUsed, usage, specialist: specialist?.id ?? null };
 }

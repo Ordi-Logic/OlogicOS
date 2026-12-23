@@ -14,13 +14,21 @@ function toWire(system, messages) {
 }
 
 export const openai = {
-  async chat({ ctx, config, system, messages, tools = [], signal, onText, maxTokens }) {
+  async chat({ ctx, config, system, messages, tools = [], signal, onText, maxTokens, jsonSchema }) {
     const body = {
       model: config.modelName, stream: true, temperature: config.temperature ?? 0.2, messages: toWire(system, messages),
       ...(maxTokens ? { max_tokens: maxTokens } : {}),
+      ...(jsonSchema ? { response_format: { type: 'json_schema', json_schema: { name: 'routing', schema: jsonSchema } } } : {}),
       ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
     };
-    const res = await streamPost(ctx, { ...config, baseUrl: trimSlash(config.baseUrl) }, { path: 'chat/completions', json: body, auth: authOf(config), signal });
+    const send = (json) => streamPost(ctx, { ...config, baseUrl: trimSlash(config.baseUrl) }, { path: 'chat/completions', json, auth: authOf(config), signal });
+    let res;
+    try { res = await send(body); } catch (e) {
+      // Serveur « compatible » sans sortie structurée : même requête sans `response_format`.
+      if (!jsonSchema || e.code !== 'BAD_REQUEST') throw e;
+      const { response_format: _unused, ...plain } = body;
+      res = await send(plain);
+    }
     let text = ''; let usage = { in: 0, out: 0 }; let stopReason = 'stop';
     const acc = new Map(); // index → { id, name, args }
     for await (const j of sseData(res.lines)) {

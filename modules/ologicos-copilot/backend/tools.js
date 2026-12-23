@@ -34,9 +34,10 @@ export async function buildCatalog(ctx, { actor, mode = 'full', disabledModules 
 }
 
 /** Définitions au format neutre attendu par les adaptateurs. */
-export const toLlmTools = (tools) => [...tools.values()].map((t) => ({ name: t.name, description: t.description, parameters: llmSchema(t) }));
+// Ordre stable (nom) : le préfixe de la requête reste identique d'un tour à l'autre (cache du fournisseur).
+export const toLlmTools = (tools) => [...tools.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => ({ name: t.name, description: t.description, parameters: llmSchema(t) }));
 /** Les champs `approvalSecrets` sont saisis par l'humain sur la carte d'approbation : retirés du schéma vu par le LLM. */
-function llmSchema(t) {
+export function llmSchema(t) {
   const hidden = t.approvalSecrets?.fields;
   if (!hidden?.length) return t.inputSchema;
   return { ...t.inputSchema, properties: Object.fromEntries(Object.entries(t.inputSchema.properties ?? {}).filter(([k]) => !hidden.includes(k))) };

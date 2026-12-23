@@ -15,10 +15,10 @@ function toWire(system, messages) {
 
 export const ollama = {
   /** chat → { text, toolCalls:[{id,name,args,argsError?}], usage, stopReason } ; `onText(delta)` à chaque jeton. */
-  async chat({ ctx, config, system, messages, tools = [], signal, onText, maxTokens }) {
+  async chat({ ctx, config, system, messages, tools = [], signal, onText, maxTokens, jsonSchema }) {
     const body = {
-      model: config.modelName, stream: true, messages: toWire(system, messages),
-      options: { temperature: config.temperature ?? 0.2, ...(maxTokens ? { num_predict: maxTokens } : {}) },
+      model: config.modelName, stream: true, messages: toWire(system, messages), ...(jsonSchema ? { format: jsonSchema } : {}),
+      options: { temperature: config.temperature ?? 0.2, ...(config.contextWindow ? { num_ctx: config.contextWindow } : {}), ...(maxTokens ? { num_predict: maxTokens } : {}) },
       ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
     };
     const res = await streamPost(ctx, { ...config, baseUrl: trimSlash(config.baseUrl) }, { path: 'api/chat', json: body, auth: authOf(config), signal });

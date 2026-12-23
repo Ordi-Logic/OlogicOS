@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon, Markdown, inputClass, useIsPocket } from '@ologicos/sdk';
-import type { Approval, ConvMeta, Msg, Part, PipelineStep, Question, ToolPart } from '../api';
+import { api, type Approval, type ConvMeta, type Msg, type Part, type PipelineStep, type Question, type ToolPart } from '../api';
 import { ApprovalCard } from './ApprovalCard';
 import { QuestionCard } from './QuestionCard';
 import { SessionBar } from './SessionBar';
@@ -50,6 +50,17 @@ const speechCtor = (): SpeechCtor | undefined => {
 const Bubble = ({ role, children }: { role: 'user' | 'assistant'; children: React.ReactNode }) => (
   <div className={`rounded-lg border px-3 py-2 ${role === 'user' ? 'ml-8 border-hud-accent bg-hud-accent/10' : 'mr-4 border-hud-border bg-hud-surface/60'}`}>{children}</div>
 );
+
+/** « Mauvaise réponse » : ajoute la demande au banc d'évaluation, à relire par un administrateur. */
+function FlagButton({ conversationId }: { conversationId: string }) {
+  const { t } = useTranslation('mod:ologicos-copilot');
+  const [state, setState] = useState<'idle' | 'done' | 'error'>('idle');
+  if (state === 'done') return <p className="mt-1 text-xs text-hud-ok" role="status">{t('chat.flagged')}</p>;
+  return (
+    <button type="button" className="mt-1 text-xs text-hud-muted underline hover:text-hud-warn" data-testid="flag-answer"
+      onClick={() => void api.flag(conversationId).then(() => setState('done'), () => setState('error'))}>{t(state === 'error' ? 'chat.flagError' : 'chat.flag')}</button>
+  );
+}
 
 /** Flux de discussion : messages persistés + réponse en direct (jetons, capsules d'outils, cartes d'approbation). */
 export function ChatFlow({ messages, live, running, error, sendError, disabled, readOnlyMode, showPipeline, onSend, onStop, conversationId = null, meta, onMetaChanged = () => {} }: {
@@ -101,6 +112,8 @@ export function ChatFlow({ messages, live, running, error, sendError, disabled, 
                 {showPipeline && <PipelineOf parts={m.parts} query={messages.slice(0, i).reverse().find((x) => x.role === 'user')?.content ?? ''} running={false} />}
                 <Parts parts={m.parts?.length ? m.parts : [{ type: 'text', text: m.content }]} approvals={[]} />
                 {m.status === 'cancelled' && <p className="mt-1 text-xs text-hud-warn">{t('chat.cancelled')}</p>}
+                {m.status === 'truncated' && <p className="mt-1 text-xs text-hud-warn">{t('chat.truncated')}</p>}
+                {conversationId && !running && i === messages.length - 1 && <FlagButton conversationId={conversationId} />}
                 {m.status === 'limit' && <p className="mt-1 text-xs text-hud-warn">{t('chat.limit')}</p>}
                 {m.errorCode && <p role="alert" className="mt-1 text-xs text-hud-danger">{t(`errors.${m.errorCode}`, { defaultValue: t('errors.error') })}</p>}
               </>

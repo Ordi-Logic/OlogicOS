@@ -1,4 +1,13 @@
 import { streamPost, getJson, sseData, parseArgs, trimSlash } from './common.js';
+import { VOLATILE_MARK } from '../prompt.js';
+
+const CACHE = { type: 'ephemeral' };
+/** Partie stable du prompt marquée pour le cache ; la partie variable (date, trace) la suit. */
+function systemBlocks(system) {
+  const i = String(system ?? '').lastIndexOf(VOLATILE_MARK);
+  if (i <= 0) return system;
+  return [{ type: 'text', text: system.slice(0, i), cache_control: CACHE }, { type: 'text', text: system.slice(i) }];
+}
 
 const VERSION = '2023-06-01';
 const authOf = (c) => ({ type: 'header', name: 'x-api-key', value: c.apiKey ?? '' });
@@ -26,18 +35,20 @@ function toWire(messages) {
 }
 
 export const anthropic = {
-  async chat({ ctx, config, system, messages, tools = [], signal, onText, maxTokens }) {
+  async chat({ ctx, config, system, messages, tools = [], signal, onText, maxTokens, jsonSchema }) {
     const body = {
       model: config.modelName, stream: true, max_tokens: maxTokens ?? 4096, temperature: config.temperature ?? 0.2,
-      system, messages: toWire(messages),
-      ...(tools.length ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) } : {}),
+      system: systemBlocks(system), messages: toWire(messages),
+      ...(tools.length ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters, ...(tools.length > 1 && t === tools[tools.length - 1] ? { cache_control: CACHE } : {}) })) } : {}),
     };
+    // Sortie structurée : un outil unique imposé, dont les arguments sont la réponse.
+    if (jsonSchema) Object.assign(body, { tools: [{ name: 'answer', description: 'Give the answer', input_schema: jsonSchema }], tool_choice: { type: 'tool', name: 'answer' } });
     const res = await streamPost(ctx, rootOf(config), { path: 'v1/messages', json: body, headers, auth: authOf(config), signal });
     let text = ''; let usage = { in: 0, out: 0 }; let stopReason = 'stop';
     const blocks = new Map(); // index → { id, name, json }
     for await (const j of sseData(res.lines)) {
       switch (j.type) {
-        case 'message_start': usage.in = j.message?.usage?.input_tokens ?? 0; break;
+        case 'message_start': usage.in = (j.message?.usage?.input_tokens ?? 0) + (j.message?.usage?.cache_read_input_tokens ?? 0) + (j.message?.usage?.cache_creation_input_tokens ?? 0); break;
         case 'content_block_start':
           if (j.content_block?.type === 'tool_use') blocks.set(j.index, { id: j.content_block.id, name: j.content_block.name, json: '' });
           break;
@@ -56,6 +67,7 @@ export const anthropic = {
       const { args, error } = parseArgs(b.json);
       return { id: b.id, name: b.name, args, ...(error ? { argsError: true } : {}) };
     });
+    if (jsonSchema && toolCalls[0]) return { text: JSON.stringify(toolCalls[0].args), toolCalls: [], usage, stopReason };
     return { text, toolCalls, usage, stopReason };
   },
 

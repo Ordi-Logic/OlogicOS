@@ -272,6 +272,22 @@
               "internal": { "type": "boolean", "description": "true = service inter-modules : invisible et non appelable depuis /mcp, le Co-Pilote et Pocket ; seul `ctx.mcp.callTool(…, { internal: true })` y accède." },
               "noInstance": { "type": "boolean", "description": "true = l'outil n'agit pas sur une instance configurée (cible fournie en arguments, outil transverse ou créateur d'instance) : aucun instanceId requis, ctx.instance = null. Exige readOnly: true ou destructive: true." },
               "satelliteRoute": { "type": "object", "additionalProperties": false, "description": "Outil `noInstance` qui s'exécute sur le satellite d'une cible : `refArg` = argument `<module>:<instanceId>` désignant l'instance cible ; `instanceArg` = argument facultatif portant l'id d'une instance DU module dont le satellite exécute l'outil. Instance sur le maître (ou argument absent) : exécution locale.", "properties": { "refArg": { "type": "string" }, "instanceArg": { "type": "string" } } },
+              "verify": {
+                "type": "array",
+                "maxItems": 8,
+                "description": "Vérification après action par le Co-Pilote : relecture par un outil en lecture seule du même module. La première variante dont `when` correspond aux arguments s'applique. `args` et `condition.value` acceptent `{instanceId}` et `{args.<nom>}`.",
+                "items": {
+                  "type": "object",
+                  "required": ["tool", "condition"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "when": { "type": "object" },
+                    "tool": { "type": "string" },
+                    "args": { "type": "object" },
+                    "condition": { "type": "object", "required": ["op"], "additionalProperties": false, "properties": { "path": { "type": "string" }, "op": { "enum": ["succeeds", "exists", "eq", "neq", "gt", "gte", "lt", "lte", "contains"] }, "value": { "type": ["string", "number", "boolean"] } } }
+                  }
+                }
+              },
               "approvalSecrets": {
                 "type": "object",
                 "description": "Arguments secrets saisis par l'humain sur la carte d'approbation du Co-Pilote, jamais proposés au LLM. `bind` : arguments définissant la cible ; une valeur mémorisée n'est réutilisée que s'ils sont identiques. Exige destructive: true.",

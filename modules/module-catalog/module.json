@@ -1,0 +1,56 @@
+{
+  "id": "module-catalog",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "layers",
+  "category": "system",
+  "singleton": true,
+  "connectors": [],
+  "permissions": ["modules:manage"],
+  "instanceConfig": { "autoGenerateFromSchema": true, "schema": [] },
+  "events": ["module-catalog.batch_completed", "module-catalog.batch_failed", "module-catalog.batch_recovered", "module-catalog.batch_rolled_back", "module-catalog.repair_needed"],
+  "alertDefinitions": [
+    {"eventKey": "module-catalog.batch_failed", "label": {"fr": "Lot de modules en échec", "en": "Module batch failed"}, "description": {"fr": "Un lot du catalogue a échoué avant la bascule ; l'installation est intacte.", "en": "A catalog batch failed before switching; the installation is intact."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
+    {"eventKey": "module-catalog.batch_rolled_back", "label": {"fr": "Lot de modules annulé", "en": "Module batch rolled back"}, "description": {"fr": "OlogicOS ne répondait plus après un lot ; les modules précédents ont été restaurés.", "en": "OlogicOS stopped responding after a batch; the previous modules were restored."}, "defaultEnabled": true, "defaultSeverity": "critical", "defaultConsecutiveCount": 1},
+    {"eventKey": "module-catalog.repair_needed", "label": {"fr": "Modules à réparer", "en": "Modules need repair"}, "description": {"fr": "Des modules attendus sont absents ou non compilés et la réparation automatique est impossible.", "en": "Expected modules are missing or not built and automatic repair is not possible."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "module_catalog_list",
+        "description": "Catalogue des modules d'OlogicOS : modules installés et disponibles (édition, version installée et publiée, mise à jour disponible, compatibilité, nombre d'instances, interactions). `state` filtre ; `query` cherche dans l'id, le nom et la description. Réservé aux administrateurs.",
+        "handler": "list",
+        "readOnly": true,
+        "noInstance": true,
+        "adminOnly": true,
+        "timeoutSec": 60,
+        "inputSchema": { "type": "object", "properties": {
+          "state": { "type": "string", "enum": ["all", "installed", "available", "updates"], "default": "all" },
+          "query": { "type": "string", "maxLength": 80 }
+        }, "additionalProperties": false }
+      },
+      {
+        "name": "module_catalog_apply",
+        "description": "Installe, met à jour et retire des modules en UN seul lot : téléchargement vérifié, compilation, puis REDÉMARRAGE d'OlogicOS avec retour arrière automatique en cas d'échec. Un module qui a des instances ne peut pas être retiré. Regroupez toutes les demandes dans un seul appel. Réservé aux administrateurs ; validation humaine obligatoire.",
+        "handler": "apply",
+        "destructive": true,
+        "noInstance": true,
+        "adminOnly": true,
+        "timeoutSec": 60,
+        "inputSchema": { "type": "object", "properties": {
+          "install": { "type": "array", "maxItems": 60, "items": { "type": "string", "maxLength": 32 }, "description": "Ids des modules à installer" },
+          "update": { "type": "array", "maxItems": 60, "items": { "type": "string", "maxLength": 32 }, "description": "Ids des modules à mettre à jour" },
+          "remove": { "type": "array", "maxItems": 60, "items": { "type": "string", "maxLength": 32 }, "description": "Ids des modules à retirer" }
+        }, "additionalProperties": false }
+      }
+    ]
+  },
+  "ui": { "widget": {}, "workspace": {} },
+  "copilot": {
+    "recipes": [
+      {"id": "manage-modules", "description": "Find, install, update or remove OlogicOS modules from the catalog", "triggers": ["installer un module", "install a module", "retirer un module", "remove a module", "mettre à jour les modules", "update modules", "catalogue de modules", "module catalog", "quel module pour"], "tools": ["module_catalog_list", "module_catalog_apply"], "steps": ["`module_catalog_list` (with `query` or `state`) to get exact ids, versions, compatibility and instance counts.", "If a module to remove still has instances, stop and tell the user which ones must be deleted first.", "Group everything in ONE `module_catalog_apply` call, and warn that OlogicOS restarts and compiles for a few minutes.", "After the restart, `module_catalog_list` to confirm the installed versions."]}
+    ]
+  }
+}

@@ -268,6 +268,7 @@
               "readOnly": { "type": "boolean" },
               "destructive": { "type": "boolean" },
               "timeoutSec": { "type": "integer", "minimum": 5, "maximum": 3600, "description": "Délai maximal de l'outil en secondes, pour les opérations longues. Le plus grand entre cette valeur et MCP_TOOL_TIMEOUT_MS s'applique." },
+              "adminOnly": { "type": "boolean", "description": "true = outil réservé à un principal de rôle `admin` : invisible et refusé pour un opérateur, un viewer, une clé API (sans rôle) ou un service interne sans rôle." },
               "internal": { "type": "boolean", "description": "true = service inter-modules : invisible et non appelable depuis /mcp, le Co-Pilote et Pocket ; seul `ctx.mcp.callTool(…, { internal: true })` y accède." },
               "noInstance": { "type": "boolean", "description": "true = l'outil n'agit pas sur une instance configurée (cible fournie en arguments, outil transverse ou créateur d'instance) : aucun instanceId requis, ctx.instance = null. Exige readOnly: true ou destructive: true." },
               "satelliteRoute": { "type": "object", "additionalProperties": false, "description": "Outil `noInstance` qui s'exécute sur le satellite d'une cible : `refArg` = argument `<module>:<instanceId>` désignant l'instance cible ; `instanceArg` = argument facultatif portant l'id d'une instance DU module dont le satellite exécute l'outil. Instance sur le maître (ou argument absent) : exécution locale.", "properties": { "refArg": { "type": "string" }, "instanceArg": { "type": "string" } } },

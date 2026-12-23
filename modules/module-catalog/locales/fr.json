@@ -1,0 +1,126 @@
+{
+  "module": {
+    "name": "Catalogue de modules",
+    "description": "Installer, mettre à jour et retirer des modules OlogicOS par lot, avec retour arrière automatique"
+  },
+  "events": {
+    "batch_completed": "Lot de modules appliqué",
+    "batch_recovered": "Lots de modules : retour à la normale après un échec",
+    "batch_failed": "Lot de modules en échec",
+    "batch_rolled_back": "Lot de modules annulé, modules précédents restaurés",
+    "repair_needed": "Des modules doivent être réparés"
+  },
+  "edition": {
+    "all": "Tous",
+    "core": "Système",
+    "homelab": "Homelab",
+    "pro": "Pro",
+    "enterprise": "Enterprise"
+  },
+  "filter": {
+    "label": "État",
+    "all": "Tous les états",
+    "installed": "Installés",
+    "available": "Non installés",
+    "updates": "Mises à jour"
+  },
+  "adminOnly": "Réservé aux administrateurs.",
+  "search": "Rechercher un module",
+  "refresh": "Actualiser",
+  "loading": "Chargement…",
+  "loadError": "Catalogue indisponible.",
+  "empty": "Aucun module ne correspond.",
+  "core": "OlogicOS {{version}}",
+  "sourceError": "Dépôt {{edition}} non lu ({{code}}) : dernières données connues.",
+  "installed": "Installé",
+  "version": "Version {{version}}",
+  "newVersion": "Mise à jour : {{version}}",
+  "newRevision": "Mise à jour : nouvelle révision de {{version}}",
+  "needsCore": "Exige OlogicOS {{version}}",
+  "instances_one": "{{count}} instance",
+  "instances_other": "{{count}} instances",
+  "interacts": "Interagit avec : {{list}}",
+  "required": "Requis par le système",
+  "local": "Ajouté à la main",
+  "inError": "En erreur",
+  "action": {
+    "install": "Installer",
+    "update": "Mettre à jour",
+    "remove": "Retirer",
+    "undo": "Annuler",
+    "updateAll": "Tout mettre à jour ({{count}})"
+  },
+  "hasInstances": "Supprimez d'abord ses instances",
+  "cart": {
+    "title": "Lot en préparation",
+    "review": "Vérifier le lot ({{count}})",
+    "clear": "Vider"
+  },
+  "review": {
+    "title": "Récapitulatif",
+    "restart": "OlogicOS télécharge et compile les modules (quelques minutes, sans interruption), puis redémarre. En cas d'échec, l'état précédent est restauré.",
+    "deps": "Dépendances npm : {{list}}",
+    "keepsData": "Les données du module sont conservées.",
+    "apply": "Appliquer et redémarrer",
+    "back": "Retour"
+  },
+  "steps": {
+    "checking": "Contrôles",
+    "downloading": "Téléchargement",
+    "building": "Compilation",
+    "verifying": "Vérification",
+    "switching": "Bascule",
+    "restarting": "Redémarrage",
+    "completed": "Terminé",
+    "failed": "Échec",
+    "rolled_back": "Annulé"
+  },
+  "progress": {
+    "title": "Lot en cours",
+    "reconnecting": "OlogicOS redémarre…",
+    "reload": "Modules à jour. Rechargez la page pour les afficher.",
+    "reloadNow": "Recharger",
+    "dismiss": "Fermer"
+  },
+  "history": {
+    "title": "Historique",
+    "empty": "Aucun lot.",
+    "repair": "réparation automatique",
+    "status_running": "En cours",
+    "status_completed": "Réussi",
+    "status_failed": "Échec",
+    "status_rolled_back": "Annulé"
+  },
+  "widget": {
+    "installed": "Modules installés",
+    "updates": "Mises à jour",
+    "open": "Ouvrir le catalogue"
+  },
+  "errors": {
+    "generic": "Une erreur est survenue.",
+    "MODULE_REQUIRED": "Module requis par le système.",
+    "HAS_INSTANCES": "Ce module a encore des instances : supprimez-les d'abord.",
+    "CORE_TOO_OLD": "Ce module exige une version plus récente d'OlogicOS.",
+    "CLUSTER_ACTIVE": "Impossible tant qu'une instance est répartie sur plusieurs nœuds (cluster).",
+    "LOCAL_CHANGES": "Ce dépôt git contient des modifications ou des commits locaux : validez-les et poussez-les d'abord.",
+    "LOCAL_MODULE": "Module ajouté à la main : retirez-le vous-même.",
+    "UPDATE_IN_PROGRESS": "Une mise à jour ou un lot est déjà en cours.",
+    "PLAN_STALE": "Le catalogue a changé depuis le récapitulatif : vérifiez à nouveau.",
+    "NOT_FOUND": "Module introuvable dans le catalogue.",
+    "ALREADY_INSTALLED": "Module déjà installé.",
+    "NOT_INSTALLED": "Module non installé.",
+    "UP_TO_DATE": "Module déjà à jour.",
+    "SUPERVISOR_REQUIRED": "Le conteneur n'utilise pas la commande de démarrage de l'image : le catalogue ne peut pas l'activer.",
+    "NOT_WRITABLE": "Le dossier d'installation n'est pas accessible en écriture.",
+    "WATCHDOG_UNAVAILABLE": "Le retour arrière automatique est impossible sur ce système : lot refusé.",
+    "WINDOWS_RUNNER_OUTDATED": "Le lanceur Windows est trop ancien : réinstallez-le avec le script d'installation.",
+    "BUILD_FAILED": "La compilation a échoué. Rien n'a été changé.",
+    "MODULE_LOAD_FAILED": "Un module ne se charge pas. Rien n'a été changé.",
+    "MODULE_HASH_MISMATCH": "Le contenu téléchargé ne correspond pas au catalogue. Rien n'a été changé.",
+    "MODULE_INVALID": "Un module téléchargé est invalide. Rien n'a été changé.",
+    "ARCHIVE_UNSAFE": "L'archive téléchargée est refusée. Rien n'a été changé.",
+    "DOWNLOAD_FAILED": "Téléchargement impossible. Rien n'a été changé.",
+    "RATE_LIMIT": "Quota GitHub atteint : réessayez plus tard.",
+    "TIMEOUT": "GitHub ne répond pas."
+  }
+}

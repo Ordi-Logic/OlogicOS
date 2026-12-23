@@ -3,8 +3,8 @@
  * Les modules n'importent RIEN d'autre du cœur : ce fichier est le contrat stable.
  */
 export { apiFetch, apiDownload, apiUpload, ApiError } from '../auth/session';
-export { useModuleEvents, useUserEvents, sendModuleMessage } from './socket';
-export type { UserEvent } from './socket';
+export { useModuleEvents, useUserEvents, sendModuleMessage, useModuleBatchProgress } from './socket';
+export type { UserEvent, ModuleBatchProgress } from './socket';
 export { useOpenWorkspace, useWorkspaceHandoff, useWorkspaceCloseGuard } from './workspace';
 export type { WorkspaceHandoff, FileRef } from './workspace';
 export { useFileOpener } from './fileOpener';

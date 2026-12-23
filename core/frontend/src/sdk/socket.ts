@@ -19,6 +19,20 @@ export function onUpdaterEvent(fn: (kind: 'progress' | 'available', e: UpdatePro
   return () => updateListeners.delete(fn);
 }
 
+/** Événement `system.modules.progress` (salle admin) : avancement d'un lot du catalogue de modules. */
+export interface ModuleBatchProgress { historyId: string | null; step: string; percent: number; status: 'running' | 'completed' | 'failed' | 'rolled_back'; message: string }
+const batchListeners = new Set<(e: ModuleBatchProgress) => void>();
+/** Écoute l'avancement des lots de modules. Reçu par les administrateurs seulement. */
+export function useModuleBatchProgress(fn: (e: ModuleBatchProgress) => void): void {
+  const ref = useRef(fn);
+  useEffect(() => { ref.current = fn; });
+  useEffect(() => {
+    const on = (e: ModuleBatchProgress) => ref.current(e);
+    batchListeners.add(on);
+    return () => { batchListeners.delete(on); };
+  }, []);
+}
+
 export const useConnection = create<{ connected: boolean }>(() => ({ connected: false }));
 
 const keyOf = (moduleId: string, instanceId?: string) => `${moduleId}|${instanceId ?? ''}`;
@@ -39,6 +53,7 @@ export function connectSocket(): void {
   socket.on('metrics.batch', (m: { items?: SystemEvent[] }) => { for (const e of m?.items ?? []) listeners.forEach((fn) => fn(e)); });
   socket.on('system.update.progress', (e: UpdateProgress) => updateListeners.forEach((fn) => fn('progress', e)));
   socket.on('system.update.available', (e: UpdateProgress) => updateListeners.forEach((fn) => fn('available', e)));
+  socket.on('system.modules.progress', (e: ModuleBatchProgress) => batchListeners.forEach((fn) => fn(e)));
   socket.on('user-event', (e: UserEvent) => userListeners.forEach((fn) => fn(e)));
   // Jeton expiré (déconnexion serveur) ou refusé : on renouvelle puis on se reconnecte avec le nouveau jeton.
   const renew = async () => { if (await refreshSession()) socket?.connect(); };

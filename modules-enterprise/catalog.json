@@ -15,7 +15,8 @@
       "category": "storage",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "oracle-manager",
@@ -31,7 +32,8 @@
       "category": "database",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     }
   ]
 }

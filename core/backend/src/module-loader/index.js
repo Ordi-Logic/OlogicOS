@@ -143,7 +143,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, coreVersion = readProductVersion() }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, moduleCatalog = null, coreVersion = readProductVersion() }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -391,6 +391,12 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
                 })),
               ],
             };
+          }
+          if (perms.has('modules:manage')) {
+            /** Catalogue de modules : `list`, `refresh`, `plan`, `apply`, `status`, `history`. Installer un module revient à exécuter du code : réservé aux modules livrés avec le cœur (`modules/`), sur le maître. */
+            if (rootName === 'modules' && moduleCatalog) {
+              ctx.moduleCatalog = Object.fromEntries(['list', 'refresh', 'plan', 'apply', 'status', 'history'].map((k) => [k, (...a) => moduleCatalog[k](...a)]));
+            } else log.error({ module: manifest.id }, 'Permission « modules:manage » refusée : réservée aux modules du cœur, sur la console maître');
           }
           if (perms.has('metrics:read')) {
             /** Lecture seule des collections de métriques déclarées par les modules chargés : listSources(), collection(moduleId, name). */

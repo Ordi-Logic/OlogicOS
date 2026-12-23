@@ -265,7 +265,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         tools.set(t.name, {
           moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true, noInstance, singleton,
           timeoutMs: (t.timeoutSec ?? 0) * 1000,
-          approvalSecrets: t.approvalSecrets ?? null, internal: t.internal === true, satelliteRoute: t.satelliteRoute ?? null,
+          approvalSecrets: t.approvalSecrets ?? null, internal: t.internal === true, adminOnly: t.adminOnly === true, satelliteRoute: t.satelliteRoute ?? null,
           def: { name: t.name, description: t.description, inputSchema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && t.destructive === true, openWorldHint: true } },
         });
         validators.set(t.name, ajv.compile(inputSchema));
@@ -284,7 +284,9 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   };
 
   // Outil `internal` : service inter-modules, réservé aux principaux qui le demandent explicitement (jamais /mcp ni le Co-Pilote).
-  const reachable = (principal, t) => canAccessModule(principal, t.moduleId) && (!t.internal || (principal.type === 'internal' && principal.internal === true));
+  const reachable = (principal, t) => canAccessModule(principal, t.moduleId) && (!t.internal || (principal.type === 'internal' && principal.internal === true))
+    // `adminOnly` : rôle admin explicite. Un principal sans rôle (clé API, service interne) est refusé, contrairement aux outils du cœur.
+    && (!t.adminOnly || principal.role === 'admin');
   const visible = (principal, t) => reachable(principal, t) && (!principal.readOnly || t.readOnly);
   const audit = (principal, type, severity, e, payload) => bus.emit({ type, severity, persist: true, moduleId: e.moduleId ?? null, instanceId: e.instanceId ?? null, payload: { key: principal.name, ...payload } });
   const res = (value) => ({ found: true, isError: false, value });

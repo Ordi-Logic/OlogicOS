@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp, launcherHas } from './helpers';
+import { openApp, launcherHas, selectModule } from './helpers';
 
 const EMAIL = 'admin@example.com';
 const PASSWORD = 'e2e-password-1';
@@ -49,7 +49,7 @@ test.describe.serial('OlogicOS', () => {
     await openApp(page, 'instances');
     const win = page.getByTestId('window-instances');
     await expect(win).toBeVisible();
-    await win.getByRole('button', { name: /Démo/ }).click();
+    await selectModule(page, 'Démo');
     await createInstance(page, 'alpha');
     await shot(page, '02-instances');
 

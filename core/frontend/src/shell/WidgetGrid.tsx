@@ -136,7 +136,7 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
           <label className="flex flex-col gap-1">
             <span className="hud-label">{t('widgets.module')}</span>
             <input type="search" className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('widgets.searchModule')} aria-label={t('widgets.searchModule')} />
-            <select className={inputClass} value={moduleId} onChange={(e) => { setModuleId(e.target.value); setInstanceId(undefined); setDisplayMode(undefined); setExcluded([]); setMode('single'); }}>
+            <select className={inputClass} value={moduleId} aria-label={t('widgets.module')} onChange={(e) => { setModuleId(e.target.value); setInstanceId(undefined); setDisplayMode(undefined); setExcluded([]); setMode('single'); }}>
               {shown.map((m) => <option key={m.id} value={m.id}>{label(m)}</option>)}
               {!shown.length && <option value="">{t('widgets.noModuleMatch')}</option>}
             </select>

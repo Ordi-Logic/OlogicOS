@@ -134,8 +134,8 @@ test('home-assistant : widget temps réel, espace de travail, épinglage, scène
     await page.getByRole('button', { name: /Organiser le bureau|Terminer/ }).first().click();
     await page.getByRole('button', { name: 'Ajouter un widget' }).click();
     const d = page.getByRole('dialog').last();
-    const moduleLabel = (await d.getByLabel('Module').locator('option').allTextContents()).find((x) => /Home Assistant/.test(x))!;
-    await d.getByLabel('Module').selectOption({ label: moduleLabel });
+    const moduleLabel = (await d.getByLabel('Module', { exact: true }).locator('option').allTextContents()).find((x) => /Home Assistant/.test(x))!;
+    await d.getByLabel('Module', { exact: true }).selectOption({ label: moduleLabel });
     await d.getByLabel('Instance').selectOption({ label: 'HA-e2e' });
     await d.getByRole('button', { name: 'Ajouter au bureau' }).click();
     await page.getByRole('button', { name: 'Terminer' }).click();
@@ -229,7 +229,21 @@ test('home-assistant : widget temps réel, espace de travail, épinglage, scène
     const c = new Client({ name: 'e2e', version: '1' });
     await c.connect(new StreamableHTTPClientTransport(new URL(`${BACKEND}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${MCP_KEY}` } } }));
     const tools = (await c.listTools()).tools.filter((t) => t.name.startsWith('home_assistant_'));
-    expect(tools.map((t) => t.name).sort()).toEqual(['home_assistant_call_service', 'home_assistant_get_entity_history', 'home_assistant_get_summary', 'home_assistant_search_entities']);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'home_assistant_call_service',
+      'home_assistant_check_config',
+      'home_assistant_create_backup',
+      'home_assistant_get_entity_history',
+      'home_assistant_get_summary',
+      'home_assistant_install_update',
+      'home_assistant_list_automations',
+      'home_assistant_list_backups',
+      'home_assistant_list_updates',
+      'home_assistant_restart',
+      'home_assistant_search_entities',
+      'home_assistant_set_automation',
+      'home_assistant_skip_update',
+    ]);
     expect(tools.find((t) => t.name === 'home_assistant_call_service')?.annotations?.destructiveHint).toBe(true);
     const summary = await c.callTool({ name: 'home_assistant_get_summary', arguments: { instanceId: id } });
     const text = JSON.stringify(summary);

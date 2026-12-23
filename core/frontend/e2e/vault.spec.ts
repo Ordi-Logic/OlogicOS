@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, selectModule } from './helpers';
 
 test('coffre-fort : créer, lier deux instances, tourner, révéler, refuser la suppression', async ({ page }) => {
   await page.goto('/');
@@ -25,7 +25,7 @@ test('coffre-fort : créer, lier deux instances, tourner, révéler, refuser la 
 
   await openApp(page, 'instances');
   const win = page.getByTestId('window-instances');
-  await win.getByRole('button', { name: /Démo/ }).click();
+  await selectModule(page, 'Démo');
   for (const name of ['coffre-1', 'coffre-2']) {
     await win.getByRole('button', { name: 'Nouvelle instance' }).click();
     const dlg = page.getByRole('dialog').last();

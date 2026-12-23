@@ -2,7 +2,7 @@ export const MODULE_ID = 'file-manager';
 export const base = `/api/modules/${MODULE_ID}`;
 
 export type Access = 'none' | 'read' | 'write';
-export interface Storage { ref: string; kind: 'module' | 'system' | 'ssh'; name: string; type: string; access: Access }
+export interface Storage { ref: string; kind: 'module' | 'system' | 'ssh' | 'mount'; name: string; type: string; access: Access }
 export interface Entry { name: string; path: string; type: 'file' | 'dir' | 'link'; size: number | null; modifiedAt: string | null }
 export type Conflict = 'error' | 'skip' | 'overwrite' | 'rename';
 export interface Transfer {

@@ -48,6 +48,7 @@
     }
   },
   "types": {
+    "project": "Projet",
     "local": "Dossier local",
     "sftp": "SFTP",
     "s3": "S3",
@@ -63,6 +64,7 @@
   "save": "Enregistrer",
   "forbidden": "Le gestionnaire de fichiers est réservé aux administrateurs et aux opérateurs.",
   "sidebar": {
+    "mount": "Projets des modules",
     "module": "Mes stockages",
     "system": "Connecteurs du système",
     "ssh": "Machines SSH",

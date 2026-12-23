@@ -23,6 +23,17 @@ En mode Docker « bridge », le port doit être publié par le conteneur (défau
 ## Exposition Traefik
 Par projet, dans l'onglet « PM2 » : sous-domaine, domaine, HTTPS. Rien n'est exposé sans activation. La demande est appliquée par le module Traefik (resynchronisation sous une minute). Avec un socket Docker local, l'adresse de la machine est inconnue : saisissez-la. Traefik doit pouvoir joindre la machine sur le port du projet.
 
+## Créer un projet sans archive
+Onglet « Déploiement », nouvelle application, « À partir d'un modèle » : serveur HTTP (sans dépendance), Express, ou projet vide. Le projet est installé, lancé et observé comme un déploiement. Un nom déjà pris est refusé ; un échec ne laisse rien sur la machine.
+
+## Fichiers du projet (gestionnaire de fichiers)
+Onglet « État », « Fichiers » : « Monter comme stockage » ajoute la version en service au gestionnaire de fichiers, en lecture et écriture, sans copier d'identifiants. L'accès est réservé à l'administrateur tant qu'il n'est pas ouvert (gestionnaire de fichiers, « Accès »).
+
+- Redémarrez le projet après une modification. Après un changement de `package.json`, utilisez « Réinstaller les dépendances ».
+- Les modifications portent sur la version en service : un nouveau déploiement ZIP les remplace, un retour arrière revient aux fichiers de l'ancienne version.
+- `.env*` et `node_modules` sont cachés. Les liens symboliques (dont les dossiers persistants) ne sont pas suivis.
+- Indisponible pour une machine gérée par un satellite.
+
 ## Déployer
 Onglet « Déploiement » : nom de l'application et archive `.zip` (100 Mo maximum), avec `package.json` à la racine ou dans un dossier unique, sans `node_modules`.
 

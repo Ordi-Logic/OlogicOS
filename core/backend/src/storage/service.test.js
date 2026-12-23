@@ -257,3 +257,28 @@ test('partage : chaque source n’est accessible qu’aux modules serveurs chois
     assert.equal((await svc.list({ role: 'admin' })).length, 6);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test('montages de modules : admin seul par défaut, jamais publiés, satellite et module non chargé exclus', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'olo-mount-'));
+  try {
+    const registry = new Map([['mod', { moduleId: 'mod', status: 'loaded', manifest: {} }], ['ko', { moduleId: 'ko', status: 'error', manifest: {} }]]);
+    const instances = { list: async () => [{ id: '1', name: 'Hôte', enabled: true, config: {} }, { id: '2', name: 'Loin', enabled: true, satelliteId: 's1', config: {} }] };
+    const accessRepo = createMemoryAccessRepo();
+    const svc = createStorageService({ registry, instances, accessRepo, log: {} });
+    const local = await import('./drivers/local.js');
+    const provider = { list: async () => [{ id: 'abc', name: 'web' }, { id: 'a:b', name: 'invalide' }], open: async () => local.create({ basePath: dir }, {}) };
+    svc.registerMounts('mod', provider);
+    svc.registerMounts('ko', provider);
+    const ref = 'mount:mod:1:abc';
+    assert.deepEqual(await svc.list({ role: 'admin' }), [{ ref, kind: 'mount', name: 'web · Hôte', type: 'project', access: 'write' }]);
+    assert.deepEqual(await svc.list({ role: 'operator' }), []);
+    await assert.rejects(svc.open({ role: 'operator' }, ref), { code: 'NOT_FOUND' });
+    const h = await svc.open({ role: 'admin' }, ref, { write: true });
+    await put(h, 'a.txt', 'ok');
+    assert.equal(await text(h, 'a.txt'), 'ok');
+    await svc.setPolicy(ref, { operator: 'read', ai: 'none', serve: 'read' });
+    assert.equal((await svc.list({ role: 'operator' }))[0].access, 'read');
+    assert.deepEqual(await svc.list({ serve: true, node: null }), []);
+    assert.deepEqual(await svc.list({ share: true, by: 'smb-server', node: null }), []);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

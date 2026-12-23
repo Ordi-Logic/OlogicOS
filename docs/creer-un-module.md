@@ -91,7 +91,7 @@ Ajoutez aussi l'identifiant de l'entité touchée au payload des alertes **et de
 
 ## 6. Tester
 
-- Backend : un test avec le chargeur réel (voir `core/backend/src/poc-modules.test.js`).
+- Backend : un test avec le chargeur réel, rangé dans `modules*/<id>/test/<nom>.test.js` (`npm test` le ramasse ; exemple de chargeur réel : `core/backend/src/poc-modules.test.js`). Le cœur s'importe par `../../../core/backend/src/…`. Un test du cœur qui charge un module optionnel s'ignore s'il est absent (`needs(id)`, `test-module-paths.js`).
 - Le test `modules-i18n` du frontend vérifie parité FR/EN, clés du manifeste et absence de couleur hexadécimale.
 - E2E : `npm run test:e2e -w @ologicos/frontend`.
 
@@ -108,6 +108,7 @@ Ils ne sont injectés dans `ctx` que si `permissions` les liste :
 - `integrations:use` → `ctx.integrations` (hub de connecteurs configurés par l'admin dans Paramètres système → Connecteurs & Intégrations ; `instanceId` omis = instance par défaut de la catégorie) : `notify({ instanceId?, severity, title, message, fields?, attachments? })` et `email.send({ instanceId?, to?, cc?, subject, html?, text?, attachments?, hud? })` retournent `{ ok, code? }` (jamais d'exception : une cible injoignable est un résultat) ; `storage.upload({ instanceId?, path, filename, bufferOrStream, contentType, metadata? })`, `download({ instanceId?, fileIdOrPath })` (→ `{ stream, filename, size, contentType, buffer() }`), `list({ instanceId?, prefix? })`, `delete(...)` lèvent une `IntegrationError` au `code` générique (`NOT_FOUND`, `DISABLED`, `NOT_CONFIGURED`, `AUTH`, `TIMEOUT`, `CONNECT`, `QUOTA`, `TOO_LARGE`…) ; `list({ category })` énumère les instances actives (sans config). Côté UI, `IntegrationPicker` du SDK. Exemples : `modules-pro/report-builder/backend/delivery.js`, `modules-pro/automation-engine/backend/actions.js`.
 - `metrics:read` → `ctx.metrics.listSources()` (`[{ moduleId, instances:[{id,name}], collections:[{name,timeField,ttlDays}] }]`) et `ctx.metrics.collection(moduleId, name)` (lecture seule : `find`, `aggregate`, `countDocuments`, `distinct` ; collection déclarée dans `collections` d'un module chargé, `maxTimeMS` 5 s, `$out/$merge/$lookup/$unionWith/$function/$accumulator` refusés). Réservé aux modules transversaux (ex. `custom-charts`).
 - Champs de manifeste : `singleton: true` (le cœur sème l'unique instance au démarrage, refuse une 2e création et la suppression) ; `viewerWrite: true` (le module applique lui-même la lecture seule du rôle `viewer` sur ses routes non-GET ; par défaut le cœur répond 403 à toute écriture d'un `viewer` sous `/api/modules/<id>`) ; `publicRoutes: [{ method, path }]` (routes du module **sans JWT**, chemin relatif à `/api/modules/<id>` ; à réserver aux appels authentifiés par un secret dans le chemin ou l'en-tête, avec limitation de débit et `logLevel: 'silent'` si le secret est dans l'URL).
+- `minCoreVersion: "0.22.0"` : le module n'est pas chargé par un cœur plus ancien. `interactions: [{ module, note: { fr, en } }]` : modules avec lesquels il interagit, affichés par le catalogue (`traefik` est déduit de `exposes`). Ces deux champs exigent OlogicOS 0.22 : un cœur plus ancien rejette le manifeste.
 
 
 

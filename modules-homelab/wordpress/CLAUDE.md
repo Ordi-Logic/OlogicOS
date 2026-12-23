@@ -8,4 +8,4 @@ Supervision et gestion de sites WordPress via l'API REST native (`<baseUrl>/wp-j
 - **Compteurs** : `per_page=1` + en-tête `X-WP-Total` (aucun téléchargement de liste).
 - **IA** : `wordpress_create_draft` n'expose pas `status` (toujours `draft`). `wordpress_moderate_comment` accepte `approve|hold|spam|trash`. Les mutations (HTTP et MCP) sont auditées (`wordpress.action`, collection `actions`).
 - **Routes** : `/api/modules/wordpress/instances/:id/{latest,refresh,test,overview,posts,pages,media,comments,plugins/*}` et `POST /test-connection` (formulaire).
-- Test : `core/backend/src/wordpress.test.js`, `ui/wordpress.test.tsx`.
+- Test : `modules-homelab/wordpress/test/wordpress.test.js`, `ui/wordpress.test.tsx`.

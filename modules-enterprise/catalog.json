@@ -12,7 +12,10 @@
         "en": "Monitor and manage a Ceph cluster through the Manager REST API: health, OSD, pools, RBD, CephFS, RGW, orchestrator."
       },
       "version": "1.0.0",
-      "category": "storage"
+      "category": "storage",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "oracle-manager",
@@ -25,7 +28,10 @@
         "en": "Monitoring (sessions, tablespaces, blocking, costly SQL), SQL console and data source for Oracle Database"
       },
       "version": "1.0.0",
-      "category": "database"
+      "category": "database",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     }
   ]
 }

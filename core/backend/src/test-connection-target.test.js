@@ -1,7 +1,7 @@
 // Régression : un secret d'instance stocké ne doit jamais partir vers une autre cible via `POST /test-connection`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { moduleUrl } from './test-module-paths.js';
+import { moduleUrl, needs } from './test-module-paths.js';
 
 const SECRET = 'stored-SENTINEL-secret';
 const cases = [
@@ -39,13 +39,13 @@ async function handlerOf(moduleId, config) {
 }
 
 for (const c of cases) {
-  test(`${c.module} : test-connection réutilise le secret stocké sur la même cible`, async () => {
+  test(`${c.module} : test-connection réutilise le secret stocké sur la même cible`, needs(c.module), async () => {
     const h = await handlerOf(c.module, c.config);
     await h.call(c.body);
     assert.ok(h.reads.length > 0);
   });
   for (const move of c.moves) {
-    test(`${c.module} : test-connection refuse de réutiliser le secret si ${Object.keys(move)[0]} change`, async () => {
+    test(`${c.module} : test-connection refuse de réutiliser le secret si ${Object.keys(move)[0]} change`, needs(c.module), async () => {
       const h = await handlerOf(c.module, c.config);
       const r = await h.call({ ...c.body, ...move });
       assert.deepEqual(h.reads, []);

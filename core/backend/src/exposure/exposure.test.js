@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import { exposureRoutes } from './routes.js';
 import { createExposureService, createMemoryIntentStore, normalizeIntent } from './index.js';
 import { detectNodeAddress } from './node-address.js';
+import { needs } from '../test-module-paths.js';
 
 const manifest = { id: 'web', exposes: [{ id: 'ui', protocol: 'http', portField: 'port', hostField: 'host', subdomain: 'web', healthPath: '/health' }] };
 const mk = (instances, extra = {}) => {
@@ -110,7 +111,7 @@ test('urlField : hôte, port et protocole déduits de l\'URL, sans identifiants'
   assert.ok(!JSON.stringify(x).includes('pw'));
 });
 
-test('adoptants réels : manifestes valides', async () => {
+test('adoptants réels : manifestes valides', needs('adguard-home', 'jellyfin', 'web-server'), async () => {
   const { readFile } = await import('node:fs/promises');
   const Ajv = (await import('ajv')).default;
   const read = async (p) => JSON.parse(await readFile(new URL(p, import.meta.url), 'utf8'));

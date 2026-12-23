@@ -8,5 +8,5 @@ Référence : `docs/modules/nodejs-pm2.md`.
 - **Secrets** : contenu du `.env`, archives et mots de passe passent par `stdin`, jamais sur la ligne de commande, en base ou dans un événement. `pm2 jlist` n'est lu qu'à travers `backend/remote.js` (liste blanche de champs).
 - **Source de vérité sur la cible** : `<baseDir>/<app>/{app.json, releases/, shared/.env, current, ecosystem.config.cjs}`. La base ne garde que le résumé des opérations et la liste `{ app, uid, port }`.
 - `reload` n'applique pas un changement de lancement : `signature()` (`ecosystem.js`) décide entre `startOrReload` et `delete` + `start`.
-- Tests : `core/backend/src/nodejs-pm2.test.js` (connecteur SSH simulé) et `core/backend/src/connectors/docker-exec.test.js` (faux dockerode).
+- Tests : `modules-pro/nodejs-pm2/test/nodejs-pm2.test.js` (connecteur SSH simulé) et `core/backend/src/connectors/docker-exec.test.js` (faux dockerode).
 - **Préparation automatique** (`backend/setup.js`) : job et `POST host/ensure`, une tentative par signature de configuration, pas de relance seule après échec.

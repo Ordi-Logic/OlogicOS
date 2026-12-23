@@ -7,6 +7,8 @@ import path from 'node:path';
 import { normalizeRoots } from '../config/module-roots.js';
 import { Readable } from 'node:stream';
 import Ajv from 'ajv';
+import semver from 'semver';
+import { readProductVersion } from '../satellite/version.js';
 import { createUsersFacade } from './users-facade.js';
 import { createScopedDb } from './scoped-db.js';
 import { createWriteBuffer } from './write-buffer.js';
@@ -39,6 +41,8 @@ export function semanticErrors(manifest, dirName) {
     if (manifest.satellite.supported === false) errs.push('satellite.placement : incompatible avec satellite.supported = false');
   }
   dup(manifest.instanceConfig.schema.map((f) => f.key), 'clés de configuration');
+  dup((manifest.interactions ?? []).map((i) => i.module), 'modules d\'interactions');
+  if (manifest.interactions?.some((i) => i.module === manifest.id)) errs.push('interactions : un module ne peut pas interagir avec lui-même');
   dup((manifest.jobs ?? []).map((j) => j.id), 'ids de jobs');
   dup((manifest.mcp?.tools ?? []).map((t) => t.name), 'noms d\'outils MCP');
   for (const t of manifest.mcp?.tools ?? []) {
@@ -139,7 +143,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, coreVersion = readProductVersion() }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -179,6 +183,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
       const sem = semanticErrors(manifest, dirName);
       if (sem.length) throw new Error('manifeste invalide : ' + sem.join('; '));
       entry.manifest = manifest;
+      // Avant tout import du backend : un module écrit pour un cœur plus récent n'est pas exécuté.
+      if (manifest.minCoreVersion && semver.valid(coreVersion) && semver.lt(coreVersion, manifest.minCoreVersion)) {
+        throw new Error(`OlogicOS ${manifest.minCoreVersion} requis (version installée : ${coreVersion})`);
+      }
 
       const backendIndex = path.join(dir, 'backend', 'index.js');
       if (await exists(backendIndex)) {

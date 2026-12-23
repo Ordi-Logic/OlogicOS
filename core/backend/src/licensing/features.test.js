@@ -10,6 +10,7 @@ import { createCrypto } from '../crypto/index.js';
 import { hashPassword } from '../auth/password.js';
 import { memoryRepos } from '../test-helpers.js';
 import { KEY_PREFIX, b64urlEncode, signingInput } from './format.js';
+import { hasModule } from '../test-module-paths.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 overridePublicKeyForTests(publicKey.export({ type: 'spki', format: 'pem' }));
@@ -36,7 +37,7 @@ const GATED = [
   ['report-builder', 'POST', '/api/modules/report-builder/instances/x/templates/t/generate', {}],
   ['report-builder', 'POST', '/api/modules/report-builder/instances/x/preview', { template: {} }],
   ['report-builder', 'POST', '/api/modules/report-builder/instances/x/presets/p/clone', {}],
-];
+].filter(([, , url]) => hasModule(url.split('/')[3]));
 
 test('modules : fonctionnalités réservées → 402 LICENSE_FEATURE_REQUIRED en Community ; lectures et suppressions intactes', async (t) => {
   const { app, call } = await setup(); t.after(() => app.close());

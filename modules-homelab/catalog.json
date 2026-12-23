@@ -12,7 +12,18 @@
         "en": "Monitoring and administration of AdGuard Home instances: DNS, query log, local rewrites, filter lists"
       },
       "version": "1.0.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": [
+        {
+          "module": "traefik",
+          "note": {
+            "fr": "Ses services peuvent être publiés derrière le reverse proxy Traefik.",
+            "en": "Its services can be published behind the Traefik reverse proxy."
+          }
+        }
+      ]
     },
     {
       "id": "cloudflare",
@@ -25,7 +36,10 @@
         "en": "Manage Cloudflare DNS zones and records, dynamic DNS (DDNS), cache, zone security, tunnels and the audit log through the Cloudflare API"
       },
       "version": "1.0.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "ftp-server",
@@ -38,7 +52,10 @@
         "en": "FTP server (passive mode) with explicit FTPS: a root and sub-folders mounted from file manager sources, each with its own rights. Public or protected by accounts."
       },
       "version": "0.1.0",
-      "category": "server"
+      "category": "server",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "home-assistant",
@@ -51,7 +68,10 @@
         "en": "Real-time home automation, energy and environment: sensors, smart plugs, thermostats, covers, cameras, scenes and scripts from Home Assistant instances over a persistent WebSocket (no polling)"
       },
       "version": "1.0.0",
-      "category": "iot"
+      "category": "iot",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "immich",
@@ -64,7 +84,18 @@
         "en": "Immich photo library: monitoring, albums, users, external libraries and processing queues."
       },
       "version": "1.0.0",
-      "category": "media"
+      "category": "media",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": [
+        {
+          "module": "traefik",
+          "note": {
+            "fr": "Ses services peuvent être publiés derrière le reverse proxy Traefik.",
+            "en": "Its services can be published behind the Traefik reverse proxy."
+          }
+        }
+      ]
     },
     {
       "id": "it-tools",
@@ -77,7 +108,10 @@
         "en": "Network, security and developer utilities, with no third-party service"
       },
       "version": "1.0.0",
-      "category": "tools"
+      "category": "tools",
+      "minCoreVersion": null,
+      "singleton": true,
+      "interactions": []
     },
     {
       "id": "jellyfin",
@@ -90,7 +124,18 @@
         "en": "Monitoring of live playback, transcoding, libraries and scheduled tasks on Jellyfin servers"
       },
       "version": "1.0.0",
-      "category": "media"
+      "category": "media",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": [
+        {
+          "module": "traefik",
+          "note": {
+            "fr": "Ses services peuvent être publiés derrière le reverse proxy Traefik.",
+            "en": "Its services can be published behind the Traefik reverse proxy."
+          }
+        }
+      ]
     },
     {
       "id": "network-scanner",
@@ -103,7 +148,10 @@
         "en": "Host inventory, port scan, service identification and drift detection per network segment."
       },
       "version": "1.0.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "opnsense",
@@ -116,7 +164,10 @@
         "en": "Monitoring and configuration of OPNsense firewalls through the REST API"
       },
       "version": "1.1.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "ping-monitor",
@@ -129,7 +180,10 @@
         "en": "Availability and latency of HTTP(S), TCP and ICMP targets"
       },
       "version": "1.0.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "plex",
@@ -142,7 +196,18 @@
         "en": "Live playback, transcoding, library and maintenance monitoring for Plex Media Server instances"
       },
       "version": "1.0.0",
-      "category": "media"
+      "category": "media",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": [
+        {
+          "module": "traefik",
+          "note": {
+            "fr": "Ses services peuvent être publiés derrière le reverse proxy Traefik.",
+            "en": "Its services can be published behind the Traefik reverse proxy."
+          }
+        }
+      ]
     },
     {
       "id": "printers",
@@ -155,7 +220,10 @@
         "en": "Network printer monitoring and printing (SNMP Printer-MIB, IPP/IPPS, JetDirect): supplies, trays, counters, alerts and PDF report printing"
       },
       "version": "1.0.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "proxmox-ve",
@@ -168,7 +236,10 @@
         "en": "Monitoring and administration of Proxmox VE servers and clusters through the REST API"
       },
       "version": "1.1.0",
-      "category": "virtualization"
+      "category": "virtualization",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "qbittorrent",
@@ -181,7 +252,18 @@
         "en": "Monitor and control qBittorrent clients (WebUI API v2): speeds, torrents, alternative speed mode, adding and managing downloads"
       },
       "version": "1.0.0",
-      "category": "media"
+      "category": "media",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": [
+        {
+          "module": "traefik",
+          "note": {
+            "fr": "Ses services peuvent être publiés derrière le reverse proxy Traefik.",
+            "en": "Its services can be published behind the Traefik reverse proxy."
+          }
+        }
+      ]
     },
     {
       "id": "seaweedfs",
@@ -194,7 +276,10 @@
         "en": "Distributed object storage: monitoring, S3 identities, buckets, volumes and Docker or native install."
       },
       "version": "0.1.0",
-      "category": "storage"
+      "category": "storage",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "truenas",
@@ -207,7 +292,10 @@
         "en": "Monitoring and administration of TrueNAS Scale / Core servers: ZFS pools, datasets, disks, snapshots, services and alerts"
       },
       "version": "1.0.0",
-      "category": "storage"
+      "category": "storage",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "voip-ms",
@@ -220,7 +308,10 @@
         "en": "IP telephony and SMS gateway: balance, SIP sub-accounts, DID numbers, calls, voicemail"
       },
       "version": "1.0.0",
-      "category": "telephony"
+      "category": "telephony",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "web-server",
@@ -233,7 +324,18 @@
         "en": "Publishes the files of a file-manager source over HTTP/HTTPS: FQDN, ports, certificates, authentication and statistics."
       },
       "version": "0.1.0",
-      "category": "server"
+      "category": "server",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": [
+        {
+          "module": "traefik",
+          "note": {
+            "fr": "Ses services peuvent être publiés derrière le reverse proxy Traefik.",
+            "en": "Its services can be published behind the Traefik reverse proxy."
+          }
+        }
+      ]
     },
     {
       "id": "wordpress",
@@ -246,7 +348,18 @@
         "en": "Manage and monitor WordPress sites through their native REST API: posts, drafts, comments, plugins, health and latency."
       },
       "version": "1.0.0",
-      "category": "operations"
+      "category": "operations",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": [
+        {
+          "module": "traefik",
+          "note": {
+            "fr": "Ses services peuvent être publiés derrière le reverse proxy Traefik.",
+            "en": "Its services can be published behind the Traefik reverse proxy."
+          }
+        }
+      ]
     }
   ]
 }

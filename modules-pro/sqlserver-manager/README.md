@@ -20,7 +20,7 @@ Supervision, performance (DMV), sauvegardes, maintenance d'index, activité/bloc
   ALTER ROLE SQLAgentOperatorRole ADD MEMBER [ologicos_monitor];   -- sp_start_job
   GRANT ALTER ANY CONNECTION TO [ologicos_monitor];                -- KILL
   ```
-- **Tests** : `npm test -w @ologicos/module-sqlserver-manager` (faux connecteur, sans SQL Server) ; `node --test core/backend/src/connectors/mssql.test.js core/backend/src/sqlserver-manager.test.js` ; `npm test -w @ologicos/frontend -- sqlserver-manager`.
+- **Tests** : `npm test -w @ologicos/module-sqlserver-manager` (faux connecteur, sans SQL Server) ; `node --test core/backend/src/connectors/mssql.test.js modules-pro/sqlserver-manager/test/sqlserver-manager.test.js` ; `npm test -w @ologicos/frontend -- sqlserver-manager`.
 - **Non validé sur un vrai serveur** : toutes les requêtes DMV (écrites pour 2016+ selon la documentation), `RING_BUFFER_SCHEDULER_MONITOR` sur Linux, `sys.dm_server_services` (état de l'Agent), `ALTER INDEX … ONLINE` selon l'édition/type d'index, `KILL` et `sp_start_job` avec les rôles ci-dessus, instance nommée via SQL Browser.
 
 ## Sauvegarde (outil MCP `sqlserver_manager_backup_database`)

@@ -1,18 +1,22 @@
 // Les collecteurs qui lisent un seuil via ctx.getInstanceAlertThreshold gardent leur valeur historique en repli.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normFiltering } from '../../../../modules-homelab/adguard-home/backend/collectors.js';
-import { buildSnapshot as backupSnapshot } from '../../../../modules-pro/backup-monitor/backend/collect.js';
-import { transitions as truenasTransitions } from '../../../../modules-homelab/truenas/backend/collect.js';
+import { needs, hasModule, moduleUrl } from '../test-module-paths.js';
 
-test('adguard-home : ancienneté maximale des listes (7 j par défaut, surchargeable)', () => {
+// Collecteurs de modules d'éditions optionnelles : importés seulement s'ils sont présents.
+const load = (id, rel) => (hasModule(id) ? import(moduleUrl(id, rel)) : {});
+const { normFiltering } = await load('adguard-home', 'backend/collectors.js');
+const { buildSnapshot: backupSnapshot } = await load('backup-monitor', 'backend/collect.js');
+const { transitions: truenasTransitions } = await load('truenas', 'backend/collect.js');
+
+test('adguard-home : ancienneté maximale des listes (7 j par défaut, surchargeable)', needs('adguard-home'), () => {
   const now = Date.parse('2026-01-20T00:00:00Z');
   const f = { filters: [{ id: 1, name: 'a', enabled: true, last_updated: '2026-01-15T00:00:00Z' }] }; // 5 jours
   assert.equal(normFiltering(f, now).lists[0].stale, false);
   assert.equal(normFiltering(f, now, 3 * 86_400_000).lists[0].stale, true);
 });
 
-test('backup-monitor : seuil d\'occupation datastore (85 % par défaut, surchargeable)', () => {
+test('backup-monitor : seuil d\'occupation datastore (85 % par défaut, surchargeable)', needs('backup-monitor'), () => {
   const data = { assets: [], jobs: [], datastores: [{ store: 'ds', usedPct: 88 }, { store: 'ds2', usedPct: 70 }], unavailable: [], extra: {} };
   const alerts = (highPct) => backupSnapshot({ data, now: Date.now(), maxAgeH: 24, ...(highPct ? { highPct } : {}) }).datastores.map((d) => d.alert);
   assert.deepEqual(alerts(), [true, false]);
@@ -20,7 +24,7 @@ test('backup-monitor : seuil d\'occupation datastore (85 % par défaut, surcharg
   assert.deepEqual(alerts(65), [true, true]);
 });
 
-test('truenas : température disque (50 °C par défaut, surchargeable)', () => {
+test('truenas : température disque (50 °C par défaut, surchargeable)', needs('truenas'), () => {
   const snap = (tempC) => ({ pools: [], disks: [{ name: 'sda', tempC, pool: 'p' }], alerts: [], replication: [], cloudsync: [] });
   const run = (tempC, highTempC) => {
     const emitted = []; const st = {};

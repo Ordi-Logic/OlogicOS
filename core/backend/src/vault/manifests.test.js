@@ -6,7 +6,7 @@ import Ajv from 'ajv';
 import { semanticErrors } from '../module-loader/index.js';
 import { applySlot, slotsOf } from './slots.js';
 import path from 'node:path';
-import { listModuleDirs } from '../test-module-paths.js';
+import { listModuleDirs, ALL_EDITIONS } from '../test-module-paths.js';
 
 const validate = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(readFileSync(new URL('../../../shared/schemas/module.schema.json', import.meta.url))));
 const sample = {
@@ -20,7 +20,7 @@ const sample = {
 const manifests = listModuleDirs().map(({ id, dir }) => [id, JSON.parse(readFileSync(path.join(dir, 'module.json')))]);
 const withSlots = manifests.filter(([, m]) => slotsOf(m).length);
 
-test('les modules à secrets déclarent des credentialSlots', () => {
+test('les modules à secrets déclarent des credentialSlots', { skip: !ALL_EDITIONS }, () => {
   assert.equal(withSlots.length, 32);
 });
 

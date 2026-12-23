@@ -19,4 +19,4 @@ Supervision multi-source des sauvegardes (PBS, PVE vzdump, TrueNAS réplication/
 - Événements : `backup-monitor.{job-failed,sla-stale,sla-recovered,datastore-high-usage,datastore-recovered,ingest,down,recovered,action,metrics}` ; seuil d'usage 85 % (hystérésis −3), critique ≥ 95 %.
 
 ## Tests
-`core/backend/src/backup-monitor.test.js` (`npm test -w @ologicos/backend`), `ui/backup.test.tsx` (Vitest).
+`modules-pro/backup-monitor/test/backup-monitor.test.js` (`npm test -w @ologicos/backend`), `ui/backup.test.tsx` (Vitest).

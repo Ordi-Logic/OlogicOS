@@ -30,4 +30,4 @@ Le Manager actif écoute en HTTPS (8443 par défaut). Utiliser un compte au **mo
 Aucune clé cephx ni clé S3 n'est renvoyée ; erreurs réduites à des codes ; entrées validées par liste blanche ; chemins d'URL encodés.
 
 ## Limites v1
-Pas de création d'images RBD ni de clés cephx, pas de quotas RGW ni de sous-volumes CephFS en écriture. Non éprouvé sur un cluster réel : couvert par des tests avec faux connecteur `rest` (`core/backend/src/ceph.test.js`) ; les chemins d'API suivent la documentation du dashboard et doivent être validés contre votre version de Ceph.
+Pas de création d'images RBD ni de clés cephx, pas de quotas RGW ni de sous-volumes CephFS en écriture. Non éprouvé sur un cluster réel : couvert par des tests avec faux connecteur `rest` (`modules-enterprise/ceph/test/ceph.test.js`) ; les chemins d'API suivent la documentation du dashboard et doivent être validés contre votre version de Ceph.

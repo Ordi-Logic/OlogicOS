@@ -12,4 +12,4 @@ Export NFSv3/TCP ; chaque export = une source du gestionnaire de fichiers. Calqu
 - **Runtime** : job `sync` 10 s seule voie ; port occupé/source injoignable = résultat `down`/`degraded` ; changement de politique déconnecte et vide les tampons. Journal `access` (14 j, 1/min par IP+uid+export+résultat), jamais de contenu ; IP réservées aux admins (masquées en MCP).
 - **Cluster** : `exports` en `storageSources: true` ; ports 111/2049 privilégiés sur satellite (sinon `-o port=…,mountport=…`).
 - **MCP** : `nfs_server_*` lecture seule + `reload_server` (`destructive: false`) ; aucun outil ne renvoie/crée de secret.
-- **Tests** : `core/backend/src/nfs-server-runtime.test.js` (le client NFS du cœur passe la suite `conformance` contre ce serveur).
+- **Tests** : `modules-pro/nfs-server/test/nfs-server-runtime.test.js` (le client NFS du cœur passe la suite `conformance` contre ce serveur).

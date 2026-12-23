@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=../../.env src/server.js",
     "start": "node --env-file-if-exists=../../.env src/server.js",
-    "test": "node --test",
+    "test": "node scripts/test.js",
     "crypto:rotate": "node --env-file-if-exists=../../.env scripts/crypto-rotate.js"
   },
   "dependencies": {

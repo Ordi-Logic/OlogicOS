@@ -13,7 +13,8 @@ const locales = Object.entries(modules).map(([path, m]) => {
   return { id: id!, lng: lng as 'fr' | 'en', bundle: m.default };
 }).filter((l) => l.id !== '_template');
 
-describe('describeEvent', () => {
+// Les phrases vérifiées viennent des locales de proxmox-ve (édition homelab).
+describe.skipIf(!Object.keys(modules).some((k) => k.includes('/proxmox-ve/')))('describeEvent', () => {
   beforeAll(async () => {
     for (const l of locales) addModuleLocale(l.id, l.lng, l.bundle);
     await setLanguage('fr');

@@ -9,4 +9,4 @@
 - **Alertes** : `plex.server.offline` (2 échecs consécutifs de `GET /`), `plex.transcode.high_load` (≥ `transcodeAlertThreshold` transcodages vidéo), `plex.update.available` (une fois par version).
 - **Actions** : `terminate`/`refresh` Plex sont des `GET` côté Plex, exposés en `POST` (rôle admin/operator). Le message `reason` n'est ni audité ni émis.
 - **MCP** : `plex_terminate_session` est `destructive: true` (la clé `dangerous` n'existe pas dans le schéma) ; `instanceId` est injecté par le cœur.
-- **Tests** : `core/backend/src/plex.test.js` (faux PMS HTTP), `modules-homelab/plex/ui/plex.test.tsx`.
+- **Tests** : `modules-homelab/plex/test/plex.test.js` (faux PMS HTTP), `modules-homelab/plex/ui/plex.test.tsx`.

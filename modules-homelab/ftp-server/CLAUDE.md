@@ -9,4 +9,4 @@ FTP passif + FTPS explicite. Racine `/` facultative + sous-montages (≤ 4 nivea
 - **TLS** : `tlsSource` `vault` (certificat) ou `selfsigned` (`selfsigned.js`, chiffré AAD `ftpcert:<id>`, en mémoire sur satellite) ; `TLSv1.2` minimum ; alerte `cert_expiring` à 14 j.
 - **Écriture** : `STOR`/`APPE` via fichier temporaire 0600 borné par `maxFileMb` ; `REST` pour `RETR` seulement.
 - **Plage passive** : `passiveMinPort`–`passiveMaxPort` (≥ 1024, ≤ 1000 ports) ; Docker : publier la plage ; NAT : `publicHost`.
-- **Tests** : `core/backend/src/ftp-server.test.js` (face à `basic-ftp`), `module-loader/users-verify.test.js`.
+- **Tests** : `modules-homelab/ftp-server/test/ftp-server.test.js` (face à `basic-ftp`), `module-loader/users-verify.test.js`.

@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import Ajv from 'ajv';
-import { listModuleDirs } from '../test-module-paths.js';
+import { listModuleDirs, ALL_EDITIONS } from '../test-module-paths.js';
 import { semanticErrors } from '../module-loader/index.js';
 import { classify } from '../../../../modules/incident-center/backend/classify.js';
 
@@ -30,7 +30,7 @@ test('alertDefinitions : l\'incident-center ingère chaque alerte déclarée (ja
       assert.ok(d.label.fr.trim() && d.label.en.trim() && d.description.fr.trim() && d.description.en.trim(), d.eventKey);
     }
   }
-  assert.ok(total >= 60, `catalogue attendu ≥ 60 alertes, trouvé ${total}`);
+  if (ALL_EDITIONS) assert.ok(total >= 60, `catalogue attendu ≥ 60 alertes, trouvé ${total}`);
 });
 
 test('alertDefinitions : tout événement d\'alerte (état « down/offline/failed… ») d\'un module a sa définition', () => {

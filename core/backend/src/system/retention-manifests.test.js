@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { applyRetention } from './retention.js';
-import { listModuleDirs } from '../test-module-paths.js';
+import { listModuleDirs, needs } from '../test-module-paths.js';
 
 const dirs = Object.fromEntries(listModuleDirs().map(({ id, dir }) => [id, dir]));
 const ids = Object.keys(dirs);
@@ -23,7 +23,7 @@ test('aucun module ne purge samples avec une durée en dur', () => {
   assert.deepEqual(offenders, []);
 });
 
-test('le réglage est appliqué à l\'index TTL', async () => {
+test('le réglage est appliqué à l\'index TTL', needs('opnsense'), async () => {
   const seen = {};
   const db = { collection: (name) => ({ collectionName: name, createIndex: async (_k, o) => { if (o.expireAfterSeconds) seen[name] = o.expireAfterSeconds; } }) };
   const registry = new Map(manifests.filter((m) => m.id === 'opnsense').map((m) => [m.id, { status: 'loaded', manifest: m }]));

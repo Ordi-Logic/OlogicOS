@@ -14,6 +14,17 @@ export const ROOTS = [
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const LANGS = ['fr', 'en'];
+const TRAEFIK_NOTE = {
+  fr: 'Ses services peuvent être publiés derrière le reverse proxy Traefik.',
+  en: 'Its services can be published behind the Traefik reverse proxy.',
+};
+
+/** Interactions déclarées au manifeste, plus `traefik` déduite de `exposes[]`. */
+export function interactionsOf(m) {
+  const list = [...(m.interactions ?? [])];
+  if (m.exposes?.length && m.id !== 'traefik' && !list.some((i) => i.module === 'traefik')) list.push({ module: 'traefik', note: TRAEFIK_NOTE });
+  return list.sort((a, b) => a.module.localeCompare(b.module));
+}
 /** Résout une clé i18n du manifeste (`module.name`) dans chaque langue : { fr, en }. Repli sur la clé si absente. */
 async function localized(dir, key) {
   const out = {};
@@ -40,6 +51,9 @@ export async function buildCatalog(rootPath, edition) {
       description: await localized(dir, m.description),
       version: m.version,
       category: m.category,
+      minCoreVersion: m.minCoreVersion ?? null,
+      singleton: m.singleton === true,
+      interactions: interactionsOf(m),
     });
   }
   return { edition, modules };
@@ -51,7 +65,9 @@ export const serialize = (catalog) => JSON.stringify(catalog, null, 2) + '\n';
 export async function buildAll(base = repoRoot) {
   const out = [];
   for (const { dir, edition } of ROOTS) {
-    out.push({ file: path.join(base, dir, 'catalog.json'), content: serialize(await buildCatalog(path.join(base, dir), edition)) });
+    const catalog = await buildCatalog(path.join(base, dir), edition);
+    if (!catalog.modules.length) continue; // édition absente (dossier manquant ou sous-module non initialisé)
+    out.push({ file: path.join(base, dir, 'catalog.json'), content: serialize(catalog) });
   }
   return out;
 }

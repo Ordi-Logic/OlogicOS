@@ -1,16 +1,16 @@
 const MAX_LOGS = 400;
 const MAX_LINE = 600;
 
-/** Historique des mises à jour (`system_update_history`) ; repli en mémoire sans base (tests). */
-export function createHistory({ db } = {}) {
-  const col = db?.collection('system_update_history') ?? null;
+/** Historique des mises à jour (`system_update_history`, ou `collection` : lots de modules) ; repli en mémoire sans base (tests). */
+export function createHistory({ db, collection = 'system_update_history' } = {}) {
+  const col = db?.collection(collection) ?? null;
   const mem = [];
   let seq = 0;
   const strip = (d) => (d ? { ...d, id: String(d._id) } : null);
   return {
     async ensureIndexes() { await col?.createIndex({ startedAt: -1 }); },
-    async start({ from, to, mode, trigger, actor }) {
-      const doc = { from, to, mode, trigger, actor: actor ?? null, startedAt: new Date(), finishedAt: null, durationMs: null, status: 'running', step: 'checking', steps: [], logs: [] };
+    async start({ from, to, mode, trigger, actor, ...extra }) {
+      const doc = { from, to, mode, trigger, actor: actor ?? null, startedAt: new Date(), finishedAt: null, durationMs: null, status: 'running', step: 'checking', steps: [], logs: [], ...extra };
       if (col) { const r = await col.insertOne(doc); return String(r.insertedId); }
       doc._id = `h${++seq}`; mem.push(doc); return doc._id;
     },

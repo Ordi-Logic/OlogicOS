@@ -15,7 +15,7 @@ const run = promisify(execFile);
 const MAX_ARCHIVE = 300 * 1024 * 1024;
 const HOSTS = new Set(['api.github.com', 'codeload.github.com', 'github.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com', 'release-assets.githubusercontent.com']);
 /** Variables transmises à npm : pas de secret de l'application (JWT, clé maître, jeton GitHub…). */
-const buildEnv = () => baseEnv({ NODE_ENV: 'development', CI: '1', npm_config_audit: 'false', npm_config_fund: 'false' });
+const buildEnv = () => baseEnv({ NODE_ENV: 'development', CI: '1', NO_COLOR: '1', npm_config_audit: 'false', npm_config_fund: 'false' });
 const tail = (s, n = 800) => String(s ?? '').slice(-n);
 
 /** Dossiers frères de la racine. `resolve` retire le `/` final (sinon ils seraient créés DANS la racine : `rename` → EINVAL). */
@@ -64,29 +64,52 @@ export function expectedChecksum(text, fileName) {
   return single ? single[1].toLowerCase() : null;
 }
 
-/** Extraction vers `dest` après contrôle du listing (aucun chemin absolu ni `..`). */
-export async function extractArchive({ archive, dest }) {
+/** Extraction vers `dest` après contrôle du listing (aucun chemin absolu ni `..` ; `noLinks` : ni lien, ni fichier spécial). */
+export async function extractArchive({ archive, dest, noLinks = false }) {
+  if (noLinks) {
+    const { stdout: long } = await run(tarBin(), ['-tvzf', archive], execOpts({ maxBuffer: 64 << 20, timeout: 120_000 }));
+    for (const l of long.split(/\r?\n/)) if (l && !/^[-d]/.test(l)) throw new UpdaterError('ARCHIVE_UNSAFE');
+  }
   const { stdout } = await run(tarBin(), ['-tzf', archive], execOpts({ maxBuffer: 64 << 20, timeout: 120_000 }));
   for (const n of stdout.split(/\r?\n/)) if (n && (n.startsWith('/') || /^[A-Za-z]:/.test(n) || n.split(/[/\\]/).includes('..'))) throw new UpdaterError('ARCHIVE_UNSAFE');
   await mkdir(dest, { recursive: true });
   await run(tarBin(), ['-xzf', archive, '-C', dest, '--strip-components=1', '--no-same-owner'], execOpts({ timeout: 300_000 }));
 }
 
+/** Métadonnées `.git` reportées dans le staging par liens physiques (repli sur copie). */
+async function linkGitDir({ rootDir, staging }) {
+  if (isWin()) await linkTree(path.join(rootDir, '.git'), path.join(staging, '.git'));
+  else await run('cp', ['-al', path.join(rootDir, '.git'), path.join(staging, '.git')], { timeout: 120_000 }).catch(() => run('cp', ['-a', path.join(rootDir, '.git'), path.join(staging, '.git')], { timeout: 300_000 }));
+}
+
+/** Copie l'application en service dans un staging neuf (lot de modules), sans ce qui sera reconstruit (`node_modules`, `dist`) ni ce que `carryOver` reporte. */
+export async function copyApp({ rootDir, staging }) {
+  const skip = new Set(['.git', 'data', 'backups', path.join('core', 'frontend', 'dist')]);
+  await cp(rootDir, staging, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true, filter: (src) => {
+    const rel = path.relative(rootDir, src);
+    return path.basename(src) !== 'node_modules' && !skip.has(rel);
+  } });
+  if (await stat(path.join(rootDir, '.git')).then((s) => s.isDirectory(), () => false)) await linkGitDir({ rootDir, staging });
+}
+
 /** Mode git : copie des métadonnées `.git` (hard links) puis `git fetch --tags` et `checkout -f <tag>` dans le staging. */
 export async function checkoutTag({ rootDir, staging, tag }) {
   if (!isValidTag(tag)) throw new UpdaterError('TAG_INVALID');
   await mkdir(staging, { recursive: true });
-  if (isWin()) await linkTree(path.join(rootDir, '.git'), path.join(staging, '.git'));
-  else await run('cp', ['-al', path.join(rootDir, '.git'), path.join(staging, '.git')], { timeout: 120_000 }).catch(() => run('cp', ['-a', path.join(rootDir, '.git'), path.join(staging, '.git')], { timeout: 300_000 }));
+  await linkGitDir({ rootDir, staging });
   const git = (args) => run('git', ['-C', staging, ...args], execOpts({ timeout: 300_000, env: baseEnv({ GIT_TERMINAL_PROMPT: '0' }) }));
   await git(['fetch', '--tags', '--force', 'origin']);
   await git(['rev-parse', '--verify', `refs/tags/${tag}`]);
   await git(['checkout', '--force', '--detach', `refs/tags/${tag}`]);
 }
 
-/** `npm ci` + build dans le staging ; `onLog(ligne)` reçoit un résumé tronqué. Échec → UpdaterError('BUILD_FAILED'). */
-export async function buildStaging({ staging, onLog }) {
-  for (const [cmd, args, to] of [['npm', ['ci'], 15 * 60_000], ['npm', ['run', 'build'], 15 * 60_000]]) {
+/**
+ * Installation npm + build dans le staging ; `onLog(ligne)` reçoit un résumé tronqué. Échec → UpdaterError('BUILD_FAILED').
+ * `relock` : l'ensemble des modules diffère du lockfile → `npm install` au lieu de `npm ci`. `frontend: false` (satellite) : dépendances de production seules, aucun build.
+ */
+export async function buildStaging({ staging, onLog, relock = false, frontend = true }) {
+  const install = [relock ? 'install' : 'ci', ...(frontend ? ['--include=dev'] : ['--omit=dev'])];
+  for (const [cmd, args, to] of [['npm', install, 15 * 60_000], ...(frontend ? [['npm', ['run', 'build'], 15 * 60_000]] : [])]) {
     try {
       const { stdout } = await run(cmd, args, execOpts({ cwd: staging, env: buildEnv(), timeout: to, maxBuffer: 32 << 20 }, { shell: true }));
       onLog?.(`${cmd} ${args.join(' ')} : OK — ${tail(stdout, 200).replace(/\s+/g, ' ')}`);
@@ -95,17 +118,18 @@ export async function buildStaging({ staging, onLog }) {
       throw new UpdaterError('BUILD_FAILED');
     }
   }
+  if (!frontend) return;
   await run('npm', ['prune', '--omit=dev'], execOpts({ cwd: staging, env: buildEnv(), timeout: 5 * 60_000 }, { shell: true })).catch(() => onLog?.('npm prune ignoré'));
 }
 
 /** Contrôle de cohérence du staging avant bascule : manifeste, backend et frontend compilé présents. */
-export async function verifyStaging({ staging }) {
-  for (const f of ['package.json', 'core/backend/src/server.js', 'core/frontend/dist/index.html']) await stat(path.join(staging, f)).catch(() => { throw new UpdaterError('STAGING_INCOMPLETE'); });
+export async function verifyStaging({ staging, frontend = true }) {
+  for (const f of ['package.json', 'core/backend/src/server.js', ...(frontend ? ['core/frontend/dist/index.html'] : [])]) await stat(path.join(staging, f)).catch(() => { throw new UpdaterError('STAGING_INCOMPLETE'); });
   return JSON.parse(await readFile(path.join(staging, 'package.json'), 'utf8')).version;
 }
 
-/** Reporte la configuration locale dans le staging : `.env`, sauvegardes et modules ajoutés localement. */
-export async function carryOver({ rootDir, staging }) {
+/** Reporte la configuration locale dans le staging : `.env`, sauvegardes et modules ajoutés localement (sauf `exclude` : modules retirés par le catalogue). */
+export async function carryOver({ rootDir, staging, exclude = [] }) {
   await copyFile(path.join(rootDir, '.env'), path.join(staging, '.env')).then(() => chmod(path.join(staging, '.env'), 0o600)).catch(() => {});
   // Hard links (aucun espace supplémentaire) : l'arbre précédent conserve ses sauvegardes en cas de restauration.
   await mkdir(path.join(staging, 'backups'), { recursive: true });
@@ -114,10 +138,12 @@ export async function carryOver({ rootDir, staging }) {
   // Données locales (clés générées, configuration runtime, jeton d'installation) : jamais perdues par une mise à jour.
   await cp(path.join(rootDir, 'data'), path.join(staging, 'data'), { recursive: true, preserveTimestamps: true }).catch(() => {});
   // Modules ajoutés localement, dans chaque racine d'édition (modules, modules-homelab, modules-pro, modules-enterprise).
+  // Un module que la release livre dans une AUTRE racine a été déplacé : l'ancienne copie n'est pas reportée.
+  const shipped = new Set();
+  for (const root of MODULE_ROOT_NAMES) for (const m of await readdir(path.join(staging, root)).catch(() => [])) shipped.add(m);
   for (const root of MODULE_ROOT_NAMES) {
     const local = await readdir(path.join(rootDir, root)).catch(() => []);
-    const shipped = new Set(await readdir(path.join(staging, root)).catch(() => []));
-    for (const m of local) if (!shipped.has(m)) await cp(path.join(rootDir, root, m), path.join(staging, root, m), { recursive: true });
+    for (const m of local) if (!shipped.has(m) && !exclude.includes(m)) await cp(path.join(rootDir, root, m), path.join(staging, root, m), { recursive: true });
   }
 }
 

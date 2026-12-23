@@ -29,9 +29,9 @@ async function renameRetry(from, to, waitMs) {
 const write = (r) => writeFile(resultPath, JSON.stringify({ ...r, at: new Date().toISOString(), historyId: p.historyId }), { mode: 0o600 });
 
 async function healthy() {
-  if (p.healthFile) { // satellite : « connecté au maître, en version attendue, écrit il y a moins de 20 s »
+  if (p.healthFile) { // satellite : « connecté au maître, en version attendue, écrit il y a moins de 20 s » par le NOUVEAU processus (un lot de modules ne change pas la version)
     const h = await readJson(p.healthFile);
-    return h?.connected === true && h.version === p.expectVersion && Date.now() - Date.parse(h.at) < 20_000;
+    return h?.connected === true && (p.oldPid === undefined || h.pid !== p.oldPid) && h.version === p.expectVersion && Date.now() - Date.parse(h.at) < 20_000;
   }
   try {
     const res = await fetch(p.healthUrl, { signal: AbortSignal.timeout(3000) });

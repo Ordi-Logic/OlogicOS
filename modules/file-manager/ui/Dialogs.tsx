@@ -139,7 +139,7 @@ export function AccessDialog({ onClose }: { onClose: () => void }) {
             <div className="grid grid-cols-3 gap-2 text-xs">
               <label className="flex flex-col gap-1">{t('access.operator')}{select(row, 'operator')}</label>
               <label className="flex flex-col gap-1">{t('access.ai')}{select(row, 'ai')}</label>
-              <label className="flex flex-col gap-1">{t('access.serve')}{select(row, 'serve')}</label>
+              {row.kind !== 'mount' && <label className="flex flex-col gap-1">{t('access.serve')}{select(row, 'serve')}</label>}
             </div>
           </fieldset>
         ))}

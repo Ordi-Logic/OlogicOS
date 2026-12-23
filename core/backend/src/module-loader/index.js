@@ -431,6 +431,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             const by = (c) => (c?.share === true ? { ...c, by: manifest.id } : c);
             ctx.storage = { ...base, list: (c, ...r) => base.list(by(c), ...r), open: (c, ...r) => base.open(by(c), ...r), ...(base.levelOf ? { levelOf: (c, ...r) => base.levelOf(by(c), ...r) } : {}) };
           }
+          if (perms.has('storage:mount') && !bridges?.storage && storage?.registerMounts) {
+            /** Dossiers propres au module montés dans le gestionnaire de fichiers : `register({ list(instanceId), open(instanceId, id) })`. `moduleId` imposé ; absent sur un satellite. */
+            ctx.storageMounts = { register: (provider) => storage.registerMounts(manifest.id, provider) };
+          }
           if (perms.has('sso:portal') && sso) {
             /** Identification par compte du portail (redirection + ticket à usage unique) : `register({ callback })`, `redeem({ code, instanceId, state })`, `resolve(userId)`. Absent sur un satellite. */
             ctx.sso = sso.forModule(manifest.id);

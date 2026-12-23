@@ -2,13 +2,14 @@
 
 Parcourir et gérer les fichiers de plusieurs stockages depuis OlogicOS, et les transférer de l'un à l'autre.
 
-## Les trois sources
+## Les sources
 
 | Source | D'où elle vient | Référence | Droits opérateur / IA |
 |---|---|---|---|
 | Stockages du module | Ajoutés dans le gestionnaire (une instance par stockage) | `file-manager:<instanceId>` | Réglés dans le formulaire du stockage |
 | Connecteurs du système | Paramètres système → Connecteurs & Intégrations | `system:<integrationId>` | Réglés par un admin dans le gestionnaire (`/api/system/storage/access`) |
 | Machines SSH | Instances Bastion / Linux Host déjà configurées, en SFTP | `ssh:<instanceId>` | Idem |
+| Projets des modules | Dossiers montés par un module (ex. Node.js / PM2, projet par projet) | `mount:<module>:<instanceId>:<id>` | Réglés par un admin dans le gestionnaire ; jamais publiés ni partagés |
 
 Les stockages ajoutés dans le module lui appartiennent : ils n'apparaissent pas dans les connecteurs du système. En tant qu'instances, ils comptent dans le quota de la licence.
 
@@ -69,6 +70,8 @@ try {
 - Les erreurs portent un code générique (`NOT_FOUND`, `EXISTS`, `READ_ONLY`, `AUTH`, `TIMEOUT`…), jamais le message du serveur distant.
 
 Pour exposer les instances d'un autre module comme sources de fichiers, déclarer `federation.files` dans son manifeste (voir `modules/file-manager/module.json`).
+
+Pour monter des dossiers qui ne sont accessibles qu'à travers le module (cible distante, conteneur), déclarer la permission `storage:mount` et appeler `ctx.storageMounts?.register({ list(instanceId) → [{ id, name }], open(instanceId, id) → pilote })`. `list` ne doit lire que la base (elle est appelée à chaque accès) ; `id` identifie le montage et porte ses droits. Le pilote suit le contrat ci-dessous et la suite `conformance.js`. Absent sur un satellite.
 
 ## Ajouter un type de stockage
 

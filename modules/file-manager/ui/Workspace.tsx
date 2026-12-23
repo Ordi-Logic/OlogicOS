@@ -6,7 +6,7 @@ import Pane, { type Location } from './Pane';
 import { AccessDialog, TransferDialog } from './Dialogs';
 import { MODULE_ID, base, type Conflict, type Storage, type Transfer } from './api';
 
-const KINDS = ['module', 'system', 'ssh'] as const;
+const KINDS = ['module', 'mount', 'system', 'ssh'] as const;
 const busy = (t: Transfer) => t.status === 'queued' || t.status === 'running';
 const MIN_W = 140;
 const MAX_W = 480;

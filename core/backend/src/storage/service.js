@@ -12,12 +12,22 @@ const SSH_OS = new Set(['linux', 'freebsd']);
 const MAX_PAGES = 1000;
 const MAX_DEPTH = 64;
 export const CONFLICTS = ['error', 'skip', 'overwrite', 'rename'];
+const MOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Pilote fourni par un module : ses erreurs sont ramenées aux codes génériques. */
+const guardDriver = (d) => ({
+  capabilities: d.capabilities,
+  ...Object.fromEntries(['list', 'stat', 'read', 'write', 'mkdir', 'rename', 'remove', 'close'].map((m) => [m, async (...a) => {
+    try { return await d[m](...a); } catch (e) { throw toStorageError(e); }
+  }])),
+});
 
 /**
  * Interface de fichiers standard du cœur. Trois familles de sources, adressées par une référence :
  *   `<moduleId>:<instanceId>`  instances d'un module qui déclare `federation.files`
  *   `system:<integrationId>`   connecteurs de stockage du hub d'intégrations
  *   `ssh:<instanceId>`         machines SSH fédérées (`federation.ssh`), en SFTP
+ *   `mount:<moduleId>:<instanceId>:<id>`  dossiers montés par un module (`storage:mount`), qui fournit son propre pilote
  * Les droits sont vérifiés ici, à l'ouverture ; la configuration déchiffrée ne sort jamais du cœur.
  */
 /** `a,b` -> ['a','b'] ; chaîne vide -> [] (aucun module) ; absent -> undefined (tous, anciennes instances). */
@@ -25,6 +35,32 @@ const parseModules = (v) => (typeof v === 'string' ? v.split(',').map((x) => x.t
 
 export function createStorageService({ registry, instances, integrations = null, ssh = null, accessRepo, deps = {}, loaders = DRIVER_LOADERS, log = console, remoteLink = () => null }) {
   const providers = () => [...registry.values()].filter((e) => e.status === 'loaded' && e.manifest.federation?.files);
+  /** moduleId → { list(instanceId) → [{ id, name }], open(instanceId, id) → pilote } (permission `storage:mount`). */
+  const mounts = new Map();
+  const registerMounts = (moduleId, provider) => { mounts.set(moduleId, provider); };
+
+  /** Montages déclarés par les modules : maître seulement, droits réglés par l'administrateur, jamais publiés ni partagés. */
+  async function mountSources() {
+    const out = [];
+    for (const [moduleId, provider] of mounts) {
+      if (registry.get(moduleId)?.status !== 'loaded') continue;
+      for (const inst of await instances.list({ moduleId })) {
+        if (inst.enabled === false || inst.satelliteId || !placementOf(inst).nodes.includes(null)) continue;
+        let items;
+        try { items = await provider.list(String(inst.id)); } catch (e) { log.warn?.({ moduleId, code: e?.code }, 'Stockage : montages illisibles'); continue; }
+        for (const m of items ?? []) {
+          if (!MOUNT_ID.test(String(m.id))) continue;
+          const ref = `mount:${moduleId}:${inst.id}:${m.id}`;
+          const { operator, ai } = (await accessRepo.get(ref)) ?? {};
+          out.push({
+            ref, kind: 'mount', name: `${m.name} · ${inst.name}`, type: 'project', policy: { operator, ai }, node: null,
+            resolve: async () => ({ type: 'project', driver: () => provider.open(String(inst.id), String(m.id)) }),
+          });
+        }
+      }
+    }
+    return out;
+  }
 
   /** Toutes les sources, avec leur politique : usage interne (contient `resolve`). */
   async function sources() {
@@ -70,6 +106,7 @@ export function createStorageService({ registry, instances, integrations = null,
         });
       }
     }
+    out.push(...await mountSources());
     return out;
   }
 
@@ -106,7 +143,11 @@ export function createStorageService({ registry, instances, integrations = null,
     if (write && access !== 'write') throw new StorageError('READ_ONLY');
     let resolved;
     try { resolved = await src.resolve({ local: caller?.serve === true || caller?.share === true }); } catch (e) { log.warn?.({ ref, code: e?.code }, 'Stockage : configuration illisible'); throw new StorageError('NOT_CONFIGURED'); }
-    return makeHandle({ ref, name: src.name, kind: src.kind, type: resolved.type, access }, resolved.remote ? await createRemote(resolved) : await createDriver(resolved.type, resolved.config, resolved.scope));
+    let driver;
+    if (resolved.driver) {
+      try { driver = guardDriver(await resolved.driver()); } catch (e) { throw toStorageError(e); }
+    } else driver = resolved.remote ? await createRemote(resolved) : await createDriver(resolved.type, resolved.config, resolved.scope);
+    return makeHandle({ ref, name: src.name, kind: src.kind, type: resolved.type, access }, driver);
   }
 
   /** Test d'une configuration non enregistrée : connexion + listage de la racine. Ne lève jamais. */
@@ -153,7 +194,7 @@ export function createStorageService({ registry, instances, integrations = null,
     try { const r = await src.resolve({ local: true }); return { name: src.name, type: r.type, config: r.config }; } catch { throw new StorageError('NOT_CONFIGURED'); }
   }
 
-  return { list, open, test, transfer, policies, setPolicy, serveSources, serveResolve, shareSources, shareResolve, levelOf: async (caller, ref) => levelFor(caller, (await sources()).find((s) => s.ref === ref)?.policy ?? {}) };
+  return { registerMounts, list, open, test, transfer, policies, setPolicy, serveSources, serveResolve, shareSources, shareResolve, levelOf: async (caller, ref) => levelFor(caller, (await sources()).find((s) => s.ref === ref)?.policy ?? {}) };
 }
 
 /** Handle ouvert sur un stockage : chemins normalisés, droits appliqués, opérations récursives communes à tous les pilotes. */

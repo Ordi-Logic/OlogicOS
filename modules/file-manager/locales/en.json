@@ -48,6 +48,7 @@
     }
   },
   "types": {
+    "project": "Project",
     "local": "Local folder",
     "sftp": "SFTP",
     "s3": "S3",
@@ -63,6 +64,7 @@
   "save": "Save",
   "forbidden": "The file manager is available to administrators and operators only.",
   "sidebar": {
+    "mount": "Module projects",
     "module": "My storages",
     "system": "System connectors",
     "ssh": "SSH hosts",

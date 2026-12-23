@@ -1,3 +1,5 @@
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import Fastify from 'fastify';
 import { createClusterCoordinator } from './cluster/coordinator.js';
 import helmet from '@fastify/helmet';
@@ -542,7 +544,20 @@ export async function buildSetupServer({ config = defaultConfig, setup } = {}) {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+/**
+ * Vrai si ce fichier est le script lancé par Node. Ne pas comparer à `file://${argv[1]}` : sous Windows
+ * (`C:\\…`) ou avec un espace dans le chemin, l'égalité est toujours fausse et le serveur sort sans rien faire.
+ */
+export function isEntryPoint(moduleUrl, argv1) {
+  if (!argv1) return false;
+  try {
+    return moduleUrl === pathToFileURL(realpathSync(argv1)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint(import.meta.url, process.argv[1])) {
   try {
     if (process.env.OLOGICOS_ROLE === 'satellite') await (await import('./satellite/runtime.js')).launchSatellite({ log: console });
     else await launch({ buildServer, buildSetupServer, log: console });

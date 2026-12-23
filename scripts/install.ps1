@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Installateur d'OlogicOS pour Windows : télécharge la dernière release GitHub (vérifiée par SHA-256)
@@ -251,7 +251,11 @@ function Install-MongoDb {
   Save-Download "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-$MongoVersion-signed.msi" $msi 'Téléchargement de MongoDB échoué.'
   # Pas de somme publiée avec le MSI : on exige une signature Authenticode valide de MongoDB, Inc.
   $sig = Get-AuthenticodeSignature -LiteralPath $msi
-  if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=MongoDB, Inc\.') { Die 'Signature du MSI MongoDB invalide : installation refusée.' }
+  # Windows entoure de guillemets une valeur contenant une virgule : O="MONGODB, INC." (-notmatch ignore la casse).
+  $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { 'aucun' }
+  if ($sig.Status -ne 'Valid' -or $signer -notmatch '(^|, )O="?MongoDB, Inc\."?(,|$)') {
+    Die "Signature du MSI MongoDB invalide (état : $($sig.Status), signataire : $signer) : installation refusée."
+  }
   $log = Join-Path $Tmp 'mongodb-install.log'
   $p = Start-Process -FilePath msiexec.exe -Wait -PassThru -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', 'ADDLOCAL=ServerService', 'SHOULD_INSTALL_COMPASS=0', '/l*v', "`"$log`"")
   if ($p.ExitCode -notin 0, 3010) { Die "Installation de MongoDB échouée (code $($p.ExitCode))." }

@@ -1,8 +1,8 @@
 ## État d'avancement
-- [ ] Phase 1 — Préparer et publier les dépôts (0.21)
-- [ ] Phase 2 — Moteur et module Catalogue (0.21)
-- [ ] Phase 3 — Assistant de premier démarrage (0.21)
-- [ ] Phase 4 — Retrait du core (0.22)
+- [ ] Phase 1 — Préparer et publier les dépôts (0.22)
+- [ ] Phase 2 — Moteur et module Catalogue (0.22)
+- [ ] Phase 3 — Assistant de premier démarrage (0.22)
+- [ ] Phase 4 — Retrait du core (0.23)
 
 ## Décisions / écarts notables
 
@@ -15,17 +15,17 @@ Tous les modules sont livrés avec le core. Objectif : sortir `modules-homelab/`
 
 ## Deux releases (protège les installations existantes)
 La mise à jour actuelle (`updater/strategies/standalone.js`, `carryOver`) recopie les modules absents de la release **après** `npm ci` + build : retirer les modules d'un coup casserait leur UI.
-- **0.21** : dépôts créés, moteur + catalogue + assistant ; le core livre encore les modules.
-- **0.22** : modules optionnels retirés du dépôt core.
+- **0.22** : dépôts créés, moteur + catalogue + assistant ; le core livre encore les modules.
+- **0.23** : modules optionnels retirés du dépôt core.
 
-## Phase 1 — Préparer et publier les dépôts (0.21)
+## Phase 1 — Préparer et publier les dépôts (0.22)
 1. **Manifeste** (`core/shared/schemas/module.schema.json`) : ajouter `minCoreVersion` et `interactions: [{ module, note: {fr,en} }]`. `module-loader/index.js` refuse (avec log) un module dont `minCoreVersion` dépasse la version du core.
 2. **Catalogue** (`scripts/generate-catalog.js`) : ajouter à chaque entrée `minCoreVersion`, `singleton`, `interactions`. L'interaction avec Traefik est déduite automatiquement de `exposes` (web-server, immich, plex…).
 3. **Tests autonomes** : déplacer les ~45 tests de `core/backend/src/*.test.js` propres à un module optionnel vers `modules-*/<id>/test/` ; `npm test` les inclut par glob. Les tests transverses restent au core et s'ignorent si le module est absent (`test-module-paths.js`). `lockfile.test.js` ne vérifie plus que `modules/`.
 4. **Dépôts** : `git subtree split --prefix=modules-<édition>` puis `gh repo create Ordi-Logic/OlogicOS-modules-{homelab,pro,enterprise} --public` et push. `catalog.json` se retrouve à la racine ; ajouter `LICENSE` et `README.md`. Publication immédiate.
-5. **Jusqu'à la 0.22** : les dossiers restent des fichiers ordinaires du core (l'archive 0.21 doit contenir les modules) ; on développe dans le core et on synchronise les dépôts publics avec `git subtree split` + push avant chaque release.
+5. **Jusqu'à la 0.23** : les dossiers restent des fichiers ordinaires du core (l'archive 0.22 doit contenir les modules) ; on développe dans le core et on synchronise les dépôts publics avec `git subtree split` + push avant chaque release.
 
-## Phase 2 — Moteur et module Catalogue (0.21)
+## Phase 2 — Moteur et module Catalogue (0.22)
 
 ### Service cœur `core/backend/src/modules-catalog/`
 - **Sources** : les 3 dépôts officiels, configurables par environnement seulement (jamais depuis l'UI, car un module s'exécute avec tous les droits).
@@ -45,7 +45,7 @@ La mise à jour actuelle (`updater/strategies/standalone.js`, `carryOver`) recop
 
 ### Mise à jour du core et satellites
 - `updater/index.js` : avant le build du staging, rendre les dossiers optionnels conformes à `modules-lock.json` (dernière version compatible avec le nouveau core, sinon copie actuelle).
-- **Filet 0.20 → 0.22 direct** : un marqueur écrit au build liste les modules compilés ; s'il diffère des modules présents au démarrage, lancer automatiquement un lot de réparation. Vérifier qu'un module aux dépendances manquantes n'empêche pas `/api/health`.
+- **Filet 0.21 → 0.23 direct** : un marqueur écrit au build liste les modules compilés ; s'il diffère des modules présents au démarrage, lancer automatiquement un lot de réparation. Vérifier qu'un module aux dépendances manquantes n'empêche pas `/api/health`.
 - `scripts/install.sh` / `install.ps1` : préserver les modules installés lors d'une réinstallation.
 - Satellites : le maître transmet la liste (id + SHA) ; le satellite installe les mêmes, sans build.
 
@@ -56,13 +56,13 @@ La mise à jour actuelle (`updater/strategies/standalone.js`, `carryOver`) recop
 - MCP : `module_catalog_list` (`readOnly`), `module_catalog_apply` (`destructive: true`, réservé aux admins ; non exposé si le MCP ne peut pas le garantir).
 - Événements d'échec et de succès, `copilot.recipes[]`.
 
-## Phase 3 — Assistant de premier démarrage (0.21)
+## Phase 3 — Assistant de premier démarrage (0.22)
 - Nouvelle étape « Modules » dans `FirstRunWizard.tsx`, **avant** la création du compte et la découverte : un module doit être chargé pour créer ses instances, et le redémarrage perdrait la saisie du mot de passe.
 - Routes `GET/POST /api/system/setup/modules` dans `routes/setup.js`, même garde (jeton d'installation) et même service.
 - Présélection par profil (`setup/profiles.js`). Après application : attendre `/api/health`, recharger, reprendre à l'étape suivante.
 - Étape passable, et non bloquante sans accès Internet.
 
-## Phase 4 — Retrait du core (0.22)
+## Phase 4 — Retrait du core (0.23)
 - Dernière synchronisation, `git rm -r` des 3 dossiers, puis `git submodule add` de chaque dépôt au même chemin. `modules-lock.json` des installations existantes = tous les modules présents.
 - Développement : `git submodule update --init modules-homelab modules-pro modules-enterprise` (pas `--recursive`, à cause de `scripts-private` privé) ; après un changement, committer aussi le pointeur dans le core. Le catalogue lit `main` des dépôts, pas le pointeur.
 - Vérifier en mode `git` et en mode archive : dossiers vides après installation, `git status` propre après installation d'un module dans un sous-module non initialisé, mise à jour sans perte. Un développeur avec sous-modules initialisés ne doit pas voir le catalogue écraser ses dépôts (refuser le lot dans ce cas).
@@ -73,7 +73,7 @@ La mise à jour actuelle (`updater/strategies/standalone.js`, `carryOver`) recop
 - `npm test`, Vitest et Playwright verts avec **et** sans les modules optionnels ; `npm run catalog -- --check`.
 - Tests unitaires du moteur avec une fausse source (patron de `updater.test.js`) : archive hostile, retrait avec instance, module obligatoire, `minCoreVersion`, échec de build → rollback.
 - Bout en bout sur une copie jetable, en natif puis en Docker : assistant avec 2 modules → lot (ajout + mise à jour + retrait) → redémarrage → build en échec volontaire → mise à jour du core.
-- Migration : installation 0.20 → 0.21 → 0.22, et 0.20 → 0.22 direct.
+- Migration : installation 0.21 → 0.22 → 0.23, et 0.21 → 0.23 direct.
 - Base de test : uniquement des bases jetables `ologicos_test_*`.
 
 ## Livraison

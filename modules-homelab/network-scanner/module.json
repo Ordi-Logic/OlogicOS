@@ -12,7 +12,8 @@
   ],
   "satellite": { "bodyInstanceRoutes": ["/adhoc"] },
   "permissions": [
-    "instances:read"
+    "instances:read",
+    "mcp:invoke"
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,

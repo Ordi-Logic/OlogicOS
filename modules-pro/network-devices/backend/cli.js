@@ -72,7 +72,7 @@ export function slowCli(cfg, model, driver, ctx, { signal, st = null }) {
     if (driver.needsRunningConfig) out.ifaceCfg = rc.ok ? { ok: true, v: parseRunningInterfaces(rc.v) } : rc;
     if (cap.supportsRoutingTable || cap.supportsTunnels) {
       out.ipBrief = await runParsed(cli, driver, 'ipBrief');
-      out.ip6Brief = await runParsed(cli, driver, 'ip6Brief');
+      if (driver.cmd.ip6Brief) out.ip6Brief = await runParsed(cli, driver, 'ip6Brief'); // absent sur SBX (SG300 / SG350X)
     }
     if (cap.supportsRoutingTable) {
       out.routes4 = await runParsed(cli, driver, 'routes4');
@@ -100,15 +100,20 @@ export function slowCli(cfg, model, driver, ctx, { signal, st = null }) {
 async function dhcpData(cli, driver, st, rc, ipBrief) {
   const now = Date.now();
   if (!st?.cap || now - st.cap.at > CAP_MS) {
+    const prev = st?.cap;
     const cfgRes = rc ? (rc.ok ? { ok: true, v: driver.parse.dhcpConfig(rc.v) } : rc) : await runParsed(cli, driver, 'dhcpConfig', { allowError: true });
     const cap = cfgRes.ok
       ? { at: now, dhcpServer: cfgRes.v.pools.length > 0 || cfgRes.v.reservations.length > 0, config: cfgRes.v }
       : { at: now - CAP_MS + 60_000, dhcpServer: false, config: null, code: cfgRes.code }; // échec de lecture : nouvel essai dans 1 min
-    if (st) st.cap = cap; else return { ok: true, v: null };
+    // Un serveur DHCP déjà détecté n'est pas oublié sur une lecture ratée, ni sur une seule lecture vide (sortie tronquée) :
+    // on garde sa configuration et on relit dans 1 min.
+    const misses = (prev?.misses ?? 0) + (cfgRes.ok ? 1 : 0);
+    const keep = prev?.dhcpServer && !cap.dhcpServer && misses < 2;
+    if (st) st.cap = keep ? { ...prev, at: now - CAP_MS + 60_000, misses } : cap; else return { ok: true, v: null };
   }
   const cap = st.cap;
   if (!cap.dhcpServer) return cap.code ? { ok: false, code: cap.code } : { ok: true, v: null };
-  const bindings = await runParsed(cli, driver, 'dhcpBindings', { allowError: true });
+  const bindings = await runParsed(cli, driver, 'dhcpBindings'); // refus de la commande = échec, jamais « aucun bail »
   if (!bindings.ok) return bindings;
   const conflicts = driver.cmd.dhcpConflicts ? await runParsed(cli, driver, 'dhcpConflicts', { allowError: true }) : { ok: true, v: [] };
   const stats = driver.cmd.dhcpPoolStats ? await runParsed(cli, driver, 'dhcpPoolStats', { allowError: true }) : { ok: true, v: [] };
@@ -116,11 +121,19 @@ async function dhcpData(cli, driver, st, rc, ipBrief) {
   return { ok: true, v: { pools, bindings: mergeBindings({ bindings: bindings.v, config: cap.config, pools }), conflicts: conflicts.ok ? conflicts.v : [], reservations: cap.config.reservations } };
 }
 
+/** Section en échec : la dernière lecture réussie est conservée, marquée `stale` (l'onglet et ses données restent). */
+function keepPrevious(prev, next) {
+  for (const [k, r] of Object.entries(next)) {
+    if (r?.ok === false && prev?.[k]?.ok && prev[k].v != null) next[k] = { ...prev[k], stale: r.code, ...(r.stage ? { stage: r.stage } : {}) };
+  }
+  return next;
+}
+
 /** Jeu lent via le cache de l'état. */
 export async function slowData(instance, cfg, model, driver, ctx, { signal, maxAge = SLOW_MS, force = false } = {}) {
   const st = stateOf(instance.id);
   if (!force && st.slow && Date.now() - st.slowAt < maxAge) return st.slow;
   if (st.slowRunning) return st.slowRunning;
-  st.slowRunning = slowCli(cfg, model, driver, ctx, { signal, st }).then((v) => { st.slow = v; st.slowAt = Date.now(); return v; }).finally(() => { st.slowRunning = null; });
+  st.slowRunning = slowCli(cfg, model, driver, ctx, { signal, st }).then((v) => { st.slow = keepPrevious(st.slow, v); st.slowAt = Date.now(); return st.slow; }).finally(() => { st.slowRunning = null; });
   return st.slowRunning;
 }

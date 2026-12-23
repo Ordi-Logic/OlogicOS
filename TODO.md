@@ -66,19 +66,22 @@
 ### Réseau, Web & Domotique
 - [ ] **Appareils réseau** : Rendre les modèles d'appareils sous forme de templates importables.
 - [ ] **OPNsense** : Dans l'onglet *Services & Systèmes*, donner plus de place à la section *Journaux* et moins à *Services & Démons*.
+- [ ] **Opnsense** : HAProxy/NGinx auto configuration à partir des modules.
 - [ ] **Web Server** :
   - Ajouter ACME / Let's Encrypt, reverse-proxy et HTTP/2.
   - Ajouter un API d'envoi de courriel.
 - [ ] **Home Assistant** :
   - Étendre aux autres modules la mise à jour dynamique des Widgets lors d'un changement de configuration.
   - Je ne semble pas voir toutes les mise à jour disponible
-  - [ ] **Opnsense** : HAProxy/NGinx auto configuration à partir des modules.
+- [ ] **Immich** : Déployable
+- [ ] **Traefik** : Le fournisseur HTTP (providers.http) pour mettre à jour les routes
 
 ### Données & Visualisation
 - [ ] **Base de données (MongoDB, MySQL, SQL Server, MariaDB)** : Enrichir les fonctionnalités disponibles.
 
 ### Améliorations diverses
 - [ ] **Catégories de module** : Revoir les catégorie de certain module (Linux et Windows sont dans des catégories différente, Santé système est dans supervision...)
+- [ ] **Interactions entre modules** : voir [docs/idees-interactions-modules.md](docs/idees-interactions-modules.md).
 
 ## ✨ Nouveaux modules à ajouter
 - [ ] **API Builder**
@@ -92,3 +95,4 @@
 - [ ] **DIDWW**
 - [ ] **Kubernetes** K3S ou K8S
 - [ ] **Netbird/Tailscale**
+- [ ] **Crafty 4**

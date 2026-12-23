@@ -46,6 +46,10 @@ describe('InstancesApp — onglet « Règles d\'alertes »', () => {
     await userEvent.click(within(tabs).getByRole('tab', { name: "Règles d'alertes & seuils" }));
     expect(await screen.findByText('Hôte hors ligne')).toBeInTheDocument();
     expect(screen.getByTestId('alert-policies')).toBeVisible();
+    // Les réglages de l'instance (visibilité…) restent propres à l'onglet Configuration.
+    expect(within(screen.getByRole('dialog')).getByText('Visibilité')).not.toBeVisible();
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Configuration' }));
+    expect(within(screen.getByRole('dialog')).getByText('Visibilité')).toBeVisible();
   });
 
   it('module sans alertDefinitions : aucun onglet', async () => {

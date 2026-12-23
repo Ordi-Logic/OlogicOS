@@ -24,6 +24,7 @@ export function normalizeFingerprint(fp) {
  */
 export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000, maxConnections = 100, maxChannels = 5, maxOutputBytes = 1024 * 1024, log = { warn() {} } } = {}) {
   const pool = new Map();
+  const dedicatedEntries = new Set();
   let closed = false;
 
   const keyOf = (t) => sha(JSON.stringify([t.host, t.port ?? 22, t.username, t.password ? sha(t.password) : null, t.privateKey ? sha(t.privateKey) : null, t.hostKeySha256 ?? null]));
@@ -109,6 +110,23 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
     }
   }
 
+  /** Connexion propre à un seul shell, hors pool : fermée avec lui (équipements qui n'acceptent pas un second canal). */
+  async function openDedicated(t) {
+    if (closed) throw new ConnectorError('CLOSED', 'connecteur SSH fermé');
+    validate(t);
+    if (pool.size + dedicatedEntries.size >= maxConnections) throw new ConnectorError('CONNECT', `pool SSH plein (${maxConnections})`);
+    const { Client } = await ssh2();
+    const entry = open(t, Symbol('dedicated'), Client);
+    dedicatedEntries.add(entry);
+    try { await entry.ready; } catch (e) { endDedicated(entry); throw e; }
+    return entry;
+  }
+
+  function endDedicated(entry) {
+    dedicatedEntries.delete(entry);
+    entry.client.end();
+  }
+
   /** Exécute une commande. Un code de sortie non nul n'est PAS une erreur (voir result.code). */
   async function exec(target, command, { timeoutMs = 30_000, stdin, maxBytes = maxOutputBytes, onData } = {}) {
     if (typeof command !== 'string' || !command.trim()) throw new ConnectorError('INVALID_TARGET', 'commande requise');
@@ -146,17 +164,18 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
    * Retourne { write, writeln, expect(pattern, { timeoutMs }), close } — même API que telnet.open().
    * Le canal occupe une place du pool jusqu'à close(). Un seul expect() à la fois.
    */
-  async function shell(target, { term = 'vt100', cols = 200, rows = 50, maxBufferBytes = maxOutputBytes } = {}) {
-    const entry = await acquire(target);
+  async function shell(target, { term = 'vt100', cols = 200, rows = 50, maxBufferBytes = maxOutputBytes, dedicated = false } = {}) {
+    const entry = dedicated ? await openDedicated(target) : await acquire(target);
+    const free = dedicated ? () => endDedicated(entry) : () => release(entry);
     let stream;
     try {
       stream = await new Promise((resolve, reject) => {
         entry.client.shell({ term, cols, rows }, (err, st) => (err ? reject(new ConnectorError('PROTOCOL', redact(err.message), { cause: err })) : resolve(st)));
       });
-    } catch (e) { release(entry); throw e; }
+    } catch (e) { free(); throw e; }
 
     let buffer = ''; let closedErr = null; let waiter = null; let released = false;
-    const done = () => { if (!released) { released = true; release(entry); } };
+    const done = () => { if (!released) { released = true; free(); } };
     const asRe = (p) => (p instanceof RegExp ? p : new RegExp(String(p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     const check = () => {
       if (!waiter) return;
@@ -259,6 +278,7 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
       closed = true;
       for (const e of pool.values()) { clearTimeout(e.idleTimer); e.client.end(); }
       pool.clear();
+      for (const e of dedicatedEntries) endDedicated(e);
     },
   };
 }

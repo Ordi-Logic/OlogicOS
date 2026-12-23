@@ -314,25 +314,25 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
               ? <AlertPoliciesPanel instanceId={dialog.instance.id} definitions={alertDefs} canWrite={canWrite} />
               : <p className="text-sm text-hud-muted">{t('alerts.saveFirst')}</p>
           )}
-          {canWrite && dialog.instance && placementModes(mod.manifest).length > 0 && (() => {
-            const live = instances.find((x) => x.id === dialog.instance!.id) ?? dialog.instance!;
-            return <PlacementPicker manifest={mod.manifest} instance={live} disabled={move.isPending} onApply={(placement) => move.mutate({ id: live.id, placement })} error={move.error ? runOnError(t, move.error) : null} />;
-          })()}
-          {canWrite && !(dialog.instance && placementModes(mod.manifest).length > 0) && (
-            <RunOnPicker manifest={mod.manifest} disabled={move.isPending}
-              value={dialog.instance ? (instances.find((x) => x.id === dialog.instance!.id)?.satelliteId ?? null) : runOn}
-              onChange={(id) => (dialog.instance ? move.mutate({ id: dialog.instance.id, satelliteId: id }) : setRunOn(id))}
-              error={move.error ? runOnError(t, move.error) : save.error instanceof ApiError && runOn ? runOnError(t, save.error) : null} />
-          )}
-          {dialog.instance && mod.manifest.exposes?.length ? <ExposurePanel moduleId={mod.id} instanceId={dialog.instance.id} canWrite={canWrite} /> : null}
-          {canCreate && (!dialog.instance || (dialog.instance.canManage ?? canWrite)) && (
-            <div className="mb-3">
-              <VisibilityPicker value={dialog.instance ? (instances.find((x) => x.id === dialog.instance!.id)?.visibility ?? 'shared') : visibility} disabled={share.isPending}
-                onChange={(v) => (dialog.instance ? share.mutate({ id: dialog.instance.id, visibility: v }) : setVisibility(v))} />
-            </div>
-          )}
           {/* Toujours monté (masqué) : basculer d'onglet ne perd pas la saisie en cours. */}
           <div hidden={alertDefs.length > 0 && formTab === 'alerts'}>
+            {canWrite && dialog.instance && placementModes(mod.manifest).length > 0 && (() => {
+              const live = instances.find((x) => x.id === dialog.instance!.id) ?? dialog.instance!;
+              return <PlacementPicker manifest={mod.manifest} instance={live} disabled={move.isPending} onApply={(placement) => move.mutate({ id: live.id, placement })} error={move.error ? runOnError(t, move.error) : null} />;
+            })()}
+            {canWrite && !(dialog.instance && placementModes(mod.manifest).length > 0) && (
+              <RunOnPicker manifest={mod.manifest} disabled={move.isPending}
+                value={dialog.instance ? (instances.find((x) => x.id === dialog.instance!.id)?.satelliteId ?? null) : runOn}
+                onChange={(id) => (dialog.instance ? move.mutate({ id: dialog.instance.id, satelliteId: id }) : setRunOn(id))}
+                error={move.error ? runOnError(t, move.error) : save.error instanceof ApiError && runOn ? runOnError(t, save.error) : null} />
+            )}
+            {dialog.instance && mod.manifest.exposes?.length ? <ExposurePanel moduleId={mod.id} instanceId={dialog.instance.id} canWrite={canWrite} /> : null}
+            {canCreate && (!dialog.instance || (dialog.instance.canManage ?? canWrite)) && (
+              <div className="mb-3">
+                <VisibilityPicker value={dialog.instance ? (instances.find((x) => x.id === dialog.instance!.id)?.visibility ?? 'shared') : visibility} disabled={share.isPending}
+                  onChange={(v) => (dialog.instance ? share.mutate({ id: dialog.instance.id, visibility: v }) : setVisibility(v))} />
+              </div>
+            )}
             <CredentialSlotsContext.Provider value={canCreate ? slots : []}>
             {customSettings && Settings ? (
               <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>

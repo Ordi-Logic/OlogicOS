@@ -83,7 +83,7 @@ export function buildSnapshot({ model, cfg, snmp, cli, slow, counters, now, snmp
 
   const unavailable = [
     ...Object.entries(cli ?? {}).filter(([, r]) => r && r.ok === false).map(([k, r]) => ({ section: `cli:${k}`, code: r.code })),
-    ...Object.entries(slow ?? {}).filter(([, r]) => r && typeof r === 'object' && r.ok === false).map(([k, r]) => ({ section: `cli:${k}`, code: r.code })),
+    ...Object.entries(slow ?? {}).filter(([, r]) => r && typeof r === 'object' && (r.ok === false || r.stale)).map(([k, r]) => ({ section: `cli:${k}`, code: r.stale ?? r.code })),
   ];
   const upCount = ports.filter((p) => p.state === 'up').length;
   // Capacités DÉTECTÉES (vs candidates du profil) : un L3 sans pool DHCP, ou un switch L2, ont dhcpServer = false.
@@ -193,9 +193,9 @@ async function run(instance, ctx, signal, st, now, force = false) {
     return fail(credential ?? snmpR?.code ?? cliR?.code ?? 'CONNECT');
   }
 
-  let slow = st.slow;
+  let slow = st.slow; let slowError = null;
   if (useCli && !cliFailed && (!slow || now - st.slowAt > SLOW_MS)) {
-    try { slow = await slowData(instance, cfg, model, driver, ctx, { signal, force: true }); } catch { /* conserve l'ancien jeu */ }
+    try { slow = await slowData(instance, cfg, model, driver, ctx, { signal, force: true }); } catch (e) { slowError = { code: e.code ?? 'error', ...(e.details?.stage ? { stage: e.details.stage } : {}) }; } // ancien jeu conservé
   }
   st.failures = 0;
   // Repli SNMP (ARP / table MAC) : modèles sans CLI, ou CLI indisponible / sans ces commandes ; espacé comme le jeu lent.
@@ -209,6 +209,12 @@ async function run(instance, ctx, signal, st, now, force = false) {
   const neighborInfo = await neighborData({ cfg, ctx, st, snmp, slow, model, driver, now });
   const built = buildSnapshot({ model, cfg, snmp, cli, slow, counters: st.counters, now, snmpTables, driver, neighborInfo });
   const snapshot = built.snapshot;
+  // Échec du jeu lent (VLAN, MAC, DHCP…) : signalé, sinon des onglets disparaissent sans explication.
+  if (slowError) {
+    snapshot.status = 'degraded';
+    snapshot.unavailable.push({ section: 'cli', ...slowError });
+    ctx.logger?.warn?.({ instanceId: instance.id, ...slowError }, 'network-devices: lecture détaillée en échec');
+  }
   if (cliFailed || snmpFailed) {
     snapshot.status = 'degraded';
     if (cliFailed) snapshot.unavailable.push({ section: 'cli', code: cliR.code, ...(cliR.stage ? { stage: cliR.stage } : {}) });

@@ -54,6 +54,10 @@ export function semanticErrors(manifest, dirName) {
     // Un outil qui écrit doit dire s'il exige une approbation humaine : pas de « non destructif » par oubli.
     if (!t.noInstance && t.readOnly !== true && typeof t.destructive !== 'boolean') errs.push(`outil MCP "${t.name}" : déclarer readOnly: true, destructive: true ou destructive: false (écriture bénigne)`);
     if (t.noInstance && t.readOnly !== true && t.destructive !== true) errs.push(`outil MCP "${t.name}" : noInstance exige readOnly: true ou destructive: true`);
+    for (const v of t.verify ?? []) {
+      const target = (manifest.mcp?.tools ?? []).find((x) => x.name === v.tool);
+      if (target?.readOnly !== true) errs.push(`outil MCP "${t.name}" : verify doit désigner un outil readOnly du même module`);
+    }
     if (t.approvalSecrets) {
       const props = Object.keys(t.inputSchema?.properties ?? {});
       if (t.destructive !== true || t.readOnly === true) errs.push(`outil MCP "${t.name}" : approvalSecrets exige destructive: true`);

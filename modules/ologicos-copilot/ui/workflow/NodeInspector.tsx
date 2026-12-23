@@ -9,7 +9,7 @@ const TOOL_NAME = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
 const CASE_VALUE = /^[A-Za-z0-9_-]{1,64}$/;
 // Recette : id qualifié autorisé (`<module>.<recette>`, `custom.<id>`), un seul point (miroir de `RECIPE_REF`, workflow/schema.js).
 const RECIPE_VALUE = /^[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_-]{1,64})?$/;
-const FIXED_VALUES: Record<string, string[]> = { mode: ['full', 'readonly'], role: ['admin', 'operator', 'viewer'] };
+const FIXED_VALUES: Record<string, string[]> = { mode: ['full', 'readonly'], role: ['admin', 'operator', 'viewer'], action: ['read', 'change'] };
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return <label className="flex flex-col gap-1 text-xs"><span className="hud-label">{label}</span>{children}{hint && <span className="text-hud-muted">{hint}</span>}</label>;
@@ -93,6 +93,7 @@ export function NodeInspector({ nodeId, data, readOnly, specialists, toolNames, 
         const valueInput = field === 'confidence'
           ? <input className={inputClass} type="number" min={0} max={1} step={0.05} disabled={readOnly} value={String(p.value ?? '')} onChange={(e) => set({ value: e.target.value === '' ? '' : Number(e.target.value) })} />
           : field === 'fallback' ? <select className={inputClass} disabled={readOnly} value={String(p.value)} onChange={(e) => set({ value: e.target.value })}><option value="true">{t('workflow.yes')}</option><option value="false">{t('workflow.no')}</option></select>
+            : field === 'action' ? <select className={inputClass} disabled={readOnly} value={String(p.value)} onChange={(e) => set({ value: e.target.value })}><option value="read">read</option><option value="change">change</option></select>
             : field === 'mode' ? <select className={inputClass} disabled={readOnly} value={String(p.value)} onChange={(e) => set({ value: e.target.value })}><option value="full">full</option><option value="readonly">readonly</option></select>
               : field === 'role' ? <select className={inputClass} disabled={readOnly} value={String(p.value)} onChange={(e) => set({ value: e.target.value })}>{['admin', 'operator', 'viewer'].map((r) => <option key={r} value={r}>{r}</option>)}</select>
                 : field === 'specialist' ? <select className={inputClass} disabled={readOnly} value={String(p.value)} onChange={(e) => set({ value: e.target.value })}>{specialists.map((s) => <option key={s} value={s}>{t(`specialists.${s}.name`, { defaultValue: s })}</option>)}</select>
@@ -165,8 +166,21 @@ export function NodeInspector({ nodeId, data, readOnly, specialists, toolNames, 
         </>
       )}
 
-      {data.type === 'guard' && (
-        <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={readOnly} checked={p.promiseGuard !== false} onChange={(e) => set({ promiseGuard: e.target.checked })} />{t('workflow.params.promiseGuard')}</label>
+      {data.type === 'guard' && ['promiseGuard', 'failureGuard'].map((k) => (
+        <label key={k} className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={readOnly} checked={p[k] !== false} onChange={(e) => set({ [k]: e.target.checked })} />{t(`workflow.params.${k}`)}</label>
+      ))}
+
+      {data.type === 'clarify' && ['onAmbiguous', 'onMissing'].map((k) => (
+        <label key={k} className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={readOnly} checked={p[k] !== false} onChange={(e) => set({ [k]: e.target.checked })} />{t(`workflow.params.${k}`)}</label>
+      ))}
+
+      {data.type === 'plan' && <Field label={t('workflow.params.minSteps')} hint={t('workflow.range', { min: 2, max: 8 })}>{num('minSteps', 2, 8)}</Field>}
+
+      {data.type === 'verify' && (
+        <>
+          <Field label={t('workflow.params.attempts')} hint={t('workflow.range', { min: 1, max: 5 })}>{num('attempts', 1, 5)}</Field>
+          <Field label={t('workflow.params.delaySec')} hint={t('workflow.range', { min: 0, max: 15 })}>{num('delaySec', 0, 15)}</Field>
+        </>
       )}
 
       {(data.type === 'input' || data.type === 'output') && <p className="text-xs text-hud-muted">{t('workflow.noParams')}</p>}

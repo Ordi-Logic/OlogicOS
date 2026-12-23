@@ -28,7 +28,7 @@ export interface RouterConfig {
   routingEnabled: boolean; routingMinConfidence: number; intentSameAsMain: boolean; intentProviderType: 'ollama' | 'openai-compatible' | 'anthropic';
   intentBaseUrl: string; intentApiKey: string; intentModelName: string; intentTemperature: number; intentTimeoutSec: number; routerPrompt: string;
 }
-export type NodeType = 'input' | 'intent' | 'switch' | 'multiswitch' | 'specialist' | 'tools' | 'executor' | 'guard' | 'output';
+export type NodeType = 'input' | 'intent' | 'switch' | 'multiswitch' | 'specialist' | 'tools' | 'clarify' | 'plan' | 'executor' | 'verify' | 'guard' | 'output';
 export interface WfNode { id: string; type: NodeType; params: Record<string, unknown>; pos?: { x: number; y: number } }
 /** `port` : `then`/`else` (aiguillage), identifiant d'un cas ou `default` (aiguillage multiple). */
 export interface WfEdge { from: string; to: string; port?: string }
@@ -42,6 +42,8 @@ export interface WorkflowTrace {
   /** Sortie de chaque bloc parcouru (clé = id du bloc). */
   nodeOutputs?: Record<string, Record<string, unknown>>;
 }
+export interface EvalCase { id: string; message: string; specialist: string | null; tools: string[]; targets: string[]; action: 'read' | 'change' | null; enabled: boolean }
+export interface EvalRun { total: number; run: number; passed: number; results: { id: string; ok: boolean; failures: { check: string; expected?: string | string[]; got?: string | null }[] }[] }
 export interface QuickPrompt { label: string; text: string }
 export interface Msg { role: 'user' | 'assistant'; content: string; parts?: Part[]; status?: string; errorCode?: string; origin?: 'followup' }
 export type Answer = string | number | boolean | string[];
@@ -113,6 +115,12 @@ export const api = {
   saveWorkflow: (id: string, workflow: Workflow, published: boolean) => apiFetch<{ ok: boolean; workflow: Workflow }>(`${BASE}/workflows/${id}`, { method: 'PUT', json: { workflow, published } }),
   testWorkflow: (body: { instanceId: string; message: string; workflow: Workflow; language: 'fr' | 'en' }) => apiFetch<WorkflowTrace>(`${BASE}/workflows/test`, { method: 'POST', json: body }),
   removeWorkflow: (id: string) => apiFetch(`${BASE}/workflows/${id}`, { method: 'DELETE' }),
+  evalCases: () => apiFetch<{ cases: EvalCase[]; max: number }>(`${BASE}/eval/cases`),
+  saveEvalCase: (id: string, body: Omit<EvalCase, 'id'>) => apiFetch(`${BASE}/eval/cases/${id}`, { method: 'PUT', json: body }),
+  deleteEvalCase: (id: string) => apiFetch(`${BASE}/eval/cases/${id}`, { method: 'DELETE' }),
+  runEval: (instanceId: string, language: 'fr' | 'en') => apiFetch<EvalRun>(`${BASE}/eval/run`, { method: 'POST', json: { instanceId, language } }),
+  metrics: () => apiFetch<{ days: number; totals: Record<string, number> }>(`${BASE}/metrics`),
+  flag: (conversationId: string) => apiFetch(`${BASE}/conversations/${conversationId}/flag`, { method: 'POST' }),
   setPolicy: (p: { deniedModules: string[]; deniedTools: string[] }) => apiFetch(`${BASE}/tools/policy`, { method: 'PUT', json: p }),
   testTool: (name: string, args: Record<string, unknown>, confirm: boolean) =>
     apiFetch<{ isError: boolean; result?: string; message?: string; durationMs: number }>(`${BASE}/tools/${name}/test`, { method: 'POST', json: { args, confirm } }),

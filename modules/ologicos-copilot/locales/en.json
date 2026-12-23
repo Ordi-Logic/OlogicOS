@@ -14,7 +14,9 @@
       "systemPromptOverride": "Custom directives (additional system prompt)",
       "ignoreSslErrors": "Ignore certificate errors (self-signed)",
       "showPipelineDefault": "Show the pipeline path by default",
-      "workflowId": "Reasoning workflow (identifier, empty = built-in workflow)"
+      "workflowId": "Reasoning workflow (identifier, empty = built-in workflow)",
+      "contextWindow": "Context window (tokens)",
+      "fallbackModelName": "Fallback model (same server)"
     }
   },
   "loading": "Loading…",
@@ -84,7 +86,11 @@
     "thinking": "OlogicOS is thinking…",
     "dictate": "Dictate",
     "dictateStop": "Stop dictation",
-    "waitingAnswer": "Waiting for your answer…"
+    "waitingAnswer": "Waiting for your answer…",
+    "truncated": "Answer cut off by the model length limit.",
+    "flag": "Report a bad answer",
+    "flagged": "Request added to the evaluation set.",
+    "flagError": "Report failed, try again"
   },
   "tool": {
     "running": "Running...",
@@ -184,7 +190,9 @@
     "pipeline": {
       "title": "Pipeline and workflow",
       "help": "The intent router and the specialists are configured in the workflow editor (Router and Specialists tabs)."
-    }
+    },
+    "contextHelp": "Ollama: sent as num_ctx (16384 by default), a larger value uses more memory. Other providers: limit used to trim the request.",
+    "smallContext": "Short context window: tools may be left out."
   },
   "errors": {
     "empty_message": "Empty message.",
@@ -223,7 +231,8 @@
       "workflow": "Workflow",
       "router": "Router",
       "specialists": "Specialists",
-      "recipes": "Recipes"
+      "recipes": "Recipes",
+      "eval": "Evaluation"
     },
     "router": {
       "loading": "Loading…",
@@ -404,7 +413,8 @@
       "specialist": "Router specialist",
       "mode": "Mode",
       "role": "User role",
-      "fallback": "Router fallback"
+      "fallback": "Router fallback",
+      "action": "Kind of request"
     },
     "ops": {
       "lt": "<",
@@ -428,7 +438,13 @@
       "routerPrompt": "Router guidance (optional)",
       "executorPrompt": "Executor system prompt (optional)",
       "cases": "Cases (one output each)",
-      "caseValue": "Value of case {{n}}"
+      "caseValue": "Value of case {{n}}",
+      "failureGuard": "Force a correction when an answer hides a failure",
+      "onAmbiguous": "Ask when the target is ambiguous",
+      "onMissing": "Ask for missing information (changes)",
+      "minSteps": "Minimum number of steps",
+      "attempts": "Number of read-backs",
+      "delaySec": "Delay between read-backs (s)"
     },
     "nodes": {
       "input": {
@@ -466,6 +482,18 @@
       "multiswitch": {
         "name": "Multi-way switch",
         "desc": "One output per value of a field (e.g. one branch per specialist) plus a \"default\" output."
+      },
+      "clarify": {
+        "name": "Clarify",
+        "desc": "Asks the user when the target is ambiguous or information is missing."
+      },
+      "plan": {
+        "name": "Plan",
+        "desc": "Shows the steps and has them approved before the first change."
+      },
+      "verify": {
+        "name": "Verify",
+        "desc": "Reads the state back after each action, for tools that declare it."
       }
     },
     "errors": {
@@ -500,7 +528,9 @@
       "not_builtin": "Only default specialists can be reset.",
       "invalid_router": "Invalid router settings.",
       "invalid_base_url": "Invalid base URL.",
-      "workflow_not_found": "Workflow not found."
+      "workflow_not_found": "Workflow not found.",
+      "invalid_case": "Invalid case.",
+      "too_many_cases": "Maximum number of cases reached."
     },
     "autoLayout": "Auto-arrange",
     "promptSet": "prompt",
@@ -521,6 +551,39 @@
       "label": "Reasoning workflow of this conversation",
       "inherit": "Workflow: instance default",
       "help": "Reasoning workflow used for this conversation (published by an administrator). Your rights do not change."
+    },
+    "minStepsShort": "from {{count}} steps",
+    "attemptsShort": "{{count}} read-back(s)",
+    "eval": {
+      "help": "Typical requests and their expected routing. Running it only calls the router: no action.",
+      "run": "Run evaluation",
+      "running": "Evaluating…",
+      "add": "Add a case",
+      "score": "{{passed}} / {{total}} passed",
+      "message": "Request",
+      "specialist": "Expected specialist",
+      "action": "Expected kind",
+      "any": "Any",
+      "read": "Read",
+      "change": "Change",
+      "tools": "Expected tools (comma-separated)",
+      "targets": "Expected targets (comma-separated)",
+      "enabled": "Enabled",
+      "empty": "No case.",
+      "pass": "Passed",
+      "fail": "Failed",
+      "toReview": "To review",
+      "edit": "Edit",
+      "remove": "Delete",
+      "metrics": "Quality over 30 days",
+      "noMetrics": "No measurement yet.",
+      "checks": {
+        "routing": "Routing",
+        "specialist": "Specialist",
+        "tools": "Missing tools",
+        "action": "Kind",
+        "targets": "Missing targets"
+      }
     }
   },
   "pocket": {

@@ -14,10 +14,10 @@ export const MAX_INTENT_PROMPT = 1000;
 export const MAX_EXECUTOR_PROMPT = 2000;
 
 // Phases : un lien ne peut jamais revenir en arrière (input → intent → {switch, specialist, tools} → executor → guard → output).
-const RANK = { input: 0, intent: 1, switch: 2, multiswitch: 2, specialist: 2, tools: 2, executor: 3, guard: 4, output: 5 };
+const RANK = { input: 0, intent: 1, switch: 2, multiswitch: 2, specialist: 2, tools: 2, clarify: 2, plan: 2, executor: 3, verify: 4, guard: 4, output: 5 };
 export const NODE_TYPES = Object.freeze(Object.keys(RANK));
-const SWITCH_FIELDS = { confidence: ['lt', 'gte'], recipe: ['eq', 'neq', 'exists'], specialist: ['eq', 'neq'], mode: ['eq', 'neq'], role: ['eq', 'neq'], fallback: ['eq'] };
-const MULTI_FIELDS = ['specialist', 'recipe', 'mode', 'role'];
+const SWITCH_FIELDS = { confidence: ['lt', 'gte'], recipe: ['eq', 'neq', 'exists'], specialist: ['eq', 'neq'], mode: ['eq', 'neq'], role: ['eq', 'neq'], fallback: ['eq'], action: ['eq', 'neq'] };
+const MULTI_FIELDS = ['specialist', 'recipe', 'mode', 'role', 'action'];
 const CASE_ID = /^[a-z0-9]{1,8}$/;
 // Valeur testée : un id de recette peut être qualifié (`<module>.<recette>`, `custom.<id>`) : un seul point autorisé, jamais pour les autres champs.
 const RECIPE_REF = /^[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_-]{1,64})?$/;
@@ -33,6 +33,8 @@ const prompt = (v, max) => {
 };
 
 const num = (v, lo, hi) => (v === null || v === undefined || v === '' ? null : (Number.isFinite(Number(v)) && Number(v) >= lo && Number(v) <= hi ? Number(v) : NaN));
+
+const flags = (p, keys) => keys.every((k) => p[k] === undefined || typeof p[k] === 'boolean');
 
 /** Paramètres normalisés par type de nœud ; retourne `null` si invalides. `null` pour un nombre = « hériter de la configuration d'instance ». */
 const PARAMS = {
@@ -73,7 +75,16 @@ const PARAMS = {
     const m = num(p.maxToolIterations, 1, 20); const systemPrompt = prompt(p.systemPrompt, MAX_EXECUTOR_PROMPT);
     return Number.isNaN(m) || Number.isNaN(systemPrompt) ? null : { maxToolIterations: m, systemPrompt };
   },
-  guard: (p) => (p.promiseGuard !== undefined && typeof p.promiseGuard !== 'boolean' ? null : { promiseGuard: p.promiseGuard !== false }),
+  clarify: (p) => (flags(p, ['onAmbiguous', 'onMissing']) ? { onAmbiguous: p.onAmbiguous !== false, onMissing: p.onMissing !== false } : null),
+  plan: (p) => {
+    const n = num(p.minSteps, 2, 8);
+    return Number.isNaN(n) || (n !== null && !Number.isInteger(n)) ? null : { minSteps: n ?? 2 };
+  },
+  verify: (p) => {
+    const attempts = num(p.attempts, 1, 5); const delaySec = num(p.delaySec, 0, 15);
+    return Number.isNaN(attempts) || Number.isNaN(delaySec) ? null : { attempts: Math.round(attempts ?? 3), delaySec: delaySec ?? 3 };
+  },
+  guard: (p) => (flags(p, ['promiseGuard', 'failureGuard']) ? { promiseGuard: p.promiseGuard !== false, failureGuard: p.failureGuard !== false } : null),
 };
 
 /** Workflow intégré : reproduit exactement le pipeline historique (routeur → spécialiste → outils → exécuteur → garde-fou). */
@@ -85,7 +96,7 @@ export const DEFAULT_WORKFLOW = Object.freeze({
     { id: 'specialist', type: 'specialist', params: { mode: 'router', specialistId: null }, pos: { x: 440, y: 0 } },
     { id: 'tools', type: 'tools', params: { keepSession: true, alwaysTools: [] }, pos: { x: 660, y: 0 } },
     { id: 'exec', type: 'executor', params: { maxToolIterations: null, systemPrompt: null }, pos: { x: 880, y: 0 } },
-    { id: 'guard', type: 'guard', params: { promiseGuard: true }, pos: { x: 1100, y: 0 } },
+    { id: 'guard', type: 'guard', params: { promiseGuard: true, failureGuard: true }, pos: { x: 1100, y: 0 } },
     { id: 'out', type: 'output', params: {}, pos: { x: 1320, y: 0 } },
   ],
   edges: [['in', 'intent'], ['intent', 'specialist'], ['specialist', 'tools'], ['tools', 'exec'], ['exec', 'guard'], ['guard', 'out']].map(([from, to]) => ({ from, to })),
@@ -115,7 +126,7 @@ export function validateWorkflow(raw) {
     nodes.push(node); byId.set(n.id, node);
   }
   const count = (t) => nodes.filter((n) => n.type === t).length;
-  if (count('input') !== 1 || count('executor') < 1 || count('executor') > MAX_EXECUTORS || count('output') !== 1 || count('intent') > 1 || count('guard') > 1) return bad('invalid_structure');
+  if (count('input') !== 1 || count('executor') < 1 || count('executor') > MAX_EXECUTORS || count('output') !== 1 || count('intent') > 1 || count('guard') > 1 || count('verify') > 1) return bad('invalid_structure');
   if (!count('intent') && nodes.some((n) => RANK[n.type] === 2)) return bad('requires_intent');
 
   const edges = []; const seen = new Set(); const out = new Map(nodes.map((n) => [n.id, []]));

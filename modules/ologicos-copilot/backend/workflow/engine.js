@@ -8,7 +8,7 @@ export function workflowSettings(wf) {
   const of = (t) => wf.nodes.find((n) => n.type === t);
   const routing = !!of('intent');
   // Sans routeur, un seul chemin existe donc un seul exécuteur ; avec routeur, l'exécuteur dépend du chemin (`planRouting`).
-  return { routing, executor: routing ? null : of('executor')?.params ?? null, promiseGuard: of('guard')?.params.promiseGuard === true };
+  return { routing, executor: routing ? null : of('executor')?.params ?? null, promiseGuard: of('guard')?.params.promiseGuard === true, failureGuard: of('guard')?.params.failureGuard === true, verify: of('verify')?.params ?? null };
 }
 
 const factOf = (field, { route, facts }) => {
@@ -16,6 +16,7 @@ const factOf = (field, { route, facts }) => {
     case 'confidence': return route?.confidence ?? 0;
     case 'recipe': return route?.recipeId ?? '';
     case 'specialist': return route?.specialistId ?? '';
+    case 'action': return route?.action ?? '';
     case 'fallback': return route?.fallback ? 'true' : 'false';
     default: return facts?.[field] ?? '';
   }
@@ -48,7 +49,7 @@ export function evalRule({ field, op, value }, ctx) {
 export async function planRouting(wf, { facts = {}, runIntent }) {
   const byId = new Map(wf.nodes.map((n) => [n.id, n]));
   const next = (id, port) => byId.get(wf.edges.find((e) => e.from === id && (port === undefined || e.port === port))?.to);
-  const plan = { route: null, specialistId: null, keepSession: true, alwaysTools: [], executor: null, path: [], outputs: {} };
+  const plan = { route: null, specialistId: null, keepSession: true, alwaysTools: [], executor: null, clarify: null, plan: null, path: [], outputs: {} };
   let node = next(wf.nodes.find((n) => n.type === 'input').id);
   for (let i = 0; node && i < MAX_NODES; i += 1) {
     plan.path.push(node.id);
@@ -57,10 +58,13 @@ export async function planRouting(wf, { facts = {}, runIntent }) {
     if (node.type === 'intent') {
       plan.route = await runIntent(node.params);
       const r = plan.route ?? {};
-      plan.outputs[node.id] = { fallback: !!r.fallback, reason: r.reason ?? null, specialist: r.specialistId ?? null, confidence: r.confidence ?? 0, recipe: r.recipeId ?? null, tools: (r.toolNames ?? []).slice(0, 20), reasoning: r.reasoning ?? '', raw: r.raw ?? null, durationMs: r.durationMs ?? null };
+      plan.outputs[node.id] = { fallback: !!r.fallback, reason: r.reason ?? null, specialist: r.specialistId ?? null, confidence: r.confidence ?? 0, recipe: r.recipeId ?? null, action: r.action ?? null, targets: r.targets ?? [], missing: r.missing ?? [], subtasks: r.subtasks ?? [], tools: (r.toolNames ?? []).slice(0, 20), reasoning: r.reasoning ?? '', raw: r.raw ?? null, durationMs: r.durationMs ?? null };
     } else if (node.type === 'specialist') {
       if (node.params.mode === 'fixed') plan.specialistId = node.params.specialistId;
       plan.outputs[node.id] = { mode: node.params.mode, specialist: node.params.mode === 'fixed' ? node.params.specialistId : (plan.route?.specialistId ?? null) };
+    } else if (node.type === 'clarify' || node.type === 'plan') {
+      plan[node.type] = node.params;
+      plan.outputs[node.id] = { ...node.params };
     } else if (node.type === 'tools') {
       plan.keepSession = node.params.keepSession; plan.alwaysTools = [...new Set([...plan.alwaysTools, ...node.params.alwaysTools])];
       plan.outputs[node.id] = { keepSession: plan.keepSession, alwaysTools: plan.alwaysTools };

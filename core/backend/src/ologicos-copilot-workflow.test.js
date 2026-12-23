@@ -22,11 +22,11 @@ const branching = () => wf(
 
 test('workflow intégré : valide, et ses réglages reproduisent le pipeline historique', () => {
   const v = ok(clone(DEFAULT_WORKFLOW));
-  assert.deepEqual(workflowSettings(v), { routing: true, executor: null, promiseGuard: true });
+  assert.deepEqual(workflowSettings(v), { routing: true, executor: null, promiseGuard: true, failureGuard: true, verify: null });
 });
 
 test('graphe avec aiguillage valide ; réglages statiques lus sur le graphe', () => {
-  assert.deepEqual(workflowSettings(ok(branching())), { routing: true, executor: null, promiseGuard: false });
+  assert.deepEqual(workflowSettings(ok(branching())), { routing: true, executor: null, promiseGuard: false, failureGuard: true, verify: null });
 });
 
 test('sans nœud intent : pas de routage, et aiguillage/spécialiste/outils refusés', () => {

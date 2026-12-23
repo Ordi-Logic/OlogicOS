@@ -1,3 +1,5 @@
+import { DEFAULT_OLLAMA_CONTEXT } from './context.js';
+
 // Validation des entrées utilisateur du module (aucune valeur brute n'atteint le LLM ou une URL sans passer ici).
 export const MAX_MESSAGE = 8 * 1024;
 export const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -34,8 +36,14 @@ export function normalizeConfig(config = {}) {
     providerType: providerOr(config.providerType, 'ollama'),
     baseUrl: config.baseUrl, apiKey: config.apiKey || undefined, modelName: config.modelName,
     temperature: clamp(config.temperature, 0, 1, 0.2),
+    fallbackModelName: typeof config.fallbackModelName === 'string' ? config.fallbackModelName.trim().slice(0, 200) || null : null,
     ignoreSslErrors: config.ignoreSslErrors === true,
+    contextWindow: null,
   };
+  // Ollama applique une fenêtre très courte par défaut et tronque en silence : toujours la fixer. Ailleurs, facultative.
+  main.contextWindow = config.contextWindow === undefined || config.contextWindow === null || config.contextWindow === ''
+    ? (main.providerType === 'ollama' ? DEFAULT_OLLAMA_CONTEXT : null)
+    : Math.round(clamp(config.contextWindow, 2048, 2_000_000, DEFAULT_OLLAMA_CONTEXT));
   const intentSameAsMain = config.intentSameAsMain !== false;
   const sameHost = !config.intentBaseUrl || config.intentBaseUrl === config.baseUrl;
   // Étape 1 (routeur) : « même modèle » par défaut ; sinon profil dédié. La clé du modèle principal n'est réutilisée que pour le même hôte.
@@ -46,6 +54,7 @@ export function normalizeConfig(config = {}) {
     modelName: config.intentModelName || main.modelName,
     temperature: clamp(config.intentTemperature, 0, 0.1, 0),
     ignoreSslErrors: main.ignoreSslErrors,
+    contextWindow: main.contextWindow,
   };
   intent.timeoutMs = Math.round(clamp(config.intentTimeoutSec, 3, 120, 30)) * 1000;
   return {

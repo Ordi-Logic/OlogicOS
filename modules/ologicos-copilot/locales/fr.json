@@ -14,7 +14,9 @@
       "systemPromptOverride": "Directives personnalisées (prompt système additionnel)",
       "ignoreSslErrors": "Ignorer les erreurs de certificat (auto-signé)",
       "showPipelineDefault": "Afficher le cheminement (pipeline) par défaut",
-      "workflowId": "Workflow de raisonnement (identifiant, vide = workflow intégré)"
+      "workflowId": "Workflow de raisonnement (identifiant, vide = workflow intégré)",
+      "contextWindow": "Fenêtre de contexte (tokens)",
+      "fallbackModelName": "Modèle de secours (même serveur)"
     }
   },
   "loading": "Chargement…",
@@ -84,7 +86,11 @@
     "thinking": "OlogicOS réfléchit…",
     "dictate": "Dicter",
     "dictateStop": "Arrêter la dictée",
-    "waitingAnswer": "En attente de votre réponse…"
+    "waitingAnswer": "En attente de votre réponse…",
+    "truncated": "Réponse coupée par la limite de longueur du modèle.",
+    "flag": "Signaler une mauvaise réponse",
+    "flagged": "Demande ajoutée au banc d'évaluation.",
+    "flagError": "Signalement impossible, réessayer"
   },
   "tool": {
     "running": "En cours...",
@@ -184,7 +190,9 @@
     "pipeline": {
       "title": "Cheminement et workflow",
       "help": "Le routeur d'intention et les spécialistes se règlent dans l'éditeur de workflow (onglets Routeur et Spécialistes)."
-    }
+    },
+    "contextHelp": "Ollama : envoyée en num_ctx (16384 par défaut), une valeur plus grande consomme plus de mémoire. Autres fournisseurs : limite utilisée pour élaguer la requête.",
+    "smallContext": "Fenêtre de contexte courte : les outils risquent d'être écartés."
   },
   "errors": {
     "empty_message": "Message vide.",
@@ -223,7 +231,8 @@
       "workflow": "Workflow",
       "router": "Routeur",
       "specialists": "Spécialistes",
-      "recipes": "Recettes"
+      "recipes": "Recettes",
+      "eval": "Évaluation"
     },
     "router": {
       "loading": "Chargement…",
@@ -404,7 +413,8 @@
       "specialist": "Spécialiste du routeur",
       "mode": "Mode",
       "role": "Rôle de l'utilisateur",
-      "fallback": "Repli du routeur"
+      "fallback": "Repli du routeur",
+      "action": "Nature de la demande"
     },
     "ops": {
       "lt": "<",
@@ -428,7 +438,13 @@
       "routerPrompt": "Consigne pour le routeur (optionnelle)",
       "executorPrompt": "Prompt système de l'exécuteur (optionnel)",
       "cases": "Cas (une sortie chacun)",
-      "caseValue": "Valeur du cas {{n}}"
+      "caseValue": "Valeur du cas {{n}}",
+      "failureGuard": "Faire corriger une réponse qui passe un échec sous silence",
+      "onAmbiguous": "Demander quand la cible est ambiguë",
+      "onMissing": "Demander les informations manquantes (modifications)",
+      "minSteps": "Nombre minimal d'étapes",
+      "attempts": "Nombre de relectures",
+      "delaySec": "Délai entre deux relectures (s)"
     },
     "nodes": {
       "input": {
@@ -466,6 +482,18 @@
       "multiswitch": {
         "name": "Aiguillage multiple",
         "desc": "Une sortie par valeur d'une donnée (ex. : une branche par spécialiste) et une sortie « par défaut »."
+      },
+      "clarify": {
+        "name": "Clarifier",
+        "desc": "Interroge l'utilisateur quand la cible est ambiguë ou qu'une information manque."
+      },
+      "plan": {
+        "name": "Planifier",
+        "desc": "Affiche les étapes et les fait valider avant la première modification."
+      },
+      "verify": {
+        "name": "Vérifier",
+        "desc": "Relit l'état après chaque action, pour les outils qui le déclarent."
       }
     },
     "errors": {
@@ -500,7 +528,9 @@
       "not_builtin": "Seuls les spécialistes par défaut peuvent être réinitialisés.",
       "invalid_router": "Réglages du routeur invalides.",
       "invalid_base_url": "URL de base invalide.",
-      "workflow_not_found": "Workflow introuvable."
+      "workflow_not_found": "Workflow introuvable.",
+      "invalid_case": "Cas invalide.",
+      "too_many_cases": "Nombre maximal de cas atteint."
     },
     "autoLayout": "Auto-organiser",
     "promptSet": "prompt",
@@ -521,6 +551,39 @@
       "label": "Workflow de raisonnement de cette conversation",
       "inherit": "Workflow : défaut de l'instance",
       "help": "Workflow de raisonnement utilisé pour cette conversation (publié par un administrateur). Vos droits ne changent pas."
+    },
+    "minStepsShort": "dès {{count}} étapes",
+    "attemptsShort": "{{count}} relecture(s)",
+    "eval": {
+      "help": "Des demandes types et le routage attendu. Le lancement n'appelle que le routeur : aucune action.",
+      "run": "Lancer l'évaluation",
+      "running": "Évaluation en cours…",
+      "add": "Ajouter un cas",
+      "score": "{{passed}} / {{total}} réussis",
+      "message": "Demande",
+      "specialist": "Spécialiste attendu",
+      "action": "Nature attendue",
+      "any": "Indifférent",
+      "read": "Lecture",
+      "change": "Modification",
+      "tools": "Outils attendus (séparés par des virgules)",
+      "targets": "Cibles attendues (séparées par des virgules)",
+      "enabled": "Activé",
+      "empty": "Aucun cas.",
+      "pass": "Réussi",
+      "fail": "Échec",
+      "toReview": "À relire",
+      "edit": "Modifier",
+      "remove": "Supprimer",
+      "metrics": "Qualité sur 30 jours",
+      "noMetrics": "Aucune mesure pour le moment.",
+      "checks": {
+        "routing": "Routage",
+        "specialist": "Spécialiste",
+        "tools": "Outils manquants",
+        "action": "Nature",
+        "targets": "Cibles manquantes"
+      }
     }
   },
   "pocket": {

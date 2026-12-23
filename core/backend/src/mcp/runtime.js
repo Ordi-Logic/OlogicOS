@@ -265,7 +265,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         tools.set(t.name, {
           moduleId: entry.moduleId, entry, handler: t.handler, readOnly, destructive: t.destructive === true, noInstance, singleton,
           timeoutMs: (t.timeoutSec ?? 0) * 1000,
-          approvalSecrets: t.approvalSecrets ?? null, internal: t.internal === true, adminOnly: t.adminOnly === true, satelliteRoute: t.satelliteRoute ?? null,
+          approvalSecrets: t.approvalSecrets ?? null, verify: t.verify ?? null, internal: t.internal === true, adminOnly: t.adminOnly === true, satelliteRoute: t.satelliteRoute ?? null,
           def: { name: t.name, description: t.description, inputSchema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && t.destructive === true, openWorldHint: true } },
         });
         validators.set(t.name, ajv.compile(inputSchema));
@@ -383,6 +383,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       ...[...T().tools.values()].filter((t) => visible(principal, t)).map((t) => ({
         name: t.def.name, moduleId: t.moduleId, description: t.def.description, inputSchema: t.def.inputSchema, readOnly: t.readOnly, destructive: t.destructive,
         ...(t.approvalSecrets ? { approvalSecrets: t.approvalSecrets } : {}),
+        ...(t.verify ? { verify: t.verify } : {}),
       })),
     ];
   }

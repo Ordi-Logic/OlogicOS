@@ -19,3 +19,21 @@ export function findInstance(list, value, moduleId = null) {
   const hosts = pool.filter((i) => i.hostname && fold(i.hostname) === wanted);
   return hosts.length === 1 ? hosts[0] : null;
 }
+
+/**
+ * Cibles citées par le routeur → { resolved: instances, ambiguous: [{ term, candidates }], unknown: [terme] }.
+ * Un terme ambigu correspond à plusieurs instances (nom exact partagé ou fragment de nom).
+ */
+export function resolveTargets(list, targets = []) {
+  const out = { resolved: [], ambiguous: [], unknown: [] };
+  for (const term of targets) {
+    const found = findInstance(list, term);
+    if (found) { out.resolved.push(found); continue; }
+    const wanted = fold(term);
+    const candidates = wanted.length >= 3 ? list.filter((i) => fold(i.name).includes(wanted) || fold(i.hostname).includes(wanted)) : [];
+    if (candidates.length === 1) out.resolved.push(candidates[0]);
+    else if (candidates.length) out.ambiguous.push({ term, candidates });
+    else out.unknown.push(term);
+  }
+  return out;
+}

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { runAgent, historyOf, sessionOf } from './agent.js';
 import { saveConversation, capMessages, listMemories } from './store.js';
 import { buildLocalTools } from './local-tools.js';
+import { countersOf, recordMetrics } from './metrics.js';
+import { toolTrace } from './context.js';
 
 // Un réveil peut tomber en l'absence de l'utilisateur : ses cartes d'approbation l'attendent bien plus longtemps qu'en direct.
 const followupApprovalTtlMs = () => Number(process.env.OLOGICOS_COPILOT_FOLLOWUP_APPROVAL_TTL_MS) || 24 * 3600_000;
@@ -45,7 +47,7 @@ export function createRuns(ctx, approvals, questions, getFollowups = () => null)
         const turnConfig = conversation.workflowId ? { ...config, workflowId: conversation.workflowId, instanceWorkflowId: config.workflowId } : config;
         result = await runAgent({
           ctx, instance, config: turnConfig, history: historyOf(base), userText: text, language, actor: user, mode, disabledModules,
-          signal: ac.signal, emit, approve, isGranted, preapproval, localTools, memories, parts, session,
+          signal: ac.signal, emit, approve, isGranted, preapproval, localTools, memories, parts, session, trace: toolTrace(base), interactive: origin !== 'followup',
         });
         status = result.status; usage = result.usage;
       } catch (e) {
@@ -61,6 +63,7 @@ export function createRuns(ctx, approvals, questions, getFollowups = () => null)
         try {
           await saveConversation(ctx, conversation._id, { status: status === 'error' ? 'error' : 'idle', messages: capMessages([...base, userMsg, assistant]), sessionTools: session.tools, moduleIds: session.moduleIds, specialistIds: session.specialistIds, recipeId: session.recipeId ?? null });
         } catch (e) { ctx.logger.warn({ err: e.message }, 'Conversation non sauvegardée'); }
+        await recordMetrics(ctx, countersOf(parts, result, status));
         emit('stream-done', { status, errorCode, usage });
       }
     })();

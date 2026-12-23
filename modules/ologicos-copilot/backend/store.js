@@ -18,6 +18,7 @@ export async function ensureIndexes(ctx) {
     await col(ctx, 'followups').createIndex({ status: 1 });
     await col(ctx, 'followups').createIndex({ createdAt: 1 }, { expireAfterSeconds: 30 * 86400 });
     await col(ctx, 'memories').createIndex({ userId: 1, createdAt: 1 });
+    await col(ctx, 'metrics').createIndex({ updatedAt: 1 }, { expireAfterSeconds: 90 * 86400 });
   } catch (e) { ctx.logger.warn({ err: e.message }, 'Index ologicos-copilot non créés'); }
 }
 
@@ -92,6 +93,16 @@ export async function deleteMemory(ctx, userId, id) {
 // ── Approbations (copie auditée ; l'état d'attente vit en mémoire) ─────────────────────────────────
 export const insertApproval = (ctx, doc) => col(ctx, 'approvals').insertOne(doc);
 export const updateApproval = (ctx, id, set) => col(ctx, 'approvals').updateOne({ _id: id }, { $set: set });
+
+// ── Cas d'évaluation du routage (admin) ────────────────────────────────────────────────────────────
+const EVAL_ID = 'eval-cases';
+export async function getEvalCases(ctx) {
+  const d = await col(ctx, 'settings').findOne({ _id: EVAL_ID });
+  return Array.isArray(d?.list) ? d.list : [];
+}
+export async function setEvalCases(ctx, list) {
+  await col(ctx, 'settings').updateOne({ _id: EVAL_ID }, { $set: { list, updatedAt: new Date() } }, { upsert: true });
+}
 
 // ── Spécialistes (défauts intégrés + personnalisés, gérés par l'admin ; clé API du modèle dédié scellée) ────────────
 const SPEC_ID = 'specialists';

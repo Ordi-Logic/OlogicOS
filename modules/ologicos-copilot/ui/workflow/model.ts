@@ -2,27 +2,27 @@ import type { Edge, Node } from '@xyflow/react';
 import type { NodeType, WfEdge, WfNode, Workflow } from '../api';
 
 // Modèle de l'éditeur : conversion graphe serveur ↔ ReactFlow et règles de connexion côté client (le serveur revalide tout).
-export const NODE_TYPES: NodeType[] = ['input', 'intent', 'switch', 'multiswitch', 'specialist', 'tools', 'executor', 'guard', 'output'];
+export const NODE_TYPES: NodeType[] = ['input', 'intent', 'switch', 'multiswitch', 'specialist', 'tools', 'clarify', 'plan', 'executor', 'verify', 'guard', 'output'];
 /** Phases : un lien ne revient jamais en arrière (miroir de `schema.js`). */
-export const RANK: Record<NodeType, number> = { input: 0, intent: 1, switch: 2, multiswitch: 2, specialist: 2, tools: 2, executor: 3, guard: 4, output: 5 };
+export const RANK: Record<NodeType, number> = { input: 0, intent: 1, switch: 2, multiswitch: 2, specialist: 2, tools: 2, clarify: 2, plan: 2, executor: 3, verify: 4, guard: 4, output: 5 };
 /** Un seul exemplaire par workflow. */
-export const SINGLETON = new Set<NodeType>(['input', 'intent', 'guard', 'output']);
+export const SINGLETON = new Set<NodeType>(['input', 'intent', 'verify', 'guard', 'output']);
 /** Nœuds obligatoires : non supprimables (au moins un exécuteur est exigé par le serveur, qui revalide). */
 export const REQUIRED = new Set<NodeType>(['input', 'output']);
-export const ICON: Record<NodeType, string> = { input: 'user', intent: 'radar', switch: 'activity', multiswitch: 'list', specialist: 'layers', tools: 'plug', executor: 'cpu', guard: 'shield', output: 'check' };
+export const ICON: Record<NodeType, string> = { input: 'user', intent: 'radar', switch: 'activity', multiswitch: 'list', specialist: 'layers', tools: 'plug', clarify: 'user', plan: 'list', executor: 'cpu', verify: 'check', guard: 'shield', output: 'check' };
 /** Types qu'on peut ajouter depuis la palette. */
-export const PALETTE: NodeType[] = ['intent', 'switch', 'multiswitch', 'specialist', 'tools', 'executor', 'guard'];
+export const PALETTE: NodeType[] = ['intent', 'switch', 'multiswitch', 'specialist', 'tools', 'clarify', 'plan', 'executor', 'verify', 'guard'];
 export const MAX_NODES = 30;
 export const MAX_EXECUTORS = 6;
 export const MAX_CASES = 8;
-export const MULTI_FIELDS = ['specialist', 'recipe', 'mode', 'role'] as const;
+export const MULTI_FIELDS = ['specialist', 'recipe', 'mode', 'role', 'action'] as const;
 export const MAX_INTENT_PROMPT = 1000;
 export const MAX_EXECUTOR_PROMPT = 2000;
 
-export const SWITCH_FIELDS: Record<string, string[]> = { confidence: ['lt', 'gte'], recipe: ['eq', 'neq', 'exists'], specialist: ['eq', 'neq'], mode: ['eq', 'neq'], role: ['eq', 'neq'], fallback: ['eq'] };
+export const SWITCH_FIELDS: Record<string, string[]> = { confidence: ['lt', 'gte'], recipe: ['eq', 'neq', 'exists'], specialist: ['eq', 'neq'], mode: ['eq', 'neq'], role: ['eq', 'neq'], fallback: ['eq'], action: ['eq', 'neq'] };
 export const SWITCH_DEFAULT: Record<string, { op: string; value: string | number }> = {
   confidence: { op: 'lt', value: 0.5 }, recipe: { op: 'exists', value: '' }, specialist: { op: 'eq', value: 'general' },
-  mode: { op: 'eq', value: 'readonly' }, role: { op: 'eq', value: 'viewer' }, fallback: { op: 'eq', value: 'true' },
+  mode: { op: 'eq', value: 'readonly' }, role: { op: 'eq', value: 'viewer' }, fallback: { op: 'eq', value: 'true' }, action: { op: 'eq', value: 'change' },
 };
 
 export const defaultParams = (type: NodeType): Record<string, unknown> => {
@@ -33,7 +33,10 @@ export const defaultParams = (type: NodeType): Record<string, unknown> => {
     case 'specialist': return { mode: 'router', specialistId: null };
     case 'tools': return { keepSession: true, alwaysTools: [] };
     case 'executor': return { maxToolIterations: null, systemPrompt: null };
-    case 'guard': return { promiseGuard: true };
+    case 'clarify': return { onAmbiguous: true, onMissing: true };
+    case 'plan': return { minSteps: 2 };
+    case 'verify': return { attempts: 3, delaySec: 3 };
+    case 'guard': return { promiseGuard: true, failureGuard: true };
     default: return {};
   }
 };

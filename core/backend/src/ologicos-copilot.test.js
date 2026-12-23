@@ -39,7 +39,8 @@ const opsManifest = {
   mcp: { tools: [
     { name: 'ops_status', description: 'État', handler: 'status', readOnly: true },
     { name: 'ops_restart', description: 'Redémarre', handler: 'restart', destructive: true },
-    { name: 'ops_touch', description: 'Modifie sans être destructif', destructive: false, handler: 'touch' },
+    { name: 'ops_touch', description: 'Modifie sans être destructif', destructive: false, handler: 'touch',
+      verify: [{ tool: 'ops_status', condition: { path: 'ok', op: 'eq', value: true } }] },
     { name: 'ops_login', description: 'Cible non configurée', handler: 'login', destructive: true, noInstance: true,
       approvalSecrets: { fields: ['password'], bind: ['host'] },
       inputSchema: { type: 'object', required: ['host'], additionalProperties: false, properties: { host: { type: 'string' }, password: { type: 'string' } } } },
@@ -115,7 +116,7 @@ const parseReq = (kind, body) => {
     ? msgs.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((b) => b.type === 'tool_result').map((b) => b.content) : []))
     : msgs.filter((m) => m.role === 'tool').map((m) => m.content);
   const toolNames = (body?.tools ?? []).map((t) => t.function?.name ?? t.name);
-  const system = kind === 'anthropic' ? body?.system : msgs[0]?.content;
+  const system = kind === 'anthropic' ? [body?.system].flat().map((b) => b?.text ?? b).join('\n') : msgs[0]?.content;
   const lastUser = kind === 'anthropic'
     ? msgs.filter((m) => m.role === 'user').map((m) => (Array.isArray(m.content) ? m.content.filter((b) => b.type === 'text').map((b) => b.text).join('') : m.content)).filter(Boolean).pop()
     : msgs.filter((m) => m.role === 'user').pop()?.content;
@@ -727,7 +728,8 @@ test('pipeline : JSON invalide, timeout ou erreur du routeur → repli general +
   assert.equal((await done(l)).payload.status, 'done');
   const intent = l.of('pipeline-step').map((e) => e.payload).find((s) => s.step === 'intent' && s.status === 'fallback');
   assert.equal(intent.reason, 'INTENT_INVALID_JSON'); assert.equal(intent.specialistId, 'general');
-  const names = parseReq('ollama', llmSrv.chats()[1].body).toolNames;
+  assert.match(parseReq('ollama', llmSrv.chats()[1].body).lastUser, /Invalid answer \(INTENT_INVALID_JSON\)/, 'un essai de réparation avant le repli');
+  const names = parseReq('ollama', llmSrv.chats()[2].body).toolNames;
   assert.ok(!names.includes('ops_status') && names.includes('ologicos_list_modules'));
 
   // Délai dépassé (routeur muet) : repli sur INTENT_TIMEOUT, la réponse principale part quand même.
@@ -918,7 +920,7 @@ test('session : les outils chargés restent actifs aux messages suivants, droits
   assert.match(routerReq2.lastUser, /Last assistant answer: ok/);
   assert.ok(parseReq('ollama', chats[3].body).toolNames.includes('ops_status'), 'tour 2 : outil de session conservé sans nouveau routage');
   assert.match(parseReq('ollama', chats[3].body).system, /infrastructure, virtualisation and containers expert/, 'consignes du spécialiste précédent conservées');
-  assert.ok(parseReq('ollama', chats[5].body).toolNames.includes('ops_status'), 'tour 3 : repli du routeur, outils de session conservés');
+  assert.ok(parseReq('ollama', chats[6].body).toolNames.includes('ops_status'), 'tour 3 : repli du routeur (après réparation), outils de session conservés');
   const conv = (await w.api(w.admin, 'GET', `/conversations/${conversationId}`)).json();
   assert.deepEqual(conv.sessionTools, ['ops_status']);
   assert.deepEqual(conv.specialistIds, ['infra', 'database']);
@@ -952,7 +954,7 @@ test('contrôle préalable : instanceId inventé et argument requis manquant ref
 test('recettes : « environnement de test » charge tous les outils de la chaîne et injecte les étapes (routeur ou repli par mots-clés)', async () => {
   const w = await setup();
   const llmSrv = await fakeLlm('ollama', (r) => {
-    if (isRouter(r)) return /Montage/.test(r.lastUser ?? '') ? { text: 'pas du JSON' } : routeJson({ specialist: 'infra', recipe: 'provision-test-service', tools: [] });
+    if (isRouter(r)) return r.body.messages.some((m) => /Montage d/.test(m.content) && m.role === 'user') ? { text: 'pas du JSON' } : routeJson({ specialist: 'infra', recipe: 'provision-test-service', tools: [] });
     return { text: 'ok' };
   });
   const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
@@ -2046,4 +2048,125 @@ test('instanceIds : instance inconnue refusée AVANT toute carte d\'approbation 
   assert.equal(l.of('approval-required').length, 0);
   assert.match(l.of('tool-result')[0].payload.result, /unknown_instance/);
   assert.equal(globalThis.__ops.length, 0);
+});
+
+// ── Fiabilité : contexte, validateur d'intention, vérification, résilience, évaluation ──────────────────
+const graph = (id, ...middle) => {
+  const nodes = [{ id: 'in', type: 'input' }, { id: 'intent', type: 'intent' }, ...middle, { id: 'exec', type: 'executor' }, { id: 'verify', type: 'verify', params: { delaySec: 0 } }, { id: 'guard', type: 'guard' }, { id: 'out', type: 'output' }];
+  return { id, name: id, nodes, edges: nodes.slice(1).map((n, i) => ({ from: nodes[i].id, to: n.id })) };
+};
+const saveGraph = async (w, wf) => assert.equal((await w.api(w.admin, 'PUT', `/workflows/${wf.id}`, { workflow: wf })).statusCode, 200);
+
+test('contexte : Ollama reçoit num_ctx (16384 par défaut) et la date est en fin de prompt', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', () => ({ text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Bonjour');
+  await done(l);
+  const { body } = llmSrv.chats()[0];
+  assert.equal(body.options.num_ctx, 16384);
+  assert.match(body.messages[0].content, /Session context:\nCurrent date\/time: [^\n]*$/);
+});
+
+test('workflow : Clarifier interroge l\'utilisateur, Planifier valide, Vérifier relit l\'état', async () => {
+  const w = await setup();
+  globalThis.__ops = [];
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    if (isRouter(r)) return routeJson({ tools: ['ops_touch'], action: 'change', missing: ['Quelle fenêtre ?'], subtasks: ['Toucher', 'Contrôler'] });
+    if (!r.toolResults.length) return { tools: [{ name: 'ops_touch', args: { instanceId: w.prod.id } }] };
+    return { text: 'fini' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true, requireApprovalForDangerousTools: false });
+  await saveGraph(w, graph('full', { id: 'clarify', type: 'clarify' }, { id: 'plan', type: 'plan' }));
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Touche Prod', { workflowId: 'full' });
+  const q1 = (await until(() => l.of('question-required')[0])).payload;
+  assert.equal(q1.fields[0].label, 'Quelle fenêtre ?');
+  await w.api(w.admin, 'POST', `/questions/${q1.questionId}/answer`, { answers: { [q1.fields[0].id]: 'ce soir' } });
+  const q2 = (await until(() => l.of('question-required')[1])).payload;
+  assert.deepEqual(globalThis.__ops, [], 'rien n\'est modifié avant la validation du plan');
+  await w.api(w.admin, 'POST', `/questions/${q2.questionId}/answer`, { answers: { go: q2.fields[0].options[0] } });
+  assert.equal((await done(l)).payload.status, 'done');
+  assert.deepEqual(globalThis.__ops, [['touch', 'Prod']]);
+  const exec = llmSrv.chats().map((c) => parseReq('ollama', c.body)).filter((r) => !isRouter(r));
+  assert.match(exec[0].lastUser, /ce soir/);
+  assert.match(exec[0].lastUser, /1\. Toucher/);
+  assert.match(exec[1].toolResults[0], /"verification":\{"ok":true/);
+});
+
+test('workflow : plan refusé → aucune modification', async () => {
+  const w = await setup();
+  globalThis.__ops = [];
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    if (isRouter(r)) return routeJson({ tools: ['ops_touch'], action: 'change', subtasks: ['a', 'b'] });
+    if (!r.toolResults.length) return { tools: [{ name: 'ops_touch', args: { instanceId: w.prod.id } }] };
+    return { text: 'annulé' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true, requireApprovalForDangerousTools: false });
+  await saveGraph(w, graph('planned', { id: 'plan', type: 'plan' }));
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Touche Prod', { workflowId: 'planned' });
+  const q = (await until(() => l.of('question-required')[0])).payload;
+  await w.api(w.admin, 'POST', `/questions/${q.questionId}/answer`, { skip: true });
+  await done(l);
+  assert.deepEqual(globalThis.__ops, []);
+  assert.ok(l.of('tool-result').some((e) => /plan_rejected/.test(e.payload.result)));
+});
+
+test('garde-fous : appel identique en échec bloqué, échec passé sous silence corrigé sans outils', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => {
+    const last = r.body.messages.at(-1);
+    if (last.role === 'user' && /SYSTEM NOTICE/.test(last.content)) return { text: 'Échec.' };
+    if (r.toolResults.length < 2) return { tools: [{ name: 'ops_restart', args: { instanceId: 'inconnue' } }] };
+    if (r.toolResults.length === 2) return { tools: [{ name: 'ops_restart', args: { instanceId: w.prod.id } }] };
+    return { text: 'Tout est fait.' };
+  });
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Redémarre');
+  const ap = (await until(() => l.of('approval-required')[0])).payload;
+  await w.api(w.admin, 'POST', `/approvals/${ap.approvalId}/reject`);
+  assert.equal((await done(l)).payload.status, 'done');
+  const results = l.of('tool-result').map((e) => e.payload.result);
+  assert.match(results[1], /repeated_call/);
+  const lastChat = llmSrv.chats().at(-1).body;
+  assert.match(lastChat.messages.at(-1).content, /did NOT succeed: ops_restart/);
+  assert.equal(lastChat.tools, undefined);
+});
+
+test('résilience : erreur passagère du fournisseur → nouvel essai, puis modèle de secours', async () => {
+  const w = await setup();
+  process.env.OLOGICOS_COPILOT_RETRY_MS = '5';
+  cleanups.push(() => delete process.env.OLOGICOS_COPILOT_RETRY_MS);
+  const llmSrv = await fakeLlm('ollama', () => ({ text: 'jamais' }), { chatStatus: 503 });
+  const inst = await w.llm(llmSrv.url, 'ollama', { fallbackModelName: 'secours' });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Bonjour');
+  await until(() => l.of('stream-done').length === 1);
+  assert.deepEqual(llmSrv.chats().map((c) => c.body.model), ['m', 'm', 'm', 'secours']);
+});
+
+test('évaluation : cas rejoués à blanc, signalement d\'une conversation, métriques réservées à l\'admin', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({ specialist: 'infra', tools: ['ops_status'], action: 'read' }) : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const put = (id, body) => w.api(w.admin, 'PUT', `/eval/cases/${id}`, body);
+  assert.equal((await put('bon', { message: 'État de Prod', specialist: 'infra', tools: ['ops_status'], action: 'read' })).statusCode, 200);
+  assert.equal((await put('faux', { message: 'Redémarre Prod', specialist: 'database', tools: ['ops_restart'] })).statusCode, 200);
+  assert.equal((await put('mauvais', { message: '' })).statusCode, 400);
+  const run = (await w.api(w.admin, 'POST', '/eval/run', { instanceId: inst.id ?? inst })).json();
+  assert.equal(run.total, 2); assert.equal(run.passed, 1);
+  assert.deepEqual(run.results[1].failures.map((f) => f.check), ['specialist', 'tools']);
+
+  const l = await w.listen('admin@x.io');
+  const { conversationId } = (await w.chat(w.admin, inst, 'Question ratée')).json();
+  await done(l);
+  assert.equal((await w.api(w.admin, 'POST', `/conversations/${conversationId}/flag`)).statusCode, 200);
+  const cases = (await w.api(w.admin, 'GET', '/eval/cases')).json().cases;
+  assert.equal(cases.at(-1).message, 'Question ratée'); assert.equal(cases.at(-1).enabled, false);
+  const metrics = (await w.api(w.admin, 'GET', '/metrics')).json();
+  assert.equal(metrics.totals.runs, 1); assert.equal(metrics.totals.routed, 1);
+  assert.equal((await w.api(w.op, 'GET', '/metrics')).statusCode, 403);
 });

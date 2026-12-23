@@ -92,7 +92,7 @@ export default function Settings({ moduleId, instance, onClose }: SettingsProps)
       {text('modelName')}
       <div className="grid grid-cols-2 gap-3">{text('temperature', 'number', t('settings.range', { min: 0, max: 1 }))}{text('maxToolIterations', 'number', t('settings.range', { min: 1, max: 20 }))}</div>
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.contextWindow')}</span>
-        <input className={inputClass} type="number" min={2048} value={f.contextWindow} placeholder={f.providerType === 'ollama' ? '16384' : t('settings.optional')} aria-invalid={errors.contextWindow} onChange={(e) => set('contextWindow', e.target.value)} />
+        <input className={inputClass} type="number" min={2048} value={f.contextWindow} placeholder={f.providerType === 'ollama' ? '32768' : t('settings.optional')} aria-invalid={errors.contextWindow} onChange={(e) => set('contextWindow', e.target.value)} />
         {errors.contextWindow && <span className="text-xs text-hud-danger">{t('settings.range', { min: 2048, max: 2000000 })}</span>}
         <span className="text-xs text-hud-muted">{t('settings.contextHelp')}</span></label>
       <label className="flex flex-col gap-1 text-sm"><span className="hud-label">{t('module.fields.fallbackModelName')}</span>

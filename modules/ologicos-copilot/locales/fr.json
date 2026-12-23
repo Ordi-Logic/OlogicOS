@@ -191,7 +191,7 @@
       "title": "Cheminement et workflow",
       "help": "Le routeur d'intention et les spécialistes se règlent dans l'éditeur de workflow (onglets Routeur et Spécialistes)."
     },
-    "contextHelp": "Ollama : envoyée en num_ctx (16384 par défaut), une valeur plus grande consomme plus de mémoire. Autres fournisseurs : limite utilisée pour élaguer la requête.",
+    "contextHelp": "Ollama : envoyée en num_ctx (32768 par défaut), une valeur plus grande consomme plus de mémoire. Autres fournisseurs : limite utilisée pour élaguer la requête.",
     "smallContext": "Fenêtre de contexte courte : les outils risquent d'être écartés."
   },
   "errors": {

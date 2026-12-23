@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { loadLeases, matchLease } from './leases.js';
 import { resolveTargets, parseRanges, iterate, contains, ipToInt, countIntervals } from './ranges.js';
 import { portsForProfile } from './ports.js';
 import { fingerprintPort } from './fingerprint.js';
@@ -135,6 +136,9 @@ export async function runScan(instance, ctx, { signal, trigger = 'schedule', onl
       if (force || Date.now() - lastEmit >= 1000) { lastEmit = Date.now(); emit('scan-progress', { scanId, percent: run.percent, hostsFound: hostsUp, total: ips.length, scannedHosts: done, totalHosts: ips.length, servicesFound }); }
     };
 
+    const leases = await loadLeases(instance, ctx, { signal });
+    const macOnly = Boolean(instance.satelliteId); // site distant : mêmes IP possibles que chez le maître
+
     const handle = async (res) => {
       const now = new Date();
       const prev = previous.get(res.ip);
@@ -144,6 +148,7 @@ export async function runScan(instance, ctx, { signal, trigger = 'schedule', onl
         // Profil « ologicos » : sous-ensemble de ports ; les ports connus hors sous-ensemble sont conservés (pas de faux « port fermé »).
         if (servicesProfile === 'ologicos' && prev?.openPorts) d.openPorts = [...d.openPorts, ...prev.openPorts.filter((p) => !svc.scanned.has(p.port))];
         seen = { alive: true, latencyMs: res.latencyMs, ...d };
+        seen.dhcp = matchLease(leases, { ip: res.ip, mac: d.macAddress ?? prev?.macAddress }, { macOnly });
         hostsUp++; openCount += d.openPorts.length; seenIps.add(res.ip);
         const known = new Set((prev?.services ?? []).map((x) => `${x.port}:${x.targetModuleId}`));
         for (const x of d.services) { servicesFound++; if (!known.has(`${x.port}:${x.targetModuleId}`)) emit('service-found', { ip: res.ip, port: x.port, app: x.app, version: x.version, module: x.targetModuleId }, 'info'); }
@@ -158,7 +163,11 @@ export async function runScan(instance, ctx, { signal, trigger = 'schedule', onl
     const announce = (changes, seen, prev) => {
       for (const c of changes) {
         const risky = (list) => list.filter((p) => p.riskLevel === 'high');
-        if (c.type === 'host-discovered' && plan.alertOnNewHost) emit('host-discovered', { ip: c.ip, hostname: seen?.hostname ?? null, vendor: seen?.vendor ?? null, ports: seen?.openPorts.map((p) => p.port) ?? [] }, 'warning', true);
+        if (c.type === 'host-discovered' && plan.alertOnNewHost) {
+          // Appareil réservé dans un serveur DHCP : déjà connu de l'administrateur, simple information.
+          const l = seen?.dhcp;
+          emit('host-discovered', { ip: c.ip, hostname: l?.name ?? seen?.hostname ?? null, vendor: seen?.vendor ?? null, ports: seen?.openPorts.map((p) => p.port) ?? [], dhcpType: l?.type ?? null, switchPort: l?.port ?? null, switchName: l?.device ?? null }, l?.type === 'reserved' ? 'info' : 'warning', true);
+        }
         else if (c.type === 'port-opened' && plan.alertOnNewPort) emit('port-opened', { ip: c.ip, port: c.port, service: c.detail?.service ?? null, risk: c.detail?.risk ?? 'info' }, 'warning', true);
         else if (c.type === 'port-closed') emit('port-closed', { ip: c.ip, port: c.port }, 'info');
         else if (c.type === 'host-offline') emit('host-offline', { ip: c.ip }, 'info');

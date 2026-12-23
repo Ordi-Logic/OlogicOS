@@ -49,6 +49,13 @@ export default function HostDrawer({ host, canAct, onClose, onSaved }: { host: H
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
         <dt className="text-hud-muted">{t('host.name')}</dt><dd className="break-all">{displayName(host) || '—'}</dd>
         <dt className="text-hud-muted">{t('host.mac')}</dt><dd className="break-all">{host.macAddress ? `${host.macAddress}${host.vendor ? ` (${host.vendor})` : ''}` : host.macReason ? <span title={t(`host.macReasonHint.${host.macReason}`)}>{t(`host.macReason.${host.macReason}`)}</span> : '—'}</dd>
+        {host.dhcp && (
+          <>
+            <dt className="text-hud-muted">{t('host.dhcp')}</dt>
+            <dd className="break-all" data-testid="drawer-dhcp">{[host.dhcp.name, host.dhcp.type && t(`host.dhcpType.${host.dhcp.type}`)].filter(Boolean).join(' · ') || '—'}</dd>
+            {host.dhcp.port && <><dt className="text-hud-muted">{t('host.switchPort')}</dt><dd className="break-all">{[host.dhcp.device, host.dhcp.port].filter(Boolean).join(' · ')}</dd></>}
+          </>
+        )}
         <dt className="text-hud-muted">{t('host.latency')}</dt><dd>{host.latencyMs === null ? '—' : `${host.latencyMs} ms`}</dd>
         <dt className="text-hud-muted">{t('host.firstSeen')}</dt><dd>{date(host.firstSeenAt)}</dd>
         <dt className="text-hud-muted">{t('host.lastSeen')}</dt><dd>{date(host.lastSeenAt)}</dd>

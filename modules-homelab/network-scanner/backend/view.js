@@ -9,6 +9,7 @@ export function viewHost(h) {
     instanceId: h.instanceId, ip: h.ip, hostname: h.hostname ?? null, macAddress: h.macAddress ?? null, macReason: h.macAddress ? null : h.macReason ?? null, vendor: h.vendor ?? null,
     status: h.status, firstSeenAt: iso(h.firstSeenAt), lastSeenAt: iso(h.lastSeenAt), latencyMs: h.latencyMs ?? null,
     isTrusted: h.isTrusted === true, customLabel: h.customLabel ?? '', notes: h.notes ?? '',
+    dhcp: h.dhcp ?? null,
     openPorts: (h.openPorts ?? []).map(viewPort),
   };
 }
@@ -24,7 +25,7 @@ export function filterHosts(hosts, { status, untrustedOnly, riskyOnly, q } = {})
     if (untrustedOnly && h.isTrusted === true) return false;
     if (riskyOnly && !isRisky(h)) return false;
     if (!needle) return true;
-    return [h.ip, h.hostname, h.customLabel, h.macAddress, h.vendor, ...(h.openPorts ?? []).flatMap((p) => [p.serviceName, p.detectedApp, String(p.port)])].some((v) => v && String(v).toLowerCase().includes(needle));
+    return [h.ip, h.hostname, h.dhcp?.name, h.dhcp?.port, h.customLabel, h.macAddress, h.vendor, ...(h.openPorts ?? []).flatMap((p) => [p.serviceName, p.detectedApp, String(p.port)])].some((v) => v && String(v).toLowerCase().includes(needle));
   });
 }
 
@@ -35,7 +36,7 @@ export function buildMatrix(hosts) {
     if (h.status !== 'online') continue;
     for (const p of h.openPorts ?? []) {
       const e = map.get(p.port) ?? { port: p.port, serviceName: p.serviceName, category: p.category, riskLevel: p.riskLevel ?? 'info', hosts: [] };
-      e.hosts.push({ instanceId: h.instanceId, ip: h.ip, label: h.customLabel || h.hostname || null, detectedApp: p.detectedApp ?? null, webUrl: p.webUrl ?? null, isTrusted: h.isTrusted === true });
+      e.hosts.push({ instanceId: h.instanceId, ip: h.ip, label: h.customLabel || h.dhcp?.name || h.hostname || null, detectedApp: p.detectedApp ?? null, webUrl: p.webUrl ?? null, isTrusted: h.isTrusted === true });
       map.set(p.port, e);
     }
   }

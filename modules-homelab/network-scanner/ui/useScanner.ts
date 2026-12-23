@@ -9,6 +9,7 @@ export interface Port { port: number; protocol: string; serviceName: string; cat
 export interface Host {
   instanceId: string; ip: string; hostname: string | null; macAddress: string | null; macReason?: 'not-local-segment' | 'unresolved' | null; vendor: string | null; status: 'online' | 'offline';
   firstSeenAt: string | null; lastSeenAt: string | null; latencyMs: number | null; isTrusted: boolean; customLabel: string; notes: string; openPorts: Port[];
+  dhcp?: { name: string | null; type: 'reserved' | 'dynamic' | null; port: string | null; device: string | null } | null;
 }
 export interface Change { at: string; type: string; ip: string; port: number | null; detail: Record<string, unknown> | null; instanceId?: string }
 export interface Progress { percent: number; hostsFound: number; scannedHosts?: number; totalHosts?: number; servicesFound?: number }
@@ -22,7 +23,7 @@ export type FilterKey = 'all' | 'online' | 'untrusted' | 'risky';
 
 export const isRisky = (h: Host) => h.openPorts.some((p) => p.riskLevel === 'high');
 export const isNew = (h: Host) => !h.isTrusted && !!h.firstSeenAt && Date.now() - Date.parse(h.firstSeenAt) < 86_400_000;
-export const displayName = (h: Host) => h.customLabel || h.hostname || '';
+export const displayName = (h: Host) => h.customLabel || h.dhcp?.name || h.hostname || '';
 
 export function applyFilter(hosts: Host[], filter: FilterKey, q: string): Host[] {
   const needle = q.trim().toLowerCase();
@@ -31,7 +32,7 @@ export function applyFilter(hosts: Host[], filter: FilterKey, q: string): Host[]
     if (filter === 'untrusted' && h.isTrusted) return false;
     if (filter === 'risky' && !isRisky(h)) return false;
     if (!needle) return true;
-    return [h.ip, h.hostname, h.customLabel, h.macAddress, h.vendor, ...h.openPorts.flatMap((p) => [p.serviceName, p.detectedApp, String(p.port)])].some((v) => v && v.toLowerCase().includes(needle));
+    return [h.ip, h.hostname, h.dhcp?.name, h.dhcp?.port, h.customLabel, h.macAddress, h.vendor, ...h.openPorts.flatMap((p) => [p.serviceName, p.detectedApp, String(p.port)])].some((v) => v && v.toLowerCase().includes(needle));
   });
 }
 

@@ -33,7 +33,7 @@ export async function openCli(cfg, driver, ctx, { signal, timeoutMs = 12_000, co
   let raw;
   try {
     raw = ssh
-    ? await ctx.connectors.ssh.shell({ host: cfg.host, port: cfg.sshPort, username: cfg.username, password: cfg.password, hostKeySha256: cfg.hostKeySha256 })
+    ? await ctx.connectors.ssh.shell({ host: cfg.host, port: cfg.sshPort, username: cfg.username, password: cfg.password, hostKeySha256: cfg.hostKeySha256 }, { dedicated: true }) // certains commutateurs ferment la connexion avec le shell
     : await ctx.connectors.telnet.open({ host: cfg.host, port: cfg.telnetPort });
   } catch (e) { throw e?.code === 'TIMEOUT' ? new NetError('TIMEOUT', { stage }) : e; }
   const to = { timeoutMs }; // login / prompt

@@ -1,0 +1,32 @@
+# Idées d'interactions entre modules (à faire plus tard)
+
+Relevé du 2026-12-23. Aucune n'est programmée. L'interaction « baux DHCP ↔ Scanner réseau » a été retenue à part.
+
+Règle commune : aucun import entre modules (événements, `ctx.exposure` ou `ctx.mcp.callTool` seulement).
+
+## 1. Sauvegardes de bases planifiées et suivies
+- **Constat** : les gestionnaires PostgreSQL, MySQL et MongoDB sauvegardent déjà vers un stockage, sans planification. Le moniteur de sauvegardes ne suit que PBS, PVE, TrueNAS et le webhook.
+- **Ajout** : job planifié avec rétention, événements `backup-finished` / `backup-failed`, suivi et RPO dans le moniteur (`events:subscribe`).
+- **Gain** : une base non sauvegardée devient visible et alerte.
+- **Effort** : moyen.
+
+## 2. DNS automatique à l'exposition d'un service
+- **Constat** : Traefik publie la route sans créer d'enregistrement DNS (Cloudflare ne sert qu'au certificat).
+- **Ajout** : AdGuard (réécriture locale) et Cloudflare (enregistrement public) lisent `ctx.exposure.list` / `onChange` et ne gèrent que les entrées créées par OlogicOS.
+- **Gain** : « exposer » suffit à rendre le service joignable.
+- **Effort** : faible à moyen.
+
+## 3. Mises à jour encadrées
+- **Constat** : une mise à jour Proxmox, Linux ou Windows n'ouvre aucune fenêtre de maintenance et ne prend aucun instantané.
+- **Ajout** : instantané de la VM et fenêtre de maintenance automatique dans le Centre d'incidents.
+- **Gain** : retour arrière possible, moins d'incidents parasites.
+- **Effort** : moyen.
+
+## 4. Arrêt d'urgence ordonné
+- **Constat** : un modèle d'automatisation n'arrête qu'une VM, à configurer à la main.
+- **Ajout** : sur surchauffe ou défaut d'alimentation (IPMI), ordre d'arrêt tiré de la topologie (VM, stockage, hôtes), avec simulation et approbation.
+- **Gain** : protège le matériel et les données.
+- **Effort** : élevé.
+
+## En réserve
+Bloquer dans OPNsense les IP en échec d'authentification (FTP, SFTP, Web). Les événements `auth_failures` ne transportent pas l'IP source et OPNsense n'a pas d'alias de blocage géré.

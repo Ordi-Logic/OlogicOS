@@ -105,6 +105,7 @@ export function diffHost(prev, ip, seen, { now = new Date(), offlineAfterMisses 
       status: 'online', missedScans: 0, lastSeenAt: now, lastScanAt: now, latencyMs: seen.latencyMs ?? null, openPorts,
       hostname: seen.hostname ?? prev?.hostname ?? null, macAddress: seen.macAddress ?? prev?.macAddress ?? null, macReason: (seen.macAddress ?? prev?.macAddress) ? null : seen.macReason ?? null, vendor: seen.vendor ?? lookupVendor(seen.macAddress ?? prev?.macAddress).vendor ?? prev?.vendor ?? null, // recalculé à chaque scan : suit la base des fabricants
       services: seen.services ?? prev?.services ?? [],
+      dhcp: seen.dhcp !== undefined ? seen.dhcp : prev?.dhcp ?? null,
     },
     isNew: !prev,
     changes,

@@ -614,6 +614,47 @@ test('configuration DHCP : pools (IOS / SBX), réservations, plages exclues, tau
   assert.equal(merged.find((b) => b.ip === '10.0.10.20').pool, 'LAN');
 });
 
+test('configuration DHCP SBX non indentée : pools et réservations avec masque', () => {
+  const cfg = D.parseDhcpConfig([
+    'hostname sw1', 'ip dhcp server',
+    'ip dhcp pool network LAN', 'address low 192.168.1.100 high 192.168.1.199 255.255.255.0', 'default-router 192.168.1.1', 'exit',
+    'ip dhcp pool host RES-nas', 'address 192.168.1.50 255.255.255.0 hardware-address aa:bb:cc:dd:ee:50', 'client-name nas', 'exit',
+    'ip dhcp pool host RES-tv', 'address 192.168.1.51 /24 client-identifier 01aa.bbcc.ddee.51', 'client-name tv',
+    'interface vlan 1', 'ip address 192.168.1.1 255.255.255.0',
+  ].join('\n'));
+  assert.deepEqual(cfg.pools.map((p) => [p.name, p.cidr ?? p.network, p.defaultRouter]), [['LAN', '192.168.1.0', '192.168.1.1']]);
+  assert.deepEqual(cfg.reservations.map((r) => [r.ip, r.mac, r.hostname, r.mask]), [
+    ['192.168.1.50', 'aa:bb:cc:dd:ee:50', 'nas', '255.255.255.0'],
+    ['192.168.1.51', 'aa:bb:cc:dd:ee:51', 'tv', '255.255.255.0'],
+  ]);
+});
+
+test('baux SBX : lignes repliées, baux expirés / refusés écartés, nom tiré du pool hôte', () => {
+  const rows = D.parseDhcpBindings([
+    'DHCP server enabled.', 'The number of expired entries is 1', '',
+    '   IP address     Client Identifier    Lease expiration     Type      State  ',
+    '---------------- -------------------- ------------------ ----------- ------- ',
+    '  192.168.10.9    00:11:22:33:44:09        Infinite        manual    allocat ',
+    '                                                                     ed      ',
+    ' 192.168.10.100  01.00.11.22.33.44.64 Dec 23 2026          dynamic   allocat ',
+    '                                      19:19:02                       ed      ',
+    ' 192.168.10.107   c0:a8:0a:6b:00:00                        dynamic   decline ',
+    '                                                                     d       ',
+    ' 192.168.10.120  01.00.11.22.33.44.78                      dynamic   expired ',
+    '192.168.250.100  ff.11.22.33.44.00.01 Dec 23 2026          dynamic   allocat ',
+    '                 .00.01.31.ab.7a.5d.0 18:40:16                       ed      ',
+    '                 0.11.22.33.44.99',
+    'SG350X#',
+  ].join('\n'));
+  assert.deepEqual(rows.map((r) => [r.ip, r.mac, r.type, r.expires, r.infinite]), [
+    ['192.168.10.9', '00:11:22:33:44:09', 'manual', null, true],
+    ['192.168.10.100', '00:11:22:33:44:64', 'automatic', '2026-12-23T19:19:02.000Z', false],
+    ['192.168.250.100', '00:11:22:33:44:99', 'automatic', '2026-12-23T18:40:16.000Z', false],
+  ]);
+  const cfg = D.parseDhcpConfig('ip dhcp pool host NAS-01\naddress 192.168.10.9 255.255.255.0 hardware-address 00:11:22:33:44:09\ndns-server 192.168.40.53\nexit');
+  assert.equal(cfg.reservations[0].hostname, 'NAS-01');
+});
+
 test('capacités candidates par pilote : switch L2 sans DHCP, L3 / routeur avec DHCP, Omada sans', () => {
   const f = (id) => candidateFeatures(model(id), driverFor(model(id).osFamily));
   assert.deepEqual(f('cisco-sg350x-48p'), { dhcpServer: true, arpTable: true, macTable: true, dhcpReservations: true });
@@ -687,6 +728,23 @@ test('collecte routeur IOS avec DHCP : capacités détectées, résumé, inventa
   const n = d.events.length; await collect(dhcpInst(d), d.ctx, { force: true });
   assert.equal(d.events.filter((e) => e.type === 'network-devices.endpoints-updated').length, 1, 'pas de ré-émission sans changement');
   void n;
+});
+
+test('DHCP déjà lu : conservé après une lecture en échec ou une seule lecture vide', async () => {
+  const d = dhcpWorld(); await Mo.seedModels(d.ctx);
+  const st = () => stateOf('i1');
+  const again = async () => { st().slowAt = 0; if (st().cap) st().cap.at = 0; await collect(dhcpInst(d), d.ctx, { force: true }); return st().snapshot; };
+  await collect(dhcpInst(d), d.ctx, { force: true });
+  assert.equal(st().snapshot.capabilities.dhcpServer, true);
+
+  d.world.outputs['show ip dhcp binding'] = '% Invalid input detected'; // commande refusée
+  d.world.outputs['show running-config | section ip dhcp'] = ''; // config vide une fois
+  let s = await again();
+  assert.equal(s.capabilities.dhcpServer, true);
+  assert.equal(s.dhcp.bindings, 2);
+
+  s = await again(); // deux lectures vides de suite : le serveur DHCP a bien été retiré
+  assert.equal(s.capabilities.dhcpServer, false);
 });
 
 test('switch L2 (C2960X) : aucune commande DHCP/ARP émise, capacités dhcpServer = false', async () => {

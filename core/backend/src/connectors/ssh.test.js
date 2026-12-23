@@ -173,6 +173,16 @@ test('shell : session interactive expect/writeln, canal libéré à close()', as
   await ssh.close();
 });
 
+test('shell dédié : connexion hors pool, fermée avec le shell', async () => {
+  const ssh = createSshConnector();
+  const s = await ssh.shell(target(), { dedicated: true });
+  assert.equal(ssh.stats().connections, 0);
+  s.close();
+  const again = await ssh.shell(target(), { dedicated: true });
+  again.close();
+  await ssh.close();
+});
+
 test('shell : timeout sur motif absent', async () => {
   const ssh = createSshConnector();
   const s = await ssh.shell(target());

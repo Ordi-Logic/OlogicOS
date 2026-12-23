@@ -16,6 +16,7 @@
   "connectors": [
     "rest"
   ],
+  "exposes": [{ "id": "ui", "protocol": "http", "urlField": "baseUrl", "subdomain": "wordpress" }],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [

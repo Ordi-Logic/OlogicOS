@@ -30,16 +30,44 @@ function parseExpiry(txt) {
   return { expires: Number.isNaN(d.getTime()) ? null : d.toISOString(), infinite: false };
 }
 
-/** `show ip dhcp binding` (IOS / SBX) : ligne = IP, identifiant client, expiration, type (Automatic|Manual|Dynamic|Static). */
+/** Identifiant client DUID (`ff` + IAID + DUID-LLT / DUID-LL Ethernet) : la MAC en forme les 6 derniers octets. */
+function duidToMac(raw) {
+  const h = raw.toLowerCase().replace(/[^0-9a-f]/g, '');
+  return /^ff[0-9a-f]{8}000[13]0001(?:[0-9a-f]{8})?[0-9a-f]{12}$/.test(h) ? normMac(h.slice(-12)) : null;
+}
+
+/**
+ * `show ip dhcp binding` (IOS / SBX) : IP, identifiant client, expiration, type (Automatic|Manual|Dynamic|Static), état.
+ * Les colonnes longues se replient sur les lignes suivantes (heure, fin de l'identifiant, « allocat » + « ed »).
+ * Les baux expirés ou refusés (conflit) sont écartés : ils ne désignent aucun appareil présent.
+ */
 export function parseDhcpBindings(out, { max = 4000 } = {}) {
-  const rows = [];
+  const raw = [];
+  let cur = null;
   for (const l of lines(out)) {
-    const m = /^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+(\S+)\s+(.*?)\s*\b(Automatic|Manual|Dynamic|Static)\b/i.exec(l);
-    if (!m || !ipv4(m[1])) continue;
-    const exp = parseExpiry(m[3]);
+    const m = /^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+(\S+)\s+(.*?)\s*\b(Automatic|Manual|Dynamic|Static)\b\s*(\S*)/i.exec(l);
+    if (m) {
+      cur = ipv4(m[1]) ? { ip: m[1], id: m[2], expiry: m[3], type: m[4], state: m[5] ?? '' } : null;
+      if (cur) raw.push(cur);
+      continue;
+    }
+    if (!cur) continue;
+    const toks = l.trim().split(/\s+/).filter(Boolean);
+    // Une ligne qui n'est pas la suite d'un repli (invite, titre, ligne vide) termine le bail.
+    if (!toks.length || !toks.every((t) => /^[0-9a-f.:]+$/i.test(t))) { cur = null; continue; }
+    for (const t of toks) {
+      if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(t)) cur.expiry += ` ${t}`;
+      else if ((t === 'ed' && /^allocat$/i.test(cur.state)) || (t === 'd' && /^decline$/i.test(cur.state))) cur.state += t;
+      else cur.id += t;
+    }
+  }
+  const rows = [];
+  for (const b of raw) {
+    if (/^(expired|declin)/i.test(b.state)) continue;
+    const exp = parseExpiry(b.expiry);
     rows.push({
-      ip: m[1], mac: clientIdToMac(m[2]), clientId: m[2].slice(0, 64), hostname: null,
-      type: /manual|static/i.test(m[4]) ? 'manual' : 'automatic', expires: exp.expires, infinite: exp.infinite, pool: null,
+      ip: b.ip, mac: clientIdToMac(b.id) ?? duidToMac(b.id), clientId: b.id.slice(0, 64), hostname: null,
+      type: /manual|static/i.test(b.type) ? 'manual' : 'automatic', expires: exp.expires, infinite: exp.infinite, pool: null,
     });
     if (rows.length >= max) break;
   }
@@ -75,6 +103,9 @@ export function parseDhcpPoolStats(out) {
 
 const secsOf = (d, h, m) => ((Number(d) || 0) * 86400) + ((Number(h) || 0) * 3600) + ((Number(m) || 0) * 60);
 
+/** Sous-commandes d'un bloc `ip dhcp pool` : la running-config SBX ne les indente pas forcément. */
+const POOL_LINE = /^(?:network|address|host|hardware-address|client-identifier|client-name|default-router|default-gateway|dns-server|domain-name|lease|next-server|bootfile|option|netbios-name-server|netbios-node-type|time-server)\b/i;
+
 /**
  * Configuration DHCP depuis la running-config (IOS « ip dhcp pool X » / SBX « ip dhcp pool network X ») :
  * pools d'adresses, réservations (host + hardware-address / client-identifier), plages exclues.
@@ -84,7 +115,7 @@ export function parseDhcpConfig(out) {
   let cur = null;
   const flush = () => {
     if (!cur) return;
-    if (cur.host && cur.mac) reservations.push({ ip: cur.host, mac: cur.mac, hostname: cur.clientName ?? null, pool: cur.name, mask: cur.hostMask ?? null });
+    if (cur.host && cur.mac) reservations.push({ ip: cur.host, mac: cur.mac, hostname: cur.clientName ?? cur.name, pool: cur.name, mask: cur.hostMask ?? null });
     else if (cur.network || cur.low) pools.push({ name: cur.name, network: cur.network ?? null, mask: cur.mask ?? null, low: cur.low ?? null, high: cur.high ?? null, defaultRouter: cur.router ?? null, dns: cur.dns ?? [], leaseSec: cur.leaseSec ?? null, domain: cur.domain ?? null });
     cur = null;
   };
@@ -95,13 +126,17 @@ export function parseDhcpConfig(out) {
     if ((m = /^ip dhcp pool\s+(?:network\s+|host\s+)?(\S+)/i.exec(l))) { flush(); cur = { name: m[1].slice(0, 64) }; continue; }
     if (/^ip dhcp host\s+(\S+)/i.test(l)) { flush(); cur = { name: /^ip dhcp host\s+(\S+)/i.exec(l)[1].slice(0, 64) }; continue; }
     if (!cur) continue;
-    if (/^(exit|!)/.test(l) || (/^\S/.test(raw) && !/^\s/.test(raw))) { flush(); continue; }
+    // Fin de bloc : `exit`, `!`, ou ligne non indentée qui n'est pas une sous-commande de pool.
+    if (/^(exit|!)/.test(l) || (/^\S/.test(raw) && !POOL_LINE.test(l))) { flush(); continue; }
     if ((m = /^network\s+(\d{1,3}(?:\.\d{1,3}){3})(?:\s+(\d{1,3}(?:\.\d{1,3}){3})|\/(\d{1,2}))?/i.exec(l))) { cur.network = m[1]; cur.mask = m[2] ?? (m[3] ? bitsMask(Number(m[3])) : '255.255.255.0'); }
     else if ((m = /^address\s+low\s+(\S+)\s+high\s+(\S+)(?:\s+(\S+))?/i.exec(l))) { // SBX
       cur.low = ipv4(m[1]); cur.high = ipv4(m[2]);
-      const mk = m[3] && /^\d+$/.test(m[3]) ? bitsMask(Number(m[3])) : ipv4(m[3]);
+      const mk = m[3] && /^\/?\d{1,2}$/.test(m[3]) ? bitsMask(Number(m[3].replace('/', ''))) : ipv4(m[3]);
       cur.mask = mk ?? null; if (cur.low && cur.mask) cur.network = numIp(and(ipNum(cur.low), ipNum(cur.mask)));
-    } else if ((m = /^address\s+(\d{1,3}(?:\.\d{1,3}){3})\s+(?:hardware-address|mac)\s+(\S+)/i.exec(l))) { cur.host = m[1]; cur.mac = clientIdToMac(m[2]) ?? normMac(m[2]); } // SBX réservation
+    } else if ((m = /^address\s+(\d{1,3}(?:\.\d{1,3}){3})(?:\s+(\d{1,3}(?:\.\d{1,3}){3}|\/?\d{1,2}))?\s+(?:hardware-address|client-identifier|mac)\s+(\S+)/i.exec(l))) { // SBX réservation
+      cur.host = m[1]; cur.mac = clientIdToMac(m[3]) ?? normMac(m[3]);
+      cur.hostMask = !m[2] ? null : m[2].includes('.') ? ipv4(m[2]) : bitsMask(Number(m[2].replace('/', '')));
+    }
     else if ((m = /^host\s+(\d{1,3}(?:\.\d{1,3}){3})(?:\s+(\S+))?/i.exec(l))) { cur.host = m[1]; cur.hostMask = ipv4(m[2]); }
     else if ((m = /^(?:hardware-address|client-identifier)\s+(\S+)/i.exec(l))) cur.mac = clientIdToMac(m[1]) ?? normMac(m[1]);
     else if ((m = /^client-name\s+(\S+)/i.exec(l))) cur.clientName = m[1].slice(0, 63);

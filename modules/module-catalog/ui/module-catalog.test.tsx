@@ -57,6 +57,16 @@ describe('module-catalog', () => {
     act(() => onProgress!({ step: 'completed', percent: 100, status: 'completed', message: '' }));
     expect(screen.getByRole('button', { name: 'Recharger' })).toBeInTheDocument();
   });
+  it('nomme les instances qui bloquent : sur la fiche et dans le récapitulatif', async () => {
+    CATALOG = { ...CAT, modules: [mod('occupe', { instances: 1, instanceNames: ['NAS salon'] }), mod('maj', { updateAvailable: true })] };
+    const blocked = { actions: [{ id: 'maj', action: 'update', from: '1.0.0', to: '1.0.0', dependencies: [], blocks: ['CLUSTER_ACTIVE'], blockInstances: { CLUSTER_ACTIVE: ['Site A', 'Site B'] } }], blocked: null, expect: {}, ok: false };
+    apiFetch.mockImplementation(async (u: string) => (u.endsWith('/catalog') ? CATALOG : u.includes('/history') ? [] : blocked));
+    show();
+    expect((await card('occupe')).getByText(/Instances concernées : NAS salon/)).toBeInTheDocument();
+    fireEvent.click((await card('maj')).getByRole('button', { name: 'Mettre à jour' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vérifier le lot (1)' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Instances concernées : Site A, Site B');
+  });
   it('filtre par édition et recherche', async () => {
     show(); await card('maj');
     fireEvent.click(screen.getByRole('tab', { name: 'Pro' }));

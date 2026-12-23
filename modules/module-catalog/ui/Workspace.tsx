@@ -9,9 +9,14 @@ const STATES: StateFilter[] = ['all', 'installed', 'available', 'updates'];
 const STEPS = ['checking', 'downloading', 'building', 'verifying', 'switching', 'restarting', 'completed'];
 const useT = () => useTranslation('mod:module-catalog');
 
-function ErrorText({ code }: { code: string }) {
+function ErrorText({ code, instances }: { code: string; instances?: string[] }) {
   const { t } = useT();
-  return <p role="alert" className="text-sm text-hud-danger">{t(`errors.${code}`, { defaultValue: t('errors.generic') })}</p>;
+  return (
+    <p role="alert" className="text-sm text-hud-danger">
+      {t(`errors.${code}`, { defaultValue: t('errors.generic') })}
+      {!!instances?.length && ` ${t('blockedBy', { list: instances.join(', ') })}`}
+    </p>
+  );
 }
 
 function Card({ m, picked, locked, onPick, names }: { m: CatalogModule; picked?: Action; locked: boolean; onPick: (a: Action | null) => void; names: Map<string, string> }) {
@@ -43,7 +48,7 @@ function Card({ m, picked, locked, onPick, names }: { m: CatalogModule; picked?:
               {!m.installed && <Button variant="primary" disabled={locked || !m.compatible} onClick={() => onPick('install')}>{t('action.install')}</Button>}
               {update && <Button variant="primary" disabled={locked} onClick={() => onPick('update')}>{t('action.update')}</Button>}
               {removable && <Button disabled={locked || inUse} title={inUse ? t('hasInstances') : undefined} onClick={() => onPick('remove')}>{t('action.remove')}</Button>}
-              {removable && inUse && <span className="self-center text-xs text-hud-muted">{t('hasInstances')}</span>}
+              {removable && inUse && <span className="self-center text-xs text-hud-muted">{t('hasInstances')}{!!m.instanceNames?.length && ` ${t('blockedBy', { list: m.instanceNames.join(', ') })}`}</span>}
             </>
           )}
         </div>
@@ -64,7 +69,7 @@ function Review({ plan, onBack, onApply, pending, error }: { plan: Plan; onBack:
             <span className={a.action === 'remove' ? 'text-hud-danger' : 'text-hud-ok'}>{t(`action.${a.action}`)}</span> {text(a.name, i18n.language) || a.id}{' '}
             <span className="font-mono text-xs text-hud-muted">{[a.from, a.to].filter(Boolean).join(' → ')}</span>
             {a.action === 'remove' && <span className="text-xs text-hud-muted"> {t('review.keepsData')}</span>}
-            {a.blocks.map((b) => <ErrorText key={b} code={b} />)}
+            {a.blocks.map((b) => <ErrorText key={b} code={b} instances={a.blockInstances?.[b]} />)}
           </li>
         ))}
       </ul>

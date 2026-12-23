@@ -1851,7 +1851,7 @@
         "generic": "The operation failed. You can continue without changing modules.",
         "ROLLED_BACK": "The health check failed: the previous modules were restored.",
         "CORE_TOO_OLD": "Requires a newer version of OlogicOS.",
-        "CLUSTER_ACTIVE": "Not possible while an instance is spread across a cluster.",
+        "CLUSTER_ACTIVE": "Not possible: an instance of the targeted module is spread across several nodes (cluster).",
         "LOCAL_CHANGES": "This git checkout has local changes: commit and push them first.",
         "DEV_SUBMODULES": "Development checkout: module submodules are initialized. Update with git instead.",
         "UPDATE_IN_PROGRESS": "An update or batch is already running.",

@@ -96,12 +96,13 @@
     "updates": "Updates",
     "open": "Open catalog"
   },
+  "blockedBy": "Instances involved: {{list}}",
   "errors": {
     "generic": "Something went wrong.",
     "MODULE_REQUIRED": "This module is required by the system.",
     "HAS_INSTANCES": "This module still has instances: delete them first.",
     "CORE_TOO_OLD": "This module requires a newer OlogicOS version.",
-    "CLUSTER_ACTIVE": "Not possible while an instance is spread across several nodes (cluster).",
+    "CLUSTER_ACTIVE": "An instance of this module is spread across several nodes (cluster): move it back to a single node.",
     "LOCAL_CHANGES": "This git checkout has local changes or commits: commit and push them first.",
     "DEV_SUBMODULES": "Development checkout: module submodules are initialized. Update with git instead.",
     "LOCAL_MODULE": "Module added manually: remove it yourself.",

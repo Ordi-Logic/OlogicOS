@@ -11,13 +11,13 @@ export interface CatalogModule {
   interactions: { module: string; note: Text }[]; dependencies: string[];
   installed: { version: string; error: boolean } | null;
   available: { version: string; minCoreVersion: string | null } | null;
-  compatible: boolean; updateAvailable: boolean; local: boolean; instances: number;
+  compatible: boolean; updateAvailable: boolean; local: boolean; instances: number; instanceNames?: string[];
 }
 export interface Catalog {
   coreVersion: string; blocked: string | null; running: { historyId: string | null; step: string; percent: number } | null;
   editions: { edition: Edition; repo: string; error: string | null; checkedAt: string | null }[]; modules: CatalogModule[];
 }
-export interface PlanAction { id: string; action: Action; name?: Text; from: string | null; to: string | null; dependencies: string[]; blocks: string[] }
+export interface PlanAction { id: string; action: Action; name?: Text; from: string | null; to: string | null; dependencies: string[]; blocks: string[]; blockInstances?: Record<string, string[]> }
 export interface Plan { actions: PlanAction[]; blocked: string | null; expect: Record<string, string>; ok: boolean }
 export interface Batch { install: string[]; update: string[]; remove: string[] }
 export interface HistoryRow { id: string; startedAt: string; mode: string; status: 'running' | 'completed' | 'failed' | 'rolled_back'; batch?: { put: { id: string }[]; remove: string[] }; logs: { at: string; line: string }[] }

@@ -17,6 +17,6 @@ export const createMcp = ({ moduleCatalog }) => ({
     try {
       const { historyId } = await moduleCatalog.apply({ install, update, remove }, { actor: `mcp:${principal?.role ?? 'unknown'}` });
       return { started: true, historyId, note: 'Compilation puis redémarrage d\'OlogicOS ; vérifier ensuite avec module_catalog_list.' };
-    } catch (e) { throw new Error(e.moduleId ? `${e.code} (${e.moduleId})` : e.code ?? 'CATALOG_ERROR'); }
+    } catch (e) { throw new Error(e.moduleId ? `${e.code} (${e.moduleId}${e.instances?.length ? ` : ${e.instances.join(', ')}` : ''})` : e.code ?? 'CATALOG_ERROR'); }
   },
 });

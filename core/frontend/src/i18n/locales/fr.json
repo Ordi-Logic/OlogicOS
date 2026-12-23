@@ -1851,7 +1851,7 @@
         "generic": "L'opération a échoué. Vous pouvez continuer sans changer les modules.",
         "ROLLED_BACK": "Le contrôle de santé a échoué : les modules précédents sont restaurés.",
         "CORE_TOO_OLD": "Exige une version plus récente d'OlogicOS.",
-        "CLUSTER_ACTIVE": "Impossible tant qu'une instance est répartie sur un cluster.",
+        "CLUSTER_ACTIVE": "Impossible : une instance du module visé est répartie sur plusieurs nœuds (cluster).",
         "LOCAL_CHANGES": "Ce dépôt git contient des modifications locales : validez-les et poussez-les d'abord.",
         "DEV_SUBMODULES": "Poste de développement : des sous-modules de modules sont initialisés. Mettez à jour avec git.",
         "UPDATE_IN_PROGRESS": "Une mise à jour ou un lot est déjà en cours.",

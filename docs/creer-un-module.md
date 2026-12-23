@@ -2,6 +2,8 @@
 
 Un module vit dans `modules*/<id>/` (`modules/` = requis par le système ; `modules-homelab/`, `modules-pro/`, `modules-enterprise/` selon l'édition ; `npm run new-module <id> -- --edition pro`, puis `npm run catalog`) et n'importe **jamais** le cœur (et le cœur n'importe jamais un module). Il n'utilise que le contexte `ctx` injecté et le SDK `@ologicos/sdk` côté interface.
 
+Les éditions optionnelles sont des sous-modules git : [les initialiser](organisation-modules.md#développer-sur-les-modules-optionnels) avant d'y créer ou modifier un module.
+
 ## 1. Générer le squelette
 
 ```bash

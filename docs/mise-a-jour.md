@@ -24,8 +24,8 @@ Variables d'environnement : `DEPLOYMENT_MODE` (`docker`, `standalone`, `git` —
 1. **Vérification** du tag (regex stricte, release éligible), pré-contrôles (dossier parent inscriptible, `tar`/`git`).
 2. **Sauvegarde** (si activée).
 3. **Téléchargement** de l'archive (hôtes GitHub uniquement, taille bornée ; la release **doit** publier un asset `*.tar.gz` et son `*.sha256`/`SHA256SUMS`, sinon la mise à jour est refusée avec `CHECKSUM_MISSING`) ou `git fetch --tags` + `checkout` du tag (mode git).
-4. **Modules optionnels** : le staging est rendu conforme au [catalogue de modules](catalogue-modules.md) (modules retirés, versions compatibles), avant le build.
-5. **Build en staging** (`<racine>.staging` : `npm ci`, ou `npm install` si les modules diffèrent de la release, `npm run build`, `npm prune --omit=dev`). Un échec supprime le staging : **l'instance en cours reste intacte**.
+4. **Modules optionnels** : le staging est rendu conforme au [catalogue de modules](catalogue-modules.md) (modules retirés, versions compatibles), avant le build. Depuis la 0.23, l'archive ne contient plus que `modules/` : les modules optionnels en service sont reportés ou mis à jour à cette étape (voir [passage à la 0.23](catalogue-modules.md#passage-à-la-023)).
+5. **Build en staging** (`<racine>.staging` : `npm ci`, ou `npm install` si des modules optionnels sont ajoutés à la release, `npm run build`, `npm prune --omit=dev`). Un échec supprime le staging : **l'instance en cours reste intacte**.
 6. **Bascule atomique** par `rename` : `<racine>` → `<racine>.previous`, staging → `<racine>`. `.env`, `backups/` et les modules ajoutés localement sont reportés.
 7. **Redémarrage** : le processus se termine (code 0) et le superviseur le relance. Un **chien de garde détaché** (`core/backend/scripts/updater-watchdog.mjs`, état dans `<racine>.updater/`) sonde `/api/health` pendant 30 s ; sans réponse saine il arrête le nouveau processus, restaure `<racine>.previous` (le code échoué est gardé dans `<racine>.failed`) et redémarre → statut `rolled_back`.
 

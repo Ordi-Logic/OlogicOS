@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { treeHash, hashModules } from '../../../shared/lib/tree-hash.js';
 import { createSource, resolveRepos } from './source.js';
+import { LEGACY_MODULES } from './legacy.js';
 import { createModuleCatalog } from './service.js';
 import { createUpdater } from '../updater/index.js';
 import { createState } from '../updater/state.js';
@@ -320,4 +321,13 @@ test('sous-module initialisé : aucun lot', async (t) => {
   await rejects(h.cat.apply({ install: ['gamma'] }), 'DEV_SUBMODULES');
   assert.equal(await adopter(h).maybeRepair(), null); assert.equal(h.exited(), 0);
   assert.equal(h.events.find((e) => e.type === 'system.modules.repair_needed').payload.code, 'DEV_SUBMODULES');
+});
+
+test('liste des modules d\'avant la 0.23 : aucun module du cœur, et chacun publié dans son édition', () => {
+  const repo = path.resolve(import.meta.dirname, '../../../..');
+  for (const [id, edition] of Object.entries(LEGACY_MODULES)) {
+    assert.ok(!existsSync(path.join(repo, 'modules', id, 'module.json')), `${id} est un module du cœur`);
+    const root = path.join(repo, `modules-${edition}`);
+    if (existsSync(path.join(root, 'catalog.json'))) assert.ok(existsSync(path.join(root, id, 'module.json')), `${id} absent de ${edition}`);
+  }
 });

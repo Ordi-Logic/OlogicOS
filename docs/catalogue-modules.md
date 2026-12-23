@@ -30,6 +30,7 @@ L'assistant propose les modules à l'étape 2, avant la création du compte : un
 | `LOCAL_MODULE` | Module ajouté à la main, absent des dépôts : le retirer détruirait la seule copie |
 | `CLUSTER_ACTIVE` | Une instance est répartie sur plusieurs nœuds |
 | `LOCAL_CHANGES` | Mode git avec des modifications non validées ou des commits non poussés |
+| `DEV_SUBMODULES` | Poste de développement : une édition est un sous-module git initialisé |
 | `PLAN_STALE` | Le dépôt a changé depuis le récapitulatif |
 | `UPDATE_IN_PROGRESS` | Une mise à jour d'OlogicOS ou un autre lot est en cours |
 | `SUPERVISOR_REQUIRED` | Conteneur lancé avec une autre commande que celle de l'image |
@@ -62,6 +63,15 @@ Contrôles avant installation : archive lue au même commit que le catalogue, ni
 
 - **Mise à jour d'OlogicOS** : avant la compilation, les modules retirés le restent, et chaque module installé garde sa version la plus récente compatible. Dépôt injoignable : la version en service est conservée.
 - **Réparation** : au démarrage, si les modules attendus, présents et compilés diffèrent, un lot de réparation part tout seul, une seule fois par état constaté. En mode git, seul l'événement `system.modules.repair_needed` est émis.
+
+## Passage à la 0.23
+La 0.23 ne livre plus les modules optionnels. Au premier démarrage d'une installation qui a déjà des comptes, les modules livrés jusqu'en 0.22 et jamais retirés (`modules-catalog/legacy.js`) sont inscrits dans `modules-lock.json`, et ceux qui manquent sont réinstallés par un lot (**adoption**, une seule fois). Une installation neuve n'adopte rien.
+
+- Mise à jour intégrée en natif : les modules sont conservés pendant la mise à jour, l'adoption les inscrit sans recompiler s'ils sont identiques.
+- Docker, ou dossiers vidés : ils sont retéléchargés et recompilés. **Internet requis** ; comptez quelques minutes pendant lesquelles ces modules sont absents. Les instances, leurs réglages et leurs données sont conservés.
+- Hors ligne : nouvel essai toutes les 15 minutes.
+- Elle est permise en cluster, et en mode git si le checkout est propre.
+- Échec du lot : événement `system.modules.repair_needed` ; les modules s'installent alors depuis le catalogue.
 
 ## Docker
 L'image n'est jamais modifiée. Un lot est compilé dans `/srv/ologicos/builds/<n>` ; le superviseur (`core/backend/scripts/docker-supervisor.mjs`, commande de l'image) lance le build actif, vérifie `/api/health` et revient au précédent en cas d'échec.

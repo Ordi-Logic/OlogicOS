@@ -115,7 +115,7 @@ describe('étape Modules', { timeout: 20_000 }, () => { // le suivi d'un lot int
     vi.stubGlobal('fetch', vi.fn(async (url: string) => json(url.endsWith('status') ? { running: null, last: { historyId: 'h1', status: 'failed', code: 'BUILD_FAILED' } } : list())));
     wrap(status());
     expect((await screen.findByText(fr.wizard.modules.codes.BUILD_FAILED, {}, { timeout: 10_000 }))).toBeTruthy();
-    expect((screen.getByRole('button', { name: fr.wizard.modules.skip }) as HTMLButtonElement).disabled).toBe(false);
+    await vi.waitFor(() => expect((screen.getByRole('button', { name: fr.wizard.modules.skip }) as HTMLButtonElement).disabled).toBe(false)); // la liste se charge à part
   });
 
   it('service indisponible : étape passable', async () => {

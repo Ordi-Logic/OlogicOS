@@ -57,6 +57,8 @@ git clone https://github.com/Ordi-Logic/OlogicOS.git && cd OlogicOS
 npm ci
 npm run build          # compile l'interface web (une seule fois, et après chaque mise à jour du code)
 ```
+Les modules optionnels ne sont pas dans ce dépôt : l'assistant de premier démarrage (puis l'application **Catalogue**) les télécharge. Pour les développer, voir [docs/organisation-modules.md](docs/organisation-modules.md#développer-sur-les-modules-optionnels).
+
 MongoDB doit tourner (par défaut `mongodb://127.0.0.1:27017`). S'il est absent ou protégé, ce n'est pas bloquant : l'assistant permet de saisir une autre URI.
 
 ### 2. Démarrer
@@ -131,6 +133,7 @@ Personnalisation (facultative, via `.env` ou l'environnement) : `OLOGICOS_PORT` 
 - **Santé** : `docker compose ps` ; le conteneur expose `/api/health` (200 même en attente de MongoDB, pour éviter une boucle de redémarrage).
 - **Découverte réseau** : en réseau bridge, l'assistant voit le réseau du conteneur ; saisissez votre plage (ex. `192.168.1.0/24`) à l'étape 3.
 - **Mise à jour** : `git pull && docker compose up -d --build` (les volumes sont conservés), ou webhook Watchtower/Portainer (voir `docs/mise-a-jour.md`).
+- **Passage à la 0.23** : les modules optionnels ne sont plus dans l'image. Au premier démarrage, ils sont retéléchargés et recompilés (Internet requis, quelques minutes sans eux) ; instances et données sont conservées. Après un `git pull`, supprimez les dossiers `modules-homelab`, `modules-pro` et `modules-enterprise` restants avant de reconstruire.
 - **Sauvegarde de la clé** : `docker run --rm -v ologicos_data:/d -v "$PWD":/b alpine cp /d/secrets/keys.json /b/`
 
 ---

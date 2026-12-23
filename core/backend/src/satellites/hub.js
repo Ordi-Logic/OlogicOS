@@ -13,7 +13,7 @@ const USER_WINDOW_MS = 24 * 3600_000; // un satellite n'émet que vers des utili
 const MAX_RT_BYTES = 256 * 1024;
 const MAX_FAILS = 10; // essais d'authentification échoués par adresse et par minute
 
-export function createSatelliteHub({ io, userIo = null, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null, serviceGateway = null }) {
+export function createSatelliteHub({ io, userIo = null, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null, serviceGateway = null, getModulesSync = () => null }) {
   const nsp = io.of('/satellite');
   const sockets = new Map(); // satelliteId -> socket
   const fails = new Map(); // ip -> { n, reset }
@@ -75,6 +75,10 @@ export function createSatelliteHub({ io, userIo = null, service, bus, license, l
       service.touch(id, { lastUpdate }).catch(() => {});
       if (st !== 'running') bus.emit({ type: st === 'completed' ? 'core.satellite.updated' : 'core.satellite.update_failed', severity: st === 'completed' ? 'info' : 'warning', payload: { satelliteId: id, name, to: lastUpdate.to, status: st, code: lastUpdate.code } });
     });
+
+    // Catalogue de modules : liste installée sur le satellite et résultat d'un lot (modules-sync.js, qui borne et valide les valeurs).
+    socket.on('modulesState', (m) => getModulesSync()?.onState(id, name, m));
+    socket.on('modulesResult', (m) => getModulesSync()?.onResult(id, m));
 
     socket.on('heartbeat', (info) => {
       const set = { lastSeenAt: new Date(clock()), status: 'online' };
@@ -166,6 +170,14 @@ export function createSatelliteHub({ io, userIo = null, service, bus, license, l
       const res = await socket.timeout(45_000).emitWithAck('selfUpdate', { tag }).catch(() => { throw Object.assign(new Error('SATELLITE_TIMEOUT'), { code: 'SATELLITE_TIMEOUT' }); });
       if (!res?.ok) throw Object.assign(new Error(String(res?.code ?? 'UPDATE_FAILED')), { code: String(res?.code ?? 'UPDATE_FAILED').slice(0, 40) });
       return res.result ?? {};
+    },
+    /** Demande au satellite d'installer / retirer des modules : il télécharge depuis ses propres dépôts et vérifie chaque hash. */
+    async modulesSync(satelliteId, msg) {
+      const fail = (code) => { throw Object.assign(new Error(code), { code }); };
+      const socket = sockets.get(String(satelliteId));
+      if (!socket) fail('SATELLITE_OFFLINE');
+      const res = await socket.timeout(45_000).emitWithAck('modulesSync', msg).catch(() => fail('SATELLITE_TIMEOUT')); // satellite plus ancien : jamais d'accusé
+      if (!res?.ok) fail(/^[A-Z_]{2,40}$/.test(res?.code ?? '') ? res.code : 'SYNC_FAILED');
     },
     /** Relaie une requête HTTP de module (déjà authentifiée et autorisée par le maître) vers le satellite qui porte l'instance. */
     async httpRelay(satelliteId, msg, { timeoutMs = 60_000 } = {}) {

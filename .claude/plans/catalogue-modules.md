@@ -1,14 +1,20 @@
 ## État d'avancement
-- [ ] Phase 1 — Préparer et publier les dépôts (0.22)
-- [ ] Phase 2 — Moteur et module Catalogue (0.22)
+- [x] Phase 1 — Préparer et publier les dépôts (0.22)
+- [x] Phase 2 — Moteur et module Catalogue (0.22) ; reste à valider : Docker et Windows réels
 - [ ] Phase 3 — Assistant de premier démarrage (0.22)
 - [ ] Phase 4 — Retrait du core (0.23)
 
 ## Décisions / écarts notables
-- Phase 1 : PR ouverte ; **publication des 3 dépôts en attente** (après fusion, `scripts-private/sync-module-repos.sh`).
+- Phase 1 : les 3 dépôts `Ordi-Logic/OlogicOS-modules-{homelab,pro,enterprise}` sont publiés ; les resynchroniser avant chaque release avec `scripts-private/sync-module-repos.sh`.
 - Phase 1 : `lockfile.test.js` vérifie encore toutes les racines présentes (la 0.22 livre les modules et `npm ci` en dépend) ; la restriction à `modules/` passe en phase 4.
 - Phase 1 : historique des dépôts par `git subtree split` (depuis le déplacement des modules seulement).
 - Phase 1 : les tests de module importent le cœur ; ils ne tournent que dans un checkout d'OlogicOS. `npm test` exige Node ≥ 21 (globs).
+- Phase 2 : Docker = builds dans `/srv/ologicos/builds/<n>` et superviseur, image intacte (au lieu de 3 volumes `modules-*`, qui masqueraient les modules d'une nouvelle image).
+- Phase 2 : les mises à jour sont détectées par le hash d'arbre git du dossier, pas par la version (rarement incrémentée).
+- Phase 2 : l'instance d'un `singleton` retiré est conservée et masquée (la supprimer purgerait ses données). `modules-lock.json` contient aussi `removed[]`, sinon une mise à jour du cœur ramènerait les modules retirés.
+- Phase 2 : `install.sh` et `install.ps1` inchangés, ils refusent déjà un dossier `app` existant.
+- Phase 2 : validé de bout en bout en natif et avec un satellite (faux dépôts). **Non validé : image et superviseur dans un vrai conteneur, bascule sur un vrai Windows** — à faire avant la release 0.22.
+- Phase 2 : la mise à jour du cœur prend la dernière version publiée de chaque module compatible ; un module cassé sur `main` ferait échouer le build (sans dommage : staging supprimé). Vérifier les dépôts avant chaque release.
 
 # Catalogue de modules OlogicOS
 

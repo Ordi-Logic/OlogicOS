@@ -9,7 +9,8 @@ const CRITICAL_STATE = new Set(['down', 'offline', 'lost', 'unreachable']);
 /** Types jamais ingérés : audit, bruit informatif, événements du module lui-même. */
 const IGNORED_MODULES = new Set(['incident-center', 'automation-engine', 'ologicos-copilot', 'ssh-bastion', 'custom-charts']);
 const IGNORED_NAMES = /(^|[-_.])(metrics|sample|log-line|pty-data|stream-chunk|progress|discovered)([-_.]|$)/;
-const IGNORED_TYPES = new Set(['network-topology.rebuilt', 'network-topology.layout-saved']);
+// `system.modules.*` : réémis par le module Catalogue (`module-catalog.batch_*`) avec leur rétablissement ; un seul incident par lot.
+const IGNORED_TYPES = new Set(['network-topology.rebuilt', 'network-topology.layout-saved', 'system.modules.failed', 'system.modules.rolled_back', 'system.modules.repair_needed']);
 const CORE_ALLOWED = /^core\.(job|integration|vault)\./;
 // L'ordre compte : il fixe l'empreinte des alertes. Une nouvelle clé s'ajoute en fin de liste.
 const ENTITY_KEYS = ['entity', 'id', 'name', 'host', 'node', 'container', 'mount', 'disk', 'vmid', 'edge', 'service', 'database', 'job', 'target',

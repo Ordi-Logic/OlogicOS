@@ -127,7 +127,7 @@ Derrière un reverse proxy (Traefik, Nginx, Caddy…), définir `TRUST_PROXY` à
 
 Personnalisation (facultative, via `.env` ou l'environnement) : `OLOGICOS_PORT` (port publié), `MONGO_URI` / `MONGO_DB` (base externe ; l'URI d'environnement est prioritaire sur l'assistant).
 
-- **Volumes** : `ologicos_data` (clés, configuration) et `ologicos_mongo_data` (base). MongoDB n'est jamais publié sur l'hôte.
+- **Volumes** : `ologicos_data` (clés, configuration), `ologicos_mongo_data` (base) et `ologicos_builds` (modules installés par le [catalogue](docs/catalogue-modules.md), facultatif). MongoDB n'est jamais publié sur l'hôte.
 - **Santé** : `docker compose ps` ; le conteneur expose `/api/health` (200 même en attente de MongoDB, pour éviter une boucle de redémarrage).
 - **Découverte réseau** : en réseau bridge, l'assistant voit le réseau du conteneur ; saisissez votre plage (ex. `192.168.1.0/24`) à l'étape 3.
 - **Mise à jour** : `git pull && docker compose up -d --build` (les volumes sont conservés), ou webhook Watchtower/Portainer (voir `docs/mise-a-jour.md`).

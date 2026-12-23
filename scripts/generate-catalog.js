@@ -45,6 +45,7 @@ export async function buildCatalog(rootPath, edition) {
     const m = await readFile(path.join(rootPath, name, 'module.json'), 'utf8').then(JSON.parse, () => null);
     if (!m) continue;
     const dir = path.join(rootPath, name);
+    const pkg = await readFile(path.join(dir, 'package.json'), 'utf8').then(JSON.parse, () => null);
     modules.push({
       id: m.id ?? name,
       name: await localized(dir, m.name),
@@ -54,6 +55,7 @@ export async function buildCatalog(rootPath, edition) {
       minCoreVersion: m.minCoreVersion ?? null,
       singleton: m.singleton === true,
       interactions: interactionsOf(m),
+      dependencies: Object.keys(pkg?.dependencies ?? {}).sort(),
     });
   }
   return { edition, modules };

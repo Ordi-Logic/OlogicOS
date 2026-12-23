@@ -23,7 +23,8 @@
             "en": "Its services can be published behind the Traefik reverse proxy."
           }
         }
-      ]
+      ],
+      "dependencies": []
     },
     {
       "id": "cloudflare",
@@ -39,7 +40,8 @@
       "category": "network",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "ftp-server",
@@ -55,7 +57,10 @@
       "category": "server",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": [
+        "@peculiar/x509"
+      ]
     },
     {
       "id": "home-assistant",
@@ -71,7 +76,8 @@
       "category": "iot",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "immich",
@@ -95,7 +101,8 @@
             "en": "Its services can be published behind the Traefik reverse proxy."
           }
         }
-      ]
+      ],
+      "dependencies": []
     },
     {
       "id": "it-tools",
@@ -111,7 +118,17 @@
       "category": "tools",
       "minCoreVersion": null,
       "singleton": true,
-      "interactions": []
+      "interactions": [],
+      "dependencies": [
+        "@noble/hashes",
+        "@peculiar/x509",
+        "@scure/bip39",
+        "croner",
+        "cronstrue",
+        "diff",
+        "fast-xml-parser",
+        "yaml"
+      ]
     },
     {
       "id": "jellyfin",
@@ -135,7 +152,8 @@
             "en": "Its services can be published behind the Traefik reverse proxy."
           }
         }
-      ]
+      ],
+      "dependencies": []
     },
     {
       "id": "network-scanner",
@@ -151,7 +169,8 @@
       "category": "network",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "opnsense",
@@ -167,7 +186,8 @@
       "category": "network",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "ping-monitor",
@@ -183,7 +203,8 @@
       "category": "network",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "plex",
@@ -207,7 +228,8 @@
             "en": "Its services can be published behind the Traefik reverse proxy."
           }
         }
-      ]
+      ],
+      "dependencies": []
     },
     {
       "id": "printers",
@@ -223,7 +245,8 @@
       "category": "network",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "proxmox-ve",
@@ -239,7 +262,8 @@
       "category": "virtualization",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "qbittorrent",
@@ -263,7 +287,8 @@
             "en": "Its services can be published behind the Traefik reverse proxy."
           }
         }
-      ]
+      ],
+      "dependencies": []
     },
     {
       "id": "seaweedfs",
@@ -279,7 +304,8 @@
       "category": "storage",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "truenas",
@@ -295,7 +321,8 @@
       "category": "storage",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "voip-ms",
@@ -311,7 +338,8 @@
       "category": "telephony",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "web-server",
@@ -335,6 +363,10 @@
             "en": "Its services can be published behind the Traefik reverse proxy."
           }
         }
+      ],
+      "dependencies": [
+        "@peculiar/x509",
+        "swagger-ui-dist"
       ]
     },
     {
@@ -359,7 +391,8 @@
             "en": "Its services can be published behind the Traefik reverse proxy."
           }
         }
-      ]
+      ],
+      "dependencies": []
     }
   ]
 }

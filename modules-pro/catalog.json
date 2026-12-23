@@ -15,7 +15,8 @@
       "category": "automation",
       "minCoreVersion": null,
       "singleton": true,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "backup-monitor",
@@ -31,7 +32,8 @@
       "category": "backup",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "cisco-mobility-express",
@@ -47,7 +49,8 @@
       "category": "network",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "custom-charts",
@@ -63,7 +66,8 @@
       "category": "analytics",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "mongodb-manager",
@@ -79,7 +83,10 @@
       "category": "database",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": [
+        "bson"
+      ]
     },
     {
       "id": "mysql-manager",
@@ -95,7 +102,8 @@
       "category": "database",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "network-devices",
@@ -111,7 +119,8 @@
       "category": "network",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "network-topology",
@@ -127,7 +136,8 @@
       "category": "network",
       "minCoreVersion": null,
       "singleton": true,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "nfs-server",
@@ -143,7 +153,8 @@
       "category": "server",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "nodejs-pm2",
@@ -167,7 +178,8 @@
             "en": "Its services can be published behind the Traefik reverse proxy."
           }
         }
-      ]
+      ],
+      "dependencies": []
     },
     {
       "id": "postgres-manager",
@@ -183,7 +195,8 @@
       "category": "database",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "report-builder",
@@ -199,7 +212,10 @@
       "category": "analytics",
       "minCoreVersion": null,
       "singleton": true,
-      "interactions": []
+      "interactions": [],
+      "dependencies": [
+        "pdfkit"
+      ]
     },
     {
       "id": "server-oob",
@@ -215,7 +231,8 @@
       "category": "hardware",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "sftp-server",
@@ -231,7 +248,8 @@
       "category": "server",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "smb-server",
@@ -247,7 +265,8 @@
       "category": "server",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "sqlserver-manager",
@@ -263,7 +282,8 @@
       "category": "database",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "ssh-bastion",
@@ -279,7 +299,8 @@
       "category": "admin",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "tftp-server",
@@ -295,7 +316,8 @@
       "category": "server",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "traefik",
@@ -311,7 +333,8 @@
       "category": "network",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "windows",
@@ -327,7 +350,8 @@
       "category": "system",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     }
   ]
 }

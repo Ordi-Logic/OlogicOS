@@ -13,6 +13,7 @@ export const toPublic = (s, { online = false, masterVersion = null } = {}) => ({
   outdated: Boolean(s.version && masterVersion && s.version !== masterVersion),
   /** Dernière mise à jour pilotée depuis la console : `{ step, status, percent, to, code, at }` ou null. */
   update: s.lastUpdate ?? null,
+  modulesSync: s.modulesSync ? { status: s.modulesSync.status, code: s.modulesSync.code ?? null, at: s.modulesSync.at } : null,
   /** Hôte Docker déclaré lié (mise à jour du conteneur pilotée par le maître) : booléen + id d'instance, aucun secret. */
   dockerHostId: s.dockerHostId ?? null,
   /** Dernier déploiement poussé depuis la console : `{ step, status, percent, kind, target, code, at }` ou null. */

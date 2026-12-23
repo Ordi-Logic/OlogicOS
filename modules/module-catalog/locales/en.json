@@ -1,0 +1,126 @@
+{
+  "module": {
+    "name": "Module catalog",
+    "description": "Install, update and remove OlogicOS modules in batches, with automatic rollback"
+  },
+  "events": {
+    "batch_completed": "Module batch applied",
+    "batch_recovered": "Module batches: back to normal after a failure",
+    "batch_failed": "Module batch failed",
+    "batch_rolled_back": "Module batch rolled back, previous modules restored",
+    "repair_needed": "Some modules need repair"
+  },
+  "edition": {
+    "all": "All",
+    "core": "System",
+    "homelab": "Homelab",
+    "pro": "Pro",
+    "enterprise": "Enterprise"
+  },
+  "filter": {
+    "label": "State",
+    "all": "Any state",
+    "installed": "Installed",
+    "available": "Not installed",
+    "updates": "Updates"
+  },
+  "adminOnly": "Administrators only.",
+  "search": "Search modules",
+  "refresh": "Refresh",
+  "loading": "Loading…",
+  "loadError": "Catalog unavailable.",
+  "empty": "No matching module.",
+  "core": "OlogicOS {{version}}",
+  "sourceError": "{{edition}} repository not read ({{code}}): showing last known data.",
+  "installed": "Installed",
+  "version": "Version {{version}}",
+  "newVersion": "Update: {{version}}",
+  "newRevision": "Update: new revision of {{version}}",
+  "needsCore": "Requires OlogicOS {{version}}",
+  "instances_one": "{{count}} instance",
+  "instances_other": "{{count}} instances",
+  "interacts": "Works with: {{list}}",
+  "required": "Required by the system",
+  "local": "Added manually",
+  "inError": "In error",
+  "action": {
+    "install": "Install",
+    "update": "Update",
+    "remove": "Remove",
+    "undo": "Undo",
+    "updateAll": "Update all ({{count}})"
+  },
+  "hasInstances": "Delete its instances first",
+  "cart": {
+    "title": "Batch",
+    "review": "Review batch ({{count}})",
+    "clear": "Clear"
+  },
+  "review": {
+    "title": "Summary",
+    "restart": "OlogicOS downloads and builds the modules (a few minutes, no interruption), then restarts. If anything fails, the previous state is restored.",
+    "deps": "npm dependencies: {{list}}",
+    "keepsData": "The module's data is kept.",
+    "apply": "Apply and restart",
+    "back": "Back"
+  },
+  "steps": {
+    "checking": "Checks",
+    "downloading": "Download",
+    "building": "Build",
+    "verifying": "Verification",
+    "switching": "Switch",
+    "restarting": "Restart",
+    "completed": "Done",
+    "failed": "Failed",
+    "rolled_back": "Rolled back"
+  },
+  "progress": {
+    "title": "Batch in progress",
+    "reconnecting": "OlogicOS is restarting…",
+    "reload": "Modules are up to date. Reload the page to see them.",
+    "reloadNow": "Reload",
+    "dismiss": "Close"
+  },
+  "history": {
+    "title": "History",
+    "empty": "No batches yet.",
+    "repair": "automatic repair",
+    "status_running": "Running",
+    "status_completed": "Succeeded",
+    "status_failed": "Failed",
+    "status_rolled_back": "Rolled back"
+  },
+  "widget": {
+    "installed": "Installed modules",
+    "updates": "Updates",
+    "open": "Open catalog"
+  },
+  "errors": {
+    "generic": "Something went wrong.",
+    "MODULE_REQUIRED": "This module is required by the system.",
+    "HAS_INSTANCES": "This module still has instances: delete them first.",
+    "CORE_TOO_OLD": "This module requires a newer OlogicOS version.",
+    "CLUSTER_ACTIVE": "Not possible while an instance is spread across several nodes (cluster).",
+    "LOCAL_CHANGES": "This git checkout has local changes or commits: commit and push them first.",
+    "LOCAL_MODULE": "Module added manually: remove it yourself.",
+    "UPDATE_IN_PROGRESS": "An update or a batch is already running.",
+    "PLAN_STALE": "The catalog changed since the summary: review it again.",
+    "NOT_FOUND": "Module not found in the catalog.",
+    "ALREADY_INSTALLED": "Module already installed.",
+    "NOT_INSTALLED": "Module not installed.",
+    "UP_TO_DATE": "Module already up to date.",
+    "SUPERVISOR_REQUIRED": "The container does not use the image's start command, so the catalog cannot activate a batch.",
+    "NOT_WRITABLE": "The installation folder is not writable.",
+    "WATCHDOG_UNAVAILABLE": "Automatic rollback is not possible on this system: batch refused.",
+    "WINDOWS_RUNNER_OUTDATED": "The Windows launcher is too old: reinstall it with the install script.",
+    "BUILD_FAILED": "The build failed. Nothing was changed.",
+    "MODULE_LOAD_FAILED": "A module does not load. Nothing was changed.",
+    "MODULE_HASH_MISMATCH": "The downloaded content does not match the catalog. Nothing was changed.",
+    "MODULE_INVALID": "A downloaded module is invalid. Nothing was changed.",
+    "ARCHIVE_UNSAFE": "The downloaded archive was rejected. Nothing was changed.",
+    "DOWNLOAD_FAILED": "Download failed. Nothing was changed.",
+    "RATE_LIMIT": "GitHub quota reached: try again later.",
+    "TIMEOUT": "GitHub is not responding."
+  }
+}

@@ -65,6 +65,14 @@ Le satellite annonce sa version à chaque heartbeat ; la console affiche « Mise
 - **Prérequis** : ceux du cœur (dossier parent inscriptible, `Restart=always` ; `WATCHDOG_UNAVAILABLE` sous systemd sans `systemd-run`/`KillMode=process`). **Docker** : pas de socket Docker ; renseigner `UPDATER_DOCKER_WEBHOOK_URL` (Watchtower…) sur le satellite, sinon `MANUAL_REQUIRED` (relancer `docker compose pull && up -d`). **Repli piloté par le maître** (`satellites/master-update.js`) : si le satellite répond `MANUAL_REQUIRED` et qu'il est lié à un hôte Docker déclaré sur le maître (`PUT /api/system/satellites/:id/docker-host` `{ dockerHostId }`, posé automatiquement par le déploiement poussé Docker), le MAÎTRE remplace le conteneur via cet hôte (connecteur `docker`, secrets côté backend) : image construite/téléchargée d'abord (mêmes `OLOGICOS_SATELLITE_DEPLOY_REF` / `_IMAGE` que le déploiement), configuration de l'ancien conteneur clonée (`inspect` : env sans jeton d'enrôlement, volume, redémarrage), ancien arrêté et renommé `<nom>-prev`, nouveau démarré avec le même volume (pas de ré-enrôlement), attente de la reconnexion EN VERSION CIBLE (120 s) puis suppression de l'ancien, sinon **retour arrière** (`rolled_back`). Codes : `CONTAINER_NOT_FOUND`, `AMBIGUOUS_CONTAINER`, `NOT_A_SATELLITE`, `PREVIOUS_LEFTOVER`, `IMAGE_BUILD_FAILED`, `IMAGE_PULL_FAILED`, `REPLACE_FAILED`, `RECONNECT_TIMEOUT`, `ROLLBACK_FAILED`, `DOCKER_UNREACHABLE`. Utilisé aussi par la cascade. Dépôt privé : `OLOGICOS_GITHUB_TOKEN` **local** au satellite (jamais envoyé par le maître). Désactivation : `OLOGICOS_SATELLITE_SELF_UPDATE=false` (`DISABLED`).
 - Sans le bouton (satellite injoignable ou ancien) : *Nouveau jeton* puis relancer la commande de déploiement avec `--version vX.Y.Z` ; la liaison au maître est conservée par nom et le jeton de session est remplacé à l'enrôlement.
 
+### Modules
+Le [catalogue de modules](catalogue-modules.md) aligne les satellites sur le maître : après un lot réussi, ou à la reconnexion d'un satellite, le maître lui transmet les modules délégables installés ou retirés par le catalogue.
+
+- Le satellite télécharge depuis **ses propres** dépôts (`OLOGICOS_MODULES_REPO_*` de son environnement), vérifie que le commit appartient à `main` et que le hash correspond, puis redémarre. S'il ne se reconnecte pas au maître, il revient aux modules précédents.
+- Un seul satellite à la fois, et seulement s'il a la même version que le maître (sinon sa mise à jour passe d'abord).
+- Échec : événement `core.satellite.modules_failed` ; pas de nouvel essai tant que la liste des modules ne change pas.
+- `OLOGICOS_SATELLITE_SELF_UPDATE=false` désactive aussi cette synchronisation.
+
 ## Cluster (plusieurs nœuds par instance)
 Une instance peut être placée sur plusieurs nœuds (failover ou réplication) : voir `docs/cluster.md`.
 

@@ -15,7 +15,10 @@
       "category": "virtualization",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": [
+        "yaml"
+      ]
     },
     {
       "id": "file-editor",
@@ -31,7 +34,20 @@
       "category": "tools",
       "minCoreVersion": null,
       "singleton": true,
-      "interactions": []
+      "interactions": [],
+      "dependencies": [
+        "@codemirror/language",
+        "@codemirror/language-data",
+        "@codemirror/lint",
+        "@codemirror/state",
+        "@codemirror/view",
+        "@lezer/highlight",
+        "codemirror",
+        "fast-xml-parser",
+        "jsonc-parser",
+        "xml-formatter",
+        "yaml"
+      ]
     },
     {
       "id": "file-manager",
@@ -47,7 +63,8 @@
       "category": "storage",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "incident-center",
@@ -63,7 +80,8 @@
       "category": "operations",
       "minCoreVersion": null,
       "singleton": true,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "linux-host-monitor",
@@ -79,7 +97,25 @@
       "category": "system",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
+    },
+    {
+      "id": "module-catalog",
+      "name": {
+        "fr": "Catalogue de modules",
+        "en": "Module catalog"
+      },
+      "description": {
+        "fr": "Installer, mettre à jour et retirer des modules OlogicOS par lot, avec retour arrière automatique",
+        "en": "Install, update and remove OlogicOS modules in batches, with automatic rollback"
+      },
+      "version": "1.0.0",
+      "category": "system",
+      "minCoreVersion": null,
+      "singleton": true,
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "ologicos-copilot",
@@ -95,7 +131,8 @@
       "category": "ai",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     },
     {
       "id": "system-health",
@@ -111,7 +148,8 @@
       "category": "system",
       "minCoreVersion": null,
       "singleton": false,
-      "interactions": []
+      "interactions": [],
+      "dependencies": []
     }
   ]
 }

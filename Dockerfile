@@ -39,10 +39,18 @@ RUN set -e; W=""; for f in modules*/*/package.json; do W="$W -w $(dirname "$f")"
 RUN chown ologicos:ologicos /app
 COPY --chown=ologicos:ologicos core/backend ./core/backend
 COPY --chown=ologicos:ologicos core/shared ./core/shared
+# Sources du frontend : un lot du catalogue de modules recompile l'interface à côté de l'image (npm télécharge alors les outils de build).
+COPY --chown=ologicos:ologicos core/frontend ./core/frontend
 COPY --chown=ologicos:ologicos --from=builder /app/core/frontend/dist ./core/frontend/dist
+COPY --chown=ologicos:ologicos --from=builder /app/core/frontend/build-modules.json ./core/frontend/build-modules.json
+# Identifiant de l'image : un build de modules fait pour une autre image est ignoré. Dérivé du contenu (même contenu = même identifiant).
+RUN find package.json package-lock.json core modules modules-homelab modules-pro modules-enterprise -type f -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-32 > /tmp/image-id \
+    && install -o ologicos -g ologicos -m 0644 /tmp/image-id /app/.image-id && rm /tmp/image-id \
+    && mkdir -p /srv/ologicos/builds && chown -R ologicos:ologicos /srv/ologicos
 USER ologicos
 VOLUME ["/data/ologicos"]
 EXPOSE 3000 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD curl -fsS http://127.0.0.1:3000/api/health >/dev/null || exit 1
-CMD ["node", "core/backend/src/server.js"]
+# Superviseur : lance le build de modules actif (ou l'image) et revient en arrière si un lot échoue.
+CMD ["node", "core/backend/scripts/docker-supervisor.mjs"]

@@ -1,4 +1,4 @@
-import { readFile, rm, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listReleases, toRelease, UpdaterError, REPO_RE } from './github.js';
@@ -6,7 +6,8 @@ import { classify, isEligible, pickLatest, inWindow, isValidTag, clean } from '.
 import { createHistory } from './history.js';
 import { createState } from './state.js';
 import { createBackup } from './backup.js';
-import { writePending, readJson, clearState, pendingFile, resultFile, holdFile, spawnWatchdog, watchdogStrategy } from './watchdog.js';
+import { watchdogStrategy } from './watchdog.js';
+import { switchover, resumePending } from './switchover.js';
 import { isWin } from './strategies/platform.js';
 import * as standalone from './strategies/standalone.js';
 import { dockerAvailable, triggerWebhook } from './strategies/docker.js';
@@ -24,6 +25,7 @@ export function createUpdater({
   settings, db = null, bus, integrations = null, log = console, config = {}, emitProgress = () => {}, emitAvailable = () => {},
   rootDir = config.updaterRootDir || DEFAULT_ROOT, githubBase, dispatcher, fetchImpl, exit = () => setTimeout(() => process.exit(0), 1500), timers = true, allowAnyHost = false,
   history = createHistory({ db }), state = createState({ db }), autoAllowed = () => true,
+  getModules = () => null, // catalogue de modules (modules-catalog) : conforme les modules optionnels du staging avant le build
 }) {
   rootDir = path.resolve(rootDir); // DEFAULT_ROOT finit par `/` ; utilisé aussi par le chien de garde (`${rootDir}.failed`)
   const mode = config.deploymentMode || 'standalone'; // docker | standalone | git
@@ -147,7 +149,7 @@ export function createUpdater({
     await standalone.preflight({ rootDir, mode });
     // Vérifié avant toute bascule : pas de mise à jour si le rollback automatique ne pourrait pas s'exécuter.
     const strategy = await watchdogStrategy({ restartMode: config.updaterRestart });
-    const { staging, previous, stateDir } = dirs;
+    const { staging } = dirs; let lock = null;
     await rm(staging, { recursive: true, force: true });
     try {
       if (c.backupBeforeUpdate) {
@@ -158,39 +160,21 @@ export function createUpdater({
       await progress(historyId, 'downloading', mode === 'git' ? 'git fetch --tags + checkout' : 'Téléchargement de l\'archive de la release');
       if (mode === 'git') await standalone.checkoutTag({ rootDir, staging, tag: rel.tagName });
       else await downloadRelease({ rel, staging, log1 });
-      await progress(historyId, 'building', 'npm ci && npm run build (staging)');
-      await standalone.buildStaging({ staging, onLog: log1 });
+      const mods = await getModules()?.prepareCoreStaging({ staging, onLog: log1 });
+      if (mods) lock = mods.lock;
+      await progress(historyId, 'building', `npm ${mods?.changed ? 'install' : 'ci'} && npm run build (staging)`);
+      await standalone.buildStaging({ staging, onLog: log1, relock: mods?.changed === true });
       const built = await standalone.verifyStaging({ staging });
       if (clean(built) !== rel.version && clean(built) !== clean(rel.tagName)) await log1(`Avertissement : version du paquet (${built}) ≠ tag ${rel.tagName}`);
-      await standalone.carryOver({ rootDir, staging });
+      await standalone.carryOver({ rootDir, staging, exclude: mods?.removed ?? [] });
     } catch (e) {
       await rm(staging, { recursive: true, force: true }).catch(() => {});
       await log1('Staging supprimé : l\'instance en cours est intacte');
       throw e;
     }
     await progress(historyId, 'switching', 'Bascule atomique du répertoire applicatif');
-    await mkdir(stateDir, { recursive: true, mode: 0o700 });
-    await clearState(stateDir);
-    // Windows : le dossier en service ne peut pas être renommé par ce processus ; le chien de garde le fera, serveur arrêté.
-    if (!offlineSwap) await standalone.swap({ rootDir, staging, previous });
-    await writePending(stateDir, {
-      ...(offlineSwap ? { offlineSwap: true, stagingDir: staging } : {}),
-      from: current, to: rel.version, tag: rel.tagName, historyId, rootDir, previousDir: previous, healthUrl,
-      ...(config.updaterHealthFile ? { healthFile: config.updaterHealthFile, expectVersion: rel.version } : {}), // satellite : pas de port, santé = reconnexion au maître
-      restart: { mode: config.updaterRestart || 'exit', target: config.updaterRestartTarget || '' },
-      startDelayMs: config.updaterStartDelayMs ?? 5000, timeoutMs: (config.updaterHealthTimeoutS ?? 30) * 1000, pid: null, switchedAt: new Date().toISOString(),
-    });
-    if (offlineSwap) {
-      try {
-        await writeFile(holdFile(stateDir), '', { mode: 0o600 });
-        await spawnWatchdog({ stateDir, strategy });
-      } catch (e) { // rien n'a été basculé : on libère le lanceur et l'instance en cours reste intacte
-        await rm(holdFile(stateDir), { force: true }).catch(() => {});
-        await rm(staging, { recursive: true, force: true }).catch(() => {});
-        await clearState(stateDir);
-        throw new UpdaterError('WATCHDOG_UNAVAILABLE');
-      }
-    } else try { await spawnWatchdog({ stateDir, strategy }); } catch (e) { await log1('Chien de garde non démarré : restauration manuelle requise en cas d\'échec'); log.error?.({ code: e.code }, 'Chien de garde non démarré'); }
+    await switchover({ rootDir, dirs, strategy, offlineSwap, config, healthUrl, log, onLog: log1,
+      pending: { kind: 'core', from: current, to: rel.version, tag: rel.tagName, historyId, ...(lock ? { lock } : {}) } });
     await progress(historyId, 'restarting', 'Redémarrage du service (surveillance /api/health pendant 30 s)');
     bus?.emit({ type: 'system.update.restarting', severity: 'info', persist: true, payload: { from: current, to: rel.version } });
     exit();
@@ -239,29 +223,16 @@ export function createUpdater({
     const saved = await state.get('last').catch(() => null);
     if (saved) { latest = saved.latest ? { ...saved.latest } : null; checkedAt = saved.checkedAt ? new Date(saved.checkedAt) : null; lastError = saved.lastError ?? null; }
     if (latest && classify(current, latest.version) === null) latest = null; // déjà à jour
-    const { stateDir } = dirs;
-    const result = await readJson(resultFile(stateDir));
-    const pending = await readJson(pendingFile(stateDir));
-    if (result) {
-      await finalize({ historyId: result.historyId ?? pending?.historyId, status: result.status === 'ok' ? 'completed' : 'rolled_back', to: pending?.to });
-      await clearState(stateDir);
-    } else if (pending) {
-      await writePending(stateDir, { ...pending, pid: process.pid }).catch(() => {});
-      let n = 0;
-      pollTimer = setInterval(async () => {
-        const r = await readJson(resultFile(stateDir));
-        if (r || ++n > 60) {
-          clearInterval(pollTimer); pollTimer = null;
-          if (r) { await finalize({ historyId: r.historyId ?? pending.historyId, status: r.status === 'ok' ? 'completed' : 'rolled_back', to: pending.to }); await clearState(stateDir); }
-        }
-      }, 2000);
-      pollTimer.unref?.();
-    } else {
-      // Mode Docker / crash : une entrée restée « running » est terminée si la version cible est atteinte.
-      for (const h of await history.list({ limit: 5 })) {
-        if (h.status !== 'running') continue;
-        await finalize({ historyId: h.id, status: clean(h.to) === current ? 'completed' : 'failed', to: h.to });
-      }
+    const resumed = await resumePending({ stateDir: dirs.stateDir, kind: 'core', setTimer: (t) => { pollTimer = t; },
+      onResult: async ({ ok, pending, historyId }) => {
+        if (ok && pending?.lock) await getModules()?.commitLock(pending.lock).catch((e) => log.warn?.({ code: e.code }, 'État des modules non enregistré'));
+        await finalize({ historyId, status: ok ? 'completed' : 'rolled_back', to: pending?.to });
+      } });
+    if (resumed !== 'none') return; // en cours de surveillance, clôturée, ou bascule d'un lot de modules (modules-catalog)
+    // Mode Docker / crash : une entrée restée « running » est terminée si la version cible est atteinte.
+    for (const h of await history.list({ limit: 5 })) {
+      if (h.status !== 'running') continue;
+      await finalize({ historyId: h.id, status: clean(h.to) === current ? 'completed' : 'failed', to: h.to });
     }
   }
 

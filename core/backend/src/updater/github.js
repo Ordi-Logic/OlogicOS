@@ -18,22 +18,20 @@ const headers = (token) => ({
 const drain = (body) => body.dump?.().catch(() => {});
 
 /**
- * Liste les releases du dépôt (hôte fixe api.github.com). `base`/`dispatcher` ne servent qu'aux tests.
+ * GET sur l'API GitHub (hôte fixe api.github.com). `base`/`dispatcher` ne servent qu'aux tests.
  * Codes : REPO_INVALID, AUTH (401/403 sans quota épuisé), RATE_LIMIT, NOT_FOUND, UPSTREAM, TIMEOUT.
  */
-export async function listReleases({ repo, token, signal, base = API, dispatcher, timeoutMs = 15_000 }) {
+export async function githubGet({ repo, path, token, accept, as = 'json', signal, base = API, dispatcher, timeoutMs = 15_000 }) {
   if (!REPO_RE.test(repo ?? '')) throw new UpdaterError('REPO_INVALID');
   try {
-    const res = await request(`${base}/repos/${repo}/releases?per_page=30`, {
-      method: 'GET', headers: headers(token), dispatcher,
+    const res = await request(`${base}/repos/${repo}/${path}`, {
+      method: 'GET', headers: { ...headers(token), ...(accept ? { accept } : {}) }, dispatcher,
       signal: signal ?? AbortSignal.timeout(timeoutMs), headersTimeout: timeoutMs, bodyTimeout: timeoutMs,
     });
     if (res.statusCode === 200) {
       const len = Number(res.headers['content-length'] ?? 0);
       if (len > MAX_JSON) { await drain(res.body); throw new UpdaterError('UPSTREAM'); }
-      const data = await res.body.json();
-      if (!Array.isArray(data)) throw new UpdaterError('UPSTREAM');
-      return data;
+      return as === 'text' ? await res.body.text() : await res.body.json();
     }
     await drain(res.body);
     if (res.statusCode === 404) throw new UpdaterError('NOT_FOUND', 404);
@@ -45,6 +43,13 @@ export async function listReleases({ repo, token, signal, base = API, dispatcher
     if (e?.name === 'TimeoutError' || e?.name === 'AbortError' || /timeout/i.test(e?.code ?? '')) throw new UpdaterError('TIMEOUT', 504);
     throw new UpdaterError('UPSTREAM', 502);
   }
+}
+
+/** Liste les releases du dépôt (voir `githubGet` pour les codes d'erreur). */
+export async function listReleases(opts) {
+  const data = await githubGet({ ...opts, path: 'releases?per_page=30' });
+  if (!Array.isArray(data)) throw new UpdaterError('UPSTREAM');
+  return data;
 }
 
 /** Projection normalisée d'une release GitHub (aucun champ superflu). */

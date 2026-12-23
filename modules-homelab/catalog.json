@@ -28,19 +28,6 @@
       "category": "network"
     },
     {
-      "id": "docker-manager",
-      "name": {
-        "fr": "Docker Manager (multi-hôtes)",
-        "en": "Docker Manager (multi-host)"
-      },
-      "description": {
-        "fr": "Supervision et administration de moteurs Docker locaux ou distants (SSH, socket local, proxy TCP) : conteneurs, stacks Compose, logs, images, volumes et réseaux",
-        "en": "Monitor and administer local or remote Docker engines (SSH, local socket, TCP proxy): containers, Compose stacks, logs, images, volumes and networks"
-      },
-      "version": "1.0.0",
-      "category": "virtualization"
-    },
-    {
       "id": "ftp-server",
       "name": {
         "fr": "Serveur FTP / FTPS",
@@ -104,19 +91,6 @@
       },
       "version": "1.0.0",
       "category": "media"
-    },
-    {
-      "id": "linux-host-monitor",
-      "name": {
-        "fr": "Linux Host Monitor (hôtes distants)",
-        "en": "Linux Host Monitor (remote hosts)"
-      },
-      "description": {
-        "fr": "Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus et redémarrage",
-        "en": "Agentless (SSH) monitoring and maintenance of Linux machines: metrics, updates, systemd services, processes and reboot"
-      },
-      "version": "1.0.0",
-      "category": "system"
     },
     {
       "id": "network-scanner",

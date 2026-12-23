@@ -9,6 +9,7 @@ const PROTOCOLS = new Set(['http', 'https', 'tcp', 'udp']);
 const SUBDOMAIN_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const MIDDLEWARE_RE = /^[A-Za-z][A-Za-z0-9_.@-]{0,60}$/;
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$|^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}$/;
+const ITEM_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const validPort = (n) => (Number.isInteger(n) && n > 0 && n <= 65535 ? n : null);
 const keyOf = (moduleId, instanceId, exposeId) => `${moduleId}:${instanceId}:${exposeId}`;
 
@@ -89,6 +90,14 @@ export function createExposureService({ registry, listInstances, store, bus = nu
     return nodeAddress(executionNodes(inst)[0] ?? null);
   }
 
+  /** Éléments d'une exposition `dynamic` (ex. un par projet hébergé) ; un module défaillant n'en propose aucun. */
+  async function dynamicItems(entry, inst) {
+    try {
+      const items = await entry.handlers?.exposures?.(inst);
+      return (Array.isArray(items) ? items : []).filter((i) => i && ITEM_RE.test(i.id)).slice(0, 100);
+    } catch { return []; }
+  }
+
   async function resolveTarget(exp, inst, manifest) {
     const cfg = inst.config ?? {};
     if (exp.urlField) {
@@ -126,6 +135,20 @@ export function createExposureService({ registry, listInstances, store, bus = nu
       for (const inst of await listInstances({ moduleId: id })) {
         for (const exp of e.manifest.exposes) {
           if (!PROTOCOLS.has(exp.protocol)) continue;
+          if (exp.dynamic) {
+            for (const item of await dynamicItems(e, inst)) {
+              const port = validPort(Number(item.port));
+              if (!port) continue;
+              const host = typeof item.host === 'string' && HOST_RE.test(item.host.toLowerCase()) ? item.host.toLowerCase() : null;
+              const sub = SUBDOMAIN_RE.test(item.subdomain ?? '') ? item.subdomain : null;
+              out.push({
+                moduleId: id, instanceId: String(inst.id), instanceName: inst.name, exposeId: item.id, label: String(item.label ?? item.id).slice(0, 80),
+                protocol: exp.protocol, port, path: exp.path ?? null, healthPath: exp.healthPath ?? null,
+                ...fromIntent(intents.get(keyOf(id, String(inst.id), item.id)) ?? {}, { host, subdomain: sub }), instanceEnabled: inst.enabled !== false,
+              });
+            }
+            continue;
+          }
           const intent = intents.get(keyOf(id, String(inst.id), exp.id)) ?? {};
           const { host, port, protocol = exp.protocol } = await resolveTarget(exp, inst, e.manifest);
           // Port non configuré sur cette instance (ex. site sans HTTPS) : rien à proposer.
@@ -151,7 +174,13 @@ export function createExposureService({ registry, listInstances, store, bus = nu
     /** Enregistre l'intention (valide l'`exposeId` contre le manifeste) puis notifie les fournisseurs. */
     async setIntent(moduleId, instanceId, exposeId, input) {
       const entry = registry.get(moduleId);
-      if (!isCore(moduleId, String(instanceId), exposeId) && (entry?.status !== 'loaded' || !entry.manifest?.exposes?.some((x) => x.id === exposeId))) throw Object.assign(new Error('Exposition inconnue'), { code: 'NOT_FOUND' });
+      const declared = entry?.status === 'loaded' ? entry.manifest?.exposes ?? [] : [];
+      let known = isCore(moduleId, String(instanceId), exposeId) || declared.some((x) => !x.dynamic && x.id === exposeId);
+      if (!known && declared.some((x) => x.dynamic)) {
+        const inst = (await listInstances({ moduleId })).find((i) => String(i.id) === String(instanceId));
+        known = !!inst && (await dynamicItems(entry, inst)).some((i) => i.id === exposeId);
+      }
+      if (!known) throw Object.assign(new Error('Exposition inconnue'), { code: 'NOT_FOUND' });
       const intent = { moduleId, instanceId: String(instanceId), exposeId, ...normalizeIntent(input) };
       await store.set(intent);
       bus?.emit({ type: EXPOSURE_EVENT, severity: 'info', payload: { moduleId, instanceId: intent.instanceId, exposeId, enabled: intent.enabled } });

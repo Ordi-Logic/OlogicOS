@@ -246,7 +246,8 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             moduleId: manifest.id,
             router: scope,
             // Seuls les connecteurs déclarés dans module.json sont accessibles (moindre privilège).
-            connectors: connectors ? connectors.forModule(manifest.connectors ?? []) : {},
+            // `exec` dans un conteneur : réservé aux modules qui ont déjà l'accès fédéré aux hôtes Docker.
+            connectors: connectors ? connectors.forModule(manifest.connectors ?? [], { dockerExec: manifest.permissions?.includes('docker:federate') === true }) : {},
             db: createScopedDb(db, manifest.id, { buffer: writeBuffer, buffered: new Set((manifest.collections ?? []).map((c) => c.name)) }),
             events: {
               /** emit(type, payload, { instanceId, severity, persist }) — ne jamais mettre de secret dans payload. */
@@ -445,7 +446,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
 
         // onInstanceDisabled / onInstanceRemoved (facultatifs) : libération des ressources en mémoire d'une instance.
         // instanceHostname (facultatif) : hostname connu de la machine supervisée, alias de l'instance pour les outils MCP.
-        const handlers = { jobs: returned?.jobs ?? {}, mcp: returned?.mcp ?? {}, onInstanceDisabled: returned?.onInstanceDisabled ?? null, onInstanceRemoved: returned?.onInstanceRemoved ?? null, instanceHostname: returned?.instanceHostname ?? null };
+        const handlers = { jobs: returned?.jobs ?? {}, mcp: returned?.mcp ?? {}, onInstanceDisabled: returned?.onInstanceDisabled ?? null, onInstanceRemoved: returned?.onInstanceRemoved ?? null, instanceHostname: returned?.instanceHostname ?? null, exposures: returned?.exposures ?? null };
         for (const j of manifest.jobs ?? []) if (typeof handlers.jobs[j.handler] !== 'function') throw new Error(`handler de job introuvable : ${j.handler}`);
         for (const t of manifest.mcp?.tools ?? []) if (typeof handlers.mcp[t.handler] !== 'function') throw new Error(`handler MCP introuvable : ${t.handler}`);
         for (const r of manifest.mcp?.resources ?? []) if (typeof handlers.mcp[r.handler] !== 'function') throw new Error(`handler de ressource MCP introuvable : ${r.handler}`);

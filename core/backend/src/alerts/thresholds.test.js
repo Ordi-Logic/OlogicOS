@@ -37,7 +37,7 @@ test('truenas : température disque (50 °C par défaut, surchargeable)', () => 
 });
 
 test('linux-host-monitor : seuil d\'occupation disque (85 % par défaut, surchargeable)', async () => {
-  const { transitions } = await import('../../../../modules-homelab/linux-host-monitor/backend/collect.js');
+  const { transitions } = await import('../../../../modules/linux-host-monitor/backend/collect.js');
   const run = (diskHighPct) => {
     const emitted = [];
     const st = { diskHigh: new Set(), rebootRequired: false, failedUnits: new Set(), ...(diskHighPct ? { diskHighPct } : {}) };

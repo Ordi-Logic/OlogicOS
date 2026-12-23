@@ -41,17 +41,18 @@ export function createConnectors({ log, overrides = {}, options = {} } = {}) {
      * Vue restreinte aux connecteurs déclarés dans module.json (moindre privilège).
      * Accéder à un connecteur non déclaré lève une erreur explicite.
      */
-    forModule(declared = []) {
+    forModule(declared = [], { dockerExec = false } = {}) {
       const allowed = new Set(declared);
+      const give = (name) => (name === 'docker' && !dockerExec && all.docker ? { ...all.docker, client: (target) => { const { exec, ...rest } = all.docker.client(target); return rest; } } : all[name]);
       return new Proxy({}, {
         get(_, name) {
           if (typeof name !== 'string' || !CONNECTOR_NAMES.includes(name)) return undefined;
           if (!allowed.has(name)) throw new Error(`Connecteur « ${name} » non déclaré dans module.json (connectors)`);
-          return all[name];
+          return give(name);
         },
         has: (_, name) => allowed.has(name),
         ownKeys: () => [...allowed],
-        getOwnPropertyDescriptor: (_, name) => (allowed.has(name) ? { enumerable: true, configurable: true, value: all[name] } : undefined),
+        getOwnPropertyDescriptor: (_, name) => (allowed.has(name) ? { enumerable: true, configurable: true, value: give(name) } : undefined),
       });
     },
     /** Diagnostic des pools (rest/ssh/snmp) : compteurs uniquement, jamais d'hôte ni d'identifiant. */

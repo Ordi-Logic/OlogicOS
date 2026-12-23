@@ -1,0 +1,44 @@
+# Node.js / PM2 (édition Pro)
+
+Déploie et administre des applications Node.js exécutées par PM2, sur un hôte Linux ou dans un conteneur Docker.
+
+## Machine cible
+Une instance désigne une machine **déjà déclarée** dans OlogicOS ; aucun identifiant n'est ressaisi ni copié. Seules les machines visibles par l'utilisateur sont proposées, et le serveur le revérifie à l'enregistrement.
+
+| Machine choisie | Modes | Ce qui est préparé automatiquement |
+| :--- | :--- | :--- |
+| Linux (SSH) | Natif | Node.js (dépôt NodeSource), PM2, unzip, démarrage systemd. root ou `sudo` sans mot de passe ; apt ou dnf. |
+| Linux (SSH) | Docker | Image `ologicos-pm2:<version>` et conteneur dédié ; utilisateur membre du groupe `docker`. |
+| Hôte Docker (Docker Manager : socket local, SSH ou TCP/TLS) | Docker | Image officielle `node`, conteneur dédié, puis PM2 installé dans le conteneur (accès Internet requis). |
+
+La préparation démarre seule dès que l'instance a une machine (au plus tard au relevé suivant, ou à l'ouverture de l'instance), avec la sortie en direct. Une machine déjà prête n'est pas modifiée. Un échec n'est pas relancé seul : bouton « Réessayer ». Changer de machine ou de réglages de conteneur relance la préparation (le conteneur est recréé, les projets sont conservés). Sur une machine Linux, elle installe des paquets avec les droits root (compte root ou `sudo` sans mot de passe). L'onglet « Hôte » permet de vérifier et de réinstaller.
+
+Les projets vivent dans le volume `<conteneur>-apps`, conservé quand le conteneur est recréé.
+
+## Plusieurs projets
+Une instance héberge autant de projets que voulu (« + Nouveau projet »), chacun avec ses versions, son `.env`, ses réglages PM2 et son port. Au premier déploiement, le port est le `PORT` du `.env` s'il existe, sinon le premier libre à partir de 3000 ; il est transmis au projet dans la variable `PORT`. Deux projets ne peuvent pas avoir le même port.
+
+En mode Docker « bridge », le port doit être publié par le conteneur (défaut : 3000 à 3019). Après un changement de ports, recréez le conteneur.
+
+## Exposition Traefik
+Par projet, dans l'onglet « PM2 » : sous-domaine, domaine, HTTPS. Rien n'est exposé sans activation. La demande est appliquée par le module Traefik (resynchronisation sous une minute). Avec un socket Docker local, l'adresse de la machine est inconnue : saisissez-la. Traefik doit pouvoir joindre la machine sur le port du projet.
+
+## Déployer
+Onglet « Déploiement » : nom de l'application et archive `.zip` (100 Mo maximum), avec `package.json` à la racine ou dans un dossier unique, sans `node_modules`.
+
+Étapes : contrôle de l'archive, envoi, extraction, liens vers les données partagées, `npm ci` (ou `npm install`), script de construction facultatif, bascule, démarrage PM2, observation. Si l'application s'arrête ou redémarre pendant l'observation, la version précédente est rétablie. Cinq versions sont conservées.
+
+Les **dossiers persistants** (ex. `uploads`) et le `.env` survivent aux versions. Le `.env` de la première archive amorce le fichier partagé ; ensuite celui de l'hôte fait foi.
+
+## `.env`
+Édition clé/valeur ou texte, commentaires préservés. Les valeurs sont masquées ; les révéler est audité (fichier complet : administrateur). Un `viewer` ne voit que les noms. Redémarrez l'application après modification. Elle doit charger son `.env` elle-même, ou activez « Charger le `.env` au lancement » (fichier Node.js uniquement, Node ≥ 20.6).
+
+## PM2
+Fichier Node.js (`fork` ou `cluster`) ou script npm (`fork` seulement), instances, limite mémoire, redémarrage cron, arguments, variables non secrètes. L'onglet « État » montre aussi les processus PM2 lancés hors du module (démarrer, arrêter, redémarrer, recharger).
+
+## Limites
+- Hôte Docker : une commande qui dépasse son délai n'est pas tuée dans le conteneur (les installations, constructions et scripts sont bornés par `timeout`).
+- Non délégable aux satellites.
+- Les journaux affichés masquent les valeurs du `.env` de six caractères ou plus ; une valeur transformée par l'application n'est pas reconnue.
+- Les scripts de `package.json` et d'installation exécutent le code du projet avec les droits de l'utilisateur de la machine (ou du conteneur) : ne déployez que des archives de confiance.
+- Supprimer l'instance dans OlogicOS ne supprime rien sur l'hôte.

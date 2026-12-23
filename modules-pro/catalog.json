@@ -119,6 +119,19 @@
       "category": "server"
     },
     {
+      "id": "nodejs-pm2",
+      "name": {
+        "fr": "Node.js / PM2",
+        "en": "Node.js / PM2"
+      },
+      "description": {
+        "fr": "Déployez et administrez des applications Node.js gérées par PM2, sur un hôte Linux ou dans Docker",
+        "en": "Deploy and manage Node.js applications run by PM2, on a Linux host or in Docker"
+      },
+      "version": "1.0.0",
+      "category": "admin"
+    },
+    {
       "id": "postgres-manager",
       "name": {
         "fr": "PostgreSQL Manager",

@@ -5,7 +5,7 @@ import { apiFetch, ApiError } from '../auth/session';
 import { useInstances, useModules } from '../sdk/data';
 import { HudPanel, inputClass } from './ui';
 
-interface Entry { moduleId: string; instanceId: string; exposeId: string; protocol: string; port: number | null; subdomain: string | null; domain?: string | null; tls: boolean; middlewares: string[]; requested: boolean; canManage: boolean; host: string | null; hostOverride: string | null; publicPort: number | null }
+interface Entry { moduleId: string; instanceId: string; exposeId: string; label?: string | { fr: string; en: string }; protocol: string; port: number | null; subdomain: string | null; domain?: string | null; tls: boolean; middlewares: string[]; requested: boolean; canManage: boolean; host: string | null; hostOverride: string | null; publicPort: number | null }
 
 export function ExposurePanel({ moduleId, instanceId, canWrite }: { moduleId: string; instanceId: string; canWrite: boolean }) {
   const { t } = useTranslation();
@@ -35,6 +35,7 @@ export function ExposurePanel({ moduleId, instanceId, canWrite }: { moduleId: st
         <div key={x.exposeId} className="flex flex-wrap items-center gap-2 text-sm">
           <label className="flex flex-1 items-center gap-2">
             <input type="checkbox" checked={x.requested} disabled={!canWrite || !x.canManage} onChange={(e) => void save(x, { enabled: e.target.checked })} />
+            {entries.length > 1 && typeof x.label === 'string' && <strong>{x.label}</strong>}
             {t('exposure.enable', { protocol: x.protocol, port: x.port ?? '?' })}
           </label>
           {x.protocol === 'tcp' || x.protocol === 'udp' ? (

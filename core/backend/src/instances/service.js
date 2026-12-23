@@ -3,7 +3,8 @@ import { validateConfig, isSecretField } from './validate.js';
 import { fieldsOfSlot, slotFor } from '../vault/slots.js';
 import { vaultError } from '../vault/errors.js';
 import { delegable } from '../satellites/delegable.js';
-import { isVisibility } from '../auth/ownership.js';
+import { canSee, isVisibility } from '../auth/ownership.js';
+import { canAccessModule } from '../auth/access.js';
 import { executionNodes, missingNodes, normalizePlacement, pickActive, nodesOf, placementOf } from '../cluster/placement.js';
 
 const httpError = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
@@ -190,6 +191,17 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     return out;
   }
 
+  /** Champs `instanceRef` : un utilisateur ne peut désigner qu'un hôte fédéré qu'il voit (le module l'utilisera sans contexte utilisateur). */
+  async function assertRefs(manifest, config, user, previous = {}) {
+    for (const f of manifest.instanceConfig.schema) {
+      const value = config[f.key];
+      if (!f.instanceRef || value === undefined || value === '' || value === previous[f.key]) continue;
+      const target = await instances.findById(String(value)).catch(() => null);
+      const federated = target && f.instanceRef.some((kind) => registry.get(target.moduleId)?.manifest?.federation?.[kind]);
+      if (!federated || (user && (!canAccessModule(user, target.moduleId) || !canSee(user, target)))) throw httpError(400, 'Configuration invalide', [`${f.key}: hôte introuvable`]);
+    }
+  }
+
   /** `draft` : secrets requis non fournis tolérés, l'instance est forcée désactivée (l'humain complète les secrets dans l'UI). */
   /** Toutes les validations de création SANS rien écrire (ni consommer de quota) : sert aussi de test à blanc avant approbation. */
   async function validateCreate(moduleId, body = {}, { draft = false, user = null } = {}) {
@@ -204,6 +216,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     if (bound) Object.assign(config, bound.publicValues);
     if (bound && user) vault.assertTargets(user, manifest, { ...config, ...bound.values }, bound.entries);
     assertFeatures(manifest, config);
+    await assertRefs(manifest, config, user);
     visibilityInput(body.visibility);
     if (await instances.findByName(moduleId, name)) throw httpError(409, `Une instance « ${name} » existe déjà pour ${moduleId}`);
     checkTags(body.tags);
@@ -307,6 +320,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       }
       if (errors.length) throw httpError(400, 'Configuration invalide', errors);
       if (patch.config !== undefined) assertFeatures(manifest, { ...inst.config, ...config });
+      await assertRefs(manifest, config, user, inst.config);
       if (rebinding) {
         const added = activeBindings(changes);
         const bound = await vault.resolveBindings(manifest, added, { user });

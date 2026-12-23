@@ -1,0 +1,337 @@
+{
+  "id": "traefik",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "router",
+  "category": "network",
+  "connectors": [
+    "docker",
+    "ssh",
+    "rest",
+    "net"
+  ],
+  "permissions": [
+    "docker:federate",
+    "ssh:federate",
+    "exposure:read"
+  ],
+  "targetKey": "hostRef",
+  "instanceConfig": {
+    "autoGenerateFromSchema": false,
+    "schema": [
+      {
+        "key": "mode",
+        "type": "select",
+        "label": "module.fields.mode",
+        "options": [
+          "docker",
+          "native"
+        ],
+        "default": "docker",
+        "target": true
+      },
+      {
+        "key": "hostRef",
+        "type": "string",
+        "label": "module.fields.hostRef",
+        "required": true,
+        "target": true
+      },
+      {
+        "key": "apiHost",
+        "type": "string",
+        "label": "module.fields.apiHost",
+        "target": true
+      },
+      {
+        "key": "version",
+        "type": "string",
+        "label": "module.fields.version",
+        "default": "3.5.0"
+      },
+      {
+        "key": "httpPort",
+        "type": "number",
+        "label": "module.fields.httpPort",
+        "default": 80
+      },
+      {
+        "key": "httpsPort",
+        "type": "number",
+        "label": "module.fields.httpsPort",
+        "default": 443
+      },
+      {
+        "key": "apiPort",
+        "type": "number",
+        "label": "module.fields.apiPort",
+        "default": 8099,
+        "target": true
+      },
+      {
+        "key": "apiPassword",
+        "type": "secret",
+        "label": "module.fields.apiPassword",
+        "required": true,
+        "encrypted": true
+      },
+      {
+        "key": "baseDomain",
+        "type": "string",
+        "label": "module.fields.baseDomain"
+      },
+      {
+        "key": "autoExpose",
+        "type": "boolean",
+        "label": "module.fields.autoExpose",
+        "default": true
+      },
+      {
+        "key": "insecureUpstream",
+        "type": "boolean",
+        "label": "module.fields.insecureUpstream",
+        "default": false
+      },
+      {
+        "key": "acmeChallenge",
+        "type": "select",
+        "label": "module.fields.acmeChallenge",
+        "options": [
+          "none",
+          "http",
+          "tls",
+          "dns"
+        ],
+        "default": "none"
+      },
+      {
+        "key": "acmeEmail",
+        "type": "string",
+        "label": "module.fields.acmeEmail"
+      },
+      {
+        "key": "dnsProvider",
+        "type": "select",
+        "label": "module.fields.dnsProvider",
+        "options": [
+          "cloudflare",
+          "digitalocean",
+          "hetzner",
+          "gandiv5",
+          "duckdns"
+        ]
+      },
+      {
+        "key": "dnsToken",
+        "type": "secret",
+        "label": "module.fields.dnsToken",
+        "encrypted": true
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "health",
+      "handler": "health",
+      "defaultInterval": "60s",
+      "configurable": true
+    }
+  ],
+  "events": [
+    "traefik.applied",
+    "traefik.apply_failed",
+    "traefik.unhealthy",
+    "traefik.recovered",
+    "traefik.cert_expiring"
+  ],
+  "alertDefinitions": [
+    {
+      "eventKey": "traefik.unhealthy",
+      "label": {
+        "fr": "Traefik en défaut",
+        "en": "Traefik unhealthy"
+      },
+      "description": {
+        "fr": "API injoignable ou routes en erreur.",
+        "en": "API unreachable or routes in error."
+      },
+      "defaultSeverity": "warning"
+    },
+    {
+      "eventKey": "traefik.apply_failed",
+      "label": {
+        "fr": "Application de la configuration échouée",
+        "en": "Configuration apply failed"
+      },
+      "description": {
+        "fr": "La configuration n'a pas pu être appliquée.",
+        "en": "The configuration could not be applied."
+      },
+      "defaultSeverity": "warning"
+    },
+    {
+      "eventKey": "traefik.cert_expiring",
+      "label": {
+        "fr": "Certificat bientôt expiré",
+        "en": "Certificate expiring soon"
+      },
+      "description": {
+        "fr": "Un certificat ACME expire dans moins de 14 jours.",
+        "en": "An ACME certificate expires in less than 14 days."
+      },
+      "defaultSeverity": "warning"
+    }
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "traefik_get_status",
+        "description": "Returns install state, health and published routes of a Traefik instance.",
+        "handler": "getStatus",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "traefik_list_objects",
+        "description": "Lists manually defined routers, services and middlewares.",
+        "handler": "listObjects",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "traefik_apply",
+        "description": "Re-renders and pushes the configuration of an already installed Traefik (never installs).",
+        "handler": "apply",
+        "destructive": false,
+        "timeoutSec": 600,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "traefik_add_router",
+        "description": "Creates or updates a route: host names to a backend URL (or an existing service).",
+        "handler": "addRouter",
+        "destructive": false,
+        "timeoutSec": 600,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,50}$"
+            },
+            "hosts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 253
+              },
+              "minItems": 1,
+              "maxItems": 5
+            },
+            "url": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "service": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,50}$"
+            },
+            "tls": {
+              "type": "boolean"
+            },
+            "pathPrefix": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "middlewares": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,50}$"
+              },
+              "maxItems": 10
+            }
+          },
+          "required": [
+            "name",
+            "hosts"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "traefik_delete_router",
+        "description": "Deletes a manually defined route.",
+        "handler": "deleteRouter",
+        "destructive": true,
+        "timeoutSec": 600,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,50}$"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "copilot": {
+    "recipes": [
+      {
+        "id": "publish-service",
+        "description": "Publier un service derrière Traefik et vérifier son état",
+        "triggers": [
+          "publie ce service avec traefik",
+          "ajoute un reverse proxy",
+          "expose ce site en https",
+          "publish this service",
+          "add a traefik route"
+        ],
+        "tools": [
+          "ologicos_list_instances",
+          "traefik_get_status",
+          "traefik_list_objects",
+          "traefik_add_router"
+        ],
+        "steps": [
+          "Identifier l'instance Traefik avec ologicos_list_instances puis lire traefik_get_status (installée, saine).",
+          "Lire traefik_list_objects pour éviter un doublon de nom ou d'hôte.",
+          "Créer la route avec traefik_add_router (nom, hôtes, URL amont).",
+          "Relire traefik_get_status pour confirmer qu'aucune route n'est en erreur."
+        ]
+      }
+    ]
+  },
+  "ui": {
+    "widget": {
+      "supportsAggregate": true,
+      "defaultMultiInstanceMode": "auto",
+      "minStackedHeight": 3
+    },
+    "workspace": {},
+    "settings": {}
+  }
+}

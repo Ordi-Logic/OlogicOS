@@ -81,6 +81,8 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
       create: async () => { throw Object.assign(new Error('Création d\'instance : console du maître seulement'), { code: 'UNAVAILABLE_ON_SATELLITE' }); },
       remove: async () => { throw Object.assign(new Error('Suppression d\'instance : console du maître seulement'), { code: 'UNAVAILABLE_ON_SATELLITE' }); },
     }),
+    exposure: (moduleId) => ({ list: (o) => svc('exposure', 'list', moduleId, { moduleId: o?.moduleId }), onChange: () => {} }),
+    dockerHosts: (moduleId) => ({ list: () => svc('dockerHosts', 'list', moduleId), resolve: (id) => svc('dockerHosts', 'resolve', moduleId, { id }) }),
     instancesIndex: (moduleId) => ({
       installedModules: () => { if (Date.now() - installedAt > 30_000) refreshInstalled(moduleId).catch(() => {}); return installed; },
       list: ({ moduleId: only } = {}) => svc('instancesIndex', 'list', moduleId, { moduleId: only }),

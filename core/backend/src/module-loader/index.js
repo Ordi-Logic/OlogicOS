@@ -1,4 +1,6 @@
 import { createInstancesIndex } from './instances-index.js';
+import { exposureFacade } from '../exposure/index.js';
+import { createDockerFederation } from '../satellites/docker-federation.js';
 import { readdir, readFile, access } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -19,7 +21,7 @@ import { createDbFederation } from './db-federation.js';
 
 export const SUPPORTED_API_VERSION = 1;
 /** Types d'événements émis par le cœur (catalogue `ctx.catalog`). */
-export const CORE_EVENT_TYPES = ['core.vault.credential_expiring', 'core.vault.credential_expired', 'core.vault.credential_restored', 'core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export', 'core.integration.failed', 'core.integration.recovered', 'core.instance.removed'];
+export const CORE_EVENT_TYPES = ['core.vault.credential_expiring', 'core.vault.credential_expired', 'core.vault.credential_restored', 'core.job.failed', 'core.job.recovered', 'core.snmp.trap', 'core.mcp.audit', 'core.mcp.denied', 'core.export', 'core.integration.failed', 'core.integration.recovered', 'core.instance.removed', 'core.exposure.changed'];
 const RESERVED_IDS = new Set(['ologicos', 'core', 'system', 'api', 'mcp', 'vault']);
 const SCHEMA_URL = new URL('../../../shared/schemas/module.schema.json', import.meta.url);
 
@@ -137,7 +139,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -300,6 +302,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             /** Index lecture seule des cibles (hôte + ports) des instances de tous les modules chargés : sans config ni secret. Sur un satellite : pont vers le maître. */
             ctx.instancesIndex = bridges?.instancesIndex ? bridges.instancesIndex(manifest.id) : createInstancesIndex({ registry, listInstances, getInstanceAny });
           }
+          if (perms.has('exposure:read') && (exposure || bridges?.exposure)) {
+            /** Expositions ACTIVES déclarées par les modules (`exposes[]`, opt-in par instance) : hôte, port, protocole, sous-domaine ; sans config ni secret. Sur un satellite : expositions des instances qu'il exécute. */
+            ctx.exposure = bridges?.exposure ? bridges.exposure(manifest.id) : exposureFacade(exposure, bus);
+          }
           if (usersFacade || bridges?.users) {
             /** Comptes (lecture seule / identification) : maître = repo local ; satellite = pont vers le maître (`satellites/service-gateway.js`), qui borne aux comptes autorisés des instances du satellite. */
             const facade = bridges?.users ? bridges.users(manifest.id) : usersFacade;
@@ -396,6 +402,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           }
           if (perms.has('ssh:federate') && (bridges?.federation || (listInstances && getInstanceAny))) {
             ctx.federation = bridges?.federation ? bridges.federation(manifest.id) : createSshFederation({ registry, listInstances, getInstanceAny });
+          }
+          if (perms.has('docker:federate') && (bridges?.dockerHosts || (listInstances && getInstanceAny))) {
+            /** Hôtes Docker déclarés (`federation.docker`) : `list()` sans secret, `resolve(id)` = cible déchiffrée du connecteur `docker` (backend seul). Équivaut à root sur ces hôtes. Sur un satellite : pont, hôtes assignés à ce satellite seulement. */
+            ctx.dockerHosts = bridges?.dockerHosts ? bridges.dockerHosts(manifest.id) : createDockerFederation({ registry, listInstances, getInstanceAny });
           }
           if (perms.has('storage:access') && (storage || bridges?.storage)) {
             /** Interface de fichiers standard : list / open / test / transfer + politiques. Droits appliqués par le cœur selon l'appelant ({ role } ou { role, ai: true }). */

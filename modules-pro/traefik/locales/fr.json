@@ -1,0 +1,112 @@
+{
+  "module": {
+    "name": "Traefik",
+    "description": "Installer et administrer le reverse proxy Traefik, et publier automatiquement les services OlogicOS.",
+    "fields": {
+      "mode": "Mode d'installation",
+      "hostRef": "Hôte cible",
+      "apiHost": "Adresse de l'API (facultatif)",
+      "version": "Version de Traefik",
+      "httpPort": "Port HTTP",
+      "httpsPort": "Port HTTPS",
+      "apiPort": "Port de l'API",
+      "apiPassword": "Mot de passe de l'API (12 caractères min.)",
+      "baseDomain": "Domaine de base",
+      "autoExpose": "Publier les services exposés",
+      "insecureUpstream": "Accepter les certificats auto-signés en amont",
+      "acmeChallenge": "Certificats Let's Encrypt",
+      "acmeEmail": "E-mail ACME",
+      "dnsProvider": "Fournisseur DNS",
+      "dnsToken": "Jeton DNS"
+    }
+  },
+  "options": {
+    "docker": "Conteneur Docker",
+    "native": "Binaire natif (Linux)",
+    "none": "Aucun (certificat par défaut)",
+    "http": "HTTP-01",
+    "tls": "TLS-ALPN-01",
+    "dns": "DNS-01"
+  },
+  "widget": {
+    "title": "Traefik",
+    "aggregate": "Toutes les instances",
+    "notInstalled": "Non installé",
+    "routes": "{{count}} route(s) publiée(s)",
+    "errors": "{{count}} erreur(s)"
+  },
+  "workspace": {
+    "title": "Traefik",
+    "tabs": {
+      "overview": "Vue d'ensemble",
+      "exposure": "Services exposés",
+      "routes": "Routes manuelles",
+      "logs": "Journaux"
+    },
+    "apply": "Installer / appliquer",
+    "uninstall": "Désinstaller",
+    "confirmUninstall": "Désinstaller Traefik de l'hôte ? Les certificats du volume Docker sont conservés.",
+    "health": "Santé",
+    "published": "Services publiés",
+    "skipped": "Non publiés",
+    "none": "Rien à afficher.",
+    "noInstance": "Sélectionnez une instance.",
+    "refresh": "Actualiser",
+    "subdomain": "Sous-domaine",
+    "expose": "Exposer",
+    "add": "Ajouter la route",
+    "delete": "Supprimer",
+    "name": "Nom",
+    "hosts": "Nom d'hôte",
+    "url": "URL du service",
+    "address": "Adresse amont",
+    "publicPort": "Port d'écoute",
+    "certs": "Certificats",
+    "certDays": "{{days}} jour(s) restant(s)",
+    "middlewares": "Middlewares",
+    "addMiddleware": "Ajouter le middleware",
+    "type": "Type",
+    "username": "Utilisateur",
+    "password": "Mot de passe (12 caractères min.)",
+    "sourceRange": "Réseaux autorisés (CIDR, séparés par des virgules)",
+    "average": "Requêtes par seconde",
+    "prefixes": "Préfixes (séparés par des virgules)"
+  },
+  "settings": {
+    "name": "Nom",
+    "choose": "Choisir un hôte…",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "keep": "Laisser vide pour conserver"
+  },
+  "reasons": {
+    "missing_service": "service introuvable",
+    "missing_middleware": "middleware introuvable",
+    "no_base_domain": "domaine de base non défini",
+    "unreachable_host": "hôte non joignable depuis Traefik",
+    "duplicate_host": "nom d'hôte déjà utilisé",
+    "port_conflict": "port d'écoute déjà utilisé"
+  },
+  "health": {
+    "ok": "Sain",
+    "degraded": "Dégradé",
+    "down": "Injoignable"
+  },
+  "events": {
+    "applied": "Configuration appliquée",
+    "apply_failed": "Application échouée",
+    "unhealthy": "Traefik en défaut",
+    "recovered": "Traefik rétabli",
+    "cert_expiring": "Certificat bientôt expiré"
+  },
+  "eventDetails": {},
+  "eventActions": {},
+  "middlewareTypes": {
+    "basicAuth": "Authentification basique",
+    "redirectHttps": "Redirection HTTPS",
+    "ipAllowList": "Liste d'IP autorisées",
+    "rateLimit": "Limite de débit",
+    "stripPrefix": "Retirer un préfixe",
+    "securityHeaders": "En-têtes de sécurité"
+  }
+}

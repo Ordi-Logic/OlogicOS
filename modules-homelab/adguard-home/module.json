@@ -8,6 +8,7 @@
   "icon": "shield",
   "category": "network",
   "connectors": ["rest"],
+  "exposes": [{ "id": "ui", "protocol": "http", "urlField": "baseUrl", "subdomain": "adguard" }],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [

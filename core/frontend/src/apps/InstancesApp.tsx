@@ -11,6 +11,7 @@ import { tm } from '../i18n';
 import { SchemaForm, type InstanceDraft } from '../components/SchemaForm';
 import { Button, IconButton, Modal, StatusDot } from '../components/ui';
 import { AlertPoliciesPanel } from '../components/AlertPoliciesPanel';
+import { ExposurePanel } from '../components/ExposurePanel';
 import { CredentialSourcePicker } from '../components/credentials/CredentialSourcePicker';
 import { CredentialSlotsContext, useVaultBindings } from '../components/credentials/useVaultBindings';
 import { Icon } from '../components/Icon';
@@ -323,6 +324,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
               onChange={(id) => (dialog.instance ? move.mutate({ id: dialog.instance.id, satelliteId: id }) : setRunOn(id))}
               error={move.error ? runOnError(t, move.error) : save.error instanceof ApiError && runOn ? runOnError(t, save.error) : null} />
           )}
+          {dialog.instance && mod.manifest.exposes?.length ? <ExposurePanel moduleId={mod.id} instanceId={dialog.instance.id} canWrite={canWrite} /> : null}
           {canCreate && (!dialog.instance || (dialog.instance.canManage ?? canWrite)) && (
             <div className="mb-3">
               <VisibilityPicker value={dialog.instance ? (instances.find((x) => x.id === dialog.instance!.id)?.visibility ?? 'shared') : visibility} disabled={share.isPending}

@@ -72,6 +72,7 @@
 - [ ] **Home Assistant** :
   - Étendre aux autres modules la mise à jour dynamique des Widgets lors d'un changement de configuration.
   - Je ne semble pas voir toutes les mise à jour disponible
+  - [ ] **Opnsense** : HAProxy/NGinx auto configuration à partir des modules.
 
 ### Données & Visualisation
 - [ ] **Base de données (MongoDB, MySQL, SQL Server, MariaDB)** : Enrichir les fonctionnalités disponibles.
@@ -81,7 +82,6 @@
 
 ## ✨ Nouveaux modules à ajouter
 - [ ] **API Builder**
-- [X] **Ceph**
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
 - [ ] **Node.js / PM2**
@@ -90,3 +90,6 @@
 - [ ] **SFTPGo**
 - [ ] **MQTT** : Publish et abonnement
 - [ ] **DIDWW**
+- [ ] **Treafik** : Configuration automatique des Serveur Web
+- [ ] **Kubernetes** K3S ou K8S
+- [ ] **Netbird/Tailscale**

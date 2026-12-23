@@ -1663,6 +1663,7 @@
     },
     "steps": {
       "welcome": "Bienvenue",
+      "modules": "Modules",
       "admin": "Administrateur",
       "discovery": "Réseau",
       "integrations": "Alertes & IA",
@@ -1813,7 +1814,56 @@
       "setup_token_required": "Jeton d'installation requis.",
       "mongo_unavailable": "MongoDB est injoignable.",
       "invalid_email": "Courriel invalide.",
-      "generic": "Échec de l'initialisation."
+      "generic": "Échec de l'initialisation.",
+      "modules_busy": "Un lot de modules est en cours : patientez la fin du redémarrage."
+    },
+    "modules": {
+      "heading": "Vos modules",
+      "intro": "Les modules cochés seront disponibles. Vous pourrez changer plus tard dans le Catalogue de modules.",
+      "edition": {
+        "homelab": "Homelab",
+        "pro": "Pro",
+        "enterprise": "Enterprise"
+      },
+      "interacts": "Interagit avec : {{list}}",
+      "local": "Ajouté à la main",
+      "review": "Récapitulatif",
+      "toInstall": "À installer : {{list}}",
+      "toRemove": "À retirer : {{list}}",
+      "restart": "OlogicOS compile les modules puis redémarre (quelques minutes). La page se rechargera. En cas d'échec, l'état précédent est restauré.",
+      "loss": "Le compte administrateur et les équipements saisis devront être saisis à nouveau après le rechargement.",
+      "apply": "Appliquer et redémarrer",
+      "skip": "Passer sans rien changer",
+      "wait": "Ne fermez pas cette page.",
+      "unavailable": "Choix des modules indisponible pour le moment : vous pourrez les gérer plus tard dans le Catalogue.",
+      "sourceError": "Dépôt {{edition}} non lu ({{code}}).",
+      "steps": {
+        "checking": "Contrôles",
+        "downloading": "Téléchargement",
+        "building": "Compilation",
+        "verifying": "Vérification",
+        "switching": "Bascule",
+        "restarting": "Redémarrage",
+        "completed": "Terminé"
+      },
+      "codes": {
+        "generic": "L'opération a échoué. Vous pouvez continuer sans changer les modules.",
+        "ROLLED_BACK": "Le contrôle de santé a échoué : les modules précédents sont restaurés.",
+        "CORE_TOO_OLD": "Exige une version plus récente d'OlogicOS.",
+        "CLUSTER_ACTIVE": "Impossible tant qu'une instance est répartie sur un cluster.",
+        "LOCAL_CHANGES": "Ce dépôt git contient des modifications locales : validez-les et poussez-les d'abord.",
+        "UPDATE_IN_PROGRESS": "Une mise à jour ou un lot est déjà en cours.",
+        "PLAN_STALE": "Le catalogue a changé : vérifiez la sélection et recommencez.",
+        "SUPERVISOR_REQUIRED": "Le conteneur n'utilise pas la commande de démarrage de l'image.",
+        "NOT_WRITABLE": "Le dossier d'installation n'est pas accessible en écriture.",
+        "WATCHDOG_UNAVAILABLE": "Retour arrière automatique impossible sur ce système.",
+        "WINDOWS_RUNNER_OUTDATED": "Le lanceur Windows est trop ancien : réinstallez-le.",
+        "BUILD_FAILED": "La compilation a échoué. Rien n'a été changé.",
+        "MODULE_LOAD_FAILED": "Un module ne se charge pas. Rien n'a été changé.",
+        "DOWNLOAD_FAILED": "Téléchargement impossible. Rien n'a été changé.",
+        "RATE_LIMIT": "Quota GitHub atteint : réessayez plus tard.",
+        "TIMEOUT": "GitHub ne répond pas."
+      }
     }
   },
   "vault": {

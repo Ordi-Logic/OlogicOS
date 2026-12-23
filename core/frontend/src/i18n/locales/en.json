@@ -1663,6 +1663,7 @@
     },
     "steps": {
       "welcome": "Welcome",
+      "modules": "Modules",
       "admin": "Administrator",
       "discovery": "Network",
       "integrations": "Alerts & AI",
@@ -1813,7 +1814,56 @@
       "setup_token_required": "Setup token required.",
       "mongo_unavailable": "MongoDB is unreachable.",
       "invalid_email": "Invalid email.",
-      "generic": "Initialization failed."
+      "generic": "Initialization failed.",
+      "modules_busy": "A module batch is running: wait for the restart to finish."
+    },
+    "modules": {
+      "heading": "Your modules",
+      "intro": "Checked modules will be available. You can change this later in the Module catalog.",
+      "edition": {
+        "homelab": "Homelab",
+        "pro": "Pro",
+        "enterprise": "Enterprise"
+      },
+      "interacts": "Works with: {{list}}",
+      "local": "Added by hand",
+      "review": "Summary",
+      "toInstall": "To install: {{list}}",
+      "toRemove": "To remove: {{list}}",
+      "restart": "OlogicOS builds the modules, then restarts (a few minutes). The page will reload. If it fails, the previous state is restored.",
+      "loss": "The administrator account and devices you entered will have to be entered again after the reload.",
+      "apply": "Apply and restart",
+      "skip": "Skip without changes",
+      "wait": "Keep this page open.",
+      "unavailable": "Module selection is unavailable right now: you can manage modules later in the Catalog.",
+      "sourceError": "Could not read the {{edition}} repository ({{code}}).",
+      "steps": {
+        "checking": "Checks",
+        "downloading": "Download",
+        "building": "Build",
+        "verifying": "Verification",
+        "switching": "Switchover",
+        "restarting": "Restart",
+        "completed": "Done"
+      },
+      "codes": {
+        "generic": "The operation failed. You can continue without changing modules.",
+        "ROLLED_BACK": "The health check failed: the previous modules were restored.",
+        "CORE_TOO_OLD": "Requires a newer version of OlogicOS.",
+        "CLUSTER_ACTIVE": "Not possible while an instance is spread across a cluster.",
+        "LOCAL_CHANGES": "This git checkout has local changes: commit and push them first.",
+        "UPDATE_IN_PROGRESS": "An update or batch is already running.",
+        "PLAN_STALE": "The catalog changed: review your selection and try again.",
+        "SUPERVISOR_REQUIRED": "The container does not use the image start command.",
+        "NOT_WRITABLE": "The installation folder is not writable.",
+        "WATCHDOG_UNAVAILABLE": "Automatic rollback is not possible on this system.",
+        "WINDOWS_RUNNER_OUTDATED": "The Windows runner is outdated: reinstall it.",
+        "BUILD_FAILED": "The build failed. Nothing was changed.",
+        "MODULE_LOAD_FAILED": "A module does not load. Nothing was changed.",
+        "DOWNLOAD_FAILED": "Download failed. Nothing was changed.",
+        "RATE_LIMIT": "GitHub rate limit reached: try again later.",
+        "TIMEOUT": "GitHub is not responding."
+      }
     }
   },
   "vault": {

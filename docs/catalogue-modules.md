@@ -12,6 +12,14 @@ Les modules de `modules/` sont requis par le système : le catalogue ne les modi
 
 Un lot demande un accès à GitHub et au registre npm, et environ 1,5 Go de mémoire libre pour compiler l'interface. Mesuré sur 8 cœurs : 50 s par lot, dont 6 s d'interruption.
 
+## Premier démarrage
+L'assistant propose les modules à l'étape 2, avant la création du compte : un module doit être chargé pour qu'on puisse lui créer des instances.
+
+- Les cases cochées sont les modules voulus : décocher retire, cocher installe. Le profil choisi précoche des modules absents (`setup/profiles.js`), sans jamais en décocher.
+- Après le lot, la page se recharge et l'assistant reprend à l'étape Administrateur. Seuls le nom, le profil, le fuseau et le jeton d'installation sont gardés le temps du rechargement (`sessionStorage`).
+- L'étape est passable : sans accès à GitHub, avec un lot bloqué ou en échec, l'installation continue.
+- Routes, fermées dès l'installation terminée et soumises au jeton d'installation hors connexion locale : `GET` et `POST /api/system/setup/modules` (installation et retrait seulement), `GET /api/system/setup/modules/status` (états et codes, sans journal). `POST /api/system/setup/complete` répond `409 modules_busy` pendant un lot.
+
 ## Règles
 
 | Code | Raison |

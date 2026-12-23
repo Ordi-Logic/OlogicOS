@@ -31,7 +31,7 @@ export async function testMongo(uri, dbName, { timeoutMs = 5000 } = {}) {
 
 /**
  * Routes `/api/system/setup/*` (publiques, verrouillées une fois l'installation terminée).
- * @param ctx { config, dataDir, setupToken, masterKey, service|null, mongoConnected(), reload(), registry?, modulesDir, discovery? }
+ * @param ctx { config, dataDir, setupToken, masterKey, service|null, mongoConnected(), reload(), registry?, modulesDir, discovery?, moduleCatalog? }
  * `service` est null quand MongoDB est injoignable (serveur « setup-only ») : seules status / test-mongo restent utiles.
  */
 export async function setupRoutes(app, ctx) {
@@ -109,8 +109,53 @@ export async function setupRoutes(app, ctx) {
     return { masterKeyId: config.masterKeyId, masterKey: ctx.masterKey, jwtSecretIncluded: false };
   });
 
+  // Étape « Modules » (avant la création du compte : un module doit être chargé pour recevoir des instances). Même moteur que le Catalogue.
+  const noCatalog = (reply) => reply.code(503).send({ error: 'catalog_unavailable' });
+  const moduleIds = { type: 'array', maxItems: 200, items: { type: 'string', pattern: '^[a-z][a-z0-9-]{1,31}$' } };
+
+  app.get('/api/system/setup/modules', { onRequest: guard, ...limit(30) }, async (_req, reply) => {
+    if (!ctx.moduleCatalog) return noCatalog(reply);
+    const c = await ctx.moduleCatalog.list();
+    return {
+      blocked: c.blocked, running: c.running,
+      presets: Object.fromEntries(Object.entries(PROFILES).map(([k, p]) => [k, p.modules])),
+      errors: c.editions.filter((e) => e.error).map((e) => ({ edition: e.edition, code: e.error })),
+      modules: c.modules.filter((m) => !m.required).map((m) => ({
+        id: m.id, edition: m.edition, name: m.name, description: m.description, interactions: m.interactions,
+        installed: !!m.installed, local: m.local, compatible: m.compatible, sha: m.available?.sha ?? null,
+      })),
+    };
+  });
+
+  app.post('/api/system/setup/modules', { onRequest: guard, ...limit(5), schema: { body: { type: 'object', additionalProperties: false, required: ['install', 'remove'], properties: {
+    install: moduleIds, remove: moduleIds, expect: { type: 'object', maxProperties: 4, additionalProperties: { type: 'string', maxLength: 40 } },
+  } } } }, async (req, reply) => {
+    if (!ctx.moduleCatalog) return noCatalog(reply);
+    const { install, remove, expect = null } = req.body;
+    try {
+      const r = await ctx.moduleCatalog.apply({ install, remove }, { actor: 'setup', expect });
+      app.audit?.(req, 'setup.modules.apply', { meta: { install, remove } });
+      return r;
+    } catch (e) {
+      if (e.statusCode && e.code) return reply.code(e.statusCode).send({ error: e.code, ...(e.moduleId ? { details: [e.moduleId] } : {}) });
+      throw e;
+    }
+  });
+
+  // Suivi avant authentification : états et codes génériques seulement, jamais les lignes de journal.
+  app.get('/api/system/setup/modules/status', { onRequest: guard, ...limit(120) }, async (_req, reply) => {
+    if (!ctx.moduleCatalog) return noCatalog(reply);
+    const last = (await ctx.moduleCatalog.history({ limit: 10 })).find((h) => h.actor === 'setup');
+    const { running } = ctx.moduleCatalog.status();
+    return {
+      running: running ? { step: running.step, percent: running.percent } : null,
+      last: last ? { historyId: last.id, status: last.status, code: last.status === 'failed' ? /([A-Z_]{3,40})\s*$/.exec(last.logs.at(-1)?.line ?? '')?.[1] ?? null : null } : null,
+    };
+  });
+
   app.post('/api/system/setup/complete', { onRequest: guard, ...limit(5) }, async (req, reply) => {
     if (!ctx.service) return reply.code(503).send({ error: 'mongo_unavailable' });
+    if (ctx.moduleCatalog?.isBusy()) return reply.code(409).send({ error: 'modules_busy' }); // le serveur va redémarrer
     try {
       const { user, summary } = await ctx.service.complete(req.body);
       try { markSetupCompleted(dataDir); } catch (e) { app.log.error({ code: e.code }, 'Marqueur de fin d\'installation non écrit'); }

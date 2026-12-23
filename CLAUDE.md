@@ -26,7 +26,7 @@ Architecture, invariants et conventions globales : **toute modification de code 
 4. **FR/EN & multi-thème** : zéro texte en dur en React (`useTranslation('mod:<id>')`, `locales/fr.json` + `en.json`) ; zéro couleur hex en dur (tokens `hud-*` : `bg-hud-surface`, `text-hud-primary`, `border-hud-accent`, `shadow-hud-glow`, `text-hud-ok|warn|danger`…).
 
 ## 3. Contrat d'un module
-`modules*/<id>/` : `module.json` (validé par `core/shared/schemas/module.schema.json`), `backend/{index,routes,jobs,mcp}.js` (`index.js` exporte `register(ctx)`), `ui/{Widget,Workspace,Settings?}.tsx`, `locales/{fr,en}.json`. Création : `npm run new-module <id> [-- --edition homelab|pro|enterprise]` (`docs/creer-un-module.md`).
+`modules*/<id>/` : `module.json` (validé par `core/shared/schemas/module.schema.json`), `backend/{index,routes,jobs,mcp}.js` (`index.js` exporte `register(ctx)`), `ui/{Widget,Workspace,Settings?}.tsx`, `locales/{fr,en}.json`, `help/{fr,en}.md` (aide utilisateur affichée par l'icône « ? » de la fenêtre : à tenir à jour avec les fonctionnalités). Création : `npm run new-module <id> [-- --edition homelab|pro|enterprise]` (`docs/creer-un-module.md`).
 - `ctx` de base : `{ moduleId, router, connectors, db, events, scheduler, crypto, logger, getInstance, getInstanceAlertThreshold }`. `db` préfixe `mod_<moduleId>_*` + filtre `instanceId` ; `getInstance(id)` déchiffre les secrets côté backend uniquement.
 - Cycle de vie : `register()` peut retourner `onInstanceDisabled(id)`, `onInstanceRemoved(id)`, `instanceHostname(id)`.
 - Manifeste invalide : ignoré avec log, jamais de crash du cœur. IDs réservés : `ologicos`, `core`, `system`, `api`, `mcp`.
@@ -45,4 +45,4 @@ Références détaillées : `.claude/rules/core-subsystems.md` (chargé sur `cor
 - Local : `cp .env.example .env && npm install && npm run dev` (MongoDB requis) · Docker : `docker compose up -d` (`INSTALL.md`) · Rotation crypto : `npm run crypto:rotate [-- --dry-run]`.
 - Tests : `npm test` (backend, `node --test` ; les tests d'un module sont dans `modules*/<id>/test/`) · vrai Mongo : `TEST_MONGO_URI=mongodb://hôte:27017 node --test src/mongo-real.test.js` (dans `core/backend`) · `npm test -w @ologicos/frontend` (Vitest) · `npm run test:e2e -w @ologicos/frontend` (Playwright).
 - Déploiement : le backend sert `core/frontend/dist`, `/api`, `/mcp`, `/socket.io` en origine unique, CSP stricte (`script-src 'self'`).
-- **Terminé** = tests verts · i18n FR+EN complets · aucune couleur hex en dur · manifeste valide · outils MCP qualifiés (`readOnly`/`destructive`) · aucun import en dur cœur ↔ module.
+- **Terminé** = tests verts · i18n FR+EN complets · aide `help/{fr,en}.md` à jour · aucune couleur hex en dur · manifeste valide · outils MCP qualifiés (`readOnly`/`destructive`) · aucun import en dur cœur ↔ module.

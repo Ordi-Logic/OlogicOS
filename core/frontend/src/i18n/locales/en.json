@@ -2208,5 +2208,38 @@
     "invalid_other": "Wrong password. {{count}} attempts left.",
     "tooMany": "Too many attempts. Wait a minute.",
     "error": "Unable to unlock."
+  },
+  "moduleHelp": {
+    "open": "Module help",
+    "title": "Help — {{name}}",
+    "close": "Close help",
+    "loadError": "Unable to load the guide.",
+    "reference": "Reference",
+    "config": "Configuration fields",
+    "required": "required",
+    "secret": "encrypted secret",
+    "default": "default: {{value}}",
+    "options": "choices: {{value}}",
+    "range": "{{min}} to {{max}}",
+    "min": "minimum {{min}}",
+    "max": "maximum {{max}}",
+    "yes": "yes",
+    "no": "no",
+    "vault": "Vault credentials",
+    "alerts": "Alerts",
+    "severity": {
+      "info": "information",
+      "warning": "warning",
+      "critical": "critical"
+    },
+    "jobs": "Periodic tasks",
+    "interval": "every {{value}}",
+    "configurable": "adjustable interval",
+    "events": "Events",
+    "tools": "AI assistant tools",
+    "read": "read",
+    "write": "change",
+    "destructive": "destructive",
+    "admin": "administrator"
   }
 }

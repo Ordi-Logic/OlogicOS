@@ -50,6 +50,7 @@ paths:
 
 ## 4. i18n, Thèmes & Tests
 - **i18n :** `locales/{fr,en}.json` fusionnés dans i18next sous le namespace `mod:<moduleId>` (`useTranslation('mod:<id>')`). Un module ne peut pas écraser les clés du cœur.
+- **Aide :** `help/{fr,en}.md`, chargée à la demande (icône « ? » de la fenêtre et de Pocket). Mêmes titres dans les deux langues (À quoi sert ce module, Mise en route, Fonctionnalités, Configuration, Dépannage), libellés exacts de l'interface, pas de HTML (les `<…>` entre accents graves). La section « Référence » (champs, alertes, tâches, événements, outils IA) est générée depuis `module.json` : ne pas la recopier. Test : `registry/modules-help.test.ts`.
 - **Thèmes (`data-theme` ∈ `ologicos-dark | ologicos-light | custom`) :**
   - Interdiction absolue de couleurs hexadécimales (`#...`) dans le JSX/CSS d'un module.
   - Utiliser les classes sémantiques : `bg-hud-surface`, `text-hud-primary`, `text-hud-muted`, `border-hud-border`, `border-hud-accent`, `shadow-hud-glow`, `text-hud-ok`, `text-hud-warn`, `text-hud-danger`.

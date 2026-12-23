@@ -91,6 +91,15 @@ Mêmes clés dans les deux langues (testé). Les clés du manifeste (`name`, `de
 
 Ajoutez aussi l'identifiant de l'entité touchée au payload des alertes **et de leurs rétablissements** (`entity: { id, name }`, ou une clé reconnue comme `unit`, `pool`, `mount`) : le centre d'incidents ouvre un incident par entité.
 
+## Aide utilisateur — `help/fr.md` et `help/en.md`
+
+Obligatoire. L'icône « ? » de la fenêtre du module (et de Pocket) ouvre ce guide, complété automatiquement par une section « Référence » tirée de `module.json` (champs, alertes, tâches, événements, outils IA).
+
+- Mêmes titres, aux mêmes niveaux, dans les deux langues : À quoi sert ce module, Mise en route, Fonctionnalités (un `###` par onglet, widget compris), Configuration, Dépannage.
+- Utiliser les libellés exacts de l'interface ; aucun secret ni adresse réelle.
+- Markdown sans HTML : écrire les textes entre chevrons entre accents graves.
+- Mettre le guide à jour avec les fonctionnalités, et monter la version du module pour que les installations le reçoivent.
+
 ## 6. Tester
 
 - Backend : un test avec le chargeur réel, rangé dans `modules*/<id>/test/<nom>.test.js` (`npm test` le ramasse ; exemple de chargeur réel : `core/backend/src/poc-modules.test.js`). Le cœur s'importe par `../../../core/backend/src/…`. Un test du cœur qui charge un module optionnel s'ignore s'il est absent (`needs(id)`, `test-module-paths.js`).

@@ -103,6 +103,7 @@
     "CORE_TOO_OLD": "This module requires a newer OlogicOS version.",
     "CLUSTER_ACTIVE": "Not possible while an instance is spread across several nodes (cluster).",
     "LOCAL_CHANGES": "This git checkout has local changes or commits: commit and push them first.",
+    "DEV_SUBMODULES": "Development checkout: module submodules are initialized. Update with git instead.",
     "LOCAL_MODULE": "Module added manually: remove it yourself.",
     "UPDATE_IN_PROGRESS": "An update or a batch is already running.",
     "PLAN_STALE": "The catalog changed since the summary: review it again.",

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { treeHash, hashModules } from '../../../shared/lib/tree-hash.js';
 import { createSource, resolveRepos } from './source.js';
+import { LEGACY_MODULES } from './legacy.js';
 import { createModuleCatalog } from './service.js';
 import { createUpdater } from '../updater/index.js';
 import { createState } from '../updater/state.js';
@@ -264,4 +265,84 @@ test('docker : build à côté de l\'image, activé par active.json ; refus sans
   assert.ok(existsSync(path.join(base, 'builds', build, 'modules-homelab/gamma/module.json')));
   assert.ok(!h.has('modules-homelab/gamma')); assert.ok(!existsSync(path.join(base, 'builds/111')));
   const p = json(path.join(base, 'state/pending.json')); assert.deepEqual([p.kind, p.build, p.previousBuild], ['modules', build, null]);
+});
+
+// Adoption : `alpha` et `beta` étaient livrés avec le cœur, `gamma` retiré par l'administrateur, `disparu` n'est plus publié.
+const LEGACY = { alpha: 'homelab', beta: 'homelab', gamma: 'homelab', disparu: 'homelab' };
+const adopter = (h, o = {}) => h.mk({ hasUsers: async () => true, legacy: LEGACY, ...o });
+const dropShipped = (h) => rmSync(path.join(h.rootDir, 'modules-homelab'), { recursive: true });
+
+test('adoption : installation neuve → marquée faite au démarrage, rien d\'installé', async (t) => {
+  const h = await install(t); dropShipped(h);
+  const c = h.mk({ hasUsers: async () => false, legacy: LEGACY }); await c.init();
+  assert.equal((await readLock(h.dataDir)).adoption, 'done');
+  assert.equal(await c.maybeRepair(), null); assert.ok(!h.has('modules-homelab/alpha'));
+});
+
+test('adoption : image sans modules → tous restaurés sauf les retirés, même en cluster et sans marqueur', async (t) => {
+  const h = await install(t, { instances: [{ moduleId: 'alpha', nodes: ['master', 'n2'], mode: 'replicated' }] }); dropShipped(h);
+  await writeLock(h.dataDir, { removed: ['gamma'] });
+  assert.ok((await adopter(h).maybeRepair()).historyId); await waitFor(() => h.exited() > 0); await h.done();
+  assert.ok(h.has('modules-homelab/alpha')); assert.ok(h.has('modules-homelab/beta')); assert.ok(!h.has('modules-homelab/gamma'));
+  await adopter(h).init();
+  const lock = await readLock(h.dataDir);
+  assert.deepEqual([Object.keys(lock.modules).sort(), lock.removed, lock.adoption], [['alpha', 'beta'], ['gamma'], 'done']);
+});
+
+test('adoption : module identique inscrit sans build ; hors ligne, rien n\'est noté', async (t) => {
+  const h = await install(t);
+  await h.gh.publish('homelab', (d) => cpSync(path.join(h.rootDir, 'modules-homelab'), d, { recursive: true }));
+  h.gh.srv.down = true; assert.equal(await adopter(h).maybeRepair(), null); h.gh.srv.down = false;
+  assert.equal((await readLock(h.dataDir)).adoption, undefined);
+  assert.equal(await adopter(h).maybeRepair(), null);
+  const lock = await readLock(h.dataDir);
+  assert.deepEqual([Object.keys(lock.modules).sort(), lock.adoption], [['alpha', 'beta'], 'done']); assert.equal(h.exited(), 0);
+});
+
+test('adoption en échec : signalée, toujours en attente', async (t) => {
+  const h = await install(t, { broken: true }); dropShipped(h);
+  assert.ok((await adopter(h).maybeRepair()).historyId); await h.failed();
+  const e = await waitFor(() => h.events.find((x) => x.type === 'system.modules.repair_needed'));
+  assert.deepEqual([e.payload.code, e.payload.missing], ['BUILD_FAILED', ['alpha', 'beta', 'gamma']]);
+  assert.equal((await readLock(h.dataDir)).adoption, undefined);
+});
+
+test('adoption en mode git : permise sur un checkout propre', async (t) => {
+  const h = await install(t, { config: { deploymentMode: 'git' } }); dropShipped(h);
+  writeFileSync(path.join(h.rootDir, '.gitignore'), 'data/\n');
+  const git = (...a) => execFileSync('git', ['-C', h.rootDir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'x'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.ok((await adopter(h).maybeRepair()).historyId); await waitFor(() => h.exited() > 0); await h.done();
+  assert.ok(h.has('modules-homelab/alpha'));
+});
+
+test('sous-module initialisé : aucun lot', async (t) => {
+  const h = await install(t); writeFileSync(path.join(h.rootDir, 'modules-homelab/.git'), 'gitdir: ../.git/modules/x\n');
+  await rejects(h.cat.apply({ install: ['gamma'] }), 'DEV_SUBMODULES');
+  assert.equal(await adopter(h).maybeRepair(), null); assert.equal(h.exited(), 0);
+  assert.equal(h.events.find((e) => e.type === 'system.modules.repair_needed').payload.code, 'DEV_SUBMODULES');
+});
+
+test('liste des modules d\'avant la 0.23 : aucun module du cœur, et chacun publié dans son édition', () => {
+  const repo = path.resolve(import.meta.dirname, '../../../..');
+  for (const [id, edition] of Object.entries(LEGACY_MODULES)) {
+    assert.ok(!existsSync(path.join(repo, 'modules', id, 'module.json')), `${id} est un module du cœur`);
+    const root = path.join(repo, `modules-${edition}`);
+    if (existsSync(path.join(root, 'catalog.json'))) assert.ok(existsSync(path.join(root, id, 'module.json')), `${id} absent de ${edition}`);
+  }
+});
+
+test('adoption : attend la confirmation d\'une mise à jour du cœur, sans consommer la tentative', async (t) => {
+  const h = await install(t); dropShipped(h);
+  const state = `${h.rootDir}.updater`; mkdirSync(state); writeFileSync(path.join(state, 'pending.json'), '{"kind":"core"}');
+  const c = adopter(h); assert.equal(await c.maybeRepair(), null); assert.equal((await readLock(h.dataDir)).adoption, undefined);
+  rmSync(state, { recursive: true });
+  assert.ok((await c.maybeRepair()).historyId); await waitFor(() => h.exited() > 0); await h.done();
+});
+
+test('adoption : module absent qui exige un cœur plus récent → reste en attente', async (t) => {
+  const h = await install(t); dropShipped(h);
+  assert.ok((await adopter(h, { legacy: { alpha: 'homelab', futur: 'homelab' } }).maybeRepair()).historyId);
+  await waitFor(() => h.exited() > 0); await h.done(); await h.mk().init();
+  assert.equal((await readLock(h.dataDir)).adoption, undefined); assert.ok(h.has('modules-homelab/alpha'));
 });

@@ -8,6 +8,7 @@ export const emptyLock = () => ({ version: 1, modules: {}, removed: [] });
 /**
  * État voulu des modules optionnels : `modules` = provenance de ceux installés par le catalogue, `removed` = ceux retirés par
  * l'administrateur (une mise à jour du cœur ne doit pas les ramener). La présence réelle d'un module se lit sur le disque.
+ * `adoption` = 'done' : les modules livrés jusqu'en 0.22 (`legacy.js`) sont inscrits ici, ou l'installation est neuve.
  */
 export function normalizeLock(raw) {
   const out = emptyLock();
@@ -15,6 +16,7 @@ export function normalizeLock(raw) {
     if (ID.test(id) && m && typeof m === 'object') out.modules[id] = { edition: String(m.edition), version: String(m.version), sha: String(m.sha), tree: String(m.tree) };
   }
   out.removed = [...new Set((Array.isArray(raw?.removed) ? raw.removed : []).filter((id) => typeof id === 'string' && ID.test(id) && !out.modules[id]))].sort();
+  if (raw?.adoption === 'done') out.adoption = 'done';
   return out;
 }
 

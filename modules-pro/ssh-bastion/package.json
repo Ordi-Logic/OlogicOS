@@ -1,7 +1,0 @@
-{
-  "name": "@ologicos/module-ssh-bastion",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "author": "Ordi-Logic"
-}

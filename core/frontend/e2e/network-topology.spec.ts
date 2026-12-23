@@ -7,6 +7,9 @@ import { rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { openApp, launcherHas } from './helpers';
 
+// Sans le sous-module modules-pro, il n'y a rien à tester.
+test.skip(!existsSync(fileURLToPath(new URL('../../../modules-pro/network-topology/module.json', import.meta.url))), 'modules-pro absent');
+
 const AWAY_FLAG = fileURLToPath(new URL('./.topology-modules/fakesrc/away.flag', import.meta.url));
 
 const BACKEND = 'http://127.0.0.1:3102';

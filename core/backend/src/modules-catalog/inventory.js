@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,6 +38,9 @@ export async function scanModules(rootDir) {
 
 /** Modules compilés dans l'interface en service ({ id: hash }) ; null si inconnu (jamais compilé, ou compilé par une version antérieure). */
 export const readBuildMarker = async (rootDir) => (await readJson(path.join(rootDir, BUILD_MARKER)))?.modules ?? null;
+
+/** Poste de développement : une édition est un sous-module initialisé. Un lot ou une mise à jour écrirait dedans, puis emporterait son dépôt. */
+export const hasSubmoduleCheckout = (rootDir) => EDITIONS.some((e) => existsSync(path.join(rootDir, rootOf(e), '.git')));
 
 /**
  * Mode git : un poste de développement ne doit pas être basculé sous les pieds de son utilisateur. Refus si des fichiers suivis sont modifiés

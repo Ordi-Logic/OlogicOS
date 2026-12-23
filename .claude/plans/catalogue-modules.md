@@ -2,7 +2,7 @@
 - [x] Phase 1 — Préparer et publier les dépôts (0.22)
 - [x] Phase 2 — Moteur et module Catalogue (0.22) ; reste à valider : Docker et Windows réels
 - [x] Phase 3 — Assistant de premier démarrage (0.22)
-- [ ] Phase 4 — Retrait du core (0.23)
+- [x] Phase 4 — Retrait du core (0.23) ; reste à valider avant release : Docker et Windows réels, 0.21 → 0.23 direct, assistant sur installation neuve
 
 ## Décisions / écarts notables
 - Phase 1 : les 3 dépôts `Ordi-Logic/OlogicOS-modules-{homelab,pro,enterprise}` sont publiés ; les resynchroniser avant chaque release avec `scripts-private/sync-module-repos.sh`.
@@ -18,6 +18,10 @@
 - Phase 3 : l'étape « Modules » permet aussi le retrait (en 0.22 tous les modules sont livrés, il n'y a rien à installer). Présélection par profil = modules absents seulement. `recommended` (inutilisé) devient `modules` dans `setup/profiles.js`.
 - Phase 3 : validé en natif dans Chromium (retrait, réinstallation depuis le dépôt public, rechargement, fin de l'assistant).
 - Release 0.22 : mise à jour 0.21.0 → 0.22.0 validée en natif (vraie instance 0.21, faux GitHub local, base jetable). Docker et Windows réels toujours non validés.
+- Phase 4 : « lock = tous les modules présents » ne suffisait pas (image Docker sans modules). Adoption au premier démarrage des installations existantes : `modules-catalog/legacy.js` (41 modules ; docker-manager et linux-host-monitor sont au cœur), champ `adoption` du lock.
+- Phase 4 : lockfile sans sous-modules ; en développement `npm install --no-save`. Sous-module initialisé → `DEV_SUBMODULES` (catalogue et mise à jour).
+- Phase 4 : validé avec un vrai serveur et les dépôts publics (installation neuve : rien d'adopté ; compte existant sans modules : 41 restaurés).
+- Phase 4 : échecs E2E antérieurs, présents aussi sur `main` : desktop, vault, prod, home-assistant, poc.
 
 # Catalogue de modules OlogicOS
 

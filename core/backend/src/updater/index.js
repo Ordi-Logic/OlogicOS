@@ -10,6 +10,7 @@ import { watchdogStrategy } from './watchdog.js';
 import { switchover, resumePending } from './switchover.js';
 import { isWin } from './strategies/platform.js';
 import * as standalone from './strategies/standalone.js';
+import { hasSubmoduleCheckout } from '../modules-catalog/inventory.js';
 import { dockerAvailable, triggerWebhook } from './strategies/docker.js';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -110,6 +111,7 @@ export function createUpdater({
       if (!okChannel || !isValidTag(wanted.tag_name) || !kind) throw new UpdaterError('NOT_FOUND', 404);
       const rel = toRelease(wanted, kind);
       if (mode === 'docker' && !dockerAvailable({ webhookUrl: config.updaterDockerWebhookUrl }).ok) throw new UpdaterError('MANUAL_REQUIRED', 409);
+      if (mode !== 'docker' && hasSubmoduleCheckout(rootDir)) throw new UpdaterError('DEV_SUBMODULES', 409);
       historyId = await history.start({ from: current, to: rel.version, mode: trigger, trigger: mode, actor });
       running = { historyId, step: 'checking', percent: 0, from: current, to: rel.version, tag: rel.tagName };
       void runPipeline({ rel, historyId, c }).catch((e) => finish(historyId, 'failed', e));

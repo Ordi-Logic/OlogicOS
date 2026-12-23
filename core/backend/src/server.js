@@ -139,6 +139,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
   await registerSecurityHeaders(app, config);
 
+  let hadUsers = null; // des comptes existaient-ils au démarrage ? (null : dépôts injectés par un test)
   // Le chiffrement est obligatoire dès que la base est utilisée : échec rapide si la clé est invalide.
   if (withDb) {
     crypto = createCrypto({
@@ -173,6 +174,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       vaultAudit: createVaultAuditRepo(db),
     };
     await repos.users.backfill();
+    hadUsers = (await repos.users.count()) > 0; // avant tout compte semé : distingue une installation neuve (catalogue de modules)
     await seedAdmin(repos.users, config, app.log);
   }
 
@@ -325,6 +327,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       const updateState = createUpdateState({ db: injectedDb }); // verrou commun : jamais une mise à jour du cœur et un lot de modules en même temps
       moduleCatalog = createModuleCatalog({
         dataDir: setup?.dataDir ?? resolveDataDir(), state: updateState, db: injectedDb, bus, log: app.log, config, registry, listInstances: () => repos.instances.list({}),
+        hasUsers: setup && hadUsers !== null ? async () => hadUsers : null,
         onApplied: () => modulesSync?.syncAll(), timers: !!setup, // réparation automatique : démarrage réel seulement (jamais un serveur de test)
         source: createSource({ getToken: () => settings.getGithubToken() }), emitProgress: (p) => gateway?.io?.to('system:updater').emit('system.modules.progress', p),
         ...(config.moduleCatalogOptions ?? {}),

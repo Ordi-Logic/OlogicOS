@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { openApp } from './helpers';
 
 test('build servi par le backend : CSP stricte respectée, temps réel, routes SPA, rechargement', async ({ page, request }) => {
@@ -26,7 +28,10 @@ test('build servi par le backend : CSP stricte respectée, temps réel, routes S
 
   // Applications chargées à la demande (chunks) + UI de module compilée.
   await openApp(page, 'instances');
-  await expect(page.getByTestId('window-instances').getByRole('button', { name: /Surveillance réseau/ })).toBeVisible();
+  // ping-monitor vient du sous-module modules-homelab, absent d'un clone simple.
+  if (existsSync(fileURLToPath(new URL('../../../modules-homelab/ping-monitor/module.json', import.meta.url)))) {
+    await expect(page.getByTestId('window-instances').getByRole('button', { name: /Surveillance réseau/ })).toBeVisible();
+  }
   await openApp(page, 'system-health');
   await expect(page.getByTestId('window-workspace')).toBeVisible();
 

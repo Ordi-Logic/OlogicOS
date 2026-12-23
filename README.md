@@ -105,7 +105,7 @@ OlogicOS ships in three editions. The edition is set by an Ed25519-signed licens
 
 ## Available modules
 
-25 modules are shipped in [`modules/`](modules/) (the `_template` folder is the scaffold used by `npm run new-module`).
+Only the system modules ship with OlogicOS, in [`modules/`](modules/) (the `_template` folder is the scaffold used by `npm run new-module`). All other modules are optional: pick them in the first-run wizard or in the **Catalog** app. They live in [homelab](https://github.com/Ordi-Logic/OlogicOS-modules-homelab), [pro](https://github.com/Ordi-Logic/OlogicOS-modules-pro) and [enterprise](https://github.com/Ordi-Logic/OlogicOS-modules-enterprise) repositories, checked out here as git submodules for development (see [docs/organisation-modules.md](docs/organisation-modules.md), in French).
 
 ### Infrastructure & virtualization
 

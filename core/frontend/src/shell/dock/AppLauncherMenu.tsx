@@ -17,7 +17,7 @@ const FAVORITES = '__favorites';
 const favKey = (e: Pick<Entry, 'kind' | 'id'>) => `${e.kind}:${e.id}`;
 const NONE: string[] = [];
 const SHOW_ALL_KEY = 'ologicos.launcher.showAll';
-const readShowAll = () => { try { return localStorage.getItem(SHOW_ALL_KEY) === '1'; } catch { return false; } };
+const readShowAll = () => { try { return localStorage.getItem(SHOW_ALL_KEY) !== '0'; } catch { return true; } };
 const writeShowAll = (v: boolean) => { try { localStorage.setItem(SHOW_ALL_KEY, v ? '1' : '0'); } catch { /* stockage indisponible : préférence non persistée */ } };
 
 /** Bascule un favori : affichage immédiat, retour arrière si l'enregistrement échoue. */

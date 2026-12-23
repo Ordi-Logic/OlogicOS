@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-/** Ouvre le lanceur avec « tout afficher » : par défaut il masque les modules sans instance. */
+/** Ouvre le lanceur avec « tout afficher » (défaut ; réactivé si le filtre a été choisi). */
 async function openLauncher(page: Page) {
   await page.getByTestId('dock-launcher').click();
   const showAll = page.getByTestId('launcher-show-all');

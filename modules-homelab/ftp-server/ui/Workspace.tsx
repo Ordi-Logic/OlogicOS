@@ -94,8 +94,11 @@ export default function Workspace({ initialInstanceId }: { initialInstanceId?: s
   const id = picked || instances[0]?.id || '';
   const tabs: Tab[] = ['status', 'traffic', 'log'];
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
-      {instances.length > 0 && <div className="w-60 px-3 pt-3"><InstancePicker moduleId="ftp-server" value={id} onChange={(v) => setPicked(v ?? '')} /></div>}
+    <div className="flex h-full min-h-0 flex-col gap-3 p-4 text-hud-text">
+      <div className="flex items-center gap-3">
+        <h2 className="text-hud-primary">{t('title')}</h2>
+        <div className="w-60"><InstancePicker moduleId="ftp-server" value={id} onChange={(v) => setPicked(v ?? '')} /></div>
+      </div>
       {!id ? <div className="flex flex-col items-start gap-3 p-3"><p className="text-sm text-hud-muted">{t('empty')}</p>{canAdd && <Button variant="primary" onClick={() => openCreator('ftp-server')} data-testid="ftp-add-instance">{t('addInstance')}</Button>}</div> : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div role="tablist" className="flex gap-1 border-b border-hud-border px-2">

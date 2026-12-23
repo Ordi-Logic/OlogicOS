@@ -29,6 +29,7 @@ export function renderStatic(cfg, dir, ports = []) {
 /** Variables d'environnement secrètes (jeton DNS-01). */
 export const renderEnv = (cfg) => (cfg.acme.challenge === 'dns' ? { [DNS_PROVIDERS[cfg.acme.provider]]: cfg.acme.token } : {});
 
+export const witnessName = (instanceId) => `${AUTO_PREFIX}${slug(instanceId)}-https`;
 const slug = (s) => String(s).normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'service';
 const hostRule = (hosts, pathPrefix) => {
   const h = hosts.map((x) => `Host(\`${x}\`)`).join(' || ');
@@ -50,33 +51,44 @@ const middlewareBody = ({ type, options }) => {
 export function renderDynamic(cfg, objects = [], exposures = []) {
   const routers = {};
   const services = {};
-  const middlewares = {
-    'ol-api-auth': { basicAuth: { users: [htpasswdSha(API_USER, cfg.apiPassword)] } },
-    'ol-https': { redirectScheme: { scheme: 'https', permanent: true } },
-  };
+  // Traefik existant : fichier ajouté à côté d'autres, d'où les noms préfixés et l'absence de routeur d'API.
+  const external = cfg.mode === 'external';
+  const own = (n) => (external ? `${AUTO_PREFIX}m-${n}` : n);
+  // En mode existant, ce middleware sert aussi de témoin : sa présence dans l'API prouve que le dossier est lu.
+  const redirect = external ? witnessName(cfg.instanceId) : 'ol-https';
+  const entry = external ? { http: cfg.httpEntryPoint, https: cfg.httpsEntryPoint } : ENTRY;
+  const middlewares = { [redirect]: { redirectScheme: { scheme: 'https', permanent: true } } };
   const serversTransports = {};
-  routers['ol-api'] = { rule: 'PathPrefix(`/api`)', entryPoints: [ENTRY.api], service: 'api@internal', middlewares: ['ol-api-auth'] };
+  if (!external) {
+    middlewares['ol-api-auth'] = { basicAuth: { users: [htpasswdSha(API_USER, cfg.apiPassword)] } };
+    routers['ol-api'] = { rule: 'PathPrefix(`/api`)', entryPoints: [ENTRY.api], service: 'api@internal', middlewares: ['ol-api-auth'] };
+    // Tableau de bord : même authentification que l'API ; la racine redirige vers /dashboard/.
+    middlewares['ol-dash-root'] = { redirectRegex: { regex: '^(https?://[^/]+)/?$', replacement: '${1}/dashboard/', permanent: false } };
+    routers['ol-dashboard'] = { rule: 'PathPrefix(`/dashboard`)', entryPoints: [ENTRY.api], service: 'api@internal', middlewares: ['ol-api-auth'] };
+    routers['ol-dashboard-root'] = { rule: 'Path(`/`)', entryPoints: [ENTRY.api], service: 'api@internal', middlewares: ['ol-api-auth', 'ol-dash-root'] };
+  }
 
-  const tlsOptions = () => (cfg.acme.challenge === 'none' ? {} : { certResolver: 'le' });
+  const resolver = external ? cfg.certResolver : (cfg.acme.challenge === 'none' ? '' : 'le');
   const addRouter = (key, { rule, service, tls, mws }) => {
-    routers[key] = { rule, service, entryPoints: [tls ? ENTRY.https : ENTRY.http], ...(mws.length ? { middlewares: mws } : {}), ...(tls ? { tls: tlsOptions() } : {}) };
-    if (tls) routers[`${key}-redirect`] = { rule, service, entryPoints: [ENTRY.http], middlewares: ['ol-https'] };
+    const point = tls ? entry.https : entry.http;
+    routers[key] = { rule, service, ...(point ? { entryPoints: [point] } : {}), ...(mws.length ? { middlewares: mws } : {}), ...(tls ? { tls: resolver ? { certResolver: resolver } : {} } : {}) };
+    if (tls && entry.http) routers[`${key}-redirect`] = { rule, service, entryPoints: [entry.http], middlewares: [redirect] };
   };
 
-  for (const o of objects.filter((x) => x.kind === 'middleware')) middlewares[o.name] = middlewareBody(o.spec);
-  for (const o of objects.filter((x) => x.kind === 'service')) services[o.name] = { loadBalancer: { servers: o.spec.urls.map((url) => ({ url })), passHostHeader: o.spec.passHostHeader } };
+  for (const o of objects.filter((x) => x.kind === 'middleware')) middlewares[own(o.name)] = middlewareBody(o.spec);
+  for (const o of objects.filter((x) => x.kind === 'service')) services[own(o.name)] = { loadBalancer: { servers: o.spec.urls.map((url) => ({ url })), passHostHeader: o.spec.passHostHeader } };
   const skipped = [];
   const usedHosts = new Set();
+  const tlsHosts = new Set();
   for (const o of objects.filter((x) => x.kind === 'router')) {
-    if (!services[o.spec.service]) { skipped.push({ name: o.name, reason: 'missing_service' }); continue; }
+    if (!services[own(o.spec.service)]) { skipped.push({ name: o.name, reason: 'missing_service' }); continue; }
     // Un middleware disparu (ex. authentification) ne doit jamais ouvrir la route : le routeur est écarté.
-    if (!o.spec.middlewares.every((m) => Object.hasOwn(middlewares, m))) { skipped.push({ name: o.name, reason: 'missing_middleware' }); continue; }
+    if (!o.spec.middlewares.every((m) => Object.hasOwn(middlewares, own(m)))) { skipped.push({ name: o.name, reason: 'missing_middleware' }); continue; }
     o.spec.hosts.forEach((h) => { usedHosts.add(h); if (o.spec.tls) tlsHosts.add(h); });
-    addRouter(o.name, { rule: hostRule(o.spec.hosts, o.spec.pathPrefix), service: o.spec.service, tls: o.spec.tls, mws: o.spec.middlewares });
+    addRouter(own(o.name), { rule: hostRule(o.spec.hosts, o.spec.pathPrefix), service: own(o.spec.service), tls: o.spec.tls, mws: o.spec.middlewares.map(own) });
   }
 
   const published = [];
-  const tlsHosts = new Set();
   const stream = { tcp: { routers: {}, services: {} }, udp: { routers: {}, services: {} } };
   const ports = [];
   const taken = new Set([cfg.httpPort, cfg.httpsPort, cfg.apiPort].map((p) => `tcp-${p}`));
@@ -84,11 +96,13 @@ export function renderDynamic(cfg, objects = [], exposures = []) {
     for (const x of [...exposures].sort((a, b) => `${a.moduleId}${a.instanceId}${a.exposeId}`.localeCompare(`${b.moduleId}${b.instanceId}${b.exposeId}`))) {
       const key = `${AUTO_PREFIX}${slug(x.moduleId)}-${slug(x.instanceId)}-${slug(x.exposeId)}`;
       const skip = (reason) => skipped.push({ name: `${x.instanceName} (${x.label && typeof x.label === 'string' ? x.label : x.exposeId})`, reason });
+      if (!x.host) { skip('missing_host'); continue; }
       if (!isHost(x.host) || ['localhost', '127.0.0.1', '::1', '0.0.0.0'].includes(x.host)) { skip('unreachable_host'); continue; }
       const address = x.host.includes(':') ? `[${x.host}]` : x.host;
       const source = { moduleId: x.moduleId, instanceId: x.instanceId, exposeId: x.exposeId, name: x.instanceName };
       if (x.protocol === 'tcp' || x.protocol === 'udp') {
         // Un port d'écoute dédié par service : pas de routage par nom sur un flux brut.
+        if (external) { skip('stream_unsupported'); continue; }
         const port = x.publicPort ?? x.port;
         const entry = `${x.protocol}-${port}`;
         if (taken.has(entry)) { skip('port_conflict'); continue; }
@@ -99,10 +113,13 @@ export function renderDynamic(cfg, objects = [], exposures = []) {
         published.push({ ...source, url: `${x.protocol}://:${port}` });
         continue;
       }
-      if (!cfg.baseDomain) { skip('no_base_domain'); continue; }
-      const host = `${slug(x.subdomain ?? x.instanceName)}.${cfg.baseDomain}`;
+      // Domaine choisi à l'exposition ; à défaut, le domaine de base. Un domaine retiré des réglages écarte l'exposition (jamais de repli silencieux).
+      const domain = x.domain || cfg.baseDomain;
+      if (!domain) { skip('no_base_domain'); continue; }
+      if (domain !== cfg.baseDomain && !(cfg.extraDomains ?? []).includes(domain)) { skip('unknown_domain'); continue; }
+      const host = `${slug(x.subdomain ?? x.instanceName)}.${domain}`;
       if (usedHosts.has(host)) { skip('duplicate_host'); continue; }
-      const mws = x.middlewares ?? [];
+      const mws = (x.middlewares ?? []).map(own);
       if (!mws.every((m) => Object.hasOwn(middlewares, m))) { skip('missing_middleware'); continue; }
       usedHosts.add(host);
       const lb = { servers: [{ url: `${x.protocol}://${address}:${x.port}` }] };
@@ -114,7 +131,9 @@ export function renderDynamic(cfg, objects = [], exposures = []) {
     }
   }
 
-  const http = { routers, middlewares };
+  // Traefik refuse une section vide.
+  const http = { middlewares };
+  if (Object.keys(routers).length) http.routers = routers;
   if (Object.keys(services).length) http.services = services;
   if (Object.keys(serversTransports).length) http.serversTransports = serversTransports;
   const config = { http };

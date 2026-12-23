@@ -30,8 +30,65 @@ const name = (v, field = 'name') => {
   return v;
 };
 
+/** Domaines supplémentaires (liste séparée par des virgules, 10 max) : l'exposition choisit parmi `baseDomain` + ceux-ci. */
+function extraDomains(c, baseDomain) {
+  const raw = Array.isArray(c.extraDomains) ? c.extraDomains : String(c.extraDomains ?? '').split(/[\s,;]+/);
+  const out = [...new Set(raw.map((d) => String(d).trim().toLowerCase()).filter(Boolean))].filter((d) => d !== baseDomain);
+  if (out.length > 10 || !out.every((d) => HOST_RE.test(d))) throw bad('extraDomains');
+  return out;
+}
+
+export const PUBLISH_VIA = ['none', 'docker', 'ssh'];
+const HOSTREF_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const ENTRY_RE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+const CONTAINER_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+const DIR_RE = /^\/[A-Za-z0-9._/-]{1,200}$/;
+
+const apiUrl = (v) => {
+  let u;
+  try { u = new URL(String(v ?? '').trim()); } catch { throw bad('apiUrl'); }
+  const path = u.pathname.replace(/\/+$/, '');
+  if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash || !isHost(u.hostname.replace(/^\[|\]$/g, '')) || (path && !PATH_RE.test(path))) throw bad('apiUrl');
+  return `${u.protocol}//${u.host}${path}`;
+};
+const optional = (v, def, re, field) => {
+  const s = String(v ?? def).trim();
+  if (s && !re.test(s)) throw bad(field);
+  return s;
+};
+
+/** Traefik déjà installé : API à surveiller et, en option, dossier du « file provider » où publier. */
+function normExternal(c) {
+  const publishVia = c.publishVia || 'none';
+  if (!PUBLISH_VIA.includes(publishVia)) throw bad('publishVia');
+  const apiUser = String(c.apiUser ?? '').trim();
+  if (!/^[^:\x00-\x1f]{0,128}$/.test(apiUser)) throw bad('apiUser');
+  const apiPassword = String(c.apiPassword ?? '');
+  if (apiPassword.length > 256 || (apiUser && !apiPassword)) throw bad('apiPassword');
+  const out = { mode: 'external', publishVia, hostRef: '', containerName: '', dynamicDir: '', apiUrl: apiUrl(c.apiUrl), apiUser, apiPassword, insecureApi: c.insecureApi === true };
+  if (publishVia !== 'none') {
+    out.hostRef = String(c.hostRef ?? '').trim();
+    if (!HOSTREF_RE.test(out.hostRef)) throw bad('hostRef');
+    out.dynamicDir = String(c.dynamicDir ?? '').trim().replace(/(?<=.)\/+$/, '');
+    if (!DIR_RE.test(out.dynamicDir) || out.dynamicDir.split('/').includes('..')) throw bad('dynamicDir');
+  }
+  if (publishVia === 'docker') {
+    out.containerName = String(c.containerName ?? '').trim();
+    if (!CONTAINER_RE.test(out.containerName)) throw bad('containerName');
+  }
+  const httpsEntryPoint = optional(c.httpsEntryPoint, 'websecure', ENTRY_RE, 'httpsEntryPoint') || 'websecure';
+  const baseDomain = String(c.baseDomain ?? '').trim().toLowerCase();
+  if (baseDomain && !HOST_RE.test(baseDomain)) throw bad('baseDomain');
+  return {
+    ...out, extraDomains: extraDomains(c, baseDomain), httpEntryPoint: optional(c.httpEntryPoint, 'web', ENTRY_RE, 'httpEntryPoint'), httpsEntryPoint,
+    certResolver: optional(c.certResolver, '', ENTRY_RE, 'certResolver'), httpsPort: port(c.httpsPort, 'httpsPort', 443),
+    baseDomain, acme: { challenge: 'none' }, autoExpose: c.autoExpose !== false, insecureUpstream: c.insecureUpstream === true,
+  };
+}
+
 /** Configuration d'instance normalisée (secrets compris : usage backend seul). */
 export function normConfig(c = {}) {
+  if (c.mode === 'external') return normExternal(c);
   const mode = c.mode === 'native' ? 'native' : 'docker';
   const hostRef = String(c.hostRef ?? '').trim();
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(hostRef)) throw bad('hostRef');
@@ -45,6 +102,7 @@ export function normConfig(c = {}) {
   if (apiPassword.length < 12 || apiPassword.length > 128) throw bad('apiPassword');
   const baseDomain = String(c.baseDomain ?? '').trim().toLowerCase();
   if (baseDomain && !HOST_RE.test(baseDomain)) throw bad('baseDomain');
+  const extra = extraDomains(c, baseDomain);
   const apiHost = String(c.apiHost ?? '').trim();
   if (apiHost && !isHost(apiHost)) throw bad('apiHost');
   const challenge = CHALLENGES.includes(c.acmeChallenge) ? c.acmeChallenge : 'none';
@@ -59,7 +117,7 @@ export function normConfig(c = {}) {
     acme.token = String(c.dnsToken ?? '');
     if (!/^[\x21-\x7e]{8,512}$/.test(acme.token)) throw bad('dnsToken');
   }
-  return { mode, hostRef, version, httpPort, httpsPort, apiPort, apiPassword, apiHost, baseDomain, acme, autoExpose: c.autoExpose !== false, insecureUpstream: c.insecureUpstream === true };
+  return { mode, hostRef, version, httpPort, httpsPort, apiPort, apiPassword, apiHost, baseDomain, extraDomains: extra, acme, autoExpose: c.autoExpose !== false, insecureUpstream: c.insecureUpstream === true };
 }
 
 /** `{SHA}…` : format htpasswd accepté par Traefik. Réservé aux mots de passe longs (API générée) ou saisis pour basicAuth. */

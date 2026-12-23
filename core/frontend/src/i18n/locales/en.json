@@ -2125,6 +2125,7 @@
     "subdomain": "Subdomain",
     "hint": "Picked up by the installed reverse proxy module (e.g. Traefik).",
     "host": "Upstream address",
+    "hostMissing": "No address found: enter the machine address, otherwise the service is not published.",
     "publicPort": "Listening port"
   }
 }

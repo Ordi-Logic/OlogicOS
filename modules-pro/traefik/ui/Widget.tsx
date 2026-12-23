@@ -25,7 +25,8 @@ export default function Widget({ instanceId, instanceIds, mode, compact = false 
         <span className="min-w-0 flex-1 truncate">{instance?.name ?? t('widget.title')}</span>
         {instance && <StatusDot status={instance.status} label={!compact} />}
       </div>
-      {status && (status.installed
+      {status?.external && <p className="text-hud-muted">{status.health?.routers === undefined ? '—' : t('widget.live', { count: status.health.routers })}{status.health?.errors ? <span className="text-hud-warn"> · {t('widget.errors', { count: status.health.errors })}</span> : null}</p>}
+      {status && !status.external && (status.installed
         ? <p className="text-hud-muted">{t('widget.routes', { count: status.published.length })}{status.health?.errors ? <span className="text-hud-warn"> · {t('widget.errors', { count: status.health.errors })}</span> : null}</p>
         : <p className="text-hud-muted">{t('widget.notInstalled')}</p>)}
     </div>

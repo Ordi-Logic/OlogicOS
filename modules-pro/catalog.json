@@ -229,10 +229,10 @@
         "en": "Traefik"
       },
       "description": {
-        "fr": "Installer et administrer le reverse proxy Traefik, et publier automatiquement les services OlogicOS.",
-        "en": "Install and manage the Traefik reverse proxy, and publish OlogicOS services automatically."
+        "fr": "Installer ou rattacher le reverse proxy Traefik, et publier automatiquement les services OlogicOS.",
+        "en": "Install or attach the Traefik reverse proxy and automatically publish OlogicOS services."
       },
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "network"
     },
     {

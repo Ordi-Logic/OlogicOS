@@ -50,6 +50,8 @@ export function loadConfig(env = process.env) {
     jwtSecret: env.JWT_SECRET ?? '',
     accessTtl: env.ACCESS_TOKEN_TTL ?? '15m',
     refreshTtlDays: num(env.REFRESH_TOKEN_TTL_DAYS, 7),
+    publicPort: num(env.OLOGICOS_PUBLIC_PORT, 0) || null, // port joignable de l'interface s'il diffère de PORT (Docker) : exposition reverse proxy
+    advertiseHost: env.OLOGICOS_ADVERTISE_HOST ?? '', // adresse de ce nœud vue des autres équipements (vide = détectée hors conteneur)
     cookieSecure: bool(env.COOKIE_SECURE, false),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     masterKey: env.MASTER_ENCRYPTION_KEY ?? '',

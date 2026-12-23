@@ -8,6 +8,7 @@
   "icon": "download",
   "category": "media",
   "connectors": ["rest"],
+  "exposes": [{ "id": "ui", "protocol": "http", "urlField": "baseUrl", "subdomain": "qbittorrent" }],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [

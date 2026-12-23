@@ -2,29 +2,35 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, ApiError } from '../auth/session';
-import { inputClass } from './ui';
+import { useInstances, useModules } from '../sdk/data';
+import { HudPanel, inputClass } from './ui';
 
-interface Entry { moduleId: string; instanceId: string; exposeId: string; protocol: string; port: number | null; subdomain: string | null; tls: boolean; middlewares: string[]; requested: boolean; canManage: boolean; host: string | null; hostOverride: string | null; publicPort: number | null }
+interface Entry { moduleId: string; instanceId: string; exposeId: string; protocol: string; port: number | null; subdomain: string | null; domain?: string | null; tls: boolean; middlewares: string[]; requested: boolean; canManage: boolean; host: string | null; hostOverride: string | null; publicPort: number | null }
 
 export function ExposurePanel({ moduleId, instanceId, canWrite }: { moduleId: string; instanceId: string; canWrite: boolean }) {
   const { t } = useTranslation();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  // Section proposée seulement s'il existe une instance d'un fournisseur de reverse proxy (module lisant le registre d'exposition).
+  const { data: modules = [] } = useModules();
+  const { data: instances = [] } = useInstances();
+  const providers = new Set(modules.filter((m) => (m.manifest?.permissions as string[] | undefined)?.includes('exposure:read')).map((m) => m.id));
+  const hasProvider = instances.some((i) => providers.has(i.moduleId));
   const load = useCallback(() => apiFetch<Entry[]>(`/api/exposure?moduleId=${moduleId}&instanceId=${instanceId}`).then(setEntries).catch(() => setEntries([])), [moduleId, instanceId]);
   useEffect(() => { void load(); }, [load]);
 
   const save = async (x: Entry, patch: Partial<{ enabled: boolean; subdomain: string; host: string; publicPort: number | null }>) => {
     setErr(null);
     try {
-      await apiFetch(`/api/exposure/${moduleId}/${instanceId}/${x.exposeId}`, { method: 'PUT', json: { enabled: x.requested, subdomain: x.subdomain, tls: x.tls, middlewares: x.middlewares, host: x.hostOverride, publicPort: x.publicPort, ...patch } });
+      await apiFetch(`/api/exposure/${moduleId}/${instanceId}/${x.exposeId}`, { method: 'PUT', json: { enabled: x.requested, subdomain: x.subdomain, domain: x.domain ?? null, tls: x.tls, middlewares: x.middlewares, host: x.hostOverride, publicPort: x.publicPort, ...patch } });
     } catch (e) { setErr(e instanceof ApiError ? e.message : String(e)); }
     await load();
   };
 
-  if (!entries.length) return null;
+  if (!entries.length || !hasProvider) return null;
   return (
-    <fieldset className="mb-3 space-y-2 rounded-md border border-hud-border p-3">
-      <legend className="px-1 text-sm text-hud-muted">{t('exposure.title')}</legend>
+    <HudPanel title={t('exposure.title')} collapsible defaultOpen={false} className="mb-3 shrink-0 [&>div]:overflow-visible">
+      <div className="space-y-2">
       {entries.map((x) => (
         <div key={x.exposeId} className="flex flex-wrap items-center gap-2 text-sm">
           <label className="flex flex-1 items-center gap-2">
@@ -42,8 +48,10 @@ export function ExposurePanel({ moduleId, instanceId, canWrite }: { moduleId: st
             onBlur={(e) => { if (e.target.value !== (x.hostOverride ?? '')) void save(x, { host: e.target.value }); }} />
         </div>
       ))}
+      {entries.some((x) => x.requested && !x.host) && <p role="alert" className="text-sm text-hud-warn">{t('exposure.hostMissing')}</p>}
       <p className="text-xs text-hud-muted">{t('exposure.hint')}</p>
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
-    </fieldset>
+      </div>
+    </HudPanel>
   );
 }

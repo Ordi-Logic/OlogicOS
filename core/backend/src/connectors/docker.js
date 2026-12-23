@@ -129,7 +129,7 @@ function createSshTransport(t, { connectTimeoutMs, log }) {
  * Connecteur Docker : un client dockerode poolé par cible, 3 modes (socket local, SSH, proxy TCP/TLS).
  * target : { connectionType, socketPath | host, port, username, password | privateKey[, passphrase], hostKeySha256,
  *            tls: { enabled, ca, cert, key } }
- * Seule une liste blanche de méthodes est exposée (pas d'exec ni d'accès brut ; création de conteneur/réseau/volume, pull et dépôt de fichiers bornés pour le déploiement).
+ * Seule une liste blanche de méthodes est exposée (pas d'accès brut ; `exec` borné, retiré par le chargeur aux modules sans `docker:federate` ; création de conteneur/réseau/volume, pull et dépôt de fichiers bornés pour le déploiement).
  * `dockerFactory(options)` est injectable pour les tests.
  */
 export function createDockerConnector({
@@ -264,7 +264,7 @@ export function createDockerConnector({
       }), { docker: entry.streamDocker }), // client SANS délai d'inactivité : une étape de build (chown -R, npm ci) peut rester muette plus de 30 s
       /**
        * Écrit des fichiers à plat dans un dossier d'un conteneur (créé ou démarré) : volumes compris. Pas de traversée ni de
-       * sous-dossier ; contenu borné (voir `tar.js`). Seul moyen offert d'écrire une configuration : pas d'exec.
+       * sous-dossier ; contenu borné (voir `tar.js`). Moyen privilégié d'écrire une configuration.
        */
       putArchive: (id, { path, files }) => use(async () => {
         if (typeof path !== 'string' || !/^\/[A-Za-z0-9._/-]{0,200}$/.test(path) || path.split('/').includes('..')) throw new ConnectorError('INVALID_TARGET', 'chemin invalide');
@@ -272,6 +272,38 @@ export function createDockerConnector({
         try { archive = tarFiles(files); } catch (e) { throw new ConnectorError('INVALID_TARGET', e.message); }
         await ctr(id).putArchive(archive, { path });
         return { ok: true };
+      }),
+      /**
+       * Exécute `cmd` (argv, sans shell implicite) dans un conteneur et attend sa fin. → { code, stdout, stderr }.
+       * Avec `stdin`, la commande est précédée de `head -c <taille>` (bash requis dans l'image) : pas de fermeture à moitié
+       * du flux, non fiable en TLS et SSH. Au délai, le flux est coupé mais le processus du conteneur n'est pas tué :
+       * l'appelant borne ses commandes longues avec `timeout`.
+       */
+      exec: (id, { cmd, stdin, user, timeoutMs = 30_000, onData, maxBytes = maxLogBytes } = {}) => use(async () => {
+        assertId(id);
+        if (!Array.isArray(cmd) || !cmd.length || cmd.length > 20 || cmd.some((c) => typeof c !== 'string' || c.includes('\0'))) throw new ConnectorError('INVALID_TARGET', 'commande invalide');
+        if (user !== undefined && !/^[a-z_][a-z0-9_-]{0,31}$/.test(user)) throw new ConnectorError('INVALID_TARGET', 'utilisateur invalide');
+        const input = stdin === undefined ? null : Buffer.from(stdin);
+        const argv = input ? ['bash', '-c', 'head -c "$1" | { shift; "$@"; }', 'ol-exec', String(input.length), ...cmd] : cmd;
+        const run = await entry.streamDocker.getContainer(id).exec({ Cmd: argv, AttachStdin: !!input, AttachStdout: true, AttachStderr: true, Tty: false, ...(user ? { User: user } : {}) });
+        const stream = await run.start({ hijack: true, stdin: !!input });
+        const out = { stdout: [], stderr: [] }; let bytes = 0;
+        const demux = createDemuxer((s, b) => {
+          try { onData?.(b.toString('utf8'), s); } catch { /* rappel défaillant */ }
+          if (bytes < maxBytes) { out[s].push(b.subarray(0, maxBytes - bytes)); bytes += b.length; }
+        });
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => { reject(new ConnectorError('TIMEOUT', 'délai dépassé')); stream.destroy(); }, timeoutMs);
+          const done = (err) => { clearTimeout(timer); if (err) reject(err); else resolve(); };
+          stream.on('data', demux);
+          stream.once('end', () => done());
+          stream.once('close', () => done());
+          stream.once('error', done);
+          if (input?.length) stream.write(input);
+        });
+        const info = await run.inspect();
+        stream.destroy();
+        return { code: info.ExitCode ?? 1, stdout: Buffer.concat(out.stdout).toString('utf8'), stderr: Buffer.concat(out.stderr).toString('utf8') };
       }),
       createContainer: (spec) => use(async (d) => { const c = await d.createContainer(spec); return { id: c.id }; }),
       createNetwork: (spec) => use(async (d) => { const n = await d.createNetwork(spec); return { id: n.id }; }),

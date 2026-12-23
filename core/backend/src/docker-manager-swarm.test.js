@@ -2,15 +2,15 @@
 // face à un faux démon Swarm en mémoire (aucun Docker requis).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as SW from '../../../modules-homelab/docker-manager/backend/swarm.js';
-import * as SV from '../../../modules-homelab/docker-manager/backend/swarm-services.js';
-import * as SR from '../../../modules-homelab/docker-manager/backend/swarm-resources.js';
-import * as SS from '../../../modules-homelab/docker-manager/backend/swarm-stacks.js';
-import { formSwarm } from '../../../modules-homelab/docker-manager/backend/swarm-cluster.js';
-import { swarmTransitions } from '../../../modules-homelab/docker-manager/backend/alerts.js';
-import { swarmBrief, summarize } from '../../../modules-homelab/docker-manager/backend/swarm-state.js';
-import * as V from '../../../modules-homelab/docker-manager/backend/swarm-validate.js';
-import { stateOf } from '../../../modules-homelab/docker-manager/backend/state.js';
+import * as SW from '../../../modules/docker-manager/backend/swarm.js';
+import * as SV from '../../../modules/docker-manager/backend/swarm-services.js';
+import * as SR from '../../../modules/docker-manager/backend/swarm-resources.js';
+import * as SS from '../../../modules/docker-manager/backend/swarm-stacks.js';
+import { formSwarm } from '../../../modules/docker-manager/backend/swarm-cluster.js';
+import { swarmTransitions } from '../../../modules/docker-manager/backend/alerts.js';
+import { swarmBrief, summarize } from '../../../modules/docker-manager/backend/swarm-state.js';
+import * as V from '../../../modules/docker-manager/backend/swarm-validate.js';
+import { stateOf } from '../../../modules/docker-manager/backend/state.js';
 
 const TOKENS = { Worker: 'SWMTKN-1-WORKER-SECRET', Manager: 'SWMTKN-1-MANAGER-SECRET' };
 

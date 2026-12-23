@@ -75,6 +75,8 @@
   - Je ne semble pas voir toutes les mise à jour disponible
 - [ ] **Immich** : Déployable
 - [ ] **Traefik** : Le fournisseur HTTP (providers.http) pour mettre à jour les routes
+- [ ] **Traefik** : Catalogue de Plugin
+- [ ] **Traefik** : Load balancing multi instance
 
 ### Données & Visualisation
 - [ ] **Base de données (MongoDB, MySQL, SQL Server, MariaDB)** : Enrichir les fonctionnalités disponibles.
@@ -87,7 +89,7 @@
 - [ ] **API Builder**
 - [ ] **Git**
 - [ ] **Google Home & Fire TV** (partage, TTS, contrôle)
-- [ ] **Node.js / PM2**
+- [X] **Node.js / PM2**
 - [ ] **S3, DHCP, DNS** (basé sur les dépôts de fichiers configurés, compatible satellite)
 - [ ] **Web Editor** : Style pour monté un site avec des blocs. Récupère les balises du Server Web
 - [ ] **SFTPGo**

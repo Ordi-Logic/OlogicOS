@@ -90,6 +90,5 @@
 - [ ] **SFTPGo**
 - [ ] **MQTT** : Publish et abonnement
 - [ ] **DIDWW**
-- [ ] **Treafik** : Configuration automatique des Serveur Web
 - [ ] **Kubernetes** K3S ou K8S
 - [ ] **Netbird/Tailscale**

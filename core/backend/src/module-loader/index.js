@@ -154,6 +154,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
       .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.') && (!include || include.includes(d.name)))
       .map((d) => d.name);
     for (const name of names) {
+      if (!(await exists(path.join(root, name, 'module.json')))) continue; // pas un module (ex. dossier d'un module déplacé)
       if (found.has(name)) { log.error({ moduleId: name, ignored: path.join(root, name), kept: found.get(name).dir }, 'module en double entre racines : ignoré'); continue; }
       found.set(name, { dir: path.join(root, name), root: path.basename(root) });
       perRoot[path.basename(root)] = (perRoot[path.basename(root)] ?? 0) + 1;

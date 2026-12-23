@@ -21,6 +21,8 @@ services:
       disable: true   # aucun port HTTP en écoute
     volumes:
       - ologicos_satellite_data:/data/ologicos
+      - ologicos_satellite_builds:/srv/ologicos   # modules synchronisés par le maître (reconstruits au besoin)
 
 volumes:
+  ologicos_satellite_builds:
   ologicos_satellite_data:

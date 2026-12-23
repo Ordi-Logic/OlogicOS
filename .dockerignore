@@ -5,6 +5,7 @@
 node_modules
 **/node_modules
 core/frontend/dist
+core/frontend/build-modules.json
 core/frontend/test-results
 core/frontend/playwright-report
 core/frontend/e2e/screens

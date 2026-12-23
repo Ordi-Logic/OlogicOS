@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { logout, useAuth } from '../auth/session';
+import { logout, useAuth, lockSession } from '../auth/session';
 import { Avatar } from '../components/Avatar';
 import { Icon } from '../components/Icon';
 import { useConnection } from '../sdk/socket';
@@ -12,7 +12,7 @@ import { changeLocale, changeTheme } from './preferences';
 import { Popover } from './Popover';
 import { severityClass, useDescribeEvent } from './eventText';
 import { useWindows } from '../store/windows';
-import { useKiosk } from '../store/kiosk';
+import { startKiosk } from '../auth/lock';
 import { useSystemNav, useUpdaterSocket, useUpdaterStatus } from '../store/updater';
 import { DesktopSwitcher } from './dock/DesktopSwitcher';
 import type { ThemeId } from '../types';
@@ -72,7 +72,7 @@ export function TopBar() {
           <Icon name="grid" size={15} />{editing ? t('shell.doneEditing') : t('shell.editDesktop')}
         </button>
 
-        <button className={barBtn} aria-label={t('kiosk.enter')} title={t('kiosk.enter')} data-testid="kiosk-enter" onClick={() => { setEditing(false); useKiosk.getState().enter(); }}>
+        <button className={barBtn} aria-label={t('kiosk.enter')} title={t('kiosk.enter')} data-testid="kiosk-enter" onClick={() => { setEditing(false); void startKiosk(); }}>
           <Icon name="monitor" size={17} />
         </button>
 
@@ -142,6 +142,7 @@ export function TopBar() {
             <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-accent/15" onClick={() => { open({ appId: 'profile', w: 880, h: 600 }); close(); }}><Icon name="user" size={15} />{t('shell.myProfile')}</button>
             {user.role === 'admin' && <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-accent/15" onClick={() => { open({ appId: 'system', w: 880, h: 600 }); close(); }}><Icon name="shield" size={15} />{t('apps.system')}</button>}
             <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-accent/15" onClick={() => { open({ appId: 'preferences', w: 560, h: 520 }); close(); }}><Icon name="sliders" size={15} />{t('apps.preferences')}</button>
+            <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-accent/15" data-testid="lock-now" onClick={() => { close(); void lockSession('screen'); }}><Icon name="lock" size={15} />{t('lock.now')}<kbd className="ml-auto text-xs text-hud-muted">Ctrl+Alt+L</kbd></button>
             <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hud-danger/20" onClick={() => void logout()}><Icon name="logout" size={15} />{t('shell.logout')}</button>
           </Popover>
         </div>

@@ -28,7 +28,7 @@ export function errorResponse(e) {
 }
 
 /** Routes OIDC publiques (démarrage/retour), liste publique des fournisseurs et administration (admin). */
-export function registerExternalRoutes(app, { identity, users, config, issueRefresh, audit }) {
+export function registerExternalRoutes(app, { identity, users, config, issueRefresh, audit, hasLockedSession }) {
   const admin = { preHandler: app.requireRole('admin') };
   const redirectUriOf = (req, idp) => `${(idp.config.redirectBase || `${req.protocol}://${req.host}`).replace(/\/+$/, '')}/api/auth/oidc/${idp.id}/callback`;
   const fail = (reply, code) => reply.redirect(`/?auth_error=${encodeURIComponent(code)}`);
@@ -39,7 +39,7 @@ export function registerExternalRoutes(app, { identity, users, config, issueRefr
     try {
       const idp = await identity.repo.findById(req.params.id);
       if (!idp) return fail(reply, 'invalid_credentials');
-      const s = await identity.oidcStart(req.params.id, { redirectUri: redirectUriOf(req, idp) });
+      const s = await identity.oidcStart(req.params.id, { redirectUri: redirectUriOf(req, idp), forceLogin: !!(await hasLockedSession?.(req)) });
       const token = app.jwt.sign({ scope: 'oidc_state', idp: idp.id, state: s.state, nonce: s.nonce, verifier: s.verifier }, { expiresIn: 600 });
       reply.setCookie(OIDC_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, path: '/api/auth/oidc', maxAge: 600 });
       return reply.redirect(s.url);

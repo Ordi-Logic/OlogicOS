@@ -41,6 +41,8 @@ export function memoryRepos() {
     audit: { insert: async (d) => { audits.push(d); }, list: async (f = {}) => audits.filter((a) => !f.action || a.action.startsWith(f.action)).reverse(), _all: audits },
     refreshTokens: {
       insert: async (t) => { tokens.set(t.tokenHash, t); },
+      findByHash: async (h) => tokens.get(h) ?? null,
+      deleteBySid: async (sid) => { for (const [h, t] of tokens) if (t.sid === sid) tokens.delete(h); },
       consume: async (h) => { const t = tokens.get(h); if (!t || t.expiresAt <= new Date()) return null; tokens.delete(h); return t; },
       deleteByHash: async (h) => { tokens.delete(h); },
       deleteAllForUser: async (id) => { for (const [h, t] of tokens) if (t.userId === String(id)) tokens.delete(h); },

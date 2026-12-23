@@ -46,11 +46,12 @@ export function responsiveLayout(items: Item[], cols: number, width = 0): Item[]
 /** Grille de widgets du bureau : glisser/redimensionner uniquement en mode « Organiser ». */
 export function WidgetGrid() {
   const { t } = useTranslation();
-  const { widgets: placed, editing, applyLayout } = useDesktop();
+  const { widgets: placed, editing: editRequested, applyLayout } = useDesktop();
   // Les widgets d'un module masqué restent enregistrés (ils reviennent tels quels), ils ne sont juste pas affichés.
   const { data: modules } = useModules();
   const widgets = useMemo(() => placed.filter((w) => !modules?.some((m) => m.id === w.moduleId && m.hidden)), [placed, modules]);
   const kiosk = useKiosk((s) => s.active);
+  const editing = editRequested && !kiosk;
   const { width, containerRef, mounted } = useContainerWidth();
   const cols = colsForWidth(width);
   const full = cols === COLS;

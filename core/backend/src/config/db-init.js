@@ -57,6 +57,10 @@ COLLECTIONS.user_trusted_devices = {
   validator: { $jsonSchema: { bsonType: 'object', required: ['id', 'userId', 'tokenHash', 'expiresAt'], properties: { id: { bsonType: 'string' }, userId: { bsonType: 'string' }, tokenHash: { bsonType: 'string' } } } },
   indexes: [[{ tokenHash: 1 }, { unique: true }], [{ userId: 1 }, {}], [{ id: 1 }, { unique: true }], [{ expiresAt: 1 }, { expireAfterSeconds: 0 }]],
 };
+COLLECTIONS.session_locks = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['sid', 'userId', 'mode', 'expiresAt'], properties: { sid: { bsonType: 'string' }, userId: { bsonType: 'string' }, mode: { enum: ['kiosk', 'screen'] } } } },
+  indexes: [[{ sid: 1 }, { unique: true }], [{ expiresAt: 1 }, { expireAfterSeconds: 0 }]],
+};
 COLLECTIONS.auth_2fa_challenges = {
   validator: { $jsonSchema: { bsonType: 'object', required: ['jti', 'userId', 'expiresAt'], properties: { jti: { bsonType: 'string' }, userId: { bsonType: 'string' } } } },
   indexes: [[{ jti: 1 }, { unique: true }], [{ userId: 1 }, {}], [{ expiresAt: 1 }, { expireAfterSeconds: 0 }]],

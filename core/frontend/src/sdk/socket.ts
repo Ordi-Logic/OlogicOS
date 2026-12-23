@@ -1,7 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { getAccessToken, refreshSession } from '../auth/session';
+import { getAccessToken, refreshSession, useAuth } from '../auth/session';
 import type { SystemEvent } from '../types';
 
 let socket: Socket | null = null;
@@ -58,6 +58,7 @@ export function connectSocket(): void {
   // Jeton expiré (déconnexion serveur) ou refusé : on renouvelle puis on se reconnecte avec le nouveau jeton.
   const renew = async () => { if (await refreshSession()) socket?.connect(); };
   socket.on('auth:expired', renew);
+  socket.on('session:lock', (m: { mode: 'kiosk' | 'screen' | null }) => useAuth.setState({ lock: m.mode, ...(m.mode ? {} : { askUnlock: false }) }));
   socket.on('connect_error', (err) => { if (err.message === 'unauthorized') void renew(); });
 }
 

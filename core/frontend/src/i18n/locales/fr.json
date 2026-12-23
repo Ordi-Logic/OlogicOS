@@ -586,7 +586,18 @@
     "saveError": "Impossible d'enregistrer vos préférences.",
     "export": "Exporter la configuration",
     "exportHint": "Instances, réglages des tâches et clés MCP (sans aucun secret).",
-    "exportError": "Export impossible."
+    "exportError": "Export impossible.",
+    "autoLock": "Verrouillage automatique",
+    "autoLockDelay": "Après une inactivité de",
+    "autoLockAction": "Action",
+    "autoLockNever": "Jamais",
+    "autoLockMinutes_one": "{{count}} minute",
+    "autoLockMinutes_other": "{{count}} minutes",
+    "autoLockScreen": "Verrouiller la session",
+    "autoLockKiosk": "Passer en mode Kiosque",
+    "autoLockHint": "Le mot de passe est demandé pour reprendre.",
+    "autoLockMax_one": "Votre administrateur impose au plus {{count}} minute.",
+    "autoLockMax_other": "Votre administrateur impose au plus {{count}} minutes."
   },
   "mcpkeys": {
     "title": "Clés d'accès MCP",
@@ -663,13 +674,13 @@
     "ticker": "Bandeau du mode Kiosque",
     "noAlerts": "Aucune alerte critique",
     "ack": "Acquitter",
-    "locked": "Verrouillé sur alerte",
+    "locked": "Figé sur alerte",
     "paused": "Pause",
     "settings": "Réglages du mode Kiosque",
     "cycle": "Rotation automatique des bureaux",
     "interval": "Intervalle",
     "seconds": "{{n}} s",
-    "lockOnCritical": "Verrouiller sur alerte critique",
+    "lockOnCritical": "Figer sur alerte critique",
     "lockHint": "Bascule sur le bureau concerné et suspend la rotation jusqu'à l'acquittement.",
     "fullscreen": "Plein écran",
     "wakeWarning": "Veille de l'écran non empêchée",
@@ -866,7 +877,9 @@
       "trustedOff": "Désactivé",
       "trustedN": "{{count}} jours",
       "require2fa": "Imposer le 2FA aux comptes administrateur",
-      "requireTotpForVault": "Exiger un code 2FA pour révéler un secret du coffre-fort"
+      "requireTotpForVault": "Exiger un code 2FA pour révéler un secret du coffre-fort",
+      "maxIdle": "Inactivité maximale avant verrouillage (minutes)",
+      "maxIdleHint": "0 : chaque utilisateur choisit librement. Sinon, aucun ne peut dépasser ce délai."
     },
     "notify": {
       "title": "Alertes système globales",
@@ -2179,5 +2192,21 @@
     "host": "Adresse amont",
     "hostMissing": "Adresse introuvable : saisissez l'adresse de la machine, sinon le service n'est pas publié.",
     "publicPort": "Port d'écoute"
+  },
+  "lock": {
+    "now": "Verrouiller",
+    "title": "Session verrouillée",
+    "kioskTitle": "Quitter le mode Kiosque",
+    "username": "Nom d'utilisateur",
+    "password": "Mot de passe",
+    "unlock": "Déverrouiller",
+    "cancel": "Annuler",
+    "switchUser": "Changer d'utilisateur",
+    "oidcHint": "Ce compte est géré par {{name}} : reconnectez-vous pour continuer. Les fenêtres ouvertes seront fermées.",
+    "oidcButton": "Se reconnecter avec {{name}}",
+    "invalid_one": "Mot de passe incorrect. Encore {{count}} essai.",
+    "invalid_other": "Mot de passe incorrect. Encore {{count}} essais.",
+    "tooMany": "Trop de tentatives. Patientez une minute.",
+    "error": "Déverrouillage impossible."
   }
 }

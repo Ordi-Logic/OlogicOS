@@ -6,6 +6,8 @@ import fastifyJwt from '@fastify/jwt';
 import fastifyCookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import { guardPath } from './route-path.js';
+import { createSessionLocks, isAllowedWhileLocked, LOCK_MODES, MAX_UNLOCK_FAILURES } from './session-lock.js';
+import { createMemorySessionLocksRepo } from '../repos/session-locks.js';
 import { verifyPassword, dummyVerify, hashPassword } from './password.js';
 import { checkPassword, DEFAULT_PASSWORD_POLICY } from './policy.js';
 import { ntHash } from './nthash.js';
@@ -29,6 +31,7 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 export const publicUser = (u) => ({
   id: String(u._id), email: u.email, role: u.role, locale: u.locale, theme: u.theme,
   displayName: u.displayName ?? String(u.email).split('@')[0], allowedModules: u.allowedModules ?? '*', isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, authSource: u.authSource ?? 'local', groupIds: u.groupIds ?? [],
+  autoLock: { delayMin: 0, action: 'lock', ...(u.autoLock ?? {}) },
   customTheme: u.customTheme ?? null, desktopLayout: u.desktopLayout ?? [], launcherFavorites: u.launcherFavorites ?? [], twoFactorEnabled: u.twoFactor?.enabled === true, totpEnabled: !!u.twoFactor?.secretEncrypted, duoEnabled: u.twoFactor?.duo?.enabled === true,
   // Profil personnel (jamais `ntHash` : seulement l'indicateur « défini »).
   sshPublicKeys: Array.isArray(u.sshPublicKeys) ? u.sshPublicKeys : [], username: u.username ?? null, firstName: u.firstName ?? '', lastName: u.lastName ?? '', mobile: u.mobile ?? '', phone: u.phone ?? '',
@@ -54,6 +57,8 @@ const preferencesSchema = {
     theme: { enum: ['ologicos-dark', 'ologicos-light', 'custom'] },
     customTheme: { type: 'object', required: ['base', 'accent'], additionalProperties: false, properties: { base: { enum: ['dark', 'light'] }, accent: { type: 'string', pattern: HEX } } },
     desktopLayout: { type: 'array', maxItems: 60, items: widgetSchema },
+    // Verrouillage automatique après inactivité (0 = désactivé) : verrouiller l'écran ou passer en Kiosque.
+    autoLock: { type: 'object', required: ['delayMin', 'action'], additionalProperties: false, properties: { delayMin: { type: 'integer', minimum: 0, maximum: 240 }, action: { enum: ['lock', 'kiosk'] } } },
     // Favoris du menu « Applications » : `module:<id>` ou `core:<id>`.
     launcherFavorites: { type: 'array', maxItems: 100, uniqueItems: true, items: { type: 'string', maxLength: 80, pattern: '^(module|core):[a-z0-9][a-z0-9_-]*$' } },
   },
@@ -114,7 +119,10 @@ async function auth(app, { config, repos, crypto }) {
   // Les comptes externes (LDAP/OIDC) relèvent de la MFA du fournisseur : pas de TOTP local imposé.
   const isExternal = (u) => !!u.authSource && u.authSource !== 'local';
   const needsSetup = (u) => require2fa() && u.role === 'admin' && u.twoFactor?.enabled !== true && !isExternal(u);
-  const view = (u) => ({ ...publicUser(u), mustSetup2fa: needsSetup(u), duoAvailable: duoActive() && !isExternal(u) });
+  const autoLockMaxMin = () => app.systemSettings?.get().security?.maxIdleMinutes ?? 0;
+  const view = (u) => ({ ...publicUser(u), mustSetup2fa: needsSetup(u), duoAvailable: duoActive() && !isExternal(u), autoLockMaxMin: autoLockMaxMin() });
+  const locks = createSessionLocks(repos.sessionLocks ?? createMemorySessionLocksRepo());
+  app.decorate('sessionLocks', locks);
   // Duo Security (Auth API) : configuration globale (réglages système), `app.duoFetch` surchargeable en test.
   const duo = createDuoClient({ getConfig: () => app.systemSettings?.getDuoConfig?.() ?? null, fetchImpl: (...a) => (app.duoFetch ?? fetch)(...a) });
   const duoActive = () => app.systemSettings?.get().duo?.enabled === true && !!app.systemSettings?.getDuoConfig?.();
@@ -133,12 +141,14 @@ async function auth(app, { config, repos, crypto }) {
   await app.register(fastifyJwt, { secret: config.jwtSecret, sign: { expiresIn: config.accessTtl } });
   await app.register(rateLimit, { global: false });
 
-  const signAccess = (u) => app.jwt.sign({ sub: String(u._id), role: u.role, tv: u.tokenVersion });
+  const signAccess = (u, sid) => app.jwt.sign({ sub: String(u._id), role: u.role, tv: u.tokenVersion, sid });
+  const refreshExpiry = () => new Date(Date.now() + refreshDays() * 86_400_000);
 
-  async function issueRefresh(reply, userId) {
+  /** Émet le cookie de refresh et retourne le `sid`, identifiant de session conservé à chaque rotation. */
+  async function issueRefresh(reply, userId, sid = randomUUID()) {
     const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + refreshDays() * 86_400_000);
-    await refreshTokens.insert({ tokenHash: sha256(token), userId, expiresAt });
+    const expiresAt = refreshExpiry();
+    await refreshTokens.insert({ tokenHash: sha256(token), userId, sid, expiresAt });
     reply.setCookie(REFRESH_COOKIE, token, {
       httpOnly: true,
       sameSite: 'strict',
@@ -146,12 +156,13 @@ async function auth(app, { config, repos, crypto }) {
       path: '/api/auth',
       expires: expiresAt,
     });
+    return sid;
   }
 
   /** Ouvre une session (cookie refresh + jeton d'accès) sans passer par /api/auth/login : utilisé par l'assistant de premier démarrage. */
   app.decorate('issueSession', async (reply, user) => {
-    await issueRefresh(reply, user._id);
-    return { accessToken: signAccess(user), user: view(user) };
+    const sid = await issueRefresh(reply, user._id);
+    return { accessToken: signAccess(user, sid), user: view(user) };
   });
 
   const clearRefresh = (reply) => reply.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
@@ -166,6 +177,8 @@ async function auth(app, { config, repos, crypto }) {
     const user = await users.findById(req.user.sub);
     if (req.user.scope || !user || user.isActive === false || user.serviceOnly === true || user.tokenVersion !== req.user.tv) return reply.code(401).send({ error: 'unauthorized' });
     req.currentUser = await groupResolver.apply(user);
+    req.lockMode = await locks.modeOf(req.user.sid);
+    if (req.lockMode && !isAllowedWhileLocked(req.lockMode, req.method, guardPath(req))) return reply.code(423).send({ error: 'locked', mode: req.lockMode });
     // 2FA imposé aux administrateurs : tant qu'il n'est pas activé, seules les routes /api/auth/* restent accessibles.
     if (needsSetup(user) && !guardPath(req).startsWith('/api/auth/')) return reply.code(403).send({ error: '2fa_setup_required' });
   });
@@ -184,7 +197,8 @@ async function auth(app, { config, repos, crypto }) {
 
   // Décorateur d'autorisation par rôle, utilisable par les routes : { preHandler: app.requireRole('admin') }
   app.decorate('requireRole', (...roles) => async (req, reply) => {
-    if (!roles.includes(req.currentUser?.role)) return reply.code(403).send({ error: 'forbidden' });
+    // Kiosque verrouillé : mêmes refus qu'un viewer (la visibilité des instances, elle, garde le rôle réel).
+    if (!roles.includes(req.lockMode ? 'viewer' : req.currentUser?.role)) return reply.code(403).send({ error: 'forbidden' });
   });
 
   // ───── Fournisseurs d'identité externes (LDAP/AD, OIDC) ─────
@@ -205,16 +219,22 @@ async function auth(app, { config, repos, crypto }) {
     try {
       const { idp, user } = await identity.ldapLogin(providerId, username, password);
       await users.touchLogin(user._id);
-      await issueRefresh(reply, user._id);
+      const sid = await issueRefresh(reply, user._id);
       audit(req, 'auth.login.success', { actor: user, meta: { provider: idp.name } });
-      return { accessToken: signAccess(user), user: view(user) };
+      return { accessToken: signAccess(user, sid), user: view(user) };
     } catch (e) {
       const r = errorResponse(e); if (!r) throw e;
       audit(req, 'auth.login.failure', { actorEmail: username, outcome: 'failure', meta: { reason: e.code, provider: String(providerId).slice(0, 64) } });
       return reply.code(r.status).send(r.body);
     }
   }
-  if (identity) registerExternalRoutes(app, { identity, users, config, issueRefresh, audit });
+  /** Le navigateur porte-t-il une session verrouillée ? (un aller-retour OIDC silencieux ne doit pas la contourner) */
+  const hasLockedSession = async (req) => {
+    const token = req.cookies?.[REFRESH_COOKIE];
+    const row = token && refreshTokens.findByHash ? await refreshTokens.findByHash(sha256(token)) : null;
+    return !!(row?.sid && await locks.modeOf(row.sid));
+  };
+  if (identity) registerExternalRoutes(app, { identity, users, config, issueRefresh, audit, hasLockedSession });
 
   app.post(
     '/api/auth/login',
@@ -268,8 +288,8 @@ async function auth(app, { config, repos, crypto }) {
         audit(req, 'auth.login.success', { actor: user });
       }
       await users.touchLogin(user._id);
-      await issueRefresh(reply, user._id);
-      return { accessToken: signAccess(user), user: view(user) };
+      const sid = await issueRefresh(reply, user._id);
+      return { accessToken: signAccess(user, sid), user: view(user) };
     },
   );
 
@@ -349,8 +369,8 @@ async function auth(app, { config, repos, crypto }) {
     }
     await users.touchLogin(user._id);
     audit(req, 'auth.login.success', { actor: user, meta: { twoFactor: kind } });
-    await issueRefresh(reply, user._id);
-    return { accessToken: signAccess(user), user: view(user) };
+    const sid = await issueRefresh(reply, user._id);
+    return { accessToken: signAccess(user, sid), user: view(user) };
   }
 
   /** Valide un défi 2FA pour les routes Duo (sans consommer le défi). Retourne `{ claims, user }` ou répond et retourne null. */
@@ -416,8 +436,10 @@ async function auth(app, { config, repos, crypto }) {
     }
     const user = await users.findById(row.userId);
     if (!user || user.isActive === false || user.serviceOnly === true) return reply.code(401).send({ error: 'unauthorized' });
-    await issueRefresh(reply, user._id); // rotation
-    return { accessToken: signAccess(user), user: view(user) };
+    const sid = await issueRefresh(reply, user._id, row.sid); // rotation
+    const lock = await locks.modeOf(sid);
+    if (lock) await locks.touch(sid, refreshExpiry());
+    return { accessToken: signAccess(user, sid), user: view(user), lock };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
@@ -427,7 +449,61 @@ async function auth(app, { config, repos, crypto }) {
     return { ok: true };
   });
 
-  app.get('/api/auth/me', async (req) => view(req.currentUser));
+  app.get('/api/auth/me', async (req) => ({ ...view(req.currentUser), lock: req.lockMode }));
+
+  // ───── Verrouillage de la session (kiosque / écran) ─────
+  app.post('/api/auth/lock', {
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['mode'], additionalProperties: false, properties: { mode: { enum: LOCK_MODES } } } },
+  }, async (req, reply) => {
+    const { sid } = req.user;
+    if (!sid) return reply.code(409).send({ error: 'session_outdated' });
+    const { mode } = req.body;
+    // Durcir est libre ; assouplir exige le mot de passe.
+    if (req.lockMode === 'screen' && mode === 'kiosk') return reply.code(423).send({ error: 'locked', mode: 'screen' });
+    await locks.lock(sid, req.currentUser._id, mode, refreshExpiry());
+    audit(req, 'auth.session.lock', { meta: { mode } });
+    return { lock: mode };
+  });
+
+  app.post('/api/auth/unlock', {
+    config: { rateLimit: { max: config.loginRateLimit ?? 10, timeWindow: '1 minute' } },
+    schema: { body: { type: 'object', required: ['password'], additionalProperties: false, properties: { password: { type: 'string', minLength: 1, maxLength: 512 }, username: { type: 'string', maxLength: 254 } } } },
+  }, async (req, reply) => {
+    const { sid } = req.user;
+    const me = req.currentUser;
+    // Aucun verrou connu (demande de verrouillage perdue en route) : le mot de passe est vérifié quand même,
+    // sinon l'écran masqué côté navigateur s'ouvrirait avec n'importe quelle saisie.
+    if (!sid) return reply.code(409).send({ error: 'session_outdated' });
+    if (!req.lockMode) await locks.lock(sid, me._id, 'screen', refreshExpiry());
+    const revoke = async () => {
+      // Le verrou reste en place : les jetons d'accès déjà émis pour cette session ne redeviennent pas utilisables.
+      await refreshTokens.deleteBySid(sid);
+      clearRefresh(reply);
+      audit(req, 'auth.session.unlock', { outcome: 'failure', meta: { reason: 'too_many_attempts' } });
+      return reply.code(401).send({ error: 'session_revoked' });
+    };
+    // Compté avant la vérification : des essais simultanés ne peuvent pas dépasser le plafond.
+    const attempts = await locks.addFailure(sid, 1);
+    if (attempts > MAX_UNLOCK_FAILURES) return revoke();
+    const { password, username } = req.body;
+    let ok = false;
+    if (isExternal(me)) {
+      // LDAP : le fournisseur vérifie ; l'identité retournée doit être celle de la session. OIDC : pas de mot de passe ici.
+      try { ok = !!identity && String((await identity.ldapLogin(me.authSource, username || me.email, password)).user._id) === String(me._id); } catch (e) {
+        const r = errorResponse(e); if (!r) throw e;
+        if (r.status !== 401) { await locks.addFailure(sid, -1); return reply.code(r.status).send(r.body); }
+      }
+    } else ok = await verifyPassword(me.passwordHash, password);
+    if (!ok) {
+      if (attempts >= MAX_UNLOCK_FAILURES) return revoke();
+      audit(req, 'auth.session.unlock', { outcome: 'failure', meta: { reason: 'bad_password' } });
+      return reply.code(403).send({ error: 'invalid_password', attemptsLeft: MAX_UNLOCK_FAILURES - attempts });
+    }
+    await locks.unlock(sid);
+    audit(req, 'auth.session.unlock');
+    return { lock: null };
+  });
 
   // Préférences de l'utilisateur connecté : langue, thème, thème personnalisé, disposition des widgets.
   // Note : Fastify/Ajv RETIRE les champs inconnus (removeAdditional) au lieu de les rejeter ; un corps vide
@@ -501,9 +577,9 @@ async function auth(app, { config, repos, crypto }) {
       await refreshTokens.deleteAllForUser(me._id);
       await trustedDevices.deleteAllForUser(me._id);
       const fresh = await users.findById(me._id);
-      await issueRefresh(reply, fresh._id);
+      const sid = await issueRefresh(reply, fresh._id);
       audit(req, newPassword !== undefined ? 'auth.password.change' : 'auth.profile.update', { meta: { fields } });
-      return { user: view(fresh), accessToken: signAccess(fresh) };
+      return { user: view(fresh), accessToken: signAccess(fresh, sid) };
     }
     audit(req, 'auth.profile.update', { meta: { fields } });
     return { user: view(updated ?? await users.findById(me._id)) };
@@ -571,9 +647,9 @@ async function auth(app, { config, repos, crypto }) {
     await users.bumpTokenVersion(user._id);
     await refreshTokens.deleteAllForUser(user._id);
     const fresh = await users.findById(user._id);
-    await issueRefresh(reply, fresh._id);
+    const sid = await issueRefresh(reply, fresh._id);
     audit(req, 'auth.2fa.enabled');
-    return { backupCodes, accessToken: signAccess(fresh), user: view(fresh) };
+    return { backupCodes, accessToken: signAccess(fresh, sid), user: view(fresh) };
   });
 
   app.post('/api/auth/2fa/disable', { ...strict, schema: { body: { type: 'object', required: ['password', 'code'], additionalProperties: false, properties: { password: { type: 'string', maxLength: 512 }, code: { type: 'string', maxLength: 32 } } } } }, async (req, reply) => {
@@ -650,9 +726,9 @@ async function auth(app, { config, repos, crypto }) {
     await users.bumpTokenVersion(user._id);
     await refreshTokens.deleteAllForUser(user._id);
     const fresh = await users.findById(user._id);
-    await issueRefresh(reply, fresh._id);
+    const sid = await issueRefresh(reply, fresh._id);
     audit(req, 'auth.2fa.enabled', { meta: { method: 'duo' } });
-    return { status: 'success', backupCodes, accessToken: signAccess(fresh), user: view(fresh) };
+    return { status: 'success', backupCodes, accessToken: signAccess(fresh, sid), user: view(fresh) };
   });
 
   app.post('/api/auth/2fa/duo/disable', { ...strict, schema: { body: { type: 'object', required: ['password', 'code'], additionalProperties: false, properties: { password: { type: 'string', maxLength: 512 }, code: { type: 'string', maxLength: 32 } } } } }, async (req, reply) => {

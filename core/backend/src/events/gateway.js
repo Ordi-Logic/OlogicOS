@@ -5,6 +5,8 @@ import { canSee } from '../auth/ownership.js';
 const roomModule = (m) => `module:${m}`;
 const roomInstance = (m, i) => `module:${m}:instance:${i}`;
 const NOTIFY = new Set(['warning', 'error', 'critical']);
+// Écran verrouillé : les événements du bus ne sont plus diffusés à ces sockets (ils restent connectés : terminaux préservés).
+const LOCKED_ROOM = 'locked:screen';
 
 /**
  * Passerelle Socket.io authentifiée (JWT au handshake : `io(url, { auth: { token } })`).
@@ -28,6 +30,8 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
       const allowedModules = (await app.groupResolver?.allowedModules(user)) ?? user.allowedModules ?? '*';
       socket.data.user = { id: String(user._id), role: user.role, email: user.email, allowedModules };
       socket.data.exp = claims.exp;
+      socket.data.sid = typeof claims.sid === 'string' ? claims.sid : null;
+      socket.data.lock = (await app.sessionLocks?.modeOf(socket.data.sid)) ?? null;
       next();
     } catch {
       next(new Error('unauthorized'));
@@ -36,6 +40,8 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
 
   io.on('connection', (socket) => {
     socket.join(`user:${socket.data.user.id}`);
+    if (socket.data.sid) socket.join(`sid:${socket.data.sid}`);
+    if (socket.data.lock === 'screen') socket.join(LOCKED_ROOM);
     if (socket.data.user.role === 'admin') { socket.join('system:updater'); socket.join('role:admin'); } // progression des mises à jour ; événements d'instances privées
     // Notifications : l'utilisateur restreint (allowedModules) ne reçoit que celles de ses modules + celles du cœur.
     const restricted = restrictedSet(socket.data.user);
@@ -53,6 +59,7 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
     socket.on('module-message', async (msg, ack = () => {}) => {
       try {
         if (socket.data.user.role === 'viewer') return ack({ ok: false, error: 'forbidden' }); // lecture seule
+        if (socket.data.lock) return ack({ ok: false, error: 'locked' });
         if (!canAccessModule(socket.data.user, msg?.moduleId)) return ack({ ok: false, error: 'forbidden' });
         const h = clientMessages?.handlers.get(`${msg?.moduleId}\u0000${msg?.type}`);
         if (!h) return ack({ ok: false, error: 'unknown_message' });
@@ -90,6 +97,16 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
     });
   });
 
+  // Verrou posé ou levé sur une session : mise à jour de ses sockets (tous les onglets) et notification au client.
+  const offLocks = app.sessionLocks?.onChange((sid, mode) => {
+    for (const s of io.of('/').sockets.values()) {
+      if (s.data.sid !== sid) continue;
+      s.data.lock = mode;
+      if (mode === 'screen') s.join(LOCKED_ROOM); else s.leave(LOCKED_ROOM);
+      s.emit('session:lock', { mode });
+    }
+  });
+
   // Regroupement : les événements `info` non persistés d'un module partent en `metrics.batch` toutes les `batchMs` (0 = désactivé).
   // Les `warning`+ et `persist` restent immédiats (alertes jamais retardées). Seules les salles module / instance les reçoivent.
   const batchMs = Number.isFinite(config.metricsBatchMs) ? config.metricsBatchMs : 500;
@@ -98,11 +115,11 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
   const flushBatches = () => {
     batchTimer = null;
     for (const [moduleId, { items }] of pending) {
-      io.to(roomModule(moduleId)).emit('metrics.batch', { ts: Date.now(), items });
+      io.to(roomModule(moduleId)).except(LOCKED_ROOM).emit('metrics.batch', { ts: Date.now(), items });
       // Abonnés à une seule instance (pas à la salle module) : uniquement les items de leur instance.
       const byInstance = new Map();
       for (const it of items) if (it.instanceId) (byInstance.get(it.instanceId) ?? byInstance.set(it.instanceId, []).get(it.instanceId)).push(it);
-      for (const [iid, list] of byInstance) io.to(roomInstance(moduleId, iid)).except(roomModule(moduleId)).emit('metrics.batch', { ts: Date.now(), items: list });
+      for (const [iid, list] of byInstance) io.to(roomInstance(moduleId, iid)).except([roomModule(moduleId), LOCKED_ROOM]).emit('metrics.batch', { ts: Date.now(), items: list });
     }
     pending.clear();
   };
@@ -136,7 +153,7 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
     if (NOTIFY.has(ev.severity)) rooms.push('notifications', ev.moduleId ? `notifications:${ev.moduleId}` : 'notifications:core');
     if (!rooms.length) return;
     for (const r of rooms) target = target.to(r);
-    target.emit('event', out); // Socket.io dédoublonne un socket présent dans plusieurs salles
+    target.except(LOCKED_ROOM).emit('event', out); // Socket.io dédoublonne un socket présent dans plusieurs salles
   };
   const off = bus.onAny((ev) => {
     if (!ev.instanceId) return dispatch(ev);
@@ -147,11 +164,11 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
       const rooms = [`user:${owner}`, 'role:admin'];
       if (ev.moduleId) rooms.push(roomInstance(ev.moduleId, ev.instanceId));
       let t = io; for (const r of rooms) t = t.to(r);
-      t.emit('event', out);
+      t.except(LOCKED_ROOM).emit('event', out);
     };
     if (hit && hit.exp > Date.now()) return route(hit.owner);
     privacyOf(ev.instanceId).then(route).catch(() => {}); // erreur de lecture : on n'émet rien plutôt que de risquer une fuite
   });
 
-  return { io, close: async () => { off(); clearTimeout(batchTimer); await io.close(); } };
+  return { io, close: async () => { off(); offLocks?.(); clearTimeout(batchTimer); await io.close(); } };
 }

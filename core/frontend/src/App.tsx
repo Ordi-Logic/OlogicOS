@@ -15,6 +15,9 @@ import { clearDesktopSync, loadDesktops, startDesktopAutosave } from './store/de
 import { useNotifications, wantsNotification, playAlertSound, DEFAULT_PREFS } from './store/notifications';
 import { useDesktopAlertsStore } from './store/desktopAlerts';
 import { parseKioskParams, useKiosk } from './store/kiosk';
+import { startKiosk, useLockSync } from './auth/lock';
+import { useIdleLock } from './auth/useIdleLock';
+import { LockScreen } from './auth/LockScreen';
 import { useWindows } from './store/windows';
 
 // Chargés à la demande : l'assistant ne sert qu'une fois, la vue Pocket seulement sous 768 px.
@@ -25,7 +28,7 @@ const FirstRunWizard = lazy(() => import('./setup/FirstRunWizard').then((m) => (
 function startKioskFromUrl() {
   const params = parseKioskParams(window.location.search);
   if (!params) return;
-  useKiosk.getState().enter(params);
+  void startKiosk(params);
   const url = new URL(window.location.href);
   for (const k of ['kiosk', 'cycle', 'interval']) url.searchParams.delete(k);
   window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
@@ -35,11 +38,13 @@ function startKioskFromUrl() {
 function useSessionEffects() {
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
+  // Écran verrouillé dès le chargement : rien n'est demandé au serveur avant le déverrouillage.
+  const screenLocked = useAuth((s) => s.lock === 'screen');
   const qc = useQueryClient();
   const current = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (status === 'authed' && user && current.current !== user.id) {
+    if (status === 'authed' && user && !screenLocked && current.current !== user.id) {
       current.current = user.id;
       void applyUserPreferences(user);
       void loadDesktops().catch((err) => console.warn('[desktops] chargement impossible', err));
@@ -56,7 +61,7 @@ function useSessionEffects() {
       useKiosk.getState().exit();
       qc.clear(); // aucune donnée du compte précédent ne doit survivre
     }
-  }, [status, user, qc]);
+  }, [status, user, screenLocked, qc]);
 
   useEffect(() => {
     let last = 0;
@@ -78,6 +83,18 @@ export default function App() {
   useEffect(() => { void bootstrap(); }, []);
   useSessionEffects();
   const { mode } = useViewportMode();
+  useLockSync();
+  useIdleLock(mode === 'pocket');
+  const lock = useAuth((s) => s.lock);
+  const askUnlock = useAuth((s) => s.askUnlock);
+  // Le bureau reste monté sous le verrou (terminaux, fenêtres) ; il n'est pas monté si la page se charge verrouillée.
+  const opened = useRef(false);
+  if (status !== 'authed') opened.current = false;
+  else if (!lock) opened.current = true;
+  // Plein écran opaque ; en Kiosque sur mobile (pas de mur d'écrans), même écran.
+  const hidden = status === 'authed' && (lock === 'screen' || (lock === 'kiosk' && mode === 'pocket'));
+  const shellRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { shellRef.current?.toggleAttribute('inert', hidden); }, [hidden]);
   // L'état d'installation n'est demandé que tant que personne n'est connecté ; une erreur = installation existante (écran de connexion).
   const setup = useSetupStatus(status === 'anon');
 
@@ -88,7 +105,13 @@ export default function App() {
   if (status === 'authed' && window.location.pathname === '/sso') return <SsoPage />;
   return (
     <>
-      {status === 'authed' ? (mode === 'pocket' ? <Suspense fallback={null}><PocketShell /></Suspense> : <Desktop />) : <LoginScreen />}
+      {status === 'authed' ? (
+        <div ref={shellRef} className={hidden ? 'invisible' : 'contents'}>
+          {(opened.current || lock === 'kiosk') && (mode === 'pocket' ? <Suspense fallback={null}><PocketShell /></Suspense> : <Desktop />)}
+        </div>
+      ) : <LoginScreen />}
+      {hidden && <LockScreen />}
+      {!hidden && lock === 'kiosk' && askUnlock && <LockScreen onCancel={() => useAuth.setState({ askUnlock: false })} />}
       <OfflineBanner />
     </>
   );

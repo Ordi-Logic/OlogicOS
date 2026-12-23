@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, logout, useAuth } from '../auth/session';
+import { apiFetch, logout, savePreferences, useAuth } from '../auth/session';
+import { idleDelayMin } from '../auth/useIdleLock';
 import { LOCALES } from '../i18n';
 import { changeLocale, changeTheme } from '../shell/preferences';
 import { HEX } from '../themes/apply';
-import { Button } from '../components/ui';
+import { Button, inputClass } from '../components/ui';
 import { Icon } from '../components/Icon';
 import type { ThemeId } from '../types';
 
 const THEMES: ThemeId[] = ['ologicos-dark', 'ologicos-light', 'custom'];
+const IDLE_DELAYS = [1, 5, 10, 15, 30, 60, 120, 240];
 
 export default function PreferencesApp() {
   const { t, i18n } = useTranslation();
@@ -30,6 +32,10 @@ export default function PreferencesApp() {
     } catch { setExportError(true); }
   }
   const custom = HEX.test(accent) ? { base, accent } : null;
+  const autoLock = user.autoLock ?? { delayMin: 0, action: 'lock' as const };
+  const max = user.autoLockMaxMin ?? 0;
+  const delay = idleDelayMin(autoLock.delayMin, max);
+  const delays = [...new Set([...IDLE_DELAYS, delay, max])].filter((n) => n > 0 && (!max || n <= max)).sort((a, b) => a - b);
 
   return (
     <div className="flex flex-col gap-6 p-5">
@@ -76,6 +82,25 @@ export default function PreferencesApp() {
             </fieldset>
           </div>
         )}
+      </section>
+
+      <section aria-labelledby="pref-lock">
+        <h3 id="pref-lock" className="hud-label mb-2">{t('prefs.autoLock')}</h3>
+        <div className="flex flex-wrap gap-4">
+          <label className="flex flex-col gap-1 text-sm">{t('prefs.autoLockDelay')}
+            <select className={inputClass} value={delay} data-testid="pref-lock-delay" onChange={(e) => void savePreferences({ autoLock: { ...autoLock, delayMin: Number(e.target.value) } })}>
+              {!max && <option value={0}>{t('prefs.autoLockNever')}</option>}
+              {delays.map((n) => <option key={n} value={n}>{t('prefs.autoLockMinutes', { count: n })}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">{t('prefs.autoLockAction')}
+            <select className={inputClass} value={autoLock.action} disabled={!delay} data-testid="pref-lock-action" onChange={(e) => void savePreferences({ autoLock: { delayMin: autoLock.delayMin, action: e.target.value as 'lock' | 'kiosk' } })}>
+              <option value="lock">{t('prefs.autoLockScreen')}</option>
+              <option value="kiosk">{t('prefs.autoLockKiosk')}</option>
+            </select>
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-hud-muted">{max ? t('prefs.autoLockMax', { count: max }) : t('prefs.autoLockHint')}</p>
       </section>
 
       <section aria-labelledby="pref-account">

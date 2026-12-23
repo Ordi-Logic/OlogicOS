@@ -15,6 +15,7 @@ import { tm } from '../i18n';
 import { useWindows, type WinState } from '../store/windows';
 import { useDesktop } from '../store/desktop';
 import { useKiosk } from '../store/kiosk';
+import { useAuth } from '../auth/session';
 import { KioskOverlay } from './kiosk/KioskOverlay';
 import { useDesktopShortcuts } from './useDesktopShortcuts';
 import { useDesktopAlertsFeed } from './widgets/useDesktopAlerts';
@@ -45,6 +46,8 @@ export function Desktop() {
   const accent = desktops.find((d) => d.id === activeId)?.accentThemeOverride ?? undefined;
   const kioskActive = useKiosk((s) => s.active);
   const chromeVisible = useKiosk((s) => s.chromeVisible);
+  // Kiosque verrouillé : seul le tableau de bord reste affiché (fenêtres masquées mais montées, pas de Dock).
+  const kioskLocked = useAuth((s) => s.lock === 'kiosk');
   useDesktopShortcuts();
   useDesktopAlertsFeed();
 
@@ -61,14 +64,14 @@ export function Desktop() {
         <WidgetGrid />
       </div>
       {/* Couche des fenêtres : transparente aux clics sauf sur les fenêtres elles-mêmes. */}
-      <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-[5000] ${kioskActive ? 'top-9' : 'top-11'}`}>
+      <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-[5000] ${kioskActive ? 'top-9' : 'top-11'} ${kioskLocked ? 'invisible' : ''}`}>
         {windows.map((w) => {
           const r = resolve(w, t);
           return r ? <Window key={w.id} win={w} title={r.title} icon={r.icon}>{r.content}</Window> : null;
         })}
       </div>
       {kioskActive ? <KioskOverlay /> : <TopBar />}
-      {(!kioskActive || chromeVisible) && <Dock />}
+      {(!kioskActive || (chromeVisible && !kioskLocked)) && <Dock />}
       {!kioskActive && <SupportButton />}
       <Toasts />
     </div>

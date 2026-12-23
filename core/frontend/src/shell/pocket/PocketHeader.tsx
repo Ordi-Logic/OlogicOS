@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { logout, useAuth } from '../../auth/session';
+import { logout, useAuth, lockSession } from '../../auth/session';
 import { Icon } from '../../components/Icon';
 import { LOCALES } from '../../i18n';
 import { useConnection } from '../../sdk/socket';
@@ -66,6 +66,7 @@ export function PocketHeader({ onHealthClick }: { onHealthClick: () => void }) {
               <span className="w-4">{pref === p && <Icon name="check" size={14} />}</span>{t(`viewport.${p}`)}
             </button>
           ))}
+          <button className={row} onClick={() => { setOpen(false); void lockSession('screen'); }}><Icon name="lock" size={15} />{t('lock.now')}</button>
           <button className={`${row} hover:!bg-hud-danger/20`} onClick={() => void logout()}><Icon name="logout" size={15} />{t('shell.logout')}</button>
         </Popover>
       </div>

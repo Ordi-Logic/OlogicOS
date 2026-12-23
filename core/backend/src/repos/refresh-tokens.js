@@ -2,8 +2,10 @@
 export function createRefreshTokensRepo(db) {
   const col = db.collection('refresh_tokens');
   return {
-    insert: ({ tokenHash, userId, expiresAt }) =>
-      col.insertOne({ tokenHash, userId: String(userId), expiresAt, createdAt: new Date() }),
+    insert: ({ tokenHash, userId, sid, expiresAt }) =>
+      col.insertOne({ tokenHash, userId: String(userId), sid, expiresAt, createdAt: new Date() }),
+    findByHash: (tokenHash) => col.findOne({ tokenHash, expiresAt: { $gt: new Date() } }),
+    deleteBySid: (sid) => col.deleteMany({ sid }),
     /** Consomme atomiquement le token (rotation : usage unique). */
     async consume(tokenHash) {
       return col.findOneAndDelete({ tokenHash, expiresAt: { $gt: new Date() } });

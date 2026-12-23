@@ -9,6 +9,7 @@ import { createUsersRepo } from './repos/users.js';
 import { createGroupsRepo } from './repos/groups.js';
 import { groupsRoutes } from './system/groups-routes.js';
 import { createRefreshTokensRepo } from './repos/refresh-tokens.js';
+import { createSessionLocksRepo } from './repos/session-locks.js';
 import { createTrustedDevicesRepo, createTwoFactorChallengesRepo } from './repos/trusted-devices.js';
 import { authPlugin } from './auth/index.js';
 import { createIdentityProvidersRepo } from './repos/identity-providers.js';
@@ -155,6 +156,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       groups: createGroupsRepo(db),
       identityProviders: createIdentityProvidersRepo(db),
       refreshTokens: createRefreshTokensRepo(db),
+      sessionLocks: createSessionLocksRepo(db),
       trustedDevices: createTrustedDevicesRepo(db),
       twoFactorChallenges: createTwoFactorChallengesRepo(db),
       instances: createInstancesRepo(db),

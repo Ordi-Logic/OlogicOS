@@ -146,11 +146,11 @@ export function createIdentityService({ repo, users, groups, crypto, license, re
       return { idp, user: await svc.provision(idp, profile) };
     },
 
-    async oidcStart(id, { redirectUri }) {
+    async oidcStart(id, { redirectUri, forceLogin = false }) {
       const idp = await svc.load_(id, 'oidc');
       const meta = await proto.oidc.discover(idp.config, { fetchFn });
       const pkce = newPkce(); const state = newToken(); const nonce = newToken();
-      return { url: buildAuthUrl(idp.config, meta, { redirectUri, state, nonce, challenge: pkce.challenge }), state, nonce, verifier: pkce.verifier };
+      return { url: buildAuthUrl(idp.config, meta, { redirectUri, state, nonce, challenge: pkce.challenge, forceLogin }), state, nonce, verifier: pkce.verifier };
     },
 
     async oidcFinish(id, { code, redirectUri, verifier, nonce }, opts = {}) {

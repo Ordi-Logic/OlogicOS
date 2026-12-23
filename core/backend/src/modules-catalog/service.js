@@ -15,7 +15,7 @@ import { createSource, rootOf, EDITIONS } from './source.js';
 import { readLock, writeLock, nextLock, normalizeLock } from './lock.js';
 import { scanModules, readBuildMarker, assertCleanCheckout, checkBackend, hasSubmoduleCheckout } from './inventory.js';
 import { LEGACY_MODULES } from './legacy.js';
-import { mergeCatalog, buildPlan, clusterActive, coreOk, hasUpdate } from './plan.js';
+import { mergeCatalog, buildPlan, isClustered, coreOk, hasUpdate } from './plan.js';
 
 const STEPS = { checking: 5, downloading: 15, building: 30, verifying: 75, switching: 85, restarting: 90, completed: 100 };
 const REPAIR_DELAY_MS = 20_000;
@@ -58,8 +58,7 @@ export function createModuleCatalog({
   }
 
   /** Raison globale qui interdit tout lot sur cette installation (null = possible). */
-  async function globalBlock({ instances, lock }) {
-    if (clusterActive(instances)) return 'CLUSTER_ACTIVE';
+  async function globalBlock({ lock }) {
     if (hasSubmoduleCheckout(rootDir)) return 'DEV_SUBMODULES';
     try {
       if (docker) await dockerPreflight({ base, supervised: config.supervised });
@@ -95,7 +94,7 @@ export function createModuleCatalog({
     const p = await plan(batch);
     if (p.blocked) throw new UpdaterError(p.blocked, 409);
     const bad = p.actions.find((a) => a.blocks.length);
-    if (bad) throw Object.assign(new UpdaterError(bad.blocks[0], bad.blocks[0] === 'NOT_FOUND' ? 404 : 409), { moduleId: bad.id });
+    if (bad) throw Object.assign(new UpdaterError(bad.blocks[0], bad.blocks[0] === 'NOT_FOUND' ? 404 : 409), { moduleId: bad.id, instances: bad.blockInstances?.[bad.blocks[0]] });
     if (expect && Object.entries(p.expect).some(([e, sha]) => expect[e] !== sha)) throw new UpdaterError('PLAN_STALE', 409);
     return start({
       put: p.actions.filter((a) => a.action !== 'remove').map((a) => ({ id: a.id, edition: a.edition, version: a.to, sha: a.sha, tree: a.tree })),
@@ -123,7 +122,7 @@ export function createModuleCatalog({
     const mods = put.map((m) => ({ id: String(m?.id), edition: String(m?.edition), version: String(m?.version), sha: String(m?.sha), tree: String(m?.tree) }));
     if ([...mods.map((m) => m.id), ...remove].some((id) => typeof id !== 'string' || !/^[a-z][a-z0-9-]{1,31}$/.test(id)) || mods.some((m) => !/^[0-9a-f]{40}$/.test(m.tree) || !EDITIONS.includes(m.edition))) throw new UpdaterError('BAD_REQUEST', 400);
     if (mods.some((m) => disk.has(m.id) && disk.get(m.id).edition !== m.edition) || remove.some((id) => disk.get(id)?.edition === 'core')) throw new UpdaterError('MODULE_REQUIRED', 409);
-    const blocked = await globalBlock({ instances: [], lock: await readLock(dataDir) });
+    const blocked = await globalBlock({ lock: await readLock(dataDir) });
     if (blocked) throw new UpdaterError(blocked, 409);
     for (const k of new Set(mods.map((m) => `${m.edition}@${m.sha}`))) await source.assertOnMain(...k.split('@'));
     return start({ put: mods, remove: remove.filter((id) => disk.has(id)) }, { actor: 'master', trigger: 'sync' });
@@ -273,8 +272,10 @@ export function createModuleCatalog({
 
       const seen = createHash('sha256').update(JSON.stringify([config.imageId ?? '', coreVersion(), [...disk].map(([id, m]) => [id, m.tree]), marker, next])).digest('hex');
       if ((await state.get('modulesRepair').catch(() => null)) === seen) return null;
-      const instances = await listInstances();
-      const blocked = mode === 'git' && !adopting ? 'GIT_MODE' : await globalBlock({ instances: adopting ? [] : instances, lock });
+      // Cluster : bloque seulement si le lot remplace ou retire le code d'un module dont une instance est répartie (l'adoption rétablit l'état précédent).
+      const touched = new Set([...wanted.filter((id) => disk.has(id)), ...remove]);
+      const clustered = !adopting && touched.size > 0 && (await listInstances()).some((i) => touched.has(i.moduleId) && isClustered(i));
+      const blocked = mode === 'git' && !adopting ? 'GIT_MODE' : clustered ? 'CLUSTER_ACTIVE' : await globalBlock({ lock });
       if (blocked) {
         await state.set('modulesRepair', seen);
         bus.emit({ type: 'system.modules.repair_needed', severity: 'warning', persist: true, payload: { code: blocked, missing: [...wanted, ...candidates.map(([id]) => id).filter((id) => !disk.has(id))] } });

@@ -157,8 +157,12 @@ test('refus : obligatoire, instance (même désactivée), cœur trop ancien, mod
   for (const [b, code] of [[{ remove: ['base'] }, 'MODULE_REQUIRED'], [{ remove: ['beta'] }, 'HAS_INSTANCES'], [{ install: ['futur'] }, 'CORE_TOO_OLD'], [{ remove: ['maison'] }, 'LOCAL_MODULE'],
     [{ install: ['alpha'] }, 'ALREADY_INSTALLED'], [{ update: ['beta'] }, 'UP_TO_DATE'], [{ update: ['gamma'] }, 'NOT_INSTALLED'], [{ install: ['../x'] }, 'NOT_FOUND'], [{}, 'EMPTY_BATCH'], [{ install: ['gamma'], remove: ['gamma'] }, 'DUPLICATE_MODULE']]) await rejects(h.cat.apply(b), code);
   await rejects(h.cat.apply({ install: ['gamma'] }, { expect: { homelab: 'f'.repeat(40) } }), 'PLAN_STALE');
-  h.instances.push({ moduleId: 'x', placement: { mode: 'replicated', nodes: [null, 's1'] } });
-  await rejects(h.cat.apply({ install: ['gamma'] }), 'CLUSTER_ACTIVE');
+  h.instances.push({ moduleId: 'alpha', name: 'Site A', placement: { mode: 'replicated', nodes: [null, 's1'] } });
+  await assert.rejects(h.cat.apply({ update: ['alpha'] }), { code: 'CLUSTER_ACTIVE', instances: ['Site A'] });
+  await assert.rejects(h.cat.apply({ remove: ['alpha'] }), { code: 'HAS_INSTANCES', instances: ['Site A'] });
+  // Les autres modules ne sont pas concernés.
+  assert.equal((await h.cat.list()).blocked, null);
+  assert.equal((await h.cat.plan({ install: ['gamma'] })).ok, true);
   h.instances.length = 0; assert.ok(await h.state.acquireLock());
   await rejects(h.cat.apply({ install: ['gamma'] }), 'UPDATE_IN_PROGRESS'); // verrou partagé avec la mise à jour du cœur
   assert.equal(h.exited(), 0);
@@ -234,6 +238,12 @@ test('réparation : module attendu absent → un seul lot par état ; hors ligne
   writeFileSync(path.join(h.rootDir, 'BREAK'), '');
   const c = h.mk(); assert.ok((await c.maybeRepair()).historyId); await h.failed();
   assert.equal(await c.maybeRepair(), null); // même état : pas de boucle
+  // Retrait d'un module réparti : réparation signalée, pas lancée.
+  h.instances.push({ moduleId: 'beta', placement: { mode: 'replicated', nodes: [null, 's1'] } });
+  writeFileSync(path.join(h.rootDir, 'core/frontend/build-modules.json'), '{"modules":{"x":"y"}}');
+  assert.equal(await h.mk().maybeRepair(), null);
+  assert.equal(h.events.findLast((e) => e.type === 'system.modules.repair_needed').payload.code, 'CLUSTER_ACTIVE');
+  h.instances.length = 0;
   rmSync(path.join(h.rootDir, 'BREAK')); writeFileSync(path.join(h.rootDir, 'core/frontend/build-modules.json'), '{"modules":{}}'); // état différent
   assert.ok((await h.mk().maybeRepair()).historyId); await waitFor(() => h.exited() > 0);
   assert.ok(h.has('modules-homelab/gamma')); assert.ok(!h.has('modules-homelab/beta')); await h.done();

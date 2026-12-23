@@ -8,10 +8,14 @@ export const coreOk = (m, core) => !m?.minCoreVersion || !lt(core, m.minCoreVers
 /** Nouveau contenu publié (le hash fait foi : les versions sont rarement incrémentées), jamais un retour à une version plus ancienne. */
 export const hasUpdate = (installed, available) => !!installed && !!available && installed.edition !== 'core' && installed.tree !== available.tree && !lt(available.version, installed.version);
 
+const nameOf = (i) => String(i.name || i._id);
+/** Instance placée sur plusieurs nœuds : ils divergeraient pendant un lot qui change le code de son module. */
+export const isClustered = (i) => placementOf(i).nodes.length > 1;
+
 /** Vue fusionnée des modules : présents sur le disque ∪ publiés. `instances` = [{ moduleId, … }] de toute la base. */
 export function mergeCatalog({ installed, editions, instances, coreVersion, lock, registry = null }) {
-  const counts = {};
-  for (const i of instances) counts[i.moduleId] = (counts[i.moduleId] ?? 0) + 1;
+  const own = new Map();
+  for (const i of instances) own.set(i.moduleId, [...(own.get(i.moduleId) ?? []), i]);
   const available = new Map();
   for (const e of editions) for (const m of e.modules) if (!available.has(m.id)) available.set(m.id, { ...m, edition: e.edition, sha: e.sha });
   const rows = [];
@@ -28,7 +32,8 @@ export function mergeCatalog({ installed, editions, instances, coreVersion, lock
       available: av ? { version: av.version, tree: av.tree, sha: av.sha, minCoreVersion: av.minCoreVersion } : null,
       compatible: !av || coreOk(av, coreVersion), updateAvailable: hasUpdate(inst, av), removedByAdmin: !inst && lock.removed.includes(id),
       // Module ajouté à la main, absent de tout catalogue : le retirer détruirait la seule copie.
-      local: !!inst && inst.edition !== 'core' && !av && !inst.listed && !lock.modules[id], instances: counts[id] ?? 0,
+      local: !!inst && inst.edition !== 'core' && !av && !inst.listed && !lock.modules[id], instances: own.get(id)?.length ?? 0,
+      instanceNames: (own.get(id) ?? []).map(nameOf), clusterNames: (own.get(id) ?? []).filter(isClustered).map(nameOf),
     });
   }
   return rows;
@@ -59,14 +64,15 @@ export function buildPlan({ batch, rows }) {
       if (action === 'update' && !r.installed) blocks.push('NOT_INSTALLED');
       else if (action === 'update' && r.available && !r.updateAvailable) blocks.push('UP_TO_DATE');
     }
+    const blockInstances = {};
+    if (blocks.includes('HAS_INSTANCES')) blockInstances.HAS_INSTANCES = r.instanceNames;
+    // Seul le module visé compte ; une installation ne touche aucune instance en service.
+    else if (action !== 'install' && r.clusterNames.length) { blocks.push('CLUSTER_ACTIVE'); blockInstances.CLUSTER_ACTIVE = r.clusterNames; }
     actions.push({
       id, action, edition: r.edition, name: r.name, from: r.installed?.version ?? null, to: action === 'remove' ? null : r.available?.version ?? null,
       sha: r.available?.sha ?? null, tree: r.available?.tree ?? null, dependencies: action === 'remove' ? [] : r.dependencies, instances: r.instances, singleton: r.singleton,
-      minCoreVersion: r.available?.minCoreVersion ?? null, blocks,
+      minCoreVersion: r.available?.minCoreVersion ?? null, blocks, blockInstances,
     });
   }
   return actions;
 }
-
-/** Une instance placée sur plusieurs nœuds : les nœuds divergeraient pendant le lot. */
-export const clusterActive = (instances) => instances.some((i) => placementOf(i).nodes.length > 1);

@@ -28,7 +28,7 @@ L'assistant propose les modules à l'étape 2, avant la création du compte : un
 | `HAS_INSTANCES` | Le module à retirer a encore des instances, même désactivées |
 | `CORE_TOO_OLD` | Le module exige une version plus récente d'OlogicOS (`minCoreVersion`) |
 | `LOCAL_MODULE` | Module ajouté à la main, absent des dépôts : le retirer détruirait la seule copie |
-| `CLUSTER_ACTIVE` | Une instance est répartie sur plusieurs nœuds |
+| `CLUSTER_ACTIVE` | Le module à retirer ou mettre à jour a une instance répartie sur plusieurs nœuds (les instances en cause sont nommées). Les installations ne sont pas bloquées |
 | `LOCAL_CHANGES` | Mode git avec des modifications non validées ou des commits non poussés |
 | `DEV_SUBMODULES` | Poste de développement : une édition est un sous-module git initialisé |
 | `PLAN_STALE` | Le dépôt a changé depuis le récapitulatif |

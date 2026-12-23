@@ -10,7 +10,7 @@ export async function createRoutes({ router, moduleCatalog, logger }) {
   const limit = (max) => ({ rateLimit: { max, timeWindow: '1 minute' } });
   const run = (fn) => async (req, reply) => {
     try { return await fn(req, reply); } catch (e) {
-      if (e.statusCode && e.code) return reply.code(e.statusCode).send({ error: e.code, ...(e.moduleId ? { moduleId: e.moduleId } : {}) });
+      if (e.statusCode && e.code) return reply.code(e.statusCode).send({ error: e.code, ...(e.moduleId ? { moduleId: e.moduleId } : {}), ...(e.instances ? { instances: e.instances } : {}) });
       logger.error({ code: e.code, err: e.message }, 'Erreur du catalogue de modules');
       return reply.code(500).send({ error: 'CATALOG_ERROR' });
     }

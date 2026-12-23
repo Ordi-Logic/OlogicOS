@@ -89,15 +89,17 @@ test('manifeste : noInstance exige readOnly ou destructive ; approvalSecrets exi
   assert.equal(semanticErrors(m({ destructive: true, inputSchema, approvalSecrets: { fields: ['nope'], bind: ['host'] } }), 'x').length, 1);
 });
 
-test('runtime : singleton sans instanceId → unique instance ; module multi-instance → instanceId requis', async () => {
-  const mk = (singleton) => {
+test('runtime : sans instanceId → unique instance visible ; plusieurs instances → instanceId requis', async () => {
+  const mk = (singleton, ids) => {
     const registry = new Map([['x', { moduleId: 'x', status: 'loaded', manifest: { singleton, mcp: { tools: [{ name: 'x_get', description: 'd', handler: 'get', readOnly: true }] } }, ctx: {}, handlers: { mcp: { get: async (_a, c) => ({ id: c.instance.id }) } } }]]);
-    const service = { list: async () => [{ id: 'only1' }], getDecrypted: async (id) => ({ id, moduleId: 'x', enabled: true }) };
+    const service = { list: async () => ids.map((id) => ({ id })), getDecrypted: async (id) => ({ id, moduleId: 'x', enabled: true }) };
     return createToolRuntime({ registry, service, repos: {}, bus: { emit() {} }, config: { mcpToolTimeoutMs: 2000 }, log: { error() {} } });
   };
   const p = { type: 'internal', name: 't', modules: ['*'] };
-  assert.deepEqual((await mk(true).callTool(p, 'x_get', {})).value, { id: 'only1' });
-  assert.equal((await mk(false).callTool(p, 'x_get', {})).isError, true);
+  for (const singleton of [true, false]) assert.deepEqual((await mk(singleton, ['only1']).callTool(p, 'x_get', {})).value, { id: 'only1' }, `singleton=${singleton}`);
+  const several = await mk(false, ['i1', 'i2']).callTool(p, 'x_get', {});
+  assert.equal(several.isError, true);
+  assert.match(several.message, /instanceId/);
 });
 
 test('runtime : outil noInstance sans instanceId, handler appelé avec instance null', async () => {

@@ -8,4 +8,4 @@
 - **Alertes** : `immich.storage.high` (≥ `storageAlertThreshold`, défaut 90 %) + `storage.recovered`, `immich.jobs.failed` (au moins un job en échec, sur transition). Le bus `immich.metrics` ne porte ni utilisateur ni nom de fichier.
 - **Actions** : `POST/PUT/PATCH/DELETE` réservées à admin/operator, auditées sans texte libre ni mot de passe. Suppression d'assets : corbeille par défaut, `force` doit être explicite.
 - **MCP** : `run_job` n'accepte que `start|pause|resume` ; `empty_job` (`empty|clear-failed`) est `destructive: true`, comme `delete_*`. `create_user` (`destructive: true`, exigé par `approvalSecrets`) : mot de passe saisi par l'humain, lié à `email`/`name`.
-- **Tests** : `core/backend/src/immich.test.js` (faux serveur HTTP), `modules-homelab/immich/ui/immich.test.tsx`.
+- **Tests** : `modules-homelab/immich/test/immich.test.js` (faux serveur HTTP), `modules-homelab/immich/ui/immich.test.tsx`.

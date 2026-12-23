@@ -12,7 +12,10 @@
         "en": "Monitor and administer local or remote Docker engines (SSH, local socket, TCP proxy): containers, Compose stacks, logs, images, volumes and networks"
       },
       "version": "1.0.0",
-      "category": "virtualization"
+      "category": "virtualization",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "file-editor",
@@ -25,7 +28,10 @@
         "en": "Edit text and configuration files from your storages, with syntax highlighting"
       },
       "version": "1.0.0",
-      "category": "tools"
+      "category": "tools",
+      "minCoreVersion": null,
+      "singleton": true,
+      "interactions": []
     },
     {
       "id": "file-manager",
@@ -38,7 +44,10 @@
         "en": "Browse and transfer files across storages: SFTP, S3, GridFS, local, system connectors and SSH hosts."
       },
       "version": "1.0.0",
-      "category": "storage"
+      "category": "storage",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "incident-center",
@@ -51,7 +60,10 @@
         "en": "NOC console: deduplicated alerts, topology correlation, maintenance windows and multi-level escalation."
       },
       "version": "0.2.0",
-      "category": "operations"
+      "category": "operations",
+      "minCoreVersion": null,
+      "singleton": true,
+      "interactions": []
     },
     {
       "id": "linux-host-monitor",
@@ -64,7 +76,10 @@
         "en": "Agentless (SSH) monitoring and maintenance of Linux machines: metrics, updates, systemd services, processes and reboot"
       },
       "version": "1.0.0",
-      "category": "system"
+      "category": "system",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "ologicos-copilot",
@@ -77,7 +92,10 @@
         "en": "AI assistant and built-in MCP console: query and operate the homelab in natural language through the modules' MCP tools (Ollama, OpenAI-compatible, Anthropic)"
       },
       "version": "1.0.0",
-      "category": "ai"
+      "category": "ai",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "system-health",
@@ -90,7 +108,10 @@
         "en": "CPU, memory and disk of the machine hosting OlogicOS"
       },
       "version": "1.0.0",
-      "category": "system"
+      "category": "system",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     }
   ]
 }

@@ -8,6 +8,7 @@ import { loadConfig } from '../config/env.js';
 import { createCrypto } from '../crypto/index.js';
 import { hashPassword } from './password.js';
 import { memoryRepos } from '../test-helpers.js';
+import { needs } from '../test-module-paths.js';
 
 const PASSWORD = 'correct horse battery staple';
 
@@ -50,7 +51,7 @@ test('aucune route /api protégée n\'est atteignable sans jeton via un chemin e
   assert.deepEqual(leaks.slice(0, 15), [], `${leaks.length} contournement(s)`);
 });
 
-test('RBAC modules : un viewer reste en lecture seule et allowedModules tient avec un chemin encodé', async (t) => {
+test('RBAC modules : un viewer reste en lecture seule et allowedModules tient avec un chemin encodé', needs('custom-charts', 'opnsense', 'ping-monitor'), async (t) => {
   const { app, repos } = await build();
   t.after(() => app.close());
   await repos.users.create({ email: 'v@x.test', role: 'viewer', passwordHash: await hashPassword(PASSWORD) });

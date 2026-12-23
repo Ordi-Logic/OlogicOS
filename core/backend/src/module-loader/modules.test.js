@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import Fastify from 'fastify';
+import { loadModules } from './index.js';
 import { buildServer } from '../server.js';
 import { loadConfig } from '../config/env.js';
 import { createCrypto } from '../crypto/index.js';
 import { hashPassword } from '../auth/password.js';
 import { createScopedDb } from './scoped-db.js';
 import { validateConfig } from '../instances/validate.js';
-import { moduleUrl } from '../test-module-paths.js';
+import { moduleUrl, needs } from '../test-module-paths.js';
 
 // ---------- Modules fictifs ----------
 const manifest = (id, extra = {}) => ({
@@ -247,7 +249,7 @@ export async function register() {
   } finally { await rm(path.join(dir, 'cycle'), { recursive: true, force: true }); }
 });
 
-test('cycle de vie : home-assistant ferme sa session, les modules à état purgent le leur', async () => {
+test('cycle de vie : home-assistant ferme sa session, les modules à état purgent le leur', needs('home-assistant', 'adguard-home', 'mongodb-manager', 'opnsense'), async () => {
   const modUrl = (id, rel) => moduleUrl(id, rel);
   const ctx = { router: new Proxy({}, { get: () => () => () => {} }), events: { on() {} }, realtime: { onClientMessage() {}, onSocketDisconnect() {} }, logger: { warn() {}, info() {}, child() { return this; } } };
   const ha = await (await import(modUrl('home-assistant', 'backend/index.js'))).register(ctx);
@@ -258,4 +260,28 @@ test('cycle de vie : home-assistant ferme sa session, les modules à état purge
     const reg = await (await import(modUrl(id, 'backend/index.js'))).register(ctx);
     assert.equal(reg.onInstanceRemoved, (await import(modUrl(id, 'backend/state.js'))).forget, id);
   }
+});
+
+test('minCoreVersion et interactions : cœur trop ancien ou interaction incohérente = module en erreur, backend non importé', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ologicos-mincore-'));
+  const boom = 'throw new Error("importé");';
+  const note = { fr: 'a', en: 'b' };
+  for (const [id, extra, code] of [
+    ['futur', { minCoreVersion: '99.0.0' }, boom],
+    ['actuel', { minCoreVersion: '1.2.0', interactions: [{ module: 'traefik', note }] }, null],
+    ['soi-meme', { interactions: [{ module: 'soi-meme', note }] }, null],
+    ['doublon', { interactions: [{ module: 'traefik', note }, { module: 'traefik', note }] }, null],
+  ]) {
+    await mkdir(path.join(root, id, 'backend'), { recursive: true });
+    await writeFile(path.join(root, id, 'module.json'), JSON.stringify(manifest(id, extra)));
+    if (code) await writeFile(path.join(root, id, 'backend', 'index.js'), code);
+  }
+  const app = Fastify();
+  const registry = await loadModules({ app, modulesDir: root, coreVersion: '1.2.0' });
+  assert.equal(registry.get('actuel').status, 'loaded');
+  assert.match(registry.get('futur').error, /99\.0\.0 requis/);
+  assert.match(registry.get('soi-meme').error, /lui-même/);
+  assert.match(registry.get('doublon').error, /en double/);
+  await app.close();
+  await rm(root, { recursive: true, force: true });
 });

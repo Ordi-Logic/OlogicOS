@@ -65,19 +65,19 @@ installé sur l'hôte du backend ; l'image Docker actuelle (Alpine) ne l'embarqu
 si l'export est voulu. API seule : pas de bouton dans l'interface.
 
 ## Tests
-`npm test -w @ologicos/module-postgres-manager` (module, faux connecteur) · `cd core/backend && node --test src/postgres-manager.test.js src/connectors/pg.test.js`
+`npm test -w @ologicos/module-postgres-manager` (module, faux connecteur) · `cd core/backend && node --test ../../modules-pro/postgres-manager/test/postgres-manager.test.js src/connectors/pg.test.js`
 (chargeur réel, HTTP, MCP) · `npm test -w @ologicos/frontend` (UI, i18n, pas de hex).
 
 ## Test d'intégration contre un vrai PostgreSQL (opt-in)
 
-`core/backend/src/postgres-real.test.js` valide le SQL de catalogue, la lecture seule imposée par le moteur, les verrous réels,
+`modules-pro/postgres-manager/test/postgres-real.test.js` valide le SQL de catalogue, la lecture seule imposée par le moteur, les verrous réels,
 VACUUM/REINDEX, `sslMode` et la borne de connexions. Ignoré sans `TEST_PG_URI`.
 
 ```bash
 npm run test:postgres-real                        # conteneurs jetables postgres:13 et postgres:17 (docker ou podman)
 PG_VERSIONS="14 16" npm run test:postgres-real
 # ou contre un serveur de test que vous désignez vous-même (superutilisateur requis) :
-TEST_PG_URI=postgres://postgres:pw@127.0.0.1:5432/postgres TEST_PG_MAJOR=17 node --test core/backend/src/postgres-real.test.js
+TEST_PG_URI=postgres://postgres:pw@127.0.0.1:5432/postgres TEST_PG_MAJOR=17 node --test modules-pro/postgres-manager/test/postgres-real.test.js
 ```
 
 Le test ne crée et ne supprime que le rôle et la base `ologicos_test_<aléa>`.

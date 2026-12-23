@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import Ajv from 'ajv';
 import { semanticErrors } from './index.js';
-import { listModuleDirs } from '../test-module-paths.js';
+import { listModuleDirs, needs } from '../test-module-paths.js';
 
 const SCHEMA = JSON.parse(await readFile(path.resolve(import.meta.dirname, '../../../shared/schemas/module.schema.json'), 'utf8'));
 const validate = new Ajv({ allErrors: true, strict: false }).compile(SCHEMA);
@@ -21,7 +21,7 @@ test('manifestes avec `copilot` : schéma + sémantique valides', () => {
   }
 });
 
-test('`copilot.provisioning` invalide : outil de santé inconnu, secret non {secret}, champ requis oublié, placeholder inconnu', () => {
+test('`copilot.provisioning` invalide : outil de santé inconnu, secret non {secret}, champ requis oublié, placeholder inconnu', needs('mysql-manager'), () => {
   const base = structuredClone(manifests.find(([d]) => d === 'mysql-manager')[1]);
   const mut = (fn) => { const m = structuredClone(base); fn(m.copilot.provisioning); return semanticErrors(m, 'mysql-manager').join(' | '); };
   assert.match(mut((p) => { p.healthTool = 'mysql_manager_kill_process'; }), /healthTool/);
@@ -45,7 +45,7 @@ test('chaque module (hors _template) déclare au moins une recette Co-Pilote val
   }
 });
 
-test('`copilot.recipes` invalide : recette sans outil du module, id en double, déclencheur mal formé', () => {
+test('`copilot.recipes` invalide : recette sans outil du module, id en double, déclencheur mal formé', needs('ping-monitor'), () => {
   const base = structuredClone(manifests.find(([d]) => d === 'ping-monitor')[1]);
   const mut = (fn) => { const m = structuredClone(base); fn(m.copilot.recipes); return semanticErrors(m, 'ping-monitor').join(' | '); };
   assert.match(mut((r) => { r[0].tools = ['core_list_recipes']; }), /au moins un outil du module/);

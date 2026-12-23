@@ -43,6 +43,6 @@ Références détaillées : `.claude/rules/core-subsystems.md` (chargé sur `cor
 
 ## 6. Commandes & « Terminé »
 - Local : `cp .env.example .env && npm install && npm run dev` (MongoDB requis) · Docker : `docker compose up -d` (`INSTALL.md`) · Rotation crypto : `npm run crypto:rotate [-- --dry-run]`.
-- Tests : `npm test` (backend, `node --test`) · vrai Mongo : `TEST_MONGO_URI=mongodb://hôte:27017 node --test src/mongo-real.test.js` (dans `core/backend`) · `npm test -w @ologicos/frontend` (Vitest) · `npm run test:e2e -w @ologicos/frontend` (Playwright).
+- Tests : `npm test` (backend, `node --test` ; les tests d'un module sont dans `modules*/<id>/test/`) · vrai Mongo : `TEST_MONGO_URI=mongodb://hôte:27017 node --test src/mongo-real.test.js` (dans `core/backend`) · `npm test -w @ologicos/frontend` (Vitest) · `npm run test:e2e -w @ologicos/frontend` (Playwright).
 - Déploiement : le backend sert `core/frontend/dist`, `/api`, `/mcp`, `/socket.io` en origine unique, CSP stricte (`script-src 'self'`).
 - **Terminé** = tests verts · i18n FR+EN complets · aucune couleur hex en dur · manifeste valide · outils MCP qualifiés (`readOnly`/`destructive`) · aucun import en dur cœur ↔ module.

@@ -13,6 +13,12 @@ export function moduleDir(id) {
   if (!d) throw new Error(`module introuvable : ${id}`);
   return d;
 }
+/** Vrai si le module est présent : les tests transverses qui en dépendent s'ignorent sinon. */
+export const hasModule = (id) => findModuleDir(MODULE_ROOTS, id) !== null;
+/** Option `{ skip }` de node:test : `false` si tous les modules cités sont présents. */
+export const needs = (...ids) => { const missing = ids.filter((id) => !hasModule(id)); return { skip: missing.length ? `module absent : ${missing.join(', ')}` : false }; };
+/** Vrai si les éditions optionnelles sont livrées : les décomptes globaux de manifestes n'ont de sens qu'alors. */
+export const ALL_EDITIONS = ['plex', 'windows', 'ceph'].every(hasModule);
 /** URL de fichier d'un chemin interne à un module, p. ex. moduleUrl('plex', 'module.json'). */
 export const moduleUrl = (id, rel = '') => pathToFileURL(path.join(moduleDir(id), rel));
 /** Tous les dossiers de modules réels (hors `_template`) : [{ id, dir }]. */

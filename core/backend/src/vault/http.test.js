@@ -1,5 +1,5 @@
 // Coffre-fort de bout en bout : vrai serveur, vrais manifestes, dépôts en mémoire.
-import { after, before, test } from 'node:test';
+import { after, before, test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildServer } from '../server.js';
 import { loadConfig } from '../config/env.js';
@@ -10,6 +10,7 @@ import { base32Decode, generateSecret, hotp } from '../auth/totp.js';
 import { classify } from '../../../../modules/incident-center/backend/classify.js';
 import { createExpiryWatcher } from './expiryWatcher.js';
 import { createMemoryVaultRepo } from './repo.js';
+import { needs } from '../test-module-paths.js';
 
 const crypto = createCrypto({ masterKey: 'd'.repeat(64) });
 const SECRET = 'SENTINELLE-http-9431';
@@ -24,6 +25,9 @@ async function login(email, role) {
   return { authorization: `Bearer ${r.json().accessToken}` };
 }
 const newCred = (label, extra = {}) => as(admin, 'POST', '/api/vault/credentials', { type: 'username_password', label, secretPayload: { username: 'svc_pg', password: SECRET }, ...extra });
+
+// Tout le scénario repose sur une instance postgres-manager (module d'une édition optionnelle).
+const test = (name, fn) => nodeTest(name, needs('postgres-manager'), fn);
 
 before(async () => {
   repos = memoryRepos();

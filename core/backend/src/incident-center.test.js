@@ -13,8 +13,10 @@ import { createEngine } from '../../../modules/incident-center/backend/engine.js
 import { normalizePayload, redact, metricState } from '../../../modules/incident-center/backend/normalize.js';
 import { parseTriage } from '../../../modules/incident-center/backend/forensics.js';
 import * as mcp from '../../../modules/incident-center/backend/mcp.js';
-import { dependencies } from '../../../modules-pro/network-topology/backend/graph.js';
+import { needs, hasModule, moduleUrl } from './test-module-paths.js';
 
+// network-topology est d'une édition optionnelle : import seulement s'il est présent.
+const { dependencies } = hasModule('network-topology') ? await import(moduleUrl('network-topology', 'backend/graph.js')) : {};
 const MODULES = fileURLToPath(new URL('../../../modules', import.meta.url));
 const ev = (type, payload = {}, extra = {}) => ({ type, payload, severity: 'warning', moduleId: type.split('.')[0], instanceId: 'i1', ...extra });
 
@@ -115,7 +117,7 @@ test('pickParent : fenêtre, sévérité critique, remontée à la racine, indic
   assert.equal(pickParent(child(5), up, [mid, root])._id, 'R');
 });
 
-test('topologie : dependencies() résout par indice puis par source, chaîne hyperviseur + chemin', () => {
+test('topologie : dependencies() résout par indice puis par source, chaîne hyperviseur + chemin', needs('network-topology'), () => {
   const n = (key, name, role, extra = {}) => ({ key, name, role, ips: [], macs: [], sources: [], status: 'up', level: null, parent: null, ...extra });
   const graph = {
     nodes: [n('gw', 'opnsense', 'gateway', { sources: [{ moduleId: 'opnsense', instanceId: 'o1' }], ips: ['10.0.0.1'] }), n('sw', 'core-sw', 'switch', { ips: ['10.0.0.2'], sources: [{ moduleId: 'network-devices', instanceId: 'n1' }] }),

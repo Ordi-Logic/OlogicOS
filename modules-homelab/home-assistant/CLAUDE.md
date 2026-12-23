@@ -13,4 +13,4 @@ Détails (cycle de vie, filtres, mises à jour, système) : `docs/modules/home-a
 - **Secret** `accessToken` : jamais dans logs/événements/erreurs (codes `AUTH`, `TIMEOUT`, `TLS`, `CONNECT`, `NOT_CONNECTED`, `SERVICE_FAILED`).
 - **MCP** : préfixe `home_assistant_*` ; `call_service` `destructive: true` pour tous les domaines ; `install_update`, `restart`, `set_automation` `destructive: true`.
 - **UI** : retour d'état optimiste annulé si l'appel échoue ; scène `unknown` ≠ indisponible.
-- **Tests** : `core/backend/src/home-assistant{,.integration}.test.js`, `connectors/websocket.test.js`, `modules-homelab/home-assistant/ui/home-assistant.test.tsx`.
+- **Tests** : `modules-homelab/home-assistant/test/home-assistant{,.integration}.test.js`, `connectors/websocket.test.js`, `modules-homelab/home-assistant/ui/home-assistant.test.tsx`.

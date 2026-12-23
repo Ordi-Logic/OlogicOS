@@ -1,0 +1,29 @@
+ISC License
+
+Copyright (c) 2026 Ordi-Logic
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
+----------------------------------------------------------------------------
+
+OlogicOS editions notice (informational)
+
+The ISC license above applies unchanged to the source code of this
+repository.
+
+"OlogicOS", its logo and the Community / Pro / Enterprise editions are
+published by Ordi-Logic. The Pro and Enterprise editions are commercial usage
+rights (signed license keys, support and update window) issued by Ordi-Logic
+under the terms agreed at purchase; they are described in README.md
+("Editions & licensing") and docs/licences.md. No license to use the OlogicOS
+name or logo as a trademark is granted by this file.

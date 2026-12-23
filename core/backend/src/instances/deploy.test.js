@@ -8,7 +8,7 @@ import { createInstancesService } from './service.js';
 import { createCrypto } from '../crypto/index.js';
 import { memoryRepos } from '../test-helpers.js';
 import { createInstanceDeployer, resolveParams, render, generateSecret } from './deploy.js';
-import { moduleUrl } from '../test-module-paths.js';
+import { moduleUrl, needs, hasModule } from '../test-module-paths.js';
 
 const recipe = {
   docker: { image: 'postgres', tag: '16', ports: [{ container: 5432, key: 'port' }], volumes: [{ name: 'data', path: '/var/lib/postgresql/data' }], env: { POSTGRES_PASSWORD: '{{secret.password}}' }, ready: { type: 'tcp', portKey: 'port', timeoutSec: 10 } },
@@ -32,7 +32,9 @@ const adRecipe = {
 };
 const draftRecipe = { docker: { image: 'jellyfin/jellyfin', tag: 'latest', ports: [{ container: 8096, key: 'port' }], ready: { type: 'none' } }, params: [{ key: 'port', type: 'number', label: { fr: 'p', en: 'p' }, default: 8096 }],
   draft: true, manual: { fr: 'saisir la clé', en: 'enter the key' }, instanceMap: { instanceName: '{{name}}', baseUrl: 'http://{{host}}:{{param.port}}' } };
-const registry = new Map([['ad', { status: 'loaded', moduleId: 'ad', manifest: { id: 'ad', deploy: adRecipe } }], ['dr', { status: 'loaded', moduleId: 'dr', manifest: { id: 'dr', deploy: draftRecipe } }], ['nat', { status: 'loaded', moduleId: 'nat', manifest: { id: 'nat', deploy: nativeRecipe } }], ['dm', { status: 'loaded', moduleId: 'dm', manifest: { id: 'dm', deploy: sshRecipe } }], ['pg', { status: 'loaded', moduleId: 'pg', manifest: { id: 'pg', deploy: recipe } }], ['mg', { status: 'loaded', moduleId: 'mg', manifest: { id: 'mg', deploy: JSON.parse(readFileSync(new URL('../../../../modules-pro/mongodb-manager/module.json', import.meta.url), 'utf8')).deploy } }], ['pgn', { status: 'loaded', moduleId: 'pgn', manifest: { id: 'pgn', deploy: JSON.parse(readFileSync(new URL('../../../../modules-pro/postgres-manager/module.json', import.meta.url), 'utf8')).deploy } }], ['nodeploy', { status: 'loaded', moduleId: 'nodeploy', manifest: { id: 'nodeploy' } }]]);
+// Recettes de modules d'éditions optionnelles : absentes, les tests qui les utilisent s'ignorent.
+const deployOf = (id) => (hasModule(id) ? JSON.parse(readFileSync(moduleUrl(id, 'module.json'), 'utf8')).deploy : undefined);
+const registry = new Map([['ad', { status: 'loaded', moduleId: 'ad', manifest: { id: 'ad', deploy: adRecipe } }], ['dr', { status: 'loaded', moduleId: 'dr', manifest: { id: 'dr', deploy: draftRecipe } }], ['nat', { status: 'loaded', moduleId: 'nat', manifest: { id: 'nat', deploy: nativeRecipe } }], ['dm', { status: 'loaded', moduleId: 'dm', manifest: { id: 'dm', deploy: sshRecipe } }], ['pg', { status: 'loaded', moduleId: 'pg', manifest: { id: 'pg', deploy: recipe } }], ['mg', { status: 'loaded', moduleId: 'mg', manifest: { id: 'mg', deploy: deployOf('mongodb-manager') } }], ['pgn', { status: 'loaded', moduleId: 'pgn', manifest: { id: 'pgn', deploy: deployOf('postgres-manager') } }], ['nodeploy', { status: 'loaded', moduleId: 'nodeploy', manifest: { id: 'nodeploy' } }]]);
 
 function setup({ containers = [], pull = async () => {}, probe = async () => true, sshExit = 0, createFail = null, restStatus = 200 } = {}) {
   const rest = []; const opts = [];
@@ -136,7 +138,7 @@ test('visibilité : un utilisateur étranger ne voit pas le suivi d\'un autre', 
 test('manifestes : toutes les recettes `deploy` des modules sont valides pour le schéma', () => {
   const schema = JSON.parse(readFileSync(new URL('../../../shared/schemas/module.schema.json', import.meta.url), 'utf8'));
   const validate = new Ajv({ allErrors: true, strict: false }).compile(schema);
-  for (const id of ['postgres-manager', 'mongodb-manager', 'mysql-manager', 'sqlserver-manager', 'docker-manager', 'adguard-home', 'jellyfin', 'plex', 'qbittorrent', 'home-assistant']) {
+  for (const id of ['postgres-manager', 'mongodb-manager', 'mysql-manager', 'sqlserver-manager', 'docker-manager', 'adguard-home', 'jellyfin', 'plex', 'qbittorrent', 'home-assistant'].filter(hasModule)) {
     const m = JSON.parse(readFileSync(moduleUrl(id, 'module.json'), 'utf8'));
     assert.ok(validate(m), `${id}: ${JSON.stringify(validate.errors)}`);
   }
@@ -185,7 +187,7 @@ test('docker-manager natif : identifiants SSH de la cible copiés dans l\'instan
 });
 
 test('recettes réelles : la configuration produite est acceptée par le service d\'instances (Docker et natif)', async () => {
-  const ids = ['docker-manager', 'mysql-manager', 'mongodb-manager', 'postgres-manager', 'sqlserver-manager', 'adguard-home', 'jellyfin', 'plex', 'qbittorrent', 'home-assistant'];
+  const ids = ['docker-manager', 'mysql-manager', 'mongodb-manager', 'postgres-manager', 'sqlserver-manager', 'adguard-home', 'jellyfin', 'plex', 'qbittorrent', 'home-assistant'].filter(hasModule);
   const man = Object.fromEntries(ids.map((id) => [id, JSON.parse(readFileSync(moduleUrl(id, 'module.json'), 'utf8'))]));
   const svc = createInstancesService({ instances: memoryRepos().instances, crypto: createCrypto({ masterKey: Buffer.alloc(32, 1).toString('hex') }), registry: new Map(ids.map((id) => [id, { status: 'loaded', manifest: man[id] }])) });
   const vars = { param: { port: 1234, webPort: 8081, setupPort: 3001, torrentPort: 6881, claim: '' }, secret: { password: 'Abcdefgh1234' }, host: '10.0.0.5', name: 'x', ssh: { host: '10.0.0.5', port: 22, username: 'root', password: 'pw', privateKey: '', passphrase: '', hostKeySha256: '', authType: 'password' } };
@@ -226,7 +228,7 @@ test('recette `draft` : instance créée désactivée/incomplète et consigne ma
   assert.equal(n.manual, null); assert.deepEqual(normal.opts[0], { draft: false });
 });
 
-test('natif MongoDB : dépôt officiel ajouté avant les paquets, auth activée, mot de passe absent du journal', async () => {
+test('natif MongoDB : dépôt officiel ajouté avant les paquets, auth activée, mot de passe absent du journal', needs('mongodb-manager'), async () => {
   const { d, stdins, created } = setup();
   const v = await settle(d, (await d.start({ moduleId: 'mg', name: 'mongo', target: sshT, method: 'native' })).deploymentId);
   assert.equal(v.status, 'completed');
@@ -237,7 +239,7 @@ test('natif MongoDB : dépôt officiel ajouté avant les paquets, auth activée,
   assert.match(created[0].body.config.connectionUri, /^mongodb:\/\/admin:.+@.+:27017\/\?authSource=admin$/);
 });
 
-test('natif PostgreSQL : initdb RHEL, mot de passe via env, secret absent du journal, déjà installé refusé', async () => {
+test('natif PostgreSQL : initdb RHEL, mot de passe via env, secret absent du journal, déjà installé refusé', needs('postgres-manager'), async () => {
   const { d, stdins, created } = setup();
   const v = await settle(d, (await d.start({ moduleId: 'pgn', name: 'pg', target: sshT, method: 'native' })).deploymentId);
   assert.equal(v.status, 'completed');
@@ -249,7 +251,7 @@ test('natif PostgreSQL : initdb RHEL, mot de passe via env, secret absent du jou
   for (const m of script.matchAll(/^\$S sh -c (.*)$/gm)) assert.equal(spawnSync('sh', ['-n', '-c', `x=${m[1]}`]).status, 0);
 });
 
-test('MongoDB : version choisie → tag Docker ; version hors liste refusée ; préinstallation native valide en shell', async () => {
+test('MongoDB : version choisie → tag Docker ; version hors liste refusée ; préinstallation native valide en shell', needs('mongodb-manager'), async () => {
   const { d, calls } = setup();
   const dock = { kind: 'docker', instanceId: 'd1' };
   const v = await settle(d, (await d.start({ moduleId: 'mg', name: 'm7', target: dock, params: { version: '7.0' } })).deploymentId);

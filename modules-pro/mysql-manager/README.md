@@ -75,14 +75,14 @@ Sous MySQL 8, `information_schema.TABLES` est mis en cache 24 h : les requêtes 
 **501 `UNAVAILABLE`** si aucun des deux n'est installé sur l'hôte du backend ; l'image Docker (`docker/Dockerfile.backend`) embarque `mariadb-client` (`mariadb-dump`, `mysqldump`). API seule : pas de bouton dans l'interface.
 
 ## Tests
-`npm test -w @ologicos/module-mysql-manager` (module, faux connecteur) · `cd core/backend && node --test src/mysql-manager.test.js src/connectors/mysql.test.js`
+`npm test -w @ologicos/module-mysql-manager` (module, faux connecteur) · `cd core/backend && node --test ../../modules-pro/mysql-manager/test/mysql-manager.test.js src/connectors/mysql.test.js`
 (chargeur réel, HTTP, MCP) · `npm test -w @ologicos/frontend` (UI, i18n, pas de hex).
 
 ### Test d'intégration contre un vrai MySQL / MariaDB (opt-in)
-`core/backend/src/mysql-real.test.js` : détection du moteur, catalogue de requêtes, lecture seule imposée par le moteur, timeout, verrous réels
+`modules-pro/mysql-manager/test/mysql-real.test.js` : détection du moteur, catalogue de requêtes, lecture seule imposée par le moteur, timeout, verrous réels
 + `KILL`, explorateur, `ANALYZE`/`OPTIMIZE`, pool borné. Ignoré sans `TEST_MYSQL_URI`.
 ```bash
-TEST_MYSQL_URI=mysql://root:pw@127.0.0.1:3306 node --test core/backend/src/mysql-real.test.js
+TEST_MYSQL_URI=mysql://root:pw@127.0.0.1:3306 node --test modules-pro/mysql-manager/test/mysql-real.test.js
 ```
 Ne crée et ne supprime que la base `ologicos_test_<aléa>`. Le compte doit pouvoir créer une base, voir tous les threads et en tuer.
 

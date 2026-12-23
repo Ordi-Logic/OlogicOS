@@ -12,7 +12,10 @@
         "en": "\"If event then actions\" rules across all modules: MCP tools, notifications, webhooks, scheduling."
       },
       "version": "1.0.0",
-      "category": "automation"
+      "category": "automation",
+      "minCoreVersion": null,
+      "singleton": true,
+      "interactions": []
     },
     {
       "id": "backup-monitor",
@@ -25,7 +28,10 @@
         "en": "Backup monitoring (PBS, Proxmox VE, TrueNAS, webhook ingestion): health, RPO freshness, deduplication and integrity verification"
       },
       "version": "1.0.0",
-      "category": "backup"
+      "category": "backup",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "cisco-mobility-express",
@@ -38,7 +44,10 @@
         "en": "Monitoring and administration of a Cisco Mobility Express wireless controller (AireOS), its access points, SSIDs and Wi-Fi clients"
       },
       "version": "1.0.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "custom-charts",
@@ -51,7 +60,10 @@
         "en": "Cross-module composite charts: overlay metrics from any module/instance on a common time grid, with dual Y axes, thresholds and templates."
       },
       "version": "1.0.0",
-      "category": "analytics"
+      "category": "analytics",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "mongodb-manager",
@@ -64,7 +76,10 @@
         "en": "Monitoring, data exploration, index management and performance diagnostics for MongoDB instances (standalone or replica set)"
       },
       "version": "1.0.0",
-      "category": "database"
+      "category": "database",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "mysql-manager",
@@ -77,7 +92,10 @@
         "en": "Monitoring, InnoDB locks, slow queries, processes, table maintenance and safe SQL exploration for MySQL 8/9 and MariaDB 10.5 to 11 servers"
       },
       "version": "1.0.0",
-      "category": "database"
+      "category": "database",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "network-devices",
@@ -90,7 +108,10 @@
         "en": "Monitoring and administration of L2/L3 switches and routers (Cisco IOS, Cisco Small Business, TP-Link Omada, generic SNMP) driven by hardware profiles"
       },
       "version": "1.1.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "network-topology",
@@ -103,7 +124,10 @@
         "en": "Interactive topology map (L2/L3 and virtualization) automatically correlated from the other modules."
       },
       "version": "0.1.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": true,
+      "interactions": []
     },
     {
       "id": "nfs-server",
@@ -116,7 +140,10 @@
         "en": "NFSv3 export (no external daemon) where each folder comes from a file-manager source. Authorisation by IP address and uid/gid mapping to OlogicOS accounts. Can be delegated to a satellite, replicated or not."
       },
       "version": "0.1.0",
-      "category": "server"
+      "category": "server",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "nodejs-pm2",
@@ -129,7 +156,18 @@
         "en": "Deploy and manage Node.js applications run by PM2, on a Linux host or in Docker"
       },
       "version": "1.0.0",
-      "category": "admin"
+      "category": "admin",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": [
+        {
+          "module": "traefik",
+          "note": {
+            "fr": "Ses services peuvent être publiés derrière le reverse proxy Traefik.",
+            "en": "Its services can be published behind the Traefik reverse proxy."
+          }
+        }
+      ]
     },
     {
       "id": "postgres-manager",
@@ -142,7 +180,10 @@
         "en": "Monitoring, locks, slow queries, sessions, maintenance and safe SQL exploration for PostgreSQL 13 to 17+ servers"
       },
       "version": "1.0.0",
-      "category": "database"
+      "category": "database",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "report-builder",
@@ -155,7 +196,10 @@
         "en": "Archived multi-module reports, printable and exportable (PDF, HTML, Markdown)."
       },
       "version": "1.0.0",
-      "category": "analytics"
+      "category": "analytics",
+      "minCoreVersion": null,
+      "singleton": true,
+      "interactions": []
     },
     {
       "id": "server-oob",
@@ -168,7 +212,10 @@
         "en": "Hardware, thermal and power supervision of physical servers through their BMC (Redfish and IPMI over LAN)"
       },
       "version": "1.0.0",
-      "category": "hardware"
+      "category": "hardware",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "sftp-server",
@@ -181,7 +228,10 @@
         "en": "SFTP (SSH File Transfer Protocol) server: an optional root and sub-folders mounted from the file manager sources, with password or SSH key authentication."
       },
       "version": "0.1.0",
-      "category": "server"
+      "category": "server",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "smb-server",
@@ -194,7 +244,10 @@
         "en": "Windows file sharing (SMB 2/3) where each folder comes from a file-manager source with its own permissions. Public or protected by accounts."
       },
       "version": "0.1.0",
-      "category": "server"
+      "category": "server",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "sqlserver-manager",
@@ -207,7 +260,10 @@
         "en": "Monitoring, performance (DMVs), backups, indexes, activity and SQL Server Agent for Microsoft SQL Server instances"
       },
       "version": "1.0.0",
-      "category": "database"
+      "category": "database",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "ssh-bastion",
@@ -220,7 +276,10 @@
         "en": "SSH terminal client inside OlogicOS: targets from other modules, standalone hosts, ad-hoc sessions, audit and snippets"
       },
       "version": "1.0.0",
-      "category": "admin"
+      "category": "admin",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "tftp-server",
@@ -233,7 +292,10 @@
         "en": "TFTP server (UDP) exposing a single file manager source, built for PXE/iPXE network boot: ready-to-deploy templates (netboot.xyz, iPXE, pxelinux, GRUB, WinPE) and DHCP configuration help."
       },
       "version": "0.1.0",
-      "category": "server"
+      "category": "server",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "traefik",
@@ -246,7 +308,10 @@
         "en": "Install or attach the Traefik reverse proxy and automatically publish OlogicOS services."
       },
       "version": "0.2.0",
-      "category": "network"
+      "category": "network",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     },
     {
       "id": "windows",
@@ -259,7 +324,10 @@
         "en": "Agentless monitoring of Windows servers and workstations (WinRM HTTPS + JEA or OpenSSH)."
       },
       "version": "1.0.0",
-      "category": "system"
+      "category": "system",
+      "minCoreVersion": null,
+      "singleton": false,
+      "interactions": []
     }
   ]
 }

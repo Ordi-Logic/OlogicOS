@@ -10,6 +10,7 @@ import { loadConfig } from './config/env.js';
 import { createCrypto } from './crypto/index.js';
 import { hashPassword } from './auth/password.js';
 import { memoryRepos } from './test-helpers.js';
+import { needs } from './test-module-paths.js';
 
 const ROOT = 'root-key-0123456789-abcdefghij';
 const cleanups = [];
@@ -55,7 +56,7 @@ async function setup() {
 const out = (r) => JSON.parse(r.content[0].text);
 const check = (c, id) => c.callTool({ name: 'ping_monitor_check_now', arguments: { instanceId: id } }).then(out);
 
-test('les deux modules se chargent sans erreur, _template est ignoré', async () => {
+test('les deux modules se chargent sans erreur, _template est ignoré', needs('ping-monitor'), async () => {
   const { app, admin } = await setup();
   const mods = (await app.inject({ url: '/api/modules', headers: admin })).json();
   const byId = Object.fromEntries(mods.map((m) => [m.id, m]));
@@ -64,7 +65,7 @@ test('les deux modules se chargent sans erreur, _template est ignoré', async ()
   assert.equal(byId.template, undefined);
 });
 
-test('ping-monitor : HTTP ok, HTTP 5xx = down, TCP, panne puis rétablissement avec événements', async () => {
+test('ping-monitor : HTTP ok, HTTP 5xx = down, TCP, panne puis rétablissement avec événements', needs('ping-monitor'), async () => {
   const { mk, client, repos } = await setup();
   const c = await client();
   const okPort = await httpServer(200);
@@ -97,7 +98,7 @@ test('ping-monitor : HTTP ok, HTTP 5xx = down, TCP, panne puis rétablissement a
   assert.equal(repos.events._all.filter((e) => e.type === 'ping-monitor.recovered' && e.instanceId === tcp.id).length, 1);
 });
 
-test('ping-monitor : failThreshold = 2 → « degraded » au 1er échec, « down » au 2e', async () => {
+test('ping-monitor : failThreshold = 2 → « degraded » au 1er échec, « down » au 2e', needs('ping-monitor'), async () => {
   const { mk, client } = await setup();
   const c = await client();
   const i = await mk('ping-monitor', 'flaky', { kind: 'tcp', host: '127.0.0.1', port: await freePort(), failThreshold: 2 });
@@ -105,7 +106,7 @@ test('ping-monitor : failThreshold = 2 → « degraded » au 1er échec, « down
   assert.equal((await check(c, i.id)).status, 'down');
 });
 
-test('ping-monitor : latence au-dessus du seuil = degraded', async () => {
+test('ping-monitor : latence au-dessus du seuil = degraded', needs('ping-monitor'), async () => {
   const { mk, client } = await setup();
   const port = await httpServer(200);
   const slow = await mk('ping-monitor', 'slow', { kind: 'http', host: '127.0.0.1', port, warnMs: 1 });
@@ -118,7 +119,7 @@ test('ping-monitor : latence au-dessus du seuil = degraded', async () => {
   assert.ok(slow);
 });
 
-test('ping-monitor : cible invalide / injection → invalid_target, aucun processus lancé', async () => {
+test('ping-monitor : cible invalide / injection → invalid_target, aucun processus lancé', needs('ping-monitor'), async () => {
   const { mk, client } = await setup();
   const c = await client();
   for (const host of ['-c1', 'a b', '1.1.1.1;id', '$(id)', 'a/b', 'x\nHost: y']) {
@@ -131,7 +132,7 @@ test('ping-monitor : cible invalide / injection → invalid_target, aucun proces
   assert.equal((await check(c, noPort.id)).sample.error, 'port_required');
 });
 
-test('ping-monitor : statistiques, historique borné, outils MCP et clé en lecture seule', async () => {
+test('ping-monitor : statistiques, historique borné, outils MCP et clé en lecture seule', needs('ping-monitor'), async () => {
   const { app, mk, client, admin } = await setup();
   const port = await httpServer(200);
   const i = await mk('ping-monitor', 'stats', { kind: 'http', host: '127.0.0.1', port });
@@ -158,7 +159,7 @@ test('ping-monitor : statistiques, historique borné, outils MCP et clé en lect
   assert.equal(out(await root.callTool({ name: 'ping_monitor_get_status', arguments: { instanceId: i.id } })).stats.count, 3); // aucune vérification enregistrée
 });
 
-test('routes REST des modules : JWT exigé, isolation entre modules', async () => {
+test('routes REST des modules : JWT exigé, isolation entre modules', needs('ping-monitor'), async () => {
   const { app, mk, admin, viewer, client } = await setup();
   const port = await httpServer(200);
   const p = await mk('ping-monitor', 'r1', { kind: 'http', host: '127.0.0.1', port });
@@ -211,7 +212,7 @@ test('system-health : métriques via MCP et REST, seuils, chemin invalide', asyn
   assert.deepEqual(alerts[0].payload.breaches.includes('mem'), true);
 });
 
-test('validation du manifeste : bornes des champs appliquées par le cœur', async () => {
+test('validation du manifeste : bornes des champs appliquées par le cœur', needs('ping-monitor'), async () => {
   const { app, admin } = await setup();
   const r = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'ping-monitor', name: 'x', config: { kind: 'ftp', host: 'h' } } });
   assert.equal(r.statusCode, 400);
@@ -219,7 +220,7 @@ test('validation du manifeste : bornes des champs appliquées par le cœur', asy
   assert.equal(r2.statusCode, 400);
 });
 
-test('export de configuration : admin seulement, sans aucun secret ni hash', async () => {
+test('export de configuration : admin seulement, sans aucun secret ni hash', needs('ping-monitor'), async () => {
   const { app, admin, viewer, mk } = await setup();
   await mk('ping-monitor', 'cible', { kind: 'tcp', host: '10.0.0.1', port: 22 });
   await app.inject({ method: 'POST', url: '/api/mcp-keys', headers: admin, payload: { name: 'ci' } });

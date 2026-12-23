@@ -13,7 +13,7 @@ test('chaque workspace de modules*/ figure dans package-lock.json', () => {
   const lock = json('package-lock.json').packages;
   const dirs = ROOTS.filter((r) => existsSync(root + r))
     .flatMap((r) => readdirSync(root + r).filter((d) => d !== '_template' && existsSync(`${root}${r}/${d}/package.json`)).map((d) => `${r}/${d}`));
-  assert.ok(dirs.length > 10);
+  assert.ok(dirs.length >= 5); // modules/ seul suffit : les éditions optionnelles peuvent manquer
   const missing = dirs.filter((d) => {
     const { name } = json(`${d}/package.json`);
     return !lock[d] || lock[`node_modules/${name}`]?.resolved !== d;

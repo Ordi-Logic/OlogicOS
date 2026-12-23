@@ -1,7 +1,7 @@
 {
   "module": {
     "name": "Traefik",
-    "description": "Installer et administrer le reverse proxy Traefik, et publier automatiquement les services OlogicOS.",
+    "description": "Installer ou rattacher le reverse proxy Traefik, et publier automatiquement les services OlogicOS.",
     "fields": {
       "mode": "Mode d'installation",
       "hostRef": "Hôte cible",
@@ -17,7 +17,18 @@
       "acmeChallenge": "Certificats Let's Encrypt",
       "acmeEmail": "E-mail ACME",
       "dnsProvider": "Fournisseur DNS",
-      "dnsToken": "Jeton DNS"
+      "dnsToken": "Jeton DNS",
+      "apiUrl": "URL de l'API / du tableau de bord",
+      "apiUser": "Utilisateur de l'API",
+      "apiPasswordExisting": "Mot de passe de l'API",
+      "insecureApi": "Accepter un certificat auto-signé pour l'API",
+      "publishVia": "Publication des routes",
+      "containerName": "Nom du conteneur Traefik",
+      "dynamicDir": "Dossier du « file provider »",
+      "httpEntryPoint": "Entrypoint HTTP (vide : pas de redirection)",
+      "httpsEntryPoint": "Entrypoint HTTPS",
+      "certResolver": "Résolveur de certificats (facultatif)",
+      "extraDomains": "Domaines supplémentaires"
     }
   },
   "options": {
@@ -26,14 +37,19 @@
     "none": "Aucun (certificat par défaut)",
     "http": "HTTP-01",
     "tls": "TLS-ALPN-01",
-    "dns": "DNS-01"
+    "dns": "DNS-01",
+    "external": "Traefik déjà installé",
+    "publish_none": "Aucune (surveillance seule)",
+    "publish_docker": "Dans le conteneur Docker",
+    "publish_ssh": "Sur l'hôte Linux (SSH)"
   },
   "widget": {
     "title": "Traefik",
     "aggregate": "Toutes les instances",
     "notInstalled": "Non installé",
     "routes": "{{count}} route(s) publiée(s)",
-    "errors": "{{count}} erreur(s)"
+    "errors": "{{count}} erreur(s)",
+    "live": "{{count}} routeur(s) actif(s)"
   },
   "workspace": {
     "title": "Traefik",
@@ -41,7 +57,8 @@
       "overview": "Vue d'ensemble",
       "exposure": "Services exposés",
       "routes": "Routes manuelles",
-      "logs": "Journaux"
+      "logs": "Journaux",
+      "live": "En direct"
     },
     "apply": "Installer / appliquer",
     "uninstall": "Désinstaller",
@@ -70,14 +87,77 @@
     "password": "Mot de passe (12 caractères min.)",
     "sourceRange": "Réseaux autorisés (CIDR, séparés par des virgules)",
     "average": "Requêtes par seconde",
-    "prefixes": "Préfixes (séparés par des virgules)"
+    "prefixes": "Préfixes (séparés par des virgules)",
+    "publish": "Publier / appliquer",
+    "unpublish": "Arrêter la publication",
+    "confirmUnpublish": "Retirer les routes OlogicOS de ce Traefik ? Le reste de sa configuration n'est pas touché.",
+    "monitorOnly": "Surveillance seule : aucune route n'est publiée sur ce Traefik.",
+    "liveRouters": "Routeurs",
+    "liveServices": "Services",
+    "help": {
+      "exposure": "Un service exposé est un service de vos instances (ex. AdGuard Home) que Traefik peut rendre accessible depuis l'extérieur ou votre réseau. Cochez « Exposer » pour l'activer, puis renseignez les champs ci-dessous.",
+      "routes": "Une route manuelle relie un nom d'hôte à un service qui n'est pas géré par OlogicOS : Traefik reçoit la requête sur ce nom et la transmet à l'adresse du service.",
+      "middleware": "Un middleware ajoute une règle à une route (authentification, restriction par réseau, limitation de débit…). Créez-le ici, puis cochez-le dans la route qui doit l'utiliser."
+    },
+    "kinds": {
+      "router": "Route",
+      "service": "Service",
+      "middleware": "Middleware"
+    },
+    "routeForm": "Ajouter une route manuelle",
+    "middlewareForm": "Créer un middleware",
+    "nameHint": "Identifiant court : minuscules, chiffres et tirets (ex. nas).",
+    "hostsHint": "Nom(s) d'accès au service, séparés par des virgules (ex. nas.maison.lan).",
+    "urlHint": "Adresse réelle du service sur le réseau (ex. http://192.168.1.20:8080).",
+    "subdomainHint": "Partie avant le domaine de base (ex. adguard).",
+    "addressHint": "Laisser vide pour la détection automatique (adresse affichée en grisé).",
+    "publicPortHint": "Port sur lequel Traefik écoute pour ce service (TCP/UDP).",
+    "middlewaresHint": "Règles appliquées avant d'atteindre le service. Cochez-en une ou plusieurs, ou aucune.",
+    "middlewareNameHint": "Nom de votre choix, réutilisable dans les routes.",
+    "addressMissing": "Adresse introuvable : saisissez l'IP ou le nom de la machine, sinon le service n'est pas publié.",
+    "domain": "Domaine",
+    "domainHint": "Domaine sous lequel le service est publié. Les domaines se définissent dans les réglages de l'instance.",
+    "domainDefault": "Domaine de base",
+    "middlewareSaved": "Middleware enregistré.",
+    "passwordHint": "Au moins 12 caractères.",
+    "middlewareNameFormat": "Minuscules, chiffres et tirets, commence par une lettre.",
+    "expand": "Développer",
+    "collapse": "Réduire",
+    "exposedAt": "Adresse",
+    "inactive": "Inactif",
+    "newRoute": "+ Route",
+    "newMiddleware": "+ Middleware",
+    "routesTitle": "Routes",
+    "middlewaresTitle": "Middlewares",
+    "noMiddleware": "Aucun middleware",
+    "editRoute": "Modifier la route",
+    "editMiddleware": "Modifier le middleware",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "edit": "Modifier",
+    "actions": "Actions",
+    "config": "Configuration",
+    "passwordKeep": "Laisser vide pour conserver le mot de passe actuel.",
+    "summary": {
+      "basicAuth": "Utilisateur : {{user}}",
+      "ipAllowList": "Réseaux autorisés : {{list}}",
+      "rateLimit": "{{average}} requêtes/s (rafale {{burst}})",
+      "stripPrefix": "Préfixes retirés : {{list}}",
+      "redirectHttps": "Redirige HTTP vers HTTPS",
+      "securityHeaders": "HSTS 1 an, anti-framing, nosniff, filtre XSS"
+    },
+    "dashboard": "Tableau de bord Traefik"
   },
   "settings": {
     "name": "Nom",
     "choose": "Choisir un hôte…",
     "save": "Enregistrer",
     "cancel": "Annuler",
-    "keep": "Laisser vide pour conserver"
+    "keep": "Laisser vide pour conserver",
+    "dirHelp": "Dossier déclaré dans providers.file.directory, vu depuis le conteneur ou l'hôte. Seul un fichier « ologicos-….yml » y est écrit.",
+    "domainPlaceholder": "lab.example.org  (Entrée)",
+    "removeDomain": "Retirer",
+    "invalidDomain": "Nom de domaine invalide."
   },
   "reasons": {
     "missing_service": "service introuvable",
@@ -85,7 +165,10 @@
     "no_base_domain": "domaine de base non défini",
     "unreachable_host": "hôte non joignable depuis Traefik",
     "duplicate_host": "nom d'hôte déjà utilisé",
-    "port_conflict": "port d'écoute déjà utilisé"
+    "port_conflict": "port d'écoute déjà utilisé",
+    "stream_unsupported": "TCP/UDP non publié sur un Traefik existant",
+    "missing_host": "adresse de destination manquante",
+    "unknown_domain": "domaine introuvable dans les réglages"
   },
   "health": {
     "ok": "Sain",
@@ -108,5 +191,16 @@
     "rateLimit": "Limite de débit",
     "stripPrefix": "Retirer un préfixe",
     "securityHeaders": "En-têtes de sécurité"
+  },
+  "errors": {
+    "API_AUTH": "Authentification refusée par l'API Traefik.",
+    "API_ERROR": "L'API Traefik a répondu par une erreur.",
+    "PUBLISH_DISABLED": "La publication est désactivée pour cette instance.",
+    "DIR_MISSING": "Le dossier n'existe pas sur l'hôte.",
+    "DIR_NOT_WRITABLE": "Dossier absent ou en lecture seule dans le conteneur : publiez par SSH.",
+    "DIR_NOT_WATCHED": "Traefik ne lit pas ce dossier : vérifiez providers.file.directory.",
+    "CONTAINER_NOT_FOUND": "Conteneur introuvable sur cet hôte.",
+    "NOT_INSTALLED": "Rien n'est encore installé ou publié.",
+    "invalid_input": "Valeur invalide : {{field}}."
   }
 }

@@ -5,7 +5,7 @@ import { TraefikError } from './validate.js';
 
 export const DIR = '/etc/ologicos-traefik';
 const UNIT = 'ologicos-traefik';
-const EXIT = { 13: 'NO_SYSTEMD', 14: 'SUDO_REQUIRED', 15: 'DOWNLOAD_FAILED', 16: 'CHECKSUM_MISMATCH', 17: 'UNSUPPORTED_ARCH' };
+const EXIT = { 13: 'NO_SYSTEMD', 14: 'SUDO_REQUIRED', 15: 'DOWNLOAD_FAILED', 16: 'CHECKSUM_MISMATCH', 17: 'UNSUPPORTED_ARCH', 18: 'DIR_MISSING' };
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 const put = (path, content, mode) => `echo '${b64(content)}' | base64 -d > ${path}.tmp\nchmod ${mode} ${path}.tmp\nmv -f ${path}.tmp ${path}\n`;
 
@@ -26,7 +26,7 @@ ReadWritePaths=${DIR}
 WantedBy=multi-user.target
 `;
 
-async function run(ctx, cfg, script, { timeoutMs = 60_000 } = {}) {
+export async function run(ctx, cfg, script, { timeoutMs = 60_000 } = {}) {
   const t = await ctx.federation.resolve(cfg.hostRef);
   const res = await ctx.connectors.ssh.exec(t, 'sh -c \'if [ "$(id -u)" = 0 ]; then exec sh -s; fi; sudo -n true 2>/dev/null || exit 14; exec sudo -n sh -s\'', { stdin: script, timeoutMs });
   if (res.code !== 0) throw new TraefikError(EXIT[res.code] ?? 'REMOTE_FAILED');

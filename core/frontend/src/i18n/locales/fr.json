@@ -2125,6 +2125,7 @@
     "subdomain": "Sous-domaine",
     "hint": "Pris en compte par le module de reverse proxy installé (ex. Traefik).",
     "host": "Adresse amont",
+    "hostMissing": "Adresse introuvable : saisissez l'adresse de la machine, sinon le service n'est pas publié.",
     "publicPort": "Port d'écoute"
   }
 }

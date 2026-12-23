@@ -1,6 +1,7 @@
 // Registre d'exposition (cœur, agnostique) : un module déclare `exposes[]` dans son manifeste, l'utilisateur active l'exposition
 // par instance (opt-in, jamais par défaut) ; tout module « fournisseur » (reverse proxy…) lit l'index via `ctx.exposure`
 // (permission `exposure:read`). Aucune config brute ni secret n'est exposée ; aucune connaissance d'un fournisseur précis.
+import { executionNodes } from '../cluster/placement.js';
 import { targetKeyOf } from '../events/limiter.js';
 
 export const EXPOSURE_EVENT = 'core.exposure.changed';
@@ -11,10 +12,16 @@ const HOST_RE = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-
 const validPort = (n) => (Number.isInteger(n) && n > 0 && n <= 65535 ? n : null);
 const keyOf = (moduleId, instanceId, exposeId) => `${moduleId}:${instanceId}:${exposeId}`;
 
+/**
+ * Interface web du cœur, proposée comme les autres services (id de module réservé `core`, aucune instance en base).
+ * Adresse amont : celle du maître (`nodeAddress`) ; indevinable en Docker, l'administrateur la saisit alors.
+ */
+export const CORE_EXPOSURE = Object.freeze({ moduleId: 'core', instanceId: 'ologicos', instanceName: 'OlogicOS', exposeId: 'ui' });
+
 /** Normalise et valide une intention saisie par l'utilisateur ; lève `{ code: 'INVALID' }` sinon. */
 export function normalizeIntent(input = {}) {
   const bad = (field) => Object.assign(new Error(`Champ invalide : ${field}`), { code: 'INVALID', field });
-  const out = { enabled: input.enabled === true, subdomain: null, tls: input.tls !== false, middlewares: [], host: null, publicPort: null };
+  const out = { enabled: input.enabled === true, subdomain: null, domain: null, tls: input.tls !== false, middlewares: [], host: null, publicPort: null };
   // `host` : adresse amont saisie quand l'instance n'en porte pas (ex. serveur hébergé par OlogicOS). `publicPort` : port d'écoute TCP/UDP.
   if (input.host != null && input.host !== '') {
     const h = String(input.host).toLowerCase();
@@ -29,6 +36,12 @@ export function normalizeIntent(input = {}) {
     const s = String(input.subdomain).toLowerCase();
     if (!SUBDOMAIN_RE.test(s)) throw bad('subdomain');
     out.subdomain = s;
+  }
+  // Domaine choisi parmi ceux du fournisseur de reverse proxy (il refuse un domaine qu'il ne connaît pas).
+  if (input.domain != null && input.domain !== '') {
+    const dom = String(input.domain).toLowerCase();
+    if (!HOST_RE.test(dom) || dom.includes(':')) throw bad('domain');
+    out.domain = dom;
   }
   if (input.middlewares != null) {
     if (!Array.isArray(input.middlewares) || input.middlewares.length > 10 || !input.middlewares.every((m) => typeof m === 'string' && MIDDLEWARE_RE.test(m))) throw bad('middlewares');
@@ -64,12 +77,19 @@ export function createMemoryIntentStore() {
 /**
  * createExposureService({ registry, listInstances, store, bus }) → { catalog, list, getIntent, setIntent, removeInstance }.
  * - `catalog({ moduleId })` : expositions possibles (instances × `exposes[]`), activées ou non — pour l'UI.
- * - `list()` : seulement les expositions ACTIVES (intention + instance activée) — pour les fournisseurs (`ctx.exposure.list`).
+ * - `list()` : seulement les expositions ACTIVES (intention + instance activée + port) — pour les fournisseurs (`ctx.exposure.list`).
  */
-export function createExposureService({ registry, listInstances, store, bus = null }) {
+export function createExposureService({ registry, listInstances, store, bus = null, corePort = null, nodeAddress = async () => null }) {
   const loaded = () => [...registry.entries()].filter(([, e]) => e.status === 'loaded' && Array.isArray(e.manifest?.exposes) && e.manifest.exposes.length);
 
-  function resolveTarget(exp, inst, manifest) {
+  /** Service écouté par OlogicOS lui-même : adresse d'écoute si elle est précise, sinon celle du nœud qui exécute l'instance. */
+  async function nodeTarget(exp, inst) {
+    const bind = String(inst.config?.[exp.bindField] ?? '').trim().toLowerCase();
+    if (bind && !['0.0.0.0', '::', '*'].includes(bind)) return bind;
+    return nodeAddress(executionNodes(inst)[0] ?? null);
+  }
+
+  async function resolveTarget(exp, inst, manifest) {
     const cfg = inst.config ?? {};
     if (exp.urlField) {
       // Le protocole réel est celui de l'URL ; identifiants, chemin et requête sont ignorés.
@@ -80,27 +100,40 @@ export function createExposureService({ registry, listInstances, store, bus = nu
       } catch { return { host: null, port: null }; }
     }
     const port = validPort(Number(exp.portField ? cfg[exp.portField] : exp.port));
-    const host = exp.hostField ? (typeof cfg[exp.hostField] === 'string' ? cfg[exp.hostField].toLowerCase() : null) : targetKeyOf(cfg, manifest.targetKey);
+    let host;
+    if (exp.hostFrom === 'node') host = await nodeTarget(exp, inst);
+    else if (exp.hostField) host = typeof cfg[exp.hostField] === 'string' ? cfg[exp.hostField].toLowerCase() : null;
+    else host = targetKeyOf(cfg, manifest.targetKey);
     return { host: host || null, port };
   }
+
+  /** Champs d'une entrée issus de l'intention de l'utilisateur, avec les valeurs par défaut du manifeste. */
+  const fromIntent = (intent, { host, subdomain }) => ({
+    host: intent.host ?? host, hostOverride: intent.host ?? null, publicPort: intent.publicPort ?? null,
+    subdomain: intent.subdomain ?? subdomain, domain: intent.domain ?? null, tls: intent.tls !== false, middlewares: intent.middlewares ?? [], requested: intent.enabled === true,
+  });
+  const isCore = (moduleId, instanceId, exposeId) => !!corePort && moduleId === CORE_EXPOSURE.moduleId && instanceId === CORE_EXPOSURE.instanceId && exposeId === CORE_EXPOSURE.exposeId;
 
   async function catalog({ moduleId } = {}) {
     const intents = new Map((await store.list()).map((i) => [keyOf(i.moduleId, i.instanceId, i.exposeId), i]));
     const out = [];
+    if (corePort && (!moduleId || moduleId === CORE_EXPOSURE.moduleId)) {
+      const intent = intents.get(keyOf(CORE_EXPOSURE.moduleId, CORE_EXPOSURE.instanceId, CORE_EXPOSURE.exposeId)) ?? {};
+      out.push({ ...CORE_EXPOSURE, label: 'OlogicOS', protocol: 'http', port: corePort, path: null, healthPath: '/api/health', ...fromIntent(intent, { host: await nodeAddress(null), subdomain: 'ologicos' }), instanceEnabled: true });
+    }
     for (const [id, e] of loaded()) {
       if (moduleId && id !== moduleId) continue;
       for (const inst of await listInstances({ moduleId: id })) {
         for (const exp of e.manifest.exposes) {
           if (!PROTOCOLS.has(exp.protocol)) continue;
           const intent = intents.get(keyOf(id, String(inst.id), exp.id)) ?? {};
-          const { host, port, protocol = exp.protocol } = resolveTarget(exp, inst, e.manifest);
+          const { host, port, protocol = exp.protocol } = await resolveTarget(exp, inst, e.manifest);
           // Port non configuré sur cette instance (ex. site sans HTTPS) : rien à proposer.
           if (exp.portField && !port) continue;
           out.push({
             moduleId: id, instanceId: String(inst.id), instanceName: inst.name, exposeId: exp.id, label: exp.label ?? exp.id,
-            protocol, host: intent.host ?? host, hostOverride: intent.host ?? null, publicPort: intent.publicPort ?? null, port, path: exp.path ?? null, healthPath: exp.healthPath ?? null,
-            subdomain: intent.subdomain ?? exp.subdomain ?? null, tls: intent.tls !== false, middlewares: intent.middlewares ?? [],
-            requested: intent.enabled === true, instanceEnabled: inst.enabled !== false,
+            protocol, port, path: exp.path ?? null, healthPath: exp.healthPath ?? null,
+            ...fromIntent(intent, { host, subdomain: exp.subdomain ?? null }), instanceEnabled: inst.enabled !== false,
           });
         }
       }
@@ -110,15 +143,15 @@ export function createExposureService({ registry, listInstances, store, bus = nu
 
   return {
     catalog,
-    /** Expositions actives, complètes (hôte + port connus). */
+    /** Expositions actives au port connu. `host` peut être `null` (adresse introuvable) : le fournisseur le signale. */
     async list(opts) {
-      return (await catalog(opts)).filter((x) => x.requested && x.instanceEnabled && x.host && x.port).map(({ requested, instanceEnabled, ...rest }) => ({ ...rest, enabled: true }));
+      return (await catalog(opts)).filter((x) => x.requested && x.instanceEnabled && x.port).map(({ requested, instanceEnabled, ...rest }) => ({ ...rest, enabled: true }));
     },
     getIntent: (moduleId, instanceId, exposeId) => store.get(moduleId, String(instanceId), exposeId),
     /** Enregistre l'intention (valide l'`exposeId` contre le manifeste) puis notifie les fournisseurs. */
     async setIntent(moduleId, instanceId, exposeId, input) {
       const entry = registry.get(moduleId);
-      if (entry?.status !== 'loaded' || !entry.manifest?.exposes?.some((x) => x.id === exposeId)) throw Object.assign(new Error('Exposition inconnue'), { code: 'NOT_FOUND' });
+      if (!isCore(moduleId, String(instanceId), exposeId) && (entry?.status !== 'loaded' || !entry.manifest?.exposes?.some((x) => x.id === exposeId))) throw Object.assign(new Error('Exposition inconnue'), { code: 'NOT_FOUND' });
       const intent = { moduleId, instanceId: String(instanceId), exposeId, ...normalizeIntent(input) };
       await store.set(intent);
       bus?.emit({ type: EXPOSURE_EVENT, severity: 'info', payload: { moduleId, instanceId: intent.instanceId, exposeId, enabled: intent.enabled } });

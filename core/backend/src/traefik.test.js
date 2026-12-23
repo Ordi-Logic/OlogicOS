@@ -59,6 +59,12 @@ test('rendu : API protégée, mot de passe absent, exposition publiée en HTTPS 
   const { config: out, published, skipped } = renderDynamic(cfg, [], [exposure(), exposure({ instanceId: 'a2', host: 'localhost', instanceName: 'Local' })]);
   assert.equal(published[0].url, 'https://adguard-maison.home.lan');
   assert.deepEqual(out.http.routers['ol-api'].middlewares, ['ol-api-auth']);
+  // Tableau de bord accessible sur le même port protégé ; la racine redirige vers /dashboard/.
+  assert.deepEqual(out.http.routers['ol-dashboard'].middlewares, ['ol-api-auth']);
+  assert.equal(out.http.routers['ol-dashboard'].service, 'api@internal');
+  assert.match(out.http.routers['ol-dashboard'].rule, /PathPrefix\(`\/dashboard`\)/);
+  assert.deepEqual(out.http.routers['ol-dashboard-root'].middlewares, ['ol-api-auth', 'ol-dash-root']);
+  assert.ok(out.http.middlewares['ol-dash-root'].redirectRegex);
   assert.deepEqual(out.http.services['ol-adguard-home-a1-ui'].loadBalancer.servers, [{ url: 'http://10.0.0.5:3000' }]);
   assert.deepEqual(out.http.routers['ol-adguard-home-a1-ui-redirect'].middlewares, ['ol-https']);
   assert.deepEqual(skipped.map((s) => s.reason).sort(), ['unreachable_host']);
@@ -165,4 +171,77 @@ test('certificats ACME : alerte une seule fois sous 14 jours', async () => {
   await service.health(i);
   assert.equal(events.filter((e) => e.type === 'traefik.cert_expiring').length, 1);
   assert.equal((await service.status(i)).certs[0].host, 'adguard-maison.home.lan');
+});
+
+const ext = (over = {}) => ({ mode: 'external', apiUrl: 'https://traefik.lan/', apiUser: 'admin', apiPassword: 'x', publishVia: 'ssh', hostRef: 'h1', dynamicDir: '/etc/traefik/dynamic', baseDomain: 'home.lan', ...over });
+
+test('Traefik existant : entrées hostiles refusées', () => {
+  assert.equal(normConfig(ext()).apiUrl, 'https://traefik.lan');
+  assert.throws(() => normConfig(ext({ apiUrl: 'http://u:p@traefik.lan' })), { field: 'apiUrl' });
+  assert.throws(() => normConfig(ext({ apiUrl: 'file:///etc/passwd' })), { field: 'apiUrl' });
+  assert.throws(() => normConfig(ext({ dynamicDir: "/etc/x';rm -rf /;'" })), { field: 'dynamicDir' });
+  assert.throws(() => normConfig(ext({ dynamicDir: '/etc/../root' })), { field: 'dynamicDir' });
+  assert.throws(() => normConfig(ext({ publishVia: 'docker', containerName: '-x y' })), { field: 'containerName' });
+  assert.equal(normConfig(ext({ publishVia: 'none', hostRef: '', dynamicDir: '' })).publishVia, 'none');
+});
+
+test('Traefik existant : noms préfixés, pas de routeur d\'API, TCP écarté', () => {
+  const cfg = { ...normConfig(ext()), instanceId: 'i1' };
+  const objects = [normObject('service', { name: 's', urls: ['http://10.0.0.9:80'] }), normObject('router', { name: 'r', hosts: ['x.home.lan'], service: 's' })];
+  const { config: out, skipped } = renderDynamic(cfg, objects, [exposure({ instanceId: 'a2', protocol: 'tcp' })]);
+  assert.deepEqual(Object.keys(out.http.routers).sort(), ['ol-m-r', 'ol-m-r-redirect']);
+  assert.equal(out.http.routers['ol-m-r'].service, 'ol-m-s');
+  assert.ok(out.http.middlewares['ol-i1-https']);
+  assert.ok(!out.tcp);
+  assert.deepEqual(skipped.map((s) => s.reason), ['stream_unsupported']);
+  assert.ok(!('routers' in renderDynamic(cfg).config.http));
+});
+
+function externalSetup({ read = true } = {}) {
+  const calls = [];
+  const state = { read };
+  const target = { apply: async (_c, _i, cfg) => calls.push(['apply', cfg.dynamicDir]), uninstall: async (_c, _i, loc) => calls.push(['uninstall', loc.dynamicDir]) };
+  const rest = { request: async ({ url }) => (url.includes('/middlewares/') && !state.read ? { ok: false, status: 404 } : { ok: true, status: 200, body: url.includes('overview') ? { http: { routers: { total: 3 } } } : [] }) };
+  const ctx = { db: memoryDb(), exposure: { list: async () => [] }, events: { emit: () => {} }, connectors: { rest } };
+  return { service: createService(ctx, { targets: { external: target }, sleep: async () => {} }), calls, state };
+}
+
+test('Traefik existant : dossier non lu → fichier retiré', async () => {
+  const { service, calls } = externalSetup({ read: false });
+  await assert.rejects(service.apply({ id: 'i1', config: ext() }, { force: true }), { code: 'DIR_NOT_WATCHED' });
+  assert.deepEqual(calls.map((c) => c[0]), ['apply', 'uninstall']);
+});
+
+test('Traefik existant : la réconciliation ne publie ni ne déplace jamais', async () => {
+  const { service, calls } = externalSetup();
+  const inst = { id: 'i1', config: ext() };
+  await service.apply(inst, { onlyIfChanged: true });
+  assert.equal(calls.length, 0);
+  await service.apply(inst, { force: true });
+  await service.apply({ id: 'i1', config: ext({ dynamicDir: '/srv/other' }) }, { onlyIfChanged: true });
+  assert.equal(calls.length, 1);
+  await service.apply({ id: 'i1', config: ext({ dynamicDir: '/srv/other' }) }, { force: true });
+  assert.deepEqual(calls.slice(1), [['apply', '/srv/other'], ['uninstall', '/etc/traefik/dynamic']]);
+});
+
+test('Traefik existant : surveillance sans publication', async () => {
+  const { service, calls } = externalSetup();
+  const inst = { id: 'i1', config: ext({ publishVia: 'none' }) };
+  assert.deepEqual(await service.health(inst), { status: 'ok' });
+  assert.equal((await service.status(inst)).health.routers, 3);
+  await assert.rejects(service.apply(inst, { force: true }), { code: 'PUBLISH_DISABLED' });
+  assert.equal(calls.length, 0);
+});
+
+test('domaines multiples : choix par exposition, domaine inconnu écarté', () => {
+  const cfg = { ...normConfig(config({ extraDomains: 'Lab.Example.org, lab.example.org, home.lan' })), instanceId: 'i1' };
+  assert.deepEqual(cfg.extraDomains, ['lab.example.org']);
+  const { published, skipped } = renderDynamic(cfg, [], [
+    exposure({ instanceName: 'Plex', exposeId: 'ui' }),
+    exposure({ instanceId: 'a2', instanceName: 'Autre', domain: 'lab.example.org' }),
+    exposure({ instanceId: 'a3', instanceName: 'Intrus', domain: 'evil.example.net' }),
+  ]);
+  assert.deepEqual(published.map((p) => p.url).sort(), ['https://autre.lab.example.org', 'https://plex.home.lan']);
+  assert.deepEqual(skipped.map((s) => s.reason), ['unknown_domain']);
+  assert.throws(() => normConfig(config({ extraDomains: 'a`b' })), { field: 'extraDomains' });
 });

@@ -74,6 +74,7 @@ import { createStorageService } from './storage/service.js';
 import { createListenerManager } from './listeners/index.js';
 import { createExposureService, createMongoIntentStore } from './exposure/index.js';
 import { exposureRoutes } from './exposure/routes.js';
+import { detectNodeAddress } from './exposure/node-address.js';
 import { createSshServerService } from './ssh-server/index.js';
 import { createMongoAccessRepo } from './storage/access.js';
 import { storageRoutes } from './storage/routes.js';
@@ -335,7 +336,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Identification par compte du portail (`ctx.sso`, permission `sso:portal`) : tickets à usage unique en base.
     const sso = repos.users && injectedDb ? createSsoService({ db: injectedDb, users: repos.users, groupResolver: app.groupResolver }) : null;
     // Registre d'exposition (`ctx.exposure`, permission `exposure:read`) : intentions en base, expositions déclarées par les manifestes.
-    const exposure = injectedDb ? createExposureService({ registry, listInstances: service.list, store: createMongoIntentStore(injectedDb), bus }) : null;
+    const exposure = injectedDb ? createExposureService({ registry, listInstances: service.list, store: createMongoIntentStore(injectedDb), bus, corePort: config.publicPort ?? config.port,
+      nodeAddress: async (nodeId) => (nodeId === null ? detectNodeAddress({ advertise: config.advertiseHost }) : (await satService?.get(nodeId))?.hostInfo?.address ?? null) }) : null;
     exposureRef = exposure;
     await loadModules({
       exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,

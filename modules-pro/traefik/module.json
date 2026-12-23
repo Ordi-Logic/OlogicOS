@@ -1,6 +1,6 @@
 {
   "id": "traefik",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "apiVersion": 1,
   "name": "module.name",
   "description": "module.description",
@@ -27,7 +27,8 @@
         "label": "module.fields.mode",
         "options": [
           "docker",
-          "native"
+          "native",
+          "external"
         ],
         "default": "docker",
         "target": true
@@ -36,7 +37,6 @@
         "key": "hostRef",
         "type": "string",
         "label": "module.fields.hostRef",
-        "required": true,
         "target": true
       },
       {
@@ -74,13 +74,17 @@
         "key": "apiPassword",
         "type": "secret",
         "label": "module.fields.apiPassword",
-        "required": true,
         "encrypted": true
       },
       {
         "key": "baseDomain",
         "type": "string",
         "label": "module.fields.baseDomain"
+      },
+      {
+        "key": "extraDomains",
+        "type": "string",
+        "label": "module.fields.extraDomains"
       },
       {
         "key": "autoExpose",
@@ -128,6 +132,64 @@
         "type": "secret",
         "label": "module.fields.dnsToken",
         "encrypted": true
+      },
+      {
+        "key": "apiUrl",
+        "type": "string",
+        "label": "module.fields.apiUrl",
+        "target": true
+      },
+      {
+        "key": "apiUser",
+        "type": "string",
+        "label": "module.fields.apiUser"
+      },
+      {
+        "key": "insecureApi",
+        "type": "boolean",
+        "label": "module.fields.insecureApi",
+        "default": false
+      },
+      {
+        "key": "publishVia",
+        "type": "select",
+        "label": "module.fields.publishVia",
+        "options": [
+          "none",
+          "docker",
+          "ssh"
+        ],
+        "default": "none",
+        "target": true
+      },
+      {
+        "key": "containerName",
+        "type": "string",
+        "label": "module.fields.containerName",
+        "target": true
+      },
+      {
+        "key": "dynamicDir",
+        "type": "string",
+        "label": "module.fields.dynamicDir",
+        "target": true
+      },
+      {
+        "key": "httpEntryPoint",
+        "type": "string",
+        "label": "module.fields.httpEntryPoint",
+        "default": "web"
+      },
+      {
+        "key": "httpsEntryPoint",
+        "type": "string",
+        "label": "module.fields.httpsEntryPoint",
+        "default": "websecure"
+      },
+      {
+        "key": "certResolver",
+        "type": "string",
+        "label": "module.fields.certResolver"
       }
     ]
   },
@@ -202,6 +264,18 @@
         "name": "traefik_list_objects",
         "description": "Lists manually defined routers, services and middlewares.",
         "handler": "listObjects",
+        "readOnly": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "traefik_list_live_routes",
+        "description": "Lists routers and services currently seen by the Traefik API (read-only).",
+        "handler": "listLiveRoutes",
         "readOnly": true,
         "inputSchema": {
           "type": "object",
@@ -314,11 +388,12 @@
           "ologicos_list_instances",
           "traefik_get_status",
           "traefik_list_objects",
+          "traefik_list_live_routes",
           "traefik_add_router"
         ],
         "steps": [
           "Identifier l'instance Traefik avec ologicos_list_instances puis lire traefik_get_status (installée, saine).",
-          "Lire traefik_list_objects pour éviter un doublon de nom ou d'hôte.",
+          "Lire traefik_list_objects et traefik_list_live_routes pour éviter un doublon de nom ou d'hôte.",
           "Créer la route avec traefik_add_router (nom, hôtes, URL amont).",
           "Relire traefik_get_status pour confirmer qu'aucune route n'est en erreur."
         ]

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import Fastify from 'fastify';
+import { exposureRoutes } from './routes.js';
 import { createExposureService, createMemoryIntentStore, normalizeIntent } from './index.js';
+import { detectNodeAddress } from './node-address.js';
 
 const manifest = { id: 'web', exposes: [{ id: 'ui', protocol: 'http', portField: 'port', hostField: 'host', subdomain: 'web', healthPath: '/health' }] };
 const mk = (instances, extra = {}) => {
@@ -39,6 +42,30 @@ test('instance désactivée, hôte ou port inconnus : non listée', async () => 
   const b = mk([inst({ config: { host: 'h' } })]);
   await b.service.setIntent('web', 'i1', 'ui', { enabled: true });
   assert.deepEqual(await b.service.list(), []);
+  const c = mk([inst({ config: { port: 8080 } })]);
+  await c.service.setIntent('web', 'i1', 'ui', { enabled: true });
+  assert.equal((await c.service.list())[0].host, null); // signalée par le fournisseur, pas ignorée en silence
+});
+
+test('hostFrom node : adresse d\'écoute, sinon nœud d\'exécution ; la saisie manuelle prime', async () => {
+  const registry = new Map([['web', { status: 'loaded', manifest: { id: 'web', exposes: [{ id: 'ui', protocol: 'http', portField: 'port', hostFrom: 'node', bindField: 'bind' }] } }]]);
+  const instances = [
+    { id: 'a', name: 'a', config: { port: 80, bind: '0.0.0.0' } },
+    { id: 'b', name: 'b', config: { port: 80 }, satelliteId: 's1' },
+    { id: 'c', name: 'c', config: { port: 80, bind: '10.0.0.9' } },
+  ];
+  const service = createExposureService({ registry, listInstances: async () => instances, store: createMemoryIntentStore(), nodeAddress: async (n) => (n === null ? '192.168.1.2' : `sat-${n}`) });
+  assert.deepEqual((await service.catalog()).map((x) => x.host), ['192.168.1.2', 'sat-s1', '10.0.0.9']);
+  await service.setIntent('web', 'a', 'ui', { enabled: true, host: 'manual.lan' });
+  assert.equal((await service.list())[0].host, 'manual.lan');
+});
+
+test('detectNodeAddress : variable prioritaire, rien en conteneur, ponts ignorés', () => {
+  const v4 = (address) => [{ family: 'IPv4', address, netmask: '255.255.255.0', internal: false }];
+  const interfaces = { docker0: v4('172.17.0.1'), eth0: v4('192.168.1.5') };
+  assert.equal(detectNodeAddress({ interfaces, inContainer: false }), '192.168.1.5');
+  assert.equal(detectNodeAddress({ interfaces, inContainer: true }), null);
+  assert.equal(detectNodeAddress({ advertise: ' Box.Lan ', interfaces, inContainer: true }), 'box.lan');
 });
 
 test('exposition inconnue ou module en erreur : NOT_FOUND', async () => {
@@ -88,5 +115,33 @@ test('adoptants réels : manifestes valides', async () => {
   const Ajv = (await import('ajv')).default;
   const read = async (p) => JSON.parse(await readFile(new URL(p, import.meta.url), 'utf8'));
   const v = new Ajv({ allErrors: true, strict: false }).compile(await read('../../../shared/schemas/module.schema.json'));
-  for (const m of ['adguard-home', 'jellyfin']) assert.ok(v(await read(`../../../../modules-homelab/${m}/module.json`)), `${m} ${JSON.stringify(v.errors)}`);
+  for (const m of ['adguard-home', 'jellyfin', 'web-server']) assert.ok(v(await read(`../../../../modules-homelab/${m}/module.json`)), `${m} ${JSON.stringify(v.errors)}`);
+});
+
+test('interface du cœur : proposée si le port est connu, adresse amont obligatoire', async () => {
+  assert.equal((await mk([]).service.catalog()).length, 0);
+  const { service } = mk([], { corePort: 3000 });
+  const [entry] = await service.catalog({ moduleId: 'core' });
+  assert.deepEqual([entry.instanceId, entry.port, entry.host, entry.requested], ['ologicos', 3000, null, false]);
+  await service.setIntent('core', 'ologicos', 'ui', { enabled: true });
+  assert.equal((await service.list())[0].host, null);
+  await service.setIntent('core', 'ologicos', 'ui', { enabled: true, host: '192.168.1.10' });
+  const [x] = await service.list();
+  assert.deepEqual([x.host, x.port, x.protocol, x.subdomain], ['192.168.1.10', 3000, 'http', 'ologicos']);
+  await assert.rejects(service.setIntent('core', 'autre', 'ui', { enabled: true }), { code: 'NOT_FOUND' });
+});
+
+test('API : l\'exposition du cœur est réservée aux administrateurs', async () => {
+  const { service: exposure } = mk([], { corePort: 3000 });
+  const app = Fastify();
+  app.decorate('requireRole', (...roles) => async (req, reply) => { if (!roles.includes(req.currentUser.role)) return reply.code(403).send({ error: 'forbidden' }); });
+  app.addHook('onRequest', async (req) => { req.currentUser = { id: 'u1', role: req.headers['x-role'], allowedModules: '*' }; });
+  await app.register(exposureRoutes, { exposure, service: { list: async () => [], get: async () => null } });
+  const get = async (role) => (await app.inject({ url: '/api/exposure', headers: { 'x-role': role } })).json();
+  const put = (role) => app.inject({ method: 'PUT', url: '/api/exposure/core/ologicos/ui', headers: { 'x-role': role }, payload: { enabled: true, host: '10.0.0.2' } });
+  assert.deepEqual(await get('operator'), []);
+  assert.equal((await put('operator')).statusCode, 404);
+  assert.equal((await put('admin')).statusCode, 200);
+  assert.equal((await get('admin'))[0].canManage, true);
+  await app.close();
 });

@@ -82,6 +82,7 @@ export function createSatelliteHub({ io, userIo = null, service, bus, license, l
       if (info?.hostInfo && typeof info.hostInfo === 'object') {
         const h = info.hostInfo;
         set.hostInfo = { hostname: String(h.hostname ?? '').slice(0, 100), platform: String(h.platform ?? '').slice(0, 30), arch: String(h.arch ?? '').slice(0, 20), node: String(h.node ?? '').slice(0, 20) };
+        if (typeof h.address === 'string' && /^[a-z0-9.:-]{1,253}$/.test(h.address)) set.hostInfo.address = h.address;
       }
       service.touch(id, set).catch(() => {});
     });

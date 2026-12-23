@@ -14,8 +14,15 @@ Dans `module.json` :
 | --- | --- |
 | `id`, `protocol` | Obligatoires. `http`, `https`, `tcp`, `udp`. |
 | `port` / `portField` / `urlField` | Un seul : port fixe, champ de config portant le port, ou champ portant une URL (hôte, port, protocole déduits). |
-| `hostField` | Champ portant l'hôte (défaut : cible de l'instance). L'utilisateur peut saisir une autre « adresse amont » à l'activation (obligatoire si l'instance n'en porte pas, ex. Serveur Web). |
+| `hostField` | Champ portant l'hôte (défaut : cible de l'instance). L'utilisateur peut saisir une autre « adresse amont » à l'activation (prioritaire sur tout le reste). |
+| `hostFrom: "node"`, `bindField` | Service écouté par OlogicOS (ex. Serveur Web). Hôte automatique : adresse d'écoute `bindField` si elle est précise, sinon `OLOGICOS_ADVERTISE_HOST`, sinon première IPv4 privée de la machine qui exécute l'instance (maître ou satellite ; rien en conteneur). Placement répliqué : premier nœud. Introuvable : « adresse de destination manquante » jusqu'à saisie manuelle. |
 | `subdomain`, `path`, `healthPath` | Indications pour le fournisseur. |
+
+## Interface d'OlogicOS
+
+Le cœur propose sa propre interface (`core` / `ologicos` / `ui`, HTTP, sous-domaine `ologicos`), visible et activable par les administrateurs seulement, depuis l'onglet « Services exposés » de Traefik. L'adresse amont est détectée comme pour `hostFrom: "node"` ; en Docker, renseigner `OLOGICOS_ADVERTISE_HOST` ou la saisir. Le port est `PORT`, ou `OLOGICOS_PUBLIC_PORT` s'il est publié autrement (renseigné par `docker-compose.yml`).
+
+Réglages à faire avec l'exposition : `TRUST_PROXY=<IP du proxy>` (IP réelle des clients, limitation des connexions) et `COOKIE_SECURE=true` si tout l'accès passe en HTTPS (la connexion en HTTP direct ne fonctionne alors plus).
 
 ## Opt-in
 

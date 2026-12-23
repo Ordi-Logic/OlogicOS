@@ -1,6 +1,6 @@
 // Routes montées sous /api/modules/traefik (JWT exigé par le cœur). Erreurs : un code, jamais un message brut.
 const BAD = ['invalid_input'];
-const CONFLICT = ['IN_USE', 'NOT_INSTALLED'];
+const CONFLICT = ['IN_USE', 'NOT_INSTALLED', 'PUBLISH_DISABLED', 'DIR_MISSING', 'DIR_NOT_WRITABLE', 'DIR_NOT_WATCHED', 'CONTAINER_NOT_FOUND', 'NO_LOGS'];
 export function toHttp(e) {
   if (!e?.code || e.statusCode) throw e;
   const statusCode = BAD.includes(e.code) ? 400 : e.code === 'NOT_FOUND' ? 404 : CONFLICT.includes(e.code) ? 409 : 502;
@@ -28,6 +28,7 @@ export async function createRoutes(ctx, service) {
   }));
 
   router.get('/instances/:id/status', read, h((i) => service.status(i)));
+  router.get('/instances/:id/live', read, h((i) => service.live(i)));
   router.get('/instances/:id/objects', read, h(async (i) => ({ objects: await service.listObjects(i) })));
   router.get('/instances/:id/logs', act, h((i, req) => service.logs(i, { tail: req.query?.tail })));
   router.post('/instances/:id/apply', admin, h((i) => service.apply(i, { force: true })));

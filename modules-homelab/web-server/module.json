@@ -25,8 +25,8 @@
     }
   ],
   "exposes": [
-    { "id": "http", "protocol": "http", "portField": "httpPort", "subdomain": "web" },
-    { "id": "https", "protocol": "https", "portField": "httpsPort", "subdomain": "web-tls" }
+    { "id": "http", "protocol": "http", "portField": "httpPort", "hostFrom": "node", "bindField": "bindAddress", "subdomain": "web" },
+    { "id": "https", "protocol": "https", "portField": "httpsPort", "hostFrom": "node", "bindField": "bindAddress", "subdomain": "web-tls" }
   ],
   "instanceConfig": {
     "autoGenerateFromSchema": false,

@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { detectNodeAddress } from '../exposure/node-address.js';
 import { existsSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
@@ -99,7 +100,7 @@ export function createSatelliteAgent({ masterUrl, enrollToken = '', dataDir, ver
     timer = setInterval(beat, heartbeatMs); timer.unref?.();
     return api;
   }
-  const beat = () => { if (socket?.connected) socket.emit('heartbeat', { version, hostInfo }); };
+  const beat = () => { if (socket?.connected) socket.emit('heartbeat', { version, hostInfo: { ...hostInfo, address: detectNodeAddress({ advertise: process.env.OLOGICOS_ADVERTISE_HOST }) } }); };
   function stop() { clearInterval(timer); socket?.disconnect(); socket = null; }
   /** Appel au maître avec accusé (ex. accès base) ; erreur générique si le lien est coupé. */
   const call = async (event, payload, timeoutMs = 15_000) => {

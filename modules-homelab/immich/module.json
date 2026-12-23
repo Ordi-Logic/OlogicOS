@@ -15,6 +15,7 @@
   "connectors": [
     "rest"
   ],
+  "exposes": [{ "id": "ui", "protocol": "http", "urlField": "baseUrl", "subdomain": "immich" }],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [

@@ -1,4 +1,4 @@
-import { apiFetch, ApiError } from '../auth/session';
+import { apiFetch, ApiError, useAuth } from '../auth/session';
 import i18n from '../i18n';
 import { useDesktop, MAX_DESKTOPS } from './desktop';
 import { useNotifications } from './notifications';
@@ -35,7 +35,8 @@ export async function loadDesktops(): Promise<void> {
 
 async function flush(id: string): Promise<void> {
   const d = useDesktop.getState().desktops.find((x) => x.id === id);
-  if (!d || saved.get(id) === signature(d)) return;
+  // Session verrouillée : le serveur refuserait ; repris au déverrouillage.
+  if (!d || saved.get(id) === signature(d) || useAuth.getState().lock) return;
   const sig = signature(d);
   try {
     const res = await apiFetch<Desktop>(`/api/desktops/${encodeURIComponent(id)}`, {
@@ -64,6 +65,11 @@ function schedule(id: string) {
     // Sauvegardes d'un même bureau sérialisées : la révision (`rev`) est relue à chaque envoi.
     chains.set(id, (chains.get(id) ?? Promise.resolve()).then(() => flush(id)));
   }, DEBOUNCE_MS));
+}
+
+/** Après un déverrouillage : enregistre les bureaux restés modifiés. */
+export function resumeDesktopAutosave() {
+  for (const d of useDesktop.getState().desktops) if (saved.has(d.id) && saved.get(d.id) !== signature(d)) schedule(d.id);
 }
 
 /** À la déconnexion : aucun état du compte précédent ne doit survivre. */

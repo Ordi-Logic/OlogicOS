@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../components/Icon';
+import { useAuth } from '../../auth/session';
+import { leaveKioskView } from '../../auth/lock';
 import { useDesktop } from '../../store/desktop';
 import { useDesktopAlertsStore } from '../../store/desktopAlerts';
 import { KIOSK_INTERVALS_SEC, useKiosk } from '../../store/kiosk';
@@ -17,10 +19,10 @@ function Clock({ locale }: { locale: string }) {
   return <time dateTime={now.toISOString()} className="tabular-nums text-sm tracking-widest text-hud-primary">{now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</time>;
 }
 
-/** Quitte le mode Kiosque (et le plein écran s'il a été demandé par l'utilisateur). */
+/** Quitte le mode Kiosque ; si la session est verrouillée, le mot de passe est d'abord demandé. */
 export function exitKiosk() {
-  useKiosk.getState().exit();
-  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  if (useAuth.getState().lock) useAuth.setState({ askUnlock: true });
+  else leaveKioskView();
 }
 
 /**
@@ -43,7 +45,8 @@ export function KioskOverlay() {
   const { running, locked } = useKioskCycle();
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') exitKiosk(); };
+    // Dialogue de déverrouillage ouvert : Échap le referme (géré par le dialogue).
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !useAuth.getState().askUnlock) exitKiosk(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);

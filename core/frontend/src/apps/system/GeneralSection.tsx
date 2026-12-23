@@ -45,7 +45,7 @@ export default function GeneralSection() {
   const pp = sd.passwordPolicy;
 
   const valid = gd.instanceName.trim().length > 0 && inRange(gd.metricsRetentionDays, 1, 365) && inRange(gd.eventsRetentionDays, 1, 365)
-    && inRange(sd.sessionDurationHours, 1, 720) && inRange(sd.auditRetentionDays, 1, 3650) && inRange(pp.minLength, 8, 128);
+    && inRange(sd.sessionDurationHours, 1, 720) && inRange(sd.auditRetentionDays, 1, 3650) && inRange(pp.minLength, 8, 128) && inRange(sd.maxIdleMinutes ?? 0, 0, 240);
   function submit() {
     const patch: Record<string, Record<string, unknown>> = {};
     const gdiff = g.diff(); const sdiff = sec.diff(); const ndiff: Record<string, unknown> = { ...n.diff() };
@@ -84,6 +84,7 @@ export default function GeneralSection() {
 
       <Section title={t('system.security.title')} hint={t('system.security.hint')}>
         <Field label={t('system.security.sessionHours')} hint={t('system.security.sessionHint')}><NumberInput label={t('system.security.sessionHours')} value={sd.sessionDurationHours} min={1} max={720} onChange={(v) => sec.set('sessionDurationHours', v)} /></Field>
+        <Field label={t('system.security.maxIdle')} hint={t('system.security.maxIdleHint')}><NumberInput label={t('system.security.maxIdle')} value={sd.maxIdleMinutes ?? 0} min={0} max={240} onChange={(v) => sec.set('maxIdleMinutes', v)} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('system.security.minLength')}><NumberInput label={t('system.security.minLength')} value={pp.minLength} min={8} max={128} onChange={(v) => sec.set('passwordPolicy', { ...pp, minLength: v })} /></Field>
           <div className="flex flex-col gap-1.5 pt-5 text-sm">

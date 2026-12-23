@@ -10,15 +10,23 @@ export class ApiError extends Error {
   }
 }
 
+export type LockMode = 'kiosk' | 'screen';
+
 interface AuthState {
   user: User | null;
   status: 'loading' | 'anon' | 'authed';
+  /** Verrou de la session, imposé par le serveur : `kiosk` (affichage seul) ou `screen`. */
+  lock: LockMode | null;
+  /** Kiosque : la saisie du mot de passe est demandée. */
+  askUnlock: boolean;
   setUser: (u: User) => void;
 }
 
 export const useAuth = create<AuthState>((set) => ({
   user: null,
   status: 'loading',
+  lock: null,
+  askUnlock: false,
   setUser: (user) => set({ user }),
 }));
 
@@ -30,9 +38,14 @@ const listeners = new Set<(token: string | null) => void>();
 export const getAccessToken = () => accessToken;
 export const onTokenChange = (fn: (t: string | null) => void) => (listeners.add(fn), () => listeners.delete(fn));
 
-function setSession(token: string | null, user: User | null) {
+/** Verrou demandé mais pas encore confirmé par le serveur : un renouvellement de jeton ne doit pas le lever. */
+let unconfirmed: LockMode | null = null;
+
+function setSession(token: string | null, user: User | null, lock: LockMode | null = null) {
   accessToken = token;
-  useAuth.setState({ user, status: user ? 'authed' : 'anon' });
+  if (!user) unconfirmed = null;
+  const kept = user ? (lock ?? unconfirmed) : null;
+  useAuth.setState({ user, status: user ? 'authed' : 'anon', lock: kept, ...(kept ? {} : { askUnlock: false }) });
   listeners.forEach((fn) => fn(token));
 }
 
@@ -65,8 +78,8 @@ export function refreshSession(): Promise<User | null> {
     try {
       const res = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' });
       if (!res.ok) { setSession(null, null); return null; }
-      const body = (await res.json()) as { accessToken: string; user: User };
-      setSession(body.accessToken, body.user);
+      const body = (await res.json()) as { accessToken: string; user: User; lock?: LockMode | null };
+      setSession(body.accessToken, body.user, body.lock ?? null);
       return body.user;
     } catch {
       setSession(null, null);
@@ -151,6 +164,38 @@ export const subscribeRunOnDraft = (l: () => void): (() => void) => { runOnListe
 export const getRunOnDraft = (): string | null => runOnDraft;
 const RUN_ON_PATH = /^\/api\/(?:instances|modules\/[a-z][a-z0-9-]*\/test-connection)\/?(?:\?.*)?$/;
 
+/** Identifiant de session porté par le jeton d'accès (lecture locale, sans valeur de contrôle). */
+export function getSessionId(): string | null {
+  try { return (JSON.parse(atob(accessToken!.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))) as { sid?: string }).sid ?? null; } catch { return null; }
+}
+
+/** Verrouille la session. L'écran est masqué sans attendre la réponse du serveur. */
+export async function lockSession(mode: LockMode): Promise<void> {
+  if (mode === 'screen') { unconfirmed = mode; useAuth.setState({ lock: mode, askUnlock: false }); }
+  const post = () => apiFetch('/api/auth/lock', { method: 'POST', json: { mode } });
+  try { await post(); } catch (e) {
+    // Jeton émis avant la mise à jour (sans identifiant de session) : on le renouvelle une fois.
+    if (!(e instanceof ApiError) || e.status !== 409) throw e;
+    await refreshSession();
+    await post();
+  }
+  unconfirmed = null;
+  useAuth.setState({ lock: mode });
+}
+
+export async function unlock(password: string, username?: string): Promise<void> {
+  await apiFetch('/api/auth/unlock', { method: 'POST', json: { password, ...(username ? { username } : {}) } });
+  unconfirmed = null;
+  useAuth.setState({ lock: null, askUnlock: false });
+}
+
+/** Réponse 423 : le serveur signale que la session est verrouillée (autre onglet, ancien jeton). */
+function noticeLock(e: ApiError): ApiError {
+  const mode = e.body.mode;
+  if (e.status === 423 && e.code === 'locked' && mode === 'screen') useAuth.setState({ lock: mode });
+  return e;
+}
+
 /** fetch authentifié : Bearer, JSON, un seul renouvellement + nouvel essai sur 401. */
 export async function apiFetch<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const run = async () => {
@@ -168,7 +213,7 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit & { 
     res = await run();
   }
   const payload = await parse(res);
-  if (!res.ok) throw toError(res, payload);
+  if (!res.ok) throw noticeLock(toError(res, payload));
   return payload as T;
 }
 
@@ -181,7 +226,7 @@ export async function apiDownload(path: string): Promise<{ blob: Blob; filename:
     if (!user) throw new ApiError(401, 'unauthorized');
     res = await run();
   }
-  if (!res.ok) throw toError(res, await parse(res));
+  if (!res.ok) throw noticeLock(toError(res, await parse(res)));
   const m = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '');
   return { blob: await res.blob(), filename: m?.[1] ?? 'download' };
 }
@@ -213,12 +258,12 @@ export async function apiUpload<T = unknown>(path: string, file: Blob, opts: { o
   }
   let payload: unknown = res.text || null;
   try { payload = res.text ? JSON.parse(res.text) : null; } catch { /* corps non JSON */ }
-  if (res.status < 200 || res.status >= 300) throw toError({ status: res.status, statusText: res.statusText } as Response, payload);
+  if (res.status < 200 || res.status >= 300) throw noticeLock(toError({ status: res.status, statusText: res.statusText } as Response, payload));
   return payload as T;
 }
 
 /** Enregistre les préférences (langue, thème, disposition) sur le profil. */
-export async function savePreferences(patch: Partial<Pick<User, 'locale' | 'theme' | 'customTheme' | 'desktopLayout' | 'launcherFavorites'>>): Promise<void> {
+export async function savePreferences(patch: Partial<Pick<User, 'locale' | 'theme' | 'customTheme' | 'desktopLayout' | 'launcherFavorites' | 'autoLock'>>): Promise<void> {
   const user = await apiFetch<User>('/api/auth/me', { method: 'PATCH', json: patch });
   useAuth.getState().setUser(user);
 }

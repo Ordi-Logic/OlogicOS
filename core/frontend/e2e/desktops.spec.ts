@@ -56,7 +56,54 @@ test.describe.serial('Bureaux virtuels et mode Kiosque', () => {
     const name = page.getByTestId('kiosk-desktop-name');
     const first = await name.textContent();
     await expect.poll(async () => name.textContent(), { timeout: 12_000 }).not.toBe(first);
+    // Quitter demande le mot de passe ; le rechargement ne contourne pas le verrou.
     await page.keyboard.press('Escape');
+    await expect(page.getByTestId('lock-screen')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('lock-screen')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('kiosk-ticker')).toBeVisible();
+    await page.getByTestId('kiosk-exit').click();
+    await page.getByTestId('lock-password').fill('mauvais-mot-de-passe');
+    await page.getByTestId('lock-submit').click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.getByTestId('lock-password').fill(PASSWORD);
+    await page.getByTestId('lock-submit').click();
     await expect(page.getByTestId('kiosk-ticker')).toHaveCount(0);
+    await expect(page.getByTestId('desktop')).toBeVisible();
+  });
+
+  test('mode Kiosque par le bouton : verrouillé comme par URL', async ({ page }) => {
+    await login(page);
+    await page.getByTestId('kiosk-enter').click();
+    await expect(page.getByTestId('kiosk-ticker')).toBeVisible();
+    await expect(page.getByTestId('dock-modules')).toHaveCount(0);
+    await page.getByTestId('kiosk-exit').click();
+    await page.getByTestId('lock-password').fill(PASSWORD);
+    await page.getByTestId('lock-submit').click();
+    await expect(page.getByTestId('kiosk-ticker')).toHaveCount(0);
+  });
+
+  test('verrouillage de la session : fenêtres conservées, rechargement compris', async ({ page }) => {
+    await login(page);
+    await page.getByTestId('dock-modules').click();
+    const win = page.locator('[role="dialog"]:not([data-testid="lock-screen"])').last();
+    await expect(win).toBeVisible();
+    await page.keyboard.press('Control+Alt+L');
+    await expect(page.getByTestId('lock-screen')).toBeVisible();
+    await expect(win).toBeHidden();
+    await page.getByTestId('lock-password').fill(PASSWORD);
+    await page.getByTestId('lock-submit').click();
+    await expect(page.getByTestId('lock-screen')).toHaveCount(0);
+    await expect(win).toBeVisible();
+    const locked = page.waitForResponse((r) => r.url().endsWith('/api/auth/lock'));
+    await page.keyboard.press('Control+Alt+L');
+    await locked;
+    await page.reload();
+    await expect(page.getByTestId('lock-screen')).toBeVisible();
+    await expect(page.getByTestId('desktop')).toHaveCount(0);
+    await page.getByTestId('lock-password').fill(PASSWORD);
+    await page.getByTestId('lock-submit').click();
+    await expect(page.getByTestId('desktop')).toBeVisible();
   });
 });

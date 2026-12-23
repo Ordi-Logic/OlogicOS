@@ -63,4 +63,5 @@ paths:
 - `store/desktop.ts` (bureaux ; `widgets` = bureau actif), `store/desktopSync.ts` (autosave par bureau), `store/windows.ts` (`desktopId`, `sticky`) : les fenêtres hors bureau actif sont **masquées, jamais démontées** (terminaux xterm, flux Co-Pilot). Un widget n'a rien à faire : `Widget.tsx` reste inchangé.
 - Alertes inter-bureaux : `store/desktopAlerts.ts` (événements `warning`+, levés par `*recovered*`, plus état des instances ; acquittement local).
 - Raccourcis `Ctrl+Alt+←/→` et `Ctrl+Alt+1..8` (ignorés dans `.xterm`). Nuances de bureau : `data-accent` dans `themes.css` (seul endroit où des hex sont permis).
+- Verrouillage (`docs/verrouillage.md`) : entrer en Kiosque se fait par `startKiosk` (`auth/lock.ts`), jamais par `useKiosk.enter` seul (le serveur doit verrouiller la session).
 - Kiosque : `?kiosk=true&cycle=true&interval=20` (5–600 s), `shell/kiosk/*` (bandeau, rotation avec pause à l'activité, verrou optionnel sur alerte critique, Screen Wake Lock : HTTPS ou localhost requis). Tests : `store/desktops.test.ts`, `shell/kiosk/kiosk.test.tsx`, `shell/dock/desktops.test.tsx`, `e2e/desktops.spec.ts`, backend `desktops/desktops.test.js`.

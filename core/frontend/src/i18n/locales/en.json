@@ -586,7 +586,18 @@
     "saveError": "Could not save your preferences.",
     "export": "Export configuration",
     "exportHint": "Instances, job settings and MCP keys (no secrets at all).",
-    "exportError": "Export failed."
+    "exportError": "Export failed.",
+    "autoLock": "Automatic lock",
+    "autoLockDelay": "After being idle for",
+    "autoLockAction": "Action",
+    "autoLockNever": "Never",
+    "autoLockMinutes_one": "{{count}} minute",
+    "autoLockMinutes_other": "{{count}} minutes",
+    "autoLockScreen": "Lock the session",
+    "autoLockKiosk": "Switch to Kiosk mode",
+    "autoLockHint": "Your password is required to resume.",
+    "autoLockMax_one": "Your administrator enforces at most {{count}} minute.",
+    "autoLockMax_other": "Your administrator enforces at most {{count}} minutes."
   },
   "mcpkeys": {
     "title": "MCP access keys",
@@ -663,13 +674,13 @@
     "ticker": "Kiosk mode ticker",
     "noAlerts": "No critical alerts",
     "ack": "Acknowledge",
-    "locked": "Locked on alert",
+    "locked": "Frozen on alert",
     "paused": "Paused",
     "settings": "Kiosk mode settings",
     "cycle": "Automatic desktop rotation",
     "interval": "Interval",
     "seconds": "{{n}} s",
-    "lockOnCritical": "Lock on critical alert",
+    "lockOnCritical": "Freeze on critical alert",
     "lockHint": "Switches to the affected desktop and pauses rotation until acknowledged.",
     "fullscreen": "Full screen",
     "wakeWarning": "Screen sleep not prevented",
@@ -866,7 +877,9 @@
       "trustedOff": "Disabled",
       "trustedN": "{{count}} days",
       "require2fa": "Require 2FA for administrator accounts",
-      "requireTotpForVault": "Require a 2FA code to reveal a vault secret"
+      "requireTotpForVault": "Require a 2FA code to reveal a vault secret",
+      "maxIdle": "Maximum idle time before locking (minutes)",
+      "maxIdleHint": "0: each user chooses freely. Otherwise nobody can exceed this delay."
     },
     "notify": {
       "title": "Global system alerts",
@@ -2179,5 +2192,21 @@
     "host": "Upstream address",
     "hostMissing": "No address found: enter the machine address, otherwise the service is not published.",
     "publicPort": "Listening port"
+  },
+  "lock": {
+    "now": "Lock",
+    "title": "Session locked",
+    "kioskTitle": "Leave Kiosk mode",
+    "username": "Username",
+    "password": "Password",
+    "unlock": "Unlock",
+    "cancel": "Cancel",
+    "switchUser": "Switch user",
+    "oidcHint": "This account is managed by {{name}}: sign in again to continue. Open windows will be closed.",
+    "oidcButton": "Sign in again with {{name}}",
+    "invalid_one": "Wrong password. {{count}} attempt left.",
+    "invalid_other": "Wrong password. {{count}} attempts left.",
+    "tooMany": "Too many attempts. Wait a minute.",
+    "error": "Unable to unlock."
   }
 }

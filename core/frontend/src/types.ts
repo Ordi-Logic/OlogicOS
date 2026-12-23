@@ -58,6 +58,9 @@ export interface User {
   serviceOnly?: boolean; groupIds?: string[];
   /** `local` ou identifiant du fournisseur d'identité externe (LDAP/OIDC). */
   authSource?: string;
+  /** Verrouillage après inactivité (préférence) et délai maximal imposé par l'administrateur (0 = aucun). */
+  autoLock?: { delayMin: number; action: 'lock' | 'kiosk' };
+  autoLockMaxMin?: number;
 }
 
 export type FieldType = 'string' | 'number' | 'boolean' | 'select' | 'secret' | 'url' | 'duration';

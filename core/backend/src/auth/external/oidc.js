@@ -46,12 +46,13 @@ export async function discover(cfg, { fetchFn = fetch, now = Date.now, fresh = f
 export const clearDiscoveryCache = () => metaCache.clear();
 
 /** URL de redirection vers l'IdP (code + PKCE S256 + state + nonce). */
-export function buildAuthUrl(cfg, meta, { redirectUri, state, nonce, challenge }) {
+export function buildAuthUrl(cfg, meta, { redirectUri, state, nonce, challenge, forceLogin = false }) {
   const u = new URL(meta.authorization_endpoint);
   u.search = new URLSearchParams({
     response_type: 'code', client_id: cfg.clientId, redirect_uri: redirectUri, scope: cfg.scopes || 'openid profile email',
     state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
   }).toString();
+  if (forceLogin) u.searchParams.set('prompt', 'login');
   return u.toString();
 }
 

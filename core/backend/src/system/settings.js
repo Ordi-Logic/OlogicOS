@@ -21,7 +21,7 @@ const SCHEMA = {
     } },
     security: { type: 'object', additionalProperties: false, properties: {
       sessionDurationHours: int(1, 720), auditRetentionDays: int(1, 3650),
-      trustedDeviceDays: { enum: [0, 7, 14, 30, 90] }, require2faForAdmins: { type: 'boolean' }, requireTotpForVaultReveal: { type: 'boolean' },
+      trustedDeviceDays: { enum: [0, 7, 14, 30, 90] }, maxIdleMinutes: int(0, 240), require2faForAdmins: { type: 'boolean' }, requireTotpForVaultReveal: { type: 'boolean' },
       passwordPolicy: { type: 'object', additionalProperties: false, properties: {
         minLength: int(8, 128), requireMixedCase: { type: 'boolean' }, requireDigit: { type: 'boolean' }, requireSymbol: { type: 'boolean' },
       } },
@@ -54,7 +54,7 @@ export function defaultsFrom(config) {
   return {
     general: { instanceName: config.appName, timezone: 'America/Toronto', defaultLanguage: 'fr', deploymentProfile: 'homelab', metricsRetentionDays: config.metricsTtlDays, eventsRetentionDays: config.eventsTtlDays },
     scheduler: { maxConcurrentJobs: config.maxConcurrentJobs, defaultRequestTimeoutMs: config.restDefaultTimeoutMs, jobTimeoutMs: config.jobTimeoutMs, breakerEnabled: true, breakerFailures: config.breakerFailures, protocolLimits: { ...config.protocolLimits } },
-    security: { sessionDurationHours: config.refreshTtlDays * 24, auditRetentionDays: 90, trustedDeviceDays: 30, require2faForAdmins: false, requireTotpForVaultReveal: false, allowPublicSignup: false, passwordPolicy: { ...DEFAULT_PASSWORD_POLICY } },
+    security: { sessionDurationHours: config.refreshTtlDays * 24, auditRetentionDays: 90, trustedDeviceDays: 30, maxIdleMinutes: 0, require2faForAdmins: false, requireTotpForVaultReveal: false, allowPublicSignup: false, passwordPolicy: { ...DEFAULT_PASSWORD_POLICY } },
     duo: { enabled: false, apiHost: '', ikey: '' },
     ai: { confirmDestructiveTools: true },
     modules: { hidden: [] },

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import Fastify from 'fastify';
+import { setupRoutes } from '../routes/setup.js';
+import { markSetupCompleted } from './state.js';
 import { buildServer, buildSetupServer } from '../server.js';
 import { loadConfig } from '../config/env.js';
 import { createCrypto } from '../crypto/index.js';
@@ -173,4 +176,74 @@ test('fin d\'installation : marqueur posé, jeton supprimé, et une base vidée 
   app = await buildServer({ withDb: false, repos: memoryRepos(), config, crypto, setup });
   t.after(() => app.close());
   assert.equal((await app.inject({ method: 'GET', url: '/api/system/setup/recovery-key' })).statusCode, 403);
+});
+
+/** Faux moteur de catalogue : enregistre les lots demandés, sans réseau ni build. */
+function fakeCatalog() {
+  const calls = []; let busy = false; let history = [];
+  return {
+    calls, setBusy: (v) => { busy = v; }, setHistory: (h) => { history = h; },
+    init: async () => {}, stop() {}, isBusy: () => busy,
+    status: () => ({ running: busy ? { historyId: 'h1', step: 'building', percent: 30 } : null }),
+    history: async () => history,
+    list: async () => ({
+      coreVersion: '0.22.0', blocked: null, running: null, editions: [{ edition: 'homelab', repo: 'o/r', error: null }, { edition: 'pro', repo: 'o/p', error: 'TIMEOUT' }],
+      modules: [
+        { id: 'file-manager', edition: 'core', required: true },
+        { id: 'plex', edition: 'homelab', required: false, name: { fr: 'Plex', en: 'Plex' }, description: { fr: 'd', en: 'd' }, interactions: [], installed: null, local: false, compatible: true, available: { version: '1.0.0', sha: 'a'.repeat(40) }, instances: 0 },
+      ],
+    }),
+    apply: async (batch, opts) => {
+      calls.push({ batch, opts });
+      if (batch.install.includes('nope')) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND', statusCode: 404, moduleId: 'nope' });
+      return { historyId: 'h1' };
+    },
+  };
+}
+
+async function bootWithCatalog() {
+  const catalog = fakeCatalog();
+  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: modulesDir(), SCHEDULER_ENABLED: 'false' });
+  const dataDir = ensureDataDir(mkdtempSync(path.join(tmpdir(), 'olo-data-')));
+  const app = Fastify();
+  const service = { isInitialized: async () => false, complete: async () => { throw new Error('unused'); } };
+  await app.register(setupRoutes, { config, dataDir, setupToken: 'tok-for-tests-123', masterKey, service, mongoConnected: () => true, modulesDir: config.modulesDir, moduleCatalog: catalog });
+  const call = (method, url, payload, headers = {}) => app.inject({ method, url, payload, headers });
+  return { app, call, catalog, dataDir };
+}
+
+test('modules : modules du cœur exclus, réponse réduite, présélections par profil', async () => {
+  const { app, call } = await bootWithCatalog();
+  const b = (await call('GET', '/api/system/setup/modules')).json();
+  assert.deepEqual(b.modules.map((m) => m.id), ['plex']);
+  assert.equal(b.modules[0].installed, false); assert.equal(b.modules[0].sha, 'a'.repeat(40));
+  assert.deepEqual(b.errors, [{ edition: 'pro', code: 'TIMEOUT' }]);
+  assert.ok(b.presets.homelab.includes('proxmox-ve') && b.presets.msp.includes('automation-engine'));
+  await app.close();
+});
+
+test('modules : jeton exigé hors local, corps strict, lot transmis au moteur, verrou après installation', async () => {
+  const { app, call, catalog, dataDir } = await bootWithCatalog();
+  const body = { install: ['plex'], remove: [], expect: { homelab: 'a'.repeat(40) } };
+  for (const [m, u] of [['GET', 'modules'], ['POST', 'modules'], ['GET', 'modules/status']]) assert.equal((await call(m, `/api/system/setup/${u}`, m === 'POST' ? body : undefined, REMOTE)).statusCode, 403, `${m} ${u}`);
+  for (const bad of [{ install: ['plex'] }, { install: ['../x'], remove: [] }]) assert.equal((await call('POST', '/api/system/setup/modules', bad)).statusCode, 400);
+  const ok = await call('POST', '/api/system/setup/modules', body, { ...REMOTE, 'x-setup-token': 'tok-for-tests-123' });
+  assert.deepEqual(ok.json(), { historyId: 'h1' });
+  assert.deepEqual(catalog.calls[0], { batch: { install: ['plex'], remove: [] }, opts: { actor: 'setup', expect: body.expect } });
+  const ko = await call('POST', '/api/system/setup/modules', { install: ['nope'], remove: [] });
+  assert.equal(ko.statusCode, 404); assert.deepEqual(ko.json(), { error: 'NOT_FOUND', details: ['nope'] });
+  markSetupCompleted(dataDir);
+  assert.equal((await call('POST', '/api/system/setup/modules', body)).json().error, 'setup_locked');
+  await app.close();
+});
+
+test('modules : suivi sans journal, fin refusée pendant un lot', async () => {
+  const { app, call, catalog } = await bootWithCatalog();
+  catalog.setHistory([{ id: 'r1', actor: 'system', status: 'running', logs: [] }, { id: 'h1', actor: 'setup', status: 'failed', logs: [{ line: 'chemin /secret' }, { line: 'Échec : BUILD_FAILED' }] }]);
+  const r = await call('GET', '/api/system/setup/modules/status');
+  assert.deepEqual(r.json(), { running: null, last: { historyId: 'h1', status: 'failed', code: 'BUILD_FAILED' } });
+  assert.ok(!r.body.includes('secret'));
+  catalog.setBusy(true);
+  assert.equal((await call('POST', '/api/system/setup/complete', payload())).json().error, 'modules_busy');
+  await app.close();
 });

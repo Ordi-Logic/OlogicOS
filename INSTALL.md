@@ -1,6 +1,6 @@
 # Installer OlogicOS
 
-OlogicOS démarre **sans aucune configuration** : au premier accès, un assistant en 5 étapes (navigateur) crée l'administrateur, détecte votre réseau et configure les alertes. Deux méthodes, au choix.
+OlogicOS démarre **sans aucune configuration** : au premier accès, un assistant en 6 étapes (navigateur) propose les modules, crée l'administrateur, détecte votre réseau et configure les alertes. Deux méthodes, au choix.
 
 | | Natif (Option A) | Docker (Option B) |
 |---|---|---|

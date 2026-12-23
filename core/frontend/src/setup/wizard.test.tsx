@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { setLanguage } from '../i18n';
 import { FirstRunWizard } from './FirstRunWizard';
 import { passwordStrength } from './strength';
-import { buildPayload, type WizardState } from './state';
+import { buildPayload, loadResume, saveResume, type WizardState } from './state';
 import type { SetupStatus } from './api';
 import fr from '../i18n/locales/fr.json';
 import en from '../i18n/locales/en.json';
@@ -57,6 +57,75 @@ describe('MongoPanel : refus de la route', () => {
     await u.type(screen.getByLabelText('URI de connexion'), 'mongodb://10.0.0.1:27017');
     await u.click(screen.getByRole('button', { name: fr.wizard.mongo.test }));
     expect((await screen.findByRole('alert')).textContent).toBe(message);
+  });
+});
+
+describe('étape Modules', { timeout: 20_000 }, () => { // le suivi d'un lot interroge toutes les 2 s
+  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+  const mod = (id: string, o: object = {}) => ({ id, edition: 'homelab', name: { fr: id, en: id }, description: { fr: '', en: '' }, interactions: [], installed: false, local: false, compatible: true, sha: 'a'.repeat(40), ...o });
+  const list = (o: object = {}) => ({ blocked: null, running: null, errors: [], presets: { homelab: ['proxmox-ve'] }, modules: [mod('proxmox-ve'), mod('plex', { installed: true }), mod('perso', { installed: true, local: true, sha: null })], ...o });
+  const json = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code });
+  const box = (id: string) => screen.getByRole('checkbox', { name: new RegExp(id) }) as HTMLInputElement;
+  async function open(u: ReturnType<typeof userEvent.setup>) {
+    wrap(status());
+    await u.type(screen.getByLabelText(/Nom de l'organisation/), 'Maison');
+    await u.click(screen.getByRole('button', { name: fr.wizard.next }));
+    await screen.findByRole('checkbox', { name: /proxmox-ve/ });
+  }
+
+  it('présélection : coche les absents du profil, garde les présents, verrouille les ajouts manuels ; aucun changement → Continuer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(list())));
+    const u = userEvent.setup();
+    await open(u);
+    expect([box('proxmox-ve').checked, box('plex').checked, box('perso').disabled]).toEqual([true, true, true]);
+    await u.click(box('proxmox-ve'));
+    expect(screen.queryByRole('button', { name: fr.wizard.modules.apply })).toBeNull();
+    await u.click(screen.getByRole('button', { name: fr.wizard.next }));
+    expect(screen.getByLabelText(fr.wizard.admin.email)).toBeTruthy();
+  });
+
+  it('lot appliqué : saisies gardées sans secret, rechargement, reprise à l\'administrateur', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    const posted: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('modules/status')) return json({ running: null, last: { historyId: 'h1', status: 'completed', code: null } });
+      if (init?.method === 'POST') { posted.push(JSON.parse(String(init.body))); return json({ historyId: 'h1' }); }
+      return json(list());
+    }));
+    const u = userEvent.setup();
+    await open(u);
+    await u.click(box('plex'));
+    expect(screen.getByRole('button', { name: fr.wizard.modules.skip })).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: fr.wizard.modules.apply }));
+    await vi.waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 10_000 });
+    expect(posted).toEqual([{ install: ['proxmox-ve'], remove: ['plex'], expect: { homelab: 'a'.repeat(40) } }]);
+    expect(loadResume()).toMatchObject({ organizationName: 'Maison', step: 'admin', historyId: null });
+    expect(sessionStorage.getItem('ologicos.setup')).not.toMatch(/password|keyAck/);
+  });
+
+  it('reprise après rechargement : l\'étape et l\'organisation reviennent', () => {
+    saveResume({ organizationName: 'Labo', deploymentProfile: 'msp', timezone: 'UTC', token: '', step: 'admin', historyId: null });
+    wrap(status());
+    expect(screen.getByLabelText(fr.wizard.admin.email)).toBeTruthy();
+  });
+
+  it('lot en échec : code traduit, on peut continuer', async () => {
+    saveResume({ organizationName: 'Labo', deploymentProfile: 'homelab', timezone: 'UTC', token: '', step: 'modules', historyId: 'h1' });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => json(url.endsWith('status') ? { running: null, last: { historyId: 'h1', status: 'failed', code: 'BUILD_FAILED' } } : list())));
+    wrap(status());
+    expect((await screen.findByText(fr.wizard.modules.codes.BUILD_FAILED, {}, { timeout: 10_000 }))).toBeTruthy();
+    expect((screen.getByRole('button', { name: fr.wizard.modules.skip }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('service indisponible : étape passable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'catalog_unavailable' }, 503)));
+    const u = userEvent.setup();
+    wrap(status());
+    await u.type(screen.getByLabelText(/Nom de l'organisation/), 'Maison');
+    await u.click(screen.getByRole('button', { name: fr.wizard.next }));
+    expect((await screen.findByRole('alert')).textContent).toBe(fr.wizard.modules.unavailable);
+    expect((screen.getByRole('button', { name: fr.wizard.next }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

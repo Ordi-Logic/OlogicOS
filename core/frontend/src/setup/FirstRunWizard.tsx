@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { LOCALES, setLanguage } from '../i18n';
@@ -8,12 +8,13 @@ import type { Locale, User } from '../types';
 import { SETUP_STATUS_KEY, SetupError, setSetupToken, setupFetch, type SetupStatus } from './api';
 import { DiscoveryStep } from './DiscoveryStep';
 import { IntegrationsStep } from './IntegrationsStep';
+import { ModulesStep, type ModulesStepStatus } from './ModulesStep';
 import { MongoPanel } from './MongoPanel';
 import { PasswordMeter } from './PasswordMeter';
-import { EMAIL_RE, buildPayload, type WizardState } from './state';
+import { EMAIL_RE, buildPayload, clearResume, loadResume, saveResume, type WizardState } from './state';
 import { passwordStrength } from './strength';
 
-const STEPS = ['welcome', 'admin', 'discovery', 'integrations', 'summary'] as const;
+const STEPS = ['welcome', 'modules', 'admin', 'discovery', 'integrations', 'summary'] as const;
 const PROFILES = ['homelab', 'smb', 'msp'] as const;
 const zones = (): string[] => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['UTC']; } };
 
@@ -25,13 +26,19 @@ function initialState(lang: Locale): WizardState {
   };
 }
 
-/** Assistant de premier démarrage plein écran : 5 étapes, bilingue dès l'écran 1. */
+/** Assistant de premier démarrage plein écran : 6 étapes, bilingue dès l'écran 1. */
 export function FirstRunWizard({ status }: { status: SetupStatus }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
-  const [step, setStep] = useState(0);
-  const [state, setState] = useState<WizardState>(() => initialState(i18n.language === 'en' ? 'en' : 'fr'));
-  const [token, setToken] = useState('');
+  // Reprise après le rechargement qui suit l'étape « Modules » ; le jeton est posé avant le premier appel des étapes enfants.
+  const [resume] = useState(() => { const r = loadResume(); if (r) setSetupToken(r.token); return r; });
+  const [step, setStep] = useState(() => (resume ? STEPS.indexOf(resume.step) : 0));
+  const [state, setState] = useState<WizardState>(() => {
+    const base = initialState(i18n.language === 'en' ? 'en' : 'fr');
+    return resume ? { ...base, organizationName: resume.organizationName, deploymentProfile: resume.deploymentProfile, timezone: resume.timezone } : base;
+  });
+  const [token, setToken] = useState(resume?.token ?? '');
+  const [modules, setModules] = useState<ModulesStepStatus>({ dirty: false, busy: false });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [keyDownloaded, setKeyDownloaded] = useState(false);
@@ -50,10 +57,14 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
 
   const a = state.admin;
   const adminOk = a.displayName.trim().length > 0 && EMAIL_RE.test(a.email.trim()) && a.password.length >= 8 && a.password === a.confirm && state.keyAck;
-  const canNext = [
-    state.organizationName.trim().length > 0 && status.mongoConnected && (!status.setupTokenRequired || token.length > 0),
-    adminOk, true, true, true,
-  ][step]!;
+  const current = STEPS[step]!;
+  const canNext = current === 'welcome' ? state.organizationName.trim().length > 0 && status.mongoConnected && (!status.setupTokenRequired || token.length > 0)
+    : current === 'admin' ? adminOk : current === 'modules' ? !modules.busy : true;
+  const last = step === STEPS.length - 1;
+  const persist = useCallback((to: 'modules' | 'admin', historyId: string | null) => {
+    saveResume({ organizationName: state.organizationName, deploymentProfile: state.deploymentProfile, timezone: state.timezone, token, step: to, historyId });
+  }, [state.organizationName, state.deploymentProfile, state.timezone, token]);
+  const go = (n: number) => { setError(null); setModules({ dirty: false, busy: false }); setStep(n); };
 
   async function chooseLanguage(l: Locale) { patch({ language: l }); await setLanguage(l); }
 
@@ -73,6 +84,7 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
     setBusy(true); setError(null);
     try {
       const r = await setupFetch<{ accessToken: string; user: User }>('complete', { json: buildPayload(state) });
+      clearResume();
       adoptSession(r.accessToken, r.user);
       void qc.invalidateQueries({ queryKey: SETUP_STATUS_KEY });
     } catch (e) {
@@ -117,7 +129,7 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
           </ol>
         </nav>
 
-        {step === 0 && (
+        {current === 'welcome' && (
           <div className="flex flex-col gap-4">
             <div><h2 className="text-base font-semibold text-hud-primary">{t('wizard.welcome.heading')}</h2><p className="text-sm text-hud-muted">{t('wizard.welcome.intro')}</p></div>
             {field('org', t('wizard.welcome.org'), <input id="org" className={inputClass} value={state.organizationName} maxLength={80} placeholder={t('wizard.welcome.orgPlaceholder')} onChange={(e) => patch({ organizationName: e.target.value })} autoFocus />)}
@@ -142,7 +154,9 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
           </div>
         )}
 
-        {step === 1 && (
+        {current === 'modules' && <ModulesStep profile={state.deploymentProfile} resumeId={resume?.historyId ?? null} warnLoss={!!a.password || state.instances.length > 0} persist={persist} onStatus={setModules} />}
+
+        {current === 'admin' && (
           <div className="flex flex-col gap-3">
             <h2 className="text-base font-semibold text-hud-primary">{t('wizard.admin.heading')}</h2>
             {field('adm-name', t('wizard.admin.name'), <input id="adm-name" className={inputClass} value={a.displayName} maxLength={80} autoComplete="name" onChange={(e) => patch({ admin: { ...a, displayName: e.target.value } })} />)}
@@ -162,10 +176,10 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
           </div>
         )}
 
-        {step === 2 && <DiscoveryStep state={state} set={patch} container={status.deploymentMode === 'docker'} />}
-        {step === 3 && <IntegrationsStep state={state} set={patch} hostsWithOllama={hostsWithOllama} />}
+        {current === 'discovery' && <DiscoveryStep state={state} set={patch} container={status.deploymentMode === 'docker'} />}
+        {current === 'integrations' && <IntegrationsStep state={state} set={patch} hostsWithOllama={hostsWithOllama} />}
 
-        {step === 4 && (
+        {current === 'summary' && (
           <div className="flex flex-col gap-3">
             <h2 className="text-base font-semibold text-hud-primary">{t('wizard.summary.heading')}</h2>
             <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
@@ -184,11 +198,11 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
         {error && <p role="alert" className="mt-4 text-sm text-hud-danger">{error}</p>}
 
         <footer className="mt-6 flex items-center justify-between gap-2">
-          <Button disabled={step === 0 || busy} onClick={() => { setError(null); setStep(step - 1); }}>{t('wizard.back')}</Button>
+          <Button disabled={step === 0 || busy || modules.busy} onClick={() => go(step - 1)}>{t('wizard.back')}</Button>
           <div className="flex gap-2">
-            {step === 3 && <Button onClick={() => { patch({ notification: { driver: '', config: {} }, ai: null }); setStep(4); }}>{t('wizard.skip')}</Button>}
-            {step < 4
-              ? <Button variant="primary" disabled={!canNext} onClick={() => { setError(null); setStep(step + 1); }}>{t('wizard.next')}</Button>
+            {current === 'integrations' && <Button onClick={() => { patch({ notification: { driver: '', config: {} }, ai: null }); go(step + 1); }}>{t('wizard.skip')}</Button>}
+            {!last
+              ? <Button variant={modules.dirty ? 'ghost' : 'primary'} disabled={!canNext} onClick={() => go(step + 1)}>{t(modules.dirty ? 'wizard.modules.skip' : 'wizard.next')}</Button>
               : <Button variant="primary" disabled={busy} onClick={() => void launch()}>{busy ? t('wizard.summary.launching') : t('wizard.summary.launch')}</Button>}
           </div>
         </footer>

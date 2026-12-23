@@ -437,7 +437,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       if (await setupService.isInitialized()) {
         try { markSetupCompleted(setup.dataDir); } catch (e) { app.log.error({ code: e.code }, 'Marqueur de fin d\'installation non écrit'); }
       }
-      await app.register(setupRoutes, { ...setup, config, service: setupService, registry, modulesDir: config.modulesDir, mongoConnected: () => true });
+      await app.register(setupRoutes, { ...setup, config, service: setupService, registry, modulesDir: config.modulesDir, moduleCatalog, mongoConnected: () => true });
     }
 
     // Temps réel : seulement si l'auth est active (le handshake exige un JWT).

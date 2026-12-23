@@ -25,3 +25,15 @@ export function buildPayload(s: WizardState) {
     ...(s.notification.driver ? { notification: { driver: s.notification.driver, config: cfg } } : {}),
   };
 }
+
+/** Saisies conservées pendant le rechargement qui suit l'étape « Modules ». JAMAIS de mot de passe ni de secret d'instance. */
+export interface Resume {
+  organizationName: string; deploymentProfile: WizardState['deploymentProfile']; timezone: string;
+  token: string; step: 'modules' | 'admin'; historyId: string | null;
+}
+const RESUME_KEY = 'ologicos.setup';
+export function loadResume(): Resume | null {
+  try { const v = JSON.parse(sessionStorage.getItem(RESUME_KEY) ?? 'null') as Resume | null; return v && typeof v.organizationName === 'string' ? v : null; } catch { return null; }
+}
+export const saveResume = (r: Resume) => { try { sessionStorage.setItem(RESUME_KEY, JSON.stringify(r)); } catch { /* stockage indisponible : la saisie sera à refaire */ } };
+export const clearResume = () => { try { sessionStorage.removeItem(RESUME_KEY); } catch { /* idem */ } };

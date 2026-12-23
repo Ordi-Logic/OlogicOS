@@ -28,3 +28,16 @@ export const SETUP_STATUS_KEY = ['setup-status'];
 export function useSetupStatus(enabled: boolean) {
   return useQuery({ queryKey: SETUP_STATUS_KEY, queryFn: () => setupFetch<SetupStatus>('status'), enabled, retry: 1, staleTime: Infinity });
 }
+
+export interface SetupModule {
+  id: string; edition: 'homelab' | 'pro' | 'enterprise'; name: { fr: string; en: string }; description: { fr: string; en: string };
+  interactions: { module: string; note: { fr: string; en: string } }[]; installed: boolean; local: boolean; compatible: boolean; sha: string | null;
+}
+export interface SetupModules {
+  blocked: string | null; running: { step: string; percent: number } | null; presets: Record<string, string[]>;
+  errors: { edition: string; code: string }[]; modules: SetupModule[];
+}
+export interface SetupModulesStatus {
+  running: { step: string; percent: number } | null;
+  last: { historyId: string; status: 'running' | 'completed' | 'failed' | 'rolled_back'; code: string | null } | null;
+}

@@ -13,7 +13,8 @@ import { readProductVersion } from '../satellite/version.js';
 import { ROOT_DIR } from '../bootstrap/paths.js';
 import { createSource, rootOf, EDITIONS } from './source.js';
 import { readLock, writeLock, nextLock, normalizeLock } from './lock.js';
-import { scanModules, readBuildMarker, assertCleanCheckout, checkBackend } from './inventory.js';
+import { scanModules, readBuildMarker, assertCleanCheckout, checkBackend, hasSubmoduleCheckout } from './inventory.js';
+import { LEGACY_MODULES } from './legacy.js';
 import { mergeCatalog, buildPlan, clusterActive, coreOk, hasUpdate } from './plan.js';
 
 const STEPS = { checking: 5, downloading: 15, building: 30, verifying: 75, switching: 85, restarting: 90, completed: 100 };
@@ -28,6 +29,8 @@ export function createModuleCatalog({
   dataDir, state, db = null, bus = { emit() {} }, log = console, config = {}, registry = null, listInstances = async () => [], emitProgress = () => {},
   rootDir = config.updaterRootDir || ROOT_DIR, source = createSource(), history = createHistory({ db, collection: 'system_modules_history' }),
   exit = () => setTimeout(() => process.exit(0), 1500), frontend = true, timers = true, onApplied = () => {},
+  // Des comptes existaient-ils à ce démarrage ? Absent = pas d'adoption des modules livrés jusqu'en 0.22 (satellite, tests).
+  hasUsers = null, legacy = LEGACY_MODULES,
 }) {
   rootDir = path.resolve(rootDir);
   const mode = config.deploymentMode || 'standalone';
@@ -55,6 +58,7 @@ export function createModuleCatalog({
   /** Raison globale qui interdit tout lot sur cette installation (null = possible). */
   async function globalBlock({ instances, lock }) {
     if (clusterActive(instances)) return 'CLUSTER_ACTIVE';
+    if (hasSubmoduleCheckout(rootDir)) return 'DEV_SUBMODULES';
     try {
       if (docker) await dockerPreflight({ base, supervised: config.supervised });
       else {
@@ -98,14 +102,14 @@ export function createModuleCatalog({
   }
 
   /** Démarre un lot déjà résolu : `put` = [{ id, edition, version, sha, tree }], `remove` = ids. */
-  async function start({ put = [], remove = [] }, { actor = null, trigger = 'manual' } = {}) {
+  async function start({ put = [], remove = [] }, { actor = null, trigger = 'manual', adopting = false } = {}) {
     if (running || !(await state.acquireLock())) throw new UpdaterError('UPDATE_IN_PROGRESS', 409);
     let historyId;
     try {
       const v = coreVersion();
       historyId = await history.start({ from: v, to: v, mode: trigger, trigger: mode, actor, batch: { put: put.map(({ id, version }) => ({ id, version })), remove } });
-      running = { historyId, step: 'checking', percent: 0 };
-      void pipeline({ put, remove }).catch((e) => fail(e));
+      running = { historyId, step: 'checking', percent: 0, adopting: adopting && put.length ? put.map((m) => m.id) : null };
+      void pipeline({ put, remove, adopting }).catch((e) => fail(e));
       return { historyId };
     } catch (e) { running = null; await state.releaseLock().catch(() => {}); throw e; }
   }
@@ -125,16 +129,18 @@ export function createModuleCatalog({
 
   async function fail(err) {
     const code = err?.code && /^[A-Z_]{2,40}$/.test(err.code) ? err.code : 'ERROR';
-    const id = running?.historyId; const percent = running?.percent ?? 0;
+    const id = running?.historyId; const percent = running?.percent ?? 0; const adopting = running?.adopting;
     await history.update(id, { status: 'failed', line: `Échec : ${code}` }).catch(() => {});
     running = null;
     await state.releaseLock().catch(() => {});
     log.error?.({ code }, 'Lot de modules en échec');
     bus.emit({ type: 'system.modules.failed', severity: 'error', persist: true, payload: { code, historyId: id } });
     emitProgress({ historyId: id, step: 'failed', percent, status: 'failed', message: code });
+    // Modules d'avant la 0.23 non restaurés : à installer depuis le Catalogue.
+    if (adopting) bus.emit({ type: 'system.modules.repair_needed', severity: 'warning', persist: true, payload: { code, missing: adopting } });
   }
 
-  async function pipeline({ put, remove }) {
+  async function pipeline({ put, remove, adopting }) {
     await progress('checking', `Lot de modules : ${put.length} à installer ou mettre à jour, ${remove.length} à retirer`);
     if (docker) await dockerPreflight({ base, supervised: config.supervised }); else await standalone.preflight({ rootDir, mode });
     const strategy = docker ? null : await watchdogStrategy({ restartMode: config.updaterRestart }); // pas de lot si le retour arrière est impossible
@@ -142,6 +148,7 @@ export function createModuleCatalog({
     const { staging } = dirs;
     await rm(staging, { recursive: true, force: true });
     const lock = nextLock(await readLock(dataDir), { put, remove });
+    if (adopting) lock.adoption = 'done'; // écrit seulement si le lot réussit
     try {
       await progress('downloading', 'Copie de l\'application et téléchargement des modules');
       await standalone.copyApp({ rootDir, staging });
@@ -211,6 +218,11 @@ export function createModuleCatalog({
   async function init() {
     try {
       await history.ensureIndexes().catch(() => {});
+      // Installation neuve : rien à adopter, noté AVANT que le premier compte ne soit créé.
+      if (hasUsers && !(await hasUsers())) {
+        const lock = await readLock(dataDir);
+        if (lock.adoption !== 'done') await writeLock(dataDir, { ...lock, adoption: 'done' });
+      }
       const r = await resumePending({ stateDir, kind: 'modules', onResult: finalize, setTimer: (t) => { pollTimer = t; } });
       if (r === 'polling') running = { historyId: null, step: 'restarting', percent: STEPS.restarting };
       if (r === 'none') {
@@ -225,12 +237,17 @@ export function createModuleCatalog({
   /**
    * Écart entre modules voulus (lock), présents (disque) et compilés (marqueur de build) : conteneur recréé, ou mise à jour faite par une version
    * qui recopiait les modules APRÈS le build. Un lot de réparation est lancé, une seule fois par état constaté ; jamais en mode git (événement seul).
+   *
+   * Adoption (une fois, installations antérieures à la 0.23) : les modules autrefois livrés avec le cœur et jamais retirés sont inscrits au lock,
+   * et installés s'ils manquent. Elle rétablit l'état précédent : permise en cluster, et en mode git sur un checkout propre.
    */
   async function maybeRepair() {
     try {
+      if (running) return null;
       const marker = await readBuildMarker(rootDir);
-      if (!marker || running) return null;
       const disk = await installed(); const lock = await readLock(dataDir);
+      const adopting = !!hasUsers && lock.adoption !== 'done';
+      if (!marker && !adopting) return null; // compilé par une version antérieure au marqueur
       let next = lock; const wanted = [];
       for (const [id, l] of Object.entries(lock.modules)) {
         const d = disk.get(id);
@@ -240,36 +257,44 @@ export function createModuleCatalog({
         wanted.push(id);
       }
       if (next !== lock) await writeLock(dataDir, next);
+      const candidates = adopting ? Object.entries(legacy).filter(([id, edition]) => !lock.removed.includes(id) && !lock.modules[id] && (disk.get(id)?.edition ?? edition) === edition) : [];
       const remove = lock.removed.filter((id) => disk.has(id) && disk.get(id).edition !== 'core');
       const ids = [...disk.keys()].filter((id) => !remove.includes(id));
-      const stale = ids.some((id) => marker[id] !== disk.get(id).tree) || Object.keys(marker).some((id) => !disk.has(id));
-      if (!wanted.length && !remove.length && !stale) return null;
+      const stale = !!marker && (ids.some((id) => marker[id] !== disk.get(id).tree) || Object.keys(marker).some((id) => !disk.has(id)));
+      if (!wanted.length && !remove.length && !stale && !candidates.length) {
+        if (adopting) await writeLock(dataDir, { ...next, adoption: 'done' });
+        return null;
+      }
 
       const seen = createHash('sha256').update(JSON.stringify([config.imageId ?? '', coreVersion(), [...disk].map(([id, m]) => [id, m.tree]), marker, next])).digest('hex');
       if ((await state.get('modulesRepair').catch(() => null)) === seen) return null;
       const instances = await listInstances();
-      const blocked = mode === 'git' ? 'GIT_MODE' : await globalBlock({ instances, lock });
+      const blocked = mode === 'git' && !adopting ? 'GIT_MODE' : await globalBlock({ instances: adopting ? [] : instances, lock });
       if (blocked) {
         await state.set('modulesRepair', seen);
-        bus.emit({ type: 'system.modules.repair_needed', severity: 'warning', persist: true, payload: { code: blocked, missing: wanted } });
+        bus.emit({ type: 'system.modules.repair_needed', severity: 'warning', persist: true, payload: { code: blocked, missing: [...wanted, ...candidates.map(([id]) => id).filter((id) => !disk.has(id))] } });
         return null;
       }
-      const editions = wanted.length ? await source.read({ refresh: true }) : [];
-      const put = [];
-      for (const id of wanted) {
-        const l = next.modules[id];
-        const e = editions.find((x) => x.edition === l.edition); const m = e?.modules.find((x) => x.id === id);
-        // Dernière version compatible, sinon exactement celle du lock (le SHA reste téléchargeable).
-        if (m && !e.error && coreOk(m, coreVersion())) put.push({ id, edition: l.edition, version: m.version, sha: e.sha, tree: m.tree });
-        else put.push({ id, ...l });
-      }
-      if (editions.some((e) => e.error && wanted.some((id) => next.modules[id].edition === e.edition))) { // hors ligne : nouvel essai plus tard, sans consommer la tentative
+      const needed = [...new Set([...wanted.map((id) => next.modules[id].edition), ...candidates.map(([, edition]) => edition)])];
+      const editions = needed.length ? await source.read({ refresh: true }) : [];
+      if (editions.some((e) => e.error && needed.includes(e.edition))) { // hors ligne : nouvel essai plus tard, sans consommer la tentative
         if (timers) { repairTimer = setTimeout(() => { void maybeRepair(); }, 15 * 60_000); repairTimer.unref?.(); }
         return null;
       }
+      const published = (edition, id) => { const e = editions.find((x) => x.edition === edition); const m = e?.modules.find((x) => x.id === id); return m && coreOk(m, coreVersion()) ? { id, edition, version: m.version, sha: e.sha, tree: m.tree } : null; };
+      // Dernière version compatible, sinon exactement celle du lock (le SHA reste téléchargeable).
+      const put = wanted.map((id) => published(next.modules[id].edition, id) ?? { id, ...next.modules[id] });
+      for (const [id, edition] of candidates) {
+        const av = published(edition, id); const d = disk.get(id);
+        if (!av) continue;
+        if (d?.tree === av.tree) { const { id: _id, ...entry } = av; next = normalizeLock({ ...next, modules: { ...next.modules, [id]: entry } }); } else if (!d || hasUpdate(d, av)) put.push(av);
+      }
+      const nothing = !put.length && !remove.length && !stale;
+      if (adopting) await writeLock(dataDir, nothing ? { ...next, adoption: 'done' } : next);
+      if (nothing) return null;
       await state.set('modulesRepair', seen);
-      log.warn?.({ missing: wanted, remove, stale }, 'Modules à remettre en état : lot de réparation lancé');
-      return await start({ put, remove }, { trigger: 'repair', actor: 'system' });
+      log.warn?.({ missing: put.map((m) => m.id), remove, stale }, 'Modules à remettre en état : lot de réparation lancé');
+      return await start({ put, remove }, { trigger: 'repair', actor: 'system', adopting });
     } catch (e) { if (e.code !== 'UPDATE_IN_PROGRESS') log.warn?.({ code: e.code ?? 'ERROR' }, 'Réparation des modules non lancée'); return null; }
   }
 

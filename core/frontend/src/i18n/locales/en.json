@@ -1397,6 +1397,7 @@
         "BUILD_FAILED": "The build failed: the running instance is untouched.",
         "NOT_WRITABLE": "The application's parent folder is not writable.",
         "CHECKSUM_MISSING": "The release does not publish a .tar.gz archive with its SHA-256 checksum.",
+        "DEV_SUBMODULES": "Development checkout: module submodules are initialized. Update with git instead.",
         "WATCHDOG_UNAVAILABLE": "Automatic rollback is impossible under systemd: add KillMode=process to the service unit (see INSTALL.md).",
         "CHECKSUM_MISMATCH": "Invalid SHA-256 checksum.",
         "generic": "Something went wrong. Please retry."
@@ -1852,6 +1853,7 @@
         "CORE_TOO_OLD": "Requires a newer version of OlogicOS.",
         "CLUSTER_ACTIVE": "Not possible while an instance is spread across a cluster.",
         "LOCAL_CHANGES": "This git checkout has local changes: commit and push them first.",
+        "DEV_SUBMODULES": "Development checkout: module submodules are initialized. Update with git instead.",
         "UPDATE_IN_PROGRESS": "An update or batch is already running.",
         "PLAN_STALE": "The catalog changed: review your selection and try again.",
         "SUPERVISOR_REQUIRED": "The container does not use the image start command.",

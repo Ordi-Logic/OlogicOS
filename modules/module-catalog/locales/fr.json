@@ -103,6 +103,7 @@
     "CORE_TOO_OLD": "Ce module exige une version plus récente d'OlogicOS.",
     "CLUSTER_ACTIVE": "Impossible tant qu'une instance est répartie sur plusieurs nœuds (cluster).",
     "LOCAL_CHANGES": "Ce dépôt git contient des modifications ou des commits locaux : validez-les et poussez-les d'abord.",
+    "DEV_SUBMODULES": "Poste de développement : des sous-modules de modules sont initialisés. Mettez à jour avec git.",
     "LOCAL_MODULE": "Module ajouté à la main : retirez-le vous-même.",
     "UPDATE_IN_PROGRESS": "Une mise à jour ou un lot est déjà en cours.",
     "PLAN_STALE": "Le catalogue a changé depuis le récapitulatif : vérifiez à nouveau.",

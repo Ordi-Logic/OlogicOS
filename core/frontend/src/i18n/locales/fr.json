@@ -1397,6 +1397,7 @@
         "BUILD_FAILED": "La compilation a échoué : l'instance en cours est intacte.",
         "NOT_WRITABLE": "Le dossier parent de l'application n'est pas inscriptible.",
         "CHECKSUM_MISSING": "La release ne publie pas d’archive .tar.gz avec sa somme de contrôle SHA-256.",
+        "DEV_SUBMODULES": "Poste de développement : des sous-modules de modules sont initialisés. Mettez à jour avec git.",
         "WATCHDOG_UNAVAILABLE": "Rollback automatique impossible sous systemd : ajoutez KillMode=process à l’unité du service (voir INSTALL.md).",
         "CHECKSUM_MISMATCH": "Somme de contrôle SHA-256 invalide.",
         "generic": "Une erreur est survenue. Réessayez."
@@ -1852,6 +1853,7 @@
         "CORE_TOO_OLD": "Exige une version plus récente d'OlogicOS.",
         "CLUSTER_ACTIVE": "Impossible tant qu'une instance est répartie sur un cluster.",
         "LOCAL_CHANGES": "Ce dépôt git contient des modifications locales : validez-les et poussez-les d'abord.",
+        "DEV_SUBMODULES": "Poste de développement : des sous-modules de modules sont initialisés. Mettez à jour avec git.",
         "UPDATE_IN_PROGRESS": "Une mise à jour ou un lot est déjà en cours.",
         "PLAN_STALE": "Le catalogue a changé : vérifiez la sélection et recommencez.",
         "SUPERVISOR_REQUIRED": "Le conteneur n'utilise pas la commande de démarrage de l'image.",

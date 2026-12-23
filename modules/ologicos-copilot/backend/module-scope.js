@@ -1,7 +1,7 @@
 // Modules « identifiés » dans une conversation : tous leurs outils autorisés sont chargés d'un bloc, pour que le modèle
 // voie aussi l'action (appliquer les mises à jour) et pas seulement la lecture qui a lancé le sujet (lister les mises à jour).
 export const MAX_MODULES = 3; // modules chargés au début d'un tour, et mémorisés dans la conversation
-export const MAX_MODULE_TOOLS = 24; // au-delà, le module reste chargé outil par outil
+export const MAX_MODULE_TOOLS = 32; // au-delà, le module reste chargé outil par outil
 
 const fold = (v) => ` ${String(v ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 

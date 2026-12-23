@@ -316,7 +316,7 @@ test('loader réel : manifeste valide, outils MCP, secrets masqués, RBAC, doubl
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('linux_host_monitor_')).sort();
-  assert.deepEqual(names, ['linux_host_monitor_apply_all_updates', 'linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_get_topology_facts', 'linux_host_monitor_list_processes', 'linux_host_monitor_manage_service', 'linux_host_monitor_reboot_host', 'linux_host_monitor_signal_process']);
+  assert.deepEqual(names, ['linux_host_monitor_apply_all_updates', 'linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_list_processes', 'linux_host_monitor_manage_service', 'linux_host_monitor_reboot_host', 'linux_host_monitor_signal_process']);
 
   const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'linux-host-monitor', name: 'web01', config: { instanceName: 'web01', host: '10.0.0.5', username: 'ologicos-mon', authType: 'password', password: 'SECRET-PW-1', sudoPassword: 'SECRET-SUDO-2', privateKey: 'SECRET-KEY-3' } } });
   assert.equal(mk.statusCode, 201, mk.body);

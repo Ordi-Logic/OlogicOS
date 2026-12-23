@@ -800,8 +800,8 @@ test('pipeline : outil interdit ou inexistant appelé directement → même refu
 });
 
 test('pipeline : budget de chargement épuisé → message explicite, sans renvoi vers copilot_request_tools', async () => {
-  // 25 outils de plus : module trop gros pour être chargé en entier, les appels directs consomment donc le budget de 16.
-  const extra = Array.from({ length: 25 }, (_, i) => ({ name: `ops_extra_${i}`, description: 'Extra', handler: 'status', readOnly: true }));
+  // 29 outils de plus (33) : module trop gros pour être chargé en entier, les appels directs consomment donc le budget de 16.
+  const extra = Array.from({ length: 29 }, (_, i) => ({ name: `ops_extra_${i}`, description: 'Extra', handler: 'status', readOnly: true }));
   const file = path.join(dir, 'ops', 'module.json');
   await writeFile(file, JSON.stringify({ ...opsManifest, mcp: { tools: [...opsManifest.mcp.tools, ...extra] } }));
   cleanups.push(() => writeFile(file, JSON.stringify(opsManifest)));
@@ -839,6 +839,21 @@ test('modules : un appel sur une instance charge tout le module, conservé au me
   await until(() => l.of('stream-done').length === 2);
   const next = parseReq('ollama', llmSrv.chats()[4].body).toolNames;
   for (const n of ['ops_status', 'ops_restart', 'ops_touch']) assert.ok(next.includes(n), `message suivant : ${n}`);
+});
+
+test('modules : un module de 32 outils est encore chargé en entier', async () => {
+  const extra = Array.from({ length: 28 }, (_, i) => ({ name: `ops_extra_${i}`, description: 'Extra', handler: 'status', readOnly: true }));
+  const file = path.join(dir, 'ops', 'module.json');
+  await writeFile(file, JSON.stringify({ ...opsManifest, mcp: { tools: [...opsManifest.mcp.tools, ...extra] } }));
+  cleanups.push(() => writeFile(file, JSON.stringify(opsManifest)));
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson({ tools: ['core_get_license'] }) : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Mets à jour prod');
+  await done(l);
+  const names = parseReq('ollama', llmSrv.chats().at(-1).body).toolNames;
+  assert.equal(names.filter((n) => n.startsWith('ops_')).length, 32);
 });
 
 test('modules : instance citée par l\'utilisateur ou par la réponse précédente → module chargé, même routeur en échec', async () => {

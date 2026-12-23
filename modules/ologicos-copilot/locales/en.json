@@ -191,7 +191,7 @@
       "title": "Pipeline and workflow",
       "help": "The intent router and the specialists are configured in the workflow editor (Router and Specialists tabs)."
     },
-    "contextHelp": "Ollama: sent as num_ctx (16384 by default), a larger value uses more memory. Other providers: limit used to trim the request.",
+    "contextHelp": "Ollama: sent as num_ctx (32768 by default), a larger value uses more memory. Other providers: limit used to trim the request.",
     "smallContext": "Short context window: tools may be left out."
   },
   "errors": {

@@ -2057,7 +2057,7 @@ const graph = (id, ...middle) => {
 };
 const saveGraph = async (w, wf) => assert.equal((await w.api(w.admin, 'PUT', `/workflows/${wf.id}`, { workflow: wf })).statusCode, 200);
 
-test('contexte : Ollama reçoit num_ctx (16384 par défaut) et la date est en fin de prompt', async () => {
+test('contexte : Ollama reçoit num_ctx (32768 par défaut) et la date est en fin de prompt', async () => {
   const w = await setup();
   const llmSrv = await fakeLlm('ollama', () => ({ text: 'ok' }));
   const inst = await w.llm(llmSrv.url, 'ollama');
@@ -2065,7 +2065,7 @@ test('contexte : Ollama reçoit num_ctx (16384 par défaut) et la date est en fi
   await w.chat(w.admin, inst, 'Bonjour');
   await done(l);
   const { body } = llmSrv.chats()[0];
-  assert.equal(body.options.num_ctx, 16384);
+  assert.equal(body.options.num_ctx, 32768);
   assert.match(body.messages[0].content, /Session context:\nCurrent date\/time: [^\n]*$/);
 });
 

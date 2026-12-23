@@ -1,7 +1,7 @@
 // Maîtrise du contexte envoyé au modèle : estimation grossière des tokens, éviction d'outils puis d'historique, trace des outils passés.
 import { boundedJson } from './redact.js';
 
-export const DEFAULT_OLLAMA_CONTEXT = 16_384;
+export const DEFAULT_OLLAMA_CONTEXT = 32_768;
 const CHARS_PER_TOKEN = 3.5;
 const TRACE_MAX = 12;
 const ARGS_MAX = 160;

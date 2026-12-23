@@ -48,7 +48,7 @@ Invariants du **pipeline d'orchestration en 2 étapes** (en plus de `README.md` 
 
 ## Fiabilité
 
-- **Fenêtre de contexte** : champ d'instance « Fenêtre de contexte ». Ollama la reçoit en `num_ctx` (16384 par défaut) ; une valeur plus grande consomme plus de mémoire. Quand la requête dépasse la fenêtre, les outils les moins utiles puis le plus vieil historique sont écartés (étape `context` du pipeline).
+- **Fenêtre de contexte** : champ d'instance « Fenêtre de contexte ». Ollama la reçoit en `num_ctx` (32768 par défaut) ; une valeur plus grande consomme plus de mémoire. Quand la requête dépasse la fenêtre, les outils les moins utiles puis le plus vieil historique sont écartés (étape `context` du pipeline).
 - **Nœuds de workflow** : `Clarifier` (formulaire si la cible est ambiguë ou une information manque), `Planifier` (plan validé avant la première modification), `Vérifier` (relecture après action). Le workflow intégré ne les contient pas : le dupliquer puis les ajouter.
 - **Déclarer une vérification** (manifeste d'un module) : `"verify": [{ "when": { "action": "stop" }, "tool": "<outil readOnly du module>", "args": { "instanceId": "{instanceId}", "id": "{args.id}" }, "condition": { "path": "state", "op": "eq", "value": "exited" } }]`. Demande une version du cœur qui connaît `verify` : renseigner `minCoreVersion` à la publication.
 - **Évaluation** : onglet « Évaluation » de l'éditeur (administrateur). Les cas issus de « Signaler une mauvaise réponse » arrivent désactivés.

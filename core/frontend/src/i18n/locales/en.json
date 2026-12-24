@@ -115,7 +115,7 @@
       "incidents_one": "{{count}} open incident",
       "incidents_other": "{{count}} open incidents"
     },
-    "back": "← Back to modules",
+    "back": "← Back",
     "incidents": {
       "title": "Active incidents",
       "empty": "No open incident.",
@@ -169,6 +169,7 @@
       "none": "No AI assistant active. Enable a Co-Pilot module to use it here."
     },
     "system": {
+      "apps": "Applications",
       "title": "System",
       "sections": "Administration",
       "back": "← Back",
@@ -2156,6 +2157,24 @@
         "h12": "12-hour (AM/PM)"
       },
       "preview": "Preview"
+    },
+    "push": {
+      "title": "Notifications on this device",
+      "hint": "Alerts delivered even when the app is closed, from the minimum severity above. Enabled device by device.",
+      "enable": "Enable on this device",
+      "disable": "Disable",
+      "test": "Send a test",
+      "enabled": "Enabled on this device",
+      "testSent": "Test sent: the notification should arrive within a few seconds.",
+      "refused": "Permission not granted.",
+      "failed": "Failed: check that the server can reach the Internet, then try again.",
+      "blocked": {
+        "insecure": "Unavailable: OlogicOS must be opened over HTTPS with a certificate this device trusts. Over HTTP (a LAN IP address, for instance) the browser forbids notifications. Put OlogicOS behind an HTTPS reverse proxy.",
+        "iosInstall": "On iPhone and iPad, first add OlogicOS to the Home Screen (Share button, then “Add to Home Screen”), then open it from its icon. iOS 16.4 or later required.",
+        "unsupported": "This browser does not support push notifications.",
+        "denied": "Notifications are blocked for this site. Allow them in your browser or device settings, then come back.",
+        "noWorker": "Unavailable: the app could not install itself in this browser. The usual cause is an untrusted (self-signed) HTTPS certificate. Use a valid certificate, then reload the page."
+      }
     },
     "notifications": {
       "hint": "On-screen notifications, sound and email alerts (sent to your email by the hub's default email integration; never for plain information).",

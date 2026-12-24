@@ -14,7 +14,7 @@ function Toast({ event }: { event: SystemEvent }) {
     return () => clearTimeout(id);
   }, [event.id, dismiss]);
   return (
-    <div role="alert" className={`hud-glass-strong animate-hud-in flex w-80 items-start gap-2 rounded-lg border p-3 shadow-hud-glow ${severityClass(event.severity).border}`}>
+    <div role="alert" className={`hud-glass-strong animate-hud-in flex w-full items-start gap-2 rounded-lg border p-3 shadow-hud-glow ${severityClass(event.severity).border}`}>
       <Icon name="alert" size={18} className={severityClass(event.severity).text} />
       <div className="min-w-0 flex-1">
         <p className={`hud-label ${severityClass(event.severity).text}`}>{t(`events.severity.${event.severity}`)}</p>
@@ -27,5 +27,5 @@ function Toast({ event }: { event: SystemEvent }) {
 
 export function Toasts() {
   const toasts = useNotifications((s) => s.toasts);
-  return <div className="pointer-events-none fixed right-4 top-14 z-[9500] flex flex-col gap-2 [&>*]:pointer-events-auto" aria-live="polite">{toasts.map((e) => <Toast key={e.id} event={e} />)}</div>;
+  return <div className="pointer-events-none fixed right-2 top-[calc(env(safe-area-inset-top)+3.5rem)] z-[9500] flex w-[min(20rem,calc(100vw-1rem))] flex-col gap-2 sm:right-4 [&>*]:pointer-events-auto" aria-live="polite">{toasts.map((e) => <Toast key={e.id} event={e} />)}</div>;
 }

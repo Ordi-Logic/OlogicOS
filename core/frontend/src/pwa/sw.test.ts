@@ -22,3 +22,37 @@ describe('service worker : règles réseau', () => {
     expect(s('/icons/icon-192.png')).toBe('revalidate');
   });
 });
+
+type Handler = (event: unknown) => void;
+function worker(clients: unknown[]) {
+  const handlers: Record<string, Handler> = {};
+  const shown: [string, { body: string }][] = [];
+  const opened: string[] = [];
+  new Function('self', src)({
+    addEventListener: (type: string, h: Handler) => { handlers[type] = h; },
+    registration: { showNotification: async (title: string, options: { body: string }) => { shown.push([title, options]); } },
+    clients: { matchAll: async () => clients, openWindow: async (url: string) => { opened.push(url); } },
+  });
+  const run = async (type: string, event: object) => { let done: Promise<unknown> | undefined; handlers[type]!({ ...event, waitUntil: (p: Promise<unknown>) => { done = p; } }); await done; };
+  return { run, shown, opened };
+}
+
+describe('service worker : notifications push', () => {
+  it('affiche la charge reçue, même illisible', async () => {
+    const w = worker([]);
+    await w.run('push', { data: { json: () => ({ title: 'Lab — Erreur', body: 'm1.down' }) } });
+    await w.run('push', { data: { json: () => { throw new Error('x'); } } });
+    expect(w.shown.map(([t, o]) => [t, o.body])).toEqual([['Lab — Erreur', 'm1.down'], ['OlogicOS', '']]);
+  });
+
+  it('au toucher : réactive l’application ouverte, sinon l’ouvre sur l’historique', async () => {
+    const sent: unknown[] = [];
+    let focused = false;
+    const open = worker([{ postMessage: (m: unknown) => sent.push(m), focus: async () => { focused = true; } }]);
+    await open.run('notificationclick', { notification: { close: () => {} } });
+    expect([sent, focused, open.opened]).toEqual([[{ type: 'ologicos:open-events' }], true, []]);
+    const closed = worker([]);
+    await closed.run('notificationclick', { notification: { close: () => {} } });
+    expect(closed.opened).toEqual(['/?open=events']);
+  });
+});

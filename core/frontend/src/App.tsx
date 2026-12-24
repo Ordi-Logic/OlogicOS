@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { bootstrap, useAuth } from './auth/session';
 import { LoginScreen } from './auth/LoginScreen';
 import { SsoPage } from './auth/SsoPage';
-import { Desktop } from './shell/Desktop';
 import { useSetupStatus } from './setup/api';
 import { OfflineBanner } from './pwa/OfflineBanner';
 import { useViewportMode } from './hooks/useViewportMode';
@@ -19,8 +18,10 @@ import { startKiosk, useLockSync } from './auth/lock';
 import { useIdleLock } from './auth/useIdleLock';
 import { LockScreen } from './auth/LockScreen';
 import { useWindows } from './store/windows';
+import { syncPush } from './pwa/push';
 
-// Chargés à la demande : l'assistant ne sert qu'une fois, la vue Pocket seulement sous 768 px.
+// Chargés à la demande : l'assistant ne sert qu'une fois, et un appareil n'affiche qu'un des deux shells.
+const Desktop = lazy(() => import('./shell/Desktop').then((m) => ({ default: m.Desktop })));
 const PocketShell = lazy(() => import('./shell/pocket/PocketShell').then((m) => ({ default: m.PocketShell })));
 const FirstRunWizard = lazy(() => import('./setup/FirstRunWizard').then((m) => ({ default: m.FirstRunWizard })));
 
@@ -32,6 +33,17 @@ function startKioskFromUrl() {
   const url = new URL(window.location.href);
   for (const k of ['kiosk', 'cycle', 'interval']) url.searchParams.delete(k);
   window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
+const openEvents = () => { useWindows.getState().open({ appId: 'events', w: 820, h: 480 }); };
+
+/** `?open=events` (toucher d'une notification quand l'application était fermée) : ouvre l'historique, puis nettoie l'URL. */
+function openFromUrl() {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('open') !== 'events') return;
+  openEvents();
+  url.searchParams.delete('open');
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
 /** Cycle de vie de la session : hydratation au login, temps réel, persistance de la disposition, nettoyage au logout. */
@@ -47,7 +59,9 @@ function useSessionEffects() {
     if (status === 'authed' && user && !screenLocked && current.current !== user.id) {
       current.current = user.id;
       void applyUserPreferences(user);
-      void loadDesktops().catch((err) => console.warn('[desktops] chargement impossible', err));
+      // Après les bureaux : la fenêtre se rattache au bureau actif.
+      void loadDesktops().catch((err) => console.warn('[desktops] chargement impossible', err)).finally(openFromUrl);
+      void syncPush(user.id).catch((err) => console.warn('[push] synchronisation impossible', err));
       startKioskFromUrl();
       connectSocket();
     } else if (status === 'anon' && current.current) {
@@ -72,6 +86,16 @@ function useSessionEffects() {
       if (e.type.startsWith('core.job.') && Date.now() - last > 2000) { last = Date.now(); void qc.invalidateQueries({ queryKey: ['instances'] }); }
     });
   }, [qc]);
+
+  // Notification touchée alors que l'application est ouverte.
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    const onMessage = (e: MessageEvent) => { if (e.data?.type === 'ologicos:open-events' && useAuth.getState().status === 'authed') openEvents(); };
+    sw.addEventListener('message', onMessage);
+    sw.startMessages?.();
+    return () => sw.removeEventListener('message', onMessage);
+  }, []);
 
   // Sauvegarde automatique des bureaux virtuels (anti-rebond, un bureau à la fois).
   useEffect(() => startDesktopAutosave(), []);
@@ -107,7 +131,7 @@ export default function App() {
     <>
       {status === 'authed' ? (
         <div ref={shellRef} className={hidden ? 'invisible' : 'contents'}>
-          {(opened.current || lock === 'kiosk') && (mode === 'pocket' ? <Suspense fallback={null}><PocketShell /></Suspense> : <Desktop />)}
+          {(opened.current || lock === 'kiosk') && <Suspense fallback={null}>{mode === 'pocket' ? <PocketShell /> : <Desktop />}</Suspense>}
         </div>
       ) : <LoginScreen />}
       {hidden && <LockScreen />}

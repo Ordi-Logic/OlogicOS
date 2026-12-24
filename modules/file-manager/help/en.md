@@ -15,6 +15,8 @@ The **File manager** browses and transfers files between storages: local folders
 ### Actions
 New folder, upload, download, rename, copy, move, delete. Text files open in the File editor.
 
+On a phone, tapping a file name opens it (or downloads it).
+
 ### Transfers
 Copies and moves run in the background. When a file already exists: **Keep both**, **Skip** or **Overwrite**.
 

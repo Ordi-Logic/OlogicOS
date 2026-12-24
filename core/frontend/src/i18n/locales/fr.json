@@ -115,7 +115,7 @@
       "incidents_one": "{{count}} incident ouvert",
       "incidents_other": "{{count}} incidents ouverts"
     },
-    "back": "← Retour aux modules",
+    "back": "← Retour",
     "incidents": {
       "title": "Incidents actifs",
       "empty": "Aucun incident ouvert.",
@@ -169,6 +169,7 @@
       "none": "Aucun assistant IA actif. Activez un module Co-Pilote pour l'utiliser ici."
     },
     "system": {
+      "apps": "Applications",
       "title": "Système",
       "sections": "Administration",
       "back": "← Retour",
@@ -2156,6 +2157,24 @@
         "h12": "12 heures (AM/PM)"
       },
       "preview": "Aperçu"
+    },
+    "push": {
+      "title": "Notifications sur cet appareil",
+      "hint": "Alertes reçues même application fermée, à partir de la sévérité minimale ci-dessus. S'active appareil par appareil.",
+      "enable": "Activer sur cet appareil",
+      "disable": "Désactiver",
+      "test": "Envoyer un test",
+      "enabled": "Activées sur cet appareil",
+      "testSent": "Test envoyé : la notification doit arriver dans quelques secondes.",
+      "refused": "Permission non accordée.",
+      "failed": "Échec : vérifiez que le serveur a accès à Internet, puis réessayez.",
+      "blocked": {
+        "insecure": "Indisponible : OlogicOS doit être ouvert en HTTPS avec un certificat reconnu par cet appareil. En HTTP (adresse IP du réseau local, par exemple), le navigateur interdit les notifications. Placez OlogicOS derrière un reverse proxy HTTPS.",
+        "iosInstall": "Sur iPhone et iPad, ajoutez d'abord OlogicOS à l'écran d'accueil (bouton Partager, puis « Sur l'écran d'accueil »), puis ouvrez-le depuis son icône. iOS 16.4 ou plus récent requis.",
+        "unsupported": "Ce navigateur ne gère pas les notifications push.",
+        "denied": "Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages du navigateur ou de l'appareil, puis revenez ici.",
+        "noWorker": "Indisponible : l'application n'a pas pu s'installer dans ce navigateur. La cause habituelle est un certificat HTTPS non reconnu (auto-signé). Utilisez un certificat valide, puis rechargez la page."
+      }
     },
     "notifications": {
       "hint": "Notifications à l'écran, son et alertes par courriel (envoyées à votre courriel par l'instance courriel par défaut du hub d'intégrations ; jamais pour une simple information).",

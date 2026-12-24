@@ -5,15 +5,18 @@ import { apiFetch, logout, useAuth } from '../../../auth/session';
 import { Icon } from '../../../components/Icon';
 import { applyPwaUpdate, usePwa } from '../../../pwa/register';
 import { useUpdaterStatus } from '../../../store/updater';
+import { useWindows } from '../../../store/windows';
+import { CORE_APPS } from '../../../apps';
+import { SYSTEM_SECTIONS } from '../../../apps/system/sections';
+import { useBackLayer } from '../useBackLayer';
 import { VIEWPORT_PREFS, useViewportPref } from '../../../hooks/useViewportMode';
 
 const SECTIONS = [
   { id: 'profile', icon: 'user', admin: false, C: lazy(() => import('../../../apps/profile/ProfileApp')) },
-  { id: 'updates', icon: 'download', admin: true, C: lazy(() => import('../../../apps/system/UpdatesSection')) },
-  { id: 'integrations', icon: 'plug', admin: true, C: lazy(() => import('../../../apps/system/IntegrationsSection')) },
-  { id: 'performance', icon: 'activity', admin: true, C: lazy(() => import('../../../apps/system/PerformanceSection')) },
-  { id: 'general', icon: 'sliders', admin: true, C: lazy(() => import('../../../apps/system/GeneralSection')) },
+  ...SYSTEM_SECTIONS,
 ] as const;
+// Applications du cœur sans équivalent ailleurs dans la vue Pocket (le profil et les paramètres sont les sections ci-dessus).
+const APPS = CORE_APPS.filter((a) => ['events', 'instances', 'vault', 'users', 'mcpkeys', 'about'].includes(a.id));
 
 interface SchedulerStats { enabled: boolean; limiter?: { running: number; waitingGlobal: number; waitingHosts: number } }
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -22,8 +25,11 @@ const card = 'hud-glass flex min-h-14 w-full items-center gap-3 rounded-lg borde
 /** Onglet « Système » : paramètres, mises à jour, connecteurs, scheduler, affichage, installation PWA, déconnexion. */
 export function SystemTab() {
   const { t } = useTranslation();
-  const isAdmin = useAuth((s) => s.user?.role === 'admin');
+  const role = useAuth((s) => s.user?.role);
+  const isAdmin = role === 'admin';
+  const open = useWindows((s) => s.open);
   const [id, setId] = useState<(typeof SECTIONS)[number]['id'] | null>(null);
+  useBackLayer(!!id, 1, () => setId(null));
   const pref = useViewportPref((s) => s.preference);
   const setPref = useViewportPref((s) => s.setPreference);
   const installEvent = usePwa((s) => s.installEvent);
@@ -61,6 +67,21 @@ export function SystemTab() {
               <button className={card} data-testid={`pocket-system-${s.id}`} onClick={() => setId(s.id)}>
                 <Icon name={s.icon} size={18} className="text-hud-primary" />
                 <span className="min-w-0 flex-1"><span className="block">{s.id === 'performance' ? t('pocket.system.scheduler') : label(s.id)}</span>{hint(s.id) && <span className="block truncate text-xs text-hud-muted">{hint(s.id)}</span>}</span>
+                <Icon name="chevronRight" size={16} className="text-hud-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="hud-label mb-2">{t('pocket.system.apps')}</h2>
+        <ul className="flex flex-col gap-2">
+          {APPS.filter((a) => (!a.adminOnly || isAdmin) && (!a.roles || (!!role && a.roles.includes(role)))).map((a) => (
+            <li key={a.id}>
+              <button className={card} data-testid={`pocket-app-${a.id}`} onClick={() => open({ appId: a.id })}>
+                <Icon name={a.icon} size={18} className="text-hud-primary" />
+                <span className="min-w-0 flex-1">{t(`apps.${a.id}`)}</span>
                 <Icon name="chevronRight" size={16} className="text-hud-muted" />
               </button>
             </li>

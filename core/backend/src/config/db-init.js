@@ -110,6 +110,11 @@ COLLECTIONS.system_settings = {
   validator: { $jsonSchema: { bsonType: 'object', required: ['rev'], properties: { rev: { bsonType: ['int', 'long', 'double'] } } } },
   indexes: [],
 };
+// Appareils abonnés aux notifications push (un document par abonnement navigateur).
+COLLECTIONS.push_subscriptions = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['userId', 'endpoint', 'keys'], properties: { userId: { bsonType: 'string' }, endpoint: { bsonType: 'string' }, keys: { bsonType: 'object' } } } },
+  indexes: [[{ endpoint: 1 }, { unique: true }], [{ userId: 1 }, {}]],
+};
 COLLECTIONS.audit_logs = {
   validator: {
     $jsonSchema: {

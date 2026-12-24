@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { useConnection } from '../sdk/socket';
 import { useDesktop } from '../store/desktop';
 import { useNotifications } from '../store/notifications';
+import { NotificationList } from './NotificationList';
 import { LOCALES } from '../i18n';
 import { VIEWPORT_PREFS, useViewportPref } from '../hooks/useViewportMode';
 import { changeLocale, changeTheme } from './preferences';
@@ -29,14 +30,13 @@ function Clock({ locale }: { locale: string }) {
 const barBtn = 'relative grid h-8 w-8 place-items-center rounded-md text-hud-muted transition hover:bg-hud-accent/20 hover:text-hud-primary';
 
 export function TopBar() {
-  const describe = useDescribeEvent();
   const { t, i18n } = useTranslation();
   const user = useAuth((s) => s.user)!;
   const viewportPref = useViewportPref((s) => s.preference);
   const setViewportPref = useViewportPref((s) => s.setPreference);
   const connected = useConnection((s) => s.connected);
   const { editing, setEditing } = useDesktop();
-  const { items, unread, markAllRead } = useNotifications();
+  const { unread, markAllRead } = useNotifications();
   const open = useWindows((s) => s.open);
   const [menu, setMenu] = useState<Menu>(null);
   useUpdaterSocket();
@@ -82,17 +82,7 @@ export function TopBar() {
             {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-hud-danger px-1 text-[10px] font-bold text-white" data-testid="unread">{unread > 9 ? '9+' : unread}</span>}
           </button>
           <Popover open={menu === 'notifications'} onClose={close} className="w-80">
-            {items.length === 0 ? <p className="p-3 text-sm text-hud-muted">{t('shell.noNotifications')}</p> : (
-              <ul className="max-h-80 overflow-auto">
-                {items.map((e) => (
-                  <li key={e.id} className="border-b border-hud-border/50 p-2 last:border-0">
-                    <p className={`hud-label ${severityClass(e.severity).text}`}>{t(`events.severity.${e.severity}`)} · {new Date(e.ts).toLocaleTimeString(i18n.language)}</p>
-                    <p className="break-words text-sm">{describe(e)}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <button className="w-full rounded-md p-2 text-center text-xs text-hud-primary hover:bg-hud-accent/15" onClick={() => { open({ appId: 'events', w: 820, h: 480 }); close(); }}>{t('apps.events')}</button>
+            <NotificationList onHistory={() => { open({ appId: 'events', w: 820, h: 480 }); close(); }} />
           </Popover>
         </div>
 

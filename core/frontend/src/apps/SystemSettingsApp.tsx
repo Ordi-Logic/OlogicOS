@@ -1,21 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/session';
 import { Icon } from '../components/Icon';
 import { useSystemNav } from '../store/updater';
-
-const sections = [
-  { id: 'integrations', icon: 'plug', admin: true, C: lazy(() => import('./system/IntegrationsSection')) },
-  { id: 'updates', icon: 'download', admin: true, C: lazy(() => import('./system/UpdatesSection')) },
-  { id: 'identity', icon: 'shield', admin: true, C: lazy(() => import('./system/IdentityProvidersSection')) },
-  { id: 'license', icon: 'key', admin: true, C: lazy(() => import('./system/LicenseSection')) },
-  { id: 'satellites', icon: 'server', admin: true, C: lazy(() => import('./system/SatellitesSection')) },
-  { id: 'modules', icon: 'layers', admin: true, C: lazy(() => import('./system/ModulesSection')) },
-  { id: 'general', icon: 'sliders', admin: true, C: lazy(() => import('./system/GeneralSection')) },
-  { id: 'performance', icon: 'activity', admin: true, C: lazy(() => import('./system/PerformanceSection')) },
-  { id: 'ai', icon: 'cpu', admin: true, C: lazy(() => import('./system/AiMcpSection')) },
-  { id: 'audit', icon: 'list', admin: true, C: lazy(() => import('./system/AuditSection')) },
-] as const;
+import { SYSTEM_SECTIONS as sections } from './system/sections';
 
 /** Paramètres système : sections réservées à l'admin (et refusées par le serveur). Le profil personnel est dans « Mon profil » (apps/profile). */
 export default function SystemSettingsApp() {

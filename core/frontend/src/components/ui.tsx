@@ -1,3 +1,4 @@
+import { useIsPocket } from '../shell/pocket/context';
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -84,6 +85,7 @@ const modalStack: object[] = [];
 
 /** Modale accessible : Échap et clic sur le fond ferment ; le focus initial va au premier champ. */
 export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const pocket = useIsPocket();
   const { t } = useTranslation();
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -127,7 +129,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
   };
   // Portail vers <body> : dans une fenêtre du bureau, `backdrop-filter` ferait de la fenêtre le bloc conteneur du `fixed`.
   return createPortal(
-    <div className="fixed inset-0 z-[9000] flex items-start justify-center overflow-hidden bg-black/55 px-4 pb-4 pt-[5vh]" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className={`${pocket ? 'pocket-modal ' : ''}fixed inset-0 z-[9000] flex items-start justify-center overflow-hidden bg-black/55 px-4 pb-4 pt-[5vh]`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}
         className={`hud-glass-strong hud-corners animate-hud-in flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-lg border border-hud-border shadow-hud-glow ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
         <header onPointerDown={startDrag} className="flex shrink-0 cursor-grab touch-none select-none items-center justify-between border-b border-hud-border px-4 py-3 active:cursor-grabbing">

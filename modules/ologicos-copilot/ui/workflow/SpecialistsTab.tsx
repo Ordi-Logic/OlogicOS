@@ -1,7 +1,7 @@
 // Onglet « Spécialistes » : liste dynamique (défauts intégrés réinitialisables + spécialistes personnalisés), édition complète.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, Button, Icon, inputClass } from '@ologicos/sdk';
+import { ApiError, Button, Icon, inputClass, useIsPocket } from '@ologicos/sdk';
 import { api, type RecipeInfo, type Specialist, type SpecialistModel } from '../api';
 import { ChipPicker } from './ChipPicker';
 import { registerSpecialistNames, specialistLabel } from '../specialistNames';
@@ -27,6 +27,7 @@ const blank = (): Draft => ({
 
 export function SpecialistsTab({ onChanged }: { onChanged: () => void }) {
   const { t, i18n } = useTranslation('mod:ologicos-copilot');
+  const pocket = useIsPocket();
   const [list, setList] = useState<Specialist[]>([]);
   const [max, setMax] = useState(20);
   const [d, setD] = useState<Draft | null>(null);
@@ -96,8 +97,8 @@ export function SpecialistsTab({ onChanged }: { onChanged: () => void }) {
   );
 
   return (
-    <div className="flex min-h-0 flex-1" data-testid="specialists-tab">
-      <div className="flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-hud-border p-2" role="listbox" aria-label={t('workflow.specialists.list')}>
+    <div className={`flex min-h-0 flex-1 ${pocket ? 'flex-col' : ''}`} data-testid="specialists-tab">
+      <div className={`flex shrink-0 flex-col gap-1 overflow-y-auto border-hud-border p-2 ${pocket ? 'max-h-40 w-full border-b' : 'w-56 border-r'}`} role="listbox" aria-label={t('workflow.specialists.list')}>
         {list.map((s) => (
           <button key={s.id} type="button" role="option" aria-selected={d?.id === s.id && !d.isNew} data-testid={`spec-item-${s.id}`} onClick={() => { setD(toDraft(s)); setState('idle'); setConfirm(null); }}
             className={`flex items-center gap-2 rounded-md border px-2 py-1 text-left text-xs ${d?.id === s.id && !d.isNew ? 'border-hud-accent bg-hud-surface' : 'border-hud-border hover:border-hud-accent'} ${s.enabled ? '' : 'opacity-50'}`}>
@@ -109,14 +110,14 @@ export function SpecialistsTab({ onChanged }: { onChanged: () => void }) {
         <Button type="button" onClick={() => void act('resetAll')}>{confirm === 'resetAll' ? t('workflow.specialists.confirmResetAll') : t('workflow.specialists.resetAll')}</Button>
       </div>
       {d && bad ? (
-        <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4" data-testid="spec-editor">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4" data-testid="spec-editor">
           <p className="text-xs text-hud-muted">{t('workflow.specialists.help')}</p>
           {d.isNew && field('workflow.specialists.id', <input className={inputClass} value={d.id} maxLength={32} aria-invalid={bad.id} placeholder="backups" onChange={(e) => patch({ id: e.target.value })} />, bad.id && t('workflow.specialists.idFormat'))}
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid gap-3 ${pocket ? 'grid-cols-1' : 'grid-cols-2'}`}>
             {field('workflow.specialists.nameFr', <input className={inputClass} value={d.nameFr} maxLength={60} placeholder={d.builtin ? t(`specialists.${d.id}.name`, { lng: 'fr', defaultValue: '' }) : ''} aria-invalid={bad.name} onChange={(e) => patch({ nameFr: e.target.value })} />, bad.name && t('settings.required'))}
             {field('workflow.specialists.nameEn', <input className={inputClass} value={d.nameEn} maxLength={60} placeholder={d.builtin ? t(`specialists.${d.id}.name`, { lng: 'en', defaultValue: '' }) : ''} onChange={(e) => patch({ nameEn: e.target.value })} />)}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid gap-3 ${pocket ? 'grid-cols-1' : 'grid-cols-2'}`}>
             {field('workflow.specialists.icon', <select className={inputClass} value={d.icon} onChange={(e) => patch({ icon: e.target.value })}>{ICONS.map((i) => <option key={i} value={i}>{i}</option>)}</select>)}
             <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={d.enabled} disabled={d.id === 'general'} onChange={(e) => patch({ enabled: e.target.checked })} />{t('workflow.specialists.enabled')}</label>
           </div>

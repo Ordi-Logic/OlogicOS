@@ -15,6 +15,8 @@ Le **Gestionnaire de fichiers** parcourt et transfère des fichiers entre stocka
 ### Actions
 Nouveau dossier, téléverser, télécharger, renommer, copier, déplacer, effacer. Les fichiers texte s'ouvrent dans l'Éditeur de fichiers.
 
+Sur téléphone, un toucher sur le nom d'un fichier l'ouvre (ou le télécharge).
+
 ### Transferts
 Les copies et déplacements s'exécutent en tâche de fond. En cas de fichier existant : **Garder les deux**, **Ignorer** ou **Écraser**.
 

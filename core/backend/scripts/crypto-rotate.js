@@ -26,6 +26,9 @@ import { rotateIdentitySecrets } from '../src/auth/external/rotate.js';
 import { createVaultRepo } from '../src/vault/repo.js';
 import { rotateVaultKeys } from '../src/vault/rotate.js';
 
+import { createPushRepo } from '../src/push/repo.js';
+import { rotatePushKey } from '../src/push/rotate.js';
+
 const dryRun = process.argv.includes('--dry-run');
 // Clés : variables d'environnement, sinon `${DATA_DIR}/secrets/keys.json` (génération automatique). Jamais de nouvelle clé ici.
 const dataDir = resolveDataDir();
@@ -58,6 +61,10 @@ try {
   const rp = await rotateIdentitySecrets({ repo: createIdentityProvidersRepo(db), crypto, dryRun });
   console.log(`fournisseurs d'identité : ${rp.providers} · secrets : ${rp.secrets} · rechiffrés : ${rp.rotated} · déjà à jour : ${rp.upToDate} · conflits : ${rp.conflicts} · échecs : ${rp.failed.length}`);
   for (const f of rp.failed) console.error(`  ÉCHEC fournisseur ${f.id} champ ${f.field} : ${f.reason}`);
+  const rw = await rotatePushKey({ repo: createPushRepo(db), crypto, dryRun });
+  console.log(`clé VAPID (push) : ${rw.secrets} · rechiffrée : ${rw.rotated} · déjà à jour : ${rw.upToDate} · échecs : ${rw.failed.length}`);
+  for (const f of rw.failed) console.error(`  ÉCHEC clé VAPID : ${f.reason}`);
+  r.failed.push(...rw.failed);
   r.failed.push(...ri.failed, ...rs.failed, ...rt.failed, ...rv.failed, ...rp.failed); r.conflicts += ri.conflicts + rs.conflicts + rv.conflicts + rp.conflicts;
   if (r.failed.length || r.conflicts) { code = 1; console.error('Relancez la commande après correction ; ne retirez pas l\'ancienne clé tant que le rapport n\'est pas propre.'); }
   else if (!dryRun && existsSync(runtimeFile(dataDir)) && runtime.mongoUri) {

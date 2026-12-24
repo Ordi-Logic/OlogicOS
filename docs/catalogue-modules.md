@@ -87,3 +87,7 @@ Après un lot, le maître demande à chaque satellite de même version d'install
 - REST (admin), sous `/api/modules/module-catalog` : `GET /catalog`, `/status`, `/history` ; `POST /refresh`, `/plan`, `/apply` (`{ install, update, remove, expect }`).
 - MCP : `module_catalog_list` (lecture) et `module_catalog_apply` (validation humaine). Rôle `admin` exigé : une clé API n'y a pas accès.
 - Événements : `system.modules.completed|failed|rolled_back|repair_needed`, réémis en `module-catalog.*` pour les alertes. Progression Socket.io : `system.modules.progress`.
+
+## Copies orphelines dans `modules/` (installations venant de 0.18 ou antérieure)
+
+L'updater d'alors recopiait dans `modules/` les modules déplacés en 0.19 : ils y gardaient leur ancien code, étaient « Requis par le système » et faisaient échouer la compilation des lots. Au démarrage, avant le chargement des modules (`modules-catalog/relocate.js`), chaque id de `legacy.js` trouvé dans `modules/` rejoint le dossier de son édition, puis est remis à la version publiée (`relocated` du lock). Si le dossier d'édition contient déjà le module, la copie orpheline est déplacée dans `data/orphan-modules/` ; un dossier d'édition sans `module.json` y est aussi déplacé. Rien n'est écrasé : une copie déjà présente est gardée, la suivante est nommée `<id>-2`. Rien n'est fait en Docker, avec des sous-modules initialisés ou sur un dossier suivi par git.

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit --singleThreaded && vite build && node scripts/build-marker.mjs",
+    "build": "tsc --noEmit --singleThreaded -p tsconfig.build.json && vite build && node scripts/build-marker.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit --singleThreaded",
     "test": "vitest run",

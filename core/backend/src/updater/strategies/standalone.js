@@ -1,4 +1,5 @@
 import { MODULE_ROOT_NAMES } from '../../config/module-roots.js';
+import { LEGACY_MODULES } from '../../modules-catalog/legacy.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -103,6 +104,15 @@ export async function checkoutTag({ rootDir, staging, tag }) {
   await git(['checkout', '--force', '--detach', `refs/tags/${tag}`]);
 }
 
+/** Lignes utiles d'un échec npm/tsc/vite (tsc écrit sur stdout, npm sur stderr) et module en cause, s'il est nommé. */
+export function buildFailure({ stdout = '', stderr = '', message = '' }) {
+  const all = `${stdout}\n${stderr}`;
+  const errors = all.split(/\r?\n/).filter((l) => /error TS\d+|npm (error|ERR!)|\bError:|\berror during build/.test(l));
+  const summary = errors.length ? errors.slice(0, 4).join(' | ').slice(0, 500) : tail(all.trim() || message, 500);
+  const moduleId = /modules(?:-[a-z]+)?[/\\]([a-z][a-z0-9-]{1,31})[/\\]/.exec(errors.join('\n'))?.[1];
+  return { summary, moduleId };
+}
+
 /**
  * Installation npm + build dans le staging ; `onLog(ligne)` reçoit un résumé tronqué. Échec → UpdaterError('BUILD_FAILED').
  * `relock` : l'ensemble des modules diffère du lockfile → `npm install` au lieu de `npm ci`. `frontend: false` (satellite) : dépendances de production seules, aucun build.
@@ -114,8 +124,9 @@ export async function buildStaging({ staging, onLog, relock = false, frontend = 
       const { stdout } = await run(cmd, args, execOpts({ cwd: staging, env: buildEnv(), timeout: to, maxBuffer: 32 << 20 }, { shell: true }));
       onLog?.(`${cmd} ${args.join(' ')} : OK — ${tail(stdout, 200).replace(/\s+/g, ' ')}`);
     } catch (e) {
-      onLog?.(`${cmd} ${args.join(' ')} : ÉCHEC — ${tail(e.stderr || e.stdout || e.message)}`);
-      throw new UpdaterError('BUILD_FAILED');
+      const { summary, moduleId } = buildFailure(e);
+      onLog?.(`${cmd} ${args.join(' ')} : ÉCHEC — ${summary}`);
+      throw Object.assign(new UpdaterError('BUILD_FAILED'), moduleId ? { moduleId } : {});
     }
   }
   if (!frontend) return;
@@ -143,7 +154,13 @@ export async function carryOver({ rootDir, staging, exclude = [] }) {
   for (const root of MODULE_ROOT_NAMES) for (const m of await readdir(path.join(staging, root)).catch(() => [])) shipped.add(m);
   for (const root of MODULE_ROOT_NAMES) {
     const local = await readdir(path.join(rootDir, root)).catch(() => []);
-    for (const m of local) if (!shipped.has(m) && !exclude.includes(m)) await cp(path.join(rootDir, root, m), path.join(staging, root, m), { recursive: true });
+    for (const m of local) {
+      if (shipped.has(m) || exclude.includes(m)) continue;
+      // Module optionnel resté dans `modules/` (mise à jour depuis 0.18 ou antérieure) : reporté dans le dossier de son édition, sauf s'il y est déjà.
+      const home = root === 'modules' && LEGACY_MODULES[m] ? `modules-${LEGACY_MODULES[m]}` : root;
+      if (home !== root && (await stat(path.join(rootDir, home, m, 'module.json')).then(() => true, () => false))) continue;
+      await cp(path.join(rootDir, root, m), path.join(staging, home, m), { recursive: true });
+    }
   }
 }
 

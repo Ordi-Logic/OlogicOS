@@ -20,7 +20,7 @@ export function onUpdaterEvent(fn: (kind: 'progress' | 'available', e: UpdatePro
 }
 
 /** Événement `system.modules.progress` (salle admin) : avancement d'un lot du catalogue de modules. */
-export interface ModuleBatchProgress { historyId: string | null; step: string; percent: number; status: 'running' | 'completed' | 'failed' | 'rolled_back'; message: string }
+export interface ModuleBatchProgress { historyId: string | null; step: string; percent: number; status: 'running' | 'completed' | 'failed' | 'rolled_back'; message: string; moduleId?: string }
 const batchListeners = new Set<(e: ModuleBatchProgress) => void>();
 /** Écoute l'avancement des lots de modules. Reçu par les administrateurs seulement. */
 export function useModuleBatchProgress(fn: (e: ModuleBatchProgress) => void): void {

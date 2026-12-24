@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { treeHash, hashModules } from '../../../shared/lib/tree-hash.js';
@@ -13,6 +13,8 @@ import { createUpdater } from '../updater/index.js';
 import { createState } from '../updater/state.js';
 import { createHistory } from '../updater/history.js';
 import { normalizeLock, nextLock, readLock, writeLock } from './lock.js';
+import { relocateOrphans, move } from './relocate.js';
+import { buildFailure } from '../updater/strategies/standalone.js';
 
 delete process.env.INVOCATION_ID;
 const quiet = { info() {}, warn() {}, error() {} };
@@ -355,4 +357,65 @@ test('adoption : module absent qui exige un cœur plus récent → reste en atte
   assert.ok((await adopter(h, { legacy: { alpha: 'homelab', futur: 'homelab' } }).maybeRepair()).historyId);
   await waitFor(() => h.exited() > 0); await h.done(); await h.mk().init();
   assert.equal((await readLock(h.dataDir)).adoption, undefined); assert.ok(h.has('modules-homelab/alpha'));
+});
+
+test('orphelins : déplacés vers leur édition, doublon mis de côté, cœur intouché', async (t) => {
+  const h = await install(t);
+  for (const id of ['base', 'gamma', 'alpha']) writeModule(path.join(h.rootDir, 'modules'), id, { backend: 'export async function register() { return { vieux: true }; }\n' });
+  const moved = await relocateOrphans({ rootDir: h.rootDir, dataDir: h.dataDir, legacy: { alpha: 'homelab', gamma: 'homelab' }, log: quiet });
+  assert.deepEqual(moved, ['gamma']);
+  assert.ok(h.has('modules-homelab/gamma/module.json') && h.has('data/orphan-modules/alpha/module.json') && h.has('modules/base'));
+  assert.ok(!h.has('modules/gamma') && !h.has('modules/alpha'));
+});
+
+test('orphelins : rien n\'est écrasé (copie déjà mise de côté, dossier d\'édition sans manifeste)', async (t) => {
+  const h = await install(t); const at = (p) => path.join(h.rootDir, p);
+  for (const id of ['gamma', 'alpha']) writeModule(at('modules'), id);
+  for (const d of ['data/orphan-modules/alpha', 'modules-homelab/gamma']) { mkdirSync(at(d), { recursive: true }); writeFileSync(at(`${d}/garder.txt`), d); }
+  const moved = await relocateOrphans({ rootDir: h.rootDir, dataDir: h.dataDir, legacy: { alpha: 'homelab', gamma: 'homelab' }, log: quiet });
+  assert.deepEqual(moved, ['gamma']);
+  assert.ok(h.has('data/orphan-modules/alpha/garder.txt') && h.has('data/orphan-modules/alpha-2/module.json'));
+  assert.ok(h.has('data/orphan-modules/gamma/garder.txt') && h.has('modules-homelab/gamma/module.json') && !h.has('modules-homelab/gamma/garder.txt'));
+});
+
+test('orphelins : déplacement entre deux systèmes de fichiers, destination existante refusée', async (t) => {
+  const h = await install(t); const at = (p) => path.join(h.rootDir, p);
+  const renameDir = async () => { throw Object.assign(new Error('x'), { code: 'EXDEV' }); };
+  writeModule(at('modules'), 'gamma');
+  await move(at('modules/gamma'), at('data/orphan-modules/gamma'), { renameDir });
+  assert.ok(h.has('data/orphan-modules/gamma/module.json') && !h.has('modules/gamma'));
+  assert.deepEqual(readdirSync(at('data/orphan-modules')), ['gamma'], 'aucun dossier temporaire');
+  writeModule(at('modules'), 'gamma');
+  await assert.rejects(move(at('modules/gamma'), at('data/orphan-modules/gamma'), { renameDir }), { code: 'EEXIST' });
+  assert.ok(h.has('modules/gamma/module.json'));
+});
+
+test('orphelins : rien avec des sous-modules initialisés ou un dossier suivi par git', async (t) => {
+  const h = await install(t); const args = { rootDir: h.rootDir, dataDir: h.dataDir, legacy: { gamma: 'homelab' }, log: quiet };
+  writeModule(path.join(h.rootDir, 'modules'), 'gamma');
+  writeFileSync(path.join(h.rootDir, 'modules-homelab/.git'), 'gitdir: x');
+  assert.deepEqual(await relocateOrphans(args), []);
+  rmSync(path.join(h.rootDir, 'modules-homelab/.git'));
+  for (const a of [['init', '-q'], ['add', 'modules/gamma']]) execFileSync('git', ['-C', h.rootDir, ...a]);
+  assert.deepEqual(await relocateOrphans(args), []);
+});
+
+test('orphelins : reclassés puis remis à la version publiée, adoption déjà faite', async (t) => {
+  const h = await install(t);
+  writeModule(path.join(h.rootDir, 'modules'), 'gamma', { version: '0.9.0' });
+  await writeLock(h.dataDir, { modules: {}, removed: [], adoption: 'done' });
+  const c = adopter(h, { legacy: { gamma: 'homelab' } });
+  assert.deepEqual(await c.relocate(), ['gamma']);
+  assert.deepEqual((await readLock(h.dataDir)).relocated, ['gamma']);
+  await c.commitLock({ modules: {}, removed: [], adoption: 'done' }); // lock calculé avant le reclassement
+  assert.deepEqual((await readLock(h.dataDir)).relocated, ['gamma']);
+  assert.ok(await c.maybeRepair());
+  await h.done();
+  assert.equal(json(path.join(h.rootDir, 'modules-homelab/gamma/module.json')).version, '1.0.0');
+});
+
+test('échec de compilation : erreurs tsc conservées malgré stderr, module nommé', () => {
+  const r = buildFailure({ stdout: "../../modules/adguard-home/ui/Widget.tsx(3,1): error TS2305: no export.\n", stderr: 'npm error code 2\n' });
+  assert.equal(r.moduleId, 'adguard-home');
+  assert.match(r.summary, /TS2305/);
 });

@@ -78,7 +78,7 @@
   - Je ne semble pas voir toutes les mise à jour disponible
 - [ ] **Immich** : Déployable
 - [ ] **Traefik** : Le fournisseur HTTP (providers.http) pour mettre à jour les routes
-- [ ] **Traefik** : Catalogue de Plugin
+- [x] **Traefik** : Catalogue de Plugin
 - [ ] **Traefik** : Load balancing multi instance
 - [ ] **Node.js** : Possibilité de démarrer un projet vierge directement dans l'application et de monté sont dossier dans le gestionnaire de fichier.
 

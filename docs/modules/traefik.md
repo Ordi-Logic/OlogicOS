@@ -31,6 +31,17 @@ L'API Traefik est publiée sur un port dédié (8099 par défaut), protégée pa
 
 Les routes publiées écoutent en HTTPS avec redirection depuis HTTP. Sans ACME, Traefik présente son certificat auto-signé.
 
+## Plugins
+- Catalogue : `https://plugins.traefik.io/api/services/plugins` (API publique **non documentée**, cache 1 h, copie périmée servie si indisponible). Middlewares seulement.
+- Modes `docker` et `native`, Traefik ≥ 3.5 : `experimental.plugins` en configuration statique, avec `abortOnPluginFailure` (sinon un plugin en échec les désactive tous sans que l'API le signale). Version épinglée, 20 plugins max.
+- Installation et retrait (`admin`) appliqués immédiatement ; en cas d'échec la liste et la configuration reviennent en arrière.
+- L'installation crée un middleware vide du nom du plugin (liste des services exposés) ; une configuration refusée ne désactive que les routes qui l'utilisent.
+- Aucun schéma n'est publié : le formulaire est déduit de l'exemple YAML du catalogue (`catalog.js`), avec un mode JSON en complément.
+- Paramètres (`admin`) : valeurs sensibles repérées par le nom de clé et masquées (heuristique) ; les conserver est refusé si une adresse de destination change.
+- Middleware de type `plugin` : options chiffrées en base (y compris la copie du fichier dynamique) ; en clair dans `dynamic.yml` sur la cible (mode 600). La rotation des clés (`crypto:rotate`) ne les rechiffre pas.
+- Traefik télécharge les plugins à chaque démarrage : **sans accès Internet, il ne démarre pas** tant que des plugins sont installés.
+- Non géré : Traefik existant, `localPlugins`, plugins provider, `useUnsafe`/`mounts`/`envs`, `hash`.
+
 ## Limites connues
 
 - TCP/UDP : un port d'écoute par service (port amont par défaut) ; ajouter ou retirer un port recrée le service (courte coupure).

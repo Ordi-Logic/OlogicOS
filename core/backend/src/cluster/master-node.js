@@ -23,7 +23,7 @@ export function createMasterNode({ store, id, kind = 'primary', name = null, ver
   let state = 'standby'; let enforced = kind === 'secondary'; let started = false; let stopped = false;
   let allowSelf = true; // seulement au premier démarrage : un nœud supplanté par un autre processus de même identité ne lui reprend pas le bail
   let lastOk = 0; let expiredSince = null; let stableSince = null; let lastPresence = -Infinity; let readiness = { ready: true, reasons: [], warnings: [] };
-  let lease = null; let nodes = []; let timer = null; let ticking = null; let losing = null; let blockedLogged = false;
+  let lease = null; let nodes = []; let lastChange = null; let timer = null; let ticking = null; let losing = null; let blockedLogged = false;
   let suspendedUntil = -Infinity; let boots = [];
   let onChange = () => {};
   const me = { holder: id, bootId };
@@ -31,8 +31,9 @@ export function createMasterNode({ store, id, kind = 'primary', name = null, ver
   const become = (next, reason, extra = {}) => {
     if (state === next) return;
     state = next; expiredSince = null; stableSince = null; losing = null; lastPresence = -Infinity;
-    log.info?.({ node: id, kind, reason }, next === 'active' ? 'Ce nœud devient le maître actif' : 'Ce nœud passe en veille');
-    onChange(next, { reason, previous: lease?.previous ?? null, term: lease?.term ?? null, ...extra });
+    log.info?.(`${next === 'active' ? 'Ce nœud devient le maître actif' : 'Ce nœud passe en veille'} (${reason}).`);
+    lastChange = { reason, previous: lease?.previous ?? null, term: lease?.term ?? null };
+    onChange(next, { ...lastChange, ...extra });
   };
   const refreshEnforced = async () => { const list = await store.secondaries(); enforced = kind === 'secondary' || list.length > 0; return list; };
 
@@ -61,7 +62,7 @@ export function createMasterNode({ store, id, kind = 'primary', name = null, ver
     if (state !== 'active') return;
     if (!l) {
       await refreshEnforced();
-      if (!enforced) { lastOk = mono(); if (!blockedLogged) { blockedLogged = true; log.warn?.({ node: id }, 'Un autre maître utilise cette base (aucun maître secondaire désigné : ce nœud continue)'); } return; }
+      if (!enforced) { lastOk = mono(); if (!blockedLogged) { blockedLogged = true; log.warn?.('Un autre maître utilise cette base (aucun maître secondaire désigné : ce nœud continue)'); } return; }
       allowSelf = false; lease = await store.read(); become('standby', 'TAKEN'); return;
     }
     lease = l; lastOk = at;
@@ -127,9 +128,12 @@ export function createMasterNode({ store, id, kind = 'primary', name = null, ver
     timer.unref?.();
   }
 
+  let activations = 0; // chaque activation d'un serveur dans ce processus reçoit son propre exemplaire des modules (module-loader/scope.js)
   return {
+    get moduleScope() { return kind === 'secondary' || activations > 0 ? `master${activations}` : null; },
+    serverClosed() { activations++; },
     id, kind, name, bootId, store, tick,
-    get state() { return state; }, get enforced() { return enforced; }, get lease() { return lease; }, get readiness() { return readiness; },
+    get state() { return state; }, get enforced() { return enforced; }, get lease() { return lease; }, get lastChange() { return lastChange; }, get readiness() { return readiness; },
     /** Décide du rôle au démarrage, puis surveille le bail. Lève si la base est injoignable. */
     async start() {
       if (started) return state;
@@ -151,7 +155,7 @@ export function createMasterNode({ store, id, kind = 'primary', name = null, ver
     set onChange(fn) { onChange = fn; },
     /** Après l'arrêt du serveur lors d'une bascule volontaire : libère le bail au profit de `to`. */
     async release(to) {
-      try { await store.release({ ...me, to }); } catch (e) { log.warn?.({ err: e?.message }, 'Bail non libéré : il expirera seul'); }
+      try { await store.release({ ...me, to }); } catch (e) { log.warn?.(`Bail non libéré, il expirera seul (${e?.message})`); }
       allowSelf = false; become('standby', 'TRANSFER', { to });
     },
     /** Ce nœud ne prend plus le rôle pendant `ms` (activation ratée) : un autre maître a sa chance. */

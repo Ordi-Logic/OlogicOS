@@ -6,15 +6,16 @@ import Fastify from 'fastify';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { scopedUrl } from '../module-loader/scope.js';
 import { registerFrontend } from '../frontend.js';
 import { RELAY_PATH, createRelayClient } from './master-relay.js';
 
 /** Charge d'avance le code des modules (sans les enregistrer) : l'activation n'a plus à le lire ni à le compiler. */
-async function preloadModules(roots, log) {
+async function preloadModules(roots, log, scope) {
   for (const root of [roots].flat()) {
     for (const d of await readdir(root, { withFileTypes: true }).catch(() => [])) {
       if (!d.isDirectory() || d.name.startsWith('_')) continue;
-      await import(pathToFileURL(path.join(root, d.name, 'backend', 'index.js')).href).catch((e) => log.debug?.({ module: d.name, code: e.code }, 'Module non préchargé'));
+      await import(scopedUrl(pathToFileURL(path.join(root, d.name, 'backend', 'index.js')).href, scope)).catch((e) => log.debug?.({ module: d.name, code: e.code }, 'Module non préchargé'));
       await new Promise((r) => setImmediate(r)); // ne bloque pas le relais ni les services du satellite
     }
   }
@@ -42,7 +43,7 @@ export async function buildStandbyServer({ config, node, registerSecurityHeaders
     if (!RELAY_PATH.test(req.url ?? '')) return socket.destroy();
     return relay.upgrade(req, socket, head, req.socket.remoteAddress); // la passerelle temps réel n'utilise pas l'adresse du client
   });
-  app.addHook('onClose', async () => relay.close());
-  if (preload) app.addHook('onListen', async () => { void preloadModules(config.modulesDir, app.log); });
+  app.addHook('preClose', async () => { relay.close(); app.server.closeAllConnections(); }); // avant l'arrêt de l'écoute, qui attendrait les connexions ouvertes
+  if (preload) app.addHook('onListen', async () => { void preloadModules(config.modulesDir, app.log, node?.moduleScope ?? null); });
   return app;
 }

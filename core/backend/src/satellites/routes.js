@@ -6,20 +6,20 @@ const INSTALL_URL = 'https://raw.githubusercontent.com/Ordi-Logic/OlogicOS/main/
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 /** Commandes de déploiement d'un satellite (le jeton d'enrôlement n'y figure que s'il vient d'être émis). */
-export function deployCommands({ masterUrl, name, enrollToken, version, fingerprint = null }) {
+export function deployCommands({ masterUrl, name, enrollToken, version, fingerprint = null, secondary = false }) {
   const ver = version ? ` --version ${shq(version)}` : '';
   const pin = fingerprint ? ` --master-fingerprint ${shq(fingerprint)}` : '';
-  const args = `--role satellite --master-url ${shq(masterUrl)}${pin} --enroll-token ${shq(enrollToken)} --satellite-name ${shq(name)}${ver} -y`;
+  const args = `--role ${secondary ? 'secondary' : 'satellite'} --master-url ${shq(masterUrl)}${pin} --enroll-token ${shq(enrollToken)} --satellite-name ${shq(name)}${ver} -y`;
   const script = `curl -fsSLO ${INSTALL_URL}\nsudo bash install.sh --mode systemd ${args}`;
   const docker = `curl -fsSLO ${INSTALL_URL}\nsudo bash install.sh --mode docker ${args}`;
-  const compose = `OLOGICOS_MASTER_URL=${shq(masterUrl)}${fingerprint ? ` OLOGICOS_MASTER_FINGERPRINT=${shq(fingerprint)}` : ''} OLOGICOS_ENROLL_TOKEN=${shq(enrollToken)} docker compose -f docker-compose.satellite.yml up -d --build`;
+  const compose = `OLOGICOS_MASTER_URL=${shq(masterUrl)}${fingerprint ? ` OLOGICOS_MASTER_FINGERPRINT=${shq(fingerprint)}` : ''} OLOGICOS_ENROLL_TOKEN=${shq(enrollToken)} docker compose -f docker-compose.satellite.yml${secondary ? ' -f docker-compose.secondary.yml' : ''} up -d --build`;
   return { script, docker, compose };
 }
 
 const validMasterUrl = (u) => { try { const p = new URL(u); return p.protocol === 'https:' && !p.username && !p.password; } catch { return false; } };
 
 /** Routes d'administration des satellites (admin, auditées, jamais de jeton dans l'audit ni en relecture). */
-export async function satelliteRoutes(app, { service, hub, license, version, listInstances = async () => [], detachInstances = null, deployer = null, masterUpdate = null, channel = () => ({ port: 0, fingerprint: null, publicHost: '' }) }) {
+export async function satelliteRoutes(app, { service, hub, license, version, listInstances = async () => [], detachInstances = null, masters = null, deployer = null, masterUpdate = null, channel = () => ({ port: 0, fingerprint: null, publicHost: '' }) }) {
   const admin = { preHandler: app.requireRole('admin') };
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
   // Garde enterprise (même contrat que app.requireFeature, sans dépendre de l'encapsulation Fastify).
@@ -36,7 +36,7 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
       const pin = (req.body?.pin ?? req.query?.pin) !== false && (req.query?.pin) !== 'false';
       return { masterUrl: String(q).replace(/\/+$/, ''), fingerprint: pin ? ch.fingerprint : null };
     }
-    const host = ch.publicHost || String(req.headers.host ?? 'localhost').replace(/:\d+$/, '');
+    const host = ch.publicHost || req.raw?.relay?.via || String(req.headers.host ?? 'localhost').replace(/:\d+$/, '');
     return { masterUrl: `https://${host.includes(':') && !host.startsWith('[') ? `[${host}]` : host}:${ch.port}`, fingerprint: ch.fingerprint };
   };
   const wrap = (fn) => async (req, reply) => {
@@ -57,12 +57,12 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
 
   app.post('/api/system/satellites', {
     preHandler: [app.requireRole('admin'), feature],
-    schema: { body: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', maxLength: 60 }, siteLabel: { type: 'string', maxLength: 80 }, masterUrl: { type: 'string', maxLength: 300 }, pin: { type: 'boolean' } } } },
+    schema: { body: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', maxLength: 60 }, siteLabel: { type: 'string', maxLength: 80 }, masterUrl: { type: 'string', maxLength: 300 }, pin: { type: 'boolean' }, secondary: { type: 'boolean' } } } }, // `secondary` : commandes d'une machine prête à devenir maître secondaire
   }, wrap(async (req, reply) => {
     const { masterUrl, fingerprint } = target(req);
     const { satellite, enrollToken } = await service.create(req.body);
     audit(req, 'satellite.create', { target: { type: 'satellite', id: String(satellite._id) }, meta: { name: satellite.name } });
-    return reply.code(201).send({ satellite: view(satellite), enrollToken, deploy: deployCommands({ masterUrl, name: satellite.name, enrollToken, version, fingerprint }) });
+    return reply.code(201).send({ satellite: view(satellite), enrollToken, deploy: deployCommands({ masterUrl, name: satellite.name, enrollToken, version, fingerprint, secondary: req.body.secondary === true }) });
   }));
 
   // Déploiement poussé : cibles = hôtes Linux (SSH fédéré) et hôtes Docker déjà déclarés (sans secret).
@@ -95,7 +95,7 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
     if (!s) throw new SatelliteError('NOT_FOUND', 404);
     const enrollToken = await service.issueEnrollToken(req.params.id);
     audit(req, 'satellite.enroll_token', { target: { type: 'satellite', id: req.params.id } });
-    return { enrollToken, deploy: deployCommands({ masterUrl, name: s.name, enrollToken, version, fingerprint }) };
+    return { enrollToken, deploy: deployCommands({ masterUrl, name: s.name, enrollToken, version, fingerprint, secondary: s.masterCapable === true }) };
   }));
 
   // Mise à jour pilotée : le satellite passe à la version du maître (release officielle, SHA-256, retour arrière si la reconnexion échoue).
@@ -136,6 +136,7 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
   }));
 
   app.post('/api/system/satellites/:id/revoke', { ...admin, schema: idParam }, wrap(async (req) => {
+    await masters?.remove(req.params.id); // refusé s'il est le maître actif ; efface les secrets partagés s'il est en ligne
     const s = await service.revoke(req.params.id);
     hub.disconnect(req.params.id);
     audit(req, 'satellite.revoke', { target: { type: 'satellite', id: req.params.id }, meta: { name: s.name } });
@@ -150,6 +151,7 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
       if (!req.query?.detach || !detachInstances) throw Object.assign(new SatelliteError('SATELLITE_IN_USE', 409), { count: used.length });
       detached = await detachInstances(req.params.id);
     }
+    await masters?.remove(req.params.id);
     await service.remove(req.params.id);
     hub.disconnect(req.params.id);
     audit(req, 'satellite.delete', { target: { type: 'satellite', id: req.params.id }, meta: detached ? { detachedInstances: detached } : undefined });

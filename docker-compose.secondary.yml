@@ -1,0 +1,12 @@
+# OlogicOS — MAÎTRE SECONDAIRE : à combiner avec docker-compose.satellite.yml (docs/maitre-secondaire.md).
+#   docker compose -f docker-compose.satellite.yml -f docker-compose.secondary.yml up -d --build
+# Tant qu'il n'est pas désigné dans la console (Satellites), ce nœud fonctionne comme un simple satellite.
+services:
+  satellite:
+    ports:
+      - "${OLOGICOS_PORT:-3000}:3000"                      # interface web, accessible en tout temps
+      - "${OLOGICOS_SATELLITE_PUBLISH_PORT:-3001}:3001"    # canal des satellites (TLS), ouvert quand ce nœud est le maître actif
+    environment:
+      OLOGICOS_ROLE: secondary
+      OLOGICOS_SATELLITE_PORT: "3001"
+      TRUST_PROXY: ${TRUST_PROXY:-}

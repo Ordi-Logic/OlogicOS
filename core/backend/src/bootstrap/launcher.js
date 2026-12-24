@@ -8,6 +8,7 @@ import { readRuntimeConfig, resolveMongo, runtimeFile, redactMongoUri } from './
 import { ensureSetupToken } from '../setup/token.js';
 import { isSetupCompleted, markSetupPending } from '../setup/state.js';
 import { testMongo } from '../routes/setup.js';
+import { scopingSupported } from '../module-loader/scope.js';
 
 const HEX64 = /^[0-9a-fA-F]{64}$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -99,7 +100,10 @@ export async function launch({ env = process.env, log = console, buildServer, bu
     node = n; nodeKey = key;
     return n;
   }
-  const swapOut = async (ms = closeMs) => { clearInterval(timer); timer = null; const old = current; current = null; builtFor = null; switched = true; await closeWithin(old, ms, stuck); };
+  const swapOut = async (ms = closeMs) => { clearInterval(timer); timer = null; const old = current; const was = builtFor; current = null; builtFor = null; switched = true;
+    await closeWithin(old, ms, stuck);
+    if (was === 'active') node?.serverClosed();
+  };
   /** Activation impossible (module, port…) : un autre maître peut prendre le relais ; nouvel essai plus tard. */
   async function failed(e) {
     log.error?.(`Changement de rôle impossible : ${e.message}`);
@@ -130,6 +134,8 @@ export async function launch({ env = process.env, log = console, buildServer, bu
     if (ok) {
       const n = await ensureNode(config, dataDir);
       const state = n?.state ?? 'active';
+      // Node trop ancien pour isoler l'état des modules d'une activation à l'autre : on repart d'un processus neuf.
+      if (n && switched && state === 'active' && n.moduleScope && !scopingSupported()) { exit(1); return; }
       const app = state === 'active' ? await buildServer({ config, setup, ...(n ? { node: n } : {}) }) : await buildStandbyServer({ config, node: n });
       current = await listen(app); builtFor = state;
       log.info?.(`OlogicOS démarré${state === 'active' ? '' : ' en veille (relais vers le maître actif)'} (${redactMongoUri(config.mongoUri)}, source : ${mongo.source}).`);

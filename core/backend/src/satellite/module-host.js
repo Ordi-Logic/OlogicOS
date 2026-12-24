@@ -25,7 +25,7 @@ const unavailable = () => { throw new Error('UNAVAILABLE_ON_SATELLITE'); };
  * distante, un bus qui relaie au maître et les vrais connecteurs locaux du site) et exécute leurs jobs.
  * Aucun secret au repos : les instances déchiffrées n'existent qu'en mémoire, envoyées par le maître à chaque exécution.
  */
-export function createModuleHost({ modulesDir, send, call, log = console, env = process.env, spoolFile = null, dataDir = null }) {
+export function createModuleHost({ modulesDir, send, call, log = console, env = process.env, spoolFile = null, dataDir = null, scope = null, denyPorts = [] }) {
   const registry = new Map();
   const relayAudits = new Map(); // relayId -> entrées d'audit collectées pendant une requête relayée
   const big = new Map(); // id -> { buf, timer } : grosses réponses en attente d'être tirées par le maître
@@ -62,7 +62,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
   const storage = createStorageHost({ dataDir, send });
   // Sites HTTP(S) hébergés par le satellite : sockets locales au site, plage de ports propre à l'agent (OLOGICOS_SERVER_PORT_RANGE).
   const range = portRange(env.OLOGICOS_SERVER_PORT_RANGE);
-  const listeners = createListenerManager({ log, policy: { minPort: range.min, maxPort: range.max, denyPorts: [27017, 27018, 5432, 3306] } });
+  const listeners = createListenerManager({ log, policy: { minPort: range.min, maxPort: range.max, denyPorts: [27017, 27018, 5432, 3306, ...denyPorts] } });
   const sshServer = createSshServerService(); // SSH/SFTP local au site : seul le protocole est ici, l'identité passe par le pont `users`
   const bridges = {
     storage: createLocalServeStorage({ svc, base: storage.service, dataDir }),
@@ -115,7 +115,7 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
           if (typeof h === 'string') { try { req.currentUser = JSON.parse(Buffer.from(h, 'base64').toString('utf8')); } catch { /* anonyme */ } }
         });
         await refreshInstalled(moduleId).catch(() => {}); // amorce l'index (modules sans `instances:read` : refusé, ignoré)
-        await loadModules({ app, modulesDir, registry, bus, crypto, db, getInstance, connectors, include: [moduleId], toolRuntime, bridges, clientMessages, listeners, sshServer });
+        await loadModules({ app, modulesDir, registry, bus, crypto, db, getInstance, connectors, include: [moduleId], toolRuntime, bridges, clientMessages, listeners, sshServer, scope });
         const entry = registry.get(moduleId);
         if (entry?.status !== 'loaded') throw new Error('MODULE_UNAVAILABLE');
         return entry;

@@ -11,7 +11,7 @@ export function createSatelliteListener({ config, dataDir = null, log = console 
   let relay = null; // requêtes des autres maîtres (cluster/master-relay.js) : chemins `/relay/…`, signés
   const server = https.createServer({ cert: tls.cert, key: tls.key, minVersion: 'TLSv1.2' }, (req, res) => { if (relay?.request(req, res)) return; res.statusCode = 404; res.setHeader('content-type', 'text/plain'); res.end('Not found'); });
   server.requestTimeout = 30_000; server.headersTimeout = 10_000;
-  const io = new Server(server, { path: '/socket.io', transports: ['websocket'], maxHttpBufferSize: 10 * 1024 * 1024, serveClient: false, destroyUpgrade: false });
+  const io = new Server(server, { path: '/socket.io', transports: ['websocket'], maxHttpBufferSize: 10 * 1024 * 1024, serveClient: false, destroyUpgrade: false, pingInterval: 10_000, pingTimeout: 15_000 /* maître arrêté net : détecté avant l'expiration de son bail */ });
   server.on('upgrade', (req, socket, head) => { if (!relay?.upgrade(req, socket, head) && !/^\/socket\.io(\/|\?|$)/.test(req.url ?? '')) socket.destroy(); });
   let listening = false;
 

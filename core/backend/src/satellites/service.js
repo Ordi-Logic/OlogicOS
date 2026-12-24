@@ -16,6 +16,9 @@ export const toPublic = (s, { online = false, masterVersion = null } = {}) => ({
   modulesSync: s.modulesSync ? { status: s.modulesSync.status, code: s.modulesSync.code ?? null, at: s.modulesSync.at } : null,
   /** Hôte Docker déclaré lié (mise à jour du conteneur pilotée par le maître) : booléen + id d'instance, aucun secret. */
   dockerHostId: s.dockerHostId ?? null,
+  /** Installé en mode « maître secondaire » ; rôle attribué par la console (jamais l'URI MongoDB, seulement sa présence). */
+  masterCapable: s.masterCapable === true,
+  masterRole: s.masterRole?.enabled ? { priority: s.masterRole.priority, channelUrl: s.masterRole.channelUrl, ownMongoUri: Boolean(s.masterRole.mongoUri) } : null,
   /** Dernier déploiement poussé depuis la console : `{ step, status, percent, kind, target, code, at }` ou null. */
   deploy: s.deploy ?? null,
 });

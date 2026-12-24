@@ -21,7 +21,7 @@ export const healthFile = (dataDir) => path.join(dataDir, 'health.json');
  * officielles, dont l'archive est vérifiée par SHA-256 ; en cas d'échec du contrôle de santé (reconnexion au maître), retour arrière.
  * Docker : webhook uniquement (UPDATER_DOCKER_WEBHOOK_URL), comme le cœur.
  */
-export function createSelfUpdater({ dataDir, env = process.env, log = console, send = () => {}, version, rootDir = ROOT, options = {}, isLinked = () => true }) {
+export function createSelfUpdater({ dataDir, env = process.env, log = console, send = () => {}, version, rootDir = ROOT, options = {}, isLinked = () => true, frontend = false }) {
   const repo = REPO_RE.test(env.OLOGICOS_SATELLITE_UPDATE_REPO ?? '') ? env.OLOGICOS_SATELLITE_UPDATE_REPO : DEFAULT_REPO;
   let channel = 'stable';
   const settings = {
@@ -41,10 +41,10 @@ export function createSelfUpdater({ dataDir, env = process.env, log = console, s
       updaterHealthFile: healthFile(dataDir),
       supervised: env.OLOGICOS_SUPERVISED === '1', imageId: env.OLOGICOS_IMAGE_ID ?? '', buildsDir: env.OLOGICOS_BUILDS_DIR || '/srv/ologicos',
   };
-  // Modules synchronisés par le maître : même moteur de lot, sans interface à compiler ; dépôts choisis par l'environnement du satellite.
+  // Modules synchronisés par le maître : même moteur de lot, sans interface à compiler (sauf maître secondaire) ; dépôts choisis par l'environnement du satellite.
   let lastBatch = null;
   const catalog = createModuleCatalog({
-    dataDir, state, log, config, rootDir, frontend: false, timers: false, history: createHistory({}),
+    dataDir, state, log, config, rootDir, frontend, timers: false, history: createHistory({}),
     source: createSource({ repos: resolveRepos(env), getToken: () => env.OLOGICOS_GITHUB_TOKEN || null }),
     emitProgress: (p) => { if (p.status !== 'running') { lastBatch = { status: p.status, code: p.status === 'failed' ? p.message : null }; void announce(); } },
     ...(options.catalog ?? {}),

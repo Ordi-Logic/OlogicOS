@@ -1,6 +1,6 @@
 # Déploiement Docker (module `docker-manager`)
 
-Depuis le Workspace : **+ Déployer** → 3 onglets (Conteneur · Stack Compose · Modèles) puis console de progression. Depuis le Co-Pilote : outils MCP `docker_manager_deploy_container` et `docker_manager_deploy_compose_stack` (validation humaine obligatoire, `destructive`). Rôles `admin` / `operator` uniquement.
+Depuis le Workspace : **+ Déployer** → Conteneur ou Stack Compose, puis console de progression. L'onglet Modèles renvoie au [catalogue d'applications](catalogue-applications.md). Depuis le Co-Pilote : outils MCP `docker_manager_deploy_container` et `docker_manager_deploy_compose_stack` (validation humaine obligatoire, `destructive`). Rôles `admin` / `operator` uniquement.
 
 ## Moteur
 Le module passe par le connecteur cœur `docker` (dockerode : tunnel SSH, socket local, TCP/TLS) : pull avec progression par couche, création, démarrage, puis vérification d'état à 3 s. Les stacks Compose sont interprétées nativement (aucune CLI, aucun fichier temporaire) et étiquetées `com.docker.compose.project|service` + `ologicos.managed=true`, ce qui les rend visibles dans l'onglet Conteneurs. Redéploiement : seuls les services dont la configuration a changé (label `ologicos.config-hash`) sont recréés ; les services retirés du YAML sont supprimés.

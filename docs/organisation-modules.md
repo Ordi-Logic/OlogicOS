@@ -4,7 +4,7 @@ Les modules sont répartis dans des dossiers racine selon leur niveau. Depuis la
 
 | Dossier | Contenu |
 | :--- | :--- |
-| `modules/` | Modules requis par le système, pour tous (+ `_template`) : system-health, file-manager, file-editor, ologicos-copilot, incident-center, docker-manager, linux-host-monitor, module-catalog. |
+| `modules/` | Modules requis par le système, pour tous (+ `_template`) : system-health, file-manager, file-editor, ologicos-copilot, incident-center, docker-manager, linux-host-monitor, module-catalog, app-catalog. |
 | `modules-homelab/` | Modules orientés homelab (médias, DNS, domotique, virtualisation, FTP, serveur Web…). |
 | `modules-pro/` | Modules professionnels (réseau, bases de données, rapports, automatisation, SFTP/SMB/NFS/TFTP, SSH bastion, IPMI…). |
 | `modules-enterprise/` | Modules Enterprise (vide pour l'instant). |

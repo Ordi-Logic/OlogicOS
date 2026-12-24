@@ -95,3 +95,5 @@
 - [ ] **Tailscale**
 - [ ] **Crafty 4**
 - [ ] **Remote support** Fork de RustDesk
+- [ ] **Catalogue d'applications** : Ajouter les « community scripts » Proxmox (mode installation seulement).
+  - *À valider sur de vraies machines* : Proxmox (LXC) et Windows Server.

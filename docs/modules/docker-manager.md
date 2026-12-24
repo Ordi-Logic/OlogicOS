@@ -20,7 +20,7 @@ Supervision/administration d'hôtes Docker (1 instance = 1 hôte ; un swarm = pl
 
 ## Déploiement (conteneur, stack Compose, modèles)
 Détails : `docs/docker-deploiement.md`. Moteur natif via le connecteur `docker` (pull, create, start) : **pas de CLI `docker compose`, pas de fichier temporaire**.
-- Routes `containers/deploy`, `stacks/validate|deploy|saved`, `images/check` (admin/operator) ; `GET /templates` (catalogue, `backend/templates.js`). Déploiement = 202 `{deployId}` + progression privée `docker-manager.deploy-progress` (`emitToUser`, jamais de valeur d'env). 1 déploiement à la fois par instance (409 `deploy_in_progress`), 15 min max.
+- Routes `containers/deploy`, `stacks/validate|deploy|saved`, `images/check` (admin/operator). Déploiement = 202 `{deployId}` + progression privée `docker-manager.deploy-progress` (`emitToUser`, jamais de valeur d'env). 1 déploiement à la fois par instance (409 `deploy_in_progress`), 15 min max.
 - Sécurité (`deploy-validate.js`, `compose.js`) : bind mounts refusés sauf racines `deployAllowedBindRoots` ; socket Docker seulement avec `allowDockerSocketMount` ; réseau `host` seulement avec `allowHostNetwork` ; refus de `build`, `privileged`, `devices`, `pid/ipc`, `cap_add` sensibles. Sous-ensemble Compose documenté ; interpolation appliquée aux valeurs, pas au YAML brut.
 - Stacks : collection `stacks` ; valeurs `isSecret` chiffrées (AAD `stack:<instanceId>:<stack>:<clé>`), masquées `********` en lecture, réutilisées au redéploiement. **Non couvertes par `crypto:rotate`** (les anciennes clés restent déchiffrables par `payload.v`).
 - Outils MCP `docker_manager_deploy_container` / `docker_manager_deploy_compose_stack` : `destructive`, synchrones (≤ 5 min), sans secret dans le résultat ni l'audit.

@@ -25,7 +25,7 @@ const CHALLENGE_TTL_S = 300;
 const MAX_2FA_ATTEMPTS = 5;
 // Plafonds d'échecs par compte : les défis étant renouvelables avec le mot de passe, le plafond par défi ne suffit pas.
 const ACCOUNT_2FA_LIMITS = [{ max: 10, windowMs: 15 * 60_000 }, { max: 50, windowMs: 24 * 3600_000 }];
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/providers', '/api/auth/login/2fa', '/api/auth/login/2fa/duo', '/api/auth/login/2fa/duo/status', '/api/auth/refresh', '/api/auth/logout', '/api/sso/service-login']);
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/health/active', '/api/node', '/api/auth/login', '/api/auth/providers', '/api/auth/login/2fa', '/api/auth/login/2fa/duo', '/api/auth/login/2fa/duo/status', '/api/auth/refresh', '/api/auth/logout', '/api/sso/service-login']);
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 export const publicUser = (u) => ({

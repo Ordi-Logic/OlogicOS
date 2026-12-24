@@ -35,7 +35,7 @@ async function healthy() {
   }
   try {
     const res = await fetch(p.healthUrl, { signal: AbortSignal.timeout(3000) });
-    return res.ok && (await res.json())?.status === 'ok';
+    return res.ok && ['ok', 'standby'].includes((await res.json())?.status);
   } catch { return false; }
 }
 

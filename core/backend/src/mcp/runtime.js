@@ -381,6 +381,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       ...CORE_TOOLS.filter((t) => roleAllows(principal, t) && (!principal.readOnly || t.readOnly)).map((t) => ({ name: t.name, moduleId: null, description: t.description, inputSchema: t.inputSchema, readOnly: t.readOnly, destructive: t.destructive })),
       ...[...T().tools.values()].filter((t) => visible(principal, t)).map((t) => ({
         name: t.def.name, moduleId: t.moduleId, description: t.def.description, inputSchema: t.def.inputSchema, readOnly: t.readOnly, destructive: t.destructive,
+        ...(t.noInstance ? { noInstance: true } : {}),
         ...(t.approvalSecrets ? { approvalSecrets: t.approvalSecrets } : {}),
         ...(t.verify ? { verify: t.verify } : {}),
       })),

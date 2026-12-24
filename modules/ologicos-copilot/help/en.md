@@ -33,7 +33,7 @@ Question field and suggestions.
 | Provider type | `ollama`, `openai-compatible` or `anthropic`. |
 | Base URL, API key, model | Access to the model. Over HTTP the key travels in clear text. |
 | Temperature | 0.2 by default; lower = more stable. |
-| Context window | 32768 by default with Ollama. Too small and tools get dropped. |
+| Context window | 32768 by default with Ollama. Too small and tools get dropped, and older results are summarised during a long request. |
 | Fallback model | Used after a retry without success. |
 | Max tool iterations | Tool rounds per answer (8). |
 | Require human approval | Recommended: keep enabled. |

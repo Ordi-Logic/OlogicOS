@@ -33,7 +33,7 @@ Champ de question et suggestions.
 | Type de fournisseur | `ollama`, `openai-compatible` ou `anthropic`. |
 | URL de base, clé d'API, modèle | Accès au modèle. En HTTP la clé transite en clair. |
 | Température | 0,2 par défaut ; plus bas = plus stable. |
-| Fenêtre de contexte | 32768 par défaut avec Ollama. Trop petite, des outils sont écartés. |
+| Fenêtre de contexte | 32768 par défaut avec Ollama. Trop petite, des outils sont écartés et les anciens résultats sont résumés pendant une longue demande. |
 | Modèle de secours | Utilisé après un nouvel essai sans succès. |
 | Itérations d'outils max | Nombre de tours d'outils par réponse (8). |
 | Exiger une approbation humaine | Recommandé : laisser activé. |

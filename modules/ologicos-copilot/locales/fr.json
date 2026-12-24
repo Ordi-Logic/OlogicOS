@@ -576,6 +576,7 @@
       "edit": "Modifier",
       "remove": "Supprimer",
       "metrics": "Qualité sur 30 jours",
+      "heaviest": "Outils les plus volumineux (caractères lus par le modèle)",
       "noMetrics": "Aucune mesure pour le moment.",
       "checks": {
         "routing": "Routage",

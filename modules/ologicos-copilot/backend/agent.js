@@ -1,7 +1,8 @@
 import { findInstance, CORE_INSTANCE_TOOLS } from './instance-ref.js';
 import { providerOf } from './providers/index.js';
 import { buildCatalog, scopeOf, toLlmTools, llmSchema } from './tools.js';
-import { fitContext } from './context.js';
+import { fitContext, fitLoop, requestCost, estimateTokens, hasRoom, resultLimit } from './context.js';
+import { compactResult, digestResult, projectResult } from './compact.js';
 import { callKey, admitsFailure, failureNotice, verifyAction, chatWithRetry, MAX_CONSECUTIVE_FAILURES } from './reliability.js';
 import { clarifyForm, clarifyNote } from './workflow/steps/clarify-step.js';
 import { planOf } from './workflow/steps/plan-step.js';
@@ -136,11 +137,15 @@ export async function runAgent({
   const syncSession = () => { if (!routed) return; session.tools = mergeSessionTools(sessionTools, [...active.keys()].filter((n) => !active.get(n)?.virtual && !viaModule.has(n) && !sessionTools.includes(n)).concat(toolsUsed)); };
   // Outils modificateurs chargés automatiquement pendant la réponse en cours : le modèle n'en a pas encore vu le schéma.
   const awaitingSchema = new Set();
+  const evicted = new Set(); // retirés faute de place : rechargés seulement si le modèle les demande
+  let roomFor = () => true; // défini une fois la requête construite
   /** Module identifié en cours de tour (outil chargé ou appelé, instance visée) : charge le reste de ses outils, hors budget. */
   const expandModule = (id) => {
     if (!routed || !expandable(id)) return;
     rememberModule(id);
-    const added = moduleTools(id).filter((t) => !active.has(t.name));
+    const added = moduleTools(id).filter((t) => !active.has(t.name) && !evicted.has(t.name));
+    // Un module entier ne doit pas chasser les résultats déjà obtenus : sans place, ses outils se chargent un par un.
+    if (added.length && !roomFor(added)) return;
     for (const t of added) {
       active.set(t.name, t); viaModule.add(t.name);
       if (!t.readOnly) awaitingSchema.add(t.name);
@@ -260,10 +265,29 @@ export async function runAgent({
   // Fenêtre du modèle : on écarte d'abord les outils venus du module entier, puis ceux de la session, puis le vieil historique.
   const past = [...history];
   const droppable = [...[...viaModule].reverse(), ...sessionTools].filter((n) => !BASE_TOOLS.includes(n));
-  const fit = fitContext({ contextWindow: chatConfig.contextWindow, system, active: (active = new Map(active)), history: past, userText, droppable, schemaOf: (t) => ({ name: t.name, description: t.description, parameters: llmSchema(t) }) });
+  const schemaOf = (t) => ({ name: t.name, description: t.description, parameters: llmSchema(t) });
+  const { contextWindow } = chatConfig;
+  const fit = fitContext({ contextWindow, system, active: (active = new Map(active)), history: past, userText, droppable, schemaOf });
+  for (const n of fit.droppedTools) evicted.add(n);
   if (fit.droppedTools.length || fit.droppedMessages) step('context', 'ok', { dropped: fit.droppedTools.length, droppedMessages: fit.droppedMessages, tokens: { in: fit.estimated, out: 0, estimated: true } });
   if (fit.droppedTools.length) active.set(REQUEST_TOOL, requestToolDef);
   const messages = [...past, { role: 'user', content: userText }];
+  let pastCount = past.length; let tokenRatio = 1; // tokens comptés par le fournisseur / estimés
+  const lightened = { digested: 0, dropped: fit.droppedTools.length, droppedMessages: fit.droppedMessages };
+  const maxResult = resultLimit(contextWindow);
+  roomFor = (tools) => hasRoom({ contextWindow, used: requestCost({ system, messages, active, schemaOf }) * tokenRatio, tokens: tools.reduce((a, t) => a + estimateTokens(schemaOf(t)), 0) * tokenRatio });
+  /** Allège la requête avant de rappeler le modèle : résultats anciens, outils inutilisés, vieil historique. */
+  const lighten = () => {
+    if (!contextWindow) return;
+    const unused = [...viaModule].reverse().filter((n) => !toolsUsed.includes(n));
+    const f = fitLoop({ contextWindow, system, messages, active, past: pastCount, droppable: unused, schemaOf, ratio: tokenRatio });
+    if (!f.digested && !f.droppedTools.length && !f.droppedMessages) return;
+    pastCount -= f.droppedMessages;
+    for (const n of f.droppedTools) evicted.add(n);
+    if (f.droppedTools.length && extraLeft > 0) active.set(REQUEST_TOOL, requestToolDef);
+    lightened.digested += f.digested; lightened.dropped += f.droppedTools.length; lightened.droppedMessages += f.droppedMessages;
+    step('context', 'ok', { ...lightened, tokens: { in: f.estimated, out: 0, estimated: true } });
+  };
   const maxIter = exec?.maxToolIterations ?? config.maxToolIterations;
   const usage = { in: 0, out: 0 };
   let iterations = 0; let status = 'done'; let finalText = '';
@@ -308,9 +332,7 @@ export async function runAgent({
   const failedCalls = new Set(); let failures = 0; const unresolved = new Map(); let pendingPlan = null; let planRejected = false;
   const read = (tool, args) => ctx.mcp.callTool(tool, args, { ...scope, readOnly: true, signal });
 
-  /** Lit le résultat d'un outil local (formulaire) : objet, ou {} s'il est illisible. */
-  const parsed = (text) => { try { return JSON.parse(text); } catch { return {}; } };
-
+  /** Exécute un appel → { value (masquée), message : contenu pour le modèle et, si le résultat peut être allégé, `digest` / `shorten` }. */
   async function executeCall(tc) {
     unwrapDispatcherCall(tc);
     const { def, error: unavailable } = resolveCall(tc.name);
@@ -326,10 +348,16 @@ export async function runAgent({
     emit('tool-executing', { callId: tc.id, name: tc.name, moduleId: part.moduleId, args: argsMasked, instanceId: tc.args?.instanceId ?? null });
 
     const finish = (st, value, durationMs = 0) => {
-      const text = scrub(boundedJson(redactDeep(value)));
-      Object.assign(part, { status: st, durationMs, result: text });
+      const safe = redactDeep(value);
+      const text = scrub(boundedJson(safe)); // interface et base : format d'origine
+      const forModel = st === 'ok' ? projectResult(tc.name, tc.args, safe) : safe;
+      const shorten = (max) => scrub(compactResult(forModel, max));
+      const content = shorten(maxResult);
+      Object.assign(part, { status: st, durationMs, result: text, chars: content.length });
       emit('tool-result', { callId: tc.id, status: st, durationMs, result: text, ...(part.approval ? { approval: part.approval } : {}) });
-      return text;
+      // Échecs, actions et réponses de l'utilisateur restent entiers : le compte rendu en dépend.
+      const lossy = st === 'ok' && def?.readOnly && !def.virtual;
+      return { value: safe, message: { content, ...(lossy ? { shorten, digest: scrub(digestResult(forModel)) } : {}) } };
     };
 
     if (unavailable) return finish('error', unavailable);
@@ -361,8 +389,8 @@ export async function runAgent({
     if (!def.readOnly && (pendingPlan || planRejected)) {
       if (pendingPlan) {
         const plan = pendingPlan; pendingPlan = null;
-        const answer = parsed(await executeCall({ id: `${tc.id}-plan`, name: 'copilot_ask_user', args: plan.form }));
-        planRejected = answer.answers?.go !== plan.go;
+        const { value: answer } = await executeCall({ id: `${tc.id}-plan`, name: 'copilot_ask_user', args: plan.form });
+        planRejected = answer?.answers?.go !== plan.go;
       }
       if (planRejected) return finish('rejected', { error: 'plan_rejected', message: 'The user did not approve the plan: nothing that modifies the infrastructure was executed. Do not retry; ask what they want to change.' });
     }
@@ -458,8 +486,8 @@ export async function runAgent({
   if (interactive && localTools?.has('copilot_ask_user')) {
     const clarify = clarifyForm(intent, language);
     if (clarify) {
-      const answer = parsed(await executeCall({ id: 'clarify', name: 'copilot_ask_user', args: clarify.form }));
-      messages[messages.length - 1].content += clarifyNote(answer.answers, clarify.labels, language);
+      const { value: answer } = await executeCall({ id: 'clarify', name: 'copilot_ask_user', args: clarify.form });
+      messages[messages.length - 1].content += clarifyNote(answer?.answers, clarify.labels, language);
     }
     const plan = mode !== 'readonly' ? planOf(intent, language) : null;
     if (plan && localTools.has('copilot_update_tasks')) {
@@ -473,6 +501,8 @@ export async function runAgent({
   for (;;) {
     if (signal?.aborted) { status = 'cancelled'; break; }
     awaitingSchema.clear(); // les outils chargés jusqu'ici partent avec leur schéma dans cette requête
+    if (iterations > 0) lighten();
+    const sent = requestCost({ system, messages, active, schemaOf });
     const llmTools = toLlmTools(active);
     const broken = failures >= MAX_CONSECUTIVE_FAILURES;
     // La correction d'un échec passé sous silence ne doit rien relancer (ni une action refusée) : sans outils.
@@ -493,6 +523,8 @@ export async function runAgent({
       step('synthesis', 'error', { model: activeConfig.modelName, durationMs: Date.now() - turnStart, code: e.code ?? 'LLM_ERROR' });
       throw e;
     }
+    // Jamais sous 1 : certains fournisseurs ne comptent pas la part déjà en cache.
+    if (allowTools && r.usage?.in > sent) tokenRatio = Math.min(2, r.usage.in / sent);
     usage.in += r.usage?.in ?? 0; usage.out += r.usage?.out ?? 0;
     if (!r.toolCalls.length || !allowTools) {
       const estimated = !r.usage?.out;
@@ -523,8 +555,12 @@ export async function runAgent({
     const last = r.toolCalls.length - 1;
     for (const [i, tc] of r.toolCalls.entries()) {
       if (signal?.aborted) { status = 'cancelled'; break; }
-      const text = await executeCall(tc);
-      messages.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: text + (i !== last ? '' : failures >= MAX_CONSECUTIVE_FAILURES ? BROKEN_NOTICE : iterations + 1 >= maxIter ? LIMIT_NOTICE : '') });
+      const { message } = await executeCall(tc);
+      const notice = i !== last ? '' : failures >= MAX_CONSECUTIVE_FAILURES ? BROKEN_NOTICE : iterations + 1 >= maxIter ? LIMIT_NOTICE : '';
+      messages.push({
+        role: 'tool', toolCallId: tc.id, name: tc.name, ...message, content: message.content + notice,
+        ...(message.shorten && notice ? { shorten: (max) => message.shorten(Math.max(200, max - notice.length)) + notice } : {}), // l'avis survit au raccourcissement
+      });
     }
     if (status === 'cancelled') break;
     iterations += 1;

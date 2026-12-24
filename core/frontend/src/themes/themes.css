@@ -2,6 +2,9 @@
 
 /* Les classes utilisées par les modules (ui/*.tsx) doivent être générées. */
 @source "../../../../modules";
+@source "../../../../modules-homelab";
+@source "../../../../modules-pro";
+@source "../../../../modules-enterprise";
 @source "../../e2e/fixtures";
 
 /* Tokens sémantiques → utilitaires Tailwind : bg-hud-surface, text-hud-primary, border-hud-accent, shadow-hud-glow… */

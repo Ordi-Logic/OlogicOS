@@ -5,7 +5,7 @@ import { ConnectorError, redact } from './errors.js';
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']);
 
 /**
- * Client REST générique : certificats auto-signés / CA privée par appel, jetons mis en cache
+ * Client REST générique : certificats auto-signés / CA privée / certificat client (mTLS) par appel, jetons mis en cache
  * (avec renouvellement automatique sur 401), taille et durée bornées, pas de redirection suivie.
  * C'est ce client — appelé côté serveur depuis les routes/jobs d'un module — qui remplace un proxy
  * navigateur : il n'existe volontairement aucun proxy HTTP générique exposé aux utilisateurs.
@@ -15,12 +15,15 @@ export function createRestConnector({ defaultTimeoutMs: initialTimeoutMs = 15_00
   const agents = new Map();
   const tokens = new Map(); // cacheKey → { token, expiresAt, pending }
 
-  function agentFor({ insecure = false, ca } = {}) {
-    const key = `${insecure ? 1 : 0}:${ca ? createHash('sha256').update(ca).digest('hex') : ''}`;
+  const digest = (v) => (v ? createHash('sha256').update(v).digest('hex') : '');
+
+  function agentFor({ insecure = false, ca, cert, key: clientKey } = {}) {
+    // Le certificat client fait partie de la clé : deux identités ne partagent jamais une connexion.
+    const key = `${insecure ? 1 : 0}:${digest(ca)}:${digest(cert)}:${digest(clientKey)}`;
     let a = agents.get(key);
     if (!a) {
       // Pool keep-alive par origine (sessions TLS réutilisées) : jusqu'à 50 sockets, inactifs conservés 30 s.
-      a = new Agent({ connect: { rejectUnauthorized: !insecure, ...(ca ? { ca } : {}) }, connections: 50, pipelining: 1, keepAliveTimeout: 30_000, keepAliveMaxTimeout: 60_000 });
+      a = new Agent({ connect: { rejectUnauthorized: !insecure, ...(ca ? { ca } : {}), ...(cert && clientKey ? { cert, key: clientKey } : {}) }, connections: 50, pipelining: 1, keepAliveTimeout: 30_000, keepAliveMaxTimeout: 60_000 });
       agents.set(key, a);
     }
     return a;

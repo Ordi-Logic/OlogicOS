@@ -91,7 +91,7 @@
 - [ ] **SFTPGo**
 - [ ] **MQTT** : Publish et abonnement
 - [ ] **DIDWW**
-- [ ] **Kubernetes** K3S ou K8S
+- [x] **Kubernetes** K3S ou K8S
 - [ ] **Tailscale**
 - [ ] **Crafty 4**
 - [ ] **Remote support** Fork de RustDesk

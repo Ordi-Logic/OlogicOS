@@ -1021,7 +1021,8 @@
         "ROLLBACK_FAILED": "Échec du retour arrière : intervention manuelle requise sur l’hôte Docker.",
         "TAG_INVALID": "Version cible invalide.",
         "INVALID_DOCKER_HOST": "Hôte Docker inconnu.",
-        "DEPLOY_FAILED": "Le déploiement a échoué."
+        "DEPLOY_FAILED": "Le déploiement a échoué.",
+        "SECONDARY_SSH_ONLY": "Un maître secondaire ne se déploie que sur un hôte Linux (SSH)."
       },
       "update": "Mettre à jour",
       "updateState": {
@@ -2284,6 +2285,7 @@
       "LICENSE_FEATURE_REQUIRED": "Licence Enterprise (satellites et cluster) requise.",
       "NOT_FOUND": "Maître introuvable.",
       "generic": "Une erreur est survenue. Réessayez."
-    }
+    },
+    "deploySecondaryHint": "L'installation compile l'interface : comptez plusieurs minutes. Node.js 22.15 ou plus récent doit déjà être présent (sauf en mode Docker). Une fois la machine en ligne, désignez-la maître secondaire."
   }
 }

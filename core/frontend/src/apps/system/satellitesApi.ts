@@ -20,7 +20,7 @@ export interface SatelliteList { available: boolean; channel?: { port: number; f
 export interface Deployment { enrollToken: string; deploy: DeployCommands; satellite?: Satellite }
 
 export interface DeployTarget { kind: 'ssh' | 'docker'; instanceId: string; name: string; host: string | null; module: string }
-export interface DeployBody { name: string; siteLabel?: string; masterUrl?: string; mode?: 'systemd' | 'pm2' | 'docker'; confirm: true; target: { kind: 'ssh' | 'docker'; instanceId: string } }
+export interface DeployBody { name: string; siteLabel?: string; masterUrl?: string; mode?: 'systemd' | 'pm2' | 'docker'; secondary?: boolean; confirm: true; target: { kind: 'ssh' | 'docker'; instanceId: string } }
 
 const QK = ['system-satellites'];
 const BASE = '/api/system/satellites';

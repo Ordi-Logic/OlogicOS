@@ -72,7 +72,7 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
     preHandler: [app.requireRole('admin'), feature],
     schema: { body: { type: 'object', required: ['name', 'target', 'confirm'], additionalProperties: false, properties: {
       name: { type: 'string', maxLength: 60 }, siteLabel: { type: 'string', maxLength: 80 }, masterUrl: { type: 'string', maxLength: 300 }, pin: { type: 'boolean' },
-      mode: { enum: ['systemd', 'pm2', 'docker'] }, confirm: { const: true },
+      mode: { enum: ['systemd', 'pm2', 'docker'] }, secondary: { type: 'boolean' }, confirm: { const: true },
       target: { type: 'object', required: ['kind', 'instanceId'], additionalProperties: false, properties: { kind: { enum: ['ssh', 'docker'] }, instanceId: { type: 'string', maxLength: 64 } } },
     } } },
   }, wrap(async (req, reply) => {
@@ -80,7 +80,7 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
     const { masterUrl, fingerprint } = target(req);
     try {
       const r = await deployer.start({ ...req.body, masterUrl, fingerprint });
-      audit(req, 'satellite.deploy', { target: { type: 'satellite', id: String(r.satellite._id) }, meta: { name: r.satellite.name, kind: req.body.target.kind, instanceId: req.body.target.instanceId } });
+      audit(req, 'satellite.deploy', { target: { type: 'satellite', id: String(r.satellite._id) }, meta: { name: r.satellite.name, kind: req.body.target.kind, instanceId: req.body.target.instanceId, ...(req.body.secondary ? { secondary: true } : {}) } });
       return reply.code(202).send({ satellite: view(r.satellite), deploymentId: r.deploymentId });
     } catch (e) {
       if (e instanceof DeployError) return reply.code(e.statusCode).send({ error: e.code, message: e.code });

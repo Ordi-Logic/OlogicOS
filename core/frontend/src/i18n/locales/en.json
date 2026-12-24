@@ -1021,7 +1021,8 @@
         "ROLLBACK_FAILED": "Rollback failed: manual intervention required on the Docker host.",
         "TAG_INVALID": "Invalid target version.",
         "INVALID_DOCKER_HOST": "Unknown Docker host.",
-        "DEPLOY_FAILED": "Deployment failed."
+        "DEPLOY_FAILED": "Deployment failed.",
+        "SECONDARY_SSH_ONLY": "A secondary master can only be deployed to a Linux host (SSH)."
       },
       "update": "Update",
       "updateState": {
@@ -2284,6 +2285,7 @@
       "LICENSE_FEATURE_REQUIRED": "An Enterprise licence (satellites and cluster) is required.",
       "NOT_FOUND": "Master not found.",
       "generic": "Something went wrong. Try again."
-    }
+    },
+    "deploySecondaryHint": "The installation builds the interface: allow several minutes. Node.js 22.15 or later must already be installed (except in Docker mode). Once the machine is online, make it a secondary master."
   }
 }

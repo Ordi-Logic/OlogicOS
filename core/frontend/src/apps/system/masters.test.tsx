@@ -44,6 +44,20 @@ describe('Maîtres', () => {
     expect(Object.keys(calls.find((c) => c.method === 'PUT')!.body as object)).toEqual(['confirm']);
   });
 
+  it('déploiement SSH : option maître secondaire envoyée, absente pour un hôte Docker', async () => {
+    items = [sat({ id: 'a', name: 'Lyon' })];
+    reply = (u) => (u.endsWith('/deploy-targets') ? json(200, { items: [{ kind: 'ssh', instanceId: 'h1', name: 'srv', host: null, module: 'm' }, { kind: 'docker', instanceId: 'd1', name: 'dk', host: null, module: 'm' }] }) : null);
+    wrap(<SatellitesSection />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Déployer sur un hôte' }));
+    await screen.findByRole('option', { name: /srv/ });
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Paris' } });
+    const select = screen.getByRole('option', { name: /srv/ }).closest('select')!;
+    fireEvent.change(select, { target: { value: 'docker:d1' } }); expect(screen.queryByLabelText(/pourra devenir maître secondaire/)).toBeNull();
+    fireEvent.change(select, { target: { value: 'ssh:h1' } }); fireEvent.click(screen.getByLabelText(/pourra devenir maître secondaire/));
+    fireEvent.click(screen.getByLabelText(/Je confirme/)); fireEvent.click(screen.getByRole('button', { name: 'Déployer' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/satellites/deploy'))?.body).toMatchObject({ name: 'Paris', mode: 'systemd', secondary: true, target: { kind: 'ssh', instanceId: 'h1' } }));
+  });
+
   it('panneau : états, motif, bascule confirmée, retour automatique', async () => {
     items = [sat({ id: 'a', name: 'Lyon', masterRole: { priority: 1, channelUrl: 'https://l:3001', ownMongoUri: false } })];
     masters = { available: true, activeId: 'p', failback: false, failbackDelaySeconds: 300, switchingTo: null, items: [master({ id: 'p', kind: 'primary', name: 'Principal', active: true }), master({ id: 'a', kind: 'secondary', name: 'Lyon', priority: 1 }), master({ id: 'c', kind: 'secondary', name: 'Nice', priority: 2, ready: false, reasons: ['KEY_MISMATCH'] })] };

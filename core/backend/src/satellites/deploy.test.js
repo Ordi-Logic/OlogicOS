@@ -51,6 +51,15 @@ test('SSH : succès, jeton jamais dans la ligne de commande ni dans la progressi
   assert.ok(!JSON.stringify([calls.progress, calls.events, res]).match(TOKEN_RE));
 });
 
+test('SSH : maître secondaire → rôle secondary transmis à install.sh ; refusé sur un hôte Docker, sans créer de satellite', async () => {
+  const { d, repo, calls } = setup();
+  const { deploymentId } = await d.start({ ...base, target: { kind: 'ssh', instanceId: 'h1' }, secondary: true });
+  const res = await settle(repo, deploymentId); assert.equal(res.status, 'completed'); assert.match(res.log.join('\n'), /--role secondary/);
+  assert.match(calls.exec.at(-1).stdin, /--role secondary --mode systemd/);
+  await assert.rejects(d.start({ ...base, name: 'autre', target: { kind: 'docker', instanceId: 'd1' }, secondary: true }), { code: 'SECONDARY_SSH_ONLY' });
+  assert.equal((await repo.list()).length, 1);
+});
+
 test('SSH : sudo absent → SUDO_REQUIRED', async () => {
   const { d, repo } = setup({ ssh: { exec: () => ({ code: 14, stdout: '', stderr: '' }) } });
   const { deploymentId } = await d.start({ ...base, target: { kind: 'ssh', instanceId: 'h1' } });

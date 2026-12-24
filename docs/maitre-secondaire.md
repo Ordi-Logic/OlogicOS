@@ -18,13 +18,14 @@ Fonctionnalités de licence : `satellites` et `cluster`. Elles sont exigées pou
    sudo bash install.sh --mode systemd --role secondary --master-url https://maitre.example.com:3001 --master-fingerprint sha256:… --enroll-token olenr_… -y
    ```
    En Docker : `docker compose -f docker-compose.satellite.yml -f docker-compose.secondary.yml up -d --build`.
+   **Sans rien taper sur la machine** : *Déployer sur un hôte*, choisissez un hôte Linux déjà déclaré (SSH) et cochez la même case. Même script, exécuté à distance (20 min au plus). Node.js 22.15+ doit déjà être présent, sauf en mode Docker. La version installée est la release de même numéro que le maître : elle doit donc être publiée et connaître ce rôle.
 2. Une fois le satellite « En ligne », bouton **Désigner maître secondaire** :
    - *Adresse du canal* : vue par les autres satellites (défaut : adresse détectée, port 3001) ;
    - *Priorité* : 1 prend le relais en premier ;
    - *URI MongoDB depuis cette machine* : obligatoire si celle du maître est locale (`127.0.0.1`, `mongodb` en Docker). Le satellite vérifie qu'elle mène bien à la même base avant que la désignation soit enregistrée.
 3. Le bloc **Maîtres** indique « En veille, prêt ». Ouvrez `http://<secondaire>:3000` : c'est la même console.
 
-Un satellite déjà installé avec le rôle `satellite` doit être réinstallé avec `--role secondary` : il refuse la désignation (`NOT_MASTER_CAPABLE`). C'est voulu : l'accord vient aussi de la machine. Le déploiement poussé depuis la console installe seulement des satellites ordinaires.
+Un satellite déjà installé avec le rôle `satellite` doit être réinstallé avec `--role secondary` : il refuse la désignation (`NOT_MASTER_CAPABLE`). C'est voulu : l'accord vient aussi de la machine. Le déploiement poussé vers un hôte **Docker** n'installe que des satellites ordinaires (`SECONDARY_SSH_ONLY`).
 
 Reportez sur le secondaire les réglages d'environnement du maître qui comptent pour vous : `COOKIE_SECURE`, `TRUST_PROXY`, `CORS_ORIGINS`, `MCP_*`. Ils ne sont pas transmis.
 

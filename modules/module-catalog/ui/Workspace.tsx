@@ -85,7 +85,7 @@ function Review({ plan, onBack, onApply, pending, error }: { plan: Plan; onBack:
   );
 }
 
-function Progress({ p, onDismiss }: { p: Pick<ModuleBatchProgress, 'step' | 'percent' | 'status' | 'message'>; onDismiss: () => void }) {
+function Progress({ p, onDismiss }: { p: Pick<ModuleBatchProgress, 'step' | 'percent' | 'status' | 'message' | 'moduleId'>; onDismiss: () => void }) {
   const { t } = useT();
   const bad = p.status === 'failed' || p.status === 'rolled_back';
   const idx = STEPS.indexOf(p.step);
@@ -98,6 +98,7 @@ function Progress({ p, onDismiss }: { p: Pick<ModuleBatchProgress, 'step' | 'per
       <div className="h-1.5 overflow-hidden rounded bg-hud-border/50" role="progressbar" aria-label={t('progress.title')} aria-valuenow={p.percent} aria-valuemin={0} aria-valuemax={100}><div className={`h-full transition-all ${bad ? 'bg-hud-danger' : 'bg-hud-accent'}`} style={{ width: `${p.percent}%` }} /></div>
       {p.status === 'running' && p.step === 'restarting' && <p className="text-sm">{t('progress.reconnecting')}</p>}
       {p.status === 'failed' && <ErrorText code={p.message} />}
+      {p.status === 'failed' && p.moduleId && <p className="text-sm text-hud-danger">{t('failedModule', { id: p.moduleId })}</p>}
       {p.status === 'completed' && <p className="text-sm">{t('progress.reload')}</p>}
       {p.status !== 'running' && (
         <div className="flex gap-2">

@@ -97,6 +97,7 @@
     "open": "Open catalog"
   },
   "blockedBy": "Instances involved: {{list}}",
+  "failedModule": "Failing module: {{id}}",
   "errors": {
     "generic": "Something went wrong.",
     "MODULE_REQUIRED": "This module is required by the system.",

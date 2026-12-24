@@ -15,6 +15,7 @@ import { createSource, rootOf, EDITIONS } from './source.js';
 import { readLock, writeLock, nextLock, normalizeLock } from './lock.js';
 import { scanModules, readBuildMarker, assertCleanCheckout, checkBackend, hasSubmoduleCheckout } from './inventory.js';
 import { LEGACY_MODULES } from './legacy.js';
+import { relocateOrphans } from './relocate.js';
 import { mergeCatalog, buildPlan, isClustered, coreOk, hasUpdate } from './plan.js';
 
 const STEPS = { checking: 5, downloading: 15, building: 30, verifying: 75, switching: 85, restarting: 90, completed: 100 };
@@ -130,13 +131,13 @@ export function createModuleCatalog({
 
   async function fail(err) {
     const code = err?.code && /^[A-Z_]{2,40}$/.test(err.code) ? err.code : 'ERROR';
-    const id = running?.historyId; const percent = running?.percent ?? 0; const adopting = running?.adopting;
-    await history.update(id, { status: 'failed', line: `Échec : ${code}` }).catch(() => {});
+    const id = running?.historyId; const moduleId = err?.moduleId; const percent = running?.percent ?? 0; const adopting = running?.adopting;
+    await history.update(id, { status: 'failed', line: `${moduleId ? `Module ${moduleId} en cause — ` : ''}Échec : ${code}` }).catch(() => {});
     running = null;
     await state.releaseLock().catch(() => {});
     log.error?.({ code }, 'Lot de modules en échec');
-    bus.emit({ type: 'system.modules.failed', severity: 'error', persist: true, payload: { code, historyId: id } });
-    emitProgress({ historyId: id, step: 'failed', percent, status: 'failed', message: code });
+    bus.emit({ type: 'system.modules.failed', severity: 'error', persist: true, payload: { code, historyId: id, ...(moduleId ? { moduleId } : {}) } });
+    emitProgress({ historyId: id, step: 'failed', percent, status: 'failed', message: code, ...(moduleId ? { moduleId } : {}) });
     // Modules d'avant la 0.23 non restaurés : à installer depuis le Catalogue.
     if (adopting) bus.emit({ type: 'system.modules.repair_needed', severity: 'warning', persist: true, payload: { code, missing: adopting } });
   }
@@ -215,6 +216,26 @@ export function createModuleCatalog({
     if (ok) onApplied();
   }
 
+  /** Au démarrage, AVANT le chargement des modules : sort de `modules/` les copies orphelines d'anciennes mises à jour. */
+  async function relocate() {
+    if (docker) return []; // image immuable : jamais de copie orpheline
+    try {
+      const moved = await relocateOrphans({ rootDir, dataDir, legacy, log });
+      if (moved.length) {
+        scan = null;
+        const lock = await readLock(dataDir);
+        await writeLock(dataDir, { ...lock, relocated: [...(lock.relocated ?? []), ...moved] });
+      }
+      return moved;
+    } catch (e) { log.warn?.({ code: e.code ?? 'ERROR' }, 'Reclassement des modules non effectué'); return []; }
+  }
+
+  /** La mise à jour du cœur a calculé son lock avant le reclassement fait au redémarrage : il ne doit pas l'effacer. */
+  async function commitLock(lock) {
+    const { relocated = [] } = await readLock(dataDir);
+    return writeLock(dataDir, { ...lock, relocated: [...(lock?.relocated ?? []), ...relocated] });
+  }
+
   /** Au démarrage, après le chargement des modules : clôt un lot en cours, sinon vérifie l'état des modules. */
   async function init() {
     try {
@@ -251,7 +272,8 @@ export function createModuleCatalog({
       const marker = await readBuildMarker(rootDir);
       const disk = await installed(); const lock = await readLock(dataDir);
       const adopting = !!hasUsers && lock.adoption !== 'done';
-      if (!marker && !adopting) return null; // compilé par une version antérieure au marqueur
+      const relocated = new Set(lock.relocated ?? []);
+      if (!marker && !adopting && !relocated.size) return null; // compilé par une version antérieure au marqueur
       let next = lock; const wanted = [];
       for (const [id, l] of Object.entries(lock.modules)) {
         const d = disk.get(id);
@@ -261,7 +283,7 @@ export function createModuleCatalog({
         wanted.push(id);
       }
       if (next !== lock) await writeLock(dataDir, next);
-      const candidates = adopting ? Object.entries(legacy).filter(([id, edition]) => !lock.removed.includes(id) && !lock.modules[id] && (disk.get(id)?.edition ?? edition) === edition) : [];
+      const candidates = Object.entries(legacy).filter(([id, edition]) => (adopting || relocated.has(id)) && !lock.removed.includes(id) && !lock.modules[id] && (disk.get(id)?.edition ?? edition) === edition);
       const remove = lock.removed.filter((id) => disk.has(id) && disk.get(id).edition !== 'core');
       const ids = [...disk.keys()].filter((id) => !remove.includes(id));
       const stale = !!marker && (ids.some((id) => marker[id] !== disk.get(id).tree) || Object.keys(marker).some((id) => !disk.has(id)));
@@ -275,7 +297,7 @@ export function createModuleCatalog({
       // Cluster : bloque seulement si le lot remplace ou retire le code d'un module dont une instance est répartie (l'adoption rétablit l'état précédent).
       const touched = new Set([...wanted.filter((id) => disk.has(id)), ...remove]);
       const clustered = !adopting && touched.size > 0 && (await listInstances()).some((i) => touched.has(i.moduleId) && isClustered(i));
-      const blocked = mode === 'git' && !adopting ? 'GIT_MODE' : clustered ? 'CLUSTER_ACTIVE' : await globalBlock({ lock });
+      const blocked = mode === 'git' && !adopting && !relocated.size ? 'GIT_MODE' : clustered ? 'CLUSTER_ACTIVE' : await globalBlock({ lock });
       if (blocked) {
         await state.set('modulesRepair', seen);
         bus.emit({ type: 'system.modules.repair_needed', severity: 'warning', persist: true, payload: { code: blocked, missing: [...wanted, ...candidates.map(([id]) => id).filter((id) => !disk.has(id))] } });
@@ -294,10 +316,13 @@ export function createModuleCatalog({
       for (const [id, edition] of candidates) {
         const av = published(edition, id); const d = disk.get(id);
         if (!av) { deferred ||= !d && !!editions.find((x) => x.edition === edition)?.modules.some((x) => x.id === id); continue; }
-        if (d?.tree === av.tree) { const { id: _id, ...entry } = av; next = normalizeLock({ ...next, modules: { ...next.modules, [id]: entry } }); } else if (!d || hasUpdate(d, av)) put.push(av);
+        if (d?.tree === av.tree) { const { id: _id, ...entry } = av; next = normalizeLock({ ...next, modules: { ...next.modules, [id]: entry } }); }
+        else if (!d || hasUpdate(d, av)) put.push(av);
+        else next = normalizeLock({ ...next, relocated: next.relocated?.filter((x) => x !== id) }); // copie locale plus récente : gardée
       }
       const nothing = !put.length && !remove.length && !stale;
       if (adopting) await writeLock(dataDir, nothing && !deferred ? { ...next, adoption: 'done' } : next);
+      else if (relocated.size) await writeLock(dataDir, next);
       if (nothing) return null;
       const started = await start({ put, remove }, { trigger: 'repair', actor: 'system', adopting: adopting && !deferred });
       await state.set('modulesRepair', seen);
@@ -350,8 +375,8 @@ export function createModuleCatalog({
   }
 
   return {
-    list, plan, apply, applyRemote, start, status, init, maybeRepair, prepareCoreStaging, history: (q) => history.list(q), refresh: () => list({ refresh: true }),
-    commitLock: (lock) => writeLock(dataDir, lock), readLock: () => readLock(dataDir), installed, isBusy: () => !!running,
+    list, plan, apply, applyRemote, start, status, init, relocate, maybeRepair, prepareCoreStaging, history: (q) => history.list(q), refresh: () => list({ refresh: true }),
+    commitLock, readLock: () => readLock(dataDir), installed, isBusy: () => !!running,
     stop() { clearInterval(pollTimer); clearTimeout(repairTimer); },
   };
 }

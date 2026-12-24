@@ -97,6 +97,7 @@
     "open": "Ouvrir le catalogue"
   },
   "blockedBy": "Instances concernées : {{list}}",
+  "failedModule": "Module en cause : {{id}}",
   "errors": {
     "generic": "Une erreur est survenue.",
     "MODULE_REQUIRED": "Module requis par le système.",

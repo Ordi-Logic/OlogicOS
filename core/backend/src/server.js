@@ -364,6 +364,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const exposure = injectedDb ? createExposureService({ registry, listInstances: service.list, store: createMongoIntentStore(injectedDb), bus, corePort: config.publicPort ?? config.port,
       nodeAddress: async (nodeId) => (nodeId === null ? detectNodeAddress({ advertise: config.advertiseHost }) : (await satService?.get(nodeId))?.hostInfo?.address ?? null) }) : null;
     exposureRef = exposure;
+    if (setup) await moduleCatalog?.relocate(); // démarrage réel seulement (jamais un serveur de test)
     await loadModules({
       moduleCatalog, exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,

@@ -306,3 +306,15 @@ test('baseEnv : aucun secret applicatif transmis à npm / au chien de garde', as
   assert.equal(env.CI, '1'); assert.ok(!('JWT_SECRET' in env));
   assert.ok(Object.values(env).every((v) => v !== undefined));
 });
+
+test('carryOver : un module optionnel resté dans modules/ rejoint le dossier de son édition', async () => {
+  const base = mkdtempSync(path.join(tmpdir(), 'carry-'));
+  const root = path.join(base, 'app'); const staging = path.join(base, 'app.staging');
+  for (const d of ['modules/adguard-home', 'modules/plex', 'modules-homelab/plex']) mkdirSync(path.join(root, d), { recursive: true });
+  for (const f of ['modules/adguard-home', 'modules/plex', 'modules-homelab/plex']) writeFileSync(path.join(root, f, 'module.json'), JSON.stringify({ from: f }));
+  mkdirSync(staging, { recursive: true });
+  await carryOver({ rootDir: root, staging });
+  assert.ok(existsSync(path.join(staging, 'modules-homelab/adguard-home/module.json')));
+  assert.ok(!existsSync(path.join(staging, 'modules/adguard-home')) && !existsSync(path.join(staging, 'modules/plex')));
+  assert.equal(JSON.parse(readFileSync(path.join(staging, 'modules-homelab/plex/module.json'), 'utf8')).from, 'modules-homelab/plex');
+});

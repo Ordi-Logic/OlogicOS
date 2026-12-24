@@ -19,7 +19,7 @@ Any modifying action shows an **Approval required** card (action, instance). You
 - Scheduled checks: the Co-Pilot comes back later; planned actions can be pre-approved.
 
 ### Prompts and inspector
-**My prompts** customizes shortcuts. The **MCP Inspector** lists active tools and lets you disable or test them. **Show pipeline path** displays the specialist, selected tools and tokens.
+**My prompts** customizes shortcuts. The **MCP Inspector** lists active tools and lets you disable or test them. **Show pipeline path** displays the specialist, selected tools and tokens. Each tool call in the conversation shows the estimated size of its response in tokens (≈).
 
 ### Workflow editor (administrator)
 Workflow, Router, Specialists, Recipes and Evaluation tabs. The built-in workflow is read-only: duplicate it to create your own. A workflow can never widen rights or bypass approvals.

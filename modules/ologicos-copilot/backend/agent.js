@@ -353,8 +353,8 @@ export async function runAgent({
       const forModel = st === 'ok' ? projectResult(tc.name, tc.args, safe) : safe;
       const shorten = (max) => scrub(compactResult(forModel, max));
       const content = shorten(maxResult);
-      Object.assign(part, { status: st, durationMs, result: text, chars: content.length });
-      emit('tool-result', { callId: tc.id, status: st, durationMs, result: text, ...(part.approval ? { approval: part.approval } : {}) });
+      Object.assign(part, { status: st, durationMs, result: text, chars: content.length, tokens: estimateTokens(content) });
+      emit('tool-result', { callId: tc.id, status: st, durationMs, result: text, tokens: part.tokens, ...(part.approval ? { approval: part.approval } : {}) });
       // Échecs, actions et réponses de l'utilisateur restent entiers : le compte rendu en dépend.
       const lossy = st === 'ok' && def?.readOnly && !def.virtual;
       return { value: safe, message: { content, ...(lossy ? { shorten, digest: scrub(digestResult(forModel)) } : {}) } };

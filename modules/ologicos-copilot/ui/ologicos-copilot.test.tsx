@@ -104,6 +104,17 @@ describe('Widget', () => {
 });
 
 describe('ToolCapsule', () => {
+  it('affiche la taille estimée de la réponse, en direct comme en relecture', async () => {
+    const { ToolCapsule } = await import('./components/ToolCapsule');
+    const part = { type: 'tool' as const, id: 'c', name: 'x_list', moduleId: null, args: {}, status: 'running' as const };
+    const s = reduceLive({ steps: [], parts: [part], approvals: [], running: true, runId: 'r', error: null, status: null }, { t: 'result', callId: 'c', status: 'ok', durationMs: 5, result: '{}', tokens: 840 });
+    const { unmount } = render(<ToolCapsule part={s.parts[0] as typeof part & { tokens: number }} />);
+    expect(screen.getByTestId('tool-tokens').textContent).toContain('840');
+    unmount();
+    render(<ToolCapsule part={{ ...part, status: 'ok' }} />); // ancienne conversation : taille inconnue
+    expect(screen.queryByTestId('tool-tokens')).toBeNull();
+  });
+
   it('affiche statut + durée et déplie paramètres / résultat brut', async () => {
     const { ToolCapsule } = await import('./components/ToolCapsule');
     render(<ToolCapsule part={{ type: 'tool', id: 'c', name: 'proxmox_ve_list_guests', moduleId: 'proxmox-ve', args: { instanceId: 'x', apiToken: '********' }, status: 'ok', durationMs: 120, result: '{"vms":3}' }} />);

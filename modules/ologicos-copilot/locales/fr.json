@@ -93,6 +93,8 @@
     "flagError": "Signalement impossible, réessayer"
   },
   "tool": {
+    "tokens": "≈ {{n}} tokens",
+    "tokensHint": "Taille estimée de la réponse lue par le modèle",
     "running": "En cours...",
     "ok": "Succès {{ms}} ms",
     "rejected": "Refusé",

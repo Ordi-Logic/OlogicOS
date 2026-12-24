@@ -14,6 +14,15 @@ Un module applicatif (base de données, service réseau…) peut déclarer une *
 
 Exemples : `adguard-home` (postDeploy), `jellyfin` / `plex` / `qbittorrent` / `home-assistant` (draft), `postgres-manager`, `mongodb-manager`, `mysql-manager` (image `mysql:8.4`, compte `root`), `sqlserver-manager` (EULA à accepter via un paramètre `consent` ; mot de passe généré avec majuscule, minuscule et chiffre).
 
+## Cible « nouveau LXC » (Proxmox VE)
+Un module qui déclare `federation.hostProvision` (`{ "kind": "lxc" }`) et retourne `hostProvisioner` (`options`, `create`, `destroy`) depuis `register()` ajoute une cible `lxc` à chacune de ses instances ; le cœur ne connaît aucun hyperviseur (`instances/deploy-lxc.js`). Fournisseur actuel : `proxmox-ve` (`backend/provisioner.js`).
+
+Séquence : vérifications (coffre, mot de passe, quota) → paire ed25519 → LXC non privilégié `nesting=1` démarré → **clé rangée au coffre de l'appelant** (entrée privée) → attente de sshd et épinglage de la clé d'hôte → `curl`, `ca-certificates`, `gnupg` (et Docker par get.docker.com) → installation comme sur un hôte Linux. Méthode par défaut : **native si la recette l'offre**, sinon Docker. Les recettes utilisant `{{ssh.*}}` fonctionnent. Ressources proposées : `deploy.lxc` (`cores`, `memoryMiB`, `diskGiB`), sinon 2 / 2048 / 8.
+
+API : `target.kind: "lxc"` + objet `lxc` (`node`, `ostemplate`, `storage`, `bridge`, `password`, facultatifs `hostname`, `vmid`, `cores`, `memory`, `diskGiB`, `vlan`, `ip`, `gw`) ; valeurs proposées par `GET /api/instances/deploy/lxc/:instanceId/options?node=`. Codes propres : `PVE_AUTH`, `PVE_FORBIDDEN`, `PVE_UNREACHABLE`, `VMID_TAKEN`, `LXC_CREATE_FAILED`, `LXC_NO_IP`, `LXC_PREPARE_FAILED`, `VAULT_UNAVAILABLE`. **Nettoyer** détruit le LXC créé (VMID et nom d'hôte vérifiés) et l'entrée du coffre.
+
+Limites : modèles Debian/Ubuntu seulement ; interface web seulement (absente des outils MCP, faute de mot de passe et de propriétaire) ; le LXC doit être joignable en SSH depuis le maître ; Docker dans un LXC non privilégié avec le seul `nesting` peut échouer pour certaines images. Non essayé sur un vrai Proxmox (tests simulés).
+
 ## Interface
 InstancesApp → bouton **Déployer** (module avec recette, rôle admin/operator) : nom, machine cible, paramètres de la recette, consentements, confirmation ; puis suivi (étape, journal) et lien vers l'instance créée. Composants : `components/DeployInstanceModal.tsx`, `apps/instanceDeployApi.ts` ; clés i18n `instances.deploy.*`.
 

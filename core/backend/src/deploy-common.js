@@ -16,7 +16,8 @@ export function createDeployLog({ secrets = () => [] } = {}) {
   const lines = []; let partial = '';
   const scrub = (l) => {
     let t = l.replace(ANSI, '').replace(SECRET, '[expurgé]');
-    for (const s of secrets()) if (typeof s === 'string' && s.length >= 4) t = t.split(s).join('[expurgé]');
+    // Le journal est découpé en lignes : un secret multiligne (clé privée) est masqué ligne par ligne.
+    for (const s of secrets().flatMap((v) => (typeof v === 'string' ? v.split('\n') : []))) if (s.length >= 4) t = t.split(s).join('[expurgé]');
     return t;
   };
   const push = (l) => { const t = scrub(l).trimEnd().slice(0, MAX_LINE); if (t) { lines.push(t); if (lines.length > MAX_LINES) lines.shift(); } };

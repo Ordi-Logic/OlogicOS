@@ -263,3 +263,97 @@ test('MongoDB : version choisie → tag Docker ; version hors liste refusée ; p
   assert.match(stdins[0], /V=\S{1,8}8\.0/);
   assert.equal(spawnSync('bash', ['-n'], { input: stdins[0] }).status, 0, 'script complet syntaxiquement valide');
 });
+
+// ── Cible « nouveau LXC » ──────────────────────────────────────────────────────────────────────────
+function lxcSetup({ prepareExit = 0, createError = null, vaultOk = true, quota = true } = {}) {
+  const log = { create: [], destroy: [], vault: [], removed: [], scripts: [], targets: [] };
+  const hostProvisioner = {
+    options: async () => ({ nodes: ['pve'], node: 'pve' }),
+    create: async (id, spec, { onCreated }) => {
+      log.create.push([id, spec]);
+      if (createError) throw Object.assign(new Error('x'), { code: createError });
+      const ref = { node: spec.node, vmid: 120, hostname: spec.hostname };
+      onCreated(ref);
+      return { ...ref, ip: '10.0.0.77' };
+    },
+    destroy: async (id, ref) => log.destroy.push([id, ref]),
+  };
+  const reg = new Map(registry);
+  reg.set('pve-mod', { status: 'loaded', moduleId: 'pve-mod', manifest: { id: 'pve-mod', federation: { hostProvision: { kind: 'lxc' } } }, handlers: { hostProvisioner } });
+  const pve = { _id: 'px1', moduleId: 'pve-mod', name: 'Cluster', config: { host: 'pve.lan' }, ownerId: 'u1', visibility: 'private' };
+  const created = [];
+  const d = createInstanceDeployer({
+    registry: reg, probe: async () => true, sleep: async () => {}, log: { warn() {} },
+    connectors: {
+      rest: {}, docker: {},
+      ssh: {
+        hostKey: async () => ({ sha256: 'SHA256:abc' }),
+        exec: async (c, cmd, o) => {
+          log.targets.push(c);
+          if (o?.stdin) { log.scripts.push(o.stdin); o.onData?.(`sortie topsecret99 ${c.privateKey}\n`); }
+          return { code: o?.stdin?.includes('apt-get -o') ? prepareExit : 0 };
+        },
+      },
+    },
+    instances: { list: async (q) => (q.moduleId === 'pve-mod' ? [pve] : []), get: async () => pve, create: async (m, body) => { created.push({ m, body }); return { id: 'inst1' }; } },
+    sshFederation: { list: async () => [], resolve: async () => { throw new Error('non utilisé'); } },
+    dockerFederation: { list: async () => [] },
+    vault: vaultOk ? { create: async (user, body) => { log.vault.push(body); return { id: 'v1' }; }, remove: async (_u, id) => log.removed.push(id) } : null,
+    license: { canAddInstance: async () => ({ ok: quota }) },
+  });
+  return { d, log, created };
+}
+const owner = { _id: 'u1', role: 'operator', allowedModules: '*' };
+const lxcReq = { moduleId: 'pg', name: 'Base Été', user: owner, target: { kind: 'lxc', instanceId: 'px1' }, lxc: { node: 'pve', ostemplate: 'local:vztmpl/debian-12.tar.zst', storage: 'local-lvm', bridge: 'vmbr0', password: 'topsecret99' } };
+
+test('LXC : cible listée selon la visibilité', async () => {
+  const { d } = lxcSetup();
+  assert.deepEqual((await d.targets({ user: owner })).map((t) => [t.kind, t.instanceId]), [['lxc', 'px1']]);
+  assert.deepEqual(await d.targets({ user: { ...owner, _id: 'u2' } }), []);
+});
+
+test('LXC + Docker : machine créée, préparée, clé au coffre, instance sur l\'IP, aucun secret exposé', async () => {
+  const { d, log, created } = lxcSetup();
+  const v = await settle(d, (await d.start(lxcReq)).deploymentId);
+  assert.equal(v.status, 'completed', JSON.stringify(v.log));
+  const [, spec] = log.create[0];
+  assert.equal(spec.hostname, 'base-ete'); assert.equal(spec.memory, 2048); assert.match(spec.sshKeys, /^ssh-ed25519 /);
+  assert.match(log.scripts[0], /get\.docker\.com/); assert.match(log.scripts[1], /pull/);
+  assert.equal(log.targets.at(-1).host, '10.0.0.77'); assert.equal(log.targets.at(-1).hostKeySha256, 'SHA256:abc');
+  assert.equal(created[0].body.config.host, '10.0.0.77');
+  assert.equal(log.vault[0].type, 'ssh_key');
+  const key = log.vault[0].secretPayload.privateKey;
+  const view = JSON.stringify(v);
+  assert.ok(!view.includes('topsecret99') && !view.includes(key.split('\n')[1]));
+  assert.equal(v.cleanable, false);
+});
+
+test('LXC natif : pas de Docker installé, paquets de la recette', async () => {
+  const { d, log } = lxcSetup();
+  const v = await settle(d, (await d.start({ ...lxcReq, moduleId: 'nat' })).deploymentId);
+  assert.equal(v.status, 'completed', JSON.stringify(v.log));
+  assert.ok(!log.scripts[0].includes('get.docker.com'));
+  assert.match(log.scripts[1], /mariadb-server/);
+});
+
+test('LXC : refus avant toute création (coffre, utilisateur, mot de passe, quota)', async () => {
+  for (const [opts, patch, code] of [[{ vaultOk: false }, {}, 'VAULT_UNAVAILABLE'], [{}, { user: null }, 'VAULT_UNAVAILABLE'], [{}, { lxc: { ...lxcReq.lxc, password: 'court' } }, 'INVALID_PARAMS'], [{ quota: false }, {}, 'LICENSE_LIMIT']]) {
+    const { d, log } = lxcSetup(opts);
+    await assert.rejects(d.start({ ...lxcReq, ...patch }), (e) => e.code === code, code);
+    assert.equal(log.create.length, 0);
+  }
+});
+
+test('LXC : échec de préparation → nettoyage explicite du LXC et de la clé ; échec de création → code fournisseur', async () => {
+  const { d, log } = lxcSetup({ prepareExit: 1 });
+  const v = await settle(d, (await d.start(lxcReq)).deploymentId);
+  assert.equal(v.code, 'LXC_PREPARE_FAILED'); assert.equal(v.cleanable, true);
+  assert.equal(log.destroy.length, 0);
+  await d.cleanup(v.id, { user: owner });
+  assert.deepEqual(log.destroy[0], ['px1', { node: 'pve', vmid: 120, hostname: 'base-ete' }]);
+  assert.deepEqual(log.removed, ['v1']);
+
+  const b = lxcSetup({ createError: 'FORBIDDEN' });
+  const w = await settle(b.d, (await b.d.start(lxcReq)).deploymentId);
+  assert.equal(w.code, 'PVE_FORBIDDEN'); assert.equal(w.cleanable, false);
+});

@@ -37,6 +37,8 @@ test('ldapts et ssh2 (serveur SFTP) : non chargés à l\'import, chargés à l\'
   assert.ok(ssh.createSshServerService, 'export conservé');
   const api = ssh.createSshServerService().forModule({});
   assert.equal(loaded('ssh2'), false, 'ssh2 chargé par forModule');
-  await api.generateHostKey(); // premier usage réel → chargement
+  const pem = api.generateHostKey();
+  assert.equal(loaded('ssh2'), false, 'ssh2 chargé par generateHostKey (clé construite sans lui)');
+  assert.ok(api.fingerprint(pem)); // premier usage réel → chargement
   assert.equal(loaded('ssh2'), true);
 });

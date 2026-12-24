@@ -34,7 +34,7 @@ const sshMpint = (b64url) => {
 };
 
 /** Clé ed25519 au format `openssh-key-v1` : ssh2 ne lit pas l'export PKCS8 de Node pour ce type de clé. */
-function ed25519ToOpenssh(jwk, comment) {
+export function ed25519ToOpenssh(jwk, comment) {
   const pub = Buffer.from(jwk.x, 'base64url');
   const seed = Buffer.from(jwk.d, 'base64url');
   const pubBlob = Buffer.concat([sshString('ssh-ed25519'), sshString(pub)]);

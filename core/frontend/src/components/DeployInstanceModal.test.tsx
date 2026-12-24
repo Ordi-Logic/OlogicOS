@@ -85,3 +85,30 @@ describe('DeployInstanceModal', () => {
     expect((await screen.findByTestId('instance-deploy-manual')).textContent).toBe('Saisissez la clé API');
   });
 });
+
+describe('DeployInstanceModal — nouveau LXC Proxmox', () => {
+  it('propose les ressources, natif par défaut, et envoie la demande LXC', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push({ url: String(url), method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (String(url).includes('/targets')) return new Response(JSON.stringify({ items: [{ kind: 'lxc', instanceId: 'px1', name: 'Cluster', host: 'pve.lan', module: 'proxmox-ve' }] }), { status: 200 });
+      if (String(url).includes('/lxc/px1/options')) return new Response(JSON.stringify({ nodes: ['pve1'], node: 'pve1', nextid: 120, storages: { rootdir: [{ storage: 'local-lvm', availB: 1 }] }, bridges: ['vmbr0'], templates: ['local:vztmpl/debian-12.tar.zst'] }), { status: 200 });
+      if (method === 'POST') return new Response(JSON.stringify({ deploymentId: 'd1' }), { status: 202 });
+      return new Response(JSON.stringify(state), { status: 200 });
+    }));
+    wrap();
+    fireEvent.change(await screen.findByLabelText('Nom de l\'instance'), { target: { value: 'maria' } });
+    await waitFor(() => expect(screen.getByRole('option', { name: /Cluster/ })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Machine cible'), { target: { value: 'lxc:px1' } });
+    await screen.findByTestId('instance-deploy-lxc');
+    fireEvent.click(screen.getByLabelText('Je confirme l\'installation du service sur cette machine.'));
+    fireEvent.click(screen.getByLabelText('J\'accepte la licence'));
+    const start = screen.getByRole('button', { name: 'Déployer' }) as HTMLButtonElement;
+    expect(start.disabled).toBe(true); // mot de passe manquant
+    fireEvent.change(screen.getByLabelText(/^Mot de passe root/), { target: { value: 'topsecret99' } });
+    await waitFor(() => expect(start.disabled).toBe(false));
+    fireEvent.click(start);
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ method: 'native', target: { kind: 'lxc', instanceId: 'px1' }, lxc: { node: 'pve1', ostemplate: 'local:vztmpl/debian-12.tar.zst', storage: 'local-lvm', bridge: 'vmbr0', password: 'topsecret99', cores: 2, memory: 2048, diskGiB: 8 } });
+  });
+});

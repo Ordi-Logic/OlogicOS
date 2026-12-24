@@ -375,10 +375,10 @@
       "button": "Déployer",
       "title": "Déployer {{module}}",
       "progressTitle": "Déploiement de {{module}}",
-      "hint": "Installe le service sur une machine déjà déclarée (hôte Docker ou Linux en SSH), puis ajoute l'instance automatiquement avec des identifiants générés.",
+      "hint": "Installe le service sur une machine déjà déclarée (hôte Docker, Linux en SSH) ou dans un nouveau conteneur LXC Proxmox, puis ajoute l'instance automatiquement avec des identifiants générés.",
       "name": "Nom de l'instance",
       "target": "Machine cible",
-      "targetNone": "Aucun hôte Docker ni hôte Linux déclaré (modules Docker ou Linux Host Monitor).",
+      "targetNone": "Aucun hôte Docker, hôte Linux ni serveur Proxmox déclaré.",
       "targetSsh": "Linux SSH",
       "targetDocker": "Docker",
       "confirm": "Je confirme l'installation du service sur cette machine.",
@@ -387,7 +387,7 @@
       "done": "Déploiement terminé : l'instance a été ajoutée.",
       "failed": "Échec : {{code}}",
       "open": "Voir l'instance",
-      "cleanup": "Nettoyer (supprimer conteneur et volumes)",
+      "cleanup": "Nettoyer (supprimer ce qui a été créé)",
       "steps": {
         "start": "Démarrage",
         "prerequisites": "Vérification des prérequis",
@@ -397,7 +397,10 @@
         "create-instance": "Création de l'instance",
         "done": "Terminé",
         "failed": "Échec",
-        "configure": "Configuration initiale du service"
+        "configure": "Configuration initiale du service",
+        "provision": "Création du LXC",
+        "boot": "Démarrage du LXC",
+        "prepare": "Préparation du système"
       },
       "errors": {
         "generic": "Le déploiement a échoué.",
@@ -428,7 +431,15 @@
         "CURL_MISSING": "curl est absent de la machine.",
         "PACKAGE_MANAGER_UNSUPPORTED": "Gestionnaire de paquets non pris en charge (apt ou dnf requis).",
         "SYSTEMD_REQUIRED": "systemd est requis sur la machine.",
-        "POST_DEPLOY_FAILED": "L'initialisation du service a échoué (le service ne répond pas comme prévu)."
+        "POST_DEPLOY_FAILED": "L'initialisation du service a échoué (le service ne répond pas comme prévu).",
+        "PVE_AUTH": "Proxmox a refusé le jeton API.",
+        "PVE_FORBIDDEN": "Le jeton API Proxmox n'a pas les droits nécessaires.",
+        "PVE_UNREACHABLE": "Serveur Proxmox injoignable.",
+        "VMID_TAKEN": "Ce VMID est déjà utilisé.",
+        "LXC_CREATE_FAILED": "La création du LXC a échoué (voir les tâches Proxmox).",
+        "LXC_NO_IP": "Le LXC n'a obtenu aucune adresse IP.",
+        "LXC_PREPARE_FAILED": "La préparation du système du LXC a échoué (voir le journal).",
+        "VAULT_UNAVAILABLE": "Coffre-fort indisponible : la clé du LXC ne peut pas être conservée."
       },
       "method": "Méthode d'installation",
       "methodDocker": "Conteneur Docker",
@@ -443,7 +454,26 @@
         "dnf": "RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Fedora (dnf)",
         "script": "Autres distributions Linux via le script d'installation officiel (systemd requis)"
       },
-      "doneManual": "Déploiement terminé : l'instance a été ajoutée désactivée, une étape reste à faire."
+      "doneManual": "Déploiement terminé : l'instance a été ajoutée désactivée, une étape reste à faire.",
+      "targetLxc": "Proxmox — nouveau LXC",
+      "lxc": {
+        "title": "Nouveau conteneur LXC",
+        "loading": "Lecture des ressources Proxmox…",
+        "node": "Nœud",
+        "template": "Modèle (Debian ou Ubuntu)",
+        "noTemplate": "Aucun modèle Debian ou Ubuntu téléchargé sur ce nœud (Proxmox : stockage › CT Templates).",
+        "storage": "Stockage du disque",
+        "bridge": "Pont réseau",
+        "cores": "Cœurs",
+        "memory": "Mémoire (Mio)",
+        "disk": "Disque (Gio)",
+        "vlan": "VLAN (facultatif)",
+        "ip": "Adresse IP (vide = DHCP)",
+        "ipHint": "Format 192.168.1.50/24",
+        "gw": "Passerelle",
+        "password": "Mot de passe root (8 caractères minimum)",
+        "passwordHint": "Pour la console Proxmox. La clé SSH générée est rangée dans votre coffre-fort."
+      }
     }
   },
   "form": {

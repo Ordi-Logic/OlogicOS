@@ -375,10 +375,10 @@
       "button": "Deploy",
       "title": "Deploy {{module}}",
       "progressTitle": "Deploying {{module}}",
-      "hint": "Installs the service on an already declared machine (Docker host or Linux over SSH), then adds the instance automatically with generated credentials.",
+      "hint": "Installs the service on an already declared machine (Docker host, Linux over SSH) or in a new Proxmox LXC container, then adds the instance automatically with generated credentials.",
       "name": "Instance name",
       "target": "Target machine",
-      "targetNone": "No Docker or Linux host declared (Docker or Linux Host Monitor modules).",
+      "targetNone": "No Docker host, Linux host or Proxmox server declared.",
       "targetSsh": "Linux SSH",
       "targetDocker": "Docker",
       "confirm": "I confirm installing the service on this machine.",
@@ -387,7 +387,7 @@
       "done": "Deployment complete: the instance was added.",
       "failed": "Failed: {{code}}",
       "open": "View instance",
-      "cleanup": "Clean up (remove container and volumes)",
+      "cleanup": "Clean up (remove what was created)",
       "steps": {
         "start": "Starting",
         "prerequisites": "Checking prerequisites",
@@ -397,7 +397,10 @@
         "create-instance": "Creating the instance",
         "done": "Done",
         "failed": "Failed",
-        "configure": "Initial service configuration"
+        "configure": "Initial service configuration",
+        "provision": "Creating the LXC",
+        "boot": "Starting the LXC",
+        "prepare": "Preparing the system"
       },
       "errors": {
         "generic": "The deployment failed.",
@@ -428,7 +431,15 @@
         "CURL_MISSING": "curl is missing on the machine.",
         "PACKAGE_MANAGER_UNSUPPORTED": "Unsupported package manager (apt or dnf required).",
         "SYSTEMD_REQUIRED": "systemd is required on the machine.",
-        "POST_DEPLOY_FAILED": "The service initialization failed (the service did not answer as expected)."
+        "POST_DEPLOY_FAILED": "The service initialization failed (the service did not answer as expected).",
+        "PVE_AUTH": "Proxmox rejected the API token.",
+        "PVE_FORBIDDEN": "The Proxmox API token lacks the required permissions.",
+        "PVE_UNREACHABLE": "Proxmox server unreachable.",
+        "VMID_TAKEN": "This VMID is already used.",
+        "LXC_CREATE_FAILED": "LXC creation failed (see Proxmox tasks).",
+        "LXC_NO_IP": "The LXC did not get any IP address.",
+        "LXC_PREPARE_FAILED": "Preparing the LXC system failed (see the log).",
+        "VAULT_UNAVAILABLE": "Vault unavailable: the LXC key cannot be stored."
       },
       "method": "Installation method",
       "methodDocker": "Docker container",
@@ -443,7 +454,26 @@
         "dnf": "RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Fedora (dnf)",
         "script": "Other Linux distributions via the official install script (systemd required)"
       },
-      "doneManual": "Deployment complete: the instance was added disabled, one step remains."
+      "doneManual": "Deployment complete: the instance was added disabled, one step remains.",
+      "targetLxc": "Proxmox — new LXC",
+      "lxc": {
+        "title": "New LXC container",
+        "loading": "Reading Proxmox resources…",
+        "node": "Node",
+        "template": "Template (Debian or Ubuntu)",
+        "noTemplate": "No Debian or Ubuntu template downloaded on this node (Proxmox: storage › CT Templates).",
+        "storage": "Disk storage",
+        "bridge": "Network bridge",
+        "cores": "Cores",
+        "memory": "Memory (MiB)",
+        "disk": "Disk (GiB)",
+        "vlan": "VLAN (optional)",
+        "ip": "IP address (empty = DHCP)",
+        "ipHint": "Format 192.168.1.50/24",
+        "gw": "Gateway",
+        "password": "Root password (at least 8 characters)",
+        "passwordHint": "For the Proxmox console. The generated SSH key is stored in your vault."
+      }
     }
   },
   "form": {

@@ -399,7 +399,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const vaultAudit = repos.vaultAudit;
     // Déploiement d'instances de module (recette `deploy` du manifeste) sur un hôte Docker ou Linux déclaré.
     instanceDeployer = createInstanceDeployer({
-      registry, instances: service, connectors, bus, log: app.log,
+      registry, instances: service, connectors, bus, log: app.log, vault, license,
       sshFederation: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
       dockerFederation: createDockerFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
       emitProgress: (p) => { const { userId, ...pub } = p; if (userId) gateway?.io?.to(`user:${userId}`).emit('instances.deploy.progress', pub); },

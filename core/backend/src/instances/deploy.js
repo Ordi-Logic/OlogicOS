@@ -9,6 +9,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { shq, createDeployLog, DeployError } from '../deploy-common.js';
 import { canSee } from '../auth/ownership.js';
 import { canAccessModule } from '../auth/access.js';
+import { createLxcSteps } from './deploy-lxc.js';
 
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 const SAFE_STRING = /^[A-Za-z0-9_.@:/ -]{0,100}$/;
@@ -85,7 +86,7 @@ const usesSsh = (recipe, method) => JSON.stringify([method === 'native' ? recipe
 export function createInstanceDeployer({
   registry, instances, sshFederation, dockerFederation, connectors, bus = { emit() {} }, emitProgress = () => {}, log = console,
   clock = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), probe = tcpProbe, generate = generateSecret,
-  installTimeoutMs = 600_000, defaultReadyMs = 90_000,
+  installTimeoutMs = 600_000, defaultReadyMs = 90_000, vault = null, license = null, sshWaitMs = 180_000,
 }) {
   const running = new Set(); // une opération par cible + module
   const runs = new Map(); // id → { view, internal }
@@ -95,6 +96,8 @@ export function createInstanceDeployer({
     return { recipe: e.manifest.deploy, manifest: e.manifest };
   };
 
+  const lxc = createLxcSteps({ registry, instances, connectors, vault, license, sleep, sshWaitMs, installTimeoutMs });
+
   /** Cibles visibles par l'appelant (`user === null` : système, non filtré). Sans secret. */
   async function targets({ user = null, moduleId = null } = {}) {
     const onlyNative = moduleId && registry.get(moduleId)?.manifest?.deploy && !registry.get(moduleId).manifest.deploy.docker;
@@ -102,6 +105,7 @@ export function createInstanceDeployer({
     const out = [];
     for (const t of (await sshFederation.list({})).filter((x) => x.osType === 'linux')) if (await keep(t)) out.push({ kind: 'ssh', instanceId: t.sourceInstanceId, name: t.name, host: t.host, module: t.sourceModule });
     for (const t of onlyNative ? [] : await dockerFederation.list()) if (await keep(t)) out.push({ kind: 'docker', instanceId: t.sourceInstanceId, name: t.name, host: t.host, module: t.sourceModule });
+    out.push(...await lxc.targets({ user }));
     return out;
   }
 
@@ -147,7 +151,8 @@ export function createInstanceDeployer({
 
   async function sshRunner(target) {
     let ssh;
-    try { ssh = await sshFederation.resolve(target.instanceId); } catch { throw new DeployError('NOT_FOUND', 404); }
+    // `target.conn` : machine tout juste créée (LXC), absente de la fédération.
+    try { ssh = target.conn ? { ...target.conn, osType: 'linux' } : await sshFederation.resolve(target.instanceId); } catch { throw new DeployError('NOT_FOUND', 404); }
     const { config: _c, sourceModule: _m, sourceInstanceId: _i, name: _n, osType, ...conn } = ssh;
     if (osType !== 'linux') throw new DeployError('UNSUPPORTED_TARGET', 400);
     const run = async (cmd, opts) => {
@@ -261,29 +266,32 @@ export function createInstanceDeployer({
   }
 
   /** Lance un déploiement : validations synchrones (400/404/409), puis exécution en tâche de fond. */
-  async function start({ moduleId, name, target, params, method, user = null, visibility, tags }) {
+  async function start({ moduleId, name, target, params, method, user = null, visibility, tags, lxc: lxcInput }) {
     const { recipe } = recipeOf(moduleId);
     if (typeof name !== 'string' || !name.trim() || name.length > 80) throw new DeployError('INVALID_NAME', 400);
-    if (!target || !['ssh', 'docker'].includes(target.kind) || typeof target.instanceId !== 'string') throw new DeployError('INVALID_TARGET', 400);
+    if (!target || !['ssh', 'docker', 'lxc'].includes(target.kind) || typeof target.instanceId !== 'string') throw new DeployError('INVALID_TARGET', 400);
     const known = (await targets({ user })).find((t) => t.kind === target.kind && t.instanceId === target.instanceId);
     if (!known) throw new DeployError('NOT_FOUND', 404);
     // Méthode : Docker (conteneur) ou native (paquets/script) ; par défaut Docker quand la recette le permet.
-    const chosen = method ?? (target.kind === 'docker' || recipe.docker ? 'docker' : 'native');
+    // Dans un LXC neuf : natif quand la recette l'offre, sinon Docker (installé dans le LXC).
+    const isLxc = target.kind === 'lxc';
+    const chosen = method ?? (isLxc ? (recipe.native ? 'native' : 'docker') : target.kind === 'docker' || recipe.docker ? 'docker' : 'native');
     if (!['docker', 'native'].includes(chosen) || !recipe[chosen]) throw new DeployError('INVALID_METHOD', 400);
-    if (chosen === 'native' && target.kind !== 'ssh') throw new DeployError('UNSUPPORTED_TARGET', 400);
-    if (usesSsh(recipe, chosen) && target.kind !== 'ssh') throw new DeployError('UNSUPPORTED_TARGET', 400);
+    if (chosen === 'native' && target.kind !== 'ssh' && !isLxc) throw new DeployError('UNSUPPORTED_TARGET', 400);
+    if (usesSsh(recipe, chosen) && target.kind !== 'ssh' && !isLxc) throw new DeployError('UNSUPPORTED_TARGET', 400);
     const { values, errors } = resolveParams(recipe, params);
     if (errors.length) throw Object.assign(new DeployError('INVALID_PARAMS', 400), { details: errors });
     if ((await instances.list({ moduleId })).some((i) => i.name === name.trim())) throw new DeployError('NAME_TAKEN', 409);
+    const spec = isLxc ? await lxc.prepare({ recipe, input: lxcInput, user, name: name.trim() }) : null;
     const key = `${target.kind}:${target.instanceId}:${moduleId}`;
     if (running.has(key)) throw new DeployError('DEPLOY_IN_PROGRESS', 409);
     running.add(key);
 
     const secrets = Object.fromEntries((recipe.generated ?? []).map((g) => [g.key, generate(g.kind, g.length)]));
-    const host = known.host || '127.0.0.1';
+    let host = known.host || '127.0.0.1';
     const vars = { param: values, secret: secrets, host, name: name.trim(), ssh: {} };
     const id = randomUUID();
-    const jlog = createDeployLog({ secrets: () => [...Object.values(secrets), vars.ssh.password, vars.ssh.privateKey, vars.ssh.passphrase].filter(Boolean) });
+    const jlog = createDeployLog({ secrets: () => [...Object.values(secrets), vars.ssh.password, vars.ssh.privateKey, vars.ssh.passphrase, spec?.password, internal.generatedKey].filter(Boolean) });
     const internal = { cleanup: null, userId: user ? String(user._id ?? user.id) : null };
     const rec = { id, moduleId, name: name.trim(), kind: target.kind, target: known.name, status: 'running', step: 'start', percent: 0, code: null, instanceId: null, cleanable: false, at: clock(), jlog };
     runs.set(id, { rec, internal });
@@ -297,11 +305,19 @@ export function createInstanceDeployer({
     (async () => {
       try {
         state('start', 5);
-        if (usesSsh(recipe, chosen)) vars.ssh = await sshVars(target);
-        if (chosen === 'native') await deployNative({ target, recipe, vars, values, host, step, jlog });
+        // LXC : la machine est créée ici, puis traitée comme une cible SSH ordinaire. Son nettoyage (détruire le LXC)
+        // prime sur celui du conteneur, d'où l'objet `internal` distinct passé à l'installation.
+        let machine = target; let installStep = step; let installState = internal;
+        if (isLxc) {
+          machine = await lxc.provision({ target, spec, method: chosen, user, name: rec.name, step, jlog, internal });
+          host = machine.conn.host; vars.host = host;
+          installStep = (s, p) => step(s, Math.max(p, rec.percent)); installState = {};
+        }
+        if (usesSsh(recipe, chosen)) vars.ssh = await sshVars(machine);
+        if (chosen === 'native') await deployNative({ target: machine, recipe, vars, values, host, step: installStep, jlog });
         else {
-          const spec = containerSpec({ recipe, moduleId, name: rec.name, vars, params: values });
-          const ctx = { target, spec, step, jlog, internal };
+          const container = containerSpec({ recipe, moduleId, name: rec.name, vars, params: values });
+          const ctx = { target: machine, spec: container, step: installStep, jlog, internal: installState };
           if (target.kind === 'docker') await deployDocker(ctx); else await deploySsh(ctx);
         }
         const ready = (chosen === 'native' ? recipe.native.ready : recipe.docker.ready) ?? { type: 'tcp' };
@@ -351,7 +367,8 @@ export function createInstanceDeployer({
     if (!r || !get(id, { user })) throw new DeployError('NOT_FOUND', 404);
     const c = r.internal.cleanup;
     if (r.rec.status !== 'failed' || !c) throw new DeployError('NOTHING_TO_CLEAN', 409);
-    if (c.kind === 'docker') {
+    if (c.kind === 'lxc') await lxc.cleanup(c, { user });
+    else if (c.kind === 'docker') {
       let t; try { t = await dockerFederation.resolve(c.instanceId); } catch { throw new DeployError('NOT_FOUND', 404); }
       const { name: _n, ...conn } = t;
       const d = connectors.docker.client(conn);
@@ -369,6 +386,12 @@ export function createInstanceDeployer({
     return publicView(r.rec);
   }
 
-  return { targets, start, get, list, cleanup, supports: (moduleId) => !!registry.get(moduleId)?.manifest?.deploy,
+  /** Valeurs du formulaire « nouveau LXC » pour une cible visible par l'appelant. */
+  async function lxcOptions(instanceId, { user = null, node } = {}) {
+    if (!(await lxc.targets({ user })).some((t) => t.instanceId === instanceId)) throw new DeployError('NOT_FOUND', 404);
+    return lxc.options(instanceId, { node });
+  }
+
+  return { targets, start, get, list, cleanup, lxcOptions, supports: (moduleId) => !!registry.get(moduleId)?.manifest?.deploy,
     methods: (moduleId) => ['docker', 'native'].filter((m) => registry.get(moduleId)?.manifest?.deploy?.[m]) };
 }

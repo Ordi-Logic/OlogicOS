@@ -568,7 +568,8 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         const dep = getInstanceDeployer(); if (!dep) return err('déploiement indisponible');
         if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
         const modules = [...registry.values()].filter((e) => e.status === 'loaded' && e.manifest?.deploy).map((e) => ({ moduleId: e.moduleId, params: (e.manifest.deploy.params ?? []).map((p) => ({ key: p.key, type: p.type, required: !!p.required, default: p.default ?? null })) }));
-        return res({ modules, targets: await dep.targets() });
+        // La création d'un LXC demande un mot de passe saisi par un humain : interface web uniquement.
+        return res({ modules, targets: (await dep.targets()).filter((t) => t.kind !== 'lxc') });
       }
       case 'core_deploy_instance': {
         const dep = getInstanceDeployer(); if (!dep) return err('déploiement indisponible');

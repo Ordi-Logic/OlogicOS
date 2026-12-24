@@ -32,7 +32,7 @@ export async function buildStandbyServer({ config, node, registerSecurityHeaders
     const p = req.raw.url.split('?')[0];
     if (!RELAY_PATH.test(req.raw.url) || LOCAL.has(p)) return;
     reply.hijack();
-    relay.http(req.raw, reply.raw, req.ip); // corps non lu par Fastify : transmis en flux
+    relay.http(req.raw, reply.raw, req.ip, req.protocol); // corps non lu par Fastify : transmis en flux
   });
   if (registerSecurityHeaders) await registerSecurityHeaders(app, config);
   app.get('/api/health', async () => ({ status: 'standby' })); // 200 : un maître en veille est sain

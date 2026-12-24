@@ -6,6 +6,7 @@ import { LoginScreen } from './auth/LoginScreen';
 import { SsoPage } from './auth/SsoPage';
 import { useSetupStatus } from './setup/api';
 import { OfflineBanner } from './pwa/OfflineBanner';
+import { MasterBanner } from './shell/MasterBanner';
 import { useViewportMode } from './hooks/useViewportMode';
 import { applyUserPreferences } from './shell/preferences';
 import { connectSocket, disconnectSocket, onEvent } from './sdk/socket';
@@ -136,6 +137,7 @@ export default function App() {
       ) : <LoginScreen />}
       {hidden && <LockScreen />}
       {!hidden && lock === 'kiosk' && askUnlock && <LockScreen onCancel={() => useAuth.setState({ askUnlock: false })} />}
+      <MasterBanner />
       <OfflineBanner />
     </>
   );

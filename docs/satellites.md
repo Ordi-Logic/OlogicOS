@@ -11,6 +11,9 @@ Un **satellite** est un agent OlogicOS léger installé sur un site distant ou u
 
 > **État : fonctionnalité complète (phases 1 à 5).** Registre, enrôlement, canal sécurisé, console, installation, exécution des jobs, des outils/ressources MCP et des routes HTTP d'une instance sur un satellite, file d'écritures disque et détection de dérive de version.
 
+## Plusieurs maîtres
+Un satellite installé avec `--role secondary` peut devenir **maître secondaire** et prendre le relais : voir [maitre-secondaire.md](maitre-secondaire.md). Le maître transmet à chaque satellite la liste des maîtres (adresse et empreinte), conservée dans `satellite.json`. Si la connexion tombe, l'agent les essaie tour à tour ; seul le maître actif ouvre son canal. Le jeton d'enrôlement n'est jamais présenté à un autre maître que celui de `OLOGICOS_MASTER_URL`.
+
 ## Licence
 Fonctionnalité `satellites`, **réservée à l'édition `enterprise`** : elle est ignorée dans toute clé d'un autre palier (`licensing/editions.js`, `ENTERPRISE_ONLY`). Hors Enterprise : `402 LICENSE_FEATURE_REQUIRED` à la création, à la régénération de jeton et à l'enrôlement. Un satellite déjà enrôlé qui se reconnecte n'est jamais coupé par une licence expirée.
 

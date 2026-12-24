@@ -19,7 +19,7 @@ async function pair(t, { allowed = ['sec1'] } = {}) {
   const active = { kind: 'primary', id: 'p', state: 'active', enforced: true, mayRelay: async (id) => allowed.includes(id), hold: async () => {}, target: () => null };
   const app = await buildServer({ withDb: false, repos, config, crypto: createCrypto({ masterKey: KEY }), node: active });
   const seen = [];
-  app.post('/api/echo', { bodyLimit: 64 * 1024 * 1024 }, async (req) => { seen.push({ ip: req.ip, headers: req.headers, user: req.currentUser?.email }); return { ip: req.ip, len: JSON.stringify(req.body).length }; });
+  app.post('/api/echo', { bodyLimit: 64 * 1024 * 1024 }, async (req) => { seen.push({ ip: req.ip, protocol: req.protocol, headers: req.headers, user: req.currentUser?.email }); return { ip: req.ip, len: JSON.stringify(req.body).length }; });
   app.get('/api/blob', async (_req, reply) => { const b = randomBytes(3_000_000); return reply.type('application/octet-stream').send(b); });
   await app.listen({ host: '127.0.0.1', port: 0 });
   let target = { url: app.satellite.url, fingerprint: app.satellite.fingerprint, kind: 'primary' };
@@ -77,5 +77,6 @@ test('canal TLS : sans signature valide ou depuis un nœud non autorisé, /relay
   assert.equal(await get('/relay/index.html', { 'x-ologicos-relay': sig({ url: '/index.html' }) }), 404);
   assert.equal(verifyRelay({ masterKey: KEY, token: sig({ now: Date.now() - 600_000 }), method: 'GET', url: '/api/health' }), null);
   assert.equal(verifyRelay({ masterKey: KEY, token: sig({ ip: 'pas-une-ip' }), method: 'GET', url: '/api/health' }), null);
-  assert.deepEqual(verifyRelay({ masterKey: KEY, token: sig(), method: 'GET', url: '/api/health' }), { nodeId: 'autre', ip: '10.0.0.9', via: 'x' });
+  assert.deepEqual(verifyRelay({ masterKey: KEY, token: sig(), method: 'GET', url: '/api/health' }), { nodeId: 'autre', ip: '10.0.0.9', via: 'x', proto: 'http' });
+  assert.equal(verifyRelay({ masterKey: KEY, token: sig({ proto: 'https' }), method: 'GET', url: '/api/health' }).proto, 'https');
 });

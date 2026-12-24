@@ -477,7 +477,13 @@
         "snmp": {
           "trap": "Trap SNMP reçu"
         },
-        "export": "Configuration exportée"
+        "export": "Configuration exportée",
+        "master": {
+          "failover": "Un maître secondaire a pris le relais",
+          "failback": "Le maître principal a repris la main",
+          "standby_ready": "Maître secondaire prêt",
+          "standby_not_ready": "Maître secondaire pas prêt à prendre le relais"
+        }
       },
       "system": {
         "update": {
@@ -1341,7 +1347,8 @@
         "DEV_SUBMODULES": "Poste de développement : des sous-modules de modules sont initialisés. Mettez à jour avec git.",
         "WATCHDOG_UNAVAILABLE": "Rollback automatique impossible sous systemd : ajoutez KillMode=process à l’unité du service (voir INSTALL.md).",
         "CHECKSUM_MISMATCH": "Somme de contrôle SHA-256 invalide.",
-        "generic": "Une erreur est survenue. Réessayez."
+        "generic": "Une erreur est survenue. Réessayez.",
+        "SECONDARY_NODE": "Un maître secondaire est actif : rendez d'abord la main au maître principal."
       }
     },
     "license": {
@@ -1811,7 +1818,8 @@
         "MODULE_LOAD_FAILED": "Un module ne se charge pas. Rien n'a été changé.",
         "DOWNLOAD_FAILED": "Téléchargement impossible. Rien n'a été changé.",
         "RATE_LIMIT": "Quota GitHub atteint : réessayez plus tard.",
-        "TIMEOUT": "GitHub ne répond pas."
+        "TIMEOUT": "GitHub ne répond pas.",
+        "SECONDARY_NODE": "Un maître secondaire est actif : rendez d'abord la main au maître principal."
       }
     },
     "license": {
@@ -2204,5 +2212,78 @@
     "write": "modification",
     "destructive": "destructif",
     "admin": "administrateur"
+  },
+  "masters": {
+    "banner": {
+      "switching": "Bascule en cours entre maîtres : reconnexion automatique…",
+      "secondaryActive": "Un maître secondaire est actif : le maître principal a cédé la main.",
+      "relayed": "Page servie par un maître en veille : tout passe par le maître actif."
+    },
+    "title": "Maîtres",
+    "intro": "Un seul maître est actif à la fois. Les autres restent accessibles et prennent le relais s'il tombe.",
+    "badge": "Maître secondaire · priorité {{n}}",
+    "kind": {
+      "primary": "Principal",
+      "secondary": "Secondaire"
+    },
+    "state": {
+      "active": "Actif",
+      "ready": "En veille, prêt",
+      "notReady": "En veille, pas prêt",
+      "offline": "Hors ligne",
+      "switching": "Prise de relais en cours"
+    },
+    "priority": "Priorité {{n}}",
+    "missing": "Modules absents : {{list}}",
+    "warnings": {
+      "FRONTEND_MISSING": "Interface web non compilée sur ce nœud.",
+      "CHANNEL_PORT_BUSY": "Le port du canal des satellites est occupé sur ce nœud.",
+      "MODULES_MISSING": "Des modules manquent sur ce nœud."
+    },
+    "promote": "Promouvoir",
+    "handBack": "Rendre la main",
+    "promoteTitle": "Changer de maître actif",
+    "promoteConfirm": "« {{name}} » va devenir le maître actif. L'interface et les satellites se reconnectent seuls ; les sessions en direct (terminaux, transferts) sont coupées.",
+    "failback": "Rendre la main automatiquement au maître principal quand il est de nouveau stable",
+    "failbackDelay": "Délai de stabilité (secondes)",
+    "save": "Enregistrer",
+    "designate": "Désigner maître secondaire",
+    "editRole": "Modifier le rôle de maître",
+    "undesignate": "Retirer le rôle de maître",
+    "createSecondary": "Cette machine pourra devenir maître secondaire (interface incluse, ports 3000 et 3001 à ouvrir).",
+    "designateHint": "Ce satellite garde ses services et devient prêt à remplacer le maître. Son interface est accessible en tout temps.",
+    "channelUrl": "Adresse du canal vue par les satellites",
+    "channelUrlHint": "Laisser vide pour utiliser l'adresse détectée de cette machine, port 3001.",
+    "priorityLabel": "Priorité (1 = premier à prendre le relais)",
+    "mongoUri": "URI MongoDB depuis cette machine",
+    "mongoUriHint": "Laisser vide si l'URI du maître fonctionne aussi depuis cette machine. Obligatoire si elle désigne une adresse locale.",
+    "mongoUriKept": "Une URI propre est enregistrée ; laisser vide pour la conserver.",
+    "mongoUriReset": "Reprendre l'URI du maître",
+    "designateConfirm": "Je comprends que la clé maître et l'accès à la base seront confiés à cette machine, qui doit être de confiance.",
+    "undesignateConfirm": "« {{name}} » redevient un simple satellite : ses clés sont effacées, ses services continuent.",
+    "keysReminder": "Cette machine a détenu la clé maître : renouvelez-la ensuite avec « npm run crypto:rotate ».",
+    "notErased": "Rôle retiré, mais le satellite est hors ligne : ses clés seront effacées à sa prochaine connexion. Renouvelez la clé maître s'il ne doit pas revenir.",
+    "errors": {
+      "NOT_MASTER_CAPABLE": "Ce satellite n'est pas installé avec le rôle « secondary » : réinstallez-le avec install.sh --role secondary.",
+      "VERSION_MISMATCH": "Ce satellite n'est pas à la même version que la console : mettez-le à jour d'abord.",
+      "CHANNEL_URL_REQUIRED": "Indiquez l'adresse du canal (https://hôte:3001).",
+      "INVALID_CHANNEL_URL": "Adresse du canal invalide (https://hôte:3001).",
+      "INVALID_MONGO_URI": "URI MongoDB invalide (mongodb://…).",
+      "MONGO_UNREACHABLE": "MongoDB n'est pas joignable depuis ce satellite : indiquez une URI valable depuis cette machine.",
+      "DB_MISMATCH": "Cette URI mène à une autre base que celle de la console.",
+      "DESIGNATION_FAILED": "Le satellite n'a pas pu enregistrer sa configuration.",
+      "DESIGNATION_IN_PROGRESS": "Une désignation est déjà en cours pour ce satellite.",
+      "MASTER_ACTIVE": "Ce nœud est le maître actif : rendez d'abord la main à un autre maître.",
+      "MASTER_OFFLINE": "Ce maître est hors ligne.",
+      "ALREADY_ACTIVE": "Ce maître est déjà actif.",
+      "NOT_READY": "Ce maître n'est pas prêt à prendre le relais.",
+      "KEY_MISMATCH": "Ses clés de chiffrement diffèrent de celles du maître actif.",
+      "MODULES_MISSING": "Des modules manquent sur ce maître.",
+      "SATELLITE_OFFLINE": "Le satellite est hors ligne.",
+      "SATELLITE_TIMEOUT": "Le satellite n'a pas répondu à temps.",
+      "LICENSE_FEATURE_REQUIRED": "Licence Enterprise (satellites et cluster) requise.",
+      "NOT_FOUND": "Maître introuvable.",
+      "generic": "Une erreur est survenue. Réessayez."
+    }
   }
 }

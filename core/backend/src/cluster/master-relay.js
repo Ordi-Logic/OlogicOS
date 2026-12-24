@@ -20,9 +20,9 @@ const STRIP = /^(x-forwarded-.*|forwarded|x-real-ip|x-ologicos-(relay|user).*)$/
 const relayKey = (masterKey) => Buffer.from(hkdfSync('sha256', Buffer.from(masterKey, 'hex'), 'ologicos', 'master-relay', 32));
 const macOf = (key, body, method, url) => createHmac('sha256', key).update(`${body}\n${method}\n${url}`).digest('base64url');
 
-/** Jeton de relais d'UNE requête : nœud, adresse du client, hôte du maître actif vu par le relais ; lié à la méthode et à l'URL. */
-export function signRelay({ masterKey, nodeId, ip, via, method, url, now = Date.now() }) {
-  const body = Buffer.from(JSON.stringify({ n: nodeId, ip, via, t: now, r: randomBytes(6).toString('hex') })).toString('base64url');
+/** Jeton de relais d'UNE requête : nœud, adresse et protocole (http/https) du client, hôte du maître actif vu par le relais ; lié à la méthode et à l'URL. */
+export function signRelay({ masterKey, nodeId, ip, via, proto = 'http', method, url, now = Date.now() }) {
+  const body = Buffer.from(JSON.stringify({ n: nodeId, ip, via, p: proto, t: now, r: randomBytes(6).toString('hex') })).toString('base64url');
   return `${body}.${macOf(relayKey(masterKey), body, method, url)}`;
 }
 export function verifyRelay({ masterKey, token, method, url, now = Date.now() }) {
@@ -34,7 +34,7 @@ export function verifyRelay({ masterKey, token, method, url, now = Date.now() })
   try {
     const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     if (typeof p.n !== 'string' || !net.isIP(p.ip) || Math.abs(now - p.t) > MAX_SKEW_MS) return null;
-    return { nodeId: p.n, ip: p.ip, via: typeof p.via === 'string' ? p.via : null };
+    return { nodeId: p.n, ip: p.ip, via: typeof p.via === 'string' ? p.via : null, proto: p.p === 'https' ? 'https' : 'http' };
   } catch { return null; }
 }
 
@@ -68,26 +68,26 @@ export function createRelayClient({ target, masterKey, nodeId, log = console }) 
     }
     return agent;
   };
-  const headersFor = (req, t, ip) => {
+  const headersFor = (req, t, ip, proto) => {
     const drop = new Set(String(req.headers.connection ?? '').toLowerCase().split(',').map((s) => s.trim()).filter((s) => s !== 'upgrade'));
     const h = {};
     for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !STRIP.test(k) && !drop.has(k)) h[k] = v;
-    h[HEADER] = signRelay({ masterKey, nodeId, ip, via: new URL(t.url).hostname, method: req.method, url: req.url });
+    h[HEADER] = signRelay({ masterKey, nodeId, ip, via: new URL(t.url).hostname, proto, method: req.method, url: req.url });
     return h;
   };
-  const open = (req, t, ip, extra = {}) => {
+  const open = (req, t, ip, proto, extra = {}) => {
     const u = new URL(t.url);
-    return https.request({ host: u.hostname, port: Number(u.port) || 443, method: req.method, path: `${RELAY_PREFIX}${req.url}`, headers: { ...headersFor(req, t, ip), ...extra } , agent: agentOf(t), setHost: false });
+    return https.request({ host: u.hostname, port: Number(u.port) || 443, method: req.method, path: `${RELAY_PREFIX}${req.url}`, headers: { ...headersFor(req, t, ip, proto), ...extra } , agent: agentOf(t), setHost: false });
   };
   const switching = JSON.stringify({ error: 'MASTER_SWITCHING', message: 'MASTER_SWITCHING' });
   const clientIp = (ip) => String(ip ?? '').replace(/^::ffff:/, '') || '0.0.0.0';
 
   return {
-    http(req, res, ip) {
+    http(req, res, ip, proto = 'http') {
       const fail = () => { if (res.headersSent) return res.destroy(); res.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'retry-after': '3', 'cache-control': 'no-store' }); return res.end(switching); };
       const t = target();
       if (!t) { req.resume(); return fail(); }
-      const up = open(req, t, clientIp(ip));
+      const up = open(req, t, clientIp(ip), proto);
       up.on('response', (r) => {
         const h = {}; for (const [k, v] of Object.entries(r.headers)) if (!HOP.has(k)) h[k] = v;
         res.writeHead(r.statusCode, h); r.pipe(res); r.on('error', () => res.destroy());
@@ -102,7 +102,7 @@ export function createRelayClient({ target, masterKey, nodeId, log = console }) 
       const refuse = () => { if (socket.writable) socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); };
       socket.on('error', () => socket.destroy());
       const t = target(); if (!t) return refuse();
-      const up = open(req, t, clientIp(ip), { connection: 'Upgrade', upgrade: 'websocket' });
+      const up = open(req, t, clientIp(ip), 'http', { connection: 'Upgrade', upgrade: 'websocket' });
       up.on('upgrade', (r, peer, first) => {
         socket.write(`HTTP/1.1 101 Switching Protocols\r\n${Object.entries(r.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`);
         if (first.length) socket.write(first);
@@ -136,6 +136,7 @@ export function createRelayServer({ masterKey, mayRelay, server }) {
     }
     // Une connexion HTTP/1.1 ne porte qu'une requête à la fois : son adresse distante devient celle du navigateur annoncée par le relais.
     Object.defineProperty(req.socket, 'remoteAddress', { value: p.ip, configurable: true });
+    Object.defineProperty(req.socket, 'encrypted', { value: p.proto === 'https', configurable: true }); // protocole vu par le navigateur (URL de retour OIDC), pas celui du relais
     for (const k of Object.keys(req.headers)) if (STRIP.test(k)) delete req.headers[k];
     req.url = url; req.relay = p;
     return p;

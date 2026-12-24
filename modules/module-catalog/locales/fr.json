@@ -124,6 +124,7 @@
     "ARCHIVE_UNSAFE": "L'archive téléchargée est refusée. Rien n'a été changé.",
     "DOWNLOAD_FAILED": "Téléchargement impossible. Rien n'a été changé.",
     "RATE_LIMIT": "Quota GitHub atteint : réessayez plus tard.",
-    "TIMEOUT": "GitHub ne répond pas."
+    "TIMEOUT": "GitHub ne répond pas.",
+    "SECONDARY_NODE": "Un maître secondaire est actif : rendez d'abord la main au maître principal."
   }
 }

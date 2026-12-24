@@ -8,25 +8,26 @@ import type { Locale, User } from '../types';
 import { SETUP_STATUS_KEY, SetupError, setSetupToken, setupFetch, type SetupStatus } from './api';
 import { DiscoveryStep } from './DiscoveryStep';
 import { IntegrationsStep } from './IntegrationsStep';
+import { LicenseStep } from './LicenseStep';
 import { ModulesStep, type ModulesStepStatus } from './ModulesStep';
 import { MongoPanel } from './MongoPanel';
 import { PasswordMeter } from './PasswordMeter';
 import { EMAIL_RE, buildPayload, clearResume, loadResume, saveResume, type WizardState } from './state';
 import { passwordStrength } from './strength';
 
-const STEPS = ['welcome', 'modules', 'admin', 'discovery', 'integrations', 'summary'] as const;
+const STEPS = ['welcome', 'modules', 'admin', 'license', 'discovery', 'integrations', 'summary'] as const;
 const PROFILES = ['homelab', 'smb', 'msp'] as const;
 const zones = (): string[] => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['UTC']; } };
 
 function initialState(lang: Locale): WizardState {
   return {
     language: lang, organizationName: '', deploymentProfile: 'homelab', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-    admin: { displayName: '', email: '', password: '', confirm: '' }, keyAck: false, instances: [],
+    admin: { displayName: '', email: '', password: '', confirm: '' }, keyAck: false, licenseKey: '', license: null, instances: [],
     notification: { driver: '', config: {} }, ai: null,
   };
 }
 
-/** Assistant de premier démarrage plein écran : 6 étapes, bilingue dès l'écran 1. */
+/** Assistant de premier démarrage plein écran : 7 étapes, bilingue dès l'écran 1. */
 export function FirstRunWizard({ status }: { status: SetupStatus }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
@@ -59,7 +60,8 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
   const adminOk = a.displayName.trim().length > 0 && EMAIL_RE.test(a.email.trim()) && a.password.length >= 8 && a.password === a.confirm && state.keyAck;
   const current = STEPS[step]!;
   const canNext = current === 'welcome' ? state.organizationName.trim().length > 0 && status.mongoConnected && (!status.setupTokenRequired || token.length > 0)
-    : current === 'admin' ? adminOk : current === 'modules' ? !modules.busy : true;
+    : current === 'admin' ? adminOk : current === 'modules' ? !modules.busy
+    : current === 'license' ? !state.licenseKey.trim() || !!state.license : true;
   const last = step === STEPS.length - 1;
   const persist = useCallback((to: 'modules' | 'admin', historyId: string | null) => {
     saveResume({ organizationName: state.organizationName, deploymentProfile: state.deploymentProfile, timezone: state.timezone, token, step: to, historyId });
@@ -154,7 +156,7 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
           </div>
         )}
 
-        {current === 'modules' && <ModulesStep profile={state.deploymentProfile} resumeId={resume?.historyId ?? null} warnLoss={!!a.password || state.instances.length > 0} persist={persist} onStatus={setModules} />}
+        {current === 'modules' && <ModulesStep profile={state.deploymentProfile} resumeId={resume?.historyId ?? null} warnLoss={!!a.password || !!state.licenseKey || state.instances.length > 0} persist={persist} onStatus={setModules} />}
 
         {current === 'admin' && (
           <div className="flex flex-col gap-3">
@@ -176,6 +178,7 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
           </div>
         )}
 
+        {current === 'license' && <LicenseStep state={state} set={patch} />}
         {current === 'discovery' && <DiscoveryStep state={state} set={patch} container={status.deploymentMode === 'docker'} />}
         {current === 'integrations' && <IntegrationsStep state={state} set={patch} hostsWithOllama={hostsWithOllama} />}
 
@@ -187,6 +190,7 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
               <dt className="text-hud-muted">{t('wizard.summary.profile')}</dt><dd>{t(`wizard.profiles.${state.deploymentProfile}.name`)}</dd>
               <dt className="text-hud-muted">{t('wizard.summary.language')}</dt><dd>{state.language.toUpperCase()} · {state.timezone}</dd>
               <dt className="text-hud-muted">{t('wizard.summary.admin')}</dt><dd>{a.displayName} ({a.email})</dd>
+              <dt className="text-hud-muted">{t('wizard.summary.license')}</dt><dd>{t(`system.license.editions.${state.license?.edition ?? 'community'}`)}</dd>
               <dt className="text-hud-muted">{t('wizard.summary.instances')}</dt><dd>{state.instances.length ? state.instances.map((i) => `${i.name}`).join(', ') : t('wizard.summary.none')}</dd>
               <dt className="text-hud-muted">{t('wizard.summary.notification')}</dt><dd>{state.notification.driver ? t(`wizard.integrations.${state.notification.driver}`) : t('wizard.summary.none')}</dd>
               <dt className="text-hud-muted">{t('wizard.summary.ai')}</dt><dd>{state.ai?.modelName ? `${state.ai.providerType} · ${state.ai.modelName}` : t('wizard.summary.none')}</dd>

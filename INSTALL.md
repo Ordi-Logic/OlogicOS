@@ -1,6 +1,6 @@
 # Installer OlogicOS
 
-OlogicOS démarre **sans aucune configuration** : au premier accès, un assistant en 6 étapes (navigateur) propose les modules, crée l'administrateur, détecte votre réseau et configure les alertes. Deux méthodes, au choix.
+OlogicOS démarre **sans aucune configuration** : au premier accès, un assistant en 7 étapes (navigateur) propose les modules, crée l'administrateur, accepte votre clé de licence (facultative), détecte votre réseau et configure les alertes. Deux méthodes, au choix.
 
 | | Natif (Option A) | Docker (Option B) |
 |---|---|---|
@@ -10,7 +10,7 @@ OlogicOS démarre **sans aucune configuration** : au premier accès, un assistan
 
 > **Facultatif :** les stockages SMB du gestionnaire de fichiers utilisent `smbclient` (`apt install smbclient`). L'image Docker l'inclut ; le script d'installation tente de l'installer en mode local.
 
-> **À sauvegarder :** le dossier de données (`data/` ou le volume `ologicos_data`). Il contient `secrets/keys.json`, la clé maître AES-256-GCM : **sans elle, les mots de passe et jetons enregistrés en base sont irrécupérables.** L'assistant propose aussi de télécharger cette clé (étape 2).
+> **À sauvegarder :** le dossier de données (`data/` ou le volume `ologicos_data`). Il contient `secrets/keys.json`, la clé maître AES-256-GCM : **sans elle, les mots de passe et jetons enregistrés en base sont irrécupérables.** L'assistant propose aussi de télécharger cette clé (étape 3).
 
 ---
 
@@ -133,7 +133,7 @@ Personnalisation (facultative, via `.env` ou l'environnement) : `OLOGICOS_PORT` 
 
 - **Volumes** : `ologicos_data` (clés, configuration), `ologicos_mongo_data` (base) et `ologicos_builds` (modules installés par le [catalogue](docs/catalogue-modules.md), facultatif). MongoDB n'est jamais publié sur l'hôte.
 - **Santé** : `docker compose ps` ; le conteneur expose `/api/health` (200 même en attente de MongoDB, pour éviter une boucle de redémarrage).
-- **Découverte réseau** : en réseau bridge, l'assistant voit le réseau du conteneur ; saisissez votre plage (ex. `192.168.1.0/24`) à l'étape 3.
+- **Découverte réseau** : en réseau bridge, l'assistant voit le réseau du conteneur ; saisissez votre plage (ex. `192.168.1.0/24`) à l'étape 5.
 - **Mise à jour** : `git pull && docker compose up -d --build` (les volumes sont conservés), ou webhook Watchtower/Portainer (voir `docs/mise-a-jour.md`).
 - **Passage à la 0.23** : les modules optionnels ne sont plus dans l'image. Au premier démarrage, ils sont retéléchargés et recompilés (Internet requis, quelques minutes sans eux) ; instances et données sont conservées. Après un `git pull`, supprimez les dossiers `modules-homelab`, `modules-pro` et `modules-enterprise` restants avant de reconstruire.
 - **Sauvegarde de la clé** : `docker run --rm -v ologicos_data:/d -v "$PWD":/b alpine cp /d/secrets/keys.json /b/`

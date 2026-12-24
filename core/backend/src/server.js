@@ -439,12 +439,12 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
 
     // Assistant de premier démarrage : service d'initialisation + routes publiques (verrouillées une fois terminé).
     if (setup && settings && repos.setup && repos.users) {
-      const setupService = createSetupService({ users: repos.users, setupRepo: repos.setup, settings, instances: service, integrations: integrations?.service ?? null, registry, log: app.log });
+      const setupService = createSetupService({ users: repos.users, setupRepo: repos.setup, settings, instances: service, integrations: integrations?.service ?? null, registry, license, log: app.log });
       if (await setupService.markLegacyInstallComplete()) app.log.info('Installation existante détectée : assistant de premier démarrage marqué comme terminé');
       if (await setupService.isInitialized()) {
         try { markSetupCompleted(setup.dataDir); } catch (e) { app.log.error({ code: e.code }, 'Marqueur de fin d\'installation non écrit'); }
       }
-      await app.register(setupRoutes, { ...setup, config, service: setupService, registry, modulesDir: config.modulesDir, moduleCatalog, mongoConnected: () => true });
+      await app.register(setupRoutes, { ...setup, config, service: setupService, license, registry, modulesDir: config.modulesDir, moduleCatalog, mongoConnected: () => true });
     }
 
     // Temps réel : seulement si l'auth est active (le handshake exige un JWT).

@@ -1,4 +1,8 @@
 import { test } from 'node:test';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { KEY_PREFIX, b64urlEncode, signingInput } from '../licensing/format.js';
+import { overridePublicKeyForTests } from '../licensing/publicKey.js';
+import { createMemoryLicenseRepo } from '../repos/license.js';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -246,4 +250,57 @@ test('modules : suivi sans journal, fin refusée pendant un lot', async () => {
   catalog.setBusy(true);
   assert.equal((await call('POST', '/api/system/setup/complete', payload())).json().error, 'modules_busy');
   await app.close();
+});
+
+// ── Licence saisie dans l'assistant ──
+const signer = generateKeyPairSync('ed25519');
+function mint(over = {}) {
+  const body = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'Clinique', tier: 'pro', maxInstances: 25, features: [],
+    issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), supportUntil: null, ...over }));
+  return `${KEY_PREFIX}.${body}.${b64urlEncode(sign(null, signingInput(body), signer.privateKey))}`;
+}
+async function bootLicensed(t) {
+  overridePublicKeyForTests(signer.publicKey.export({ type: 'spki', format: 'pem' }));
+  t.after(() => overridePublicKeyForTests(null));
+  const ctx = await boot();
+  t.after(() => ctx.app.close());
+  return ctx;
+}
+const boxes = (n) => Array.from({ length: n }, (_, i) => ({ moduleId: 'dummy', name: `Box ${i}`, config: { host: `10.0.0.${i + 1}` } }));
+
+test('licence : vérification sans enregistrement, puis activation avant les instances', async (t) => {
+  const { repos, call, app } = await bootLicensed(t);
+  const key = mint();
+  assert.equal((await call('POST', '/api/system/setup/license', { key }, REMOTE)).statusCode, 403);
+  const seen = await call('POST', '/api/system/setup/license', { key });
+  assert.equal(seen.statusCode, 200, seen.body);
+  assert.equal(seen.json().edition, 'pro'); assert.equal(seen.json().maxInstances, 25);
+  assert.equal(await repos.license.get(), null);
+  const r = await call('POST', '/api/system/setup/complete', payload({ licenseKey: key, instances: boxes(6) }));
+  assert.equal(r.statusCode, 200, r.body);
+  assert.ok(!r.body.includes(key));
+  assert.equal(app.license.getStatus().edition, 'pro');
+  assert.equal((await call('POST', '/api/system/setup/license', { key })).statusCode, 403);
+});
+
+test('licence : clé invalide ou expirée → code générique, rien n\'est créé', async (t) => {
+  const { repos, call } = await bootLicensed(t);
+  const old = new Date(Date.now() - 60 * 86_400_000).toISOString();
+  for (const [key, code] of [['nope', 'INVALID_LICENSE_FORMAT'], [mint({ expiresAt: old }), 'LICENSE_EXPIRED']]) {
+    assert.equal((await call('POST', '/api/system/setup/license', { key })).json().error, code);
+    assert.equal((await call('POST', '/api/system/setup/complete', payload({ licenseKey: key }))).json().error, code);
+  }
+  assert.equal((await repos.users.list()).length, 0);
+});
+
+test('licence : échec ultérieur → licence retirée ; sans clé, dépassement du quota → 402', async (t) => {
+  const { repos, call, app } = await bootLicensed(t);
+  const bad = await call('POST', '/api/system/setup/complete', payload({ licenseKey: mint(), instances: [{ moduleId: 'dummy', name: 'Box', config: {} }] }));
+  assert.equal(bad.json().error, 'instance_invalid');
+  assert.equal(await repos.license.get(), null);
+  assert.equal(app.license.getStatus().edition, 'community');
+  const over = await call('POST', '/api/system/setup/complete', payload({ instances: boxes(6) }));
+  assert.equal(over.statusCode, 402, over.body);
+  assert.equal(over.json().error, 'LICENSE_INSTANCE_LIMIT_REACHED');
+  assert.equal((await repos.users.list()).length, 0); assert.equal(repos.instances._all.length, 0);
 });

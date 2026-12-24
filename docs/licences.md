@@ -16,6 +16,9 @@ node scripts-private/generate-license.js --verify <clé> --public-key pub.pem   
 Options : `--features a,b,c`, `--support-months N`, `--key <pem>` (ou `OLOGIC_LICENSE_PRIVATE_KEY`), `--out <fichier>`.
 Sauvegardez la clé privée **hors dépôt** : la perdre ou la régénérer (`--force`) invalide toutes les licences émises. Rotation : publier une version avec la nouvelle clé publique puis ré-émettre les licences.
 
+## Activation
+Dans **Paramètres système → Licence & Édition**, ou dès l'assistant de premier démarrage (étape 4 « Licence », facultative). L'assistant vérifie la clé sans l'enregistrer (`POST /api/system/setup/license`), puis `complete` l'active avant de créer les équipements, pour que le quota de l'édition s'applique. Si l'initialisation échoue, la licence est retirée avec le reste.
+
 ## Comportement
 | État | Droits |
 |---|---|

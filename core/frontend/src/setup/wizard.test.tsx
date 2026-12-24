@@ -129,9 +129,41 @@ describe('étape Modules', { timeout: 20_000 }, () => { // le suivi d'un lot int
   });
 });
 
+describe('étape Licence', () => {
+  afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+  it('passable sans clé ; une clé saisie doit être vérifiée ; rien en sessionStorage', async () => {
+    const json = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code });
+    let ok = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.endsWith('/license')) return json({ error: 'catalog_unavailable' }, 503);
+      return ok ? json({ edition: 'pro', licensedTo: 'Clinique', expiresAt: null, maxInstances: 25, state: 'active' }) : json({ error: 'INVALID_LICENSE_FORMAT' }, 400);
+    }));
+    saveResume({ organizationName: 'Labo', deploymentProfile: 'homelab', timezone: 'UTC', token: '', step: 'admin', historyId: null });
+    const u = userEvent.setup();
+    wrap(status());
+    await u.type(screen.getByLabelText(fr.wizard.admin.name), 'Ada');
+    await u.type(screen.getByLabelText(fr.wizard.admin.email), 'a@b.io');
+    await u.type(screen.getByLabelText(fr.wizard.admin.password), 'Abcdefg1hijk');
+    await u.type(screen.getByLabelText(fr.wizard.admin.confirm), 'Abcdefg1hijk');
+    await u.click(screen.getByLabelText(fr.wizard.admin.ack));
+    await u.click(screen.getByRole('button', { name: fr.wizard.next }));
+    const next = () => screen.getByRole('button', { name: fr.wizard.next }) as HTMLButtonElement;
+    expect(next().disabled).toBe(false);
+    await u.type(screen.getByLabelText(fr.system.license.keyLabel), 'OLOGIC-V1.x.y');
+    expect(next().disabled).toBe(true);
+    await u.click(screen.getByRole('button', { name: fr.wizard.license.verify }));
+    expect((await screen.findByRole('alert')).textContent).toBe(fr.system.license.errors.INVALID_LICENSE_FORMAT);
+    ok = true;
+    await u.click(screen.getByRole('button', { name: fr.wizard.license.verify }));
+    expect((await screen.findByRole('status')).textContent).toContain('Clinique');
+    expect(next().disabled).toBe(false);
+    expect(sessionStorage.getItem('ologicos.setup') ?? '').not.toContain('OLOGIC');
+  });
+});
+
 describe('buildPayload', () => {
   it('l\'IA devient une instance Co-Pilote, les champs vides sont omis, jamais de confirmation de mot de passe', () => {
-    const s: WizardState = { language: 'fr', organizationName: ' Maison ', deploymentProfile: 'smb', timezone: 'UTC', admin: { displayName: 'Ada', email: 'a@b.io', password: 'pw-long-1', confirm: 'pw-long-1' }, keyAck: true,
+    const s: WizardState = { language: 'fr', organizationName: ' Maison ', deploymentProfile: 'smb', timezone: 'UTC', admin: { displayName: 'Ada', email: 'a@b.io', password: 'pw-long-1', confirm: 'pw-long-1' }, keyAck: true, licenseKey: '', license: null,
       instances: [{ ip: '10.0.0.2', moduleId: 'proxmox-ve', name: 'pve', config: { host: '10.0.0.2' } }], notification: { driver: 'smtp', config: { host: 'smtp.x', port: '587', username: '' } },
       ai: { providerType: 'ollama', baseUrl: 'http://127.0.0.1:11434', modelName: 'llama3', apiKey: '' } };
     const p = buildPayload(s);

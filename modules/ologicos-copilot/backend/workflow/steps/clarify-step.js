@@ -8,7 +8,8 @@ const MAX_FIELDS = 4;
 /** → { form, labels } ou null si rien n'est à demander. */
 export function clarifyForm(intent, language) {
   const params = intent?.clarify;
-  if (!params) return null;
+  // Une lecture s'exécute sans détail (et peut viser toutes les correspondances) : seules les modifications justifient d'interrompre l'utilisateur.
+  if (!params || intent.action !== 'change') return null;
   const t = T[language] ?? T.fr;
   const fields = [];
   if (params.onAmbiguous) {
@@ -17,8 +18,7 @@ export function clarifyForm(intent, language) {
       if (options.length >= 2) fields.push({ id: `target${i}`, label: t.which(a.term), type: 'choice', options });
     }
   }
-  // Une lecture s'exécute sans détail : seules les modifications justifient d'interrompre l'utilisateur.
-  if (params.onMissing && intent.action === 'change') {
+  if (params.onMissing) {
     for (const [i, m] of intent.missing.entries()) fields.push({ id: `missing${i}`, label: m, type: 'text' });
   }
   if (!fields.length) return null;

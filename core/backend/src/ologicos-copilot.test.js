@@ -234,7 +234,7 @@ async function setup(env = {}) {
     cleanups.push(() => c.close());
     return c;
   };
-  return { app, repos, db, admin, op, op2, viewer, prod, llm, listen, api, chat, client };
+  return { app, repos, db, admin, op, op2, viewer, prod, mk, llm, listen, api, chat, client };
 }
 const done = (l) => until(() => l.of('stream-done').at(-1));
 
@@ -2108,6 +2108,30 @@ test('workflow : Clarifier interroge l\'utilisateur, Planifier valide, Vérifier
   assert.match(exec[0].lastUser, /ce soir/);
   assert.match(exec[0].lastUser, /1\. Toucher/);
   assert.match(exec[1].toolResults[0], /"verification":\{"ok":true/);
+});
+
+test('workflow intégré : Clarifier interroge seulement pour une modification à cible ambiguë', async () => {
+  const w = await setup();
+  globalThis.__ops = [];
+  for (const name of ['Web A', 'Web B']) await w.mk('ops', name, { host: 'h', token: SECRET });
+  let route;
+  const llmSrv = await fakeLlm('ollama', (r) => (isRouter(r) ? routeJson(route) : { text: 'fini' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: true });
+  const l = await w.listen('admin@x.io');
+  const turn = async (next, n) => { route = next; await w.chat(w.admin, inst, 'Web'); await until(() => l.of('stream-done')[n]); };
+
+  await turn({ action: 'read', targets: ['web'] }, 0);
+  await turn({ action: 'change', missing: ['Quelle fenêtre ?'] }, 1);
+  assert.equal(l.of('question-required').length, 0, 'ni lecture ambiguë ni information manquante');
+
+  route = { action: 'change', targets: ['web'] };
+  await w.chat(w.admin, inst, 'Touche le web');
+  const q = (await until(() => l.of('question-required')[0])).payload;
+  assert.deepEqual(q.fields[0].options, ['Web A (ops)', 'Web B (ops)']);
+  await w.api(w.admin, 'POST', `/questions/${q.questionId}/answer`, { answers: { [q.fields[0].id]: 'Web B (ops)' } });
+  await until(() => l.of('stream-done')[2]);
+  const last = llmSrv.chats().map((c) => parseReq('ollama', c.body)).filter((r) => !isRouter(r)).at(-1);
+  assert.match(last.lastUser, /Web B \(ops\)/);
 });
 
 test('workflow : plan refusé → aucune modification', async () => {

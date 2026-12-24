@@ -127,7 +127,7 @@
         "fr": "Assistant IA et console MCP intégrée : interroge et pilote le homelab en langage naturel via les outils MCP des modules (Ollama, OpenAI-compatible, Anthropic)",
         "en": "AI assistant and built-in MCP console: query and operate the homelab in natural language through the modules' MCP tools (Ollama, OpenAI-compatible, Anthropic)"
       },
-      "version": "1.1.2",
+      "version": "1.2.0",
       "category": "ai",
       "minCoreVersion": null,
       "singleton": false,

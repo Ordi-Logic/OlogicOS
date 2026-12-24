@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconButton } from '@ologicos/sdk';
+import { Button, IconButton, useAppDeployer } from '@ologicos/sdk';
 import { base, post, useAction, type DeployProgress, type Net } from '../useDocker';
 import ContainerForm, { EMPTY_CONTAINER, toBody, type ContainerState } from '../deploy/ContainerForm';
 import ComposeForm, { EMPTY_COMPOSE, composeBody, type ComposeState } from '../deploy/ComposeForm';
-import Templates from '../deploy/Templates';
 import DeployConsole from '../deploy/DeployConsole';
 
 type Tab = 'container' | 'compose' | 'templates';
@@ -19,6 +18,7 @@ export default function DeployDrawer({ instanceId, networks, onClose, onDeployed
   const [deployId, setDeployId] = useState<string | null>(null);
   const [result, setResult] = useState<DeployProgress | null>(null);
   const act = useAction();
+  const catalog = useAppDeployer();
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
 
   const start = (path: string, body: unknown) => void act.run(() => post<{ deployId: string }>(`${base(instanceId)}/${path}`, body)).then((r) => { if (r) { setResult(null); setDeployId(r.deployId); } });
@@ -43,7 +43,12 @@ export default function DeployDrawer({ instanceId, networks, onClose, onDeployed
           <div role="tabpanel" className="min-h-0 flex-1 overflow-auto p-4">
             {tab === 'container' && <ContainerForm instanceId={instanceId} value={ctr} onChange={setCtr} networks={networks} busy={act.busy} error={act.error} onDeploy={() => start('containers/deploy', toBody(ctr))} />}
             {tab === 'compose' && <ComposeForm instanceId={instanceId} value={cmp} onChange={setCmp} busy={act.busy} error={act.error} onDeploy={() => start('stacks/deploy', composeBody(cmp))} />}
-            {tab === 'templates' && <Templates onUse={(s) => { setCmp(s); setTab('compose'); }} />}
+            {tab === 'templates' && (
+              <div className="flex flex-col items-start gap-3 text-sm" data-testid="dm-templates">
+                <p>{t(catalog ? 'deploy.catalogMoved' : 'deploy.catalogMissing')}</p>
+                {catalog && <Button variant="primary" onClick={() => { catalog.open(); onClose(); }}>{t('deploy.openCatalog')}</Button>}
+              </div>
+            )}
           </div>
         </>)}
     </aside>

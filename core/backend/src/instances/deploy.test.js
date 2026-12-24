@@ -37,20 +37,22 @@ const deployOf = (id) => (hasModule(id) ? JSON.parse(readFileSync(moduleUrl(id, 
 const registry = new Map([['ad', { status: 'loaded', moduleId: 'ad', manifest: { id: 'ad', deploy: adRecipe } }], ['dr', { status: 'loaded', moduleId: 'dr', manifest: { id: 'dr', deploy: draftRecipe } }], ['nat', { status: 'loaded', moduleId: 'nat', manifest: { id: 'nat', deploy: nativeRecipe } }], ['dm', { status: 'loaded', moduleId: 'dm', manifest: { id: 'dm', deploy: sshRecipe } }], ['pg', { status: 'loaded', moduleId: 'pg', manifest: { id: 'pg', deploy: recipe } }], ['mg', { status: 'loaded', moduleId: 'mg', manifest: { id: 'mg', deploy: deployOf('mongodb-manager') } }], ['pgn', { status: 'loaded', moduleId: 'pgn', manifest: { id: 'pgn', deploy: deployOf('postgres-manager') } }], ['nodeploy', { status: 'loaded', moduleId: 'nodeploy', manifest: { id: 'nodeploy' } }]]);
 
 function setup({ containers = [], pull = async () => {}, probe = async () => true, sshExit = 0, createFail = null, restStatus = 200 } = {}) {
-  const rest = []; const opts = [];
+  const rest = []; const opts = []; const vaulted = []; const unvaulted = [];
   const calls = []; const created = []; const events = []; const progress = [];
   const docker = { ping: async () => {}, listContainers: async () => containers, pullImage: pull, createContainer: async (s) => { calls.push(['create', s]); return { id: 'c1' }; }, start: async () => calls.push(['start']),
     remove: async (n) => calls.push(['remove', n]), removeVolume: async (n) => calls.push(['rmvol', n]) };
   const stdins = [];
   const connectors = { rest: { request: async (r) => { rest.push(r); return { status: typeof restStatus === 'function' ? restStatus(rest.length) : restStatus }; } }, docker: { client: () => docker }, ssh: { exec: async (_c, cmd, o) => { if (o?.stdin) { stdins.push(o.stdin); o.onData?.(`out ${o.stdin.match(/-e '(POSTGRES_PASSWORD=[^']+)'/)?.[1] ?? ''} ${o.stdin.includes('sshSecret99') ? 'sshSecret99' : ''}\n`); } return { code: cmd.includes('ps -a') || cmd.includes('uname -s') ? sshExit : 0 }; } } };
   const d = createInstanceDeployer({
-    registry, connectors, probe, sleep: async () => {}, bus: { emit: (e) => events.push(e) }, emitProgress: (p) => progress.push(p), log: { warn() {} },
+    registry, connectors, probe, sleep: async () => {}, emitProgress: (p) => progress.push(p), log: { warn() {} },
+    vault: { create: async (u, b) => { vaulted.push(b); return { id: `v${vaulted.length}` }; }, remove: async (_u, id) => unvaulted.push(id) },
     instances: { list: async () => [], get: async () => ({ moduleId: 'docker-manager', ownerId: 'u1', visibility: 'shared' }),
       create: async (m, body, user, o) => { if (createFail) throw createFail; opts.push(o); created.push({ m, body, user }); return { id: 'inst1' }; } },
     sshFederation: { list: async () => [{ osType: 'linux', sourceInstanceId: 's1', name: 'lin', host: '10.0.0.5', sourceModule: 'linux-host-monitor' }], resolve: async () => ({ host: '10.0.0.5', port: 22, username: 'root', password: 'sshSecret99', osType: 'linux' }) },
     dockerFederation: { list: async () => [{ sourceInstanceId: 'd1', name: 'dock', host: '10.0.0.9', sourceModule: 'docker-manager' }], resolve: async () => ({ name: 'dock', host: '10.0.0.9' }) },
   });
-  return { d, calls, created, events, progress, stdins, rest, opts };
+  d.onFinished((v) => events.push(v));
+  return { d, calls, created, events, progress, stdins, rest, opts, vaulted, unvaulted };
 }
 const settle = async (d, id) => { for (let i = 0; i < 100; i++) { const v = d.get(id); if (v.status !== 'running') return v; await new Promise((r) => setTimeout(r, 5)); } throw new Error('timeout'); };
 const req = { moduleId: 'pg', name: 'prod-pg', target: { kind: 'docker', instanceId: 'd1' }, params: { port: 5433 } };
@@ -101,7 +103,7 @@ test('échec : service jamais prêt → READY_TIMEOUT, nettoyage explicite suppr
   const real = Date.now; let t = 0; Date.now = () => (t += 20_000);
   let v; try { v = await settle(d, (await d.start(req)).deploymentId); } finally { Date.now = real; }
   assert.equal(v.code, 'READY_TIMEOUT'); assert.equal(v.cleanable, true);
-  assert.equal(events.at(-1).type, 'core.instance.deploy_failed');
+  assert.equal(events.at(-1).status, 'failed');
   await d.cleanup(v.id);
   assert.ok(calls.some((c) => c[0] === 'remove') && calls.some((c) => c[0] === 'rmvol'));
   await assert.rejects(d.cleanup(v.id), (e) => e.code === 'NOTHING_TO_CLEAN');

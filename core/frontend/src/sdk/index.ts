@@ -9,6 +9,8 @@ export { useOpenWorkspace, useWorkspaceHandoff, useWorkspaceCloseGuard } from '.
 export type { WorkspaceHandoff, FileRef } from './workspace';
 export { useFileOpener } from './fileOpener';
 export type { FileOpener } from './fileOpener';
+export { useAppDeployer } from './appDeployer';
+export type { AppDeployer } from './appDeployer';
 import { useSyncExternalStore } from 'react';
 import { getRunOnDraft, subscribeRunOnDraft } from '../auth/session';
 /** Satellite choisi dans la modale d'une NOUVELLE instance (`null` = console maître) ; réactif. */
@@ -24,7 +26,7 @@ export { useVaultBindings } from '../components/credentials/useVaultBindings';
 export type { VaultBindings } from '../components/credentials/useVaultBindings';
 export { useIntegrationOptions } from '../apps/system/integrationsApi';
 export type { IntegrationOption, IntegrationCategory } from '../apps/system/integrationsApi';
-export { HudPanel, StatusDot, Button, IconButton, inputClass } from '../components/ui';
+export { HudPanel, StatusDot, Button, IconButton, Modal, inputClass } from '../components/ui';
 import { useAuth } from '../auth/session';
 /** Vrai si l'utilisateur connecté a l'un des rôles donnés (l'autorisation réelle reste appliquée par le serveur). */
 export const useAuthRole = (roles: string[]) => useAuth((s) => !!s.user && roles.includes(s.user.role));

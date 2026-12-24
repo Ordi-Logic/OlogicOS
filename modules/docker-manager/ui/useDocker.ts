@@ -99,8 +99,6 @@ export function portLink(host: string | undefined, p: Port): string | null {
 }
 
 // ── Déploiement ──────────────────────────────────────────────────────────────────────────
-export interface TemplateVar { key: string; label: { fr: string; en: string }; default: string; isSecret: boolean; required: boolean }
-export interface DeployTemplate { id: string; icon: string; name: { fr: string; en: string }; description: { fr: string; en: string }; composeYaml: string; variables: TemplateVar[]; requiresDockerSocket?: boolean }
 export interface DeployProgress {
   deployId: string; instanceId: string; kind: 'container' | 'stack'; target: string; phase: string; service?: string; pct?: number; network?: string; volume?: string;
   layers?: { id: string; status: string; pct: number }[]; line?: string; ok?: boolean; code?: string; unchanged?: boolean; state?: string;
@@ -122,9 +120,4 @@ export function parseEnvText(text: string, secrets: Set<string> = new Set()): En
     out.push({ key, value, isSecret: secrets.has(key) || /(PASSWORD|PASSWD|SECRET|TOKEN|KEY|CREDENTIAL)/i.test(key) });
   }
   return out;
-}
-
-export function randomSecret(len = 24): string {
-  const a = new Uint8Array(len); crypto.getRandomValues(a);
-  return Array.from(a, (b) => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join('');
 }

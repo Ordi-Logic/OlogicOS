@@ -6,7 +6,7 @@ import { setCloseGuard } from '../store/closeGuards';
 /** Fichier d'un stockage `ctx.storage` : référence de la source + chemin relatif à sa racine. */
 export interface FileRef { storage: string; path: string }
 /** Message remis à l'application (Workspace) d'un module lors de son ouverture depuis un widget ou un autre module. */
-export interface WorkspaceHandoff { instanceId?: string; prompt?: string; file?: FileRef; nonce: number }
+export interface WorkspaceHandoff { instanceId?: string; prompt?: string; file?: FileRef; /** Module dont on veut déployer l'application (voir `useAppDeployer`). */ app?: string; nonce: number }
 
 // File d'attente par module : deux ouvertures rapprochées (deux fichiers) ne s'écrasent pas.
 const useHandoffs = create<{ byModule: Record<string, WorkspaceHandoff[] | undefined> }>(() => ({ byModule: {} }));
@@ -15,10 +15,10 @@ let nonce = 0;
 /** Ouvre (ou ramène au premier plan) le Workspace d'un module, éventuellement avec un prompt ou un fichier à traiter. */
 export function useOpenWorkspace() {
   const open = useWindows((s) => s.open);
-  return (moduleId: string, opts: { instanceId?: string; prompt?: string; file?: FileRef; w?: number; h?: number } = {}) => {
-    const { instanceId, prompt, file } = opts;
-    if (prompt !== undefined || instanceId || file) {
-      useHandoffs.setState((s) => ({ byModule: { ...s.byModule, [moduleId]: [...(s.byModule[moduleId] ?? []), { instanceId, prompt, file, nonce: ++nonce }] } }));
+  return (moduleId: string, opts: { instanceId?: string; prompt?: string; file?: FileRef; app?: string; w?: number; h?: number } = {}) => {
+    const { instanceId, prompt, file, app } = opts;
+    if (prompt !== undefined || instanceId || file || app) {
+      useHandoffs.setState((s) => ({ byModule: { ...s.byModule, [moduleId]: [...(s.byModule[moduleId] ?? []), { instanceId, prompt, file, app, nonce: ++nonce }] } }));
     }
     open({ appId: 'workspace', moduleId, instanceId, w: opts.w, h: opts.h });
   };

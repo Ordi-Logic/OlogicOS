@@ -20,7 +20,7 @@ Recherche, niveau, suivi en direct, copie et téléchargement.
 Liste et suppression (le nom est à retaper pour un volume). **Nettoyer les images orphelines** affiche d'abord une estimation.
 
 ### + Déployer
-Un conteneur, une stack Compose (valider la syntaxe et les ports avant) ou un modèle. La progression est affichée.
+Un conteneur ou une stack Compose (valider la syntaxe et les ports avant). La progression est affichée. Les modèles prêts à l'emploi sont dans le **Catalogue d'applications**.
 
 ### Swarm
 Aperçu, nœuds, services, stacks, secrets, configs et réseaux overlay. **Former un swarm…** relie plusieurs instances. Ouvrez les ports 2377/tcp, 7946/tcp+udp et 4789/udp entre les hôtes. La gestion se fait depuis un manager.
@@ -45,5 +45,5 @@ Consulter l'inventaire est ouvert à tous ; les logs, l'inspection et les action
 - **Hôte injoignable** : vérifiez l'adresse, le port, le compte et que l'utilisateur SSH a accès à Docker.
 - **Port déjà publié** : changez le port hôte.
 - **Modification refusée pour un conteneur de stack** : modifiez le Compose de la stack.
-- **Modèle demandant le socket Docker** : activez l'option sur l'instance.
+- **Application demandant le socket Docker** : activez l'option sur l'instance.
 - **Dernier manager** : on ne peut ni le rétrograder, ni le retirer, ni le faire quitter.

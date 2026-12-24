@@ -1,0 +1,239 @@
+{
+  "id": "app-catalog",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "module.name",
+  "description": "module.description",
+  "icon": "download",
+  "category": "system",
+  "singleton": true,
+  "connectors": [],
+  "permissions": [
+    "deployments:manage"
+  ],
+  "instanceConfig": {
+    "autoGenerateFromSchema": true,
+    "schema": []
+  },
+  "events": [
+    "app-catalog.deployed",
+    "app-catalog.deploy_failed"
+  ],
+  "alertDefinitions": [
+    {
+      "eventKey": "app-catalog.deploy_failed",
+      "label": {
+        "fr": "Déploiement d'application en échec",
+        "en": "Application deployment failed"
+      },
+      "description": {
+        "fr": "Un déploiement lancé depuis le catalogue d'applications n'a pas abouti.",
+        "en": "A deployment started from the application catalog did not complete."
+      },
+      "defaultEnabled": true,
+      "defaultSeverity": "warning",
+      "defaultConsecutiveCount": 1
+    }
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "app_catalog_list",
+        "description": "Applications déployables depuis OlogicOS (liées à un module, intégrées ou personnalisées) : id de recette, plateformes possibles (docker, linux, lxc, windows), module lié et s'il est installé. `query` cherche dans l'id, le nom et la description.",
+        "handler": "list",
+        "readOnly": true,
+        "noInstance": true,
+        "timeoutSec": 30,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "platform": {
+              "type": "string",
+              "enum": [
+                "docker",
+                "linux",
+                "lxc",
+                "windows"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "app_catalog_get",
+        "description": "Détail d'une application du catalogue : paramètres attendus (clé, type, défaut, consentement requis), méthodes d'installation, accès au socket Docker, et si une instance peut être créée dans OlogicOS.",
+        "handler": "get",
+        "readOnly": true,
+        "noInstance": true,
+        "timeoutSec": 30,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "recipeId"
+          ],
+          "properties": {
+            "recipeId": {
+              "type": "string",
+              "maxLength": 50,
+              "description": "Identifiant renvoyé par app_catalog_list (`module:…`, `builtin:…` ou `custom:…`)"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "app_catalog_targets",
+        "description": "Machines déclarées sur lesquelles une application peut être déployée (Docker, Linux par SSH, Windows). La création d'un conteneur LXC se fait dans l'interface web. Réservé aux administrateurs.",
+        "handler": "targets",
+        "readOnly": true,
+        "noInstance": true,
+        "adminOnly": true,
+        "timeoutSec": 30,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "recipeId"
+          ],
+          "properties": {
+            "recipeId": {
+              "type": "string",
+              "maxLength": 50,
+              "description": "Identifiant renvoyé par app_catalog_list (`module:…`, `builtin:…` ou `custom:…`)"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "app_catalog_deploy",
+        "description": "Déploie une application du catalogue sur une machine déclarée et, sauf `createInstance: false`, ajoute l'instance du module lié s'il est installé. Module absent : l'application est installée mais pas gérée par OlogicOS, et ses mots de passe générés vont au coffre de l'utilisateur. Les secrets ne sont jamais renvoyés. Résultat asynchrone : suivre avec app_catalog_get_deployment. Réservé aux administrateurs ; validation humaine obligatoire.",
+        "handler": "deploy",
+        "destructive": true,
+        "noInstance": true,
+        "adminOnly": true,
+        "timeoutSec": 60,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "recipeId",
+            "name",
+            "kind",
+            "targetInstanceId"
+          ],
+          "properties": {
+            "recipeId": {
+              "type": "string",
+              "maxLength": 50,
+              "description": "Identifiant renvoyé par app_catalog_list (`module:…`, `builtin:…` ou `custom:…`)"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Nom de l'application déployée et de l'instance créée"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "docker",
+                "ssh",
+                "windows"
+              ]
+            },
+            "targetInstanceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "instanceId renvoyé par app_catalog_targets"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "docker",
+                "compose",
+                "native",
+                "windows"
+              ],
+              "description": "Facultatif : méthode d'installation si la recette en offre plusieurs"
+            },
+            "params": {
+              "type": "object",
+              "maxProperties": 20,
+              "description": "Paramètres de la recette (voir app_catalog_get)"
+            },
+            "createInstance": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "app_catalog_get_deployment",
+        "description": "État d'un déploiement : étape, pourcentage, code d'erreur, journal expurgé, adresse d'accès et instance créée. Réservé aux administrateurs.",
+        "handler": "getDeployment",
+        "readOnly": true,
+        "noInstance": true,
+        "adminOnly": true,
+        "timeoutSec": 30,
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "deploymentId"
+          ],
+          "properties": {
+            "deploymentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ui": {
+    "widget": {},
+    "workspace": {},
+    "appDeployer": true
+  },
+  "copilot": {
+    "recipes": [
+      {
+        "id": "deploy-application",
+        "description": "Find an application in the catalog and deploy it on a declared machine",
+        "triggers": [
+          "déployer une application",
+          "deploy an application",
+          "installer un service",
+          "install a service",
+          "catalogue d'applications",
+          "application catalog",
+          "déployer sur windows",
+          "déployer postgresql"
+        ],
+        "tools": [
+          "app_catalog_list",
+          "app_catalog_get",
+          "app_catalog_targets",
+          "app_catalog_deploy",
+          "app_catalog_get_deployment"
+        ],
+        "steps": [
+          "`app_catalog_list` (with `query`) to find the recipe id; tell the user when `moduleInstalled` is false: the application will be installed but not managed by OlogicOS.",
+          "`app_catalog_get` for the parameters. A parameter with `consent` needs the user's explicit agreement: never accept it yourself.",
+          "`app_catalog_targets` to list compatible machines; ask the user which one when several match.",
+          "Announce the plan (application, machine, method, ports, instance created or not), then `app_catalog_deploy`.",
+          "`app_catalog_get_deployment` until `status` is `completed` or `failed`. Give the access address and any `manual` step. Generated passwords are in the instance or in the user's vault, never in the answer."
+        ]
+      }
+    ]
+  }
+}

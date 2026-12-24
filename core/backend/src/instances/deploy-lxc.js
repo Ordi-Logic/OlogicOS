@@ -56,12 +56,12 @@ export function createLxcSteps({ registry, instances, connectors, vault, license
   }
 
   /** Vérifications faites AVANT de créer quoi que ce soit ; renvoie la demande complétée. */
-  async function prepare({ recipe, input, user, name }) {
+  async function prepare({ recipe, input, user, name, managed = true }) {
     // La clé générée est rangée dans le coffre de l'appelant : sans coffre ni utilisateur, pas de création.
     if (!vault || !user) throw new DeployError('VAULT_UNAVAILABLE', 409);
     if (!input || typeof input !== 'object' || !PASSWORD.test(input.password ?? '')) throw new DeployError('INVALID_PARAMS', 400);
     for (const k of ['node', 'ostemplate', 'storage', 'bridge']) if (typeof input[k] !== 'string' || !input[k]) throw new DeployError('INVALID_PARAMS', 400);
-    if (!recipe.draft && license && !(await license.canAddInstance()).ok) throw new DeployError('LICENSE_LIMIT', 402);
+    if (managed && !recipe.draft && license && !(await license.canAddInstance()).ok) throw new DeployError('LICENSE_LIMIT', 402);
     const d = { ...DEFAULTS, ...recipe.lxc };
     return { ...input, hostname: input.hostname || hostnameOf(name), cores: input.cores ?? d.cores, memory: input.memory ?? d.memoryMiB, diskGiB: input.diskGiB ?? d.diskGiB };
   }
@@ -107,7 +107,7 @@ export function createLxcSteps({ registry, instances, connectors, vault, license
     step('boot', 18);
     const conn = await waitSsh({ host: ref.ip, port: 22, username: 'root', privateKey });
     step('prepare', 25);
-    const r = await connectors.ssh.exec(conn, 'bash -s', { timeoutMs: installTimeoutMs, stdin: prepareScript(method === 'docker'), maxBytes: 64 * 1024, onData: (t) => jlog.add(t) })
+    const r = await connectors.ssh.exec(conn, 'bash -s', { timeoutMs: installTimeoutMs, stdin: prepareScript(method === 'docker' || method === 'compose'), maxBytes: 64 * 1024, onData: (t) => jlog.add(t) })
       .catch(() => { throw new DeployError('SSH_UNREACHABLE', 502); });
     jlog.flush(); jlog.add(`[préparation exit ${r.code}]\n`);
     if (r.code !== 0) throw new DeployError('LXC_PREPARE_FAILED', 502);

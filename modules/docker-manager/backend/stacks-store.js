@@ -24,6 +24,9 @@ export async function loadStack(ctx, inst, stackName, { decrypt = false } = {}) 
   return { stackName: d.stackName, composeYaml: d.composeYaml, env, updatedAt: d.updatedAt ? new Date(d.updatedAt).toISOString() : null };
 }
 
+/** Oublie une stack supprimée (YAML et variables chiffrées). */
+export const dropStack = async (ctx, inst, stackName) => { await col(ctx, inst.id)?.deleteOne({ stackName }); };
+
 export async function listStacks(ctx, inst) {
   const rows = (await col(ctx, inst.id)?.find({}, { sort: { updatedAt: -1 }, limit: 200 }).toArray().catch(() => [])) ?? [];
   return rows.map((d) => ({ stackName: d.stackName, updatedAt: d.updatedAt ? new Date(d.updatedAt).toISOString() : null, variables: (d.env ?? []).length }));

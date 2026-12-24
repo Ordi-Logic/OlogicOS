@@ -323,8 +323,6 @@
     "valid": "Compose valide — {{count}} service(s).",
     "invalid": "Compose invalide.",
     "portsUsed": "Ports publiés",
-    "useTemplate": "Utiliser ce modèle",
-    "needsSocket": "Nécessite « Autoriser le montage du socket Docker » sur l'instance.",
     "pullProgress": "Progression du téléchargement",
     "waiting": "En attente du démarrage…",
     "success": "Déploiement terminé.",
@@ -343,7 +341,10 @@
       "done": "Terminé",
       "error": "Erreur",
       "rollback": "Retour à l'ancien conteneur"
-    }
+    },
+    "catalogMoved": "Les modèles prêts à l'emploi se trouvent maintenant dans le Catalogue d'applications.",
+    "catalogMissing": "Les modèles prêts à l'emploi se trouvent dans le Catalogue d'applications, qui n'est pas disponible pour votre compte.",
+    "openCatalog": "Ouvrir le catalogue"
   },
   "warnings": {
     "port_in_use": "Port déjà publié sur l'hôte."

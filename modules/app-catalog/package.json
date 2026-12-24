@@ -1,0 +1,7 @@
+{
+  "name": "@ologicos/module-app-catalog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "author": "Ordi-Logic"
+}

@@ -52,11 +52,6 @@ export const CORE_TOOLS = [
     name: { type: 'string', minLength: 1, maxLength: 60 }, kind: { type: 'string', enum: ['ssh', 'docker'] }, targetInstanceId: { type: 'string', minLength: 1, maxLength: 64, description: 'instanceId renvoyé par core_list_satellite_deploy_targets' },
     mode: { type: 'string', enum: ['systemd', 'pm2', 'docker'], description: 'SSH seulement (défaut systemd)' }, siteLabel: { type: 'string', maxLength: 80 },
   }, ['name', 'kind', 'targetInstanceId'], { readOnly: false, destructive: true }),
-  coreTool('core_list_instance_deploy_targets', 'Hôtes (Linux SSH ou Docker déjà déclarés) sur lesquels une instance d\'un module applicatif peut être déployée, et modules disposant d\'une recette de déploiement (moduleId + paramètres attendus). Aucun secret.', {}),
-  coreTool('core_deploy_instance', 'Déploie un service (ex. PostgreSQL, MongoDB) sur un hôte Docker ou Linux déjà déclaré puis crée automatiquement l\'instance du module, avec identifiants générés et chiffrés (jamais renvoyés). Action sur la production : validation humaine obligatoire. Résultat asynchrone.', {
-    moduleId: { type: 'string', maxLength: 40 }, name: { type: 'string', minLength: 1, maxLength: 80 }, kind: { type: 'string', enum: ['ssh', 'docker'] },
-    targetInstanceId: { type: 'string', minLength: 1, maxLength: 64, description: 'instanceId renvoyé par core_list_instance_deploy_targets' }, params: { type: 'object', description: 'Paramètres de la recette (ports, options)' },
-  }, ['moduleId', 'name', 'kind', 'targetInstanceId'], { readOnly: false, destructive: true }),
   coreTool('core_check_system_updates', 'Vérifie (ou retourne l\'état mis en cache) les mises à jour d\'OlogicOS sur GitHub Releases : version actuelle, dernière release éligible, type (patch/minor/major) et résumé des nouveautés.', {
     refresh: { type: 'boolean', default: false, description: 'true = interroge GitHub maintenant' },
   }),
@@ -106,7 +101,7 @@ export const CORE_TOOLS = [
 
 // Outils cœur dont l'équivalent REST exige `admin` : refusés à un principal agissant pour un utilisateur non admin.
 // Un principal sans `role` (clé API, service interne) reste borné par sa portée `modules` / `readOnly`.
-const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance', 'core_list_satellite_deploy_targets', 'core_deploy_satellite', 'core_list_instance_deploy_targets', 'core_deploy_instance', 'core_get_cluster_status', 'core_set_instance_placement']);
+const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance', 'core_list_satellite_deploy_targets', 'core_deploy_satellite', 'core_get_cluster_status', 'core_set_instance_placement']);
 // Outils réservés aux administrateurs et aux opérateurs (comme `/api/vault`).
 const STAFF_ONLY_TOOLS = new Set(['vault_list_references']);
 const roleAllows = (principal, t) => !principal.role || principal.role === 'admin'
@@ -146,7 +141,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null, getRemote = () => null, getSatelliteDeployer = () => null, getInstanceDeployer = () => null, getCluster = () => null, hasLicenseFeature = () => false }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null, getRemote = () => null, getSatelliteDeployer = () => null, getCluster = () => null, hasLicenseFeature = () => false }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const secrets = new Map(); // id → { value, owner, exp }
   const sweepSecrets = () => { const now = Date.now(); for (const [k, v] of secrets) if (v.exp < now) secrets.delete(k); };
@@ -562,21 +557,6 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         try {
           const r = await dep.start({ name: args.name, siteLabel: args.siteLabel, target: { kind: args.kind, instanceId: args.targetInstanceId }, mode: args.mode, ...master });
           return res({ started: true, satelliteId: r.deploymentId });
-        } catch (e) { return err(`déploiement impossible (${e.code ?? 'ERROR'})`); }
-      }
-      case 'core_list_instance_deploy_targets': {
-        const dep = getInstanceDeployer(); if (!dep) return err('déploiement indisponible');
-        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
-        const modules = [...registry.values()].filter((e) => e.status === 'loaded' && e.manifest?.deploy).map((e) => ({ moduleId: e.moduleId, params: (e.manifest.deploy.params ?? []).map((p) => ({ key: p.key, type: p.type, required: !!p.required, default: p.default ?? null })) }));
-        // La création d'un LXC demande un mot de passe saisi par un humain : interface web uniquement.
-        return res({ modules, targets: (await dep.targets()).filter((t) => t.kind !== 'lxc') });
-      }
-      case 'core_deploy_instance': {
-        const dep = getInstanceDeployer(); if (!dep) return err('déploiement indisponible');
-        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
-        try {
-          const r = await dep.start({ moduleId: args.moduleId, name: args.name, target: { kind: args.kind, instanceId: args.targetInstanceId }, params: args.params });
-          return res({ started: true, deploymentId: r.deploymentId });
         } catch (e) { return err(`déploiement impossible (${e.code ?? 'ERROR'})`); }
       }
       case 'core_check_system_updates': {

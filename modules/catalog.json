@@ -2,6 +2,23 @@
   "edition": "core",
   "modules": [
     {
+      "id": "app-catalog",
+      "name": {
+        "fr": "Catalogue d'applications",
+        "en": "Application catalog"
+      },
+      "description": {
+        "fr": "Déployez des applications sur vos machines Docker, Linux, Proxmox (LXC) et Windows, et créez vos propres recettes.",
+        "en": "Deploy applications on your Docker, Linux, Proxmox (LXC) and Windows machines, and create your own recipes."
+      },
+      "version": "1.0.0",
+      "category": "system",
+      "minCoreVersion": null,
+      "singleton": true,
+      "interactions": [],
+      "dependencies": []
+    },
+    {
       "id": "docker-manager",
       "name": {
         "fr": "Docker Manager (multi-hôtes)",

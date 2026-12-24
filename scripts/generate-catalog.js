@@ -1,4 +1,6 @@
 // Génère le catalogue de chaque dossier racine de modules : <racine>/catalog.json (id, nom, description, version, catégorie ; nom et description résolus depuis locales/{fr,en}.json car le manifeste ne porte que des clés i18n).
+// Génère aussi la copie des recettes de déploiement de tous les modules livrée avec le catalogue d'applications (RECIPES_FILE) :
+// une application se déploie ainsi même si son module n'est pas installé.
 // Usage : npm run catalog            (écrit les fichiers)
 //         npm run catalog -- --check (échoue si un catalogue est désynchronisé)
 import { readdir, readFile, writeFile } from 'node:fs/promises';
@@ -11,6 +13,7 @@ export const ROOTS = [
   { dir: 'modules-pro', edition: 'pro' },
   { dir: 'modules-enterprise', edition: 'enterprise' },
 ];
+export const RECIPES_FILE = path.join('modules', 'app-catalog', 'backend', 'recipes', 'modules.json');
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const LANGS = ['fr', 'en'];
@@ -63,7 +66,25 @@ export async function buildCatalog(rootPath, edition) {
 
 export const serialize = (catalog) => JSON.stringify(catalog, null, 2) + '\n';
 
-/** Catalogues attendus pour toutes les racines : [{ file, content }]. */
+/** Recettes `deploy` de toutes les éditions, triées par id. `null` si une édition manque : la copie serait incomplète. */
+export async function buildRecipes(base = repoRoot) {
+  const out = [];
+  for (const { dir, edition } of ROOTS) {
+    const names = (await readdir(path.join(base, dir), { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && !/^[_.]/.test(d.name)).map((d) => d.name);
+    let seen = 0;
+    for (const name of names) {
+      const root = path.join(base, dir, name);
+      const m = await readFile(path.join(root, 'module.json'), 'utf8').then(JSON.parse, () => null);
+      if (!m) continue;
+      seen++;
+      if (m.deploy) out.push({ moduleId: m.id, edition, singleton: m.singleton === true, icon: m.icon ?? 'box', category: m.category, name: await localized(root, m.name), description: await localized(root, m.description), deploy: m.deploy });
+    }
+    if (!seen) return null;
+  }
+  return out.sort((a, b) => (a.moduleId < b.moduleId ? -1 : 1));
+}
+
+/** Fichiers attendus : catalogue de chaque racine et copie des recettes : [{ file, content }]. */
 export async function buildAll(base = repoRoot) {
   const out = [];
   for (const { dir, edition } of ROOTS) {
@@ -71,6 +92,8 @@ export async function buildAll(base = repoRoot) {
     if (!catalog.modules.length) continue; // édition absente (dossier manquant ou sous-module non initialisé)
     out.push({ file: path.join(base, dir, 'catalog.json'), content: serialize(catalog) });
   }
+  const recipes = await buildRecipes(base);
+  if (recipes) out.push({ file: path.join(base, RECIPES_FILE), content: serialize(recipes) });
   return out;
 }
 
@@ -81,7 +104,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const current = await readFile(file, 'utf8').catch(() => null);
     if (check) { if (current !== content) { stale++; console.error(`Désynchronisé : ${path.relative(repoRoot, file)}`); } continue; }
     if (current !== content) await writeFile(file, content);
-    console.log(`${path.relative(repoRoot, file)} : ${JSON.parse(content).modules.length} module(s)`);
+    const data = JSON.parse(content);
+    console.log(`${path.relative(repoRoot, file)} : ${data.modules ? `${data.modules.length} module(s)` : `${data.length} recette(s)`}`);
   }
   if (stale) { console.error('Lancez `npm run catalog`.'); process.exit(1); }
 }

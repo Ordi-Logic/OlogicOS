@@ -2,9 +2,10 @@ import { createWriteStream, createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createHash, generateKeyPairSync, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { lazyRequire } from '../connectors/lazy.js';
+import { ed25519ToOpenssh } from '../vault/generators.js';
 
 // ssh2 (lourd) n'est chargé qu'au premier usage réel (hôte SFTP démarré, clé SSH analysée) : accès synchrones via proxys paresseux.
 const loadSsh2 = lazyRequire('ssh2');
@@ -26,10 +27,13 @@ const KEY_TYPES = new Set(['ssh-ed25519', 'ssh-rsa', 'ecdsa-sha2-nistp256', 'ecd
 
 // --- clés ------------------------------------------------------------------------------------------------------
 
-/** Clé d'hôte ed25519 au format OpenSSH (PEM privé) ; l'empreinte se déduit avec `fingerprint`. */
+/**
+ * Clé d'hôte ed25519 au format OpenSSH (PEM privé) ; l'empreinte se déduit avec `fingerprint`. Ne pas utiliser `generateKeyPairSync` de ssh2 :
+ * il retire les octets nuls en tête de la clé publique, donc une clé sur 256 est illisible (« Malformed OpenSSH private key »).
+ */
 export function generateHostKey() {
-  const { private: pem } = utils.generateKeyPairSync('ed25519');
-  return pem;
+  const { privateKey } = generateKeyPairSync('ed25519');
+  return ed25519ToOpenssh(privateKey.export({ format: 'jwk' }), '').privateKey;
 }
 
 /** Ligne `authorized_keys` (type base64 [commentaire]) → clé analysée, ou `null`. Refuse clés privées, RSA < 2048 bits, types inconnus. */

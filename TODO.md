@@ -5,9 +5,6 @@
 - [ ] **Studio Graphique** : La sauvegarde n'indique pas avoir réussi et le message de non-sauvegarde reste affiché.
 - [ ] **Windows** : Mauvaise détection de KB — exemple : `Mise à jour de la sélection disjointe pour Microsoft Defender Antivirus – 2267602 Ko (version 1.467.28.0)` (`2267602` n'est pas un KB).
 - [ ] **Windows** : Améliorer la détection de présence (affiche actuellement *dégradé* quand la machine est éteinte/injoignable, et le Widget conserve les dernières données).
-- [X] **Windows** : Script d'installation a des caractère bizarre pour les accents.
-  - [X] Signature du MSI MongoDB invalide : installation refusÃ©e.
-  - [X] npm warn deprecated jpeg-exif@1.1.4: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
 - [ ] **Linux** : Le log de mise à jour semble coupé avant la fin.
 - [ ] **Docker** : La suppression des images orphelines finit par *Hôte injoignable* si l'opération est trop longue.
 - [ ] **Copilot** : Empêcher l'IA d'inventer des `instanceId`.
@@ -22,7 +19,6 @@
 - [ ] **Instances** : Permettre de redémarrer un module / une instance.
 - [ ] **Licences** : Déplacer le script de licensing.
 - [ ] **Licences** : Étudier un système de licence en ligne avec renouvellement automatique.
-- [ ] **Documentation** : Rendre la documentation utilisateur accessible directement dans chaque module.
 - [ ] **Mises à jour Windows** : Valider les mises à jour automatiques sur une VM Windows réelle (verrous de dossiers, `tar.exe`, `npm.cmd`, `run.cmd` jamais exécutés).
   - *Limites connues* : Installations avec l'ancien `run.cmd` refusées (`WINDOWS_RUNNER_OUTDATED`) ; PM2 sous Windows non pris en charge.
 
@@ -62,7 +58,6 @@
 - [ ] **Docker** :
   - Rendre les templates disponibles éditables (ajout de nouveaux modèles).
   - Déploiement sur le système au besoin et vérifier si des sous-services peuvent être déployés.
-- [ ] **Proxmox** : Permettre la création et la modification de conteneurs LXC et de VM.
 - [ ] **Bastion SSH** : Remplacer par un module **Remote** unifié (RDP, Telnet, SSH, VNC).
 - [ ] **Bastion SSH** : Permettre d'ajouter des exemples de commandes
 
@@ -78,9 +73,6 @@
   - Je ne semble pas voir toutes les mise à jour disponible
 - [ ] **Immich** : Déployable
 - [ ] **Traefik** : Le fournisseur HTTP (providers.http) pour mettre à jour les routes
-- [x] **Traefik** : Catalogue de Plugin
-- [ ] **Traefik** : Load balancing multi instance
-- [ ] **Node.js** : Possibilité de démarrer un projet vierge directement dans l'application et de monté sont dossier dans le gestionnaire de fichier.
 
 ### Données & Visualisation
 - [ ] **Base de données (MongoDB, MySQL, SQL Server, MariaDB)** : Enrichir les fonctionnalités disponibles. Création d'application déployable avancé.
@@ -89,7 +81,6 @@
 - [ ] **Catégories de module** : Revoir les catégorie de certain module (Linux et Windows sont dans des catégories différente, Santé système est dans supervision...)
 - [ ] **Interactions entre modules** : voir [docs/idees-interactions-modules.md](docs/idees-interactions-modules.md).
 - [ ] **Windows** : Meilleur support et fonctionnalité.
-- [x] **Verrouillage** : Protection et verrouillage du portail, en mode Kioske conserve le dashboard mais demande un login pour revenir en mode dashboard.
 
 ## ✨ Nouveaux modules à ajouter
 - [ ] **API Builder**
@@ -101,6 +92,6 @@
 - [ ] **MQTT** : Publish et abonnement
 - [ ] **DIDWW**
 - [ ] **Kubernetes** K3S ou K8S
-- [ ] **Netbird/Tailscale**
+- [ ] **Tailscale**
 - [ ] **Crafty 4**
 - [ ] **Remote support** Fork de RustDesk

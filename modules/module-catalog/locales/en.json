@@ -124,6 +124,7 @@
     "ARCHIVE_UNSAFE": "The downloaded archive was rejected. Nothing was changed.",
     "DOWNLOAD_FAILED": "Download failed. Nothing was changed.",
     "RATE_LIMIT": "GitHub quota reached: try again later.",
-    "TIMEOUT": "GitHub is not responding."
+    "TIMEOUT": "GitHub is not responding.",
+    "SECONDARY_NODE": "A secondary master is active: hand back to the primary master first."
   }
 }

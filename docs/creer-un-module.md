@@ -58,6 +58,9 @@ Règles : les messages reçus avant le premier `onMessage` sont mis en file (≤
 
 Le scheduler n'a pas de hook de création / suppression d'instance. Modèle recommandé : un job court (`supervise`, 15 s) qui n'appelle pas la cible, ouvre / remplace / ferme la session d'après la configuration de l'instance et renvoie `{ status }` d'après l'état de la session ; les routes et outils MCP créent la session à la demande ; un balayage périodique ferme celles dont `ctx.getInstance` répond 404. Exemple complet : `modules-homelab/home-assistant` (voir son `CLAUDE.md`).
 
+### État au niveau du fichier
+Sur un [maître secondaire](maitre-secondaire.md), le même module est chargé deux fois dans un processus (agent satellite et serveur). Le cœur donne à chacun son propre exemplaire des fichiers du module : un `let runtime` au niveau du fichier reste donc sans danger. En revanche, ne partagez rien par `globalThis` ou par un paquet de `node_modules`.
+
 ## 4. Interface (`ui/`)
 
 | Fichier | Props | Rôle |

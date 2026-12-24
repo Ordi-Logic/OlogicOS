@@ -60,8 +60,11 @@ Sans option, le script pose les questions nécessaires.
   --port <n>                   Port HTTP (défaut : 3000)
   --version <vX.Y.Z>           Release à installer (défaut : la dernière)
   --mongo-uri <uri>            URI d'une base MongoDB existante
-  --role <master|satellite>    master (défaut) ou satellite : agent distant sans MongoDB ni interface, qui se connecte
+  --role <master|satellite|secondary>
+                               master (défaut) ou satellite : agent distant sans MongoDB ni interface, qui se connecte
                                EN SORTANT vers le canal TLS du maître (aucun port à ouvrir sur le site)
+                               secondary : satellite avec l'interface, prêt à devenir maître secondaire (ports --port
+                               et 3001 ; Node.js 22.15+). Le rôle s'active ensuite dans la console (Satellites)
   --master-url <url>           Satellite : URL du canal satellite du maître (https://hôte:3001, TLS obligatoire)
   --master-fingerprint <sha256:…>  Satellite : empreinte du certificat du maître (affichée par la console ; omettre
                                seulement si le certificat vient d'une autorité reconnue)
@@ -137,13 +140,21 @@ EOF
   [[ $MODE =~ ^(docker|systemd|pm2)$ ]] || die "Mode invalide : $MODE (docker, systemd ou pm2)."
 }
 
+# Satellite ou maître secondaire : s'enrôle auprès d'un maître, sans MongoDB local.
+agent() { [[ $ROLE != master ]]; }
+# Fichiers Compose du rôle (le maître utilise docker-compose.yml).
+compose_files() {
+  if [[ $ROLE == secondary ]]; then printf '%s' '-f docker-compose.satellite.yml -f docker-compose.secondary.yml'
+  elif agent; then printf '%s' '-f docker-compose.satellite.yml'; fi
+}
+
 valid_satellite() {
-  [[ $ROLE =~ ^(master|satellite)$ ]] || die "--role invalide : $ROLE (master ou satellite)."
+  [[ $ROLE =~ ^(master|satellite|secondary)$ ]] || die "--role invalide : $ROLE (master, satellite ou secondary)."
   if [[ $ROLE == master ]]; then
-    [[ -z $MASTER_URL && -z $MASTER_FP && -z $ENROLL_TOKEN && -z $SAT_NAME ]] || die "--master-url, --master-fingerprint, --enroll-token et --satellite-name ne valent qu'avec --role satellite."
+    [[ -z $MASTER_URL && -z $MASTER_FP && -z $ENROLL_TOKEN && -z $SAT_NAME ]] || die "--master-url, --master-fingerprint, --enroll-token et --satellite-name ne valent qu'avec --role satellite ou secondary."
     return 0
   fi
-  [[ -z $MONGO_URI_OPT ]] || die "Un satellite n'utilise pas MongoDB : retirez --mongo-uri."
+  [[ -z $MONGO_URI_OPT ]] || die "Un satellite n'utilise pas MongoDB (un maître secondaire reçoit l'adresse de la base depuis la console) : retirez --mongo-uri."
   local re='^https://[][A-Za-z0-9.:_-]+(/[A-Za-z0-9._~/-]*)?$'
   [[ $MASTER_URL =~ $re ]] || die "--master-url invalide (https://hôte:port du canal satellite, sans identifiants) : le canal est toujours chiffré."
   MASTER_URL=${MASTER_URL%/}
@@ -210,8 +221,9 @@ preflight() {
   if [[ $MODE == pm2 && -e /etc/systemd/system/pm2-$SVC_USER.service ]]; then
     die "/etc/systemd/system/pm2-$SVC_USER.service existe déjà. Rien n'a été modifié."
   fi
-  if [[ $ROLE == master ]] && port_busy "$PORT"; then die "Le port $PORT est déjà utilisé. Choisissez-en un autre avec --port."; fi
-  if [[ $ROLE == satellite ]]; then ok "Système prêt (satellite, mode $MODE, dossier $DIR, maître $MASTER_URL)"; else ok "Système prêt (mode $MODE, port $PORT, dossier $DIR)"; fi
+  if [[ $ROLE != satellite ]] && port_busy "$PORT"; then die "Le port $PORT est déjà utilisé. Choisissez-en un autre avec --port."; fi
+  if [[ $ROLE == secondary ]] && port_busy 3001; then die "Le port 3001 (canal des satellites) est déjà utilisé : un maître secondaire ne s'installe pas sur la machine du maître principal."; fi
+  if agent; then ok "Système prêt ($([[ $ROLE == secondary ]] && echo "maître secondaire, port $PORT" || echo satellite), mode $MODE, dossier $DIR, maître $MASTER_URL)"; else ok "Système prêt (mode $MODE, port $PORT, dossier $DIR)"; fi
 }
 
 resolve_version() {
@@ -231,6 +243,8 @@ resolve_version() {
 node_ok() {
   have node && have npm || return 1
   node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>22?0:1)' 2>/dev/null || return 1
+  # Maître secondaire : crochets de résolution de modules (module.registerHooks).
+  [[ $ROLE != secondary ]] || node -e 'process.exit(typeof require("node:module").registerHooks==="function"?0:1)' 2>/dev/null || return 1
   node --env-file-if-exists=/dev/null -e '' 2>/dev/null
 }
 
@@ -264,10 +278,12 @@ install_node() {
 ensure_node() {
   step "Node.js"
   if node_ok; then ok "Node.js $(node -v) ($(command -v node))"; return; fi
+  local want="20.19+ ou 22.12+"
+  if [[ $ROLE == secondary ]]; then want="22.15+"; fi
   if have node; then
-    warn "Node.js $(node -v 2>/dev/null || echo '?') trouvé, mais OlogicOS exige 20.19+ ou 22.12+ (avec npm)."
+    warn "Node.js $(node -v 2>/dev/null || echo '?') trouvé, mais OlogicOS exige $want (avec npm)."
   else
-    warn "Node.js n'est pas installé (version requise : 20.19+ ou 22.12+)."
+    warn "Node.js n'est pas installé (version requise : $want)."
   fi
   if [[ $DRY_RUN -eq 1 ]]; then ok "[dry-run] installation de Node.js 22 LTS proposée"; return; fi
   if [[ $INSTALL_NODE -eq 1 ]] || confirm "Installer Node.js 22 LTS (nodejs.org, dans /usr/local) ?"; then
@@ -443,8 +459,9 @@ write_env() {
     umask 077
     {
       echo "# Généré par scripts/install.sh — toutes les options : .env.example"
-      if [[ $ROLE == satellite ]]; then
-        echo "OLOGICOS_ROLE=satellite"
+      if agent; then
+        echo "OLOGICOS_ROLE=$ROLE"
+        if [[ $ROLE == secondary ]]; then echo "$([[ $MODE == docker ]] && echo OLOGICOS_PORT || echo PORT)=$PORT"; fi
         printf "OLOGICOS_MASTER_URL='%s'\n" "$MASTER_URL"
         [[ -z $MASTER_FP ]] || printf "OLOGICOS_MASTER_FINGERPRINT='%s'\n" "$MASTER_FP"
         printf "OLOGICOS_ENROLL_TOKEN='%s'\n" "$ENROLL_TOKEN"
@@ -475,13 +492,13 @@ build_local() {
   chown -R "$SVC_USER:" "$DIR"
   as_user node --version >/dev/null || die "L'utilisateur $SVC_USER ne peut pas exécuter $(command -v node) (Node installé par nvm ?). Installez Node.js pour tout le système."
   ( cd "$STAGING"
-    if [[ $ROLE == satellite ]]; then
+    if [[ $ROLE == satellite ]]; then # sans interface web
       as_user npm ci -w @ologicos/backend -w @ologicos/shared --include-workspace-root --omit=dev --no-audit --no-fund
     else
       as_user npm ci --include=dev --no-audit --no-fund
       as_user npm run build
     fi ) || die "La compilation a échoué (voir les messages ci-dessus)."
-  if [[ $ROLE == master ]]; then
+  if [[ $ROLE != satellite ]]; then
     ( cd "$STAGING"; as_user npm prune --omit=dev --no-audit --no-fund ) || warn "npm prune ignoré"
     [[ -f $STAGING/core/frontend/dist/index.html ]] || die "La compilation n'a pas produit l'interface web."
   fi
@@ -538,8 +555,8 @@ start_pm2() {
 
 start_docker() {
   step "Construction et démarrage des conteneurs (quelques minutes)"
-  if [[ $ROLE == satellite ]]; then
-    ( cd "$APP"; OLOGICOS_MASTER_URL="$MASTER_URL" OLOGICOS_MASTER_FINGERPRINT="$MASTER_FP" OLOGICOS_ENROLL_TOKEN="$ENROLL_TOKEN" docker compose -f docker-compose.satellite.yml up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose -f docker-compose.satellite.yml up -d --build"
+  if agent; then
+    ( cd "$APP"; OLOGICOS_MASTER_URL="$MASTER_URL" OLOGICOS_MASTER_FINGERPRINT="$MASTER_FP" OLOGICOS_ENROLL_TOKEN="$ENROLL_TOKEN" docker compose $(compose_files) up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose $(compose_files) up -d --build"
   else
     ( cd "$APP"; docker compose up -d --build </dev/null ) || die "docker compose a échoué. Après correction : cd $APP && docker compose up -d --build"
   fi
@@ -552,7 +569,7 @@ wait_enrolled() {
   local i ok_=0
   for ((i = 0; i < 45; i++)); do
     if [[ $MODE == docker ]]; then
-      (cd "$APP" && docker compose -f docker-compose.satellite.yml exec -T satellite test -s /data/ologicos/secrets/satellite.json) >/dev/null 2>&1 </dev/null && ok_=1
+      (cd "$APP" && docker compose $(compose_files) exec -T satellite test -s /data/ologicos/secrets/satellite.json) >/dev/null 2>&1 </dev/null && ok_=1
     elif [[ -s $APP/data/secrets/satellite.json ]]; then ok_=1; fi
     [[ $ok_ -eq 1 ]] && break
     sleep 2
@@ -580,7 +597,7 @@ summary() {
   ip=$(hostname -I 2>/dev/null | awk '{print $1}') || true
   case $MODE in
     docker)
-      if [[ $ROLE == satellite ]]; then logs="cd $APP && docker compose -f docker-compose.satellite.yml logs -f satellite"; restart="cd $APP && docker compose -f docker-compose.satellite.yml restart"
+      if agent; then logs="cd $APP && docker compose $(compose_files) logs -f satellite"; restart="cd $APP && docker compose $(compose_files) restart"
       else logs="cd $APP && docker compose logs -f ologicos"; restart="cd $APP && docker compose restart"; fi
       keys="volume Docker ologicos_ologicos_data (secrets/keys.json)"
       token=$( (cd "$APP" && docker compose exec -T ologicos cat /data/ologicos/secrets/setup-token) 2>/dev/null </dev/null ) || token="" ;;
@@ -596,11 +613,12 @@ summary() {
   esac
   if [[ $MODE != docker && -r $APP/data/secrets/setup-token ]]; then token=$(<"$APP/data/secrets/setup-token"); fi
 
-  if [[ $ROLE == satellite ]]; then
+  if agent; then
     if [[ $FAILED -eq 1 ]]; then printf '\n%s%sSatellite OlogicOS %s installé, mais pas encore enrôlé.%s\n\n' "$B" "$Y" "$VERSION" "$N"
     else printf '\n%s%sSatellite OlogicOS %s installé et enrôlé.%s\n\n' "$B" "$G" "$VERSION" "$N"; fi
     printf '  Console maître       %s\n  Journaux             %s\n  Redémarrer           %s\n' "$MASTER_URL" "$logs" "$restart"
     printf '\n  %sÀ sauvegarder :%s %s\n  (contient le jeton de session du satellite ; en cas de perte, régénérez un jeton dans la console.)\n\n' "$Y" "$N" "${keys/keys.json/satellite.json}"
+    if [[ $ROLE == secondary ]]; then printf '  Étape suivante : dans la console maître, Paramètres système → Satellites → « Désigner maître secondaire ».\n  Ouvrez ensuite les ports %s (interface) et 3001 (satellites) vers cette machine.\n\n' "$PORT"; fi
     return 0
   fi
   printf '\n%s%sOlogicOS %s est installé.%s\n\n' "$B" "$G" "$VERSION" "$N"
@@ -662,7 +680,7 @@ main() {
       pm2)     echo "  - npm ci + npm run build sous l'utilisateur $SVC_USER"
                echo "  - pm2 start + pm2 save + pm2 startup systemd -u $SVC_USER" ;;
     esac
-    if [[ $ROLE == satellite ]]; then echo "  - attendre l'enrôlement auprès de $MASTER_URL (aucun port local)"; else echo "  - attendre http://127.0.0.1:$PORT/api/health"; fi
+    if agent; then echo "  - attendre l'enrôlement auprès de $MASTER_URL $([[ $ROLE == secondary ]] && echo "(ports $PORT et 3001 après désignation dans la console)" || echo '(aucun port local)')"; else echo "  - attendre http://127.0.0.1:$PORT/api/health"; fi
     printf '\nRien n'\''a été modifié.\n'
     return 0
   fi
@@ -675,7 +693,7 @@ main() {
   # L'application est en place : un échec à partir d'ici n'empêche pas d'afficher le résumé.
   local start retry rc
   case $MODE in
-    docker) start=start_docker; retry="cd $APP && docker compose$([[ $ROLE == satellite ]] && echo ' -f docker-compose.satellite.yml') up -d --build" ;;
+    docker) start=start_docker; retry="cd $APP && docker compose$(agent && echo " $(compose_files)") up -d --build" ;;
     systemd) start=start_systemd; retry="systemctl restart $SVC_NAME (journal : journalctl -u $SVC_NAME)" ;;
     pm2) start=start_pm2; retry="relancez pm2 start sous l'utilisateur $SVC_USER (voir INSTALL.md)" ;;
   esac
@@ -686,7 +704,7 @@ main() {
   if [[ $rc -ne 0 ]]; then
     FAILED=1
     defer "Le démarrage a échoué (voir les messages ci-dessus). Après correction : $retry"
-  elif [[ $ROLE == satellite ]]; then
+  elif agent; then
     wait_enrolled || { FAILED=1; defer "Satellite installé mais non enrôlé après 90 s : vérifiez l'URL du maître, le jeton (usage unique, régénérable dans la console) et les journaux du service."; }
   else
     wait_health || { FAILED=1; defer "OlogicOS est installé mais ne répond pas sur le port $PORT après 2 minutes : consultez les journaux du service."; }

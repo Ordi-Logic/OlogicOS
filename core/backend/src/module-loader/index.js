@@ -1,3 +1,4 @@
+import { scopedUrl } from './scope.js';
 import { createInstancesIndex } from './instances-index.js';
 import { exposureFacade } from '../exposure/index.js';
 import { createDockerFederation } from '../satellites/docker-federation.js';
@@ -149,7 +150,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, moduleCatalog = null, deployments = null, coreVersion = readProductVersion() }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, moduleCatalog = null, deployments = null, scope = null, coreVersion = readProductVersion() }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -196,7 +197,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
 
       const backendIndex = path.join(dir, 'backend', 'index.js');
       if (await exists(backendIndex)) {
-        const mod = await import(pathToFileURL(backendIndex).href);
+        const mod = await import(scopedUrl(pathToFileURL(backendIndex).href, scope));
         if (typeof mod.register !== 'function') throw new Error('backend/index.js doit exporter register(ctx)');
         const declaredEvents = new Set(manifest.events ?? []);
         // Routes publiques (sans JWT) : uniquement celles déclarées au manifeste, jamais un chemin libre.

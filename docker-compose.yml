@@ -24,6 +24,7 @@ services:
       OLOGICOS_PUBLIC_PORT: ${OLOGICOS_PORT:-3000}
       MONGO_DB: ${MONGO_DB:-ologicos}
       OLOGICOS_SATELLITE_PORT: "3001"       # port interne ; le port publié se règle par OLOGICOS_SATELLITE_PUBLISH_PORT
+      OLOGICOS_SATELLITE_PUBLISH_PORT: ${OLOGICOS_SATELLITE_PUBLISH_PORT:-3001}   # annoncé aux satellites (maîtres secondaires)
     volumes:
       - ologicos_data:/data/ologicos          # clés générées, configuration runtime : À SAUVEGARDER
       - ologicos_builds:/srv/ologicos         # modules installés par le catalogue, compilés (reconstruits au besoin : inutile à sauvegarder)

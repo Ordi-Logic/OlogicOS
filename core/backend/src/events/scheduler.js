@@ -32,6 +32,7 @@ export function createScheduler({
   maxConcurrentJobs = 12, maxJobsPerHost = 1, protocolLimits, rearmJitterPct = 0.05,
   breakerBackoffMs = [60_000, 120_000, 300_000], // paliers du circuit breaker (le dernier se répète)
   breakerEnabled = true,
+  hostNode = null, // satellite qui héberge CE maître (maître secondaire en relais) : même machine que le nœud `null`
   getRemote = () => null, // hub des satellites : exécute à distance les jobs des instances déléguées (`satelliteId`)
 }) {
   const limiter = createLimiter({ maxGlobal: maxConcurrentJobs, maxPerHost: maxJobsPerHost, ...(protocolLimits ? { protocolLimits } : {}) });
@@ -91,6 +92,8 @@ export function createScheduler({
       const hostKey = targetKeyOf(instance.config, entry.manifest.targetKey);
       const satId = instance.satelliteId ? String(instance.satelliteId) : null;
       const place = placementOf(instance);
+      // Le maître en relais et son satellite sont la même machine : une seule exécution (sinon conflit de ports).
+      if (hostNode && place.nodes.length > 1 && place.nodes.includes(hostNode)) place.nodes = place.nodes.filter((n) => n !== null);
       const replicated = place.mode === 'replicated';
       const hub = satId || replicated ? getRemote() : null;
       /** Réplication : le job s'exécute sur chaque nœud en ligne (le module voit `satelliteId` = SON nœud) ; résultat agrégé par nœud. */

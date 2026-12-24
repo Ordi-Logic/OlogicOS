@@ -9,9 +9,9 @@ import { readProductVersion } from './version.js';
 import { createSelfUpdater } from './self-update.js';
 
 /** Assemble agent + hôte de modules (sans démarrer la connexion) : partagé par le démarrage réel et les tests. */
-export function createSatellite({ masterUrl, enrollToken = '', dataDir, version = null, log = console, masterFingerprint = '', modulesDir, env = process.env, heartbeatMs, selfUpdateOptions = null }) {
-  const agent = createSatelliteAgent({ masterUrl, enrollToken, dataDir, version, log, masterFingerprint, ...(heartbeatMs ? { heartbeatMs } : {}) });
-  const host = createModuleHost({ modulesDir, send: agent.send, call: agent.call, log, env, spoolFile: path.join(dataDir, 'spool', 'db.jsonl'), dataDir });
+export function createSatellite({ masterUrl, enrollToken = '', dataDir, version = null, log = console, masterFingerprint = '', modulesDir, env = process.env, heartbeatMs, selfUpdateOptions = null, extra, retry, secondary = false, denyPorts = [] }) {
+  const agent = createSatelliteAgent({ masterUrl, enrollToken, dataDir, version, log, masterFingerprint, ...(heartbeatMs ? { heartbeatMs } : {}), ...(extra ? { extra } : {}), ...(retry ? { retry } : {}) });
+  const host = createModuleHost({ modulesDir, send: agent.send, call: agent.call, log, env, spoolFile: path.join(dataDir, 'spool', 'db.jsonl'), dataDir, denyPorts, scope: secondary ? 'satellite' : null }); // secondaire : exemplaire des modules distinct de celui du serveur maître
   agent.onConnected(() => host.drainSpool());
   agent.handle('runJob', async (msg) => ({ ok: true, result: enc(await host.runJob(msg)) }));
   agent.handle('callTool', async (msg) => ({ ok: true, result: enc(await host.callTool(msg)) }));
@@ -28,7 +28,7 @@ export function createSatellite({ masterUrl, enrollToken = '', dataDir, version 
   agent.handle('httpChunk', async (msg) => host.httpChunk(msg ?? {}));
   agent.handle('instanceGone', async (msg) => { await host.instanceGone(msg); return { ok: true }; });
   // Mise à jour pilotée par le maître (le maître choisit un tag, le satellite télécharge et vérifie lui-même la release officielle).
-  const updater = createSelfUpdater({ dataDir, env, log, send: agent.send, version, isLinked: () => agent.status.connected, ...(selfUpdateOptions ? { options: selfUpdateOptions } : {}) });
+  const updater = createSelfUpdater({ dataDir, env, log, send: agent.send, version, frontend: secondary, isLinked: () => agent.status.connected, ...(selfUpdateOptions ? { options: selfUpdateOptions } : {}) });
   agent.handle('selfUpdate', async (msg) => { const r = await updater.apply(msg?.tag); return { ok: true, result: { tag: r.tag, version: r.version } }; });
   agent.onConnected(() => updater.resend());
   agent.handle('modulesSync', async (msg) => { await updater.syncModules(msg); return { ok: true }; });

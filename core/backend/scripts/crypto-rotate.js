@@ -28,6 +28,8 @@ import { rotateVaultKeys } from '../src/vault/rotate.js';
 
 import { createPushRepo } from '../src/push/repo.js';
 import { rotatePushKey } from '../src/push/rotate.js';
+import { createSatellitesRepo } from '../src/repos/satellites.js';
+import { rotateMasterRoleSecrets } from '../src/satellites/masters.js';
 
 const dryRun = process.argv.includes('--dry-run');
 // Clés : variables d'environnement, sinon `${DATA_DIR}/secrets/keys.json` (génération automatique). Jamais de nouvelle clé ici.
@@ -65,6 +67,10 @@ try {
   console.log(`clé VAPID (push) : ${rw.secrets} · rechiffrée : ${rw.rotated} · déjà à jour : ${rw.upToDate} · échecs : ${rw.failed.length}`);
   for (const f of rw.failed) console.error(`  ÉCHEC clé VAPID : ${f.reason}`);
   r.failed.push(...rw.failed);
+  const rm = await rotateMasterRoleSecrets({ repo: createSatellitesRepo(db), crypto, dryRun });
+  console.log(`maîtres secondaires (URI MongoDB) : ${rm.secrets} · rechiffrées : ${rm.rotated} · déjà à jour : ${rm.upToDate} · échecs : ${rm.failed.length}`);
+  for (const f of rm.failed) console.error(`  ÉCHEC maître secondaire ${f.id} : ${f.reason}`);
+  r.failed.push(...rm.failed);
   r.failed.push(...ri.failed, ...rs.failed, ...rt.failed, ...rv.failed, ...rp.failed); r.conflicts += ri.conflicts + rs.conflicts + rv.conflicts + rp.conflicts;
   if (r.failed.length || r.conflicts) { code = 1; console.error('Relancez la commande après correction ; ne retirez pas l\'ancienne clé tant que le rapport n\'est pas propre.'); }
   else if (!dryRun && existsSync(runtimeFile(dataDir)) && runtime.mongoUri) {

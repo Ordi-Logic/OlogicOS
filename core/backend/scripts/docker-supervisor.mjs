@@ -40,7 +40,7 @@ for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { stopping 
 
 async function healthy(p) {
   if (p.healthFile) { const h = await readJson(p.healthFile); return h?.connected === true && (p.oldPid === undefined || h.pid !== p.oldPid) && h.version === p.expectVersion && Date.now() - Date.parse(h.at) < 20_000; }
-  try { const r = await fetch(p.healthUrl, { signal: AbortSignal.timeout(3000) }); return r.ok && (await r.json())?.status === 'ok'; } catch { return false; }
+  try { const r = await fetch(p.healthUrl, { signal: AbortSignal.timeout(3000) }); return r.ok && ['ok', 'standby'].includes((await r.json())?.status); } catch { return false; }
 }
 
 /** Surveille un build tout juste activé. true = sain ; false = arrêté ou jamais sain dans le délai. */

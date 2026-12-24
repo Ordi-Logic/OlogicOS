@@ -59,6 +59,10 @@ export const CORE_TOOLS = [
     targetTag: { type: 'string', maxLength: 60, description: 'Tag de la release (ex. v0.3.0) ; omis = dernière release éligible' },
   }, [], { readOnly: false, destructive: true }),
   coreTool('core_get_cluster_status', 'État du cluster : instances placées sur plusieurs nœuds (mode failover ou replicated), nœud actif, état en ligne de chaque nœud (maître = « master », satellites par identifiant) et dernier résultat par nœud. Lecture seule, aucun secret. Admin.', {}),
+  coreTool('core_list_masters', 'Maîtres OlogicOS : principal et maîtres secondaires (satellites prêts à prendre le relais), lequel est actif, priorité, état en ligne, aptitude à prendre le relais et raisons éventuelles. Lecture seule, aucun secret. Admin.', {}),
+  coreTool('core_promote_master', 'Transfère le rôle de maître actif à un autre maître prêt (ou le rend au principal). La console, les API et la planification sont coupées quelques secondes pour toute l\'installation : validation humaine obligatoire.', {
+    masterId: { type: 'string', minLength: 1, maxLength: 64, description: 'id renvoyé par core_list_masters' },
+  }, ['masterId'], { readOnly: false, destructive: true }),
   coreTool('core_set_instance_placement', 'Place une instance sur un ou plusieurs nœuds (maître = « master », satellites par identifiant). mode « single » : un seul nœud ; « failover » : un nœud actif, basculement automatique vers le suivant (ordre = priorité) après `graceSeconds` hors ligne ; « replicated » : exécutée sur tous les nœuds (répartition de charge externe). Le module doit déclarer le mode (satellite.placement) et la licence Enterprise est requise. Déplace une charge de production : validation humaine obligatoire.', {
     instanceId: { type: 'string', minLength: 1, maxLength: 100 },
     mode: { type: 'string', enum: ['single', 'failover', 'replicated'] },
@@ -101,7 +105,7 @@ export const CORE_TOOLS = [
 
 // Outils cœur dont l'équivalent REST exige `admin` : refusés à un principal agissant pour un utilisateur non admin.
 // Un principal sans `role` (clé API, service interne) reste borné par sa portée `modules` / `readOnly`.
-const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance', 'core_list_satellite_deploy_targets', 'core_deploy_satellite', 'core_get_cluster_status', 'core_set_instance_placement']);
+const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance', 'core_list_satellite_deploy_targets', 'core_deploy_satellite', 'core_get_cluster_status', 'core_set_instance_placement', 'core_list_masters', 'core_promote_master']);
 // Outils réservés aux administrateurs et aux opérateurs (comme `/api/vault`).
 const STAFF_ONLY_TOOLS = new Set(['vault_list_references']);
 const roleAllows = (principal, t) => !principal.role || principal.role === 'admin'
@@ -141,7 +145,7 @@ function compileTemplate(tpl) {
  * Un « principal » `{ type, name, modules: ['*'] | ids, readOnly }` borne ce qui est visible et appelable.
  * Résultat d'un appel : `{ found, isError, value | message, durationMs }` (jamais d'exception).
  */
-export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null, getRemote = () => null, getSatelliteDeployer = () => null, getCluster = () => null, hasLicenseFeature = () => false }) {
+export function createToolRuntime({ registry, service, repos, bus, config, log, getHealth = null, getPerformance = null, getIntegrations = () => null, getStorage = () => null, getUpdater = () => null, getAlerts = () => null, getLicense = () => null, getVault = () => null, getVaultAudit = () => null, getRemote = () => null, getSatelliteDeployer = () => null, getCluster = () => null, getMasters = () => null, hasLicenseFeature = () => false }) {
   const sendLog = new Map(); // anti-abus : envois sortants par principal
   const secrets = new Map(); // id → { value, owner, exp }
   const sweepSecrets = () => { const now = Date.now(); for (const [k, v] of secrets) if (v.exp < now) secrets.delete(k); };
@@ -534,6 +538,12 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         const cl = getCluster(); if (!cl) return err('cluster indisponible');
         if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
         return res(await cl.status());
+      }
+      case 'core_list_masters': case 'core_promote_master': {
+        const ms = getMasters(); if (!ms) return err('gestion des maîtres indisponible');
+        if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');
+        if (name === 'core_list_masters') return res(await ms.view());
+        try { return res(await ms.promote(args.masterId)); } catch (e) { return err(`bascule refusée (${String(e.code ?? 'ERROR').slice(0, 40)})`); }
       }
       case 'core_set_instance_placement': {
         if (!principal.modules.includes('*')) return err('accès refusé pour cette clé');

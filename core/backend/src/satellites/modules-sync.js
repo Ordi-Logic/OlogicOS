@@ -7,6 +7,7 @@ const ID = /^[a-z][a-z0-9-]{1,31}$/;
 /**
  * Aligne les modules des satellites sur ceux du maître (catalogue de modules) : seuls les modules délégables gérés par le catalogue sont
  * concernés, le reste vient de la release, identique à version égale. Le satellite télécharge depuis SES dépôts et vérifie le hash.
+ * Un maître secondaire reçoit TOUS les modules du catalogue : il doit pouvoir remplacer le maître.
  * Un satellite à la fois ; un échec n'est pas retenté tant que la liste voulue ne change pas.
  */
 export function createModulesSync({ hub, service, catalog, registry, bus = { emit() {} }, log = console, version, clock = () => Date.now(), timeoutMs = 30 * 60_000 }) {
@@ -15,9 +16,9 @@ export function createModulesSync({ hub, service, catalog, registry, bus = { emi
   let current = null; // { id, key, timer }
 
   /** Écart d'un satellite : { put, remove, key } ; null si rien à faire. */
-  async function diff(state) {
+  async function diff(state, all = false) {
     const lock = await catalog.readLock();
-    const ok = (id) => delegable(registry.get(id)?.manifest).ok;
+    const ok = (id) => all || delegable(registry.get(id)?.manifest).ok;
     const put = Object.entries(lock.modules).filter(([id, m]) => ok(id) && state.modules[id] !== m.tree).map(([id, m]) => ({ id, ...m }));
     const remove = lock.removed.filter((id) => id in state.modules);
     if (!put.length && !remove.length) return null;
@@ -32,7 +33,7 @@ export function createModulesSync({ hub, service, catalog, registry, bus = { emi
     current = { id };
     try {
       // Version différente : la mise à jour du satellite passe d'abord, il se représentera après son redémarrage.
-      const d = state && hub.isOnline(id) && state.version === version ? await diff(state) : null;
+      const d = state && hub.isOnline(id) && state.version === version ? await diff(state, (await service.get(id).catch(() => null))?.masterRole?.enabled === true) : null;
       const last = d ? (await service.get(id).catch(() => null))?.modulesSync : null;
       if (!d || (last?.key === d.key && last.status !== 'completed')) return release();
       current.key = d.key; current.name = state.name;

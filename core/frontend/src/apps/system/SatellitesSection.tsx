@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Button, IconButton, inputClass, Modal } from '../../components/ui';
 import { ApiError } from '../../auth/session';
 import { Field, Notice } from './shared';
-import { useDeployTargets, useSatelliteActions, useSatellites, type DeployBody, type Deployment, type Satellite, type SatelliteStatus } from './satellitesApi';
+import { DesignateModal, MastersPanel, RemoveRoleModal } from './MastersPanel';
+import { useDeployTargets, useMasters, useSatelliteActions, useSatellites, type DeployBody, type Deployment, type Satellite, type SatelliteStatus } from './satellitesApi';
 
 const DOT: Record<SatelliteStatus, string> = { online: 'bg-hud-ok', offline: 'bg-hud-danger', pending: 'bg-hud-warn', revoked: 'bg-hud-muted' };
-type Mode = { kind: 'create' | 'host' } | { kind: 'revoke' | 'delete' | 'dockerHost'; item: Satellite } | null;
+type Mode = { kind: 'create' | 'host' } | { kind: 'revoke' | 'delete' | 'dockerHost' | 'designate' | 'undesignate'; item: Satellite } | null;
 
 /** Message traduit d'une erreur serveur (codes génériques uniquement). */
 function useErr() {
@@ -42,16 +43,17 @@ function DeployModal({ deployment, onClose }: { deployment: Deployment; onClose:
   );
 }
 
-function CreateModal({ pending, error, onSubmit, onClose }: { pending: boolean; error: unknown; onSubmit: (b: { name: string; siteLabel?: string; masterUrl?: string }) => void; onClose: () => void }) {
+function CreateModal({ pending, error, onSubmit, onClose }: { pending: boolean; error: unknown; onSubmit: (b: { name: string; siteLabel?: string; masterUrl?: string; secondary?: boolean }) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const err = useErr();
-  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [url, setUrl] = useState('');
+  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [url, setUrl] = useState(''); const [secondary, setSecondary] = useState(false);
   return (
     <Modal title={t('system.satellites.add')} onClose={onClose}>
-      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, masterUrl: url.trim() || undefined }); }}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, masterUrl: url.trim() || undefined, ...(secondary ? { secondary } : {}) }); }}>
         <Field label={t('system.satellites.name')}><input required maxLength={60} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label={t('system.satellites.siteLabel')}><input maxLength={80} className={inputClass} value={site} onChange={(e) => setSite(e.target.value)} /></Field>
         <Field label={t('system.satellites.masterUrl')} hint={t('system.satellites.masterUrlHint')}><input className={inputClass} placeholder={t('system.satellites.masterUrlPlaceholder')} value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
+        <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={secondary} onChange={(e) => setSecondary(e.target.checked)} className="mt-0.5" /><span>{t('masters.createSecondary')}</span></label>
         {!!error && <Notice kind="error">{err(error)}</Notice>}
         <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" variant="primary" disabled={pending || !name.trim()}>{t('system.satellites.create')}</Button></div>
       </form>
@@ -63,12 +65,12 @@ function HostModal({ pending, error, onSubmit, onClose }: { pending: boolean; er
   const { t } = useTranslation();
   const err = useErr();
   const targets = useDeployTargets(true);
-  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [url, setUrl] = useState(''); const [sel, setSel] = useState(''); const [mode, setMode] = useState<'systemd' | 'pm2' | 'docker'>('systemd'); const [ok, setOk] = useState(false);
+  const [name, setName] = useState(''); const [site, setSite] = useState(''); const [url, setUrl] = useState(''); const [sel, setSel] = useState(''); const [mode, setMode] = useState<'systemd' | 'pm2' | 'docker'>('systemd'); const [secondary, setSecondary] = useState(false); const [ok, setOk] = useState(false);
   const items = targets.data?.items ?? [];
   const target = items.find((x) => `${x.kind}:${x.instanceId}` === sel);
   return (
     <Modal title={t('system.satellites.deployHostTitle')} onClose={onClose}>
-      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (target) onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, masterUrl: url.trim() || undefined, mode: target.kind === 'ssh' ? mode : undefined, confirm: true, target: { kind: target.kind, instanceId: target.instanceId } }); }}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (target) onSubmit({ name: name.trim(), siteLabel: site.trim() || undefined, masterUrl: url.trim() || undefined, mode: target.kind === 'ssh' ? mode : undefined, ...(target.kind === 'ssh' && secondary ? { secondary } : {}), confirm: true, target: { kind: target.kind, instanceId: target.instanceId } }); }}>
         <p className="text-xs text-hud-muted">{t('system.satellites.deployHostHint')}</p>
         <Field label={t('system.satellites.name')}><input required maxLength={60} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label={t('system.satellites.siteLabel')}><input maxLength={80} className={inputClass} value={site} onChange={(e) => setSite(e.target.value)} /></Field>
@@ -87,6 +89,12 @@ function HostModal({ pending, error, onSubmit, onClose }: { pending: boolean; er
               <option value="systemd">{t('system.satellites.modeSystemd')}</option><option value="pm2">{t('system.satellites.modePm2')}</option><option value="docker">{t('system.satellites.modeDocker')}</option>
             </select>
           </Field>
+        )}
+        {target?.kind === 'ssh' && (
+          <div className="text-xs">
+            <label className="flex items-start gap-2"><input type="checkbox" checked={secondary} onChange={(e) => setSecondary(e.target.checked)} className="mt-0.5" /><span>{t('masters.createSecondary')}</span></label>
+            {secondary && <p className="ml-5 mt-1 text-hud-muted">{t('masters.deploySecondaryHint')}</p>}
+          </div>
         )}
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} className="mt-0.5" /><span>{t('system.satellites.deployConfirm')}</span></label>
         {!!error && <Notice kind="error">{err(error)}</Notice>}
@@ -124,6 +132,7 @@ export default function SatellitesSection() {
   const { t, i18n } = useTranslation();
   const err = useErr();
   const { data, isLoading } = useSatellites();
+  const masters = useMasters(!!data?.items.some((s) => s.masterRole));
   const a = useSatelliteActions();
   const [mode, setMode] = useState<Mode>(null);
   const [deployment, setDeployment] = useState<Deployment | null>(null);
@@ -140,6 +149,7 @@ export default function SatellitesSection() {
         <p className="mb-4 break-all text-xs text-hud-muted">{t('system.satellites.channel', { port: data.channel.port })}{data.channel.fingerprint && <> {t('system.satellites.fingerprint')} <span className="font-mono text-hud-primary">{data.channel.fingerprint}</span></>}</p>
       )}
       {!data.available && <Notice kind="error">{t('system.satellites.locked')}</Notice>}
+      {masters.data && <MastersPanel view={masters.data} />}
       {data.items.length === 0 ? <p className="mb-3 text-sm text-hud-muted">{t('system.satellites.empty')}</p> : (
         <ul className="mb-3 flex flex-col gap-2">
           {data.items.map((s) => (
@@ -147,6 +157,7 @@ export default function SatellitesSection() {
               <div className="flex flex-wrap items-center gap-2">
                 <span aria-hidden className={`h-2 w-2 rounded-full ${DOT[s.status]}`} />
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.name}{s.siteLabel && <span className="ml-2 text-xs font-normal text-hud-muted">{s.siteLabel}</span>}</span>
+                {s.masterRole && <span className="rounded border border-hud-accent/60 px-1.5 text-xs text-hud-accent">{t('masters.badge', { n: s.masterRole.priority })}</span>}
                 <span className="text-xs">{t(`system.satellites.status.${s.status}`)}</span>
               </div>
               <div className="mt-1 text-xs text-hud-muted">
@@ -182,6 +193,8 @@ export default function SatellitesSection() {
                 {s.outdated && s.status === 'online' && data.available && s.update?.status !== 'running' && (
                   <Button variant="primary" disabled={a.update.isPending} onClick={() => a.update.mutate(s.id)}>{t('system.satellites.update')}</Button>
                 )}
+                {s.masterCapable && s.status !== 'revoked' && data.available && <Button onClick={() => setMode({ kind: 'designate', item: s })}>{t(s.masterRole ? 'masters.editRole' : 'masters.designate')}</Button>}
+                {s.masterRole && <Button onClick={() => setMode({ kind: 'undesignate', item: s })}>{t('masters.undesignate')}</Button>}
                 {s.status !== 'revoked' && <Button onClick={() => setMode({ kind: 'revoke', item: s })}>{t('system.satellites.revoke')}</Button>}
                 <IconButton icon="trash" label={`${t('common.delete')} ${s.name}`} onClick={() => setMode({ kind: 'delete', item: s })} className="hover:!text-hud-danger" />
               </div>
@@ -196,10 +209,13 @@ export default function SatellitesSection() {
 
       {mode?.kind === 'host' && <HostModal pending={a.deploy.isPending} error={a.deploy.error} onClose={close} onSubmit={(b) => a.deploy.mutate(b, { onSuccess: close })} />}
       {mode?.kind === 'create' && <CreateModal pending={a.create.isPending} error={a.create.error} onClose={close} onSubmit={(b) => a.create.mutate(b, { onSuccess: (d) => { close(); setDeployment(d); } })} />}
+      {mode?.kind === 'designate' && <DesignateModal item={mode.item} onClose={close} />}
+      {mode?.kind === 'undesignate' && <RemoveRoleModal item={mode.item} onClose={close} />}
       {mode?.kind === 'dockerHost' && <DockerHostModal item={mode.item} pending={a.linkDockerHost.isPending} error={a.linkDockerHost.error} onClose={close} onSubmit={(dockerHostId) => a.linkDockerHost.mutate({ id: mode.item.id, dockerHostId }, { onSuccess: close })} />}
       {(mode?.kind === 'revoke' || mode?.kind === 'delete') && (
         <Modal title={t(mode.kind === 'revoke' ? 'system.satellites.revokeTitle' : 'system.satellites.deleteTitle')} onClose={close}>
           <p className="text-sm">{t(mode.kind === 'revoke' ? 'system.satellites.revokeConfirm' : 'system.satellites.deleteConfirm', { name: mode.item.name })}</p>
+          {mode.item.masterRole && <Notice kind="error">{t('masters.keysReminder')}</Notice>}
           {mode.kind === 'delete' && a.remove.isError && <Notice kind="error">{err(a.remove.error)}</Notice>}
           <div className="mt-4 flex justify-end gap-2">
             <Button onClick={close}>{t('common.cancel')}</Button>

@@ -12,11 +12,12 @@ import { placementOf } from './placement.js';
 const key = (n) => (n === null || n === undefined ? null : String(n));
 const label = (n) => (n === null ? 'master' : String(n));
 
-export function createClusterCoordinator({ instancesRepo, isOnline, bus, hooks = {}, log = {}, clock = () => Date.now(), intervalMs = 5000, names = async () => ({}) }) {
+export function createClusterCoordinator({ instancesRepo, isOnline, bus, hooks = {}, log = {}, clock = () => Date.now(), intervalMs = 5000, names = async () => ({}), warmupMs = 0 }) {
   const down = new Map(); // `${instanceId}` -> depuis quand le nœud actif est hors ligne
   const up = new Map(); // `${instanceId}` -> depuis quand le nœud prioritaire (failback) est en ligne
   const degraded = new Set(); // instances déjà signalées « dégradées »
   let timer = null; let running = false;
+  const bornAt = clock(); // `warmupMs` : après une prise de relais, aucune décision tant que les satellites n'ont pas pu se reconnecter
   const online = (n) => n === null || isOnline(String(n));
 
   async function move(inst, from, to, reason) {
@@ -84,7 +85,7 @@ export function createClusterCoordinator({ instancesRepo, isOnline, bus, hooks =
   }
 
   async function tick() {
-    if (running) return;
+    if (running || clock() - bornAt < warmupMs) return;
     running = true;
     try {
       const now = clock();

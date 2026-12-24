@@ -23,7 +23,7 @@ async function serviceLog(run, mode, jlog) {
 
 export function createSatelliteDeployer({
   service, hub, bus = { emit() {} }, sshFederation, dockerFederation, connectors, version, emitProgress = () => {}, log = console,
-  clock = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), enrollTimeoutMs = 120_000, installTimeoutMs = 600_000, imageOverride = () => '', heartbeatMs = 30_000, refOverride = () => '', defaultMaster = () => null,
+  clock = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), enrollTimeoutMs = 120_000, installTimeoutMs = 600_000, secondaryInstallTimeoutMs = 1_200_000, imageOverride = () => '', heartbeatMs = 30_000, refOverride = () => '', defaultMaster = () => null,
 }) {
   const running = new Set(); // une seule opération par cible
   const cleanVersion = () => { if (!SEMVER.test(String(version ?? ''))) throw new DeployError('MASTER_VERSION_UNKNOWN', 409); return String(version); };
@@ -34,7 +34,7 @@ export function createSatelliteDeployer({
     return [...ssh, ...docker];
   };
 
-  async function deploySsh({ target, mode, masterUrl, fingerprint, name, enrollToken, step, log: jlog }) {
+  async function deploySsh({ target, mode, secondary, masterUrl, fingerprint, name, enrollToken, step, log: jlog }) {
     const v = cleanVersion();
     let ssh;
     try { ssh = await sshFederation.resolve(target.instanceId); } catch { throw new DeployError('NOT_FOUND', 404); }
@@ -52,11 +52,12 @@ export function createSatelliteDeployer({
     if (pre.code !== 0) throw new DeployError('PREREQUISITES_FAILED', 409);
     step('install', 30);
     const url = `https://raw.githubusercontent.com/${REPO}/v${v}/scripts/install.sh`;
-    const args = ['--role satellite', `--mode ${mode}`, `--master-url ${shq(masterUrl)}`, fingerprint ? `--master-fingerprint ${shq(fingerprint)}` : '', `--enroll-token ${shq(enrollToken)}`, `--satellite-name ${shq(name)}`, `--version ${shq(`v${v}`)}`, '-y'].filter(Boolean).join(' ');
+    const role = secondary ? 'secondary' : 'satellite';
+    const args = [`--role ${role}`, `--mode ${mode}`, `--master-url ${shq(masterUrl)}`, fingerprint ? `--master-fingerprint ${shq(fingerprint)}` : '', `--enroll-token ${shq(enrollToken)}`, `--satellite-name ${shq(name)}`, `--version ${shq(`v${v}`)}`, '-y'].filter(Boolean).join(' ');
     // Script transmis sur stdin (jamais dans la ligne de commande de la session SSH) ; sortie jamais relayée.
     const script = `set -e\nT=$(mktemp -d)\ntrap 'rm -rf "$T"' EXIT\ncurl -fsSL ${shq(url)} -o "$T/install.sh"\nif [ "$(id -u)" = 0 ]; then bash "$T/install.sh" ${args}; else sudo -n bash "$T/install.sh" ${args}; fi\n`;
-    jlog.add(`$ install.sh --role satellite --mode ${mode} (v${v})\n`);
-    const r = await run('bash -s', { timeoutMs: installTimeoutMs, stdin: script, maxBytes: 64 * 1024, onData: (t) => jlog.add(t) });
+    jlog.add(`$ install.sh --role ${role} --mode ${mode} (v${v})\n`);
+    const r = await run('bash -s', { timeoutMs: secondary ? secondaryInstallTimeoutMs : installTimeoutMs, stdin: script, maxBytes: 64 * 1024, onData: (t) => jlog.add(t) });
     jlog.flush(); jlog.add(`[exit ${r.code}]\n`);
     // Échec (dont « installé mais non enrôlé ») : les dernières lignes du service disent pourquoi (unreachable, unauthorized, fingerprint_mismatch…).
     if (r.code !== 0) { await serviceLog(run, mode, jlog); throw new DeployError('INSTALL_FAILED', 502); }
@@ -97,9 +98,10 @@ export function createSatelliteDeployer({
   }
 
   /** Lance un déploiement : crée le satellite (licence/quota/jeton via le service), répond tout de suite, poursuit en tâche de fond. */
-  async function start({ name, siteLabel, target, mode = 'systemd', masterUrl, fingerprint }) {
+  async function start({ name, siteLabel, target, mode = 'systemd', secondary = false, masterUrl, fingerprint }) {
     if (!target || !['ssh', 'docker'].includes(target.kind) || typeof target.instanceId !== 'string') throw new DeployError('INVALID_TARGET', 400);
     if (target.kind === 'ssh' && !MODES.has(mode)) throw new DeployError('INVALID_MODE', 400);
+    if (secondary && target.kind !== 'ssh') throw new DeployError('SECONDARY_SSH_ONLY', 400); // le conteneur poussé ne publie aucun port
     cleanVersion();
     const known = (await targets()).find((t) => t.kind === target.kind && t.instanceId === target.instanceId);
     if (!known) throw new DeployError('NOT_FOUND', 404);
@@ -122,7 +124,7 @@ export function createSatelliteDeployer({
     (async () => {
       try {
         state('start', 5);
-        const ctx = { target, mode, masterUrl, fingerprint, name: satellite.name, enrollToken, step, log: jlog };
+        const ctx = { target, mode, secondary, masterUrl, fingerprint, name: satellite.name, enrollToken, step, log: jlog };
         const started = target.kind === 'ssh' ? await deploySsh(ctx) : await deployDocker(ctx);
         state('enroll', 90);
         const deadline = Date.now() + enrollTimeoutMs;

@@ -13,7 +13,7 @@ const USER_WINDOW_MS = 24 * 3600_000; // un satellite n'émet que vers des utili
 const MAX_RT_BYTES = 256 * 1024;
 const MAX_FAILS = 10; // essais d'authentification échoués par adresse et par minute
 
-export function createSatelliteHub({ io, userIo = null, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null, serviceGateway = null, getModulesSync = () => null }) {
+export function createSatelliteHub({ io, userIo = null, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null, serviceGateway = null, getModulesSync = () => null, getMasters = () => null }) {
   const nsp = io.of('/satellite');
   const sockets = new Map(); // satelliteId -> socket
   const fails = new Map(); // ip -> { n, reset }
@@ -60,7 +60,7 @@ export function createSatelliteHub({ io, userIo = null, service, bus, license, l
     sockets.set(id, socket);
     if (socket.data.enrolled) socket.emit('enrolled', { id, token: socket.data.sessionToken }); // seule fois où le jeton de session transite
     socket.data.sessionToken = undefined;
-    socket.emit('hello', { id, name, masterVersion: version, heartbeatMs: HEARTBEAT_MS });
+    socket.emit('hello', { id, name, masterVersion: version, heartbeatMs: HEARTBEAT_MS, masters: getMasters()?.current() ?? [] });
     service.touch(id, { status: 'online', lastSeenAt: new Date(clock()) }).catch(() => {});
     bus.emit({ type: 'core.satellite.online', severity: 'info', payload: { satelliteId: id, name } });
     log.info?.({ satelliteId: id }, 'Satellite connecté');
@@ -89,6 +89,7 @@ export function createSatelliteHub({ io, userIo = null, service, bus, license, l
         if (typeof h.address === 'string' && /^[a-z0-9.:-]{1,253}$/.test(h.address)) set.hostInfo.address = h.address;
       }
       service.touch(id, set).catch(() => {});
+      if (getMasters()) Promise.resolve(getMasters().onHeartbeat(id, info?.master && typeof info.master === 'object' ? { capable: info.master.capable === true, rev: typeof info.master.rev === 'string' ? info.master.rev.slice(0, 64) : null } : null)).catch(() => {});
     });
 
     // Journal d'état des modules : relayé tel quel sur le bus du maître (incident-center, automation, Socket.io… inchangés).
@@ -140,6 +141,13 @@ export function createSatelliteHub({ io, userIo = null, service, bus, license, l
       log.info?.({ satelliteId: id }, 'Satellite déconnecté');
     });
   });
+
+  const ask = async (satelliteId, event, msg) => {
+    const fail = (code) => { throw Object.assign(new Error(code), { code }); };
+    const socket = sockets.get(String(satelliteId)); if (!socket) return fail('SATELLITE_OFFLINE');
+    const res = await socket.timeout(20_000).emitWithAck(event, msg).catch(() => fail('SATELLITE_TIMEOUT'));
+    if (!res?.ok) fail(/^[A-Z_]{2,40}$/.test(res?.code ?? '') ? res.code : 'FAILED');
+  };
 
   return {
     isOnline: (id) => sockets.has(String(id)),
@@ -228,6 +236,11 @@ export function createSatelliteHub({ io, userIo = null, service, bus, license, l
       const res = await socket.timeout(5000).emitWithAck('instanceGone', { moduleId, instanceId, kind }).catch(() => null);
       return Boolean(res?.ok);
     },
+    /** Liste des maîtres (adresses + empreintes) : chaque satellite saura où se reconnecter. */
+    broadcastMasters: (list) => { for (const s of sockets.values()) s.emit('masters', list); },
+    /** Secrets partagés d'un maître secondaire : uniquement sur son canal TLS épinglé, après désignation par un administrateur. */
+    async standbyConfig(satelliteId, msg) { return ask(satelliteId, 'standbyConfig', msg); },
+    async standbyRevoke(satelliteId) { return ask(satelliteId, 'standbyRevoke', {}); },
     onlineIds: () => [...sockets.keys()],
     /** Coupe immédiatement la session d'un satellite (révocation, suppression). */
     disconnect(id) { const s = sockets.get(String(id)); if (s) { sockets.delete(String(id)); s.disconnect(true); } },

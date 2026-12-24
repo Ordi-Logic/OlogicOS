@@ -477,7 +477,13 @@
         "snmp": {
           "trap": "SNMP trap received"
         },
-        "export": "Configuration exported"
+        "export": "Configuration exported",
+        "master": {
+          "failover": "A secondary master took over",
+          "failback": "The primary master is active again",
+          "standby_ready": "Secondary master ready",
+          "standby_not_ready": "Secondary master not ready to take over"
+        }
       },
       "system": {
         "update": {
@@ -1015,7 +1021,8 @@
         "ROLLBACK_FAILED": "Rollback failed: manual intervention required on the Docker host.",
         "TAG_INVALID": "Invalid target version.",
         "INVALID_DOCKER_HOST": "Unknown Docker host.",
-        "DEPLOY_FAILED": "Deployment failed."
+        "DEPLOY_FAILED": "Deployment failed.",
+        "SECONDARY_SSH_ONLY": "A secondary master can only be deployed to a Linux host (SSH)."
       },
       "update": "Update",
       "updateState": {
@@ -1341,7 +1348,8 @@
         "DEV_SUBMODULES": "Development checkout: module submodules are initialized. Update with git instead.",
         "WATCHDOG_UNAVAILABLE": "Automatic rollback is impossible under systemd: add KillMode=process to the service unit (see INSTALL.md).",
         "CHECKSUM_MISMATCH": "Invalid SHA-256 checksum.",
-        "generic": "Something went wrong. Please retry."
+        "generic": "Something went wrong. Please retry.",
+        "SECONDARY_NODE": "A secondary master is active: hand back to the primary master first."
       }
     },
     "license": {
@@ -1811,7 +1819,8 @@
         "MODULE_LOAD_FAILED": "A module does not load. Nothing was changed.",
         "DOWNLOAD_FAILED": "Download failed. Nothing was changed.",
         "RATE_LIMIT": "GitHub rate limit reached: try again later.",
-        "TIMEOUT": "GitHub is not responding."
+        "TIMEOUT": "GitHub is not responding.",
+        "SECONDARY_NODE": "A secondary master is active: hand back to the primary master first."
       }
     },
     "license": {
@@ -2204,5 +2213,79 @@
     "write": "change",
     "destructive": "destructive",
     "admin": "administrator"
+  },
+  "masters": {
+    "banner": {
+      "switching": "Switching between masters: reconnecting automatically…",
+      "secondaryActive": "A secondary master is active: the primary master has handed over.",
+      "relayed": "Page served by a standby master: everything goes through the active master."
+    },
+    "title": "Masters",
+    "intro": "Only one master is active at a time. The others stay reachable and take over if it fails.",
+    "badge": "Secondary master · priority {{n}}",
+    "kind": {
+      "primary": "Primary",
+      "secondary": "Secondary"
+    },
+    "state": {
+      "active": "Active",
+      "ready": "Standby, ready",
+      "notReady": "Standby, not ready",
+      "offline": "Offline",
+      "switching": "Taking over"
+    },
+    "priority": "Priority {{n}}",
+    "missing": "Missing modules: {{list}}",
+    "warnings": {
+      "FRONTEND_MISSING": "The web interface is not built on this node.",
+      "CHANNEL_PORT_BUSY": "The satellite channel port is in use on this node.",
+      "MODULES_MISSING": "Some modules are missing on this node."
+    },
+    "promote": "Promote",
+    "handBack": "Hand back",
+    "promoteTitle": "Change the active master",
+    "promoteConfirm": "“{{name}}” will become the active master. The interface and the satellites reconnect on their own; live sessions (terminals, transfers) are cut.",
+    "failback": "Hand back to the primary master automatically once it is stable again",
+    "failbackDelay": "Stability delay (seconds)",
+    "save": "Save",
+    "designate": "Make secondary master",
+    "editRole": "Edit master role",
+    "undesignate": "Remove master role",
+    "createSecondary": "This machine may become a secondary master (interface included, ports 3000 and 3001 to open).",
+    "designateHint": "This satellite keeps its services and becomes ready to replace the master. Its interface is reachable at all times.",
+    "channelUrl": "Channel address as seen by the satellites",
+    "channelUrlHint": "Leave empty to use this machine's detected address, port 3001.",
+    "priorityLabel": "Priority (1 = first to take over)",
+    "mongoUri": "MongoDB URI from this machine",
+    "mongoUriHint": "Leave empty if the master's URI also works from this machine. Required if it points to a local address.",
+    "mongoUriKept": "A dedicated URI is stored; leave empty to keep it.",
+    "mongoUriReset": "Use the master's URI again",
+    "designateConfirm": "I understand that the master key and database access will be handed to this machine, which must be trusted.",
+    "undesignateConfirm": "“{{name}}” becomes a plain satellite again: its keys are erased, its services keep running.",
+    "keysReminder": "This machine has held the master key: renew it afterwards with “npm run crypto:rotate”.",
+    "notErased": "Role removed, but the satellite is offline: its keys will be erased the next time it connects. Renew the master key if it is not coming back.",
+    "errors": {
+      "NOT_MASTER_CAPABLE": "This satellite was not installed with the “secondary” role: reinstall it with install.sh --role secondary.",
+      "VERSION_MISMATCH": "This satellite does not run the console's version: update it first.",
+      "CHANNEL_URL_REQUIRED": "Enter the channel address (https://host:3001).",
+      "INVALID_CHANNEL_URL": "Invalid channel address (https://host:3001).",
+      "INVALID_MONGO_URI": "Invalid MongoDB URI (mongodb://…).",
+      "MONGO_UNREACHABLE": "MongoDB cannot be reached from this satellite: enter a URI that works from that machine.",
+      "DB_MISMATCH": "This URI leads to a different database than the console's.",
+      "DESIGNATION_FAILED": "The satellite could not store its configuration.",
+      "DESIGNATION_IN_PROGRESS": "This satellite is already being designated.",
+      "MASTER_ACTIVE": "This node is the active master: hand over to another master first.",
+      "MASTER_OFFLINE": "This master is offline.",
+      "ALREADY_ACTIVE": "This master is already active.",
+      "NOT_READY": "This master is not ready to take over.",
+      "KEY_MISMATCH": "Its encryption keys differ from the active master's.",
+      "MODULES_MISSING": "Some modules are missing on this master.",
+      "SATELLITE_OFFLINE": "The satellite is offline.",
+      "SATELLITE_TIMEOUT": "The satellite did not answer in time.",
+      "LICENSE_FEATURE_REQUIRED": "An Enterprise licence (satellites and cluster) is required.",
+      "NOT_FOUND": "Master not found.",
+      "generic": "Something went wrong. Try again."
+    },
+    "deploySecondaryHint": "The installation builds the interface: allow several minutes. Node.js 22.15 or later must already be installed (except in Docker mode). Once the machine is online, make it a secondary master."
   }
 }

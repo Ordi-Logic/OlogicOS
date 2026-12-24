@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { User } from '../types';
 import i18n from '../i18n';
+import { isSwitching, noteSwitching } from './masterNode';
 
 /** Erreur API normalisée (statut HTTP + détails de validation du serveur). */
 export class ApiError extends Error {
@@ -59,6 +60,7 @@ function toError(res: Response, body: unknown): ApiError {
   const b = (body && typeof body === 'object' ? body : {}) as { message?: string; error?: string; details?: unknown };
   const details = Array.isArray(b.details) ? b.details.map(String) : [];
   const code = typeof b.error === 'string' ? b.error : undefined;
+  if (code === 'MASTER_SWITCHING') { noteSwitching(); return new ApiError(res.status, i18n.t('masters.banner.switching'), details, b as Record<string, unknown>, code); }
   // Erreurs de licence (quota, fonctionnalité réservée) : message traduit et explicite, partout dans l'interface.
   if (res.status === 402 && (code === 'LICENSE_FEATURE_REQUIRED' || code === 'LICENSE_INSTANCE_LIMIT_REACHED')) {
     const x = b as Record<string, unknown>;
@@ -76,7 +78,10 @@ function toError(res: Response, body: unknown): ApiError {
 export function refreshSession(): Promise<User | null> {
   refreshing ??= (async () => {
     try {
-      const res = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' });
+      const ask = () => fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' });
+      let res = await ask();
+      // Bascule entre maîtres : la session reste valable, on attend le nouveau maître actif au lieu de déconnecter.
+      for (let i = 0; i < 60 && res.status === 503 && isSwitching(503, await parse(res.clone())); i++) { noteSwitching(); await new Promise((r) => setTimeout(r, 2000)); res = await ask(); }
       if (!res.ok) { setSession(null, null); return null; }
       const body = (await res.json()) as { accessToken: string; user: User; lock?: LockMode | null };
       setSession(body.accessToken, body.user, body.lock ?? null);

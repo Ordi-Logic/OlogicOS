@@ -17,7 +17,7 @@ Un module déclare les modes qu'il accepte : `"satellite": { "placement": { "mod
 `placementState` (réplication) : dernier résultat du job par nœud (`master` ou id de satellite).
 
 ## Qui décide ?
-Le **maître est le coordinateur** (`core/backend/src/cluster/coordinator.js`) : balayage toutes les 5 s, décision idempotente. Le nœud quitté est libéré (`onInstanceRemoved`) **avant** la promotion : jamais deux nœuds actifs. Si le maître tombe, les nœuds déjà actifs continuent de servir mais aucun basculement n'a lieu. Événements : `core.cluster.failover` (warning), `core.cluster.degraded`, `core.cluster.recovered` (journal + incident-center).
+Le **maître est le coordinateur** (`core/backend/src/cluster/coordinator.js`) : balayage toutes les 5 s, décision idempotente. Le nœud quitté est libéré (`onInstanceRemoved`) **avant** la promotion : jamais deux nœuds actifs. Si le maître tombe, les nœuds déjà actifs continuent de servir ; les basculements reprennent dès qu'un [maître secondaire](maitre-secondaire.md) est actif (aucun sans maître secondaire). Un nouveau maître attend 60 s avant de décider, le temps que les satellites se reconnectent. Événements : `core.cluster.failover` (warning), `core.cluster.degraded`, `core.cluster.recovered` (journal + incident-center).
 
 ## Exécution
 - Réplication : le scheduler envoie `runJob` à chaque nœud en ligne ; chaque nœud reçoit l'instance avec **son** identifiant de nœud dans `satelliteId` (le code des modules ne change pas). Statut de l'instance : `ok` si tous les nœuds répondent, `degraded` si au moins un nœud est hors ligne ou en échec, `down` si aucun ne répond (le circuit breaker agrège les nœuds). Aucun nœud en ligne : pause, sans échec compté.
@@ -43,4 +43,4 @@ Avec le module Traefik, il suffit d'exposer l'instance répliquée : un serveur 
 - UI : modale d'instance → bloc « Placement (cluster) » (mode, nœuds ordonnés, failback, délai) ; pastille de placement dans la liste. À la création, seul « Exécuter sur » (un nœud) est proposé : le placement multi-nœuds s'applique à l'instance enregistrée.
 
 ## Limites
-Pas de répartiteur intégré au cœur (voir Traefik) ; pas d'élection sans maître ; seules les lectures pourraient basculer sur un réplica (les relais de contrôle visent le nœud de référence, hors ligne = `SATELLITE_OFFLINE`) ; aucune réplication de données entre nœuds (statistiques écrites par nœud).
+Pas de répartiteur intégré au cœur (voir Traefik) ; les nœuds n'élisent pas de chef entre eux (la continuité du maître passe par un maître secondaire) ; seules les lectures pourraient basculer sur un réplica (les relais de contrôle visent le nœud de référence, hors ligne = `SATELLITE_OFFLINE`) ; aucune réplication de données entre nœuds (statistiques écrites par nœud).

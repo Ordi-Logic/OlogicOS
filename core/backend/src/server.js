@@ -2,6 +2,9 @@ import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import Fastify from 'fastify';
 import { createClusterCoordinator } from './cluster/coordinator.js';
+import { createRelayServer } from './cluster/master-relay.js';
+import { buildStandbyServer as buildStandby, nodeView } from './cluster/standby-server.js';
+import { createNode } from './cluster/create-node.js';
 import helmet from '@fastify/helmet';
 import { config as defaultConfig } from './config/env.js';
 import { connectDb, getDb, pingDb, closeDb } from './config/db.js';
@@ -45,6 +48,8 @@ import { createModulesSync } from './satellites/modules-sync.js';
 import { createSatelliteHub } from './satellites/hub.js';
 import { createSatelliteListener } from './satellites/listener.js';
 import { satelliteRoutes } from './satellites/routes.js';
+import { createMastersService } from './satellites/masters.js';
+import { mastersRoutes } from './satellites/masters-routes.js';
 import { createSatelliteDeployer } from './satellites/deploy.js';
 import { createDockerFederation } from './satellites/docker-federation.js';
 import { createSatelliteCascade } from './satellites/cascade.js';
@@ -88,7 +93,7 @@ import { storageRoutes } from './storage/routes.js';
 import { createSshFederation } from './module-loader/ssh-federation.js';
 import { resolveDataDir } from './bootstrap/paths.js';
 import { migrateLegacyNotifications } from './integrations/migrate.js';
-import { createUpdater } from './updater/index.js';
+import { createUpdater, UpdaterError } from './updater/index.js';
 import { createState as createUpdateState } from './updater/state.js';
 import { createModuleCatalog } from './modules-catalog/service.js';
 import { createSource } from './modules-catalog/source.js';
@@ -139,7 +144,7 @@ function genericServerErrors(err, req, reply) {
   return reply.code(500).send({ statusCode: 500, error: 'Internal Server Error', message: 'INTERNAL_ERROR' });
 }
 
-export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides, integrationFactories, setup } = {}) {
+export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides, integrationFactories, setup, node = null } = {}) {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: config.trustProxy ?? false });
   app.setErrorHandler(genericServerErrors);
   const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
@@ -222,7 +227,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const vault = repos.vault ? createVaultService({ repo: repos.vault, crypto, instances: repos.instances, registry, hooks: vaultHooks, log: app.log }) : null;
     // Satellites : registre créé tôt (le service d'instances valide `satelliteId`), hub Socket.io attaché plus bas avec la passerelle.
     const satService = repos.satellites ? createSatellitesService({ repo: repos.satellites }) : null;
-    let satelliteHub = null; let satelliteDeployer = null; let satelliteCascade = null; let modulesSync = null; let satelliteListener = null;
+    const secondaryNode = node?.kind === 'secondary'; // maître secondaire en relais : l'installation appartient au mécanisme de mise à jour du satellite
+    let satelliteHub = null; let satelliteDeployer = null; let satelliteCascade = null; let modulesSync = null; let satelliteListener = null; let masters = null;
     let dbGateway = null; let clusterCoordinator = null;
     const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService, isNodeOnline: (id) => satelliteHub?.isOnline(id) === true });
     let scheduler = null;
@@ -260,7 +266,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         registry, instancesRepo: repos.instances, jobsRepo: repos.jobs, getInstance: service.getDecrypted,
         bus, log: app.log, jobTimeoutMs: config.jobTimeoutMs,
         maxConcurrentJobs: config.maxConcurrentJobs, maxJobsPerHost: config.maxJobsPerHost, protocolLimits: config.protocolLimits, maxJitterMs: config.jitterMaxMs,
-        failuresBeforeDown: config.breakerFailures, breakerBackoffMs: config.breakerBackoffMs, getRemote: () => satelliteHub,
+        failuresBeforeDown: config.breakerFailures, breakerBackoffMs: config.breakerBackoffMs, getRemote: () => satelliteHub, hostNode: secondaryNode ? node.id : null,
         ...(config.schedulerOptions ?? {}),
       });
       hooks.changed = (id) => { dbGateway?.invalidate(); return scheduler.syncInstance(id); };
@@ -302,7 +308,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     let storage = null;
     let updater = null; let moduleCatalog = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub, getSatelliteDeployer: () => satelliteDeployer, getCluster: () => clusterCoordinator, hasLicenseFeature: (f) => license?.hasFeature(f) === true });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub, getSatelliteDeployer: () => satelliteDeployer, getCluster: () => clusterCoordinator, getMasters: () => masters, hasLicenseFeature: (f) => license?.hasFeature(f) === true });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
@@ -326,6 +332,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     clusterCoordinator = createClusterCoordinator({
       instancesRepo: repos.instances, isOnline: (id) => satelliteHub?.isOnline(id) === true, bus, hooks, log: app.log,
       names: async () => Object.fromEntries((await satService?.list?.().catch(() => []) ?? []).map((x) => [String(x._id), x.name])),
+      // Prise de relais : laisser aux satellites le temps de se reconnecter avant de les juger hors ligne.
+      warmupMs: node?.enforced ? 60_000 : 0,
       ...(config.clusterOptions ?? {}),
     });
     app.get('/api/system/cluster', { preHandler: app.requireRole('admin') }, async () => ({ instances: await clusterCoordinator.status() }));
@@ -336,10 +344,11 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       moduleCatalog = createModuleCatalog({
         dataDir: setup?.dataDir ?? resolveDataDir(), state: updateState, db: injectedDb, bus, log: app.log, config, registry, listInstances: () => repos.instances.list({}),
         hasUsers: setup && hadUsers !== null ? async () => hadUsers : null,
-        onApplied: () => modulesSync?.syncAll(), timers: !!setup, // réparation automatique : démarrage réel seulement (jamais un serveur de test)
+        onApplied: () => modulesSync?.syncAll(), ...(node ? { exit: async () => { await node.hold(); setTimeout(() => process.exit(0), 1500); } } : {}), timers: !!setup && !secondaryNode, // réparation automatique : démarrage réel seulement (jamais un serveur de test)
         source: createSource({ getToken: () => settings.getGithubToken() }), emitProgress: (p) => gateway?.io?.to('system:updater').emit('system.modules.progress', p),
         ...(config.moduleCatalogOptions ?? {}),
       });
+      if (secondaryNode) { moduleCatalog.apply = moduleCatalog.start = async () => { throw new UpdaterError('SECONDARY_NODE', 409); }; moduleCatalog.isBusy = () => false; }
       app.decorate('moduleCatalog', moduleCatalog);
       app.addHook('onClose', async () => moduleCatalog.stop());
       updater = createUpdater({
@@ -348,8 +357,12 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         autoAllowed: () => license?.hasFeature('auto-updater') ?? true,
         emitProgress: (p) => gateway?.io?.to('system:updater').emit('system.update.progress', p),
         emitAvailable: (p) => gateway?.io?.to('system:updater').emit('system.update.available', p),
+        ...(node ? { exit: async () => { await node.hold(); setTimeout(() => process.exit(0), 1500); } } : {}), // redémarrage voulu : pas de basculement
+        ...(secondaryNode ? { timers: false } : {}),
         ...(config.updaterOptions ?? {}),
       });
+      if (secondaryNode) { const st = updater.status; updater.status = () => ({ ...st(), currentVersion: readProductVersion(), updateAvailable: false, autoEligible: false }); }
+      if (secondaryNode) updater.apply = async () => { throw new UpdaterError('SECONDARY_NODE', 409); };
       app.decorate('updater', updater);
       app.addHook('onClose', async () => updater.stop());
     }
@@ -370,8 +383,9 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       sshFederation: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
       dockerFederation: createDockerFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
     });
-    if (setup) await moduleCatalog?.relocate(); // démarrage réel seulement (jamais un serveur de test)
+    if (setup && !secondaryNode) await moduleCatalog?.relocate(); // démarrage réel seulement (jamais un serveur de test)
     await loadModules({
+      scope: node?.moduleScope ?? null,
       moduleCatalog, deployments: createDeploymentsFacade({ deployer: instanceDeployer, registry }), exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
@@ -459,18 +473,31 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
 
     // Temps réel : seulement si l'auth est active (le handshake exige un JWT).
     if (repos.users) gateway = attachGateway({ app, bus, registry, repos, config, clientMessages });
+    // Changement de rôle : les connexions ouvertes (temps réel, flux MCP, téléchargements) sont coupées avant l'arrêt de l'écoute, qui les attendrait.
+    if (node) app.addHook('preClose', async () => { gateway?.io.disconnectSockets(true); app.server.closeAllConnections(); });
 
     // Satellites : canal sortant des agents distants (espace de noms /satellite) + administration (enterprise).
     if (repos.users && satService && license) {
       // Canal dédié : HTTPS sur son propre port (jamais le port web), certificat épinglé par les satellites.
       satelliteListener = createSatelliteListener({ config, dataDir: setup?.dataDir ?? null, log: app.log });
       app.decorate('satellite', { get port() { return satelliteListener.port; }, get url() { return `https://127.0.0.1:${satelliteListener.port}`; }, fingerprint: satelliteListener.fingerprint });
+      if (node) satelliteListener.setRelay(createRelayServer({ masterKey: config.masterKey, mayRelay: (id) => node.mayRelay(id), server: app.server }));
       app.addHook('onReady', async () => { await satelliteListener.listen(); });
       app.addHook('onClose', async () => satelliteListener.close());
       dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
-      satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway, getModulesSync: () => modulesSync,
+      satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway, getModulesSync: () => modulesSync, getMasters: () => masters,
         serviceGateway: createServiceGateway({ exposure: exposureRef, registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, usersFacade: repos.users ? createUsersFacade({ users: repos.users, crypto, groups: repos.groups, groupResolver: app.groupResolver }) : null, instancesService: service, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
-      if (moduleCatalog) {
+      if (node && crypto) {
+        masters = createMastersService({ node, service: satService, hub: satelliteHub, crypto, config, bus, log: app.log, version: readProductVersion(), ...(config.mastersOptions ?? {}) });
+        await app.register(mastersRoutes, { masters, license });
+        app.addHook('onReady', async () => {
+          await masters.start();
+          const c = node.lastChange; // prise de relais : journal, notifications et incidents
+          if (c?.previous && c.reason !== 'BOOT') bus.emit({ type: node.kind === 'primary' ? 'core.master.failback' : 'core.master.failover', severity: 'warning', payload: { node: node.name, kind: node.kind, reason: c.reason, term: c.term } });
+        });
+        app.addHook('onClose', async () => masters.stop());
+      }
+      if (moduleCatalog && !secondaryNode) { // un secondaire en relais n'impose jamais sa liste de modules aux autres
         modulesSync = createModulesSync({ hub: satelliteHub, service: satService, catalog: moduleCatalog, registry, bus, log: app.log, version: readProductVersion() });
         app.addHook('onClose', async () => modulesSync.stop());
       }
@@ -489,7 +516,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
         refOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_REF ?? '').trim(),
         imageOverride: () => String(process.env.OLOGICOS_SATELLITE_DEPLOY_IMAGE ?? '').trim(),
       });
-      await app.register(satelliteRoutes, { masterUpdate: satelliteMasterUpdate, deployer: satelliteDeployer, channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}), detachInstances: (id) => service.detachSatellite(id) });
+      await app.register(satelliteRoutes, { masters, masterUpdate: satelliteMasterUpdate, deployer: satelliteDeployer, channel: () => ({ port: satelliteListener.port, fingerprint: satelliteListener.fingerprint, publicHost: config.satellitePublicHost }), service: satService, hub: satelliteHub, license, version: readProductVersion(), listInstances: () => service.list({}), detachInstances: (id) => service.detachSatellite(id) });
       app.addHook('onClose', async () => satelliteHub.close());
       // Cascade : après la mise à jour du maître, ses satellites en retard suivent (opt-in `updater.cascadeSatellites`).
       if (settings) {
@@ -506,8 +533,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       await traps.start();
     }
 
-    await updater?.init();
-    await moduleCatalog?.init();
+    if (!secondaryNode) { await updater?.init(); await moduleCatalog?.init(); }
     await scheduler?.start();
     expiryWatcher?.start(); // après les modules : incident-center est abonné au bus
     app.addHook('onClose', async () => {
@@ -529,6 +555,9 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       return reply.code(503).send({ status: 'degraded', db: 'down' });
     }
   });
+
+  app.get('/api/health/active', async () => ({ status: 'active' }));
+  app.get('/api/node', async () => nodeView(node));
 
   await registerFrontend(app, config.frontendDir);
 
@@ -554,6 +583,9 @@ export async function buildSetupServer({ config = defaultConfig, setup } = {}) {
   return app;
 }
 
+/** Serveur d'un maître en veille (interface + relais vers le maître actif). */
+export const buildStandbyServer = (o) => buildStandby({ ...o, registerSecurityHeaders });
+
 /**
  * Vrai si ce fichier est le script lancé par Node. Ne pas comparer à `file://${argv[1]}` : sous Windows
  * (`C:\\…`) ou avec un espace dans le chemin, l'égalité est toujours fausse et le serveur sort sans rien faire.
@@ -569,8 +601,9 @@ export function isEntryPoint(moduleUrl, argv1) {
 
 if (isEntryPoint(import.meta.url, process.argv[1])) {
   try {
-    if (process.env.OLOGICOS_ROLE === 'satellite') await (await import('./satellite/runtime.js')).launchSatellite({ log: console });
-    else await launch({ buildServer, buildSetupServer, log: console });
+    if (process.env.OLOGICOS_ROLE === 'secondary') await (await import('./satellite/secondary.js')).launchSecondary({ launch, buildServer, buildSetupServer, buildStandbyServer, log: console });
+    else if (process.env.OLOGICOS_ROLE === 'satellite') await (await import('./satellite/runtime.js')).launchSatellite({ log: console });
+    else await launch({ buildServer, buildSetupServer, buildStandbyServer, createNode, log: console });
   } catch (e) {
     console.error(`\nDémarrage impossible : ${e.message}\n`);
     process.exit(1);

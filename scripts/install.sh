@@ -35,6 +35,16 @@ step() { printf '\n%s==> %s%s\n' "$B" "$*" "$N"; }
 ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
 warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*" >&2; }
 die()  { printf '  %s✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+# Problème non bloquant : signalé tout de suite, puis rappelé à la toute fin.
+DEFERRED=()
+FAILED=0
+defer() { warn "$*"; DEFERRED+=("$*"); }
+show_deferred() {
+  [[ ${#DEFERRED[@]} -gt 0 ]] || return 0
+  printf '\n%sÀ corriger :%s\n' "$Y" "$N" >&2
+  local m
+  for m in "${DEFERRED[@]}"; do warn "$m"; done
+}
 have() { command -v "$1" >/dev/null 2>&1; }
 
 usage() {
@@ -297,10 +307,6 @@ install_mongo() {
     debian:amd64|ubuntu:amd64|ubuntu:arm64) ;;
     *) die "MongoDB 8.0 n'est pas publié pour $distro/$arch. Utilisez --mongo-uri." ;;
   esac
-  if [[ $arch == amd64 ]] && ! grep -qw avx /proc/cpuinfo; then
-    die "Ce processeur n'expose pas AVX, requis par MongoDB 5+ (sur une VM Proxmox : type de CPU « host »). Utilisez --mongo-uri."
-  fi
-
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq </dev/null
   apt-get install -y -qq ca-certificates gnupg </dev/null
@@ -321,13 +327,29 @@ install_mongo() {
   die "MongoDB est installé mais ne répond pas : journalctl -u mongod"
 }
 
+# Seul x86_64 a la notion d'AVX.
+has_avx() { [[ $(uname -m) != x86_64 ]] || grep -qw avx /proc/cpuinfo; }
+
+# Un échec de MongoDB n'arrête pas l'installation : l'assistant web demandera l'URI.
+# Sous-shell hors de tout « || » : sinon set -e serait ignoré dans install_mongo.
+try_install_mongo() {
+  local rc
+  set +e
+  ( set -e; install_mongo )
+  rc=$?
+  set -e
+  [[ $rc -eq 0 ]] || defer "MongoDB n'a pas été installé ou ne répond pas (voir les messages ci-dessus). Installez-le ou indiquez l'URI d'une base existante dans l'assistant web."
+}
+
 ensure_mongo() {
   step "MongoDB"
   if [[ -n $MONGO_URI_OPT ]]; then ok "Base fournie par --mongo-uri"; return; fi
   if port_busy 27017; then ok "MongoDB détecté sur 127.0.0.1:27017"; return; fi
   warn "Aucun MongoDB détecté sur 127.0.0.1:27017."
   if [[ $DRY_RUN -eq 1 ]]; then ok "[dry-run] installer MongoDB, saisir une URI ou continuer sans"; return; fi
-  if [[ $INSTALL_MONGO -eq 1 ]]; then install_mongo; return; fi
+  # MongoDB 5+ exige AVX : on avertit avant de proposer l'installation, sans l'interdire.
+  has_avx || warn "Ce processeur n'expose pas AVX, requis par MongoDB 5+ : le service risque de ne pas démarrer (sur une VM Proxmox : type de CPU « host »)."
+  if [[ $INSTALL_MONGO -eq 1 ]]; then try_install_mongo; return; fi
   if ! can_ask; then warn "On continue sans : l'assistant web demandera l'URI."; return; fi
   cat <<EOF
     1) Installer MongoDB 8.0 sur cette machine
@@ -335,16 +357,19 @@ ensure_mongo() {
     3) Continuer sans (l'assistant web demandera l'URI)
 EOF
   local c
-  read -r -p "  Choix [1-3] : " c </dev/tty
+  while true; do
+    read -r -p "  Choix [1-3] : " c </dev/tty
+    [[ $c =~ ^[123]$ ]] && break
+    warn "Choix invalide."
+  done
   case $c in
-    1) install_mongo ;;
+    1) try_install_mongo ;;
     2)
       # Saisie masquée : l'URI peut contenir un mot de passe.
       read -r -s -p "  URI MongoDB : " MONGO_URI_OPT </dev/tty; echo
-      valid_mongo_uri "$MONGO_URI_OPT" || die "URI invalide (mongodb:// ou mongodb+srv://, sans espace ni guillemet)."
-      ok "URI enregistrée" ;;
+      if valid_mongo_uri "$MONGO_URI_OPT"; then ok "URI enregistrée"
+      else MONGO_URI_OPT=""; defer "URI MongoDB invalide (mongodb:// ou mongodb+srv://, sans espace ni guillemet), ignorée : saisissez-la dans l'assistant web."; fi ;;
     3) ok "L'URI sera demandée par l'assistant web" ;;
-    *) die "Choix invalide." ;;
   esac
 }
 
@@ -572,7 +597,8 @@ summary() {
   if [[ $MODE != docker && -r $APP/data/secrets/setup-token ]]; then token=$(<"$APP/data/secrets/setup-token"); fi
 
   if [[ $ROLE == satellite ]]; then
-    printf '\n%s%sSatellite OlogicOS %s installé et enrôlé.%s\n\n' "$B" "$G" "$VERSION" "$N"
+    if [[ $FAILED -eq 1 ]]; then printf '\n%s%sSatellite OlogicOS %s installé, mais pas encore enrôlé.%s\n\n' "$B" "$Y" "$VERSION" "$N"
+    else printf '\n%s%sSatellite OlogicOS %s installé et enrôlé.%s\n\n' "$B" "$G" "$VERSION" "$N"; fi
     printf '  Console maître       %s\n  Journaux             %s\n  Redémarrer           %s\n' "$MASTER_URL" "$logs" "$restart"
     printf '\n  %sÀ sauvegarder :%s %s\n  (contient le jeton de session du satellite ; en cas de perte, régénérez un jeton dans la console.)\n\n' "$Y" "$N" "${keys/keys.json/satellite.json}"
     return 0
@@ -593,6 +619,7 @@ summary() {
 
 cleanup() {
   local rc=$?
+  show_deferred
   if [[ -n $TMP ]]; then rm -rf -- "$TMP"; fi
   # Échec avant la mise en place de l'application : on retire uniquement ce que ce script a extrait.
   if [[ -n $STAGING && -d $STAGING ]]; then
@@ -645,17 +672,27 @@ main() {
   if [[ $MODE != docker ]]; then build_local; fi
   commit_app
   if [[ $MODE != docker ]]; then chown "$SVC_USER:" "$APP/.env"; fi
+  # L'application est en place : un échec à partir d'ici n'empêche pas d'afficher le résumé.
+  local start retry rc
   case $MODE in
-    docker) start_docker ;;
-    systemd) start_systemd ;;
-    pm2) start_pm2 ;;
+    docker) start=start_docker; retry="cd $APP && docker compose$([[ $ROLE == satellite ]] && echo ' -f docker-compose.satellite.yml') up -d --build" ;;
+    systemd) start=start_systemd; retry="systemctl restart $SVC_NAME (journal : journalctl -u $SVC_NAME)" ;;
+    pm2) start=start_pm2; retry="relancez pm2 start sous l'utilisateur $SVC_USER (voir INSTALL.md)" ;;
   esac
-  if [[ $ROLE == satellite ]]; then
-    wait_enrolled || die "Satellite installé mais non enrôlé après 90 s : vérifiez l'URL du maître, le jeton (usage unique, régénérable dans la console) et les journaux du service."
+  set +e
+  ( set -e; "$start" )
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    FAILED=1
+    defer "Le démarrage a échoué (voir les messages ci-dessus). Après correction : $retry"
+  elif [[ $ROLE == satellite ]]; then
+    wait_enrolled || { FAILED=1; defer "Satellite installé mais non enrôlé après 90 s : vérifiez l'URL du maître, le jeton (usage unique, régénérable dans la console) et les journaux du service."; }
   else
-    wait_health || die "OlogicOS est installé mais ne répond pas sur le port $PORT après 2 minutes : consultez les journaux du service."
+    wait_health || { FAILED=1; defer "OlogicOS est installé mais ne répond pas sur le port $PORT après 2 minutes : consultez les journaux du service."; }
   fi
   summary
+  return "$FAILED"
 }
 
 # Tout est dans des fonctions : un téléchargement tronqué (curl | bash) n'exécute rien.

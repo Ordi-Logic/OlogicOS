@@ -2,6 +2,7 @@ import { MongoClient } from 'mongodb';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { findModuleDir } from '../config/module-roots.js';
+import { LicenseError } from '../licensing/errors.js';
 import { createDiscovery, detectOllama, listInterfaces, isPrivateV4 } from '../setup/discovery.js';
 import { PROFILES } from '../setup/profiles.js';
 import { isLocalRequest, tokenMatches } from '../setup/token.js';
@@ -92,6 +93,16 @@ export async function setupRoutes(app, ctx) {
     return { found };
   });
 
+  // Étape « Licence » : vérification hors ligne seulement ; l'enregistrement a lieu dans /complete.
+  app.post('/api/system/setup/license', { onRequest: guard, ...limit(10), schema: { body: { type: 'object', required: ['key'], additionalProperties: false, properties: { key: { type: 'string', minLength: 1, maxLength: 4096 } } } } }, async (req, reply) => {
+    if (!ctx.license) return reply.code(503).send({ error: 'license_unavailable' });
+    try { return ctx.license.inspect(req.body.key); }
+    catch (e) {
+      if (e instanceof LicenseError) return reply.code(e.statusCode).send({ error: e.code });
+      throw e;
+    }
+  });
+
   // Catalogue (formulaires dynamiques de l'étape 3) : manifestes des modules chargés, hors modules à instance unique.
   app.get('/api/system/setup/catalog', { onRequest: guard, ...limit(30) }, async (req, reply) => {
     if (!ctx.registry) return reply.code(503).send({ error: 'mongo_unavailable' });
@@ -157,9 +168,10 @@ export async function setupRoutes(app, ctx) {
     if (!ctx.service) return reply.code(503).send({ error: 'mongo_unavailable' });
     if (ctx.moduleCatalog?.isBusy()) return reply.code(409).send({ error: 'modules_busy' }); // le serveur va redémarrer
     try {
-      const { user, summary } = await ctx.service.complete(req.body);
+      const { user, summary, license } = await ctx.service.complete(req.body);
       try { markSetupCompleted(dataDir); } catch (e) { app.log.error({ code: e.code }, 'Marqueur de fin d\'installation non écrit'); }
       app.audit?.(req, 'setup.completed', { actor: user, meta: { profile: summary.deploymentProfile, instances: summary.instances.length } });
+      if (license) app.audit?.(req, 'license.activate', { actor: user, target: { type: 'license', id: license.licenseId }, meta: { tier: license.tier, state: license.state } });
       return { ...(await app.issueSession(reply, user)), summary };
     } catch (e) {
       return reply.code(e.statusCode ?? 500).send({ error: typeof e.code === 'string' ? e.code : 'setup_failed', details: e.details });

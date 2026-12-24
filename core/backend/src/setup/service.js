@@ -13,6 +13,7 @@ const SCHEMA = {
     language: { enum: ['fr', 'en'] },
     deploymentProfile: { enum: PROFILE_IDS },
     timezone: { type: 'string', maxLength: 64 },
+    licenseKey: { type: 'string', minLength: 1, maxLength: 4096 },
     admin: { type: 'object', additionalProperties: false, required: ['displayName', 'email', 'password'], properties: {
       displayName: { type: 'string', minLength: 1, maxLength: 80 }, email: { type: 'string', maxLength: 254 }, password: { type: 'string', maxLength: 512 },
     } },
@@ -32,7 +33,7 @@ const fail = (status, code, details) => Object.assign(new Error(code), { statusC
  * des étapes compensables. Au moindre échec, tout ce qui a été créé est supprimé et le verrou relâché.
  * Ne retourne jamais ni mot de passe, ni secret.
  */
-export function createSetupService({ users, setupRepo, settings, instances, integrations, registry, log = console }) {
+export function createSetupService({ users, setupRepo, settings, instances, integrations, registry, license = null, log = console }) {
   const validate = new Ajv({ allErrors: true, strict: false }).compile(SCHEMA);
 
   async function isInitialized() {
@@ -62,6 +63,12 @@ export function createSetupService({ users, setupRepo, settings, instances, inte
       if (names.has(key)) throw fail(400, 'duplicate_instance', [i.name]);
       names.add(key);
     }
+    // Clé refusée avant toute écriture (LicenseError : code générique, jamais la clé).
+    const { licenseKey } = input;
+    if (licenseKey) {
+      if (!license) throw fail(400, 'license_unavailable');
+      license.inspect(licenseKey);
+    }
 
     if (!(await setupRepo.acquireLock())) throw fail(403, 'setup_locked');
     const undo = [];
@@ -73,11 +80,22 @@ export function createSetupService({ users, setupRepo, settings, instances, inte
       await settings.patch({ ...preset, general: { ...preset.general, instanceName: organizationName.trim(), timezone, defaultLanguage: language, deploymentProfile } });
       undo.push(() => settings.patch({ general: { instanceName: null, timezone: null, defaultLanguage: null, deploymentProfile: null, metricsRetentionDays: null, eventsRetentionDays: null }, scheduler: { maxConcurrentJobs: null } }));
 
+      // Avant les instances : leur quota dépend de l'édition.
+      let activated = null;
+      if (licenseKey) {
+        const st = await license.activate(licenseKey, user);
+        undo.push(() => license.deactivate());
+        activated = { licenseId: st.licenseId, tier: st.licensedTier, state: st.state };
+      }
+
       const created = [];
       for (const i of input.instances ?? []) {
         let inst;
         try { inst = await instances.create(i.moduleId, { name: i.name, config: i.config ?? {} }, user); }
-        catch (e) { throw Object.assign(fail(e.statusCode === 400 || e.statusCode === 409 ? e.statusCode : 500, 'instance_invalid', [`${i.moduleId}/${i.name}`, ...(e.details ?? [])])); }
+        catch (e) {
+          if (e.code === 'LICENSE_INSTANCE_LIMIT_REACHED') throw fail(402, e.code);
+          throw Object.assign(fail(e.statusCode === 400 || e.statusCode === 409 ? e.statusCode : 500, 'instance_invalid', [`${i.moduleId}/${i.name}`, ...(e.details ?? [])]));
+        }
         undo.push(() => instances.remove(inst.id ?? String(inst._id)));
         created.push({ moduleId: i.moduleId, name: i.name });
       }
@@ -94,7 +112,7 @@ export function createSetupService({ users, setupRepo, settings, instances, inte
       }
 
       await setupRepo.markCompleted();
-      return { user, summary: { instances: created, notification, deploymentProfile } };
+      return { user, summary: { instances: created, notification, deploymentProfile }, license: activated };
     } catch (e) {
       for (const fn of undo.reverse()) { try { await fn(); } catch (err) { log.error?.({ err: err.message }, 'Annulation de l\'initialisation incomplète'); } }
       await setupRepo.releaseLock().catch(() => {});

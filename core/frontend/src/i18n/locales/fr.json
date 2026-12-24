@@ -1681,7 +1681,8 @@
       "admin": "Administrateur",
       "discovery": "Réseau",
       "integrations": "Alertes & IA",
-      "summary": "Lancement"
+      "summary": "Lancement",
+      "license": "Licence"
     },
     "welcome": {
       "heading": "Bienvenue dans OlogicOS",
@@ -1818,7 +1819,8 @@
       "ai": "Co-Pilote",
       "none": "Aucun",
       "launch": "Accéder à mon bureau OlogicOS",
-      "launching": "Initialisation…"
+      "launching": "Initialisation…",
+      "license": "Licence"
     },
     "errors": {
       "weak_password": "Mot de passe trop faible pour la politique de sécurité.",
@@ -1829,7 +1831,11 @@
       "mongo_unavailable": "MongoDB est injoignable.",
       "invalid_email": "Courriel invalide.",
       "generic": "Échec de l'initialisation.",
-      "modules_busy": "Un lot de modules est en cours : patientez la fin du redémarrage."
+      "modules_busy": "Un lot de modules est en cours : patientez la fin du redémarrage.",
+      "INVALID_LICENSE_FORMAT": "Format de clé de licence invalide.",
+      "INVALID_LICENSE_SIGNATURE": "Signature de la clé de licence invalide.",
+      "LICENSE_EXPIRED": "Cette licence est expirée.",
+      "LICENSE_INSTANCE_LIMIT_REACHED": "Trop d'équipements pour votre édition : retirez-en ou saisissez une licence adaptée."
     },
     "modules": {
       "heading": "Vos modules",
@@ -1879,6 +1885,16 @@
         "RATE_LIMIT": "Quota GitHub atteint : réessayez plus tard.",
         "TIMEOUT": "GitHub ne répond pas."
       }
+    },
+    "license": {
+      "heading": "Licence (facultatif)",
+      "intro": "Collez votre clé pour activer votre édition dès l'installation. La vérification se fait hors ligne.",
+      "none": "Sans clé : édition Community, 5 instances actives. Vous pourrez l'activer plus tard dans les paramètres système.",
+      "verify": "Vérifier la clé",
+      "verifying": "Vérification…",
+      "valid": "Clé valide. Elle sera activée au lancement.",
+      "unlimited": "Instances illimitées",
+      "max": "Jusqu'à {{max}} instances actives"
     }
   },
   "vault": {

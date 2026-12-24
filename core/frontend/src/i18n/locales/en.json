@@ -1681,7 +1681,8 @@
       "admin": "Administrator",
       "discovery": "Network",
       "integrations": "Alerts & AI",
-      "summary": "Launch"
+      "summary": "Launch",
+      "license": "License"
     },
     "welcome": {
       "heading": "Welcome to OlogicOS",
@@ -1818,7 +1819,8 @@
       "ai": "Co-Pilot",
       "none": "None",
       "launch": "Open my OlogicOS desktop",
-      "launching": "Initializing…"
+      "launching": "Initializing…",
+      "license": "License"
     },
     "errors": {
       "weak_password": "Password too weak for the security policy.",
@@ -1829,7 +1831,11 @@
       "mongo_unavailable": "MongoDB is unreachable.",
       "invalid_email": "Invalid email.",
       "generic": "Initialization failed.",
-      "modules_busy": "A module batch is running: wait for the restart to finish."
+      "modules_busy": "A module batch is running: wait for the restart to finish.",
+      "INVALID_LICENSE_FORMAT": "Invalid license key format.",
+      "INVALID_LICENSE_SIGNATURE": "Invalid license key signature.",
+      "LICENSE_EXPIRED": "This license has expired.",
+      "LICENSE_INSTANCE_LIMIT_REACHED": "Too many devices for your edition: remove some or enter a suitable license."
     },
     "modules": {
       "heading": "Your modules",
@@ -1879,6 +1885,16 @@
         "RATE_LIMIT": "GitHub rate limit reached: try again later.",
         "TIMEOUT": "GitHub is not responding."
       }
+    },
+    "license": {
+      "heading": "License (optional)",
+      "intro": "Paste your key to activate your edition during setup. Verification is done offline.",
+      "none": "No key: Community edition, 5 active instances. You can activate one later in the system settings.",
+      "verify": "Verify key",
+      "verifying": "Verifying…",
+      "valid": "Valid key. It will be activated at launch.",
+      "unlimited": "Unlimited instances",
+      "max": "Up to {{max}} active instances"
     }
   },
   "vault": {

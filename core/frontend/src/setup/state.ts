@@ -3,10 +3,13 @@ export interface WizardState {
   language: 'fr' | 'en'; organizationName: string; deploymentProfile: 'homelab' | 'smb' | 'msp'; timezone: string;
   admin: { displayName: string; email: string; password: string; confirm: string };
   keyAck: boolean;
+  /** Clé facultative et son aperçu une fois vérifiée ; jamais conservés en sessionStorage. */
+  licenseKey: string; license: LicenseInfo | null;
   instances: WizardInstance[];
   notification: { driver: '' | 'discord' | 'smtp'; config: Record<string, string> };
   ai: null | { providerType: 'ollama' | 'openai-compatible' | 'anthropic'; baseUrl: string; modelName: string; apiKey: string };
 }
+export interface LicenseInfo { edition: 'community' | 'pro' | 'enterprise'; licensedTo: string; expiresAt: string | null; maxInstances: number; state: 'active' | 'grace_period' }
 export const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
 /** Corps de POST /complete : l'IA devient une instance du module Co-Pilote ; les champs vides sont omis. */
@@ -22,6 +25,7 @@ export function buildPayload(s: WizardState) {
     organizationName: s.organizationName.trim(), language: s.language, deploymentProfile: s.deploymentProfile, timezone: s.timezone,
     admin: { displayName: s.admin.displayName.trim(), email: s.admin.email.trim(), password: s.admin.password },
     instances,
+    ...(s.license ? { licenseKey: s.licenseKey.trim() } : {}),
     ...(s.notification.driver ? { notification: { driver: s.notification.driver, config: cfg } } : {}),
   };
 }

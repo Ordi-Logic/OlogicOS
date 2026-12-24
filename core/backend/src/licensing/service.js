@@ -108,10 +108,22 @@ export function createLicenseService({ repo, countActiveInstances, publicKey, no
     if (getStatus().state !== lastState) notify();
   }
 
-  async function activate(key, user) {
+  /** Vérifie signature et validité d'une clé ; lève LicenseError. */
+  function check(key) {
     const p = verifyLicenseKey(key, publicKey);
     // Une clé déjà expirée au-delà de la grâce n'apporte aucun droit : refusée explicitement.
     if (stateOf(p, clock()).state === 'expired') throw new LicenseError('LICENSE_EXPIRED', 400);
+    return p;
+  }
+
+  /** Aperçu des droits d'une clé, sans rien enregistrer (assistant de premier démarrage). */
+  function inspect(key) {
+    const p = check(key);
+    return { edition: p.tier, licensedTo: p.licensedTo, expiresAt: p.expiresAt ?? null, maxInstances: p.maxInstances, state: stateOf(p, clock()).state };
+  }
+
+  async function activate(key, user) {
+    const p = check(key);
     await repo.save({ key: String(key).trim(), activatedAt: new Date(), activatedBy: user ? String(user._id ?? user.id ?? '') : null, lastSeenAt });
     apply(p);
     await refreshCount().catch(() => {});
@@ -125,7 +137,7 @@ export function createLicenseService({ repo, countActiveInstances, publicKey, no
   }
 
   return {
-    load, getStatus, hasFeature, canAddInstance, refreshCount, activate, deactivate, touch,
+    load, getStatus, hasFeature, canAddInstance, refreshCount, inspect, activate, deactivate, touch,
     /** Abonnement aux transitions d'état : fn(status, previousState). */
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Façade lecture seule exposée aux modules (permission `license:read`). */

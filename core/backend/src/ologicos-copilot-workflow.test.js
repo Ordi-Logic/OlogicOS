@@ -64,7 +64,7 @@ test('validation : bornes, paramètres et identifiants stricts', () => {
   ko(big, 'too_many_nodes');
   const p1 = d(); p1.nodes[1].params.minConfidence = 7; ko(p1, 'invalid_params');
   const p2 = d(); p2.nodes[1].params.timeoutSec = 1; ko(p2, 'invalid_params');
-  const p3 = d(); p3.nodes[4].params.maxToolIterations = 99; ko(p3, 'invalid_params');
+  const p3 = d(); p3.nodes[5].params.maxToolIterations = 99; ko(p3, 'invalid_params');
   const p4 = d(); p4.nodes[2].params = { mode: 'fixed', specialistId: '../x' }; ko(p4, 'invalid_params');
   const p5 = d(); p5.nodes[3].params.alwaysTools = ['a b']; ko(p5, 'invalid_params');
   const p6 = d(); p6.nodes[3].params.alwaysTools = Array.from({ length: 9 }, (_, i) => `t${i}`); ko(p6, 'invalid_params');
@@ -96,7 +96,7 @@ test('moteur : le nœud intent reçoit ses paramètres ; une annulation du route
   let seen;
   const plan = await planRouting(ok(d), { runIntent: async (p) => { seen = p; return { confidence: 1 }; } });
   assert.deepEqual(seen, { minConfidence: 0.8, timeoutSec: 5, systemPrompt: null });
-  assert.deepEqual(plan.path, ['intent', 'specialist', 'tools', 'exec']);
+  assert.deepEqual(plan.path, ['intent', 'specialist', 'tools', 'clarify', 'exec']);
   await assert.rejects(planRouting(ok(d), { runIntent: async () => { throw new Error('aborted'); } }), /aborted/);
 });
 
@@ -141,11 +141,11 @@ test('aiguillage multiple : ports exactement égaux aux cas + default ; paramèt
 
 test('prompts : bornés (jamais tronqués) et vides → null', () => {
   const d = () => clone(DEFAULT_WORKFLOW);
-  const long = d(); long.nodes[4].params.systemPrompt = 'x'.repeat(2001); ko(long, 'invalid_params');
+  const long = d(); long.nodes[5].params.systemPrompt = 'x'.repeat(2001); ko(long, 'invalid_params');
   const longIntent = d(); longIntent.nodes[1].params.systemPrompt = 'x'.repeat(1001); ko(longIntent, 'invalid_params');
-  const notStr = d(); notStr.nodes[4].params.systemPrompt = 12; ko(notStr, 'invalid_params');
-  const blank = d(); blank.nodes[4].params.systemPrompt = '   '; assert.equal(ok(blank).nodes[4].params.systemPrompt, null);
-  const max = d(); max.nodes[4].params.systemPrompt = 'x'.repeat(2000); assert.equal(ok(max).nodes[4].params.systemPrompt.length, 2000);
+  const notStr = d(); notStr.nodes[5].params.systemPrompt = 12; ko(notStr, 'invalid_params');
+  const blank = d(); blank.nodes[5].params.systemPrompt = '   '; assert.equal(ok(blank).nodes[5].params.systemPrompt, null);
+  const max = d(); max.nodes[5].params.systemPrompt = 'x'.repeat(2000); assert.equal(ok(max).nodes[5].params.systemPrompt.length, 2000);
   const tooMany = twoBranches(); for (let i = 0; i < 4; i += 1) { tooMany.nodes.push(n(`xe${i}`, 'executor')); tooMany.edges.push(e('ms', `xe${i}`, 'default'), e(`xe${i}`, 'g')); }
   ko(tooMany, 'invalid_structure'); // 7 exécuteurs : au plus 6
 });

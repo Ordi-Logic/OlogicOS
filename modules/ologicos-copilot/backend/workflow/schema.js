@@ -87,7 +87,7 @@ const PARAMS = {
   guard: (p) => (flags(p, ['promiseGuard', 'failureGuard']) ? { promiseGuard: p.promiseGuard !== false, failureGuard: p.failureGuard !== false } : null),
 };
 
-/** Workflow intégré : reproduit exactement le pipeline historique (routeur → spécialiste → outils → exécuteur → garde-fou). */
+/** Workflow intégré : routeur → spécialiste → outils → clarification (cible ambiguë seulement) → exécuteur → garde-fou. */
 export const DEFAULT_WORKFLOW = Object.freeze({
   id: BUILTIN_ID, name: 'Default', description: '',
   nodes: [
@@ -95,11 +95,12 @@ export const DEFAULT_WORKFLOW = Object.freeze({
     { id: 'intent', type: 'intent', params: { minConfidence: null, timeoutSec: null, systemPrompt: null }, pos: { x: 220, y: 0 } },
     { id: 'specialist', type: 'specialist', params: { mode: 'router', specialistId: null }, pos: { x: 440, y: 0 } },
     { id: 'tools', type: 'tools', params: { keepSession: true, alwaysTools: [] }, pos: { x: 660, y: 0 } },
-    { id: 'exec', type: 'executor', params: { maxToolIterations: null, systemPrompt: null }, pos: { x: 880, y: 0 } },
-    { id: 'guard', type: 'guard', params: { promiseGuard: true, failureGuard: true }, pos: { x: 1100, y: 0 } },
-    { id: 'out', type: 'output', params: {}, pos: { x: 1320, y: 0 } },
+    { id: 'clarify', type: 'clarify', params: { onAmbiguous: true, onMissing: false }, pos: { x: 880, y: 0 } },
+    { id: 'exec', type: 'executor', params: { maxToolIterations: null, systemPrompt: null }, pos: { x: 1100, y: 0 } },
+    { id: 'guard', type: 'guard', params: { promiseGuard: true, failureGuard: true }, pos: { x: 1320, y: 0 } },
+    { id: 'out', type: 'output', params: {}, pos: { x: 1540, y: 0 } },
   ],
-  edges: [['in', 'intent'], ['intent', 'specialist'], ['specialist', 'tools'], ['tools', 'exec'], ['exec', 'guard'], ['guard', 'out']].map(([from, to]) => ({ from, to })),
+  edges: [['in', 'intent'], ['intent', 'specialist'], ['specialist', 'tools'], ['tools', 'clarify'], ['clarify', 'exec'], ['exec', 'guard'], ['guard', 'out']].map(([from, to]) => ({ from, to })),
 });
 
 const pos = (p) => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: Math.max(-1e5, Math.min(1e5, p.x)), y: Math.max(-1e5, Math.min(1e5, p.y)) } : { x: 0, y: 0 });

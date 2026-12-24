@@ -83,11 +83,16 @@ export function createMemoryIntentStore() {
 export function createExposureService({ registry, listInstances, store, bus = null, corePort = null, nodeAddress = async () => null }) {
   const loaded = () => [...registry.entries()].filter(([, e]) => e.status === 'loaded' && Array.isArray(e.manifest?.exposes) && e.manifest.exposes.length);
 
-  /** Service écouté par OlogicOS lui-même : adresse d'écoute si elle est précise, sinon celle du nœud qui exécute l'instance. */
-  async function nodeTarget(exp, inst) {
+  /**
+   * Service écouté par OlogicOS lui-même : adresse d'écoute si elle est précise, sinon celle de chaque nœud qui exécute
+   * l'instance (réplication : plusieurs). Un nœud sans adresse connue est omis ; `nodeCount` permet de le signaler.
+   */
+  async function nodeTargets(exp, inst) {
     const bind = String(inst.config?.[exp.bindField] ?? '').trim().toLowerCase();
-    if (bind && !['0.0.0.0', '::', '*'].includes(bind)) return bind;
-    return nodeAddress(executionNodes(inst)[0] ?? null);
+    if (bind && !['0.0.0.0', '::', '*'].includes(bind)) return { hosts: [bind], nodeCount: 1 };
+    const nodes = executionNodes(inst);
+    const found = await Promise.all(nodes.map((n) => nodeAddress(n)));
+    return { hosts: [...new Set(found.filter(Boolean))], nodeCount: nodes.length };
   }
 
   /** Éléments d'une exposition `dynamic` (ex. un par projet hébergé) ; un module défaillant n'en propose aucun. */
@@ -109,16 +114,20 @@ export function createExposureService({ registry, listInstances, store, bus = nu
       } catch { return { host: null, port: null }; }
     }
     const port = validPort(Number(exp.portField ? cfg[exp.portField] : exp.port));
+    if (exp.hostFrom === 'node') {
+      const { hosts, nodeCount } = await nodeTargets(exp, inst);
+      return { host: hosts[0] ?? null, hosts, nodeCount, port };
+    }
     let host;
-    if (exp.hostFrom === 'node') host = await nodeTarget(exp, inst);
-    else if (exp.hostField) host = typeof cfg[exp.hostField] === 'string' ? cfg[exp.hostField].toLowerCase() : null;
+    if (exp.hostField) host = typeof cfg[exp.hostField] === 'string' ? cfg[exp.hostField].toLowerCase() : null;
     else host = targetKeyOf(cfg, manifest.targetKey);
     return { host: host || null, port };
   }
 
   /** Champs d'une entrée issus de l'intention de l'utilisateur, avec les valeurs par défaut du manifeste. */
-  const fromIntent = (intent, { host, subdomain }) => ({
-    host: intent.host ?? host, hostOverride: intent.host ?? null, publicPort: intent.publicPort ?? null,
+  const fromIntent = (intent, { host, hosts = host ? [host] : [], nodeCount = 1, subdomain }) => ({
+    // Une adresse saisie prime et désactive la répartition entre nœuds.
+    host: intent.host ?? host, hosts: intent.host ? [intent.host] : hosts, nodeCount: intent.host ? 1 : nodeCount, hostOverride: intent.host ?? null, publicPort: intent.publicPort ?? null,
     subdomain: intent.subdomain ?? subdomain, domain: intent.domain ?? null, tls: intent.tls !== false, middlewares: intent.middlewares ?? [], requested: intent.enabled === true,
   });
   const isCore = (moduleId, instanceId, exposeId) => !!corePort && moduleId === CORE_EXPOSURE.moduleId && instanceId === CORE_EXPOSURE.instanceId && exposeId === CORE_EXPOSURE.exposeId;
@@ -150,13 +159,13 @@ export function createExposureService({ registry, listInstances, store, bus = nu
             continue;
           }
           const intent = intents.get(keyOf(id, String(inst.id), exp.id)) ?? {};
-          const { host, port, protocol = exp.protocol } = await resolveTarget(exp, inst, e.manifest);
+          const { port, protocol = exp.protocol, ...target } = await resolveTarget(exp, inst, e.manifest);
           // Port non configuré sur cette instance (ex. site sans HTTPS) : rien à proposer.
           if (exp.portField && !port) continue;
           out.push({
             moduleId: id, instanceId: String(inst.id), instanceName: inst.name, exposeId: exp.id, label: exp.label ?? exp.id,
             protocol, port, path: exp.path ?? null, healthPath: exp.healthPath ?? null,
-            ...fromIntent(intent, { host, subdomain: exp.subdomain ?? null }), instanceEnabled: inst.enabled !== false,
+            ...fromIntent(intent, { ...target, subdomain: exp.subdomain ?? null }), instanceEnabled: inst.enabled !== false,
           });
         }
       }

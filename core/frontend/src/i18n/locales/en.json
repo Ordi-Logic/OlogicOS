@@ -2191,6 +2191,7 @@
     "hint": "Picked up by the installed reverse proxy module (e.g. Traefik).",
     "host": "Upstream address",
     "hostMissing": "No address found: enter the machine address, otherwise the service is not published.",
+    "hostPartial": "Some nodes have no known address and are left out of load balancing. With Docker, set OLOGICOS_ADVERTISE_HOST on those nodes.",
     "publicPort": "Listening port"
   },
   "lock": {

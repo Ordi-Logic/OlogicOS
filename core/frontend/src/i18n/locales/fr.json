@@ -2191,6 +2191,7 @@
     "hint": "Pris en compte par le module de reverse proxy installé (ex. Traefik).",
     "host": "Adresse amont",
     "hostMissing": "Adresse introuvable : saisissez l'adresse de la machine, sinon le service n'est pas publié.",
+    "hostPartial": "Certains nœuds n'ont pas d'adresse connue et sont exclus de la répartition. En Docker, renseignez OLOGICOS_ADVERTISE_HOST sur ces nœuds.",
     "publicPort": "Port d'écoute"
   },
   "lock": {

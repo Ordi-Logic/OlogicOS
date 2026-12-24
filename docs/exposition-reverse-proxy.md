@@ -15,8 +15,12 @@ Dans `module.json` :
 | `id`, `protocol` | Obligatoires. `http`, `https`, `tcp`, `udp`. |
 | `port` / `portField` / `urlField` | Un seul : port fixe, champ de config portant le port, ou champ portant une URL (hôte, port, protocole déduits). |
 | `hostField` | Champ portant l'hôte (défaut : cible de l'instance). L'utilisateur peut saisir une autre « adresse amont » à l'activation (prioritaire sur tout le reste). |
-| `hostFrom: "node"`, `bindField` | Service écouté par OlogicOS (ex. Serveur Web). Hôte automatique : adresse d'écoute `bindField` si elle est précise, sinon `OLOGICOS_ADVERTISE_HOST`, sinon première IPv4 privée de la machine qui exécute l'instance (maître ou satellite ; rien en conteneur). Placement répliqué : premier nœud. Introuvable : « adresse de destination manquante » jusqu'à saisie manuelle. |
+| `hostFrom: "node"`, `bindField` | Service écouté par OlogicOS (ex. Serveur Web). Hôte automatique : adresse d'écoute `bindField` si elle est précise, sinon `OLOGICOS_ADVERTISE_HOST`, sinon première IPv4 privée de la machine qui exécute l'instance (maître ou satellite ; rien en conteneur). Placement répliqué : une adresse par nœud (`hosts`, `nodeCount`), sauf adresse d'écoute précise ou saisie manuelle ; un nœud sans adresse connue est omis. Introuvable : « adresse de destination manquante » jusqu'à saisie manuelle. |
 | `subdomain`, `path`, `healthPath` | Indications pour le fournisseur. |
+
+## Répartition de charge
+
+Une exposition `hostFrom: "node"` d'une instance répliquée fournit plusieurs adresses (`hosts`). `healthPath` désigne alors le chemin que le fournisseur interroge sur chaque nœud : il doit répondre 2xx sans authentification.
 
 ## Interface d'OlogicOS
 

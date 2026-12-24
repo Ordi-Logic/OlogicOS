@@ -7,6 +7,7 @@ const MAX_DEPTH = 8;
 export function redactDeep(v, depth = 0) {
   if (v === null || typeof v !== 'object') return v;
   if (depth >= MAX_DEPTH) return '[…]';
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString(); // sinon copiée en `{}`
   if (Array.isArray(v)) return v.map((x) => redactDeep(x, depth + 1));
   const out = {};
   for (const [k, x] of Object.entries(v)) out[k] = SENSITIVE.test(k) && x !== null && x !== undefined && x !== '' ? MASK : redactDeep(x, depth + 1);

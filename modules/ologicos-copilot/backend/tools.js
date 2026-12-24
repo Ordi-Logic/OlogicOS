@@ -36,9 +36,16 @@ export async function buildCatalog(ctx, { actor, mode = 'full', disabledModules 
 /** Définitions au format neutre attendu par les adaptateurs. */
 // Ordre stable (nom) : le préfixe de la requête reste identique d'un tour à l'autre (cache du fournisseur).
 export const toLlmTools = (tools) => [...tools.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => ({ name: t.name, description: t.description, parameters: llmSchema(t) }));
-/** Les champs `approvalSecrets` sont saisis par l'humain sur la carte d'approbation : retirés du schéma vu par le LLM. */
+// Descriptions communes ajoutées par le cœur à chaque outil : expliquées UNE fois dans le prompt système (section « Method »).
+const SHORT_REFS = { instanceId: { type: 'string' }, instanceIds: { type: 'array', items: { type: 'string' } } };
+/**
+ * Schéma vu par le LLM (la validation garde toujours le schéma complet) : sans les champs `approvalSecrets`, saisis par l'humain sur
+ * la carte d'approbation, et avec des références d'instance abrégées, sauf si l'outil les déclare lui-même (`noInstance`, cœur).
+ */
 export function llmSchema(t) {
-  const hidden = t.approvalSecrets?.fields;
-  if (!hidden?.length) return t.inputSchema;
-  return { ...t.inputSchema, properties: Object.fromEntries(Object.entries(t.inputSchema.properties ?? {}).filter(([k]) => !hidden.includes(k))) };
+  const hidden = t.approvalSecrets?.fields ?? [];
+  const shorten = !!t.moduleId && !t.noInstance;
+  if (!hidden.length && !shorten) return t.inputSchema;
+  const props = Object.entries(t.inputSchema.properties ?? {}).filter(([k]) => !hidden.includes(k));
+  return { ...t.inputSchema, properties: Object.fromEntries(props.map(([k, v]) => [k, shorten && Object.hasOwn(SHORT_REFS, k) ? SHORT_REFS[k] : v])) };
 }

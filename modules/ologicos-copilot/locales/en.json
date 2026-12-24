@@ -576,6 +576,7 @@
       "edit": "Edit",
       "remove": "Delete",
       "metrics": "Quality over 30 days",
+      "heaviest": "Largest tools (characters read by the model)",
       "noMetrics": "No measurement yet.",
       "checks": {
         "routing": "Routing",

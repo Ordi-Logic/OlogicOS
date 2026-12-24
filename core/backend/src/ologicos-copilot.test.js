@@ -697,6 +697,21 @@ test('pipeline : un appel « module + {tool} » est réécrit vers l\'outil rée
   assert.deepEqual(l.of('tool-result').map((e) => e.payload.status), ['ok', 'ok', 'error']);
 });
 
+test('petite fenêtre : les anciens résultats sont résumés pendant la boucle, le dernier reste entier', async () => {
+  const w = await setup();
+  const llmSrv = await fakeLlm('ollama', (r) => (r.toolResults.length < 5 ? { tools: [{ name: 'ops_status', args: { instanceId: w.prod.id } }] } : { text: 'Tout est analysé.' }));
+  const inst = await w.llm(llmSrv.url, 'ollama', { routingEnabled: false, contextWindow: 2048 });
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Analyse');
+  assert.equal((await done(l)).payload.status, 'done');
+  const sent = llmSrv.chats().at(-1).body.messages.filter((m) => m.role === 'tool').map((m) => m.content);
+  assert.equal(sent.length, 5);
+  assert.ok(sent.every((c) => { try { JSON.parse(c); return true; } catch { return false; } }), 'JSON valide');
+  assert.ok(sent.at(-1).length > 0 && !sent.at(-1).includes('Older result shortened'));
+  // L'interface reçoit toujours le résultat d'origine.
+  assert.ok(l.of('tool-result').every((e) => e.payload.status === 'ok' && !e.payload.result.includes('Older result shortened')));
+});
+
 test('les identifiants d\'instance sont dans le prompt système dès le premier appel, avec ou sans routage', async () => {
   for (const routingEnabled of [true, false]) {
     const w = await setup();
@@ -707,7 +722,7 @@ test('les identifiants d\'instance sont dans le prompt système dès le premier 
     assert.equal((await done(l)).payload.status, 'done');
     const { system } = parseReq('ollama', llmSrv.chats().find((c) => !isRouter(parseReq('ollama', c.body))).body);
     assert.match(system, /Configured instances/);
-    assert.ok(system.includes(`"instanceId":"${w.prod.id}"`), `routage ${routingEnabled}`);
+    assert.ok(system.includes(`["${w.prod.id}",`), `routage ${routingEnabled}`);
 
     // Module interdit par la politique : ses instances ne sont pas annoncées.
     assert.equal((await w.api(w.admin, 'PUT', '/tools/policy', { deniedModules: ['ops'], deniedTools: [] })).statusCode, 200);

@@ -7,6 +7,8 @@ import { api, langOf, MODULE_ID, type EvalCase, type EvalRun } from '../api';
 const split = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
 const newCase = (): EvalCase => ({ id: `case-${Date.now().toString(36)}`, message: '', specialist: null, tools: [], targets: [], action: null, enabled: true });
 
+const RESULT_CHARS = 'result_chars_'; // compteurs par outil
+
 export function EvalTab() {
   const { t, i18n } = useTranslation('mod:ologicos-copilot');
   const { data: instances = [] } = useInstances(MODULE_ID);
@@ -42,6 +44,8 @@ export function EvalTab() {
   const result = (id: string) => run?.results.find((r) => r.id === id);
   const set = (patch: Partial<NonNullable<typeof draft>>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const field = (label: string, child: React.ReactNode) => <label className="flex flex-col gap-1 text-xs"><span className="hud-label">{t(label)}</span>{child}</label>;
+
+  const heaviest = Object.entries(totals).filter(([k]) => k.startsWith(RESULT_CHARS)).sort(([, a], [, b]) => b - a).slice(0, 10);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 overflow-y-auto p-4" data-testid="eval-tab">
@@ -94,9 +98,17 @@ export function EvalTab() {
         <h3 className="hud-label">{t('workflow.eval.metrics')}</h3>
         {Object.keys(totals).length === 0
           ? <p className="text-xs text-hud-muted">{t('workflow.eval.noMetrics')}</p>
-          : <dl className="grid grid-cols-2 gap-x-4 text-xs">{Object.entries(totals).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => (
+          : <dl className="grid grid-cols-2 gap-x-4 text-xs">{Object.entries(totals).filter(([k]) => !k.startsWith(RESULT_CHARS)).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => (
             <div key={k} className="flex justify-between border-b border-hud-border"><dt className="font-mono text-hud-muted">{k}</dt><dd>{v}</dd></div>
           ))}</dl>}
+        {heaviest.length > 0 && (
+          <>
+            <h3 className="hud-label mt-3">{t('workflow.eval.heaviest')}</h3>
+            <dl className="text-xs">{heaviest.map(([k, v]) => (
+              <div key={k} className="flex justify-between border-b border-hud-border"><dt className="font-mono text-hud-muted">{k.slice(RESULT_CHARS.length)}</dt><dd>{v}</dd></div>
+            ))}</dl>
+          </>
+        )}
       </section>
     </div>
   );

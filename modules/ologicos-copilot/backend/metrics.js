@@ -1,6 +1,6 @@
 // Compteurs de qualité du co-pilote, agrégés par jour (collection `metrics`). Aucun contenu de message ni argument d'outil.
 const RETENTION_DAYS = 90;
-const KEY = /^[A-Za-z0-9_]{1,48}$/;
+const KEY = /^[A-Za-z0-9_]{1,80}$/;
 const TOOL_ERRORS = ['unknown_instance', 'invalid_call', 'missing_arguments', 'unknown_or_disabled_tool', 'tool_loaded_retry', 'tool_error', 'repeated_call'];
 
 /** Compteurs d'une exécution, déduits de ses `parts`. */
@@ -17,6 +17,7 @@ export function countersOf(parts = [], result = null, status = 'done') {
       }
     } else if (p.type === 'tool') {
       inc('tool_calls');
+      if (p.chars > 0 && KEY.test(p.name)) { inc('result_chars', p.chars); inc(`result_chars_${p.name}`, p.chars); } // taille reçue par le modèle
       if (p.status === 'rejected') inc('tool_rejected');
       if (p.status === 'error') {
         const code = TOOL_ERRORS.find((e) => String(p.result ?? '').startsWith(`{"error":"${e}"`));

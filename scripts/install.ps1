@@ -63,6 +63,8 @@ $script:Staging = ''
 $script:Tmp = ''
 $script:CreatedDir = $false
 $script:ServicePassword = $null
+$script:Deferred = [System.Collections.Generic.List[string]]::new()
+$script:Failed = $false
 $script:IsWin = ([Environment]::OSVersion.Platform -eq 'Win32NT')
 
 # ---------------------------------------------------------------- Affichage
@@ -71,6 +73,15 @@ function Ok($m)   { Write-Host "  v $m" -ForegroundColor Green }
 function Warn($m) { Write-Host "  ! $m" -ForegroundColor Yellow }
 function Die($m)  { throw [System.InvalidOperationException]::new([string]$m) }
 function Have($n) { [bool](Get-Command $n -ErrorAction SilentlyContinue) }
+
+# Problème non bloquant : signalé tout de suite, puis rappelé à la toute fin.
+function Add-Deferred($m) { Warn $m; $script:Deferred.Add([string]$m) }
+function Show-Deferred {
+  if ($script:Deferred.Count -eq 0) { return }
+  Write-Host ''
+  Write-Host 'À corriger :' -ForegroundColor Yellow
+  foreach ($m in $script:Deferred) { Write-Host "  ! $m" -ForegroundColor Yellow }
+}
 
 function Show-Usage {
   Get-Help $PSCommandPath -Detailed
@@ -152,7 +163,9 @@ function Select-Mode {
     Write-Host '  Comment voulez-vous installer OlogicOS ?'
     Write-Host "    1) Local        - Node.js, tâche planifiée Windows"
     Write-Host '    2) Docker       - Docker Desktop (conteneurs OlogicOS + MongoDB pour la console maître)'
-    switch (Read-Host '  Choix [1-2]') { '1' { $script:Mode = 'native' } '2' { $script:Mode = 'docker' } default { Die 'Choix invalide.' } }
+    while (-not $script:Mode) {
+      switch (Read-Host '  Choix [1-2]') { '1' { $script:Mode = 'native' } '2' { $script:Mode = 'docker' } default { Warn 'Choix invalide.' } }
+    }
   }
   if ($script:Mode -notmatch '^(native|docker)$') { Die "Mode invalide : $Mode (native ou docker)." }
 }
@@ -249,11 +262,16 @@ function Initialize-Node {
 }
 
 # ---------------------------------------------------------------- MongoDB
+function Test-Avx {
+  # 39 = PF_AVX_INSTRUCTIONS_AVAILABLE. Détection impossible : on ne signale rien.
+  try {
+    Add-Type -Namespace Win32 -Name Cpu -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool IsProcessorFeaturePresent(int f);'
+    return [Win32.Cpu]::IsProcessorFeaturePresent(39)
+  } catch { return $true }
+}
+
 function Install-MongoDb {
   if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { Die "MongoDB 8.0 n'est pas publié pour $env:PROCESSOR_ARCHITECTURE sous Windows. Utilisez -MongoUri." }
-  Add-Type -Namespace Win32 -Name Cpu -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool IsProcessorFeaturePresent(int f);'
-  # 39 = PF_AVX_INSTRUCTIONS_AVAILABLE ; sans AVX, MongoDB 5+ ne démarre pas.
-  if (-not [Win32.Cpu]::IsProcessorFeaturePresent(39)) { Die 'Ce processeur n''expose pas AVX, requis par MongoDB 5+ (sur une VM : type de CPU « host »). Utilisez -MongoUri.' }
   $msi = Join-Path $Tmp "mongodb-$MongoVersion.msi"
   Save-Download "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-$MongoVersion-signed.msi" $msi 'Téléchargement de MongoDB échoué.'
   # Pas de somme publiée avec le MSI : on exige une signature Authenticode valide de MongoDB, Inc.
@@ -273,29 +291,40 @@ function Install-MongoDb {
   Die 'MongoDB est installé mais ne répond pas : vérifiez le service « MongoDB » (services.msc).'
 }
 
+# Un échec de MongoDB n'arrête pas l'installation : l'assistant web demandera l'URI.
+function Invoke-MongoInstall {
+  try { Install-MongoDb }
+  catch { Add-Deferred "MongoDB : $($_.Exception.Message) Installez MongoDB ou indiquez l'URI d'une base existante dans l'assistant web." }
+}
+
 function Initialize-Mongo {
   Step 'MongoDB'
   if ($MongoUri) { Ok 'Base fournie par -MongoUri'; return }
   if (Test-PortBusy 27017) { Ok 'MongoDB détecté sur 127.0.0.1:27017'; return }
   Warn 'Aucun MongoDB détecté sur 127.0.0.1:27017.'
   if ($DryRun) { Ok '[dry-run] installer MongoDB, saisir une URI ou continuer sans'; return }
-  if ($InstallMongo) { Install-MongoDb; return }
+  # MongoDB 5+ exige AVX : on avertit avant de proposer l'installation, sans l'interdire.
+  if (-not (Test-Avx)) { Warn 'Ce processeur n''expose pas AVX, requis par MongoDB 5+ : le service risque de ne pas démarrer (sur une VM : type de CPU « host »).' }
+  if ($InstallMongo) { Invoke-MongoInstall; return }
   if ($Yes -or -not [Environment]::UserInteractive) { Warn 'On continue sans : l''assistant web demandera l''URI.'; return }
   Write-Host '    1) Installer MongoDB 8.0 sur cette machine'
   Write-Host '    2) Saisir l''URI d''une base existante'
   Write-Host '    3) Continuer sans (l''assistant web demandera l''URI)'
-  switch (Read-Host '  Choix [1-3]') {
-    '1' { Install-MongoDb }
+  $choice = ''
+  while ($choice -notmatch '^[123]$') {
+    $choice = Read-Host '  Choix [1-3]'
+    if ($choice -notmatch '^[123]$') { Warn 'Choix invalide.' }
+  }
+  switch ($choice) {
+    '1' { Invoke-MongoInstall }
     '2' {
       # Saisie masquée : l'URI peut contenir un mot de passe.
       $sec = Read-Host '  URI MongoDB' -AsSecureString
       $uri = [System.Net.NetworkCredential]::new('', $sec).Password
-      if (-not (Test-MongoUri $uri)) { Die 'URI invalide (mongodb:// ou mongodb+srv://, sans espace ni guillemet).' }
-      $script:MongoUri = $uri
-      Ok 'URI enregistrée'
+      if (Test-MongoUri $uri) { $script:MongoUri = $uri; Ok 'URI enregistrée' }
+      else { Add-Deferred 'URI MongoDB invalide (mongodb:// ou mongodb+srv://, sans espace ni guillemet), ignorée : saisissez-la dans l''assistant web.' }
     }
     '3' { Ok 'L''URI sera demandée par l''assistant web' }
-    default { Die 'Choix invalide.' }
   }
 }
 
@@ -470,8 +499,10 @@ function Start-Native {
   Start-ScheduledTask -TaskName $TaskName
   Ok "Tâche « $TaskName » créée (démarrage automatique avec Windows) et lancée"
   if ($Role -eq 'master' -and $OpenFirewall) {
-    New-NetFirewallRule -DisplayName "OlogicOS (TCP $Port)" -Direction Inbound -Protocol TCP -LocalPort ([int]$Port) -Action Allow -Profile Private,Domain | Out-Null
-    Ok "Port $Port ouvert dans le pare-feu (profils Privé et Domaine)"
+    try {
+      New-NetFirewallRule -DisplayName "OlogicOS (TCP $Port)" -Direction Inbound -Protocol TCP -LocalPort ([int]$Port) -Action Allow -Profile Private,Domain | Out-Null
+      Ok "Port $Port ouvert dans le pare-feu (profils Privé et Domaine)"
+    } catch { Add-Deferred "Pare-feu : règle non créée ($($_.Exception.Message)). Ouvrez le port TCP $Port manuellement." }
   }
 }
 
@@ -547,7 +578,8 @@ function Show-Summary {
   }
   Write-Host ''
   if ($Role -eq 'satellite') {
-    Write-Host "Satellite OlogicOS $Version installé et enrôlé." -ForegroundColor Green
+    if ($script:Failed) { Write-Host "Satellite OlogicOS $Version installé, mais pas encore enrôlé." -ForegroundColor Yellow }
+    else { Write-Host "Satellite OlogicOS $Version installé et enrôlé." -ForegroundColor Green }
     Write-Host "  Console maître       $MasterUrl"
     Write-Host "  Journaux             $logs"
     Write-Host "  Redémarrer           $restart"
@@ -622,14 +654,24 @@ function Main {
     if ($Mode -eq 'native') { Build-Local }
     Complete-App
     Protect-EnvFile
-    if ($Mode -eq 'docker') { Start-DockerStack } else { Start-Native }
+    # L'application est en place : un échec à partir d'ici n'empêche pas d'afficher le résumé.
+    try {
+      if ($Mode -eq 'docker') { Start-DockerStack } else { Start-Native }
+    } catch {
+      $script:Failed = $true
+      $retry = if ($Mode -eq 'docker') { '' } else { " Lancement manuel : $(Join-Path $Dir 'run.cmd')" }
+      Add-Deferred "Démarrage impossible : $($_.Exception.Message)$retry"
+    }
 
-    if ($Role -eq 'satellite') {
-      if (-not (Wait-Enrolled)) { Die 'Satellite installé mais non enrôlé après 90 s : vérifiez l''URL du maître, le jeton (usage unique, régénérable dans la console) et les journaux du service.' }
-    } elseif (-not (Wait-Health)) { Die "OlogicOS est installé mais ne répond pas sur le port $Port après 2 minutes : consultez les journaux." }
+    if (-not $script:Failed) {
+      if ($Role -eq 'satellite') {
+        if (-not (Wait-Enrolled)) { $script:Failed = $true; Add-Deferred 'Satellite installé mais non enrôlé après 90 s : vérifiez l''URL du maître, le jeton (usage unique, régénérable dans la console) et les journaux du service.' }
+      } elseif (-not (Wait-Health)) { $script:Failed = $true; Add-Deferred "OlogicOS est installé mais ne répond pas sur le port $Port après 2 minutes : consultez les journaux." }
+    }
     Show-Summary
-  } finally { Invoke-Cleanup }
+  } finally { Show-Deferred; Invoke-Cleanup }
 }
 
 # Tout est dans des fonctions : un téléchargement tronqué n'exécute rien.
 try { Main } catch { Write-Host "  x $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
+if ($script:Failed) { exit 1 }

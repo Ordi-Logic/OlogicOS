@@ -32,6 +32,8 @@ La disponibilité d'une source de fichiers sur plusieurs nœuds se déclare **da
 - **Disque local** sur plusieurs nœuds : le contenu n'est pas synchronisé par OlogicOS (avertissement dans l'UI). Préférer un stockage réseau partagé ou une synchronisation externe.
 
 ## Répartition de charge externe
+Avec le module Traefik, il suffit d'exposer l'instance répliquée : un serveur par nœud, avec session collante et contrôle de santé (`docs/modules/traefik.md`). Pour un autre répartiteur :
+
 `GET /api/modules/web-server/instances/:id/endpoints` : par nœud, ports, adresse d'écoute, nœud actif (failover) et dernier état. Les statistiques et journaux d'accès portent le champ `node` ; la vue de statistiques agrège les nœuds.
 
 ## API, MCP, UI
@@ -41,4 +43,4 @@ La disponibilité d'une source de fichiers sur plusieurs nœuds se déclare **da
 - UI : modale d'instance → bloc « Placement (cluster) » (mode, nœuds ordonnés, failback, délai) ; pastille de placement dans la liste. À la création, seul « Exécuter sur » (un nœud) est proposé : le placement multi-nœuds s'applique à l'instance enregistrée.
 
 ## Limites
-Pas de répartiteur intégré ; pas d'élection sans maître ; seules les lectures pourraient basculer sur un réplica (les relais de contrôle visent le nœud de référence, hors ligne = `SATELLITE_OFFLINE`) ; aucune réplication de données entre nœuds (statistiques écrites par nœud).
+Pas de répartiteur intégré au cœur (voir Traefik) ; pas d'élection sans maître ; seules les lectures pourraient basculer sur un réplica (les relais de contrôle visent le nœud de référence, hors ligne = `SATELLITE_OFFLINE`) ; aucune réplication de données entre nœuds (statistiques écrites par nœud).

@@ -5,7 +5,7 @@ import { apiFetch, ApiError } from '../auth/session';
 import { useInstances, useModules } from '../sdk/data';
 import { HudPanel, inputClass } from './ui';
 
-interface Entry { moduleId: string; instanceId: string; exposeId: string; label?: string | { fr: string; en: string }; protocol: string; port: number | null; subdomain: string | null; domain?: string | null; tls: boolean; middlewares: string[]; requested: boolean; canManage: boolean; host: string | null; hostOverride: string | null; publicPort: number | null }
+interface Entry { moduleId: string; instanceId: string; exposeId: string; label?: string | { fr: string; en: string }; protocol: string; port: number | null; subdomain: string | null; domain?: string | null; tls: boolean; middlewares: string[]; requested: boolean; canManage: boolean; host: string | null; hosts?: string[]; nodeCount?: number; hostOverride: string | null; publicPort: number | null }
 
 export function ExposurePanel({ moduleId, instanceId, canWrite }: { moduleId: string; instanceId: string; canWrite: boolean }) {
   const { t } = useTranslation();
@@ -45,11 +45,12 @@ export function ExposurePanel({ moduleId, instanceId, canWrite }: { moduleId: st
             <input className={`${inputClass} w-44`} aria-label={t('exposure.subdomain')} placeholder={t('exposure.subdomain')} defaultValue={x.subdomain ?? ''} disabled={!canWrite || !x.canManage}
               onBlur={(e) => { if (e.target.value !== (x.subdomain ?? '')) void save(x, { subdomain: e.target.value }); }} />
           )}
-          <input className={`${inputClass} w-44`} aria-label={t('exposure.host')} placeholder={x.hostOverride ? t('exposure.host') : x.host ?? t('exposure.host')} defaultValue={x.hostOverride ?? ''} disabled={!canWrite || !x.canManage}
+          <input className={`${inputClass} w-44`} aria-label={t('exposure.host')} placeholder={x.hostOverride ? t('exposure.host') : (x.hosts?.join(', ') || t('exposure.host'))} defaultValue={x.hostOverride ?? ''} disabled={!canWrite || !x.canManage}
             onBlur={(e) => { if (e.target.value !== (x.hostOverride ?? '')) void save(x, { host: e.target.value }); }} />
         </div>
       ))}
       {entries.some((x) => x.requested && !x.host) && <p role="alert" className="text-sm text-hud-warn">{t('exposure.hostMissing')}</p>}
+      {entries.some((x) => x.requested && x.host && (x.hosts?.length ?? 1) < (x.nodeCount ?? 1)) && <p role="alert" className="text-sm text-hud-warn">{t('exposure.hostPartial')}</p>}
       <p className="text-xs text-hud-muted">{t('exposure.hint')}</p>
       {err && <p role="alert" className="text-sm text-hud-danger">{err}</p>}
       </div>

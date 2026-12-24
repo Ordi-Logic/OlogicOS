@@ -61,6 +61,21 @@ test('hostFrom node : adresse d\'écoute, sinon nœud d\'exécution ; la saisie 
   assert.equal((await service.list())[0].host, 'manual.lan');
 });
 
+test('instance répliquée : une adresse par nœud ; failover : nœud actif seul', async () => {
+  const registry = new Map([['web', { status: 'loaded', manifest: { id: 'web', exposes: [{ id: 'ui', protocol: 'http', portField: 'port', hostFrom: 'node' }] } }]]);
+  const placed = (id, mode, over = {}) => ({ id, name: id, config: { port: 80 }, satelliteId: null, placement: { mode, nodes: [null, 's1', 's2'] }, ...over });
+  const instances = [placed('r', 'replicated'), placed('f', 'failover', { satelliteId: 's1' })];
+  const addresses = { s1: '10.0.0.1' }; // s2 et le maître : adresse inconnue pour l'instant
+  const service = createExposureService({ registry, listInstances: async () => instances, store: createMemoryIntentStore(), nodeAddress: async (n) => addresses[n] ?? null });
+  const read = async () => (await service.catalog()).map((x) => [x.host, x.hosts, x.nodeCount]);
+  assert.deepEqual(await read(), [['10.0.0.1', ['10.0.0.1'], 3], ['10.0.0.1', ['10.0.0.1'], 1]]);
+  addresses.s2 = '10.0.0.2';
+  assert.deepEqual((await read())[0], ['10.0.0.1', ['10.0.0.1', '10.0.0.2'], 3]);
+  await service.setIntent('web', 'r', 'ui', { enabled: true, host: 'vip.lan' });
+  const [x] = await service.list();
+  assert.deepEqual([x.host, x.hosts, x.nodeCount], ['vip.lan', ['vip.lan'], 1]);
+});
+
 test('detectNodeAddress : variable prioritaire, rien en conteneur, ponts ignorés', () => {
   const v4 = (address) => [{ family: 'IPv4', address, netmask: '255.255.255.0', internal: false }];
   const interfaces = { docker0: v4('172.17.0.1'), eth0: v4('192.168.1.5') };

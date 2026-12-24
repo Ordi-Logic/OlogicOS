@@ -57,6 +57,10 @@ Saisir l'adresse de la console (ou du satellite) comme adresse amont. Le site do
 
 Le module est délégable : l'hôte Docker ou Linux doit être assigné au même satellite. La resynchronisation y passe par le job de santé (60 s).
 
+## Instance répliquée
+
+Une instance en réplication (ex. Serveur Web sur maître + satellites) donne un serveur par nœud. À partir de deux : session collante par cookie, et contrôle de santé (10 s) sur `healthPath` si le module le déclare. Traefik doit joindre chaque nœud. En failover, un seul serveur : le nœud actif, resynchronisé par le job de santé (60 s).
+
 ## Plusieurs domaines
 
 Les réglages de l'instance acceptent un **domaine de base** (par défaut) et des **domaines supplémentaires** (`extraDomains`, séparés par des virgules, 10 max). Dans l'onglet « Services exposés », chaque service choisit son domaine (`domain` dans l'intention d'exposition du cœur) ; vide = domaine de base. Un domaine retiré des réglages écarte l'exposition (motif `unknown_domain`), sans repli silencieux. Les routes manuelles gardent leur nom d'hôte libre.

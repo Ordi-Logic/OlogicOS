@@ -4,7 +4,6 @@ import { audit, listActions } from './state.js';
 import { startDeploy, validateStack, policyOf } from './deployer.js';
 import { normContainerSpec, normEnvVars, normStackName } from './deploy-validate.js';
 import { listStacks } from './stacks-store.js';
-import { TEMPLATES } from './templates.js';
 import { editableConfig, planUpdate } from './recreate.js';
 import { createSwarmRoutes } from './swarm-routes.js';
 
@@ -149,7 +148,6 @@ export async function createRoutes(ctx) {
     if (!isImageRef(image)) throw new DmError('invalid_image');
     try { await A.clientOf(ctx, i.config).inspectImage(image); return { image, status: 'local' }; } catch (e) { if (e.code !== 'NOT_FOUND') throw e; return { image, status: 'unknown' }; }
   }));
-  router.get('/templates', { schema: {} }, async () => ({ templates: TEMPLATES }));
 
   createSwarmRoutes(ctx, { act, params, inst, wrap, doAction, userOf });
 

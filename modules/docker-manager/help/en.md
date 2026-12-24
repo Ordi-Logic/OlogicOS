@@ -20,7 +20,7 @@ Search, level, live tail, copy and download.
 List and remove (the name must be retyped for a volume). **Clean up dangling images** shows an estimate first.
 
 ### + Deploy
-A container, a Compose stack (validate syntax and ports first) or a template. Progress is displayed.
+A container or a Compose stack (validate syntax and ports first). Progress is displayed. Ready-to-use templates are in the **Application catalog**.
 
 ### Swarm
 Overview, nodes, services, stacks, secrets, configs and overlay networks. **Form a swarm…** links several instances. Open ports 2377/tcp, 7946/tcp+udp and 4789/udp between hosts. Management is done from a manager.
@@ -45,5 +45,5 @@ Everyone can view the inventory; logs, inspection and actions are reserved for a
 - **Host unreachable**: check address, port, account and that the SSH user can access Docker.
 - **Port already published**: change the host port.
 - **Edit refused for a stack container**: edit the stack's Compose instead.
-- **Template needing the Docker socket**: enable the option on the instance.
+- **Application needing the Docker socket**: enable the option on the instance.
 - **Last manager**: it cannot be demoted, removed or made to leave.

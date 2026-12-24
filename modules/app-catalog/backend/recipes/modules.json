@@ -1,0 +1,1300 @@
+[
+  {
+    "moduleId": "adguard-home",
+    "edition": "homelab",
+    "singleton": false,
+    "icon": "shield",
+    "category": "network",
+    "name": {
+      "fr": "AdGuard Home",
+      "en": "AdGuard Home"
+    },
+    "description": {
+      "fr": "Supervision et administration d'instances AdGuard Home : DNS, journal des requêtes, réécritures locales, listes de filtrage",
+      "en": "Monitoring and administration of AdGuard Home instances: DNS, query log, local rewrites, filter lists"
+    },
+    "deploy": {
+      "docker": {
+        "image": "adguard/adguardhome",
+        "tag": "latest",
+        "ports": [
+          {
+            "container": 3000,
+            "key": "setupPort"
+          },
+          {
+            "container": 80,
+            "key": "webPort"
+          },
+          {
+            "container": 53,
+            "key": "dnsPort",
+            "protocol": "tcp"
+          },
+          {
+            "container": 53,
+            "key": "dnsPort",
+            "protocol": "udp"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "work",
+            "path": "/opt/adguardhome/work"
+          },
+          {
+            "name": "conf",
+            "path": "/opt/adguardhome/conf"
+          }
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "setupPort",
+          "timeoutSec": 90
+        }
+      },
+      "params": [
+        {
+          "key": "setupPort",
+          "type": "number",
+          "label": {
+            "fr": "Port de l'assistant d'installation (temporaire)",
+            "en": "Setup wizard port (temporary)"
+          },
+          "default": 3000,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "webPort",
+          "type": "number",
+          "label": {
+            "fr": "Port de l'interface web",
+            "en": "Web interface port"
+          },
+          "default": 8080,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "dnsPort",
+          "type": "number",
+          "label": {
+            "fr": "Port DNS (le 53 doit être libre sur la machine)",
+            "en": "DNS port (53 must be free on the machine)"
+          },
+          "default": 53,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "generated": [
+        {
+          "key": "password",
+          "kind": "password",
+          "length": 20
+        }
+      ],
+      "postDeploy": [
+        {
+          "type": "http",
+          "method": "POST",
+          "portKey": "setupPort",
+          "path": "/control/install/configure",
+          "json": {
+            "web": {
+              "ip": "0.0.0.0",
+              "port": 80
+            },
+            "dns": {
+              "ip": "0.0.0.0",
+              "port": 53
+            },
+            "username": "admin",
+            "password": "{{secret.password}}"
+          },
+          "expect": [
+            200
+          ],
+          "retries": 5,
+          "timeoutSec": 15
+        },
+        {
+          "type": "wait",
+          "portKey": "webPort",
+          "timeoutSec": 60
+        }
+      ],
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "baseUrl": "http://{{host}}:{{param.webPort}}",
+        "username": "admin",
+        "password": "{{secret.password}}"
+      }
+    }
+  },
+  {
+    "moduleId": "docker-manager",
+    "edition": "core",
+    "singleton": false,
+    "icon": "box",
+    "category": "virtualization",
+    "name": {
+      "fr": "Docker Manager (multi-hôtes)",
+      "en": "Docker Manager (multi-host)"
+    },
+    "description": {
+      "fr": "Supervision et administration de moteurs Docker locaux ou distants (SSH, socket local, proxy TCP) : conteneurs, stacks Compose, logs, images, volumes et réseaux",
+      "en": "Monitor and administer local or remote Docker engines (SSH, local socket, TCP proxy): containers, Compose stacks, logs, images, volumes and networks"
+    },
+    "deploy": {
+      "native": {
+        "script": {
+          "url": "https://get.docker.com"
+        },
+        "detect": "docker",
+        "services": [
+          "docker"
+        ],
+        "setup": [
+          "usermod -aG docker {{ssh.username}}"
+        ],
+        "ready": {
+          "type": "none"
+        }
+      },
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "connectionType": "ssh",
+        "host": "{{ssh.host}}",
+        "port": "{{ssh.port}}",
+        "username": "{{ssh.username}}",
+        "authType": "{{ssh.authType}}",
+        "password": "{{ssh.password}}",
+        "privateKey": "{{ssh.privateKey}}",
+        "passphrase": "{{ssh.passphrase}}",
+        "sshHostKeySha256": "{{ssh.hostKeySha256}}"
+      }
+    }
+  },
+  {
+    "moduleId": "home-assistant",
+    "edition": "homelab",
+    "singleton": false,
+    "icon": "home",
+    "category": "iot",
+    "name": {
+      "fr": "Home Assistant",
+      "en": "Home Assistant"
+    },
+    "description": {
+      "fr": "Domotique, énergie et environnement en temps réel : capteurs, prises connectées, thermostats, ouvrants, caméras, scènes et scripts d'instances Home Assistant via WebSocket persistant (sans polling)",
+      "en": "Real-time home automation, energy and environment: sensors, smart plugs, thermostats, covers, cameras, scenes and scripts from Home Assistant instances over a persistent WebSocket (no polling)"
+    },
+    "deploy": {
+      "docker": {
+        "image": "ghcr.io/home-assistant/home-assistant",
+        "tag": "stable",
+        "ports": [
+          {
+            "container": 8123,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "path": "/config"
+          }
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 240
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port publié sur l'hôte",
+            "en": "Port published on the host"
+          },
+          "default": 8123,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "draft": true,
+      "manual": {
+        "fr": "Terminez l'assistant d'accueil de Home Assistant, créez un jeton d'accès longue durée (profil), puis saisissez-le dans l'instance (créée désactivée). Conteneur sans réseau hôte : la découverte automatique d'appareils est limitée.",
+        "en": "Finish Home Assistant's onboarding, create a long-lived access token (profile), then enter it in the instance (created disabled). The container does not use host networking: automatic device discovery is limited."
+      },
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "baseUrl": "http://{{host}}:{{param.port}}"
+      }
+    }
+  },
+  {
+    "moduleId": "immich",
+    "edition": "homelab",
+    "singleton": false,
+    "icon": "image",
+    "category": "media",
+    "name": {
+      "fr": "Immich",
+      "en": "Immich"
+    },
+    "description": {
+      "fr": "Photothèque Immich : supervision, albums, utilisateurs, bibliothèques externes et files de traitement.",
+      "en": "Immich photo library: monitoring, albums, users, external libraries and processing queues."
+    },
+    "deploy": {
+      "compose": {
+        "yaml": "services:\n  immich-server:\n    image: ghcr.io/immich-app/immich-server:v4\n    restart: unless-stopped\n    environment:\n      DB_HOSTNAME: database\n      DB_USERNAME: postgres\n      DB_DATABASE_NAME: immich\n      DB_PASSWORD: ${DB_PASSWORD}\n      REDIS_HOSTNAME: redis\n      IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning:3003\n    ports:\n      - \"${PORT}:2283\"\n    volumes:\n      - upload:/data\n    depends_on:\n      - redis\n      - database\n  immich-machine-learning:\n    image: ghcr.io/immich-app/immich-machine-learning:v4\n    restart: unless-stopped\n    volumes:\n      - model-cache:/cache\n  redis:\n    image: valkey/valkey:9\n    restart: unless-stopped\n  database:\n    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0\n    restart: unless-stopped\n    environment:\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n      POSTGRES_USER: postgres\n      POSTGRES_DB: immich\n      POSTGRES_INITDB_ARGS: --data-checksums\n    volumes:\n      - database:/var/lib/postgresql/data\nvolumes:\n  upload:\n  model-cache:\n  database:\n",
+        "env": {
+          "PORT": "{{param.port}}",
+          "DB_PASSWORD": "{{secret.dbPassword}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 600
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port web",
+            "en": "Web port"
+          },
+          "default": 2283,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "generated": [
+        {
+          "key": "dbPassword",
+          "kind": "password",
+          "length": 32
+        }
+      ],
+      "lxc": {
+        "cores": 4,
+        "memoryMiB": 8192,
+        "diskGiB": 64
+      },
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "baseUrl": "http://{{host}}:{{param.port}}"
+      },
+      "username": "postgres",
+      "draft": true,
+      "manual": {
+        "fr": "Ouvrez Immich, créez le compte administrateur, puis une clé d'API (Paramètres du compte → Clés d'API). Collez-la dans l'instance et activez-la.",
+        "en": "Open Immich, create the administrator account, then an API key (Account settings → API keys). Paste it into the instance and enable it."
+      }
+    }
+  },
+  {
+    "moduleId": "it-tools",
+    "edition": "homelab",
+    "singleton": true,
+    "icon": "sliders",
+    "category": "tools",
+    "name": {
+      "fr": "Boîte à Outils TI",
+      "en": "IT Toolbox"
+    },
+    "description": {
+      "fr": "Utilitaires réseau, sécurité et développement, sans aucun service tiers",
+      "en": "Network, security and developer utilities, with no third-party service"
+    },
+    "deploy": {
+      "docker": {
+        "image": "corentinth/it-tools",
+        "tag": "2024.10.22-7ca5933",
+        "ports": [
+          {
+            "container": 80,
+            "key": "port"
+          }
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 60
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port web",
+            "en": "Web port"
+          },
+          "default": 8082,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "lxc": {
+        "cores": 1,
+        "memoryMiB": 512,
+        "diskGiB": 8
+      },
+      "url": "http://{{host}}:{{param.port}}"
+    }
+  },
+  {
+    "moduleId": "jellyfin",
+    "edition": "homelab",
+    "singleton": false,
+    "icon": "film",
+    "category": "media",
+    "name": {
+      "fr": "Jellyfin",
+      "en": "Jellyfin"
+    },
+    "description": {
+      "fr": "Supervision des lectures en direct, du transcodage, des bibliothèques et des tâches planifiées de serveurs Jellyfin",
+      "en": "Monitoring of live playback, transcoding, libraries and scheduled tasks on Jellyfin servers"
+    },
+    "deploy": {
+      "docker": {
+        "image": "jellyfin/jellyfin",
+        "tag": "latest",
+        "ports": [
+          {
+            "container": 8096,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "path": "/config"
+          },
+          {
+            "name": "cache",
+            "path": "/cache"
+          }
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port publié sur l'hôte",
+            "en": "Port published on the host"
+          },
+          "default": 8096,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "draft": true,
+      "manual": {
+        "fr": "Terminez l'assistant de démarrage de Jellyfin, créez une clé d'API (Tableau de bord → Clés API), puis saisissez-la dans l'instance (créée désactivée). Aucun dossier média n'est monté : ajoutez-les en recréant le conteneur.",
+        "en": "Finish Jellyfin's startup wizard, create an API key (Dashboard → API Keys), then enter it in the instance (created disabled). No media folder is mounted: add them by recreating the container."
+      },
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "baseUrl": "http://{{host}}:{{param.port}}"
+      }
+    }
+  },
+  {
+    "moduleId": "mongodb-manager",
+    "edition": "pro",
+    "singleton": false,
+    "icon": "database",
+    "category": "database",
+    "name": {
+      "fr": "MongoDB Manager",
+      "en": "MongoDB Manager"
+    },
+    "description": {
+      "fr": "Supervision, exploration des données, gestion des index et diagnostic de performance d'instances MongoDB (standalone ou replica set)",
+      "en": "Monitoring, data exploration, index management and performance diagnostics for MongoDB instances (standalone or replica set)"
+    },
+    "deploy": {
+      "windows": {
+        "installer": {
+          "url": "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.40-signed.msi",
+          "sha256": "0c6ce2da319506974b2615b44cbfed745ee317b4041a41c69d82beabab393c29",
+          "type": "msi",
+          "args": [
+            "ADDLOCAL=ServerService",
+            "SHOULD_INSTALL_COMPASS=0"
+          ]
+        },
+        "detect": [
+          "MongoDB"
+        ],
+        "services": [
+          "MongoDB"
+        ],
+        "openPorts": [
+          "port"
+        ],
+        "setup": [
+          "$d = Join-Path $env:TEMP ('ologicos-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $d | Out-Null\ntry {\n$z = Join-Path $d 'mongosh.zip'\nInvoke-WebRequest -UseBasicParsing -Uri 'https://github.com/mongodb-js/mongosh/releases/download/v2.14.4/mongosh-2.14.4-win32-x64.zip' -OutFile $z\nif ((Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ne '9B7123C2992A289632D0F15AD4D2C16DC71D2208A86E953D17AFDE5EB85FD7BF') { throw 'empreinte de mongosh inattendue' }\nExpand-Archive -LiteralPath $z -DestinationPath $d\n$m = (Get-ChildItem -Path $d -Recurse -Filter 'mongosh.exe' | Select-Object -First 1).FullName\n$env:OL_PW = {{secret.password}}\n$js = \"db.getSiblingDB('admin').createUser({user:'admin',pwd:process.env.OL_PW,roles:['root']})\"\n$n = 0\ndo { Start-Sleep -Seconds 2; & $m --quiet --port 27017 --eval 'db.runCommand({ping:1}).ok' | Out-Null; $n++ } while ($LASTEXITCODE -ne 0 -and $n -lt 30)\n& $m --quiet --port 27017 --eval $js\n} finally { $env:OL_PW = $null; Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }",
+          "$p = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\MongoDB').ImagePath\nif ($p -notmatch '--config\\s+\"([^\"]+)\"') { throw 'configuration MongoDB introuvable' }\n$f = $Matches[1]\n$t = [IO.File]::ReadAllText($f)\n$t = $t -replace '(?m)^( *)port:.*$', ('${1}port: ' + {{param.port}}) -replace '(?m)^( *)bindIp:.*$', '${1}bindIp: 0.0.0.0'\n$t = $t.TrimEnd() + \"`r`n`r`nsecurity:`r`n  authorization: enabled`r`n\"\n[IO.File]::WriteAllText($f, $t)\nRestart-Service -Name 'MongoDB'"
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        }
+      },
+      "docker": {
+        "image": "mongo",
+        "tag": "{{param.version}}",
+        "ports": [
+          {
+            "container": 27017,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/data/db"
+          }
+        ],
+        "env": {
+          "MONGO_INITDB_ROOT_USERNAME": "admin",
+          "MONGO_INITDB_ROOT_PASSWORD": "{{secret.password}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 90
+        }
+      },
+      "native": {
+        "apt": {
+          "preInstall": [
+            "set -e; rm -f /etc/apt/sources.list.d/mongodb-org*.list; V={{param.version}}; . /etc/os-release; case \"$ID_LIKE $ID\" in *ubuntu*) F=ubuntu; CN=${UBUNTU_CODENAME:-$VERSION_CODENAME}; ALT='noble jammy'; C=multiverse;; *) F=debian; CN=$VERSION_CODENAME; ALT='trixie bookworm bullseye'; C=main;; esac; R=https://repo.mongodb.org/apt/$F; A=$(dpkg --print-architecture); ok() { curl -fsSL \"$R/dists/$1/mongodb-org/$V/$C/binary-$A/Packages.gz\" 2>/dev/null | gzip -dc 2>/dev/null | grep -q \"^Package: mongodb-org$\"; }; install -d -m 0755 /usr/share/keyrings; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl gnupg; ok \"$CN\" || { for a in $ALT; do if ok \"$a\"; then echo \"distribution $CN sans paquet mongodb-org dans le dépôt officiel MongoDB : utilisation de $a\"; CN=$a; break; fi; done; }; ok \"$CN\" || { echo \"MongoDB $V indisponible sur le dépôt officiel pour cette distribution\"; exit 1; }; curl -fsSL https://www.mongodb.org/static/pgp/server-$V.asc | gpg --dearmor --yes -o /usr/share/keyrings/mongodb-server.gpg; echo \"deb [ signed-by=/usr/share/keyrings/mongodb-server.gpg ] $R $CN/mongodb-org/$V $C\" > /etc/apt/sources.list.d/mongodb-org.list"
+          ],
+          "packages": [
+            "mongodb-org"
+          ]
+        },
+        "dnf": {
+          "preInstall": [
+            "set -e; rm -f /etc/yum.repos.d/mongodb-org*.repo; V={{param.version}}; . /etc/os-release; case \"$ID\" in amzn) Q=amazon/2023;; *) M=$(rpm -E %rhel 2>/dev/null); case \"$M\" in 8|9) ;; *) M=9;; esac; Q=redhat/$M;; esac; printf '[mongodb-org]\\nname=MongoDB Repository\\nbaseurl=https://repo.mongodb.org/yum/%s/mongodb-org/%s/%s/\\ngpgcheck=1\\nenabled=1\\ngpgkey=https://pgp.mongodb.com/server-%s.asc\\n' \"$Q\" \"$V\" \"$(uname -m)\" \"$V\" > /etc/yum.repos.d/mongodb-org.repo"
+          ],
+          "packages": [
+            "mongodb-org"
+          ]
+        },
+        "detect": "mongod",
+        "services": [
+          "mongod"
+        ],
+        "setup": [
+          "P={{param.port}}; sed -i -E \"s/^( *)bindIp:.*/\\1bindIp: 0.0.0.0/; s/^( *)port:.*/\\1port: $P/\" /etc/mongod.conf && systemctl restart mongod",
+          "P={{param.port}}; i=0; until mongosh --quiet --port \"$P\" --eval 'db.runCommand({ping:1})' >/dev/null 2>&1; do i=$((i+1)); [ $i -gt 30 ] && exit 1; sleep 2; done; PW={{secret.password}} mongosh --quiet --port \"$P\" --eval \"db.getSiblingDB('admin').createUser({user:'admin',pwd:process.env.PW,roles:['root']})\"",
+          "grep -q '^security:' /etc/mongod.conf || printf '\\nsecurity:\\n  authorization: enabled\\n' >> /etc/mongod.conf; systemctl restart mongod"
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        }
+      },
+      "params": [
+        {
+          "key": "version",
+          "type": "select",
+          "label": {
+            "fr": "Version de MongoDB",
+            "en": "MongoDB version"
+          },
+          "options": [
+            "7.0",
+            "8.0",
+            "9.0"
+          ],
+          "default": "8.0"
+        },
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port publié sur l'hôte",
+            "en": "Port published on the host"
+          },
+          "default": 27017,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "generated": [
+        {
+          "key": "password",
+          "kind": "password",
+          "length": 24
+        }
+      ],
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "connectionUri": "mongodb://admin:{{secret.password}}@{{host}}:{{param.port}}/?authSource=admin"
+      }
+    }
+  },
+  {
+    "moduleId": "mysql-manager",
+    "edition": "pro",
+    "singleton": false,
+    "icon": "database",
+    "category": "database",
+    "name": {
+      "fr": "MySQL / MariaDB Manager",
+      "en": "MySQL / MariaDB Manager"
+    },
+    "description": {
+      "fr": "Supervision, verrous InnoDB, requêtes lentes, processus, maintenance des tables et exploration SQL sécurisée de serveurs MySQL 8/9 et MariaDB 10.5 à 11",
+      "en": "Monitoring, InnoDB locks, slow queries, processes, table maintenance and safe SQL exploration for MySQL 8/9 and MariaDB 10.5 to 11 servers"
+    },
+    "deploy": {
+      "windows": {
+        "installer": {
+          "url": "https://archive.mariadb.org/mariadb-11.8.10/winx64-packages/mariadb-11.8.10-winx64.msi",
+          "sha256": "a583ba9b017c68b366ca807adc2490269e8037c1b21f3520ae4001a0f7f105ff",
+          "type": "msi",
+          "args": [
+            "SERVICENAME=MariaDB",
+            "PORT={{param.port}}",
+            "PASSWORD={{secret.password}}",
+            "ALLOWREMOTEROOTACCESS=1",
+            "UTF8=1"
+          ]
+        },
+        "detect": [
+          "MariaDB",
+          "MySQL"
+        ],
+        "services": [
+          "MariaDB"
+        ],
+        "openPorts": [
+          "port"
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        }
+      },
+      "docker": {
+        "image": "mysql",
+        "tag": "8.4",
+        "ports": [
+          {
+            "container": 3306,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/var/lib/mysql"
+          }
+        ],
+        "env": {
+          "MYSQL_ROOT_PASSWORD": "{{secret.password}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 180
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port publié sur l'hôte",
+            "en": "Port published on the host"
+          },
+          "default": 3306,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "generated": [
+        {
+          "key": "password",
+          "kind": "password",
+          "length": 24
+        }
+      ],
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "host": "{{host}}",
+        "port": "{{param.port}}",
+        "username": "root",
+        "password": "{{secret.password}}",
+        "sslEnabled": false,
+        "ignoreSslErrors": true
+      },
+      "native": {
+        "apt": {
+          "packages": [
+            "mariadb-server"
+          ]
+        },
+        "dnf": {
+          "packages": [
+            "mariadb-server"
+          ]
+        },
+        "detect": "mariadbd",
+        "services": [
+          "mariadb"
+        ],
+        "setup": [
+          "d=/etc/mysql/mariadb.conf.d; [ -d \"$d\" ] || d=/etc/my.cnf.d; printf '[mysqld]\\nbind-address=0.0.0.0\\nport=%s\\n' {{param.port}} > \"$d/99-ologicos.cnf\" && systemctl restart mariadb",
+          "mysql -e \"CREATE USER IF NOT EXISTS 'ologicos'@'%' IDENTIFIED BY {{secret.password}}; GRANT ALL PRIVILEGES ON *.* TO 'ologicos'@'%' WITH GRANT OPTION; FLUSH PRIVILEGES;\""
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        },
+        "instanceMap": {
+          "username": "ologicos"
+        }
+      }
+    }
+  },
+  {
+    "moduleId": "oracle-manager",
+    "edition": "enterprise",
+    "singleton": false,
+    "icon": "database",
+    "category": "database",
+    "name": {
+      "fr": "Oracle Manager",
+      "en": "Oracle Manager"
+    },
+    "description": {
+      "fr": "Supervision (sessions, tablespaces, blocages, SQL coûteux), console SQL et source de données pour les bases Oracle Database",
+      "en": "Monitoring (sessions, tablespaces, blocking, costly SQL), SQL console and data source for Oracle Database"
+    },
+    "deploy": {
+      "lxc": {
+        "cores": 2,
+        "memoryMiB": 4096,
+        "diskGiB": 32
+      },
+      "docker": {
+        "image": "gvenzl/oracle-free",
+        "tag": "23-slim",
+        "ports": [
+          {
+            "container": 1521,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/opt/oracle/oradata"
+          }
+        ],
+        "env": {
+          "ORACLE_PASSWORD": "{{secret.password}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 300
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port publié sur l'hôte",
+            "en": "Port published on the host"
+          },
+          "default": 1521,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "eula",
+          "type": "boolean",
+          "required": true,
+          "label": {
+            "fr": "Licence Oracle Database Free",
+            "en": "Oracle Database Free license"
+          },
+          "consent": {
+            "fr": "J'accepte les conditions d'utilisation d'Oracle Database Free (Oracle Free Use Terms and Conditions).",
+            "en": "I accept the Oracle Database Free license terms (Oracle Free Use Terms and Conditions)."
+          }
+        }
+      ],
+      "generated": [
+        {
+          "key": "password",
+          "kind": "password",
+          "length": 24
+        }
+      ],
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "host": "{{host}}",
+        "port": "{{param.port}}",
+        "serviceName": "FREEPDB1",
+        "username": "system",
+        "password": "{{secret.password}}"
+      }
+    }
+  },
+  {
+    "moduleId": "plex",
+    "edition": "homelab",
+    "singleton": false,
+    "icon": "film",
+    "category": "media",
+    "name": {
+      "fr": "Plex Media Server",
+      "en": "Plex Media Server"
+    },
+    "description": {
+      "fr": "Supervision des lectures en direct, du transcodage, des bibliothèques et de la maintenance de serveurs Plex Media Server",
+      "en": "Live playback, transcoding, library and maintenance monitoring for Plex Media Server instances"
+    },
+    "deploy": {
+      "docker": {
+        "image": "plexinc/pms-docker",
+        "tag": "latest",
+        "ports": [
+          {
+            "container": 32400,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "path": "/config"
+          },
+          {
+            "name": "transcode",
+            "path": "/transcode"
+          }
+        ],
+        "env": {
+          "PLEX_CLAIM": "{{param.claim}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port publié sur l'hôte",
+            "en": "Port published on the host"
+          },
+          "default": 32400,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "claim",
+          "type": "string",
+          "label": {
+            "fr": "Jeton de revendication Plex (facultatif, plex.tv/claim, valable 4 min)",
+            "en": "Plex claim token (optional, plex.tv/claim, valid 4 min)"
+          },
+          "pattern": "^(claim-[A-Za-z0-9_-]{10,40})?$"
+        }
+      ],
+      "draft": true,
+      "manual": {
+        "fr": "Associez le serveur à votre compte Plex (jeton de revendication ou assistant web), récupérez le jeton X-Plex-Token, puis saisissez-le dans l'instance (créée désactivée). Aucun dossier média n'est monté.",
+        "en": "Link the server to your Plex account (claim token or web wizard), get the X-Plex-Token, then enter it in the instance (created disabled). No media folder is mounted."
+      },
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "baseUrl": "http://{{host}}:{{param.port}}"
+      }
+    }
+  },
+  {
+    "moduleId": "postgres-manager",
+    "edition": "pro",
+    "singleton": false,
+    "icon": "database",
+    "category": "database",
+    "name": {
+      "fr": "PostgreSQL Manager",
+      "en": "PostgreSQL Manager"
+    },
+    "description": {
+      "fr": "Supervision, verrous, requêtes lentes, sessions, maintenance et exploration SQL sécurisée de serveurs PostgreSQL 13 à 17+",
+      "en": "Monitoring, locks, slow queries, sessions, maintenance and safe SQL exploration for PostgreSQL 13 to 17+ servers"
+    },
+    "deploy": {
+      "docker": {
+        "image": "postgres",
+        "tag": "16",
+        "ports": [
+          {
+            "container": 5432,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/var/lib/postgresql/data"
+          }
+        ],
+        "env": {
+          "POSTGRES_USER": "postgres",
+          "POSTGRES_PASSWORD": "{{secret.password}}",
+          "POSTGRES_DB": "postgres"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 90
+        }
+      },
+      "native": {
+        "apt": {
+          "packages": [
+            "postgresql"
+          ]
+        },
+        "dnf": {
+          "packages": [
+            "postgresql-server"
+          ]
+        },
+        "detect": [
+          "pg_lsclusters",
+          "postgresql-setup"
+        ],
+        "setup": [
+          "set -e; D=$(ls -d /etc/postgresql/*/main 2>/dev/null | tail -n 1); [ -n \"$D\" ] || { postgresql-setup --initdb; D=/var/lib/pgsql/data; }; P={{param.port}}; sed -i -E \"s/^#?listen_addresses.*/listen_addresses = '*'/; s/^#?port *=.*/port = $P/\" \"$D/postgresql.conf\"; grep -q ologicos \"$D/pg_hba.conf\" || printf 'host all all 0.0.0.0/0 scram-sha-256 # ologicos\\n' >> \"$D/pg_hba.conf\"; systemctl enable postgresql; systemctl restart postgresql",
+          "P={{param.port}}; i=0; until su postgres -c \"psql -p $P -qAtc 'select 1'\" >/dev/null 2>&1; do i=$((i+1)); [ $i -gt 30 ] && exit 1; sleep 2; done; PW={{secret.password}} su -m postgres -c \"psql -p $P -qAt -v ON_ERROR_STOP=1 -c \\\"ALTER USER postgres PASSWORD '\\$PW'\\\"\""
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port publié sur l'hôte",
+            "en": "Port published on the host"
+          },
+          "default": 5432,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "generated": [
+        {
+          "key": "password",
+          "kind": "password",
+          "length": 24
+        }
+      ],
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "host": "{{host}}",
+        "port": "{{param.port}}",
+        "defaultDatabase": "postgres",
+        "username": "postgres",
+        "password": "{{secret.password}}",
+        "sslMode": "prefer"
+      }
+    }
+  },
+  {
+    "moduleId": "qbittorrent",
+    "edition": "homelab",
+    "singleton": false,
+    "icon": "download",
+    "category": "media",
+    "name": {
+      "fr": "qBittorrent",
+      "en": "qBittorrent"
+    },
+    "description": {
+      "fr": "Supervision et pilotage de clients qBittorrent (WebUI API v2) : débits, torrents, mode vitesse alternative, ajout et contrôle",
+      "en": "Monitor and control qBittorrent clients (WebUI API v2): speeds, torrents, alternative speed mode, adding and managing downloads"
+    },
+    "deploy": {
+      "docker": {
+        "image": "lscr.io/linuxserver/qbittorrent",
+        "tag": "latest",
+        "ports": [
+          {
+            "container": 8080,
+            "key": "port"
+          },
+          {
+            "container": 6881,
+            "key": "torrentPort",
+            "protocol": "tcp"
+          },
+          {
+            "container": 6881,
+            "key": "torrentPort",
+            "protocol": "udp"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "path": "/config"
+          },
+          {
+            "name": "downloads",
+            "path": "/downloads"
+          }
+        ],
+        "env": {
+          "PUID": "1000",
+          "PGID": "1000",
+          "WEBUI_PORT": "8080"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port de l'interface web",
+            "en": "Web UI port"
+          },
+          "default": 8080,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "torrentPort",
+          "type": "number",
+          "label": {
+            "fr": "Port d'échange torrent (TCP/UDP)",
+            "en": "Torrent port (TCP/UDP)"
+          },
+          "default": 6881,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "draft": true,
+      "manual": {
+        "fr": "qBittorrent génère un mot de passe temporaire au premier démarrage : lisez-le dans les journaux du conteneur, connectez-vous (utilisateur admin), définissez votre mot de passe, puis saisissez-le dans l'instance (créée désactivée).",
+        "en": "qBittorrent generates a temporary password on first start: read it in the container logs, sign in (user admin), set your own password, then enter it in the instance (created disabled)."
+      },
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "baseUrl": "http://{{host}}:{{param.port}}",
+        "username": "admin"
+      }
+    }
+  },
+  {
+    "moduleId": "seaweedfs",
+    "edition": "homelab",
+    "singleton": false,
+    "icon": "database",
+    "category": "storage",
+    "name": {
+      "fr": "SeaweedFS",
+      "en": "SeaweedFS"
+    },
+    "description": {
+      "fr": "Stockage objet distribué : supervision, identités S3, buckets, volumes et installation Docker ou native.",
+      "en": "Distributed object storage: monitoring, S3 identities, buckets, volumes and Docker or native install."
+    },
+    "deploy": {
+      "docker": {
+        "image": "chrislusf/seaweedfs",
+        "tag": "{{param.tag}}",
+        "ports": [
+          {
+            "container": 9333,
+            "key": "masterPort"
+          },
+          {
+            "container": 8888,
+            "key": "filerPort"
+          },
+          {
+            "container": 8333,
+            "key": "s3Port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/data"
+          }
+        ],
+        "command": [
+          "server",
+          "-dir=/data",
+          "-filer",
+          "-s3",
+          "-ip.bind=0.0.0.0"
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "masterPort",
+          "timeoutSec": 120
+        }
+      },
+      "params": [
+        {
+          "key": "tag",
+          "type": "select",
+          "label": {
+            "fr": "Version",
+            "en": "Version"
+          },
+          "options": [
+            "latest",
+            "3.80"
+          ],
+          "default": "latest"
+        },
+        {
+          "key": "masterPort",
+          "type": "number",
+          "label": {
+            "fr": "Port maître",
+            "en": "Master port"
+          },
+          "default": 9333,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "filerPort",
+          "type": "number",
+          "label": {
+            "fr": "Port filer",
+            "en": "Filer port"
+          },
+          "default": 8888,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "s3Port",
+          "type": "number",
+          "label": {
+            "fr": "Port S3",
+            "en": "S3 port"
+          },
+          "default": 8333,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "instanceMap": {
+        "masterUrl": "http://{{host}}:{{param.masterPort}}",
+        "filerUrl": "http://{{host}}:{{param.filerPort}}",
+        "s3Endpoint": "http://{{host}}:{{param.s3Port}}",
+        "deployMode": "external"
+      }
+    }
+  },
+  {
+    "moduleId": "sqlserver-manager",
+    "edition": "pro",
+    "singleton": false,
+    "icon": "database",
+    "category": "database",
+    "name": {
+      "fr": "SQL Server Manager",
+      "en": "SQL Server Manager"
+    },
+    "description": {
+      "fr": "Supervision, performance (DMV), sauvegardes, index, activité et SQL Server Agent d'instances Microsoft SQL Server",
+      "en": "Monitoring, performance (DMVs), backups, indexes, activity and SQL Server Agent for Microsoft SQL Server instances"
+    },
+    "deploy": {
+      "lxc": {
+        "cores": 2,
+        "memoryMiB": 4096,
+        "diskGiB": 16
+      },
+      "docker": {
+        "image": "mcr.microsoft.com/mssql/server",
+        "tag": "2022-latest",
+        "ports": [
+          {
+            "container": 1433,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/var/opt/mssql"
+          }
+        ],
+        "env": {
+          "ACCEPT_EULA": "Y",
+          "MSSQL_PID": "Developer",
+          "MSSQL_SA_PASSWORD": "{{secret.password}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 180
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port publié sur l'hôte",
+            "en": "Port published on the host"
+          },
+          "default": 1433,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "eula",
+          "type": "boolean",
+          "required": true,
+          "label": {
+            "fr": "Licence SQL Server (EULA)",
+            "en": "SQL Server license (EULA)"
+          },
+          "consent": {
+            "fr": "J'accepte le contrat de licence de Microsoft SQL Server (édition Developer, hors production).",
+            "en": "I accept the Microsoft SQL Server license agreement (Developer edition, non-production)."
+          }
+        }
+      ],
+      "generated": [
+        {
+          "key": "password",
+          "kind": "password",
+          "length": 24
+        }
+      ],
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "host": "{{host}}",
+        "port": "{{param.port}}",
+        "username": "sa",
+        "password": "{{secret.password}}",
+        "encrypt": true,
+        "trustServerCertificate": true
+      }
+    }
+  },
+  {
+    "moduleId": "wordpress",
+    "edition": "homelab",
+    "singleton": false,
+    "icon": "globe",
+    "category": "operations",
+    "name": {
+      "fr": "WordPress",
+      "en": "WordPress"
+    },
+    "description": {
+      "fr": "Gérez et surveillez des sites WordPress via leur API REST native : articles, brouillons, commentaires, extensions, santé et latence.",
+      "en": "Manage and monitor WordPress sites through their native REST API: posts, drafts, comments, plugins, health and latency."
+    },
+    "deploy": {
+      "compose": {
+        "yaml": "services:\n  wordpress:\n    image: wordpress:7.2-php8.5-apache\n    restart: unless-stopped\n    environment:\n      WORDPRESS_DB_HOST: database\n      WORDPRESS_DB_USER: wordpress\n      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}\n      WORDPRESS_DB_NAME: wordpress\n    ports:\n      - \"${PORT}:80\"\n    volumes:\n      - site:/var/www/html\n    depends_on:\n      - database\n  database:\n    image: mariadb:11.8\n    restart: unless-stopped\n    environment:\n      MARIADB_DATABASE: wordpress\n      MARIADB_USER: wordpress\n      MARIADB_PASSWORD: ${DB_PASSWORD}\n      MARIADB_RANDOM_ROOT_PASSWORD: \"1\"\n    volumes:\n      - database:/var/lib/mysql\nvolumes:\n  site:\n  database:\n",
+        "env": {
+          "PORT": "{{param.port}}",
+          "DB_PASSWORD": "{{secret.dbPassword}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 300
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port web",
+            "en": "Web port"
+          },
+          "default": 8080,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "generated": [
+        {
+          "key": "dbPassword",
+          "kind": "password",
+          "length": 32
+        }
+      ],
+      "lxc": {
+        "cores": 2,
+        "memoryMiB": 2048,
+        "diskGiB": 16
+      },
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "baseUrl": "http://{{host}}:{{param.port}}",
+        "username": "admin"
+      },
+      "username": "wordpress",
+      "draft": true,
+      "manual": {
+        "fr": "Ouvrez WordPress sans attendre et terminez l'assistant d'installation. Créez ensuite un mot de passe d'application (Comptes → Profil) et reportez-le, avec votre identifiant, dans l'instance avant de l'activer.",
+        "en": "Open WordPress right away and complete the setup wizard. Then create an application password (Users → Profile) and enter it, with your username, in the instance before enabling it."
+      }
+    }
+  }
+]

@@ -385,18 +385,6 @@ test('stacks-store : secrets chiffrés en base, masqués en lecture, déchiffré
   assert.equal((await loadStack(ctx, inst, 'demo', { decrypt: true })).env[0].value, 'DB-PASSWORD-1');
 });
 
-test('modèles : catalogue lisible et chaque modèle est un Compose valide', async () => {
-  const { call, admin } = await setup();
-  const { templates } = (await call('GET', '/templates', admin)).json();
-  assert.ok(templates.length >= 9);
-  assert.ok(templates.some((t) => t.id === 'mongodb'));
-  const policy = { roots: ['/var/lib/docker/volumes'], allowSocket: true, allowHostNetwork: false };
-  for (const t of templates) {
-    const vars = Object.fromEntries(t.variables.map((x) => [x.key, x.default || 'x']));
-    assert.doesNotThrow(() => parseCompose(t.composeYaml, { stackName: t.id, vars, policy }), t.id);
-  }
-});
-
 test('MCP : prune — estimation sans effet, confirm obligatoire, kind en liste blanche', async () => {
   const { dock, url, id } = await setup();
   const c = new Client({ name: 't', version: '1' });

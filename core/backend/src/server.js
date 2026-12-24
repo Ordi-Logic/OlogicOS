@@ -21,7 +21,7 @@ import { createBus } from './events/bus.js';
 import { createInstancesRepo, createModuleDefinitionsRepo } from './repos/instances.js';
 import { createInstancesService } from './instances/service.js';
 import { coreModuleRoutes } from './instances/routes.js';
-import { instanceDeployRoutes } from './instances/deploy-routes.js';
+import { createDeploymentsFacade } from './instances/deploy-facade.js';
 import { createInstanceDeployer } from './instances/deploy.js';
 import { loadModules } from './module-loader/index.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
@@ -222,7 +222,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const vault = repos.vault ? createVaultService({ repo: repos.vault, crypto, instances: repos.instances, registry, hooks: vaultHooks, log: app.log }) : null;
     // Satellites : registre créé tôt (le service d'instances valide `satelliteId`), hub Socket.io attaché plus bas avec la passerelle.
     const satService = repos.satellites ? createSatellitesService({ repo: repos.satellites }) : null;
-    let satelliteHub = null; let satelliteDeployer = null; let instanceDeployer = null; let satelliteCascade = null; let modulesSync = null; let satelliteListener = null;
+    let satelliteHub = null; let satelliteDeployer = null; let satelliteCascade = null; let modulesSync = null; let satelliteListener = null;
     let dbGateway = null; let clusterCoordinator = null;
     const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService, isNodeOnline: (id) => satelliteHub?.isOnline(id) === true });
     let scheduler = null;
@@ -302,7 +302,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     let storage = null;
     let updater = null; let moduleCatalog = null;
     let gateway = null;
-    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub, getSatelliteDeployer: () => satelliteDeployer, getInstanceDeployer: () => instanceDeployer, getCluster: () => clusterCoordinator, hasLicenseFeature: (f) => license?.hasFeature(f) === true });
+    const toolRuntime = createToolRuntime({ registry, service, repos, bus, config, log: app.log, getHealth, getPerformance, getIntegrations: () => integrations?.service ?? null, getStorage: () => storage, getUpdater: () => updater, getAlerts: () => alerts, getLicense: () => license, getVault: () => vault, getVaultAudit: () => repos.vaultAudit ?? null, getRemote: () => satelliteHub, getSatelliteDeployer: () => satelliteDeployer, getCluster: () => clusterCoordinator, hasLicenseFeature: (f) => license?.hasFeature(f) === true });
     if (repos.integrations) {
       integrations = createIntegrations({ db: injectedDb, repo: repos.integrations, crypto, connectors, toolRuntime, bus, log: app.log, factories: integrationFactories });
       await integrations.ready();
@@ -364,9 +364,15 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const exposure = injectedDb ? createExposureService({ registry, listInstances: service.list, store: createMongoIntentStore(injectedDb), bus, corePort: config.publicPort ?? config.port,
       nodeAddress: async (nodeId) => (nodeId === null ? detectNodeAddress({ advertise: config.advertiseHost }) : (await satService?.get(nodeId))?.hostInfo?.address ?? null) }) : null;
     exposureRef = exposure;
+    // Déploiement d'applications : exposé au catalogue d'applications par `ctx.deployments` (permission `deployments:manage`).
+    const instanceDeployer = createInstanceDeployer({
+      registry, instances: service, connectors, log: app.log, vault, license,
+      sshFederation: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
+      dockerFederation: createDockerFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
+    });
     if (setup) await moduleCatalog?.relocate(); // démarrage réel seulement (jamais un serveur de test)
     await loadModules({
-      moduleCatalog, exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
+      moduleCatalog, deployments: createDeploymentsFacade({ deployer: instanceDeployer, registry }), exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
@@ -398,14 +404,6 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       });
     }
     const vaultAudit = repos.vaultAudit;
-    // Déploiement d'instances de module (recette `deploy` du manifeste) sur un hôte Docker ou Linux déclaré.
-    instanceDeployer = createInstanceDeployer({
-      registry, instances: service, connectors, bus, log: app.log, vault, license,
-      sshFederation: createSshFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
-      dockerFederation: createDockerFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
-      emitProgress: (p) => { const { userId, ...pub } = p; if (userId) gateway?.io?.to(`user:${userId}`).emit('instances.deploy.progress', pub); },
-    });
-    await app.register(instanceDeployRoutes, { deployer: instanceDeployer });
     if (exposureRef) await app.register(exposureRoutes, { exposure: exposureRef, service });
     await app.register(coreModuleRoutes, {
       registry, service,

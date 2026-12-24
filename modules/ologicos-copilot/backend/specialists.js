@@ -28,7 +28,7 @@ const DEFAULTS = Object.freeze({
   },
   infra: {
     id: 'infra', icon: 'server', recipeIds: ['provision-test-service'], categories: ['virtualization', 'infrastructure', 'system', 'hardware', 'storage', 'admin'],
-    moduleIds: ['proxmox-ve', 'docker-manager', 'linux-host-monitor', 'windows', 'server-oob', 'truenas', 'ceph', 'ssh-bastion', 'nodejs-pm2'],
+    moduleIds: ['proxmox-ve', 'docker-manager', 'linux-host-monitor', 'windows', 'app-catalog', 'server-oob', 'truenas', 'ceph', 'ssh-bastion', 'nodejs-pm2'],
     prompt: [
       'Specialist role: infrastructure, virtualisation and containers expert.',
       'Scope: Proxmox VE (nodes, VMs, LXC, storage, tasks), Docker/Portainer, Kubernetes, CPU/RAM/disk capacity, Linux and Windows hosts (services, event logs, pending updates, pending reboots), out-of-band management and storage arrays.',

@@ -103,9 +103,9 @@ export interface Manifest {
   mcp?: { tools?: { name: string; description: string; readOnly?: boolean; destructive?: boolean; adminOnly?: boolean; internal?: boolean }[] };
   /** Services publiables derrière un reverse proxy (registre d'exposition du cœur). */
   exposes?: { id: string }[];
-  /** Recette de déploiement (service installé sur un hôte Docker/Linux puis instance créée automatiquement). */
-  deploy?: { params?: Array<import('./apps/instanceDeployApi').DeployParam>; docker?: object; native?: { apt?: object; dnf?: object; script?: string } };
-  ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object; pocket?: PocketManifest; fileOpener?: FileOpenerManifest };
+  /** Recette de déploiement, exécutée par le module qui déclare `ui.appDeployer`. */
+  deploy?: object;
+  ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object; pocket?: PocketManifest; fileOpener?: FileOpenerManifest; appDeployer?: boolean };
 }
 
 /** `ui.fileOpener` du manifeste : fichiers que le Workspace du module sait ouvrir. */

@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/session';
 import { useInstances, useModules } from '../sdk/data';
-import { useOpenInstanceCreator, useOpenInstanceDeployer, useOpenInstanceEditor } from '../sdk/instanceCreator';
+import { useAppDeployer } from '../sdk/appDeployer';
+import { useOpenInstanceCreator, useOpenInstanceEditor } from '../sdk/instanceCreator';
 import { useIsPocket } from '../shell/pocket/context';
 import { IconButton, inputClass } from './ui';
 
@@ -31,12 +32,12 @@ export function InstancePicker({ moduleId, value, onChange, allowAll = false, al
   const pocket = useIsPocket();
   const openCreator = useOpenInstanceCreator();
   const openEditor = useOpenInstanceEditor();
-  const openDeployer = useOpenInstanceDeployer();
+  const deployer = useAppDeployer();
   const mod = modules.find((m) => m.id === moduleId);
   const singleton = mod?.manifest?.singleton === true;
   // Vue Pocket : pas de fenêtres, donc pas de modale de création à ouvrir.
   const canCreate = allowCreate && isAdmin && !pocket && !isLoading && !(singleton && data.length > 0);
-  const canDeploy = canCreate && mod?.status === 'loaded' && !!mod.manifest?.deploy;
+  const canDeploy = canCreate && !!deployer && mod?.status === 'loaded' && !!mod.manifest?.deploy;
   const selected = value ? data.find((i) => i.id === value) : undefined;
   const canConfigure = allowConfigure && isAdmin && !pocket && !!selected;
   const select = (
@@ -46,7 +47,7 @@ export function InstancePicker({ moduleId, value, onChange, allowAll = false, al
       className={`${inputClass} ${canConfigure ? 'min-w-0 flex-1' : ''} ${className}`}
       value={value ?? ''}
       disabled={isLoading}
-      onChange={(e) => (e.target.value === CREATE ? openCreator(moduleId) : e.target.value === DEPLOY ? openDeployer(moduleId) : onChange(e.target.value || undefined))}
+      onChange={(e) => (e.target.value === CREATE ? openCreator(moduleId) : e.target.value === DEPLOY ? deployer?.open(moduleId) : onChange(e.target.value || undefined))}
     >
       {allowAll ? <option value="">{t('widgets.allInstances')}</option> : !value && <option value="">{data.length ? '—' : t('widgets.noInstance')}</option>}
       {data.map((i) => <option key={i.id} value={i.id}>{i.name}{i.enabled ? '' : ' (off)'}</option>)}

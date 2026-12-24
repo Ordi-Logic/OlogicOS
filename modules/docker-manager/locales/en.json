@@ -323,8 +323,6 @@
     "valid": "Valid Compose — {{count}} service(s).",
     "invalid": "Invalid Compose.",
     "portsUsed": "Published ports",
-    "useTemplate": "Use this template",
-    "needsSocket": "Requires \"Allow Docker socket mount\" on the instance.",
     "pullProgress": "Pull progress",
     "waiting": "Waiting for the deployment to start…",
     "success": "Deployment complete.",
@@ -343,7 +341,10 @@
       "done": "Done",
       "error": "Error",
       "rollback": "Restoring the previous container"
-    }
+    },
+    "catalogMoved": "Ready-to-use templates are now in the Application catalog.",
+    "catalogMissing": "Ready-to-use templates are in the Application catalog, which is not available for your account.",
+    "openCatalog": "Open the catalog"
   },
   "warnings": {
     "port_in_use": "Port already published on the host."

@@ -1,0 +1,461 @@
+[
+  {
+    "id": "adminer",
+    "name": {
+      "fr": "Adminer",
+      "en": "Adminer"
+    },
+    "description": {
+      "fr": "Interface web légère d'administration de bases de données.",
+      "en": "Lightweight web UI for database administration."
+    },
+    "icon": "database",
+    "category": "database",
+    "recipe": {
+      "docker": {
+        "image": "adminer",
+        "tag": "5",
+        "ports": [
+          {
+            "container": 8080,
+            "key": "port"
+          }
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 60
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port web",
+            "en": "Web port"
+          },
+          "default": 8081,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "url": "http://{{host}}:{{param.port}}"
+    }
+  },
+  {
+    "id": "dozzle",
+    "name": {
+      "fr": "Dozzle",
+      "en": "Dozzle"
+    },
+    "description": {
+      "fr": "Visualisation des journaux de conteneurs en temps réel.",
+      "en": "Real-time container log viewer."
+    },
+    "icon": "list",
+    "category": "monitoring",
+    "recipe": {
+      "compose": {
+        "yaml": "services:\n  dozzle:\n    image: amir20/dozzle:latest\n    restart: unless-stopped\n    ports:\n      - \"${PORT}:8080\"\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock:ro\n",
+        "env": {
+          "PORT": "{{param.port}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 60
+        },
+        "requiresDockerSocket": true
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port web",
+            "en": "Web port"
+          },
+          "default": 8888,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "url": "http://{{host}}:{{param.port}}",
+      "manual": {
+        "fr": "Dozzle n'a aucune authentification par défaut : limitez l'accès au port à un réseau de confiance.",
+        "en": "Dozzle has no authentication by default: restrict access to the port to a trusted network."
+      }
+    }
+  },
+  {
+    "id": "grafana",
+    "name": {
+      "fr": "Grafana",
+      "en": "Grafana"
+    },
+    "description": {
+      "fr": "Tableaux de bord et visualisation de métriques.",
+      "en": "Dashboards and metrics visualisation."
+    },
+    "icon": "activity",
+    "category": "monitoring",
+    "recipe": {
+      "docker": {
+        "image": "grafana/grafana-oss",
+        "tag": "latest",
+        "ports": [
+          {
+            "container": 3000,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/var/lib/grafana"
+          }
+        ],
+        "env": {
+          "GF_SECURITY_ADMIN_PASSWORD": "{{secret.password}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port web",
+            "en": "Web port"
+          },
+          "default": 3000,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "generated": [
+        {
+          "key": "password",
+          "kind": "password",
+          "length": 24
+        }
+      ],
+      "url": "http://{{host}}:{{param.port}}",
+      "username": "admin"
+    }
+  },
+  {
+    "id": "nginx-proxy-manager",
+    "name": {
+      "fr": "Nginx Proxy Manager",
+      "en": "Nginx Proxy Manager"
+    },
+    "description": {
+      "fr": "Reverse proxy avec interface web et certificats Let's Encrypt. Occupe les ports 80 et 443 de l'hôte.",
+      "en": "Reverse proxy with web UI and Let's Encrypt certificates. Uses ports 80 and 443 of the host."
+    },
+    "icon": "globe",
+    "category": "network",
+    "recipe": {
+      "compose": {
+        "yaml": "services:\n  npm:\n    image: jc21/nginx-proxy-manager:latest\n    restart: unless-stopped\n    ports:\n      - \"80:80\"\n      - \"443:443\"\n      - \"${ADMIN_PORT}:81\"\n    volumes:\n      - data:/data\n      - letsencrypt:/etc/letsencrypt\nvolumes:\n  data:\n  letsencrypt:\n",
+        "env": {
+          "ADMIN_PORT": "{{param.adminPort}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "adminPort",
+          "timeoutSec": 180
+        }
+      },
+      "params": [
+        {
+          "key": "adminPort",
+          "type": "number",
+          "label": {
+            "fr": "Port d'administration",
+            "en": "Admin port"
+          },
+          "default": 81,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "url": "http://{{host}}:{{param.adminPort}}",
+      "manual": {
+        "fr": "Ouvrez l'interface sans attendre et créez le compte administrateur : jusque-là, toute personne qui atteint ce port peut le faire.",
+        "en": "Open the web interface right away and create the administrator account: until then, anyone who can reach this port can do it."
+      }
+    }
+  },
+  {
+    "id": "ollama",
+    "name": {
+      "fr": "Ollama",
+      "en": "Ollama"
+    },
+    "description": {
+      "fr": "Serveur de modèles de langage locaux (LLM), API sur le port 11434. Modèles dans un volume persistant (CPU).",
+      "en": "Local large language model server, API on port 11434. Models are stored in a persistent volume (CPU)."
+    },
+    "icon": "cpu",
+    "category": "tools",
+    "recipe": {
+      "compose": {
+        "yaml": "services:\n  ollama:\n    image: ollama/ollama:latest\n    restart: unless-stopped\n    environment:\n      OLLAMA_HOST: 0.0.0.0:11434\n      OLLAMA_KEEP_ALIVE: ${KEEP_ALIVE}\n    ports:\n      - \"${BIND_ADDRESS}:${PORT}:11434\"\n    volumes:\n      - models:/root/.ollama\nvolumes:\n  models:\n",
+        "env": {
+          "PORT": "{{param.port}}",
+          "BIND_ADDRESS": "{{param.bindAddress}}",
+          "KEEP_ALIVE": "{{param.keepAlive}}"
+        },
+        "ready": {
+          "type": "none"
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port",
+            "en": "Port"
+          },
+          "default": 11434,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "bindAddress",
+          "type": "string",
+          "label": {
+            "fr": "Adresse d'écoute (127.0.0.1 = cet hôte seulement)",
+            "en": "Bind address (127.0.0.1 = this host only)"
+          },
+          "default": "0.0.0.0",
+          "required": true
+        },
+        {
+          "key": "keepAlive",
+          "type": "string",
+          "label": {
+            "fr": "Maintien du modèle en mémoire (ex. 5m)",
+            "en": "Keep model in memory (e.g. 5m)"
+          },
+          "default": "5m",
+          "required": true
+        }
+      ],
+      "url": "http://{{host}}:{{param.port}}",
+      "lxc": {
+        "cores": 4,
+        "memoryMiB": 8192,
+        "diskGiB": 40
+      },
+      "manual": {
+        "fr": "L'API d'Ollama n'a pas d'authentification : n'exposez pas le port hors d'un réseau de confiance.",
+        "en": "The Ollama API has no authentication: do not expose the port outside a trusted network."
+      }
+    }
+  },
+  {
+    "id": "portainer-agent",
+    "name": {
+      "fr": "Portainer Agent",
+      "en": "Portainer Agent"
+    },
+    "description": {
+      "fr": "Agent permettant à un Portainer distant de gérer cet hôte. La navigation dans les volumes n'est pas incluse.",
+      "en": "Agent letting a remote Portainer manage this host. Volume browsing is not included."
+    },
+    "icon": "box",
+    "category": "containers",
+    "recipe": {
+      "compose": {
+        "yaml": "services:\n  agent:\n    image: portainer/agent:latest\n    restart: unless-stopped\n    ports:\n      - \"${AGENT_PORT}:9001\"\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n",
+        "env": {
+          "AGENT_PORT": "{{param.port}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 60
+        },
+        "requiresDockerSocket": true
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port de l'agent",
+            "en": "Agent port"
+          },
+          "default": 9001,
+          "min": 1,
+          "max": 65535
+        }
+      ]
+    }
+  },
+  {
+    "id": "redis",
+    "name": {
+      "fr": "Redis",
+      "en": "Redis"
+    },
+    "description": {
+      "fr": "Base clé-valeur en mémoire, protégée par mot de passe.",
+      "en": "In-memory key-value store, password protected."
+    },
+    "icon": "database",
+    "category": "database",
+    "recipe": {
+      "docker": {
+        "image": "redis",
+        "tag": "7-alpine",
+        "ports": [
+          {
+            "container": 6379,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/data"
+          }
+        ],
+        "command": [
+          "redis-server",
+          "--requirepass",
+          "{{secret.password}}",
+          "--appendonly",
+          "yes"
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 60
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port",
+            "en": "Port"
+          },
+          "default": 6379,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "generated": [
+        {
+          "key": "password",
+          "kind": "password",
+          "length": 24
+        }
+      ],
+      "username": "default"
+    }
+  },
+  {
+    "id": "uptime-kuma",
+    "name": {
+      "fr": "Uptime Kuma",
+      "en": "Uptime Kuma"
+    },
+    "description": {
+      "fr": "Surveillance de disponibilité et pages de statut.",
+      "en": "Uptime monitoring and status pages."
+    },
+    "icon": "activity",
+    "category": "monitoring",
+    "recipe": {
+      "docker": {
+        "image": "louislam/uptime-kuma",
+        "tag": "1",
+        "ports": [
+          {
+            "container": 3001,
+            "key": "port"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/app/data"
+          }
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 120
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port web",
+            "en": "Web port"
+          },
+          "default": 3001,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "url": "http://{{host}}:{{param.port}}",
+      "manual": {
+        "fr": "Ouvrez l'interface et créez le compte administrateur.",
+        "en": "Open the web interface and create the administrator account."
+      }
+    }
+  },
+  {
+    "id": "watchtower",
+    "name": {
+      "fr": "Watchtower",
+      "en": "Watchtower"
+    },
+    "description": {
+      "fr": "Mise à jour automatique quotidienne des images de conteneurs.",
+      "en": "Automatic daily container image updates."
+    },
+    "icon": "refresh",
+    "category": "containers",
+    "recipe": {
+      "compose": {
+        "yaml": "services:\n  watchtower:\n    image: containrrr/watchtower:latest\n    restart: unless-stopped\n    environment:\n      WATCHTOWER_SCHEDULE: \"${SCHEDULE}\"\n      WATCHTOWER_CLEANUP: \"true\"\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n",
+        "env": {
+          "SCHEDULE": "0 0 {{param.hour}} * * *"
+        },
+        "ready": {
+          "type": "none"
+        },
+        "requiresDockerSocket": true
+      },
+      "params": [
+        {
+          "key": "hour",
+          "type": "number",
+          "label": {
+            "fr": "Heure de la mise à jour (0 à 23)",
+            "en": "Update hour (0 to 23)"
+          },
+          "default": 4,
+          "min": 0,
+          "max": 23
+        }
+      ]
+    }
+  }
+]

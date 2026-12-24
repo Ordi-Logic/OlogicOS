@@ -116,6 +116,8 @@ export function semanticErrors(manifest, dirName) {
     // Outils d'autres modules ou du cœur autorisés (chaînes inter-modules) : le catalogue autorisé les intersecte à l'exécution.
     if (!r.tools.some((t) => ownTools.has(t))) errs.push(`copilot.recipes "${r.id}" : doit utiliser au moins un outil du module`);
   }
+  // Seul un module sans instance à configurer (`singleton`) peut se déployer sans décrire l'instance à créer.
+  if (manifest.deploy && !manifest.deploy.instanceMap && !manifest.singleton) errs.push('deploy.instanceMap requis');
   const files = manifest.federation?.files;
   if (files) {
     const keys = new Set(manifest.instanceConfig.schema.map((f) => f.key));
@@ -147,7 +149,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, moduleCatalog = null, coreVersion = readProductVersion() }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, moduleCatalog = null, deployments = null, coreVersion = readProductVersion() }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -402,6 +404,15 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
               ctx.moduleCatalog = Object.fromEntries(['list', 'refresh', 'plan', 'apply', 'status', 'history'].map((k) => [k, (...a) => moduleCatalog[k](...a)]));
             } else log.error({ module: manifest.id }, 'Permission « modules:manage » refusée : réservée aux modules du cœur, sur la console maître');
           }
+          if (perms.has('deployments:manage')) {
+            /**
+             * Moteur de déploiement d'applications (`instances/deploy.js`) : `targets`, `start`, `get`, `list`, `cleanup`, `lxcOptions`, `validateRecipe`, `onFinished`, `modules`.
+             * Exécuter une recette revient à agir en root sur les machines déclarées : réservé aux modules livrés avec le cœur (`modules/`), sur le maître.
+             * Le module vérifie les rôles et transmet toujours l'utilisateur appelant (`user`), qui borne les cibles visibles.
+             */
+            if (rootName === 'modules' && deployments) ctx.deployments = deployments;
+            else log.error({ module: manifest.id }, 'Permission « deployments:manage » refusée : réservée aux modules du cœur, sur la console maître');
+          }
           if (perms.has('metrics:read')) {
             /** Lecture seule des collections de métriques déclarées par les modules chargés : listSources(), collection(moduleId, name). */
             ctx.metrics = createMetrics({ db, registry, listInstances });
@@ -469,8 +480,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
 
         // onInstanceDisabled / onInstanceRemoved (facultatifs) : libération des ressources en mémoire d'une instance.
         // instanceHostname (facultatif) : hostname connu de la machine supervisée, alias de l'instance pour les outils MCP.
-        const handlers = { jobs: returned?.jobs ?? {}, mcp: returned?.mcp ?? {}, onInstanceDisabled: returned?.onInstanceDisabled ?? null, onInstanceRemoved: returned?.onInstanceRemoved ?? null, instanceHostname: returned?.instanceHostname ?? null, exposures: returned?.exposures ?? null, hostProvisioner: returned?.hostProvisioner ?? null };
+        const handlers = { jobs: returned?.jobs ?? {}, mcp: returned?.mcp ?? {}, onInstanceDisabled: returned?.onInstanceDisabled ?? null, onInstanceRemoved: returned?.onInstanceRemoved ?? null, instanceHostname: returned?.instanceHostname ?? null, exposures: returned?.exposures ?? null, hostProvisioner: returned?.hostProvisioner ?? null, composeDeployer: returned?.composeDeployer ?? null, windowsExecutor: returned?.windowsExecutor ?? null };
         if (manifest.federation?.hostProvision && ['options', 'create', 'destroy'].some((f) => typeof handlers.hostProvisioner?.[f] !== 'function')) throw new Error('federation.hostProvision déclaré mais hostProvisioner incomplet');
+        if (manifest.federation?.composeDeploy && ['validate', 'render', 'deploy', 'remove'].some((f) => typeof handlers.composeDeployer?.[f] !== 'function')) throw new Error('federation.composeDeploy déclaré mais composeDeployer incomplet');
+        if (manifest.federation?.windowsExec && typeof handlers.windowsExecutor?.run !== 'function') throw new Error('federation.windowsExec déclaré mais windowsExecutor.run absent');
         for (const j of manifest.jobs ?? []) if (typeof handlers.jobs[j.handler] !== 'function') throw new Error(`handler de job introuvable : ${j.handler}`);
         for (const t of manifest.mcp?.tools ?? []) if (typeof handlers.mcp[t.handler] !== 'function') throw new Error(`handler MCP introuvable : ${t.handler}`);
         for (const r of manifest.mcp?.resources ?? []) if (typeof handlers.mcp[r.handler] !== 'function') throw new Error(`handler de ressource MCP introuvable : ${r.handler}`);

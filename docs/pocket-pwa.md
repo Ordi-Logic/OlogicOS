@@ -8,13 +8,30 @@
 - Icônes : `public/icons/*.svg` → PNG versionnés via `node scripts/gen-icons.mjs`.
 
 ## Bascule Desktop / Pocket
-`useViewportMode()` (`src/hooks`) : `< 768 px` → Pocket ; 768–1023 px (tablette) et ≥ 1024 px → bureau inchangé. Le mode se force (Auto · Mobile / Pocket · Bureau Desktop) depuis le menu profil ou l'onglet *Système* (préférence de l'appareil, `localStorage ologicos.viewport`).
+`useViewportMode()` (`src/hooks`) : `< 768 px` → Pocket, de même qu'un téléphone tactile tenu en paysage (petit côté d'écran < 500 px) ; les tablettes et écrans plus grands → bureau inchangé. Le mode se force (Auto · Mobile / Pocket · Bureau Desktop) depuis le menu profil ou l'onglet *Système* (préférence de l'appareil, `localStorage ologicos.viewport`).
 
 ## Onglets Pocket
 1. **Pocket** — incidents ouverts avec **Ack** (bouton ou glissement vers la droite), actions rapides, widgets du bureau actif sur une colonne.
-2. **Modules** — lanceur par famille, Workspace en plein écran (le bouton Retour du téléphone le ferme).
+2. **Modules** — lanceur par famille, Workspace en plein écran.
 3. **Co-Pilote IA** — Workspace du module déclarant `ui.pocket.chat` (puces de commandes, dictée vocale si le navigateur la supporte, cartes d'approbation larges).
-4. **Système** — profil, mises à jour, connecteurs, scheduler, paramètres généraux, mode d'affichage, installation, déconnexion.
+4. **Système** — profil, sections des paramètres système (admin), applications du cœur (instances, événements, coffre, utilisateurs, clés MCP, à propos), mode d'affichage, installation, déconnexion.
+
+La cloche de l'en-tête reprend les notifications de la session et donne accès au journal d'événements.
+
+## Fenêtres en vue mobile
+Toute ouverture (`useWindows`, `useOpenWorkspace`, `useOpenInstanceCreator`… depuis un widget, un module ou le shell) s'affiche en plein écran par-dessus l'onglet courant. Changer d'onglet masque la fenêtre sans la démonter (la saisie est conservée) ; « Retour » (bouton ou geste du téléphone) la ferme, avec la confirmation de `useWorkspaceCloseGuard` s'il reste du travail non enregistré. Un module n'a rien à faire de particulier.
+
+## Notifications push
+Activation **appareil par appareil** : *Système* → *Mon profil* → *Notifications* → « Notifications sur cet appareil », puis « Envoyer un test ».
+
+Prérequis :
+- **HTTPS avec un certificat reconnu par le téléphone** (reverse proxy ; `COOKIE_SECURE=true`, `TRUST_PROXY`). En HTTP ou avec un certificat auto-signé, l'écran explique pourquoi l'activation est impossible.
+- **iOS / iPadOS 16.4+** : l'application doit d'abord être ajoutée à l'écran d'accueil.
+- Le **serveur** doit pouvoir joindre en sortie les services push (Google FCM, Apple, Mozilla, Microsoft).
+
+Contenu et destinataires : mêmes règles que les courriels personnels (événements `warning` et plus, seuil « Sévérité minimale », modules autorisés, instances privées, une alerte par type et instance toutes les 5 min). La charge ne contient que la gravité, le type et le module. Comme les courriels, le push suit les événements bruts : ni fenêtres de maintenance ni corrélation du Centre d'incidents.
+
+Révocation : la déconnexion retire l'abonnement de l'appareil (réactivé à la reconnexion du même compte) ; « déconnecter toutes les sessions », un changement de mot de passe ou de droits, la désactivation ou la suppression du compte le suppriment au prochain envoi (utile pour un téléphone perdu). La clé privée VAPID est chiffrée en base et couverte par `npm run crypto:rotate`. `OLOGICOS_VAPID_SUBJECT` (`mailto:` ou `https:`) identifie votre serveur auprès des services push.
 
 ## Contribuer à Pocket depuis un module : `ui.pocket`
 Le cœur ne connaît aucun module : tout passe par le manifeste.

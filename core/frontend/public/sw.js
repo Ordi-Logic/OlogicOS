@@ -31,6 +31,23 @@ self.addEventListener('activate', (event) => {
 // La nouvelle version n'est activée qu'à la demande de la page (ne jamais couper une mise à jour système en cours).
 self.addEventListener('message', (event) => { if (event.data === 'SKIP_WAITING') self.skipWaiting(); });
 
+// Notifications push : tout vient de la charge utile (le worker n'appelle jamais l'API).
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data?.json() ?? {}; } catch { /* charge illisible : notification générique */ }
+  event.waitUntil(self.registration.showNotification(data.title || 'OlogicOS', { body: data.body || '', tag: data.tag, icon: '/icons/icon-192.png' }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const client = list[0];
+    if (!client) return self.clients.openWindow('/?open=events');
+    client.postMessage({ type: 'ologicos:open-events' });
+    return client.focus();
+  }));
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const s = strategyFor(new URL(req.url), req.method, req.mode, self.location.origin);

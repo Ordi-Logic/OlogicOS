@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { useAuth } from '../auth/session';
-import { useIsPocket } from '../shell/pocket/context';
 import type { FileOpenerManifest } from '../types';
 import { useModules } from './data';
 import { useOpenWorkspace } from './workspace';
@@ -26,10 +25,9 @@ export function matchesOpener(spec: FileOpenerManifest, name: string, size: numb
 export function useFileOpener(): FileOpener | null {
   const { data: modules } = useModules();
   const user = useAuth((s) => s.user);
-  const pocket = useIsPocket();
   const openWorkspace = useOpenWorkspace();
   const allowed = user?.allowedModules ?? '*';
-  const found = !pocket && user && user.role !== 'viewer'
+  const found = user && user.role !== 'viewer'
     ? modules?.find((m) => m.status === 'loaded' && !m.hidden && m.manifest?.ui?.fileOpener && (allowed === '*' || allowed.includes(m.id)))
     : undefined;
   const id = found?.id;

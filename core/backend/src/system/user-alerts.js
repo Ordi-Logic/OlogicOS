@@ -1,10 +1,7 @@
-import { canAccessModule } from '../auth/access.js';
-import { canSee } from '../auth/ownership.js';
+import { createRecipientFilter, isAlertable } from './alert-recipients.js';
 
-const RANK = { info: 0, warning: 1, error: 2, critical: 3 };
 const COOLDOWN_MS = 5 * 60_000;
 const USERS_TTL_MS = 30_000;
-const SKIP = (type) => type === 'core.settings.changed' || type.startsWith('core.integration.'); // jamais d'alerte sur l'échec d'envoi d'une alerte
 const LABEL = { fr: { warning: 'avertissement', error: 'erreur', critical: 'critique', alert: 'Alerte', event: 'Événement' }, en: { warning: 'warning', error: 'error', critical: 'critical', alert: 'Alert', event: 'Event' } };
 
 /**
@@ -13,7 +10,8 @@ const LABEL = { fr: { warning: 'avertissement', error: 'erreur', critical: 'crit
  * sévérité atteint son seuil `notifications.minSeverity`. Envoi par l'instance courriel par défaut du hub d'intégrations.
  * Texte = type + module uniquement (jamais de payload : zéro fuite de secret). Anti-tempête : 1 courriel / (utilisateur, type, instance) / 5 min.
  */
-export function createUserAlerts({ users, instances, integrations, settings, bus, log, now = Date.now }) {
+export function createUserAlerts({ users, instances, integrations, settings, bus, log, groupResolver, now = Date.now }) {
+  const recipients = createRecipientFilter({ instances, groupResolver });
   const facade = integrations.facadeFor('system');
   const last = new Map();
   let cache = { at: 0, list: [] };
@@ -26,21 +24,12 @@ export function createUserAlerts({ users, instances, integrations, settings, bus
     return cache.list;
   };
 
-  const privacy = async (ev) => (ev.instanceId ? instances.findById(String(ev.instanceId)).catch(() => null) : null);
-
   const stop = bus.onAny(async (ev) => {
     try {
-      if (!ev?.type || SKIP(ev.type) || (RANK[ev.severity] ?? 0) < RANK.warning) return;
-      const list = await subscribers();
-      if (!list.length) return;
-      const inst = await privacy(ev);
+      if (!isAlertable(ev)) return;
+      const list = await recipients(ev, await subscribers());
       const instanceName = settings?.get().general?.instanceName ?? 'OlogicOS';
       for (const u of list) {
-        const min = RANK[u.notifications.minSeverity] ?? RANK.warning;
-        if (RANK[ev.severity] < Math.max(min, RANK.warning)) continue;
-        const actor = { _id: u._id, id: String(u._id), role: u.role, allowedModules: u.allowedModules ?? '*' };
-        if (ev.moduleId && !canAccessModule(actor, ev.moduleId)) continue;
-        if (ev.instanceId && (!inst || !canSee(actor, inst))) continue;
         const key = `${u._id}:${ev.type}:${ev.instanceId ?? ''}`;
         if (now() - (last.get(key) ?? 0) < COOLDOWN_MS) continue;
         last.set(key, now());

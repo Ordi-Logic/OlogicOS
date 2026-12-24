@@ -1,7 +1,7 @@
 // Un panneau de navigation : une source, un dossier courant, la liste des fichiers et ses actions.
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, apiUpload, ApiError, Icon, IconButton, inputClass, useFileOpener } from '@ologicos/sdk';
+import { apiFetch, apiUpload, ApiError, Icon, IconButton, inputClass, useFileOpener, useIsPocket } from '@ologicos/sdk';
 import { ConfirmDialog, NameDialog } from './Dialogs';
 import { base, formatDate, formatSize, join, parentOf, q, type Entry, type Storage } from './api';
 
@@ -31,6 +31,7 @@ export default function Pane({ location, storage, active, split, refreshKey, onA
   const ref = location?.storage; const path = location?.path ?? '';
   const writable = storage?.access === 'write';
   const opener = useFileOpener();
+  const pocket = useIsPocket();
 
   const describe = useCallback((e: unknown) => {
     const code = e instanceof ApiError ? e.message : 'FAILED';
@@ -54,6 +55,8 @@ export default function Pane({ location, storage, active, split, refreshKey, onA
   useEffect(() => { setSelected(new Set()); setFilter(''); }, [ref, path]);
   useEffect(() => { void load(); }, [load, refreshKey]);
   useEffect(() => () => uploadAbort.current?.abort(), []);
+
+  const openFile = (e: Entry) => { if (ref && opener?.canOpen(e.name, e.size)) opener.open(ref, e.path); else void download(e); };
 
   const rows = useMemo(() => {
     const needle = filter.trim().toLocaleLowerCase();
@@ -183,7 +186,7 @@ export default function Pane({ location, storage, active, split, refreshKey, onA
                 draggable onDragStart={(ev) => ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ storage: ref, paths: selected.has(e.path) ? chosen.map((x) => x.path) : [e.path] }))}
                 onDoubleClick={() => {
                   if (e.type === 'dir') onNavigate(e.path);
-                  else if (e.type === 'file') { if (ref && opener?.canOpen(e.name, e.size)) opener.open(ref, e.path); else void download(e); }
+                  else if (e.type === 'file') openFile(e);
                 }}>
                 <td className="px-2 py-1"><input type="checkbox" aria-label={t('pane.select', { name: e.name })} checked={selected.has(e.path)} onChange={() => toggle(e.path)} /></td>
                 <td className="px-2 py-1">
@@ -191,6 +194,9 @@ export default function Pane({ location, storage, active, split, refreshKey, onA
                     <Icon name={e.type === 'dir' ? 'folder' : e.type === 'link' ? 'external' : 'file'} size={15} className={e.type === 'dir' ? 'text-hud-accent' : 'text-hud-muted'} />
                     {e.type === 'dir'
                       ? <button type="button" className="min-w-0 truncate text-left hover:underline" onClick={() => onNavigate(e.path)}>{e.name}</button>
+                      : pocket && e.type === 'file'
+                      // Écran tactile : pas de double-clic, un toucher sur le nom ouvre (ou télécharge) le fichier.
+                      ? <button type="button" className="min-w-0 truncate text-left" onClick={() => openFile(e)}>{e.name}</button>
                       : <span className="min-w-0 truncate" title={e.name}>{e.name}</span>}
                   </span>
                 </td>

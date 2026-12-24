@@ -7,6 +7,9 @@ import { useConnection } from '../../sdk/socket';
 import { VIEWPORT_PREFS, useViewportPref } from '../../hooks/useViewportMode';
 import { changeLocale, changeTheme } from '../preferences';
 import { Popover } from '../Popover';
+import { NotificationList } from '../NotificationList';
+import { useNotifications } from '../../store/notifications';
+import { useWindows } from '../../store/windows';
 import type { ThemeId } from '../../types';
 import { usePocketHealth } from './usePocketData';
 
@@ -22,11 +25,14 @@ export function PocketHeader({ onHealthClick }: { onHealthClick: () => void }) {
   const pref = useViewportPref((s) => s.preference);
   const setPref = useViewportPref((s) => s.setPreference);
   const [open, setOpen] = useState(false);
+  const [bell, setBell] = useState(false);
+  const { unread, markAllRead } = useNotifications();
+  const openWindow = useWindows((s) => s.open);
 
   return (
     <header className="hud-glass-strong relative z-10 flex shrink-0 items-center gap-2 border-b border-hud-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
       <img src="/icons/icon.svg" alt="" aria-hidden="true" className="h-8 w-8" />
-      <span className="hidden text-sm font-semibold tracking-[0.2em] text-hud-primary min-[380px]:inline">{t('app.name')}</span>
+      <span className="hidden text-sm font-semibold tracking-[0.2em] text-hud-primary min-[440px]:inline">{t('app.name')}</span>
       <div className="flex min-w-0 flex-1 justify-center">
         {count === 0 ? (
           <span data-testid="pocket-health" data-state="ok" className="inline-flex min-h-8 items-center gap-1.5 truncate rounded-full border border-hud-ok/50 bg-hud-ok/10 px-3 text-xs text-hud-ok">
@@ -41,6 +47,17 @@ export function PocketHeader({ onHealthClick }: { onHealthClick: () => void }) {
       </div>
       <span className={`grid h-11 w-8 place-items-center ${connected ? 'text-hud-ok' : 'text-hud-danger'}`} role="img" data-connected={connected}
         aria-label={connected ? t('shell.connected') : t('shell.disconnected')}><Icon name="wifi" size={17} /></span>
+      <div>
+        <button className="relative grid h-11 w-11 place-items-center rounded-md text-hud-muted hover:bg-hud-accent/20 hover:text-hud-primary" aria-label={t('shell.notifications')} aria-expanded={bell} data-testid="pocket-bell"
+          onClick={() => { setBell((v) => !v); markAllRead(); }}>
+          <Icon name="bell" size={19} />
+          {unread > 0 && <span className="absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-hud-danger px-1 text-[10px] font-bold text-white" data-testid="pocket-unread">{unread > 9 ? '9+' : unread}</span>}
+        </button>
+        {/* Ancré à l'en-tête (et non au bouton) : le panneau reste dans l'écran sur un téléphone étroit. */}
+        <Popover open={bell} onClose={() => setBell(false)} className="w-[min(20rem,calc(100vw-1rem))]">
+          <NotificationList onHistory={() => { openWindow({ appId: 'events' }); setBell(false); }} />
+        </Popover>
+      </div>
       <div className="relative">
         <button className="grid h-11 w-11 place-items-center rounded-md text-hud-muted hover:bg-hud-accent/20 hover:text-hud-primary" aria-label={user.email} aria-expanded={open} data-testid="pocket-profile" onClick={() => setOpen((v) => !v)}>
           <Icon name="user" size={19} />

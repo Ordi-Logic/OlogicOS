@@ -44,6 +44,7 @@
     "ssh2": "^1.17.0",
     "ssh2-sftp-client": "^13.0.1",
     "undici": "^8.14.1",
+    "web-push": "^3.6.7",
     "ws": "^8.18.0"
   },
   "devDependencies": {

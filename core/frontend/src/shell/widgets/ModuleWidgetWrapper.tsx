@@ -8,6 +8,7 @@ import { getModuleUi } from '../../registry';
 import { tm } from '../../i18n';
 import { DEFAULT_INTERVAL_SEC, INTERVALS_SEC, ROW_SCALE, useDesktop } from '../../store/desktop';
 import { useWindows } from '../../store/windows';
+import { useIsPocket } from '../pocket/context';
 import { DISPLAY_MODES, type DisplayMode, type Instance, type WidgetEntry, type WidgetProps } from '../../types';
 import { CarouselDots } from './CarouselDots';
 import { MAX_COLUMNS, resolveColumns, resolveDisplayMode } from './resolveMode';
@@ -196,7 +197,14 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   const enabledInstances = instances.filter((i) => i.enabled);
   const canChoose = !!Widget && (aggregate || displayMode !== 'single') && enabledInstances.length > 1;
   const showColumns = !!Widget && (aggregate || effective === 'stacked') && maxColumns > 1;
-  const controlsClass = `widget-nodrag flex items-center gap-1 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 ${editing ? 'opacity-100' : 'opacity-0'}`;
+  // Sur mobile (pas de survol) les contrôles sont toujours visibles, sur une 2e ligne pour laisser la place au titre.
+  const pocket = useIsPocket();
+  const hasSettings = effective === 'carousel' || (!aggregate && effective === 'single' && displayMode === 'single' && instances.length > 1) || canChoose || showColumns || showControls || editing;
+  const openButton = shown && effective !== 'stacked' && ui?.Workspace ? <IconButton icon="external" label={`${t('widgets.openWorkspace')} — ${shown.name}`} className="widget-nodrag" onClick={() => { carousel.hold(); openWs(shown.id); }} /> : null;
+  const controlsClass = pocket
+    ? 'widget-nodrag order-last flex basis-full flex-wrap items-center justify-end gap-1'
+    : `widget-nodrag flex items-center gap-1 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 ${editing ? 'opacity-100' : 'opacity-0'}`;
+
 
   return (
     <article
@@ -204,14 +212,15 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
       data-testid={`widget-${entry.id}`} data-display={aggregate ? 'aggregate' : effective} aria-label={label}
       {...(effective === 'carousel' ? carousel.hoverProps : {})}
     >
-      <header className={`widget-drag flex shrink-0 items-center gap-2 border-b border-hud-border px-3 py-1.5 ${editing ? 'cursor-move bg-hud-accent/10' : ''}`}>
+      <header className={`widget-drag flex shrink-0 ${pocket ? 'flex-wrap ' : ''}items-center gap-2 border-b border-hud-border px-3 py-1.5 ${editing ? 'cursor-move bg-hud-accent/10' : ''}`}>
         <Icon name={info?.manifest?.icon ?? ui?.manifest.icon} size={14} className="text-hud-primary" />
         <h3 className="hud-label !text-hud-primary min-w-0 flex-1 truncate">{moduleName}</h3>
         <span className="flex min-w-0 shrink items-center gap-1.5 rounded border border-hud-border px-1.5 py-0.5 text-xs text-hud-text" data-testid="widget-badge">
           {shown && <StatusDot status={shown.status} label={false} />}
           <span className="truncate">{title}</span>
         </span>
-        <div className={controlsClass}>
+        {pocket && openButton}
+        {(!pocket || hasSettings) && <div className={controlsClass}>
           {effective === 'carousel' && (
             <>
               <IconButton icon="chevronLeft" label={t('widgets.prev')} onClick={() => { carousel.hold(); carousel.prev(); }} />
@@ -242,9 +251,9 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
               {DISPLAY_MODES.map((m) => <option key={m} value={m}>{t(`widgets.modes.${m}`)}</option>)}
             </select>
           )}
-          {shown && effective !== 'stacked' && ui?.Workspace && <IconButton icon="external" label={`${t('widgets.openWorkspace')} — ${shown.name}`} onClick={() => { carousel.hold(); openWs(shown.id); }} />}
+          {!pocket && openButton}
           {editing && <IconButton icon="x" label={`${t('widgets.remove')} — ${label}`} className="hover:!text-hud-danger" onClick={() => remove(entry.id)} />}
-        </div>
+        </div>}
       </header>
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-auto p-3" data-cols={aggregate ? columns : undefined} {...(effective === 'stacked' ? { style: { scrollBehavior: 'smooth' } } : {})}>
         {choosing && canChoose ? (

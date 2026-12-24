@@ -150,7 +150,13 @@ export async function login2fa(challengeToken: string, code: string, trustDevice
 /** Adopte une session ré-émise par le serveur (activation du 2FA : les anciens jetons sont révoqués). */
 export function replaceSession(token: string, user: User): void { setSession(token, user); }
 
+const logoutTasks: (() => Promise<unknown>)[] = [];
+/** Nettoyage à faire tant que la session est encore valide (ex. désabonnement push de l'appareil). */
+export const onBeforeLogout = (task: () => Promise<unknown>): void => { logoutTasks.push(task); };
+
 export async function logout(): Promise<void> {
+  // Borné : un service indisponible ne doit jamais retenir la déconnexion.
+  if (logoutTasks.length) await Promise.race([Promise.allSettled(logoutTasks.map((t) => t())), new Promise((r) => setTimeout(r, 3000))]);
   try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* hors ligne : on se déconnecte localement */ }
   setSession(null, null);
 }

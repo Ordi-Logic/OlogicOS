@@ -1,3 +1,4 @@
+import { useIsPocket } from '../../shell/pocket/context';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +45,7 @@ function UsageDialog({ credential, onClose }: { credential: Credential; onClose:
 }
 
 export default function VaultWindow() {
+  const pocket = useIsPocket();
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const role = useAuth((s) => s.user?.role);
@@ -80,8 +82,8 @@ export default function VaultWindow() {
   };
 
   return (
-    <div className="flex h-full min-h-0" data-testid="vault-window">
-      <nav aria-label={t('vault.nav')} className="w-56 shrink-0 overflow-auto border-r border-hud-border p-2">
+    <div className={`flex h-full min-h-0 ${pocket ? 'flex-col' : ''}`} data-testid="vault-window">
+      <nav aria-label={t('vault.nav')} className={`shrink-0 overflow-auto border-hud-border p-2 ${pocket ? 'max-h-48 w-full border-b' : 'w-56 border-r'}`}>
         <ul className="flex flex-col gap-1">{navItem('all', t('vault.filters.all'), { kind: 'all' })}</ul>
         <p className="hud-label mt-3 px-2 py-1">{t('vault.filters.folders')}</p>
         <ul className="flex flex-col gap-1">{folders.map((f) => navItem(`f:${f}`, f, { kind: 'folder', folder: f }))}</ul>
@@ -98,7 +100,7 @@ export default function VaultWindow() {
         )}
       </nav>
 
-      <section className="flex min-w-0 flex-1 flex-col">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {tab === 'audit' && isAdmin ? <AuditTab /> : (
           <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
             <div className="flex items-center gap-2">

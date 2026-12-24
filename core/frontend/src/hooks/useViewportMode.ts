@@ -9,15 +9,16 @@ export type ViewportShell = 'pocket' | 'desktop';
 export const VIEWPORT_PREFS: readonly ViewportPref[] = ['auto', 'pocket', 'desktop'];
 export const MOBILE_MAX = 768; // < 768 px : mobile
 export const TABLET_MAX = 1024; // 768–1023 px : tablette
+export const PHONE_SHORT_SIDE_MAX = 500; // petit côté d'écran d'un téléphone tactile, quelle que soit son orientation
 const STORAGE_KEY = 'ologicos.viewport';
 
 export const deviceOf = (width: number): DeviceClass => (width < MOBILE_MAX ? 'mobile' : width < TABLET_MAX ? 'tablet' : 'desktop');
 
-/** Shell à afficher : le mode forcé l'emporte ; en `auto`, seul le mobile (< 768 px) passe en Pocket (la tablette garde le bureau). */
-export function resolveViewportMode(width: number, pref: ViewportPref): ViewportShell {
+/** Shell à afficher : le mode forcé l'emporte ; en `auto`, le mobile (< 768 px) et le téléphone tenu en paysage passent en Pocket (la tablette garde le bureau). */
+export function resolveViewportMode(width: number, pref: ViewportPref, phone = false): ViewportShell {
   if (pref === 'pocket') return 'pocket';
   if (pref === 'desktop') return 'desktop';
-  return deviceOf(width) === 'mobile' ? 'pocket' : 'desktop';
+  return phone || deviceOf(width) === 'mobile' ? 'pocket' : 'desktop';
 }
 
 function readPref(): ViewportPref {
@@ -52,10 +53,13 @@ function useWindowWidth(): number {
 
 const isTouchDevice = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
+/** Basé sur l'écran et non sur la fenêtre : l'ouverture du clavier virtuel ne fait pas changer de shell. */
+const isPhoneScreen = () => isTouchDevice() && Math.min(window.screen.width, window.screen.height) < PHONE_SHORT_SIDE_MAX;
+
 /** Détection responsive + préférence manuelle (Auto | Mobile / Pocket | Bureau Desktop). */
 export function useViewportMode() {
   const preference = useViewportPref((s) => s.preference);
   const setPreference = useViewportPref((s) => s.setPreference);
   const w = useWindowWidth();
-  return { preference, setPreference, width: w, device: deviceOf(w), mode: resolveViewportMode(w, preference), isTouch: isTouchDevice() };
+  return { preference, setPreference, width: w, device: deviceOf(w), mode: resolveViewportMode(w, preference, isPhoneScreen()), isTouch: isTouchDevice() };
 }

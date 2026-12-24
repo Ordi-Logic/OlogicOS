@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, inputClass, useAuthRole } from '@ologicos/sdk';
+import { Button, Icon, inputClass, useAuthRole, useIsPocket } from '@ologicos/sdk';
 import { api, pretty, type ToolCatalog, type ToolDef } from '../api';
 
 function Tester({ tool }: { tool: ToolDef }) {
@@ -34,6 +34,7 @@ export function InspectorDrawer({ catalog, disabled, onToggleModule, onSetAll, o
   catalog: ToolCatalog | null; disabled: string[]; onToggleModule: (id: string) => void; onSetAll: (on: boolean) => void; onChanged: () => void; onClose: () => void;
 }) {
   const { t } = useTranslation('mod:ologicos-copilot');
+  const pocket = useIsPocket();
   const isAdmin = useAuthRole(['admin']);
   const [testing, setTesting] = useState<string | null>(null);
   const [err, setErr] = useState(false);
@@ -48,7 +49,7 @@ export function InspectorDrawer({ catalog, disabled, onToggleModule, onSetAll, o
   };
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-l border-hud-border" aria-label={t('inspector.title')} data-testid="inspector">
+    <aside className={pocket ? 'absolute inset-0 z-20 flex flex-col bg-hud-surface-strong' : 'flex w-72 shrink-0 flex-col border-l border-hud-border'} aria-label={t('inspector.title')} data-testid="inspector">
       <header className="flex items-center justify-between border-b border-hud-border px-2 py-1.5"><h3 className="hud-label !text-hud-primary">{t('inspector.title')}</h3>
         <button type="button" aria-label={t('inspector.close')} className="text-hud-muted hover:text-hud-primary" onClick={onClose}><Icon name="x" size={14} /></button></header>
       <div className="min-h-0 flex-1 overflow-auto p-2 text-xs">

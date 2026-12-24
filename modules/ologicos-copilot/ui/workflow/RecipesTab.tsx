@@ -2,7 +2,7 @@
 // Les recettes intégrées et celles des modules sont listées en lecture seule ; « Dupliquer » en crée une copie personnalisée.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, Button, inputClass } from '@ologicos/sdk';
+import { ApiError, Button, inputClass, useIsPocket } from '@ologicos/sdk';
 import { api, type RecipeInfo } from '../api';
 import { ChipPicker } from './ChipPicker';
 
@@ -27,6 +27,7 @@ const duplicateOf = (r: RecipeInfo): Draft => {
 
 export function RecipesTab() {
   const { t } = useTranslation('mod:ologicos-copilot');
+  const pocket = useIsPocket();
   const [recipes, setRecipes] = useState<RecipeInfo[]>([]);
   const [toolNames, setToolNames] = useState<string[]>([]);
   const [d, setD] = useState<Draft | null>(null);
@@ -81,8 +82,8 @@ export function RecipesTab() {
   );
 
   return (
-    <div className="flex min-h-0 flex-1" data-testid="recipes-tab">
-      <div className="flex w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-hud-border p-2" role="listbox" aria-label={t('workflow.recipes.list')}>
+    <div className={`flex min-h-0 flex-1 ${pocket ? 'flex-col' : ''}`} data-testid="recipes-tab">
+      <div className={`flex shrink-0 flex-col gap-1 overflow-y-auto border-hud-border p-2 ${pocket ? 'max-h-40 w-full border-b' : 'w-64 border-r'}`} role="listbox" aria-label={t('workflow.recipes.list')}>
         {recipes.map((r) => {
           const sel = !!d && !d.isNew && (d.readOnly ? d.source === r.id : keyOf(d.slug) === r.id);
           return (
@@ -96,7 +97,7 @@ export function RecipesTab() {
         <Button type="button" disabled={customCount >= 30} onClick={() => { setD(blank()); setState('idle'); setConfirmDelete(false); }} data-testid="recipe-add">{t('workflow.recipes.add')}</Button>
       </div>
       {d && bad ? (
-        <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4" data-testid="recipe-editor">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4" data-testid="recipe-editor">
           <p className="text-xs text-hud-muted">{d.readOnly ? t('workflow.recipes.readOnlyHelp') : t('workflow.recipes.help')}</p>
           {d.isNew
             ? field('workflow.recipes.id', <div className="flex items-center gap-1"><span className="font-mono text-sm text-hud-muted">{PREFIX}</span><input className={`${inputClass} flex-1`} value={d.slug} maxLength={40} aria-invalid={bad.slug} placeholder="backup-check" onChange={(e) => patch({ slug: e.target.value })} /></div>, bad.slug && t('workflow.recipes.idFormat'))

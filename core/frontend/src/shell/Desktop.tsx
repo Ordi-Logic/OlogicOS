@@ -1,6 +1,5 @@
-import type { TFunction } from 'i18next';
-import type { CSSProperties, ReactNode } from 'react';
-import { lazy, useEffect, useRef } from 'react';
+import type { CSSProperties } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Window } from './Window';
 import { TopBar } from './TopBar';
@@ -8,35 +7,14 @@ import { Dock } from './Dock';
 import { Toasts } from './Toasts';
 import { SupportButton } from './SupportButton';
 import { WidgetGrid } from './WidgetGrid';
-import { coreApp } from '../apps';
-const InstancesApp = lazy(() => import('../apps/InstancesApp'));
-import { getModuleUi } from '../registry';
-import { tm } from '../i18n';
-import { useWindows, type WinState } from '../store/windows';
+import { useWindows } from '../store/windows';
+import { resolveWindow } from './windowContent';
 import { useDesktop } from '../store/desktop';
 import { useKiosk } from '../store/kiosk';
 import { useAuth } from '../auth/session';
 import { KioskOverlay } from './kiosk/KioskOverlay';
 import { useDesktopShortcuts } from './useDesktopShortcuts';
 import { useDesktopAlertsFeed } from './widgets/useDesktopAlerts';
-
-function resolve(win: WinState, t: TFunction): { title: string; icon: string; content: ReactNode } | null {
-  if (win.appId === 'settings' && win.moduleId) {
-    const ui = getModuleUi(win.moduleId);
-    if (!ui) return null;
-    return { title: t('windows.settingsTitle', { module: tm(win.moduleId, ui.manifest.name, win.moduleId) }), icon: 'sliders', content: <InstancesApp initialModuleId={win.moduleId} /> };
-  }
-  if (win.appId === 'workspace' && win.moduleId) {
-    const ui = getModuleUi(win.moduleId);
-    if (!ui?.Workspace) return null;
-    const W = ui.Workspace;
-    return { title: tm(win.moduleId, ui.manifest.name, win.moduleId), icon: ui.manifest.icon ?? 'box', content: <W initialInstanceId={win.instanceId} /> };
-  }
-  const app = coreApp(win.appId);
-  if (!app) return null;
-  const C = app.Component;
-  return { title: t(`apps.${app.id}`), icon: app.icon, content: <C /> };
-}
 
 export function Desktop() {
   const { t } = useTranslation();
@@ -66,7 +44,7 @@ export function Desktop() {
       {/* Couche des fenêtres : transparente aux clics sauf sur les fenêtres elles-mêmes. */}
       <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-[5000] ${kioskActive ? 'top-9' : 'top-11'} ${kioskLocked ? 'invisible' : ''}`}>
         {windows.map((w) => {
-          const r = resolve(w, t);
+          const r = resolveWindow(w, t);
           return r ? <Window key={w.id} win={w} title={r.title} icon={r.icon}>{r.content}</Window> : null;
         })}
       </div>

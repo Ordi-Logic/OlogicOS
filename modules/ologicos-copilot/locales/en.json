@@ -93,6 +93,8 @@
     "flagError": "Report failed, try again"
   },
   "tool": {
+    "tokens": "≈ {{n}} tokens",
+    "tokensHint": "Estimated size of the response read by the model",
     "running": "Running...",
     "ok": "Success {{ms}} ms",
     "rejected": "Rejected",

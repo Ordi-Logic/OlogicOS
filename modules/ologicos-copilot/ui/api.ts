@@ -6,6 +6,8 @@ export const BASE = `/api/modules/${MODULE_ID}`;
 export type ToolStatus = 'running' | 'ok' | 'error' | 'rejected';
 export interface ToolPart {
   type: 'tool'; id: string; name: string; moduleId: string | null; args: Record<string, unknown>; status: ToolStatus;
+  /** Taille estimée de la réponse lue par le modèle (version compacte, pas `result`). */
+  tokens?: number;
   durationMs?: number; result?: string; approval?: { decision: string; by: string | null; at: string };
 }
 export interface TextPart { type: 'text'; text: string }

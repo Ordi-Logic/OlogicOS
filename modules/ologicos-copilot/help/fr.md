@@ -19,7 +19,7 @@ Toute action qui modifie quelque chose affiche une carte **Approbation requise**
 - Vérifications programmées : le Co-Pilote revient plus tard ; les actions prévues peuvent être pré-approuvées.
 
 ### Prompts et inspecteur
-**Mes prompts** personnalise les raccourcis. L'**Inspecteur MCP** liste les outils actifs, permet de les désactiver ou de les tester. **Afficher le cheminement** montre le spécialiste, les outils retenus et les jetons.
+**Mes prompts** personnalise les raccourcis. L'**Inspecteur MCP** liste les outils actifs, permet de les désactiver ou de les tester. **Afficher le cheminement** montre le spécialiste, les outils retenus et les jetons. Chaque appel d'outil de la conversation affiche la taille estimée de sa réponse en tokens (≈).
 
 ### Éditeur de workflows (administrateur)
 Onglets Workflow, Routeur, Spécialistes, Recettes et Évaluation. Le workflow intégré est en lecture seule : dupliquez-le pour créer le vôtre. Un workflow ne peut jamais élargir les droits ni contourner les approbations.

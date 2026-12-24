@@ -9,7 +9,7 @@ const STATUS_STYLE: Record<ToolPart['status'], string> = {
 
 /** Capsule HUD dépliable d'un appel d'outil MCP : module cible, outil, paramètres, statut, résultat brut. */
 export function ToolCapsule({ part }: { part: ToolPart }) {
-  const { t } = useTranslation('mod:ologicos-copilot');
+  const { t, i18n } = useTranslation('mod:ologicos-copilot');
   const { data: modules = [] } = useModules();
   const [open, setOpen] = useState(false);
   const icon = modules.find((m) => m.id === part.moduleId)?.manifest?.icon ?? (part.moduleId ? 'box' : 'server');
@@ -25,6 +25,7 @@ export function ToolCapsule({ part }: { part: ToolPart }) {
         <span className="truncate text-hud-muted">{part.moduleId ?? t('tool.core')}</span>
         {early && <span className="ml-auto shrink-0 rounded-full border border-hud-warn px-1.5 text-hud-warn" data-testid="tool-granted">{t(`tool.${early}`)}</span>}
         <span className={`${early ? '' : 'ml-auto'} shrink-0 ${STATUS_STYLE[part.status]} ${part.status === 'running' ? 'hud-pulse' : ''}`}>{label}</span>
+        {part.tokens !== undefined && <span className="shrink-0 text-hud-muted" title={t('tool.tokensHint')} data-testid="tool-tokens">{t('tool.tokens', { n: part.tokens.toLocaleString(i18n.language) })}</span>}
         <Icon name={open ? 'minus' : 'plus'} size={12} />
       </button>
       {open && (

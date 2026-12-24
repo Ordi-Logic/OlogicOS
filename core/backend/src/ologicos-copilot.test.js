@@ -708,6 +708,7 @@ test('petite fenêtre : les anciens résultats sont résumés pendant la boucle,
   assert.equal(sent.length, 5);
   assert.ok(sent.every((c) => { try { JSON.parse(c); return true; } catch { return false; } }), 'JSON valide');
   assert.ok(sent.at(-1).length > 0 && !sent.at(-1).includes('Older result shortened'));
+  assert.ok(l.of('tool-result').every((e) => Number.isInteger(e.payload.tokens) && e.payload.tokens > 0), 'taille estimée diffusée');
   // L'interface reçoit toujours le résultat d'origine.
   assert.ok(l.of('tool-result').every((e) => e.payload.status === 'ok' && !e.payload.result.includes('Older result shortened')));
 });

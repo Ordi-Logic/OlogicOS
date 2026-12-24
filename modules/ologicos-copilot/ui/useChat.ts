@@ -9,7 +9,7 @@ const metaOf = (d: ConvDetail): ConvMeta => ({ tasks: d.tasks ?? [], followups: 
 
 type Act =
   | { t: 'reset' } | { t: 'start'; runId: string } | { t: 'chunk'; text: string }
-  | { t: 'exec'; part: ToolPart } | { t: 'result'; callId: string; status: ToolPart['status']; durationMs: number; result: string; approval?: ToolPart['approval'] }
+  | { t: 'exec'; part: ToolPart } | { t: 'result'; callId: string; status: ToolPart['status']; durationMs: number; result: string; tokens?: number; approval?: ToolPart['approval'] }
   | { t: 'question'; q: Question } | { t: 'answered'; questionId: string }
   | { t: 'step'; step: PipelineStep } | { t: 'approval'; a: Approval } | { t: 'resolved'; approvalId: string } | { t: 'error'; code: string } | { t: 'done'; status: string };
 
@@ -24,7 +24,7 @@ export function reduceLive(s: Live, a: Act): Live {
       return { ...s, parts };
     }
     case 'exec': return { ...s, parts: [...s.parts, a.part] };
-    case 'result': return { ...s, parts: s.parts.map((p) => (p.type === 'tool' && p.id === a.callId ? { ...p, status: a.status, durationMs: a.durationMs, result: a.result, ...(a.approval ? { approval: a.approval } : {}) } : p)) };
+    case 'result': return { ...s, parts: s.parts.map((p) => (p.type === 'tool' && p.id === a.callId ? { ...p, status: a.status, durationMs: a.durationMs, result: a.result, ...(a.tokens !== undefined ? { tokens: a.tokens } : {}), ...(a.approval ? { approval: a.approval } : {}) } : p)) };
     case 'question': return { ...s, questions: [...(s.questions ?? []).filter((x) => x.questionId !== a.q.questionId), a.q] };
     case 'answered': return { ...s, questions: (s.questions ?? []).filter((x) => x.questionId !== a.questionId) };
     case 'step': {
@@ -75,7 +75,7 @@ export function useChat(onListChanged: () => void) {
       case 'tool-executing':
         if (mine) dispatch({ t: 'exec', part: { type: 'tool', id: String(p.callId), name: String(p.name), moduleId: (p.moduleId as string | null) ?? null, args: (p.args as Record<string, unknown>) ?? {}, status: 'running' } });
         break;
-      case 'tool-result': if (mine) dispatch({ t: 'result', callId: String(p.callId), status: p.status as ToolPart['status'], durationMs: Number(p.durationMs ?? 0), result: String(p.result ?? ''), approval: p.approval as ToolPart['approval'] }); break;
+      case 'tool-result': if (mine) dispatch({ t: 'result', callId: String(p.callId), status: p.status as ToolPart['status'], durationMs: Number(p.durationMs ?? 0), result: String(p.result ?? ''), tokens: typeof p.tokens === 'number' ? p.tokens : undefined, approval: p.approval as ToolPart['approval'] }); break;
       case 'run-started':
         // Exécution lancée par le serveur (réveil programmé) : le flux s'ouvre sans action de l'utilisateur.
         if (p.origin === 'followup') {

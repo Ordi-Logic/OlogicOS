@@ -3,7 +3,7 @@ import { ConnectorError, redact } from './errors.js';
 
 /**
  * Connecteur WebSocket client (une session = une connexion persistante initiée par le module).
- * TLS auto-signé / CA privée par appel (`insecure`), ping natif périodique avec détection de pair muet,
+ * TLS auto-signé / CA privée / certificat client par appel (`insecure`, `ca`, `cert` + `key`), ping natif périodique avec détection de pair muet,
  * taille de message bornée, aucune URL ni secret dans les messages d'erreur.
  */
 export function createWebsocketConnector({ defaultConnectTimeoutMs = 10_000, defaultMaxPayload = 8 * 1024 * 1024 } = {}) {
@@ -27,16 +27,19 @@ export function createWebsocketConnector({ defaultConnectTimeoutMs = 10_000, def
   }
 
   /**
-   * connect({ url, insecure, headers, connectTimeoutMs, pingIntervalMs, pongTimeoutMs, maxPayload, signal })
+   * connect({ url, insecure, ca, cert, key, protocols, raw, headers, connectTimeoutMs, pingIntervalMs, pongTimeoutMs, maxPayload, signal })
    * → { send(obj), onMessage(fn), onClose(fn), close(), get state }
-   * Messages reçus : JSON parsé (message non JSON → ignoré). `onClose(fn)` reçoit `{ code }`.
+   * Messages reçus : JSON parsé (message non JSON → ignoré) ; avec `raw: true`, `Buffer` tel quel (protocoles binaires),
+   * et `send` accepte un `Buffer`. `protocols` : sous-protocoles proposés (le serveur doit en retenir un). `onClose(fn)` reçoit `{ code }`.
    */
   async function connect(opts = {}) {
     const u = parseUrl(opts.url);
     const connectTimeoutMs = opts.connectTimeoutMs ?? defaultConnectTimeoutMs;
-    const ws = new WebSocket(u.href, {
+    const ws = new WebSocket(u.href, opts.protocols ?? [], {
       headers: opts.headers ?? {},
       rejectUnauthorized: !opts.insecure,
+      ...(opts.ca ? { ca: opts.ca } : {}),
+      ...(opts.cert && opts.key ? { cert: opts.cert, key: opts.key } : {}),
       handshakeTimeout: connectTimeoutMs,
       maxPayload: opts.maxPayload ?? defaultMaxPayload,
       followRedirects: false,
@@ -61,7 +64,7 @@ export function createWebsocketConnector({ defaultConnectTimeoutMs = 10_000, def
       get state() { return closed ? 'closed' : ws.readyState === WebSocket.OPEN ? 'open' : 'connecting'; },
       send(obj) {
         if (closed || ws.readyState !== WebSocket.OPEN) throw new ConnectorError('CLOSED', 'session fermée');
-        ws.send(typeof obj === 'string' ? obj : JSON.stringify(obj));
+        ws.send(typeof obj === 'string' || Buffer.isBuffer(obj) ? obj : JSON.stringify(obj));
       },
       onMessage(fn) {
         messageHandlers.add(fn);
@@ -82,7 +85,8 @@ export function createWebsocketConnector({ defaultConnectTimeoutMs = 10_000, def
     // Écouteurs posés AVANT l'ouverture : le serveur peut envoyer un message dans le même paquet que l'upgrade.
     ws.on('message', (data) => {
       let msg;
-      try { msg = JSON.parse(data.toString('utf8')); } catch { return; }
+      if (opts.raw) msg = Buffer.isBuffer(data) ? data : Buffer.from(data);
+      else { try { msg = JSON.parse(data.toString('utf8')); } catch { return; } }
       if (!messageHandlers.size) { if (backlog.length < 100) backlog.push(msg); return; }
       for (const fn of messageHandlers) { try { fn(msg); } catch { /* écouteur défaillant */ } }
     });

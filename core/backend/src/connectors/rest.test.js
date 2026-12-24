@@ -178,3 +178,22 @@ test('stream : maxBytes, statut non 2xx et annulation', async () => {
   await assert.rejects(async () => { for await (const _ of hang.lines) { /* consomme */ } }, { code: 'TIMEOUT' });
   await r.close();
 });
+
+test('certificat client (mTLS) : présenté si fourni, jamais partagé avec un appel sans certificat', async () => {
+  const key = await readFile(`${dir}/k.pem`, 'utf8');
+  const mtls = https.createServer({ key, cert, ca: cert, requestCert: true, rejectUnauthorized: false }, (req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ cn: req.socket.getPeerCertificate()?.subject?.CN ?? null }));
+  });
+  await new Promise((r) => mtls.listen(0, '127.0.0.1', r));
+  const rest = createRestConnector();
+  try {
+    const url = `https://127.0.0.1:${mtls.address().port}/`;
+    assert.equal((await rest.request({ url, ca: cert, cert, key })).body.cn, 'localhost');
+    assert.equal((await rest.request({ url, ca: cert })).body.cn, null);
+    assert.equal(rest.stats().agents, 2);
+    const s = await rest.stream({ url, ca: cert, cert, key });
+    let text = ''; for await (const l of s.lines) text += l;
+    assert.equal(JSON.parse(text).cn, 'localhost');
+  } finally { await rest.close(); mtls.close(); mtls.closeAllConnections?.(); }
+});

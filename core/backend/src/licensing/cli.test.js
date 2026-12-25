@@ -23,7 +23,7 @@ test('CLI éditeur : init-keys (0600) → génération → clé acceptée par le
   const licence = readFileSync(out, 'utf8').trim();
   const p = verifyLicenseKey(licence, createPublicKey(createPrivateKey(readFileSync(key))));
   assert.deepEqual([p.tier, p.maxInstances, p.expiresAt, p.licensedTo], ['enterprise', -1, null, 'Ordi-Logic — Interne']);
-  assert.equal(p.features.length, 8);
+  assert.equal(p.features.length, 9);
   assert.throws(() => run('--client', 'X', '--tier', 'pro', '--key', key), /--months/);
   assert.throws(() => run('--client', 'X', '--months', '1', '--features', 'bogus', '--key', key), /inconnue/);
 });

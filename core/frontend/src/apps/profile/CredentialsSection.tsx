@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { apiFetch, useAuth } from '../../auth/session';
 import { Button, inputClass } from '../../components/ui';
 import type { User } from '../../types';
 import { Field, Notice, Section, errText } from '../system/shared';
 import { useSaveProfile } from './api';
+import { AppPasswordList } from './AppPasswords';
 
 const USERNAME = /^[a-zA-Z0-9._-]{2,40}$/;
 
@@ -110,6 +111,20 @@ function SshKeys() {
   );
 }
 
+/** Mots de passe d'application (annuaire LDAP) : section absente tant que la fonctionnalité n'est pas incluse et qu'aucun n'existe. */
+function LdapPasswords() {
+  const { t } = useTranslation();
+  const user = useAuth((s) => s.user)!;
+  const base = '/api/auth/app-passwords';
+  const { data } = useQuery({ queryKey: ['app-passwords', base], queryFn: () => apiFetch<{ available: boolean; items: unknown[] }>(base), retry: false });
+  if (!data || (!data.available && !data.items?.length)) return null;
+  return (
+    <Section title={t('appPasswords.title')} hint={t('appPasswords.hint')}>
+      <AppPasswordList base={base} askPassword={!user.authSource || user.authSource === 'local'} />
+    </Section>
+  );
+}
+
 export default function CredentialsSection() {
-  return (<><Username /><Password /><SmbPassword /><SshKeys /></>);
+  return (<><Username /><Password /><SmbPassword /><LdapPasswords /><SshKeys /></>);
 }

@@ -706,7 +706,7 @@ test('identification pontée (users:*, instances:manage) : le maître vérifie, 
   assert.equal(r.isError, false, r.message);
   const v = r.value;
   assert.equal(v.where, 'satellite');
-  assert.deepEqual(v.keys, ['clearNtHash', 'getNtHash', 'resolve', 'resolveGroup', 'setNtHash', 'verifyPassword']);
+  assert.deepEqual(v.keys, ['clearNtHash', 'getNtHash', 'resolve', 'resolveGroup', 'setNtHash', 'verifyAppPassword', 'verifyPassword']);
   assert.deepEqual(v.group.memberIds, [member], 'groupe sélectionné dans une instance de CE satellite');
   assert.equal(v.groupOther.error, 'FORBIDDEN', 'groupe d\'une instance d\'un autre site');
   assert.deepEqual(v.verifyMember, { ok: true }, 'membre d\'un groupe autorisé, compte de service : mot de passe vérifié');

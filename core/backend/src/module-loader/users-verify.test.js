@@ -46,7 +46,7 @@ test('users:verify : seul un module qui la déclare reçoit verifyPassword ; ref
   assert.deepEqual((await call('verifier', 'tfa', 'faux', { allowTwoFactor: true })).r, { ok: false, reason: 'BAD_PASSWORD' });
   assert.deepEqual((await call('verifier', 'off', 'portail-secret', { allowTwoFactor: true })).r, { ok: false, reason: 'INACTIVE' });
   const v = await call('verifier', 'ok', 'portail-secret');
-  assert.deepEqual(v.keys, ['verifyPassword'], 'ni hash, ni résolution, ni hash NT exposés');
+  assert.deepEqual(v.keys, ['verifyPassword', 'verifyAppPassword'], 'ni hash, ni résolution, ni hash NT exposés');
   assert.equal((await call('plain', 'ok', 'portail-secret')).r, 'absent', 'sans la permission : aucune API');
   await app.close();
 });

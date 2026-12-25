@@ -113,6 +113,7 @@ export function registerPasswordResetRoutes(app, { users, passwordResets, refres
     const passwordHash = await hashPassword(newPassword);
     if (!(await passwordResets.consume(sha256(token)))) return invalid(req, reply);
     await users.update(user._id, { passwordHash, passwordChangedAt: new Date() });
+    await users.unset(user._id, ['appPasswords']);
     await users.bumpTokenVersion(user._id);
     await refreshTokens.deleteAllForUser(user._id);
     await trustedDevices.deleteAllForUser(user._id);
@@ -140,6 +141,7 @@ export async function resetFromServer({ users, refreshTokens, trustedDevices, ch
     passwordChangedAt: new Date(),
     ...(disable2fa ? { twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } } : {}),
   });
+  await users.unset(user._id, ['appPasswords']);
   await users.bumpTokenVersion(user._id);
   await refreshTokens.deleteAllForUser(user._id);
   await trustedDevices.deleteAllForUser(user._id);

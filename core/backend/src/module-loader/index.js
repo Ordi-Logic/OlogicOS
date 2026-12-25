@@ -329,7 +329,7 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             const pick = (names) => Object.fromEntries(names.map((n) => [n, facade[n] ?? (async () => { throw Object.assign(new Error('Indisponible sur un satellite'), { code: 'UNAVAILABLE_ON_SATELLITE' }); })]));
             // `users:resolve` : droits courants d'un compte (ni hash ni secret 2FA) ; `users:verify` : mot de passe du portail (`{ ok }`, jamais de hash) ;
             // `users:credential` : hash NT (NTLM), chiffré dans la fiche, jamais exposé par une API.
-            const names = [...(perms.has('users:resolve') ? ['resolve', 'resolveGroup'] : []), ...(perms.has('users:verify') ? ['verifyPassword'] : []), ...(perms.has('users:credential') ? ['setNtHash', 'getNtHash', 'clearNtHash'] : [])];
+            const names = [...(perms.has('users:resolve') ? ['resolve', 'resolveGroup'] : []), ...(perms.has('users:verify') ? ['verifyPassword', 'verifyAppPassword'] : []), ...(perms.has('users:credential') ? ['setNtHash', 'getNtHash', 'clearNtHash'] : [])];
             if (names.length) ctx.users = pick(names);
           }
           if (perms.has('license:read') && license) {

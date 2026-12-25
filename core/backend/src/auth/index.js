@@ -18,6 +18,7 @@ import { createIdentityService } from './external/service.js';
 import { registerExternalRoutes, errorResponse } from './external/routes.js';
 import { createDuoClient } from './duo.js';
 import { registerPasswordResetRoutes } from './password-reset.js';
+import { registerAppPasswordRoutes } from './app-passwords.js';
 import { createMemoryPasswordResetsRepo } from '../repos/password-resets.js';
 import { createMemoryTrustedDevicesRepo, createMemoryTwoFactorChallengesRepo } from '../repos/trusted-devices.js';
 
@@ -237,6 +238,8 @@ async function auth(app, { config, repos, crypto }) {
     return !!(row?.sid && await locks.modeOf(row.sid));
   };
   if (identity) registerExternalRoutes(app, { identity, users, config, issueRefresh, audit, hasLockedSession });
+
+  registerAppPasswordRoutes(app, { users, audit });
 
   registerPasswordResetRoutes(app, { users, passwordResets: repos.passwordResets ?? createMemoryPasswordResetsRepo(), refreshTokens, trustedDevices, challenges, policy, audit });
 

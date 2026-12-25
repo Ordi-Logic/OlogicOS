@@ -52,6 +52,17 @@ export function createUsersRepo(db) {
     async unset(id, fields) {
       return col.updateOne({ _id: toId(id) }, { $unset: Object.fromEntries(fields.map((f) => [f, ''])) });
     },
+    /** Ajout atomique, refusé (false) au-delà de `max` entrées. */
+    async addAppPassword(id, entry, max) {
+      const r = await col.updateOne({ _id: toId(id), [`appPasswords.${max - 1}`]: { $exists: false } }, { $push: { appPasswords: entry } });
+      return r.modifiedCount === 1;
+    },
+    async removeAppPassword(id, pwId) {
+      const r = await col.updateOne({ _id: toId(id) }, { $pull: { appPasswords: { id: String(pwId) } } });
+      return r.modifiedCount === 1;
+    },
+    /** Date de dernière utilisation : mise à jour ciblée, ne peut pas rétablir une entrée révoquée entre-temps. */
+    touchAppPassword: (id, pwId) => col.updateOne({ _id: toId(id), 'appPasswords.id': String(pwId) }, { $set: { 'appPasswords.$.lastUsedAt': new Date() } }),
     async remove(id) {
       const r = await col.deleteOne({ _id: toId(id) });
       return r.deletedCount > 0;

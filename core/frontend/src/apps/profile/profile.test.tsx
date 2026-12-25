@@ -66,8 +66,24 @@ describe('Mon profil', () => {
     fireEvent.change(screen.getAllByLabelText(/Mot de passe OlogicOS actuel/)[0], { target: { value: 'current-pw' } });
     fireEvent.click(screen.getByRole('button', { name: 'Définir le mot de passe SMB' }));
     await waitFor(() => expect(screen.getByText('Un mot de passe SMB est défini.')).toBeInTheDocument());
-    expect(calls[0]).toMatchObject({ url: '/api/auth/smb-password', method: 'PUT', body: { currentPassword: 'current-pw', password: 'smb-secret-1' } });
+    expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/auth/smb-password', method: 'PUT', body: { currentPassword: 'current-pw', password: 'smb-secret-1' } });
     expect((screen.getByTestId('smb-new-password') as HTMLInputElement).value).toBe('');
+  });
+
+  it('mots de passe d’application : créé avec le mot de passe actuel, secret affiché une fois', async () => {
+    const calls: { url: string; method?: string; body: unknown }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : null });
+      return json(init?.method === 'POST' ? { password: 'abcde-fghij' } : { available: true, items: [], user: base });
+    }));
+    wrap();
+    fireEvent.click(screen.getByRole('button', { name: /Identifiants/ }));
+    const block = await screen.findByTestId('app-passwords');
+    fireEvent.change(screen.getByTestId('app-password-label'), { target: { value: 'Proxmox' } });
+    fireEvent.change(block.querySelector('input[type="password"]')!, { target: { value: 'current-pw' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Créer un mot de passe d\'application' }));
+    expect(await screen.findByTestId('app-password-secret')).toHaveValue('abcde-fghij');
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({ url: '/api/auth/app-passwords', body: { label: 'Proxmox', currentPassword: 'current-pw' } });
   });
 
   it('aperçu régional : formats explicites', () => {

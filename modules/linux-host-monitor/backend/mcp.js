@@ -50,7 +50,12 @@ export const checkAvailableUpdates = (args, ctx) => guard(async () => {
   const inst = ctx.instance;
   const running = stateOf(inst.id).applyRun;
   if (running) return { instanceId: inst.id, status: 'running', runId: running.runId, scope: running.scope, note: 'Updates are still being installed on the host. Check again later.' };
-  let u = await loadUpdates(ctx, inst.id);
+  let u;
+  if (args.fresh === true) { // nouvel audit (index rafraîchi si l'instance l'autorise) ; un échec remonte, jamais l'ancienne liste
+    const cfg = cfgOf(ctx);
+    if (stateOf(inst.id).updatesRunning) await stateOf(inst.id).updatesRunning;
+    u = await U.checkUpdates(ctx, inst, cfg, { refresh: cfg.autoRefreshUpdates });
+  } else u = await loadUpdates(ctx, inst.id);
   if (!u) u = await U.checkUpdates(ctx, inst, cfgOf(ctx), { refresh: false }); // lecture du cache local du gestionnaire : ne modifie rien
   const all = u.packages ?? [];
   const list = (args.securityOnly ? all.filter((p) => p.security) : all);

@@ -392,6 +392,13 @@ test('handlers MCP : statut, mises à jour, application (confirm), service (audi
   assert.ok(w.calls.length > before, 'fresh : nouvelle collecte');
   const down = { ...mctx, connectors: { ssh: { exec: async () => { throw Object.assign(new Error('x'), { code: 'CONNECT' }); } } } };
   await assert.rejects(M.getHostStatus({ fresh: true }, down), { message: 'UNAVAILABLE' }, 'jamais l’ancien relevé');
+
+  await M.checkAvailableUpdates({}, mctx);
+  const audited = w.calls.length;
+  await M.checkAvailableUpdates({}, mctx);
+  assert.equal(w.calls.length, audited, 'sans fresh : audit mémorisé');
+  await M.checkAvailableUpdates({ fresh: true }, mctx);
+  assert.ok(w.calls.length > audited, 'fresh : nouvel audit');
   await M.manageService({ serviceName: 'nginx.service', action: 'restart' }, mctx);
   assert.equal((await M.manageService({ serviceName: 'nginx.service', action: 'status' }, mctx)).active, 'active');
   assert.match((await M.manageService({ serviceName: 'nginx.service', action: 'logs', lines: 5 }, mctx)).text, /started/);

@@ -151,13 +151,14 @@
       },
       {
         "name": "linux_host_monitor_check_available_updates",
-        "description": "Liste les mises à jour de paquets en attente (dernier audit en cache), en distinguant sécurité / standard. Ne rafraîchit pas les dépôts.",
+        "description": "Liste les mises à jour de paquets en attente (dernier audit en cache, sauf fresh), en distinguant sécurité / standard. Sans fresh, ne rafraîchit pas les dépôts.",
         "handler": "checkAvailableUpdates",
         "readOnly": true,
         "timeoutSec": 300,
         "inputSchema": {
           "type": "object",
           "properties": {
+            "fresh": {"type": "boolean", "description": "Refait l'audit (rafraîchit l'index des paquets si l'instance l'autorise)."},
             "securityOnly": {
               "type": "boolean"
             },

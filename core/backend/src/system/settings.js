@@ -46,6 +46,12 @@ const SCHEMA = {
       maintenanceWindow: { type: 'object', additionalProperties: false, properties: { enabled: { type: 'boolean' }, startHour: int(0, 23), endHour: int(0, 23) } },
       backupBeforeUpdate: { type: 'boolean' }, cascadeSatellites: { type: 'boolean' },
     } },
+    backup: { type: 'object', additionalProperties: false, properties: {
+      enabled: { type: 'boolean' }, destination: { type: 'string', maxLength: 200 },
+      // Dossier relatif dans la destination : segments simples, ni « . » ni « .. ».
+      folder: { type: 'string', maxLength: 200, pattern: '^$|^[A-Za-z0-9_-][A-Za-z0-9_. -]*(/[A-Za-z0-9_-][A-Za-z0-9_. -]*)*$' },
+      intervalHours: int(1, 720), retention: int(1, 100), passphrase: { type: 'string', maxLength: 256 },
+    } },
   },
 };
 
@@ -60,6 +66,7 @@ export function defaultsFrom(config) {
     modules: { hidden: [] },
     notifications: { enabled: false, channel: 'discord', minSeverity: 'critical', voipmsInstanceId: '', smsTo: '' },
     updater: { enabled: true, githubRepo: 'Ordi-Logic/OlogicOS', releaseChannel: 'stable', checkIntervalHours: 6, updateMode: 'manual', maintenanceWindow: { enabled: true, startHour: 2, endHour: 5 }, backupBeforeUpdate: true, cascadeSatellites: false },
+    backup: { enabled: false, destination: '', folder: 'ologicos-backups', intervalHours: 24, retention: 14 },
   };
 }
 
@@ -95,6 +102,7 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
   const aad = 'system:notifications:url';
   const tokenAad = 'system:updater:githubToken';
   const duoAad = 'system:duo:skey';
+  const backupAad = 'system:backup:passphrase';
 
   const recompute = () => { merged = merge(defaults, doc.values); };
   const bad = (code, details) => Object.assign(new Error(code), { statusCode: 400, code, details });
@@ -109,11 +117,14 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
       v.notifications.url = doc.secrets.notificationUrl ? MASK : '';
       v.updater.githubToken = doc.secrets.githubToken ? MASK : '';
       v.duo.skey = doc.secrets.duoSkey ? MASK : '';
+      v.backup.passphrase = doc.secrets.backupPassphrase ? MASK : '';
       return { settings: v, overrides: doc.values, defaults, rev: doc.rev, updatedAt: doc.updatedAt ?? null };
     },
     getNotificationUrl() { return doc.secrets.notificationUrl ? crypto.decrypt(doc.secrets.notificationUrl, aad) : null; },
     /** Jeton GitHub déchiffré (usage backend uniquement, jamais exposé par l'API). */
     getGithubToken() { return doc.secrets.githubToken ? crypto.decrypt(doc.secrets.githubToken, tokenAad) : null; },
+    /** Phrase de passe des sauvegardes planifiées (usage backend uniquement). */
+    getBackupPassphrase() { return doc.secrets.backupPassphrase ? crypto.decrypt(doc.secrets.backupPassphrase, backupAad) : null; },
     /** Config Duo déchiffrée (usage backend uniquement, jamais exposée par l'API) ; null si incomplète. */
     getDuoConfig() {
       const d = merged.duo;
@@ -181,6 +192,17 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
         }
         set.duo = rest;
       }
+      const bk = set.backup;
+      if (nulls.some(([s, k]) => s === 'backup' && k === 'passphrase')) delete secrets.backupPassphrase;
+      if (bk) {
+        const { passphrase, ...rest } = bk;
+        if (passphrase !== undefined && passphrase !== MASK) {
+          if (passphrase === '') delete secrets.backupPassphrase;
+          else if (passphrase.length < 12) throw bad('backup_passphrase_weak');
+          else secrets.backupPassphrase = crypto.encrypt(passphrase, backupAad);
+        }
+        set.backup = rest;
+      }
       for (const [sec, obj] of Object.entries(set)) next.values[sec] = merge(next.values[sec] ?? {}, obj);
       for (const [sec, k] of nulls) { if (next.values[sec]) delete next.values[sec][k]; }
       for (const sec of Object.keys(next.values)) if (!Object.keys(next.values[sec]).length) delete next.values[sec];
@@ -189,6 +211,8 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
       // Cohérence : un canal activé doit avoir une destination.
       const eff = merge(defaults, next.values).notifications;
       if (eff.enabled && eff.channel !== 'voipms' && !secrets.notificationUrl) throw bad('url_required');
+      const effBackup = merge(defaults, next.values).backup;
+      if (effBackup.enabled && !(effBackup.destination && secrets.backupPassphrase)) throw bad('backup_config_required');
       const effDuo = merge(defaults, next.values).duo;
       if (effDuo.enabled && !(effDuo.apiHost && effDuo.ikey && secrets.duoSkey)) throw bad('duo_config_required');
       if (eff.enabled && eff.channel === 'voipms' && !(eff.voipmsInstanceId && eff.smsTo)) throw bad('voipms_target_required');
@@ -197,7 +221,7 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
       if (!saved) throw Object.assign(new Error('conflict'), { statusCode: 409, code: 'settings_conflict' });
       const before = merged;
       doc = { ...saved }; recompute();
-      const changed = [...new Set([...Object.keys(set), ...(n ? ['notifications'] : []), ...(u ? ['updater'] : []), ...(dd ? ['duo'] : []), ...nulls.map(([s]) => s)])];
+      const changed = [...new Set([...Object.keys(set), ...(n ? ['notifications'] : []), ...(u ? ['updater'] : []), ...(dd ? ['duo'] : []), ...(bk ? ['backup'] : []), ...nulls.map(([s]) => s)])];
       for (const fn of listeners) {
         try { await fn(merged, before, changed); } catch (e) { log.error?.({ err: e.message }, 'Application à chaud d\'un réglage en échec'); }
       }

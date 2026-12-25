@@ -663,7 +663,8 @@
       "license": "Licence & Édition",
       "satellites": "Satellites (sites distants)",
       "modules": "Modules affichés",
-      "identity": "Fournisseurs d'identité"
+      "identity": "Fournisseurs d'identité",
+      "backup": "Sauvegarde et restauration"
     },
     "errors": {
       "generic": "Une erreur est survenue. Réessayez.",
@@ -691,7 +692,9 @@
       "name_taken": "Ce nom de groupe est déjà utilisé.",
       "service_only_role": "Un compte de service est en lecture seule.",
       "external_account": "Compte externe : le mot de passe se gère chez le fournisseur d’identité.",
-      "account_not_resettable": "Ce compte ne peut pas réinitialiser son mot de passe (suspendu ou de service)."
+      "account_not_resettable": "Ce compte ne peut pas réinitialiser son mot de passe (suspendu ou de service).",
+      "backup_passphrase_weak": "La phrase de passe doit compter au moins 12 caractères.",
+      "backup_config_required": "La sauvegarde planifiée exige une destination et une phrase de passe."
     },
     "pwRules": {
       "min_length": "longueur minimale",
@@ -1586,6 +1589,42 @@
       "testOk": "Connexion à Duo réussie.",
       "testFail": "Échec de la connexion à Duo (hôte, ikey ou skey incorrects, ou Duo injoignable).",
       "needSave": "Enregistrez les réglages avant de tester."
+    },
+    "backup": {
+      "title": "Sauvegarde complète",
+      "hint": "Base entière, clé maître et modules installés dans une archive chiffrée. Elle se restaure depuis l'assistant de premier démarrage d'une installation neuve.",
+      "enabled": "Sauvegarde planifiée",
+      "destination": "Destination",
+      "destinationHint": "Choisissez un stockage hors de cette machine (connecteur S3, SFTP, Drive, partage réseau).",
+      "noDestination": "Aucune",
+      "missingDestination": "Destination introuvable",
+      "folder": "Dossier (un par installation)",
+      "interval": "Fréquence (heures)",
+      "retention": "Archives conservées",
+      "passphrase": "Phrase de passe",
+      "passphraseHint": "12 caractères minimum. Notez-la hors d’OlogicOS : sans elle, les archives sont inutilisables.",
+      "status": "État",
+      "never": "Aucune sauvegarde réussie.",
+      "lastSuccess": "Dernière réussite : {{date}} ({{file}}, {{size}}).",
+      "runNow": "Sauvegarder maintenant",
+      "running": "Sauvegarde en cours…",
+      "done": "Sauvegarde envoyée et vérifiée.",
+      "download": "Télécharger une archive",
+      "downloadHint": "Crée une archive immédiate, protégée par la phrase de passe saisie ici.",
+      "downloadPassphrase": "Phrase de passe de l'archive",
+      "downloadAction": "Télécharger",
+      "errors": {
+        "generic": "La sauvegarde a échoué.",
+        "NOT_CONFIGURED": "Destination ou phrase de passe manquante.",
+        "BACKUP_RUNNING": "Une sauvegarde est déjà en cours.",
+        "NOT_FOUND": "Destination introuvable.",
+        "READ_ONLY": "La destination est en lecture seule.",
+        "UNSUPPORTED": "Destination non prise en charge.",
+        "TIMEOUT": "La destination ne répond pas.",
+        "AUTH": "La destination refuse les identifiants.",
+        "TRUNCATED": "La copie relue est incomplète.",
+        "CORRUPT": "La copie relue est corrompue."
+      }
     }
   },
   "integrationPicker": {
@@ -1869,6 +1908,32 @@
       "valid": "Clé valide. Elle sera activée au lancement.",
       "unlimited": "Instances illimitées",
       "max": "Jusqu'à {{max}} instances actives"
+    },
+    "restore": {
+      "title": "Restaurer une sauvegarde",
+      "intro": "Reprend une installation existante (comptes, instances, coffre, modules) à la place de cet assistant. La phrase de passe est celle choisie lors de la sauvegarde.",
+      "file": "Fichier d'archive (.olbk)",
+      "passphrase": "Phrase de passe",
+      "action": "Restaurer",
+      "sending": "Envoi et vérification de l’archive…",
+      "restarting": "Restauration terminée. Redémarrage en cours, connectez-vous ensuite avec vos anciens identifiants.",
+      "errors": {
+        "generic": "La restauration a échoué.",
+        "BAD_PASSPHRASE": "Phrase de passe incorrecte.",
+        "BAD_FORMAT": "Ce fichier n'est pas une sauvegarde OlogicOS.",
+        "CORRUPT": "Archive corrompue.",
+        "TRUNCATED": "Archive incomplète.",
+        "UNSUPPORTED_FORMAT": "Format d'archive non pris en charge : mettez d'abord OlogicOS à jour.",
+        "NEWER_VERSION": "L'archive vient d'une version plus récente : mettez d'abord OlogicOS à jour.",
+        "MASTER_KEY_CONFLICT": "La variable MASTER_ENCRYPTION_KEY de ce serveur diffère de la clé de l'archive : retirez-la puis redémarrez.",
+        "DATABASE_NOT_EMPTY": "La base contient déjà des données : la restauration exige une base vide.",
+        "TOO_LARGE": "Archive trop volumineuse.",
+        "mongo_unavailable": "MongoDB est injoignable.",
+        "modules_busy": "Une installation de modules est en cours.",
+        "restore_busy": "Une restauration est déjà en cours.",
+        "setup_locked": "L'installation est déjà terminée.",
+        "setup_token_required": "Jeton d'installation manquant ou incorrect."
+      }
     }
   },
   "vault": {

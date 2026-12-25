@@ -10,6 +10,7 @@ import { DiscoveryStep } from './DiscoveryStep';
 import { IntegrationsStep } from './IntegrationsStep';
 import { LicenseStep } from './LicenseStep';
 import { ModulesStep, type ModulesStepStatus } from './ModulesStep';
+import { RestorePanel } from './RestorePanel';
 import { MongoPanel } from './MongoPanel';
 import { PasswordMeter } from './PasswordMeter';
 import { EMAIL_RE, buildPayload, clearResume, loadResume, saveResume, type WizardState } from './state';
@@ -153,6 +154,7 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
             )}
             <MongoPanel status={status} onSaved={() => setWaitingMongo(true)} />
             {waitingMongo && <p role="status" className="text-xs text-hud-muted">{t('wizard.mongo.waiting')}</p>}
+            <RestorePanel disabled={!status.mongoConnected || (status.setupTokenRequired && !token)} />
           </div>
         )}
 

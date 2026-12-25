@@ -21,7 +21,11 @@ export function writeSecretFile(file, content) {
 function readKeys(file) {
   try {
     const k = JSON.parse(readFileSync(file, 'utf8'));
-    return { jwtSecret: validJwt(k.jwtSecret) ? k.jwtSecret : '', masterKey: validMaster(k.masterKey) ? k.masterKey : '' };
+    return {
+      jwtSecret: validJwt(k.jwtSecret) ? k.jwtSecret : '', masterKey: validMaster(k.masterKey) ? k.masterKey : '',
+      // Écrits par la restauration d'une sauvegarde issue d'une installation dont la clé a été renouvelée.
+      masterKeyId: typeof k.masterKeyId === 'string' ? k.masterKeyId : '', oldKeys: typeof k.oldKeys === 'string' ? k.oldKeys : '',
+    };
   } catch {
     return { jwtSecret: '', masterKey: '' };
   }
@@ -57,9 +61,11 @@ export function ensureSecrets({ env = process.env, dataDir, dataExists = false }
   if (!out.jwtSecret) { out.jwtSecret = randomBytes(32).toString('hex'); out.generated.push('jwtSecret'); out.source.jwtSecret = 'generated'; }
   if (!out.masterKey) { out.masterKey = randomBytes(32).toString('hex'); out.generated.push('masterKey'); out.source.masterKey = 'generated'; }
 
+  if (out.source.masterKey === 'file') { out.masterKeyId = stored.masterKeyId; out.oldKeys = stored.oldKeys; }
+
   if (out.generated.length) {
     // On persiste TOUT ce qui est utilisé depuis le fichier ou généré, sans écraser une clé d'env (qui reste source de vérité).
-    const next = { jwtSecret: stored.jwtSecret || (out.source.jwtSecret === 'env' ? '' : out.jwtSecret), masterKey: stored.masterKey || (out.source.masterKey === 'env' ? '' : out.masterKey), createdAt: new Date().toISOString() };
+    const next = { jwtSecret: stored.jwtSecret || (out.source.jwtSecret === 'env' ? '' : out.jwtSecret), masterKey: stored.masterKey || (out.source.masterKey === 'env' ? '' : out.masterKey), createdAt: new Date().toISOString(), ...(stored.masterKeyId ? { masterKeyId: stored.masterKeyId } : {}), ...(stored.oldKeys ? { oldKeys: stored.oldKeys } : {}) };
     if (existsSync(file)) { try { next.createdAt = JSON.parse(readFileSync(file, 'utf8')).createdAt ?? next.createdAt; } catch { /* fichier illisible : réécrit */ } }
     writeSecretFile(file, `${JSON.stringify(next, null, 2)}\n`);
   }

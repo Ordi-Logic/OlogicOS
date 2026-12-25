@@ -6,7 +6,7 @@ import { tarBin, execOpts } from './strategies/platform.js';
 
 const run = promisify(execFile);
 /** Collections de configuration sauvegardées (secrets déjà chiffrés AES-256-GCM : le dump n'expose aucun clair). */
-export const BACKUP_COLLECTIONS = ['system_settings', 'module_instances', 'module_definitions', 'users', 'system_integrations', 'api_keys', 'desktops'];
+export const BACKUP_COLLECTIONS = ['system_settings', 'module_instances', 'module_definitions', 'users', 'system_integrations', 'api_keys', 'user_desktops'];
 const KEEP = 5;
 
 /**

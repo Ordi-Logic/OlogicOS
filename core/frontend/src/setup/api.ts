@@ -23,6 +23,16 @@ export async function setupFetch<T>(path: string, init: { method?: string; json?
   return body as T;
 }
 
+/** Envoie une archive de sauvegarde à l'installation neuve (corps brut, phrase de passe en en-tête). */
+export async function restoreBackup(file: File, passphrase: string): Promise<void> {
+  const headers: Record<string, string> = { 'content-type': 'application/octet-stream', 'x-backup-passphrase': encodeURIComponent(passphrase) };
+  if (token) headers['x-setup-token'] = token;
+  const res = await fetch('/api/system/setup/restore', { method: 'POST', headers, body: file, credentials: 'same-origin' });
+  if (res.ok) return;
+  const b = (await res.json().catch(() => ({}))) as { error?: string };
+  throw new SetupError(res.status, b.error ?? 'generic');
+}
+
 export const SETUP_STATUS_KEY = ['setup-status'];
 /** État d'initialisation : interrogé uniquement tant que personne n'est connecté. Une erreur = on suppose « déjà installé » (écran de connexion). */
 export function useSetupStatus(enabled: boolean) {

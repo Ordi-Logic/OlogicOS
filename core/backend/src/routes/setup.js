@@ -1,17 +1,24 @@
 import { MongoClient } from 'mongodb';
 import path from 'node:path';
-import { existsSync } from 'node:fs';
+import { createWriteStream, existsSync, readFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { BackupError } from '../backup/cipher.js';
+import { restoreArchive } from '../backup/restore.js';
 import { findModuleDir } from '../config/module-roots.js';
 import { LicenseError } from '../licensing/errors.js';
 import { createDiscovery, detectOllama, listInterfaces, isPrivateV4 } from '../setup/discovery.js';
 import { PROFILES } from '../setup/profiles.js';
 import { isLocalRequest, tokenMatches } from '../setup/token.js';
 import { isSetupCompleted, isSetupLockedOnDisk, markSetupCompleted } from '../setup/state.js';
-import { publicDeploymentMode } from '../bootstrap/paths.js';
+import { publicDeploymentMode, ROOT_DIR } from '../bootstrap/paths.js';
 import { writeRuntimeConfig, redactMongoUri } from '../bootstrap/runtimeConfig.js';
 
 const MONGO_URI = /^mongodb(\+srv)?:\/\/[^\s]{1,2000}$/;
 const DB_NAME = /^[A-Za-z0-9_-]{1,63}$/;
+const MAX_ARCHIVE_BYTES = 20 * 1024 ** 3;
+const appVersion = () => JSON.parse(readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).version;
 
 /** Classe une erreur de connexion Mongo en code générique (jamais de message brut : il peut contenir l'URI et ses identifiants). */
 export function mongoErrorCode(e) {
@@ -32,7 +39,7 @@ export async function testMongo(uri, dbName, { timeoutMs = 5000 } = {}) {
 
 /**
  * Routes `/api/system/setup/*` (publiques, verrouillées une fois l'installation terminée).
- * @param ctx { config, dataDir, setupToken, masterKey, service|null, mongoConnected(), reload(), registry?, modulesDir, discovery?, moduleCatalog? }
+ * @param ctx { config, dataDir, setupToken, masterKey, db?, service|null, mongoConnected(), reload(), registry?, modulesDir, discovery?, moduleCatalog? }
  * `service` est null quand MongoDB est injoignable (serveur « setup-only ») : seules status / test-mongo restent utiles.
  */
 export async function setupRoutes(app, ctx) {
@@ -44,11 +51,46 @@ export async function setupRoutes(app, ctx) {
   const initialized = async () => (ctx.service ? isSetupCompleted(dataDir) || ctx.service.isInitialized() : isSetupLockedOnDisk(dataDir));
   const limit = (max) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
 
+  let restoring = false; // une restauration remplace la base : aucune autre finalisation en parallèle
+
   // Garde commune : 403 dès que l'installation est terminée ; jeton d'installation exigé hors connexion locale.
   const guard = async (req, reply) => {
     if (await initialized()) return reply.code(403).send({ error: 'setup_locked' });
     if (!isLocalRequest(req) && !tokenMatches(setupToken, req.headers['x-setup-token'])) return reply.code(403).send({ error: 'setup_token_required' });
+    if (restoring && req.method !== 'GET') return reply.code(409).send({ error: 'restore_busy' });
   };
+
+  // Restauration d'une sauvegarde complète : l'archive arrive en flux (jamais en mémoire), la phrase de passe en en-tête.
+  app.addContentTypeParser('application/octet-stream', (req, payload, done) => done(null, payload));
+  app.post('/api/system/setup/restore', { onRequest: guard, ...limit(5) }, async (req, reply) => {
+    if (!ctx.db) return reply.code(503).send({ error: 'mongo_unavailable' });
+    if (ctx.moduleCatalog?.isBusy()) return reply.code(409).send({ error: 'modules_busy' });
+    let passphrase = '';
+    try { passphrase = decodeURIComponent(String(req.headers['x-backup-passphrase'] ?? '')); } catch { /* en-tête mal encodé */ }
+    if (!passphrase || typeof req.body?.pipe !== 'function') return reply.code(400).send({ error: 'invalid_payload' });
+    if (restoring) return reply.code(409).send({ error: 'restore_busy' });
+    restoring = true;
+    const file = path.join(dataDir, `restore-${process.pid}.tmp`);
+    try {
+      let size = 0;
+      const bounded = new Transform({ transform(chunk, _e, cb) { size += chunk.length; cb(size > MAX_ARCHIVE_BYTES ? new BackupError('TOO_LARGE', 413) : null, chunk); } });
+      await pipeline(req.body, bounded, createWriteStream(file, { mode: 0o600 }));
+      const { masterKey, masterKeyId, oldKeys } = config;
+      const { manifest, counts } = await restoreArchive({ file, passphrase, db: ctx.db, dataDir, currentKeys: { masterKey, masterKeyId, oldKeys }, currentVersion: appVersion() });
+      markSetupCompleted(dataDir);
+      app.audit?.(req, 'setup.restored', { meta: { version: manifest.appVersion, createdAt: manifest.createdAt } });
+      // Le serveur est reconstruit (clé restaurée, modules, tâches) une fois la réponse partie.
+      setTimeout(() => ctx.reload?.().catch((e) => app.log.error({ code: e.code }, 'Redémarrage après restauration impossible')), 500).unref?.();
+      return { restored: true, version: manifest.appVersion, createdAt: manifest.createdAt, documents: Object.values(counts).reduce((n, c) => n + c, 0) };
+    } catch (e) {
+      if (e instanceof BackupError) return reply.code(e.statusCode).send({ error: e.code });
+      app.log.error({ code: e.code }, 'Restauration impossible'); // jamais le message : il peut citer un document
+      return reply.code(500).send({ error: 'restore_failed' });
+    } finally {
+      restoring = false;
+      await rm(file, { force: true }).catch(() => {});
+    }
+  });
 
   app.get('/api/system/setup/status', limit(60), async (req) => {
     const local = isLocalRequest(req);

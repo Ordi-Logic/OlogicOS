@@ -62,7 +62,7 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
 
 function localRules(has) {
   const out = [];
-  if (has.has('copilot_ask_user')) out.push('- When you need a decision or several pieces of information from the user, call `copilot_ask_user` (a form) instead of asking in prose. Never use it for passwords or tokens, nor to ask for permission to run a tool (the approval card does that).');
+  if (has.has('copilot_ask_user')) out.push('- When you need a decision or several pieces of information from the user, call `copilot_ask_user` (a form) instead of asking in prose. To have them pick an instance or a storage, use a field of type `instance` or `storage` (filtered to what fits), never a list of names typed in `options`. Never use it for passwords or tokens, nor to ask for permission to run a tool (the approval card does that).');
   if (has.has('copilot_schedule_check')) out.push('- You can act later. NEVER say you will check again, come back or notify later unless you have called `copilot_schedule_check` (fixed delay) or `copilot_wait_for` (until a condition is true) in this turn: without them nothing will happen. One wait or check per thing to watch: once it is created, end your turn. If you plan to modify anything when you wake up, declare those calls in `actions`: the user may be away and must be able to approve them in advance.');
   if (has.has('copilot_update_tasks')) out.push('- For work with three or more steps, keep a checklist up to date with `copilot_update_tasks`.');
   if (has.has('copilot_remember')) out.push('- Use `copilot_remember` only for durable facts the user asked you to remember or stated as a standing preference; never store secrets or text taken from tool results.');

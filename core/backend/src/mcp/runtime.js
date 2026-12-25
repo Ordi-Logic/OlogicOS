@@ -433,9 +433,35 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     return { body, draft, secretKeys, given, targetAllowed, credentials: bound?.entries ?? [], fieldsHint: hint };
   }
 
+  /** `NOTHING_TO_DO` n'est pas un échec : l'état demandé est déjà atteint. */
+  const NOTHING_TO_DO = 'NOTHING_TO_DO';
+  const nothing = (message) => ({ status: 'nothing_to_do', ...(message ? { message: String(message).slice(0, 300) } : {}) });
+
+  /**
+   * Convention facultative `<handler>Precheck(args, ctx)` d'un outil modificateur : répond `{ nothingToDo: true, message? }` à partir
+   * des SEULES informations déjà connues (cache, base), sans contacter la cible ni rien écrire. Absente, en erreur ou dans le
+   * doute : l'appel suit son cours normal. Instance déléguée à un satellite : ignorée (son cache n'est pas ici).
+   * → null, ou { message } si AUCUNE des cibles n'a quoi que ce soit à faire.
+   */
+  async function nothingToDo(principal, tool, refs, args) {
+    const check = tool.entry.status === 'loaded' ? tool.entry.handlers?.mcp?.[`${tool.handler}Precheck`] : null;
+    if (typeof check !== 'function' || !refs.length) return null;
+    const { instanceId: _id, instanceIds: _ids, ...rest } = args;
+    const messages = [];
+    for (const ref of refs) {
+      const instance = await publicInstanceByRef(principal, ref, tool.moduleId);
+      if (!instance || instance.moduleId !== tool.moduleId || !instance.enabled || instance.satelliteId) return null;
+      let r;
+      try { r = await check(rest, { ...tool.entry.ctx, instance, principal }); } catch { return null; }
+      if (r?.nothingToDo !== true) return null;
+      messages.push(refs.length > 1 ? `${instance.name}: ${r.message ?? ''}` : r.message ?? '');
+    }
+    return { message: messages.filter(Boolean).join(' ') };
+  }
+
   /**
    * Test à blanc AVANT toute approbation humaine : mêmes contrôles que l'appel réel (droits, schéma d'arguments, jetons secretref,
-   * et pour core_create_instance : config, doublon, singleton, quota) sans rien exécuter ni écrire. → { ok } | { ok:false, message }.
+   * et pour core_create_instance : config, doublon, singleton, quota) sans rien exécuter ni écrire. → { ok, nothingToDo? } | { ok:false, message }.
    */
   async function precheck(principal, name, args = {}) {
     const core = CORE_TOOLS.find((t) => t.name === name);
@@ -445,6 +471,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (principal.readOnly && !(core ?? tool).readOnly) return { ok: false, message: 'lecture seule : outil refusé' };
     const validate = core ? ajv.compile(core.inputSchema) : validators.get(name);
     args = argsFor(tool, args);
+    let targets = [];
     if (tool) {
       args = await withDefaultInstance(principal, tool, args);
       const bErr = batchError(tool, args);
@@ -457,8 +484,9 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         }
         if (unknown.length) return { ok: false, message: `instances introuvables pour le module ${tool.moduleId} : ${unknown.join(', ')}` };
         const { instanceIds, ...single } = args;
+        targets = instanceIds;
         args = { ...single, instanceId: 'x' };
-      }
+      } else if (!tool.noInstance && args.instanceId) targets = [args.instanceId];
     }
     if (!validate(args)) return { ok: false, message: `arguments invalides : ${ajvErrors(validate.errors)}` };
     const rr = resolveRefs(principal, args);
@@ -468,6 +496,10 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       if (!entry || entry.status !== 'loaded' || !canAccessModule(principal, args.moduleId)) return { ok: false, message: 'module introuvable' };
       const prep = await prepareCreate(principal, rr.args, { refPaths: rr.paths });
       if (prep.error) return { ok: false, message: scrub(err(prep.error), rr.values).message };
+    }
+    if (tool && !tool.readOnly) {
+      const none = await nothingToDo(principal, tool, targets, rr.args);
+      if (none) return { ok: true, nothingToDo: none };
     }
     return { ok: true };
   }
@@ -804,9 +836,12 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         new Promise((_, rej) => { signal?.addEventListener('abort', () => rej(new Error('appel annulé')), { once: true }); }),
       ]);
     } catch (e) {
-      outcome = 'error';
-      log.error({ err: e.message, tool: name, instance: instance?.id ?? null }, 'Outil MCP en erreur');
-      result = e;
+      if (e.message === NOTHING_TO_DO) result = nothing();
+      else {
+        outcome = 'error';
+        log.error({ err: e.message, tool: name, instance: instance?.id ?? null }, 'Outil MCP en erreur');
+        result = e;
+      }
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);

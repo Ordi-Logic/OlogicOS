@@ -23,19 +23,41 @@ export function buildLocalTools(ctx, { actor, conversation, instance, runId, lan
   const conversationId = conversation._id;
   const base = { userId: actor.id, conversationId, instanceId: instance.id, language, disabledModules, chain };
 
-  add('copilot_ask_user', 'Ask the user one or more questions with a form displayed in the chat, and wait for the answers. Field types: text, number, boolean, choice, multichoice (choice and multichoice need `options`). Never ask for passwords or tokens.',
+  /** Listes proposées par les champs `instance` / `storage` : lues avec les droits de l'utilisateur, jamais fournies par le modèle. */
+  const listsFor = async (fields) => {
+    const needs = (type) => Array.isArray(fields) && fields.some((f) => f?.type === type);
+    const lists = {};
+    if (needs('instance')) {
+      const r = await ctx.mcp.callTool('ologicos_list_instances', {}, { ...scopeOf(actor), readOnly: true });
+      lists.instance = (r.isError ? [] : r.value ?? []).filter((i) => !disabledModules.includes(i.moduleId));
+    }
+    // `ai: true` : seuls les stockages que les outils de l'assistant peuvent réellement utiliser.
+    if (needs('storage') && ctx.storage) lists.storage = await ctx.storage.list({ role: actor.role, ai: true });
+    return lists;
+  };
+
+  add('copilot_ask_user', 'Ask the user one or more questions with a form displayed in the chat, and wait for the answers. Field types: text, number, boolean, choice, multichoice (choice and multichoice need `options`), instance, storage. To have the user pick a configured instance (machine, service) or a storage, ALWAYS use type `instance` or `storage`: the form lists them by name, so give no `options`, only an optional `filter` to narrow the list to what fits (e.g. `modules` = the module that manages Linux hosts to offer Linux machines only). `multiple` allows several picks. The answer holds instance ids or storage refs, with names in `selected`. Never ask for passwords or tokens.',
     obj({
       title: { type: 'string', maxLength: 200 },
       fields: { type: 'array', minItems: 1, maxItems: 8, items: obj({
-        id: { type: 'string' }, label: { type: 'string' }, type: { enum: ['text', 'number', 'boolean', 'choice', 'multichoice'] },
+        id: { type: 'string' }, label: { type: 'string' }, type: { enum: ['text', 'number', 'boolean', 'choice', 'multichoice', 'instance', 'storage'] },
         required: { type: 'boolean' }, options: { type: 'array', items: { type: 'string' } },
+        multiple: { type: 'boolean', description: 'instance / storage only: allow several picks.' },
+        filter: obj({
+          modules: { type: 'array', items: { type: 'string' }, description: 'instance: module ids to keep.' },
+          instanceIds: { type: 'array', items: { type: 'string' }, description: 'instance: keep only these ids or names (when you already know which ones qualify).' },
+          tags: { type: 'array', items: { type: 'string' }, description: 'instance: instances with one of these tags.' },
+          kinds: { type: 'array', items: { enum: ['module', 'system', 'ssh', 'mount'] }, description: 'storage: file manager source, integration connector, SSH machine, module folder.' },
+          types: { type: 'array', items: { type: 'string' }, description: 'storage: protocol (sftp, s3, smb, local...).' },
+          write: { type: 'boolean', description: 'storage: writable only.' },
+        }),
       }, ['id', 'label', 'type']) },
     }, ['title', 'fields']),
     async (args, { callId }) => {
-      const form = normalizeForm(args);
+      const form = normalizeForm(args, await listsFor(args?.fields));
       if (form.problem) return fail('invalid_arguments', form.problem);
       const r = await questions.ask({ runId, conversationId, userId: actor.id, callId, ...form, emit });
-      if (r.status === 'answered') return { answers: r.answers };
+      if (r.status === 'answered') return { answers: r.answers, ...(r.selected ? { selected: r.selected } : {}) };
       return { answered: false, reason: r.status, message: r.status === 'skipped' ? 'The user skipped the form. Continue without it or explain what you need.' : 'No answer was received. Do not ask again with a form now; end your reply and let the user answer in the chat.' };
     });
 

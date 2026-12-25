@@ -270,6 +270,11 @@ test('application : périmètre recoupé avec le cache, commande quotée, stream
   assert.throws(() => U.buildApply('pacman', 'selection', ['vim']), { code: 'PARTIAL_UPGRADE' });
   assert.throws(() => U.resolveScope({ manager: 'pacman', securityKnown: false, packages: [{ name: 'a' }] }, 'security'), { code: 'SECURITY_UNKNOWN' });
   assert.throws(() => U.resolveScope({ manager: 'apt', securityKnown: true, packages: [{ name: 'a', security: false }] }, 'security'), { code: 'NOTHING_TO_DO' });
+  assert.throws(() => U.resolveScope({ manager: 'apt', packages: [] }, 'all'), { code: 'NOTHING_TO_DO' });
+  const audit = { checkedAt: new Date().toISOString(), securityKnown: true, packages: [{ name: 'a', security: false }] };
+  assert.match(U.knownNothingToDo(audit, 'security'), /No pending security update/);
+  assert.equal(U.knownNothingToDo(audit, 'all'), null);
+  for (const doubt of [null, { ...audit, stale: true }, { ...audit, securityKnown: false }, { ...audit, checkedAt: '2000-01-01T00:00:00Z' }]) assert.equal(U.knownNothingToDo(doubt, 'security'), null);
 });
 
 test('actions : services, logs, processus protégés, redémarrage, sonde de connexion', async () => {

@@ -70,6 +70,15 @@ const applyWith = (scope) => (args, ctx) => guard(async () => {
 export const applySecurityUpdates = applyWith('security');
 export const applyAllUpdates = applyWith('all');
 
+// Test à blanc avant approbation (convention `<handler>Precheck`) : audit déjà en cache ou en base, aucune commande sur l'hôte.
+const precheckWith = (scope) => async (_args, ctx) => {
+  if (stateOf(ctx.instance.id).pkgBusy) return null;
+  const message = U.knownNothingToDo(await loadUpdates(ctx, ctx.instance.id), scope);
+  return message ? { nothingToDo: true, message } : null;
+};
+export const applySecurityUpdatesPrecheck = precheckWith('security');
+export const applyAllUpdatesPrecheck = precheckWith('all');
+
 export const manageService = (args, ctx) => guard(async () => {
   const cfg = cfgOf(ctx);
   if (args.action === 'status') return { instanceId: ctx.instance.id, ...(await A.serviceStatus(ctx, cfg, args.serviceName)) };

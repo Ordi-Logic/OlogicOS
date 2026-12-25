@@ -11,7 +11,10 @@
 Entrée envoie, Maj+Entrée ajoute une ligne. Dictée, arrêt de la réponse et signalement d'une mauvaise réponse. En rôle lecteur, seul le diagnostic est possible.
 
 ### Approbations
-Toute action qui modifie quelque chose affiche une carte **Approbation requise** (action, instance). Les instances y sont désignées par leur nom, y compris dans le détail des arguments. Vous pouvez autoriser un outil pour la conversation pendant 8 h, puis **Révoquer**. Les mots de passe saisis sur la carte ne sont jamais envoyés au modèle.
+Toute action qui modifie quelque chose affiche une carte **Approbation requise** (action, instance). Les instances y sont désignées par leur nom, y compris dans le détail des arguments. Vous pouvez autoriser un outil pour la conversation pendant 8 h, puis **Révoquer**. Les mots de passe saisis sur la carte ne sont jamais envoyés au modèle. Quand l'information déjà connue montre qu'il n'y a rien à faire (par exemple aucune mise à jour en attente), aucune approbation n'est demandée et l'action n'est pas comptée comme une erreur.
+
+### Questions
+Le Co-Pilote peut suspendre sa réponse pour vous poser un formulaire. Pour choisir une machine, un service ou un stockage, il affiche la liste par nom, filtrée selon le besoin et limitée à ce que vous pouvez voir. Seuls les stockages ouverts à l'IA par un administrateur sont proposés.
 
 ### Historique, mémoire et réveils
 - Sessions conservées dans le panneau latéral.

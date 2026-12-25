@@ -268,6 +268,7 @@ export async function runAgent({
     if (typeof ctx.mcp.precheck === 'function') {
       const pre = await ctx.mcp.precheck(tc.name, args, { ...scope, readOnly: mode === 'readonly' });
       if (pre && pre.ok === false) return { error: 'invalid_call', message: `${pre.message}. Fix the arguments and call the tool again; the user has not been asked anything yet.` };
+      if (pre?.nothingToDo) return { nothingToDo: { status: 'nothing_to_do', message: `${pre.nothingToDo.message ?? ''} Nothing was run and no approval was asked. This is not an error.`.trim() } };
     }
     return null;
   }
@@ -393,8 +394,11 @@ export async function runAgent({
     }
 
     const bad = await preflight(def, tc);
-    if (bad) { failedCalls.add(signature); failures += 1; return finish('error', bad); }
+    if (bad && !bad.nothingToDo) { failedCalls.add(signature); failures += 1; return finish('error', bad); }
     argsMasked = part.args = redactDeep(tc.args); // le contrôle préalable a pu remplacer un nom d'instance par son id
+    const failureKey = `${tc.name} ${tc.args?.instanceId ?? (tc.args?.instanceIds ?? []).join(',')}`;
+    // Rien à faire : ni carte d'approbation, ni exécution, et pas un échec.
+    if (bad) { failures = 0; unresolved.delete(failureKey); return finish('ok', bad.nothingToDo); }
 
     if (!def.readOnly && (pendingPlan || planRejected)) {
       if (pendingPlan) {
@@ -404,7 +408,6 @@ export async function runAgent({
       }
       if (planRejected) return finish('rejected', { error: 'plan_rejected', message: 'The user did not approve the plan: nothing that modifies the infrastructure was executed. Do not retry; ask what they want to change.' });
     }
-    const failureKey = `${tc.name} ${tc.args?.instanceId ?? (tc.args?.instanceIds ?? []).join(',')}`;
     const fail = () => { if (!def.readOnly) unresolved.set(failureKey, tc.name); };
 
     // Politique globale (Paramètres système) : par défaut, tout outil destructif exige une confirmation humaine ; l'option
@@ -463,7 +466,7 @@ export async function runAgent({
     if (!r.isError && tc.name === 'core_get_module_provisioning' && typeof r.value?.healthTool === 'string') extend({ tools: [r.value.healthTool] });
     if (!r.isError && tc.name === 'core_create_instance') session.recipeId = null; // recette terminée
     if (r.isError) return finish('error', { error: 'tool_error', message: r.message }, durationMs);
-    const verification = !def.readOnly && wfs.verify ? await verify(def, tc.args ?? {}, r.value) : null;
+    const verification = !def.readOnly && wfs.verify && r.value?.status !== 'nothing_to_do' ? await verify(def, tc.args ?? {}, r.value) : null;
     if (!verification) return finish('ok', r.value, durationMs);
     if (!verification.ok) unresolved.set(failureKey, tc.name);
     part.verification = { ok: verification.ok, tool: verification.tool };

@@ -162,7 +162,10 @@ export function buildApply(manager, scope, names) {
 export function resolveScope(cache, scope, packages) {
   checkScope(scope);
   if (!cache?.manager || !cache.packages) throw new LhmError('NO_AUDIT');
-  if (scope === 'all') return { names: cache.packages.map((p) => p.name) };
+  if (scope === 'all') {
+    if (!cache.packages.length) throw new LhmError('NOTHING_TO_DO');
+    return { names: cache.packages.map((p) => p.name) };
+  }
   if (scope === 'security') {
     if (!cache.securityKnown) throw new LhmError('SECURITY_UNKNOWN');
     const names = [...new Set(cache.packages.filter((p) => p.security).map((p) => p.name))];
@@ -173,6 +176,15 @@ export function resolveScope(cache, scope, packages) {
   const known = new Set(cache.packages.map((p) => p.name));
   if (!wanted.every((n) => known.has(n))) throw new LhmError('UNKNOWN_PACKAGE');
   return { names: wanted };
+}
+
+const PRECHECK_MAX_AGE_MS = 24 * 3600_000;
+/** D'après le seul audit déjà connu : message si ce périmètre n'a rien à installer, null sinon ou dans le doute (ancien, périmé, inconnu). */
+export function knownNothingToDo(cache, scope) {
+  if (!cache?.packages || cache.stale || !(Date.now() - Date.parse(cache.checkedAt) < PRECHECK_MAX_AGE_MS)) return null;
+  if (scope === 'security' && (!cache.securityKnown || cache.packages.some((p) => p.security))) return null;
+  if (scope === 'all' && cache.packages.length) return null;
+  return `No pending ${scope === 'security' ? 'security ' : ''}update according to the audit of ${cache.checkedAt}.`;
 }
 
 const TAIL = 4000;

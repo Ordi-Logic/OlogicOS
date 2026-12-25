@@ -88,6 +88,33 @@ export async function satelliteRoutes(app, { service, hub, license, version, lis
     }
   }));
 
+  // Conversion sur place d'un satellite ordinaire en satellite capable d'être maître secondaire (SSH), ou commande à lancer soi-même.
+  const portSchema = { type: 'integer', minimum: 1, maximum: 65535 };
+  const clusterFeature = async (_req, reply) => {
+    if (license.hasFeature('cluster')) return;
+    return reply.code(402).send({ error: 'LICENSE_FEATURE_REQUIRED', message: 'LICENSE_FEATURE_REQUIRED', feature: 'cluster', edition: license.getStatus().edition });
+  };
+  const convertGuards = [app.requireRole('admin'), feature, clusterFeature];
+  const convertWrap = (fn) => wrap(async (req, reply) => {
+    if (!deployer) throw new SatelliteError('DEPLOY_UNAVAILABLE', 503);
+    try { return await fn(req, reply); } catch (e) {
+      if (!(e instanceof DeployError)) throw e;
+      if (req.method === 'POST') audit(req, 'satellite.convert', { target: { type: 'satellite', id: req.params.id }, outcome: 'failure', meta: { reason: e.code } });
+      return reply.code(e.statusCode).send({ error: e.code, message: e.code });
+    }
+  });
+  app.get('/api/system/satellites/:id/convert-command', { preHandler: convertGuards, schema: { ...idParam, querystring: { type: 'object', additionalProperties: false, properties: { port: portSchema } } } },
+    convertWrap((req) => deployer.convertCommand(req.params.id, { port: req.query.port })));
+  app.post('/api/system/satellites/:id/convert', {
+    preHandler: convertGuards,
+    schema: { ...idParam, body: { type: 'object', required: ['target', 'confirm'], additionalProperties: false, properties: { port: portSchema, confirm: { const: true },
+      target: { type: 'object', required: ['kind', 'instanceId'], additionalProperties: false, properties: { kind: { const: 'ssh' }, instanceId: { type: 'string', maxLength: 64 } } } } } },
+  }, convertWrap(async (req, reply) => {
+    const r = await deployer.convert({ satelliteId: req.params.id, target: req.body.target, port: req.body.port });
+    audit(req, 'satellite.convert', { target: { type: 'satellite', id: req.params.id }, meta: { instanceId: req.body.target.instanceId } });
+    return reply.code(202).send(r);
+  }));
+
   // Nouveau jeton d'enrôlement (ré-enrôlement ou jeton perdu) : renvoyé une seule fois avec les commandes.
   app.post('/api/system/satellites/:id/enroll-token', { preHandler: [app.requireRole('admin'), feature], schema: { ...idParam, body: urlBody } }, wrap(async (req) => {
     const { masterUrl, fingerprint } = target(req);

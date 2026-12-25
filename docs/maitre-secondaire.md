@@ -25,7 +25,16 @@ Fonctionnalités de licence : `satellites` et `cluster`. Elles sont exigées pou
    - *URI MongoDB depuis cette machine* : obligatoire si celle du maître est locale (`127.0.0.1`, `mongodb` en Docker). Le satellite vérifie qu'elle mène bien à la même base avant que la désignation soit enregistrée.
 3. Le bloc **Maîtres** indique « En veille, prêt ». Ouvrez `http://<secondaire>:3000` : c'est la même console.
 
-Un satellite déjà installé avec le rôle `satellite` doit être réinstallé avec `--role secondary` : il refuse la désignation (`NOT_MASTER_CAPABLE`). C'est voulu : l'accord vient aussi de la machine. Le déploiement poussé vers un hôte **Docker** n'installe que des satellites ordinaires (`SECONDARY_SSH_ONLY`).
+### Convertir un satellite existant
+Un satellite ordinaire (`--role satellite`) refuse la désignation (`NOT_MASTER_CAPABLE`) : il n'a pas l'interface web. Bouton **Convertir en maître secondaire** (*Satellites*), sur un satellite en ligne et à la même version que le maître :
+- **Par SSH** : choisissez l'hôte Linux déclaré qui le porte. Le maître y exécute `install.sh --convert-secondary` (root ou `sudo` sans mot de passe).
+- **À la main** : la même fenêtre donne la commande, sans secret, à lancer sur la machine. Installation hors de `/opt/ologicos` : ajoutez `--dir`.
+
+La machine est identifiée avant toute modification. L'application est préparée pendant que le satellite tourne, puis basculée (coupure brève). Identité, données, modules et instances sont conservés. Sans reconnexion au maître, l'installation précédente est rétablie. Il reste ensuite à **désigner** le satellite.
+
+- Prérequis : ports de l'interface et 3001 libres, 2 Go de disque, et Node.js 22.15+ pour systemd et PM2 (jamais mis à jour par la conversion).
+- Docker Compose : le maître renvoie ensuite les modules optionnels ; ils sont absents quelques minutes. Un `network_mode: host` ajouté à la main est incompatible avec les ports publiés.
+- Non convertible (`CONVERT_UNSUPPORTED`) : Windows, et conteneur déployé depuis la console vers un hôte **Docker**. Ce déploiement n'installe que des satellites ordinaires (`SECONDARY_SSH_ONLY`).
 
 Reportez sur le secondaire les réglages d'environnement du maître qui comptent pour vous : `COOKIE_SECURE`, `TRUST_PROXY`, `CORS_ORIGINS`, `MCP_*`. Ils ne sont pas transmis.
 
@@ -88,6 +97,7 @@ Le secondaire se met à jour **comme un satellite** (bouton *Mettre à jour* ou 
 ## API, MCP, événements
 - `GET /api/system/masters` · `PUT|DELETE /api/system/satellites/:id/master-role` · `POST /api/system/masters/promote` · `PATCH /api/system/masters/settings` (`failback`, `failbackDelaySeconds`). Admin, audités.
 - `GET /api/node` (public) : rôle et état du nœud qui répond, sans nom ni adresse.
+- `POST /api/system/satellites/:id/convert` (`target`, `port`, `confirm`) · `GET /api/system/satellites/:id/convert-command?port=`. Admin, licences `satellites` et `cluster`. Événements `core.satellite.converted` / `core.satellite.convert_failed`.
 - MCP : `core_list_masters` (`readOnly`), `core_promote_master` (`destructive`, admin).
 - Événements : `core.master.failover`, `core.master.failback`, `core.master.standby_not_ready`, `core.master.standby_ready`.
 

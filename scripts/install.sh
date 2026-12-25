@@ -20,6 +20,9 @@ INSTALL_NODE=0
 INSTALL_MONGO=0
 ASSUME_YES=0
 DRY_RUN=0
+CONVERT=0
+SAT_ID=""
+DIR_SET=0
 
 APP=""
 STAGING=""
@@ -70,6 +73,10 @@ Sans option, le script pose les questions nécessaires.
                                seulement si le certificat vient d'une autorité reconnue)
   --enroll-token <jeton>       Satellite : jeton d'enrôlement à usage unique (olenr_…), affiché par la console maître
   --satellite-name <nom>       Satellite : nom du satellite (informatif)
+  --convert-secondary          Convertit sur place le satellite déjà installé sur cette machine en « secondary » (données,
+                               identité et modules conservés ; retour arrière si l'enrôlement ne revient pas). S'utilise avec
+                               --satellite-id, --port et, si l'installation n'est pas trouvée seule, --dir
+  --satellite-id <id>          Conversion : identifiant du satellite attendu (affiché par la console), contrôlé avant d'agir
   --install-node               Installe Node.js 22 LTS sans demander, s'il est absent ou trop ancien
   --install-mongo              Installe MongoDB 8.0 sans demander, s'il n'est pas détecté
   -y, --yes                    Aucune question : --mode devient obligatoire ; Node.js, MongoDB, Docker
@@ -82,6 +89,7 @@ Exemples :
   sudo bash install.sh --mode systemd --install-node --install-mongo -y
   sudo bash install.sh --mode docker --port 8080
   sudo bash install.sh --role satellite --master-url https://maitre.example.com --enroll-token olenr_… -y --mode systemd
+  sudo bash install.sh --convert-secondary --satellite-id 66f0… --port 3000 -y
 EOF
 }
 
@@ -97,11 +105,11 @@ confirm() {
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case $1 in
-      --mode|--dir|--user|--port|--version|--mongo-uri|--role|--master-url|--master-fingerprint|--enroll-token|--satellite-name)
+      --mode|--dir|--user|--port|--version|--mongo-uri|--role|--master-url|--master-fingerprint|--enroll-token|--satellite-name|--satellite-id)
         [[ $# -ge 2 && -n $2 ]] || die "L'option $1 attend une valeur."
         case $1 in
           --mode) MODE=$2 ;;
-          --dir) DIR=$2 ;;
+          --dir) DIR=$2; DIR_SET=1 ;;
           --user) SVC_USER=$2 ;;
           --port) PORT=$2 ;;
           --version) VERSION=$2 ;;
@@ -111,8 +119,10 @@ parse_args() {
           --master-fingerprint) MASTER_FP=$2 ;;
           --enroll-token) ENROLL_TOKEN=$2 ;;
           --satellite-name) SAT_NAME=$2 ;;
+          --satellite-id) SAT_ID=$2 ;;
         esac
         shift 2 ;;
+      --convert-secondary) CONVERT=1; shift ;;
       --install-node) INSTALL_NODE=1; shift ;;
       --install-mongo) INSTALL_MONGO=1; shift ;;
       -y|--yes) ASSUME_YES=1; shift ;;
@@ -483,6 +493,15 @@ write_env() {
   )
 }
 
+# Compilation complète dans $STAGING (interface comprise). Modules optionnels présents : le lockfile ne les couvre pas.
+build_with_frontend() {
+  ( cd "$STAGING" || exit 1
+    if compgen -G 'modules-*/*/package.json' >/dev/null; then as_user npm install --no-save --include=dev --no-audit --no-fund
+    else as_user npm ci --include=dev --no-audit --no-fund; fi && as_user npm run build ) || return 1
+  ( cd "$STAGING" && as_user npm prune --omit=dev --no-save --no-audit --no-fund ) || warn "npm prune ignoré"
+  [[ -f $STAGING/core/frontend/dist/index.html ]]
+}
+
 build_local() {
   step "Compilation (quelques minutes)"
   if ! id -u "$SVC_USER" >/dev/null 2>&1; then
@@ -647,8 +666,225 @@ cleanup() {
   exit "$rc"
 }
 
+# ---------------------------------------------------------------- Conversion satellite → maître secondaire
+# Codes de sortie lus par la console (satellites/deploy.js) : 20 autre machine, 21 installation introuvable, 22 Node.js, 23 port occupé,
+# 24 échec suivi d'un retour arrière, 25 installation non convertible.
+die_code() { local c=$1; shift; printf '  %s✗ %s%s\n' "$R" "$*" "$N" >&2; exit "$c"; }
+CV_OLD=""      # ancienne application, gardée jusqu'au succès (contient les données en cas d'interruption précoce)
+CV_SWAPPING=0  # 1 : une interruption doit déclencher le retour arrière
+CV_BUILDS=0    # 1 : build de modules Docker mis de côté
+CV_KEEP=(data backups)
+
+env_get() { sed -n "s/^$2=//p" "$1" | tail -n 1 | tr -d "'\""; }
+env_set() { # fichier clé valeur ; droits et propriétaire conservés
+  sed -i "/^$2=/d" "$1"
+  if [[ -s $1 && -n $(tail -c 1 "$1") ]]; then echo >> "$1"; fi
+  printf '%s=%s\n' "$2" "$3" >> "$1"
+}
+sat_compose() { # dossier rôle arguments…
+  local d=$1 ROLE=$2; shift 2
+  # Le rôle vient des fichiers Compose, le reste de .env.
+  ( cd "$d" && docker compose $(compose_files) "$@" ) </dev/null
+}
+
+cv_detect() {
+  SVC_NAME="ologicos-satellite"
+  local wd="" node_bin=""
+  if have systemctl; then wd=$(systemctl show "$SVC_NAME.service" -p WorkingDirectory --value 2>/dev/null) || wd=""; fi
+  if [[ -n $wd && -f $wd/.env && ( $DIR_SET -eq 0 || $wd == "$DIR/app" ) ]]; then
+    MODE=systemd; APP=$wd
+    SVC_USER=$(systemctl show "$SVC_NAME.service" -p User --value)
+    # Le service garde son propre Node.js : c'est lui qui doit être assez récent.
+    node_bin=$(systemctl show "$SVC_NAME.service" -p ExecStart --value | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -n 1)
+    if [[ -x $node_bin ]]; then PATH="$(dirname "$node_bin"):$PATH"; export PATH; hash -r; fi
+  else
+    APP="$DIR/app"
+    if [[ ! -f $APP/.env && $DIR_SET -eq 0 ]] && have docker; then
+      wd=$(docker ps -a --filter label=com.docker.compose.project=ologicos-satellite --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | head -n 1) || wd=""
+      if [[ -n $wd ]]; then APP=$wd; fi
+    fi
+    if [[ ! -f $APP/.env ]]; then
+      if have docker && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx ologicos-satellite; then
+        die_code 25 "Ce satellite est un conteneur déployé par l'API Docker : il ne peut pas être converti. Installez un maître secondaire avec --role secondary."
+      fi
+      die_code 21 "Aucun satellite installé par install.sh n'a été trouvé (précisez --dir s'il n'est pas dans $DIR)."
+    fi
+    if [[ $(env_get "$APP/.env" COMPOSE_PROJECT_NAME) == ologicos-satellite ]]; then MODE=docker
+    elif [[ $(env_get "$APP/.env" UPDATER_RESTART) == pm2 ]]; then MODE=pm2; SVC_USER=$(stat -c %U "$APP")
+    else die_code 25 "Installation non reconnue dans $APP (ni systemd, ni PM2, ni Docker Compose)."; fi
+  fi
+  [[ $APP =~ ^/[A-Za-z0-9._/-]+/app$ ]] || die_code 25 "Dossier d'installation non pris en charge : $APP"
+  DIR=${APP%/app}
+}
+
+# Identifiant du satellite installé, extrait du jeton de session (dont le secret n'est jamais affiché).
+cv_installed_id() {
+  if [[ $MODE == docker ]]; then sat_compose "$APP" satellite exec -T satellite grep -oE 'olsat_[A-Za-z0-9]+[.]' /data/ologicos/secrets/satellite.json 2>/dev/null
+  else grep -oE 'olsat_[A-Za-z0-9]+[.]' "$APP/data/secrets/satellite.json" 2>/dev/null; fi | head -n 1 | sed -e 's/^olsat_//' -e 's/[.]$//'
+}
+
+cv_stop() {
+  case $MODE in
+    systemd) systemctl stop "$SVC_NAME" ;;
+    pm2) as_user pm2 stop "$SVC_NAME" ;;
+    docker) sat_compose "$APP" "$1" stop ;;
+  esac >/dev/null
+}
+cv_start() {
+  case $MODE in
+    systemd) systemctl start "$SVC_NAME" ;;
+    pm2) as_user pm2 restart "$SVC_NAME" ;;
+    docker) sat_compose "$APP" "$1" up -d ;;
+  esac >/dev/null
+}
+
+cv_health() {
+  if [[ $MODE == docker ]]; then sat_compose "$APP" "$1" exec -T satellite cat /data/ologicos/health.json 2>/dev/null
+  else cat "$APP/data/health.json" 2>/dev/null; fi
+}
+# Connecté au maître, d'après un état écrit APRÈS le redémarrage, deux fois de suite (un démarrage qui retombe aussitôt ne suffit pas).
+cv_wait() { # rôle époque
+  local i h at good=0
+  for ((i = 0; i < 30; i++)); do
+    sleep "${OLOGICOS_CONVERT_POLL_S:-6}"
+    h=$(cv_health "$1") || h=""
+    at=$(sed -n 's/.*"at":"\([^"]*\)".*/\1/p' <<<"$h"); at=$(date -d "${at:-1970-01-01}" +%s 2>/dev/null) || at=0
+    if [[ $h == *'"connected":true'* ]] && ((at >= $2 && at >= $(date +%s) - 20)); then good=$((good + 1)); else good=0; fi
+    if [[ $good -ge 2 ]]; then return 0; fi
+  done
+  return 1
+}
+
+# Le build de modules d'un satellite Docker ne contient pas l'interface : on repart de l'image, le maître renvoie ensuite les modules.
+cv_builds() { # dossier rôle source destination
+  sat_compose "$1" "$2" run --rm --no-deps -T --entrypoint sh satellite -c "if [ -f /srv/ologicos/$3 ]; then mv -f /srv/ologicos/$3 /srv/ologicos/$4; fi" >/dev/null 2>&1
+}
+
+cv_move_data() { # de vers
+  local d
+  for d in "${CV_KEEP[@]}"; do
+    if [[ -e $1/$d && ! -e $2/$d ]]; then mv -T "$1/$d" "$2/$d" || return 1; fi
+  done
+}
+
+cv_rollback() {
+  set +e
+  warn "Échec : retour à l'installation précédente…"
+  if [[ -d $CV_OLD ]]; then
+    if [[ -d $APP ]]; then
+      cv_stop secondary
+      cv_move_data "$APP" "$CV_OLD" || { warn "Données non remises en place : elles sont dans $APP, l'ancienne application dans $CV_OLD."; return 1; }
+      rm -rf -- "$APP.failed"; mv -T "$APP" "$APP.failed"
+    fi
+    mv -T "$CV_OLD" "$APP" || { warn "L'ancienne application est restée dans $CV_OLD."; return 1; }
+    rm -rf -- "$APP.failed"
+  fi
+  if [[ $CV_BUILDS -eq 1 ]]; then cv_builds "$APP" satellite active.json.satellite active.json || warn "Build de modules non rétabli : le maître renverra les modules."; fi
+  cv_start satellite || { warn "Le satellite n'a pas redémarré : relancez-le à la main."; return 1; }
+  ok "Installation précédente rétablie"
+}
+
+cv_cleanup() {
+  local rc=$?
+  trap - EXIT; trap '' HUP INT TERM PIPE
+  if [[ $CV_SWAPPING -eq 1 ]]; then CV_SWAPPING=0; cv_rollback; rc=24; fi
+  if [[ -n $STAGING && -d $STAGING ]]; then rm -rf -- "$STAGING"; fi
+  if [[ -n $TMP ]]; then rm -rf -- "$TMP"; fi
+  exit "$rc"
+}
+
+convert_secondary() {
+  printf '%sConversion du satellite en maître secondaire%s\n' "$B" "$N"
+  [[ $SAT_ID =~ ^[A-Za-z0-9]{1,64}$ ]] || die "--convert-secondary exige --satellite-id <id> (affiché par la console maître)."
+  [[ $PORT =~ ^[0-9]{1,5}$ ]] && ((10#$PORT >= 1 && 10#$PORT <= 65535)) || die "Port invalide : $PORT"
+  PORT=$((10#$PORT)); DIR=${DIR%/}
+  [[ $DIR =~ ^/[A-Za-z0-9._/-]+$ && "/$DIR/" != *"/../"* ]] || die "--dir doit être un chemin absolu, sans espace ni « .. »."
+  [[ $(uname -s) == Linux ]] || die "La conversion ne fonctionne que sous Linux."
+  [[ $DRY_RUN -eq 1 || $(id -u) -eq 0 ]] || die "Lancez ce script en root (sudo)."
+
+  step "Vérifications"
+  cv_detect
+  local role id t0 version source_version
+  role=$(env_get "$APP/.env" OLOGICOS_ROLE)
+  [[ $role == satellite || $role == secondary ]] || die_code 25 "L'installation de $APP n'est pas un satellite."
+  id=$(cv_installed_id) || id=""
+  [[ -n $id ]] || die_code 21 "Satellite non enrôlé ou arrêté : son identité est illisible."
+  [[ $id == "$SAT_ID" ]] || die_code 20 "Cette machine porte un autre satellite que celui demandé. Rien n'a été modifié."
+  if [[ $role == secondary ]]; then ok "Ce satellite est déjà installé avec le rôle « secondary » : rien à faire."; return 0; fi
+  ROLE=secondary; CV_OLD="$APP.before-secondary"
+  [[ ! -e $CV_OLD ]] || die "$CV_OLD existe (conversion précédente interrompue ?) : vérifiez son contenu avant de recommencer. Rien n'a été modifié."
+  [[ -z $(find "$APP.staging" -maxdepth 0 -mmin -30 2>/dev/null) ]] || die "Une mise à jour de ce satellite est en cours : recommencez ensuite."
+  if [[ $MODE == docker ]]; then docker compose version >/dev/null 2>&1 || die_code 25 "Docker Compose v2 est requis."
+  else
+    [[ $SVC_USER =~ ^[a-z_][a-z0-9_-]*$ && $SVC_USER != root ]] || die_code 25 "Utilisateur du service non pris en charge."
+    node_ok || die_code 22 "Un maître secondaire exige Node.js 22.15 ou plus récent (trouvé : $(node -v 2>/dev/null || echo aucun)). Mettez-le à jour, redémarrez le satellite, puis recommencez."
+  fi
+  local p channel; channel=$(env_get "$APP/.env" OLOGICOS_SATELLITE_PORT); channel=${channel:-3001}
+  [[ $channel =~ ^[0-9]{1,5}$ && $channel -ne $PORT ]] || die "Le port $PORT est réservé au canal des satellites : choisissez-en un autre avec --port."
+  for p in "$PORT" "$channel"; do if port_busy "$p"; then die_code 23 "Le port $p est déjà utilisé sur cette machine."; fi; done
+  [[ $(df -Pk "$DIR" | awk 'NR==2 { print $4 }') -ge 2000000 ]] || die "Il faut au moins 2 Go libres dans $DIR."
+  ok "Satellite $id trouvé dans $APP (mode $MODE), port $PORT libre"
+
+  if [[ $DRY_RUN -eq 1 ]]; then
+    printf '\n  [dry-run] préparer une copie avec l'\''interface, puis basculer %s (rôle secondary, port %s), données conservées.\n  Rien n'\''a été modifié.\n' "$APP" "$PORT"
+    return 0
+  fi
+
+  trap cv_cleanup EXIT
+  trap 'exit 1' HUP INT TERM
+  trap '' PIPE # session SSH coupée : l'écriture échoue et le retour arrière s'exécute, au lieu d'un arrêt brutal
+  TMP=$(mktemp -d)
+
+  # 1. Préparation, satellite toujours en service.
+  source_version=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' "$APP/package.json" | head -n 1); version=$source_version
+  if [[ $MODE == docker ]]; then # conteneur mis à jour par le maître : les sources du dossier peuvent être plus anciennes que lui
+    version=$(sat_compose "$APP" satellite exec -T satellite sed -n 's/^  "version": "\([^"]*\)".*/\1/p' /app/package.json 2>/dev/null | head -n 1) || version=""
+    [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || die "Version du conteneur illisible."
+  fi
+  rm -rf -- "$DIR/app.install"
+  if [[ $version != "$source_version" ]]; then VERSION="v$version"; download_release
+  else
+    step "Copie de l'application $version"
+    STAGING="$DIR/app.install"; mkdir "$STAGING"
+    tar -C "$APP" --exclude=./data --exclude=./backups --exclude=./core/frontend/dist --exclude=node_modules -cf - . | tar -C "$STAGING" -xpf -
+  fi
+  cp -p "$APP/.env" "$STAGING/.env"
+  env_set "$STAGING/.env" OLOGICOS_ROLE secondary
+  env_set "$STAGING/.env" "$([[ $MODE == docker ]] && echo OLOGICOS_PORT || echo PORT)" "$PORT"
+  if [[ $MODE == docker ]]; then
+    step "Construction de l'image (quelques minutes)"
+    sat_compose "$STAGING" secondary build || die "La construction de l'image a échoué. Le satellite n'a pas été modifié."
+  else
+    step "Compilation de l'interface (quelques minutes)"
+    chown -R "$SVC_USER:" "$STAGING"
+    build_with_frontend || die "La compilation a échoué. Le satellite n'a pas été modifié."
+  fi
+  ok "Nouvelle application prête"
+
+  # 2. Bascule : à partir d'ici, tout échec ramène l'installation précédente.
+  step "Bascule (coupure brève)"
+  CV_SWAPPING=1
+  cv_stop satellite
+  mv -T "$APP" "$CV_OLD"
+  mv -T "$STAGING" "$APP"; STAGING=""
+  cv_move_data "$CV_OLD" "$APP"
+  if [[ $MODE == docker ]]; then CV_BUILDS=1; cv_builds "$APP" satellite active.json active.json.satellite; fi
+  t0=$(date +%s)
+  cv_start secondary
+  ok "Service redémarré avec le rôle « secondary »"
+
+  step "Reconnexion au maître"
+  cv_wait secondary "$t0" || { warn "Le satellite ne s'est pas reconnecté au maître."; exit 24; }
+  CV_SWAPPING=0
+  rm -rf -- "$CV_OLD" || warn "$CV_OLD n'a pas pu être supprimé entièrement."
+  ok "Satellite converti et reconnecté"
+  printf '\n  Étape suivante : console maître, Paramètres système → Satellites → « Désigner maître secondaire ».\n  Ouvrez les ports %s (interface) et %s (satellites) vers cette machine.\n\n' "$PORT" "$channel"
+}
+
 main() {
   parse_args "$@"
+  if [[ $CONVERT -eq 1 ]]; then convert_secondary; return; fi
+  [[ -z $SAT_ID ]] || die "--satellite-id ne vaut qu'avec --convert-secondary."
   printf '%sInstallation d'\''OlogicOS%s\n' "$B" "$N"
   choose_mode
   validate_args

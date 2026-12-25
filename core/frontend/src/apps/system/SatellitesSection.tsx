@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Button, IconButton, inputClass, Modal } from '../../components/ui';
 import { ApiError } from '../../auth/session';
 import { Field, Notice } from './shared';
-import { DesignateModal, MastersPanel, RemoveRoleModal } from './MastersPanel';
+import { ConvertModal, DesignateModal, MastersPanel, RemoveRoleModal } from './MastersPanel';
 import { useDeployTargets, useMasters, useSatelliteActions, useSatellites, type DeployBody, type Deployment, type Satellite, type SatelliteStatus } from './satellitesApi';
 
 const DOT: Record<SatelliteStatus, string> = { online: 'bg-hud-ok', offline: 'bg-hud-danger', pending: 'bg-hud-warn', revoked: 'bg-hud-muted' };
-type Mode = { kind: 'create' | 'host' } | { kind: 'revoke' | 'delete' | 'dockerHost' | 'designate' | 'undesignate'; item: Satellite } | null;
+type Mode = { kind: 'create' | 'host' } | { kind: 'revoke' | 'delete' | 'dockerHost' | 'designate' | 'undesignate' | 'convert'; item: Satellite } | null;
 
 /** Message traduit d'une erreur serveur (codes génériques uniquement). */
 function useErr() {
@@ -170,7 +170,7 @@ export default function SatellitesSection() {
                 )}
                 {s.deploy && (
                   <span className={`mr-3 ${s.deploy.status === 'completed' ? 'text-hud-ok' : s.deploy.status === 'running' ? 'text-hud-accent' : 'text-hud-danger'}`} data-testid={`satellite-deploy-${s.id}`}>
-                    {t(`system.satellites.deployState.${s.deploy.status}`, { step: t(`system.satellites.deploySteps.${s.deploy.step}`, { defaultValue: s.deploy.step }), pct: s.deploy.percent, code: s.deploy.code ? t(`system.satellites.errors.${s.deploy.code}`, { defaultValue: s.deploy.code }) : '' })}
+                    {t(`${s.deploy.action === 'convert' ? 'masters.convertState' : 'system.satellites.deployState'}.${s.deploy.status}`, { step: t(`system.satellites.deploySteps.${s.deploy.step}`, { defaultValue: s.deploy.step }), pct: s.deploy.percent, code: s.deploy.code ? t([`${s.deploy.action === 'convert' ? 'masters' : 'system.satellites'}.errors.${s.deploy.code}`, `system.satellites.errors.${s.deploy.code}`], { defaultValue: s.deploy.code }) : '' })}
                   </span>
                 )}
                 {!!s.deploy?.log?.length && (
@@ -194,6 +194,9 @@ export default function SatellitesSection() {
                   <Button variant="primary" disabled={a.update.isPending} onClick={() => a.update.mutate(s.id)}>{t('system.satellites.update')}</Button>
                 )}
                 {s.masterCapable && s.status !== 'revoked' && data.available && <Button onClick={() => setMode({ kind: 'designate', item: s })}>{t(s.masterRole ? 'masters.editRole' : 'masters.designate')}</Button>}
+                {!s.masterCapable && s.status === 'online' && data.available && s.hostInfo?.platform !== 'win32' && s.deploy?.status !== 'running' && (
+                  <Button disabled={s.outdated} title={s.outdated ? t('masters.errors.VERSION_MISMATCH') : undefined} onClick={() => setMode({ kind: 'convert', item: s })}>{t('masters.convert')}</Button>
+                )}
                 {s.masterRole && <Button onClick={() => setMode({ kind: 'undesignate', item: s })}>{t('masters.undesignate')}</Button>}
                 {s.status !== 'revoked' && <Button onClick={() => setMode({ kind: 'revoke', item: s })}>{t('system.satellites.revoke')}</Button>}
                 <IconButton icon="trash" label={`${t('common.delete')} ${s.name}`} onClick={() => setMode({ kind: 'delete', item: s })} className="hover:!text-hud-danger" />
@@ -210,6 +213,7 @@ export default function SatellitesSection() {
       {mode?.kind === 'host' && <HostModal pending={a.deploy.isPending} error={a.deploy.error} onClose={close} onSubmit={(b) => a.deploy.mutate(b, { onSuccess: close })} />}
       {mode?.kind === 'create' && <CreateModal pending={a.create.isPending} error={a.create.error} onClose={close} onSubmit={(b) => a.create.mutate(b, { onSuccess: (d) => { close(); setDeployment(d); } })} />}
       {mode?.kind === 'designate' && <DesignateModal item={mode.item} onClose={close} />}
+      {mode?.kind === 'convert' && <ConvertModal item={mode.item} onClose={close} />}
       {mode?.kind === 'undesignate' && <RemoveRoleModal item={mode.item} onClose={close} />}
       {mode?.kind === 'dockerHost' && <DockerHostModal item={mode.item} pending={a.linkDockerHost.isPending} error={a.linkDockerHost.error} onClose={close} onSubmit={(dockerHostId) => a.linkDockerHost.mutate({ id: mode.item.id, dockerHostId }, { onSuccess: close })} />}
       {(mode?.kind === 'revoke' || mode?.kind === 'delete') && (

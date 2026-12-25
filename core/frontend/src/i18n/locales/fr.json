@@ -1077,7 +1077,9 @@
         "install": "installation",
         "enroll": "attente de l’enrôlement",
         "done": "terminé",
-        "failed": "échec"
+        "failed": "échec",
+        "convert": "préparation et bascule",
+        "reconnect": "attente de la reconnexion"
       },
       "deployLog": "Journal du déploiement ({{n}} lignes)"
     },
@@ -2265,7 +2267,7 @@
     "keysReminder": "Cette machine a détenu la clé maître : renouvelez-la ensuite avec « npm run crypto:rotate ».",
     "notErased": "Rôle retiré, mais le satellite est hors ligne : ses clés seront effacées à sa prochaine connexion. Renouvelez la clé maître s'il ne doit pas revenir.",
     "errors": {
-      "NOT_MASTER_CAPABLE": "Ce satellite n'est pas installé avec le rôle « secondary » : réinstallez-le avec install.sh --role secondary.",
+      "NOT_MASTER_CAPABLE": "Ce satellite est installé comme simple satellite : convertissez-le d'abord en maître secondaire.",
       "VERSION_MISMATCH": "Ce satellite n'est pas à la même version que la console : mettez-le à jour d'abord.",
       "CHANNEL_URL_REQUIRED": "Indiquez l'adresse du canal (https://hôte:3001).",
       "INVALID_CHANNEL_URL": "Adresse du canal invalide (https://hôte:3001).",
@@ -2284,8 +2286,33 @@
       "SATELLITE_TIMEOUT": "Le satellite n'a pas répondu à temps.",
       "LICENSE_FEATURE_REQUIRED": "Licence Enterprise (satellites et cluster) requise.",
       "NOT_FOUND": "Maître introuvable.",
-      "generic": "Une erreur est survenue. Réessayez."
+      "generic": "Une erreur est survenue. Réessayez.",
+      "ALREADY_CAPABLE": "Ce satellite peut déjà être désigné maître secondaire.",
+      "CONVERT_UNSUPPORTED": "Cette installation ne peut pas être convertie : installez un nouveau satellite avec l'option maître secondaire.",
+      "WRONG_HOST": "Cet hôte porte un autre satellite. Rien n'a été modifié.",
+      "INSTALL_NOT_FOUND": "Aucun satellite enrôlé trouvé sur cet hôte. Installation hors de /opt/ologicos : utilisez la commande manuelle avec --dir.",
+      "NODE_TOO_OLD": "Node.js 22.15 ou plus récent est exigé sur cette machine.",
+      "PORT_BUSY": "Le port de l'interface ou le port 3001 est déjà utilisé sur cette machine.",
+      "CONVERT_FAILED": "La conversion a échoué : consultez le journal pour savoir si l'installation précédente a été rétablie.",
+      "CONVERT_TIMEOUT": "La machine est convertie, mais le satellite ne s'est pas encore annoncé.",
+      "DEPLOY_IN_PROGRESS": "Une opération est déjà en cours sur ce satellite ou cet hôte.",
+      "INVALID_TARGET": "Hôte SSH introuvable."
     },
-    "deploySecondaryHint": "L'installation compile l'interface : comptez plusieurs minutes. Node.js 22.15 ou plus récent doit déjà être présent (sauf en mode Docker). Une fois la machine en ligne, désignez-la maître secondaire."
+    "deploySecondaryHint": "L'installation compile l'interface : comptez plusieurs minutes. Node.js 22.15 ou plus récent doit déjà être présent (sauf en mode Docker). Une fois la machine en ligne, désignez-la maître secondaire.",
+    "convert": "Convertir en maître secondaire",
+    "convertHint": "« {{name}} » reçoit l'interface web et pourra ensuite être désigné maître secondaire. Son identité, ses données et ses instances sont conservées. Comptez plusieurs minutes ; Node.js 22.15 ou plus récent est exigé (sauf installation Docker).",
+    "convertHost": "Accès SSH à cette machine",
+    "convertHostHint": "Choisissez l'hôte Linux déclaré qui porte ce satellite ; son identité est vérifiée avant toute modification.",
+    "convertNoHost": "Aucun hôte Linux SSH déclaré : utilisez la commande manuelle ci-dessous.",
+    "convertPort": "Port de l'interface web",
+    "convertConfirm": "Je confirme : les services de ce satellite seront coupés brièvement. Les ports de l'interface et 3001 devront être ouverts vers cette machine.",
+    "convertStart": "Convertir",
+    "convertManual": "Pas d'accès SSH ? Commande à lancer soi-même",
+    "convertManualHint": "À exécuter sur la machine du satellite ; ajoutez --dir si elle est installée hors de /opt/ologicos.",
+    "convertState": {
+      "running": "Conversion : {{step}} ({{pct}} %)",
+      "completed": "Converti : prêt à être désigné maître secondaire",
+      "failed": "Conversion échouée ({{code}})"
+    }
   }
 }

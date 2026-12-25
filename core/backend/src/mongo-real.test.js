@@ -27,7 +27,7 @@ const ROOT = 'root-key-0123456789-abcdefghij';
 const ADMIN = { email: 'admin@real.io', password: 'correct-horse-battery' };
 
 const manifest = {
-  id: 'store', version: '1.0.0', apiVersion: 1, name: 'store',
+  id: 'store', version: '1.0.0', apiVersion: 1, name: 'store', category: 'server',
   instanceConfig: { schema: [{ key: 'host', type: 'string', required: true }, { key: 'token', type: 'secret', required: true }] },
   jobs: [{ id: 'tick', handler: 'tick', defaultInterval: '1h' }],
   events: ['store.alert'],

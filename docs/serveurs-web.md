@@ -11,7 +11,7 @@ Catégorie de modules **Serveur** : des modules qui *exposent* un service résea
 
 ## Ports autorisés
 
-`OLOGICOS_SERVER_PORT_RANGE` (« min-max », défaut `1-65535`) borne les ports que les modules peuvent ouvrir : les **ports standard** (80, 443, 445…) sont donc autorisés ; ne sont jamais ouverts : le port du cœur, le canal des satellites, SNMP trap, MongoDB, PostgreSQL, MySQL. En Docker, **publiez** les ports voulus (`ports:` de `docker-compose.yml`, p. ex. `"80:80"`, `"443:443"`, `"8080-8090:8080-8090"`) ; l'image donne `CAP_NET_BIND_SERVICE` au binaire `node`, l'utilisateur non-root peut donc ouvrir les ports < 1024. Hors Docker, un port < 1024 exige aussi cette capacité (`setcap cap_net_bind_service+ep $(command -v node)`), ou une redirection de port. Pour restreindre les modules, fixez une plage plus étroite.
+`OLOGICOS_SERVER_PORT_RANGE` (« min-max », défaut `1-65535`) borne les ports que les modules peuvent ouvrir : les **ports standard** (80, 443, 445…) sont donc autorisés ; ne sont jamais ouverts : le port du cœur, le canal des satellites, SNMP trap, MongoDB, PostgreSQL, MySQL. En Docker, **publiez** les ports voulus (`ports:` de `docker-compose.yml`, p. ex. `"80:80"`, `"443:443"`, `"8080-8090:8080-8090"`) ; l'image donne `CAP_NET_BIND_SERVICE` au binaire `node`, l'utilisateur non-root peut donc ouvrir les ports < 1024. Hors Docker, un port < 1024 exige aussi cette capacité (`setcap cap_net_bind_service+ep $(command -v node)`), ou une redirection de port. En mode PM2, `install.sh` abaisse à la place `net.ipv4.ip_unprivileged_port_start` à 21 (voir `INSTALL.md`). Pour restreindre les modules, fixez une plage plus étroite.
 
 ## Sources de fichiers et règle « même nœud »
 

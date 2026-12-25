@@ -112,6 +112,14 @@ npm i -g pm2
 pm2 start node --name ologicos --interpreter none -- --env-file-if-exists=.env core/backend/src/server.js
 pm2 save && pm2 startup      # démarrage automatique
 ```
+Sous Linux, un processus non-root ne peut pas ouvrir les ports < 1024 (FTP 21, web 80/443…). `install.sh` le permet en mode PM2 ; après une installation manuelle ou antérieure, exécutez en root :
+
+```bash
+echo 'net.ipv4.ip_unprivileged_port_start=21' > /etc/sysctl.d/50-ologicos-ports.conf && sysctl --system
+```
+
+Ce réglage vaut pour tous les utilisateurs de la machine. Redémarrez ensuite l'application (`pm2 restart ologicos`).
+
 `--interpreter none` est nécessaire : `server.js` ne démarre que s'il est le script principal de `node`, ce qui n'est pas le cas dans le conteneur de processus par défaut de PM2.
 Windows : préférez le script `install.ps1` ci-dessus, ou exécutez ces commandes dans PowerShell ; `pm2-windows-startup` (ou le Planificateur de tâches) relance PM2 au démarrage. Le fichier `keys.json` s'appuie sur les droits du profil utilisateur (le mode `0600` n'existe pas sous Windows) : lancez le service avec un compte dédié.
 

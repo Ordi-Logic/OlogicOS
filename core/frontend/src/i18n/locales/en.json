@@ -289,6 +289,8 @@
   },
   "instances": {
     "openModule": "Open the module on this instance",
+    "hideSidebar": "Hide the module list",
+    "showSidebar": "Show the module list",
     "modules": "Modules",
     "all": "All instances",
     "emptyAll": "No instance configured.",

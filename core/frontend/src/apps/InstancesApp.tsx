@@ -21,6 +21,34 @@ import { useAppDeployer } from '../sdk/appDeployer';
 import { useSatellites } from './system/satellitesApi';
 import type { Instance, ModuleInfo, Placement } from '../types';
 
+/** Sous cette largeur de fenêtre, la liste des modules prend toute la place au lieu de partager l'écran. */
+const NARROW_W = 640;
+const SIDE_KEY = 'instances.side.open';
+
+/** Barre latérale repliable : préférence mémorisée en large ; en étroit, ouverte seulement s'il reste un module à choisir. */
+function useSidebar(hasSelection: boolean) {
+  const [el, ref] = useState<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  const [wideOpen, setWideOpen] = useState(() => localStorage.getItem(SIDE_KEY) !== '0');
+  const [narrowOpen, setNarrowOpen] = useState(!hasSelection);
+  useEffect(() => {
+    if (!el) return;
+    // Largeur 0 = fenêtre masquée ou non mesurée : on garde le mode courant.
+    const measure = () => { if (el.clientWidth > 0) setNarrow(el.clientWidth < NARROW_W); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  const open = narrow ? narrowOpen : wideOpen;
+  const toggle = () => {
+    if (narrow) setNarrowOpen(!narrowOpen);
+    else { localStorage.setItem(SIDE_KEY, wideOpen ? '0' : '1'); setWideOpen(!wideOpen); }
+  };
+  return { ref, narrow, open, toggle, closeIfNarrow: () => setNarrowOpen(false) };
+}
+
 type Dialog = { kind: 'form'; instance: Instance | null } | { kind: 'delete' | 'credentials'; instance: Instance } | null;
 
 /** Opérateur (Blind-Use) : ne change que la liaison au coffre d'une instance existante. */
@@ -73,6 +101,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
     if (m) setOpenCats((prev) => new Set(prev).add(m.manifest?.category ?? 'other'));
   }, [modules, initialModuleId]);
   const mod = modules.find((m) => m.id === selected);
+  const side = useSidebar(!!initialModuleId);
   const openWorkspace = useOpenWorkspace();
   const shownIds = new Set(modules.filter((m) => {
     const q = query.trim().toLowerCase();
@@ -160,13 +189,18 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const alertDefs = mod?.manifest?.alertDefinitions ?? [];
   const slots = mod?.manifest?.instanceConfig.credentialSlots ?? [];
 
+  const sideToggle = <IconButton icon="list" label={t(side.open ? 'instances.hideSidebar' : 'instances.showSidebar')} onClick={side.toggle} aria-expanded={side.open} data-testid="instances-sidebar-toggle" />;
+
   if (isLoading) return <p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>;
   if (!modules.length) return <p className="p-6 text-sm text-hud-muted">{t('instances.noModules')}</p>;
 
   return (
-    <div className="flex h-full min-h-0">
-      <nav aria-label={t('instances.modules')} className="w-72 shrink-0 overflow-auto border-r border-hud-border p-2">
-        <p className="hud-label px-2 py-1">{t('instances.modules')}</p>
+    <div ref={side.ref} className="flex h-full min-h-0">
+      {side.open && <nav aria-label={t('instances.modules')} className={`overflow-auto p-2 ${side.narrow ? 'min-w-0 flex-1' : 'w-72 shrink-0 border-r border-hud-border'}`}>
+        <div className="flex items-center justify-between gap-2 px-2 py-1">
+          <p className="hud-label">{t('instances.modules')}</p>
+          {side.narrow && sideToggle}
+        </div>
         <div className="mb-2 flex flex-col gap-1.5">
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('instances.search')} aria-label={t('instances.search')}
             className="w-full rounded-md border border-hud-border bg-transparent px-2 py-1 text-sm outline-none placeholder:text-hud-muted focus:border-hud-accent" />
@@ -176,7 +210,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
             {categories.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}
           </select>
         </div>
-        <button type="button" aria-current={showAll} onClick={() => setShowAll(true)} data-testid="all-instances"
+        <button type="button" aria-current={showAll} onClick={() => { setShowAll(true); side.closeIfNarrow(); }} data-testid="all-instances"
           className={`mb-1 flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition ${showAll ? 'border-hud-accent bg-hud-accent/15' : 'border-transparent hover:bg-hud-accent/10'}`}>
           <span className="min-w-0 flex-1">{t('instances.all')}</span>
           <span className="text-xs text-hud-muted">{instances.length}</span>
@@ -201,7 +235,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                       return (
                         <li key={m.id}>
                           <button
-                            aria-current={!showAll && m.id === selected} onClick={() => { setShowAll(false); setSelected(m.id); }}
+                            aria-current={!showAll && m.id === selected} onClick={() => { setShowAll(false); setSelected(m.id); side.closeIfNarrow(); }}
                             className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition ${!showAll && m.id === selected ? 'border-hud-accent bg-hud-accent/15' : 'border-transparent hover:bg-hud-accent/10'}`}
                           >
                             <Icon name={m.manifest?.icon} size={16} className="text-hud-primary" />
@@ -217,9 +251,10 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
             );
           })}
         </div>
-      </nav>
+      </nav>}
 
-      <section className="flex min-w-0 flex-1 flex-col p-4">
+      {!(side.narrow && side.open) && <section className={`flex min-w-0 flex-1 flex-col ${side.narrow ? 'p-2' : 'p-4'}`}>
+        <div className="mb-2">{sideToggle}</div>
         {!showAll && !mod ? <p className="text-sm text-hud-muted">{t('instances.selectModule')}</p> : (
           <>
             {showAll ? (
@@ -290,7 +325,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
             )}
           </>
         )}
-      </section>
+      </section>}
 
       {dialog?.kind === 'form' && mod?.manifest && (
         <Modal wide onClose={closeDialog} title={dialog.instance ? t('instances.editTitle', { name: dialog.instance.name }) : t('instances.addTitle', { module: modName(mod) })}>

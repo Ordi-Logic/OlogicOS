@@ -7,7 +7,7 @@ export interface Satellite {
   /** Dernière mise à jour pilotée depuis la console. */
   update?: { step: string; status: 'running' | 'completed' | 'failed' | 'rolled_back'; percent: number; to: string | null; code: string | null; at: string } | null;
   /** Dernier déploiement poussé depuis la console. */
-  deploy?: { step: string; status: 'running' | 'completed' | 'failed'; percent: number; kind: 'ssh' | 'docker'; target: string; code: string | null; at: string; log?: string[] } | null;
+  deploy?: { step: string; status: 'running' | 'completed' | 'failed'; percent: number; kind: 'ssh' | 'docker'; target: string; code: string | null; at: string; log?: string[]; /** Conversion en maître secondaire (sinon : déploiement). */ action?: 'convert' } | null;
   /** Instance Docker déclarée liée : la console remplace le conteneur lors d'une mise à jour (repli sans webhook). */
   dockerHostId?: string | null;
   /** Installé avec le rôle `secondary` : peut être désigné maître secondaire. */
@@ -50,6 +50,10 @@ export interface MasterItem {
 export interface MastersView { available: boolean; activeId: string | null; failback: boolean; failbackDelaySeconds: number; switchingTo: string | null; items: MasterItem[] }
 export interface MasterRoleBody { priority?: number; channelUrl?: string; mongoUri?: string | null }
 
+export interface ConvertBody { port: number; target: { kind: 'ssh'; instanceId: string } }
+/** Commande de conversion à lancer soi-même : demandée seulement quand on l'affiche. */
+export const useConvertCommand = (id: string, port: number, enabled: boolean) => useQuery({ queryKey: [...QK, 'convert-command', id, port], queryFn: () => apiFetch<{ command: string }>(`${BASE}/${id}/convert-command?port=${port}`), enabled, retry: false });
+
 const MK = ['system-masters'];
 export const useMasters = (enabled = true) => useQuery({ queryKey: MK, queryFn: () => apiFetch<MastersView>('/api/system/masters'), refetchInterval: (q) => (q.state.data?.switchingTo ? 2_000 : 10_000), enabled });
 
@@ -59,6 +63,7 @@ export function useMasterActions() {
   return {
     designate: useMutation({ mutationFn: ({ id, ...body }: MasterRoleBody & { id: string }) => apiFetch<MastersView>(`${BASE}/${id}/master-role`, { method: 'PUT', json: { ...body, confirm: true } }), ...opts }),
     undesignate: useMutation({ mutationFn: (id: string) => apiFetch<{ erased: boolean }>(`${BASE}/${id}/master-role`, { method: 'DELETE' }), ...opts }),
+    convert: useMutation({ mutationFn: ({ id, ...body }: ConvertBody & { id: string }) => apiFetch<{ deploymentId: string }>(`${BASE}/${id}/convert`, { method: 'POST', json: { ...body, confirm: true } }), ...opts }),
     promote: useMutation({ mutationFn: (id: string) => apiFetch<{ requested: boolean }>('/api/system/masters/promote', { method: 'POST', json: { id, confirm: true } }), ...opts }),
     settings: useMutation({ mutationFn: (json: { failback?: boolean; failbackDelaySeconds?: number }) => apiFetch('/api/system/masters/settings', { method: 'PATCH', json }), ...opts }),
   };

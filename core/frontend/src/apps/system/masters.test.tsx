@@ -58,6 +58,24 @@ describe('Maîtres', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/satellites/deploy'))?.body).toMatchObject({ name: 'Paris', mode: 'systemd', secondary: true, target: { kind: 'ssh', instanceId: 'h1' } }));
   });
 
+  it('conversion : satellite ordinaire en ligne seulement, hôte présélectionné, accord exigé, commande manuelle à la demande', async () => {
+    const plain = { masterCapable: false, hostInfo: { hostname: 'h', platform: 'linux', arch: 'x64', node: 'v22', address: '10.0.0.5' } };
+    items = [sat({ id: 'a', name: 'Lyon' }), sat({ id: 'b', name: 'Nice', ...plain }), sat({ id: 'c', name: 'Metz', ...plain, status: 'offline' }), sat({ id: 'd', name: 'Pau', ...plain, outdated: true }),
+      sat({ id: 'e', name: 'Brest', ...plain, deploy: { step: 'failed', status: 'failed', percent: 0, kind: 'ssh', target: 'srv', code: 'WRONG_HOST', at: '', action: 'convert' } })];
+    reply = (u) => (u.endsWith('/deploy-targets') ? json(200, { items: [{ kind: 'ssh', instanceId: 'h0', name: 'autre', host: '10.0.0.4', module: 'm' }, { kind: 'ssh', instanceId: 'h1', name: 'srv', host: '10.0.0.5', module: 'm' }, { kind: 'docker', instanceId: 'd1', name: 'dk', host: null, module: 'm' }] })
+      : u.includes('/convert-command') ? json(200, { command: 'sudo bash install.sh --convert-secondary' }) : null);
+    wrap(<SatellitesSection />);
+    const open = await screen.findAllByRole('button', { name: 'Convertir en maître secondaire' }); expect(open).toHaveLength(3); expect(open[1]).toBeDisabled();
+    expect(screen.getByTestId('satellite-deploy-e')).toHaveTextContent(/Conversion échouée.*autre satellite/);
+    fireEvent.click(open[0]!);
+    const host = (await screen.findByRole('option', { name: /srv/ })).closest('select')!; expect(host.value).toBe('h1'); expect(screen.queryByRole('option', { name: /dk/ })).toBeNull();
+    const submit = screen.getByRole('button', { name: 'Convertir' }); expect(submit).toBeDisabled(); expect(calls.some((c) => c.url.includes('/convert-command'))).toBe(false);
+    const details = screen.getByText(/Pas d'accès SSH/).closest('details')!; details.open = true; fireEvent(details, new Event('toggle'));
+    expect(await screen.findByTestId('convert-command')).toHaveTextContent('--convert-secondary');
+    fireEvent.click(screen.getByLabelText(/coupés brièvement/)); fireEvent.click(submit);
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toMatchObject({ url: '/api/system/satellites/b/convert', body: { port: 3000, confirm: true, target: { kind: 'ssh', instanceId: 'h1' } } }));
+  });
+
   it('panneau : états, motif, bascule confirmée, retour automatique', async () => {
     items = [sat({ id: 'a', name: 'Lyon', masterRole: { priority: 1, channelUrl: 'https://l:3001', ownMongoUri: false } })];
     masters = { available: true, activeId: 'p', failback: false, failbackDelaySeconds: 300, switchingTo: null, items: [master({ id: 'p', kind: 'primary', name: 'Principal', active: true }), master({ id: 'a', kind: 'secondary', name: 'Lyon', priority: 1 }), master({ id: 'c', kind: 'secondary', name: 'Nice', priority: 2, ready: false, reasons: ['KEY_MISMATCH'] })] };

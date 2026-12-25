@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, inputClass, Modal } from '../../components/ui';
 import { ApiError } from '../../auth/session';
 import { Field, Notice } from './shared';
-import { useMasterActions, type MasterItem, type MastersView, type Satellite } from './satellitesApi';
+import { useConvertCommand, useDeployTargets, useMasterActions, type MasterItem, type MastersView, type Satellite } from './satellitesApi';
 
 function useErr() {
   const { t } = useTranslation();
@@ -62,6 +62,44 @@ export function MastersPanel({ view }: { view: MastersView }) {
         </Modal>
       )}
     </section>
+  );
+}
+
+/** Conversion sur place d'un satellite ordinaire : par SSH depuis la console, ou commande à lancer soi-même. */
+export function ConvertModal({ item, onClose }: { item: Satellite; onClose: () => void }) {
+  const { t } = useTranslation();
+  const err = useErr();
+  const a = useMasterActions();
+  const targets = useDeployTargets(true);
+  const [sel, setSel] = useState<string | null>(null); const [port, setPort] = useState('3000'); const [manual, setManual] = useState(false); const [ok, setOk] = useState(false);
+  const items = (targets.data?.items ?? []).filter((x) => x.kind === 'ssh');
+  const address = item.hostInfo?.address;
+  const target = sel ?? items.find((x) => address && x.host === address)?.instanceId ?? '';
+  const n = Number(port); const validPort = Number.isInteger(n) && n >= 1 && n <= 65535;
+  const command = useConvertCommand(item.id, n, manual && validPort);
+  return (
+    <Modal title={t('masters.convert')} onClose={onClose}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); a.convert.mutate({ id: item.id, port: n, target: { kind: 'ssh', instanceId: target } }, { onSuccess: onClose }); }}>
+        <p className="text-xs text-hud-muted">{t('masters.convertHint', { name: item.name })}</p>
+        <Field label={t('masters.convertHost')} hint={t('masters.convertHostHint')}>
+          <select className={inputClass} value={target} onChange={(e) => setSel(e.target.value)}>
+            <option value="" />
+            {items.map((x) => <option key={x.instanceId} value={x.instanceId}>{x.name}{x.host ? ` — ${x.host}` : ''}</option>)}
+          </select>
+        </Field>
+        {targets.isSuccess && items.length === 0 && <p className="text-xs text-hud-warn">{t('masters.convertNoHost')}</p>}
+        <Field label={t('masters.convertPort')}><input type="number" min={1} max={65535} required className={inputClass} value={port} onChange={(e) => setPort(e.target.value)} /></Field>
+        <label className="flex items-start gap-2 text-xs text-hud-warn"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} className="mt-0.5" /><span>{t('masters.convertConfirm')}</span></label>
+        {a.convert.isError && <Notice kind="error">{err(a.convert.error)}</Notice>}
+        <details className="text-xs" onToggle={(e) => setManual(e.currentTarget.open)}>
+          <summary className="cursor-pointer text-hud-muted">{t('masters.convertManual')}</summary>
+          <p className="my-1 text-hud-muted">{t('masters.convertManualHint')}</p>
+          {command.isError && <Notice kind="error">{err(command.error)}</Notice>}
+          {command.data && <pre data-testid="convert-command" className="overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-hud-border bg-hud-bg/40 p-2">{command.data.command}</pre>}
+        </details>
+        <div className="flex justify-end gap-2"><Button type="button" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" variant="primary" disabled={!ok || !target || !validPort || a.convert.isPending}>{t('masters.convertStart')}</Button></div>
+      </form>
+    </Modal>
   );
 }
 

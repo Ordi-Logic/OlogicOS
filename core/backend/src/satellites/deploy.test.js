@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createSatelliteDeployer, createDeployLog, DeployError } from './deploy.js';
 import { createSatellitesService } from './service.js';
 import { createMemorySatellitesRepo } from '../repos/satellites.js';
+import Fastify from 'fastify';
+import { satelliteRoutes } from './routes.js';
 import { createDockerFederation } from './docker-federation.js';
 
 const TOKEN_RE = /olenr_/;
@@ -187,4 +189,55 @@ test('Docker : message de vie pendant un build muet, et cause réelle de l\'éch
   const log = res.log.join('\n');
   assert.match(log, /construction en cours depuis/);
   assert.match(log, /ECONNRESET/);
+});
+
+async function convertible({ set = {}, online = true } = {}) {
+  const w = setup({ online }); const { satellite } = await createSatellitesService({ repo: w.repo }).create({ name: 'lyon' }); const id = String(satellite._id);
+  await w.repo.update(id, { status: 'online', version: '1.2.3', hostInfo: { platform: 'linux' }, ...set });
+  return { ...w, id, go: (o) => w.d.convert({ satelliteId: id, target: { kind: 'ssh', instanceId: 'h1' }, ...o }) };
+}
+/** `code` : sortie d'install.sh ; `capable` : le satellite annonce-t-il ensuite sa capacité ? */
+function withInstaller({ code = 0, capable = true, out = '' }) {
+  const ref = {}; let n = 0;
+  const w = setup({ ssh: { exec: () => { if (n++ === 0) return { code: 0 }; if (capable) void ref.repo.update(ref.id, { masterCapable: true }); return { code, out }; } } });
+  return Object.assign(ref, w, { async ready() { const { satellite } = await createSatellitesService({ repo: w.repo }).create({ name: 'lyon' }); ref.id = String(satellite._id); await w.repo.update(ref.id, { status: 'online', version: '1.2.3' }); return ref; }, go: () => w.d.convert({ satelliteId: ref.id, target: { kind: 'ssh', instanceId: 'h1' }, port: 3100 }) });
+}
+
+test('conversion : identité transmise à install.sh, terminée quand le satellite annonce sa capacité, second lancement refusé', async () => {
+  const w = await withInstaller({ out: 'olsat_abc.SECRET\n' }).ready();
+  await w.go(); await assert.rejects(w.go(), { code: 'DEPLOY_IN_PROGRESS' });
+  const res = await settle(w.repo, w.id); assert.deepEqual([res.status, res.action], ['completed', 'convert']);
+  assert.match(w.calls.exec.at(-1).stdin, new RegExp(`--convert-secondary --satellite-id '${w.id}' --port 3100 -y`)); assert.doesNotMatch(w.calls.exec.at(-1).stdin, /enroll-token/);
+  assert.doesNotMatch(JSON.stringify([res, w.calls.progress, w.calls.events]), /SECRET/); assert.equal((await w.repo.list()).length, 1);
+  await assert.rejects(w.go(), { code: 'ALREADY_CAPABLE' });
+});
+
+test('conversion : codes de sortie traduits ; la reconnexion après un retour arrière ne vaut pas un succès', async () => {
+  for (const [code, want] of [[20, 'WRONG_HOST'], [21, 'INSTALL_NOT_FOUND'], [22, 'NODE_TOO_OLD'], [23, 'PORT_BUSY'], [24, 'CONVERT_FAILED'], [25, 'CONVERT_UNSUPPORTED'], [1, 'CONVERT_FAILED']]) {
+    const w = await withInstaller({ code, capable: false }).ready(); await w.go(); assert.equal((await settle(w.repo, w.id)).code, want);
+    await w.handlers['core.satellite.online']({ payload: { satelliteId: w.id } }); assert.equal((await w.repo.findById(w.id)).deploy.status, 'failed');
+  }
+});
+
+test('conversion refusée avant toute connexion : hors ligne, version, déjà capable, Windows, hôte Docker ou inconnu ; commande manuelle sans secret', async () => {
+  for (const [opt, want] of [[{ online: false }, 'SATELLITE_OFFLINE'], [{ set: { version: '1.0.0' } }, 'VERSION_MISMATCH'], [{ set: { masterCapable: true } }, 'ALREADY_CAPABLE'], [{ set: { status: 'revoked' } }, 'NOT_FOUND'], [{ set: { hostInfo: { platform: 'win32' } } }, 'CONVERT_UNSUPPORTED']]) {
+    const w = await convertible(opt); await assert.rejects(w.go(), { code: want }); assert.equal(w.calls.exec.length, 0);
+  }
+  const w = await convertible(); await assert.rejects(w.go({ target: { kind: 'docker', instanceId: 'd1' } }), { code: 'SECONDARY_SSH_ONLY' }); await assert.rejects(w.go({ target: { kind: 'ssh', instanceId: 'zz' } }), { code: 'INVALID_TARGET' });
+  const { command } = await w.d.convertCommand(w.id); assert.match(command, /v1\.2\.3\/scripts\/install\.sh\nsudo bash install\.sh --convert-secondary .* --port 3000 -y$/); assert.doesNotMatch(command, /ol(enr|sat)_/);
+});
+
+test('routes de conversion : admin, licence satellites et cluster, confirmation, codes et audit', async (t) => {
+  const w = await withInstaller({}).ready(); const audits = []; let features = ['satellites'];
+  const app = Fastify(); t.after(() => app.close());
+  app.decorate('requireRole', (role) => async (req, reply) => { if (req.headers['x-role'] !== role) return reply.code(403).send({ error: 'FORBIDDEN' }); });
+  app.decorate('audit', (_req, action, extra) => audits.push([action, extra.outcome ?? 'success']));
+  await app.register(async (a) => satelliteRoutes(a, { service: createSatellitesService({ repo: w.repo }), hub: { isOnline: () => true }, deployer: w.d, version: '1.2.3', license: { hasFeature: (f) => features.includes(f), getStatus: () => ({ edition: 'pro' }) } }));
+  const url = `/api/system/satellites/${w.id}/convert`; const body = { target: { kind: 'ssh', instanceId: 'h1' }, confirm: true };
+  const call = async (u, payload, role = 'admin') => { const r = await app.inject({ method: payload ? 'POST' : 'GET', url: u, payload, headers: { 'x-role': role } }); return [r.statusCode, r.json()]; };
+  assert.equal((await call(url, body, 'operator'))[0], 403); const [code, b] = await call(url, body); assert.deepEqual([code, b.feature], [402, 'cluster']); features = ['satellites', 'cluster'];
+  assert.equal((await call(url, { target: body.target }))[0], 400); assert.equal((await call('/api/system/satellites/zz/convert', body))[0], 404);
+  const [c, cmd] = await call(`${url}-command?port=3100`); assert.equal(c, 200); assert.match(cmd.command, /--port 3100/);
+  assert.equal((await call(url, body))[0], 202); assert.equal((await call(url, body))[0], 409); await settle(w.repo, w.id);
+  assert.deepEqual(audits, [['satellite.convert', 'failure'], ['satellite.convert', 'success'], ['satellite.convert', 'failure']]);
 });

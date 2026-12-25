@@ -1077,7 +1077,9 @@
         "install": "installing",
         "enroll": "waiting for enrollment",
         "done": "done",
-        "failed": "failed"
+        "failed": "failed",
+        "convert": "preparation and switch",
+        "reconnect": "waiting for reconnection"
       },
       "deployLog": "Deployment log ({{n}} lines)"
     },
@@ -2265,7 +2267,7 @@
     "keysReminder": "This machine has held the master key: renew it afterwards with “npm run crypto:rotate”.",
     "notErased": "Role removed, but the satellite is offline: its keys will be erased the next time it connects. Renew the master key if it is not coming back.",
     "errors": {
-      "NOT_MASTER_CAPABLE": "This satellite was not installed with the “secondary” role: reinstall it with install.sh --role secondary.",
+      "NOT_MASTER_CAPABLE": "This satellite is installed as a plain satellite: convert it to a secondary master first.",
       "VERSION_MISMATCH": "This satellite does not run the console's version: update it first.",
       "CHANNEL_URL_REQUIRED": "Enter the channel address (https://host:3001).",
       "INVALID_CHANNEL_URL": "Invalid channel address (https://host:3001).",
@@ -2284,8 +2286,33 @@
       "SATELLITE_TIMEOUT": "The satellite did not answer in time.",
       "LICENSE_FEATURE_REQUIRED": "An Enterprise licence (satellites and cluster) is required.",
       "NOT_FOUND": "Master not found.",
-      "generic": "Something went wrong. Try again."
+      "generic": "Something went wrong. Try again.",
+      "ALREADY_CAPABLE": "This satellite can already be made a secondary master.",
+      "CONVERT_UNSUPPORTED": "This installation cannot be converted: install a new satellite with the secondary master option.",
+      "WRONG_HOST": "This host runs another satellite. Nothing was changed.",
+      "INSTALL_NOT_FOUND": "No enrolled satellite found on this host. Installed outside /opt/ologicos: use the manual command with --dir.",
+      "NODE_TOO_OLD": "Node.js 22.15 or later is required on this machine.",
+      "PORT_BUSY": "The interface port or port 3001 is already in use on this machine.",
+      "CONVERT_FAILED": "The conversion failed: check the log to see whether the previous installation was restored.",
+      "CONVERT_TIMEOUT": "The machine is converted, but the satellite has not reported back yet.",
+      "DEPLOY_IN_PROGRESS": "An operation is already running on this satellite or host.",
+      "INVALID_TARGET": "SSH host not found."
     },
-    "deploySecondaryHint": "The installation builds the interface: allow several minutes. Node.js 22.15 or later must already be installed (except in Docker mode). Once the machine is online, make it a secondary master."
+    "deploySecondaryHint": "The installation builds the interface: allow several minutes. Node.js 22.15 or later must already be installed (except in Docker mode). Once the machine is online, make it a secondary master.",
+    "convert": "Convert to secondary master",
+    "convertHint": "“{{name}}” receives the web interface and can then be made a secondary master. Its identity, data and instances are kept. Allow several minutes; Node.js 22.15 or later is required (except for Docker installations).",
+    "convertHost": "SSH access to this machine",
+    "convertHostHint": "Choose the declared Linux host that runs this satellite; its identity is checked before any change.",
+    "convertNoHost": "No Linux SSH host declared: use the manual command below.",
+    "convertPort": "Web interface port",
+    "convertConfirm": "I confirm: this satellite's services will be interrupted briefly. The interface port and port 3001 must be open to this machine.",
+    "convertStart": "Convert",
+    "convertManual": "No SSH access? Command to run yourself",
+    "convertManualHint": "Run it on the satellite's machine; add --dir if it is installed outside /opt/ologicos.",
+    "convertState": {
+      "running": "Conversion: {{step}} ({{pct}}%)",
+      "completed": "Converted: ready to be made a secondary master",
+      "failed": "Conversion failed ({{code}})"
+    }
   }
 }

@@ -56,6 +56,21 @@
       "LICENSE_FEATURE_REQUIRED": "External authentication is not included in the license.",
       "provider_misconfigured": "The identity provider is misconfigured.",
       "provider_unavailable": "The identity provider is unreachable."
+    },
+    "reset": {
+      "link": "Forgot your password?",
+      "forgotTitle": "Forgot password",
+      "forgotHint": "Enter your account’s email address to receive a reset link.",
+      "send": "Send the link",
+      "sent": "If an account matches this address, an email has just been sent to it. The link expires in 30 minutes.",
+      "back": "Back to sign-in",
+      "title": "New password",
+      "newPassword": "New password",
+      "confirm": "Confirm password",
+      "submit": "Change password",
+      "mismatch": "The two passwords do not match.",
+      "invalid": "This link is no longer valid: it has expired or was already used. Request a new one.",
+      "done": "Password changed. You can now sign in."
     }
   },
   "common": {
@@ -661,7 +676,9 @@
       "unauthorized": "Session expired.",
       "group_in_use": "This group is used by module instances (servers). Deleting it will remove their access.",
       "name_taken": "This group name is already in use.",
-      "service_only_role": "A service account is read-only."
+      "service_only_role": "A service account is read-only.",
+      "external_account": "External account: the password is managed by the identity provider.",
+      "account_not_resettable": "This account cannot reset its password (suspended or service account)."
     },
     "pwRules": {
       "min_length": "minimum length",
@@ -796,7 +813,9 @@
       "dbTotals": "Data: {{data}} · Storage: {{storage}} · Indexes: {{index}}",
       "collection": "Collection",
       "documents": "Documents",
-      "storage": "Storage"
+      "storage": "Storage",
+      "publicUrl": "Public URL",
+      "publicUrlHint": "Address users reach OlogicOS at. Required for emailed “Forgot password”, along with a default email integration."
     },
     "security": {
       "title": "Security & sessions",
@@ -2157,7 +2176,15 @@
       "modules": "Modules"
     },
     "externalBadge": "external",
-    "externalHint": "Account managed by an external identity provider: role and groups are re-synchronised at every sign-in and the password is not managed here."
+    "externalHint": "Account managed by an external identity provider: role and groups are re-synchronised at every sign-in and the password is not managed here.",
+    "resetLink": {
+      "hint": "Or send a link: the person chooses their own password.",
+      "create": "Generate a reset link",
+      "label": "Reset link",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "expires": "Single use, valid until {{date}}."
+    }
   },
   "exposure": {
     "title": "Reverse proxy",

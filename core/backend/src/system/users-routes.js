@@ -1,6 +1,7 @@
 import { publicUser } from '../auth/index.js';
 import { hashPassword } from '../auth/password.js';
 import { checkPassword, DEFAULT_PASSWORD_POLICY } from '../auth/policy.js';
+import { isResettable, issueResetToken, resetPath } from '../auth/password-reset.js';
 
 const ROLES = ['admin', 'operator', 'viewer'];
 const MODULE_ID = /^[a-z][a-z0-9-]{1,31}$/;
@@ -36,12 +37,12 @@ const patchSchema = {
  * Aucune réponse n'expose `passwordHash` ni `tokenVersion`. Anti-verrouillage : on ne supprime / désactive / rétrograde
  * ni son propre compte, ni le dernier administrateur actif.
  */
-export async function usersRoutes(app, { users, refreshTokens, trustedDevices, twoFactorChallenges, registry, groups = null, ownership = {} }) {
+export async function usersRoutes(app, { users, refreshTokens, trustedDevices, twoFactorChallenges, passwordResets, registry, groups = null, ownership = {} }) {
   const admin = { preHandler: app.requireRole('admin') };
   const policy = () => app.systemSettings?.get().security?.passwordPolicy ?? DEFAULT_PASSWORD_POLICY;
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
   const revoke = async (id) => { await users.bumpTokenVersion(id); await refreshTokens.deleteAllForUser(id); };
-  const dropDevices = async (id) => { await trustedDevices?.deleteAllForUser(id); await twoFactorChallenges?.deleteAllForUser(id); };
+  const dropDevices = async (id) => { await trustedDevices?.deleteAllForUser(id); await twoFactorChallenges?.deleteAllForUser(id); await passwordResets?.deleteAllForUser(id); };
   const unknownModules = (list) => (Array.isArray(list) ? list.filter((m) => registry && !registry.has(m)) : []);
   const dup = (e) => e?.code === 11000;
   const unknownGroups = async (ids) => { if (!Array.isArray(ids) || !ids.length) return []; const found = new Set(((await groups?.findByIds?.(ids)) ?? []).map((g) => g.id)); return ids.filter((i) => !found.has(i)); };
@@ -128,6 +129,17 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
     await revoke(target._id);
     audit(req, 'users.2fa_reset', { target: { type: 'user', id: target._id }, meta: { email: target.email, hadTwoFactor: target.twoFactor?.enabled === true } });
     return { ok: true };
+  });
+
+  // Lien à transmettre à l'utilisateur, qui choisit lui-même son mot de passe (24 h, usage unique). Aucun courriel requis.
+  app.post('/api/system/users/:id/password-reset-link', { ...admin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req, reply) => {
+    const target = await users.findById(req.params.id);
+    if (!target) return reply.code(404).send({ error: 'not_found' });
+    if (!passwordResets) return reply.code(503).send({ error: 'unavailable' });
+    if (!isResettable(target)) return reply.code(409).send({ error: target.authSource && target.authSource !== 'local' ? 'external_account' : 'account_not_resettable' });
+    const { token, expiresAt } = await issueResetToken(passwordResets, target, 'admin');
+    audit(req, 'users.password_reset_link', { target: { type: 'user', id: target._id }, meta: { email: target.email } });
+    return { path: resetPath(token), expiresAt };
   });
 
   app.delete('/api/system/users/:id', { ...admin, schema: { params: idParams } }, async (req, reply) => {

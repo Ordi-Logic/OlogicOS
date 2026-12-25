@@ -70,6 +70,7 @@ export default function GeneralSection() {
             <select className={inputClass} value={gd.defaultLanguage} onChange={(e) => g.set('defaultLanguage', e.target.value as 'fr' | 'en')}><option value="fr">Français</option><option value="en">English</option></select>
           </Field>
         </div>
+        <Field label={t('system.general.publicUrl')} hint={t('system.general.publicUrlHint')}><input type="url" className={inputClass} value={gd.publicUrl ?? ''} maxLength={2048} placeholder="https://ologicos.example.com" autoComplete="off" onChange={(e) => g.set('publicUrl', e.target.value.trim())} /></Field>
       </Section>
 
       <Section title={t('system.general.retention')} hint={t('system.general.retentionHint')}>

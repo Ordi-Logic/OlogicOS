@@ -12,7 +12,7 @@ const SCHEMA = {
   properties: {
     general: { type: 'object', additionalProperties: false, properties: {
       instanceName: { type: 'string', minLength: 1, maxLength: 80 }, timezone: { type: 'string', maxLength: 64 },
-      defaultLanguage: { enum: ['fr', 'en'] }, deploymentProfile: { enum: ['homelab', 'smb', 'msp'] }, metricsRetentionDays: int(1, 365), eventsRetentionDays: int(1, 365),
+      defaultLanguage: { enum: ['fr', 'en'] }, publicUrl: { type: 'string', maxLength: 2048 }, deploymentProfile: { enum: ['homelab', 'smb', 'msp'] }, metricsRetentionDays: int(1, 365), eventsRetentionDays: int(1, 365),
     } },
     scheduler: { type: 'object', additionalProperties: false, properties: {
       maxConcurrentJobs: int(1, 64), defaultRequestTimeoutMs: int(1000, 120_000), jobTimeoutMs: int(1000, 600_000),
@@ -52,7 +52,7 @@ const SCHEMA = {
 /** Valeurs par défaut = variables d'environnement (repli quand rien n'est surchargé en base). */
 export function defaultsFrom(config) {
   return {
-    general: { instanceName: config.appName, timezone: 'America/Toronto', defaultLanguage: 'fr', deploymentProfile: 'homelab', metricsRetentionDays: config.metricsTtlDays, eventsRetentionDays: config.eventsTtlDays },
+    general: { instanceName: config.appName, timezone: 'America/Toronto', defaultLanguage: 'fr', publicUrl: '', deploymentProfile: 'homelab', metricsRetentionDays: config.metricsTtlDays, eventsRetentionDays: config.eventsTtlDays },
     scheduler: { maxConcurrentJobs: config.maxConcurrentJobs, defaultRequestTimeoutMs: config.restDefaultTimeoutMs, jobTimeoutMs: config.jobTimeoutMs, breakerEnabled: true, breakerFailures: config.breakerFailures, protocolLimits: { ...config.protocolLimits } },
     security: { sessionDurationHours: config.refreshTtlDays * 24, auditRetentionDays: 90, trustedDeviceDays: 30, maxIdleMinutes: 0, require2faForAdmins: false, requireTotpForVaultReveal: false, allowPublicSignup: false, passwordPolicy: { ...DEFAULT_PASSWORD_POLICY } },
     duo: { enabled: false, apiHost: '', ikey: '' },
@@ -136,6 +136,13 @@ export function createSettingsService({ repo, crypto, config, log = console }) {
       if (!validate(set)) throw bad('invalid_settings', validate.errors.map((e) => `${e.instancePath || '/'} ${e.message}`));
       const n = set.notifications;
       if (set.general?.timezone && !TIMEZONES.has(set.general.timezone)) throw bad('invalid_timezone');
+      // Base des liens envoyés par courriel (réinitialisation de mot de passe).
+      if (set.general?.publicUrl) {
+        const err = validateWebhookUrl(set.general.publicUrl);
+        if (err) throw bad(err);
+        const url = new URL(set.general.publicUrl);
+        if (url.search || url.hash) throw bad('url_invalid');
+      }
 
       const next = structuredClone(doc);
       const secrets = { ...next.secrets };

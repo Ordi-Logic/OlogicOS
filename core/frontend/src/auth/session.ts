@@ -129,6 +129,23 @@ export async function fetchLoginProviders(): Promise<LoginProvider[]> {
   } catch { return []; }
 }
 
+/** Récupération de mot de passe. `fetchPasswordResetByEmail` : le serveur sait-il envoyer un lien ? */
+export async function fetchPasswordResetByEmail(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/auth/password/options', { credentials: 'same-origin' });
+    return res.ok && ((await res.json()) as { email?: boolean }).email === true;
+  } catch { return false; }
+}
+async function passwordPost<T>(path: string, body: Record<string, string>): Promise<T> {
+  const res = await fetch(`/api/auth/password/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const out = await parse(res);
+  if (!res.ok) throw toError(res, out);
+  return out as T;
+}
+export const forgotPassword = (email: string) => passwordPost<{ ok: true }>('forgot', { email });
+export const checkResetToken = (token: string) => passwordPost<{ ok: true }>('reset/check', { token });
+export const resetPassword = (token: string, newPassword: string) => passwordPost<{ ok: true }>('reset', { token, newPassword });
+
 /** Compte de service via le portail SSO d'un site : pas de session de console, le serveur renvoie directement l'URL de retour (ticket inclus). */
 export async function serviceSsoLogin(email: string, password: string, params: { moduleId: string; instanceId: string; state: string }): Promise<string> {
   const res = await fetch('/api/sso/service-login', {

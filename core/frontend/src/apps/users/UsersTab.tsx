@@ -87,6 +87,27 @@ function UserForm({ initial, onClose }: { initial?: AdminUser; onClose: () => vo
   );
 }
 
+/** Lien à usage unique (24 h) que l'admin transmet : l'utilisateur choisit lui-même son mot de passe. */
+function ResetLink({ user }: { user: AdminUser }) {
+  const { t, i18n } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const link = useMutation({ mutationFn: () => apiFetch<{ path: string; expiresAt: string }>(`/api/system/users/${user.id}/password-reset-link`, { method: 'POST' }), onSuccess: () => setCopied(false) });
+  const url = link.data ? `${window.location.origin}${link.data.path}` : '';
+  const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); } catch { /* presse-papiers indisponible (HTTP) : le champ reste sélectionnable */ } };
+  return (
+    <div className="flex flex-col gap-2 border-t border-hud-border pt-3">
+      <p className="text-xs text-hud-muted">{t('usersApp.resetLink.hint')}</p>
+      {!link.data && <Button disabled={link.isPending} onClick={() => link.mutate()}>{t('usersApp.resetLink.create')}</Button>}
+      {link.data && (<>
+        <input readOnly className={`${inputClass} font-mono text-xs`} value={url} aria-label={t('usersApp.resetLink.label')} onFocus={(e) => e.target.select()} />
+        <Button onClick={() => void copy()}><Icon name="copy" size={15} />{copied ? t('usersApp.resetLink.copied') : t('usersApp.resetLink.copy')}</Button>
+        <p className="text-xs text-hud-muted">{t('usersApp.resetLink.expires', { date: new Date(link.data.expiresAt).toLocaleString(i18n.language) })}</p>
+      </>)}
+      {link.isError && <Notice kind="error">{errText(t, link.error)}</Notice>}
+    </div>
+  );
+}
+
 function ResetDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
   const { t } = useTranslation();
   const [password, setPassword] = useState('');
@@ -99,6 +120,7 @@ function ResetDialog({ user, onClose }: { user: AdminUser; onClose: () => void }
         {reset.isError && <Notice kind="error">{errText(t, reset.error)}</Notice>}
         <div className="flex justify-end gap-2"><Button onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" variant="primary" disabled={password.length < 8 || reset.isPending}>{t('system.users.reset')}</Button></div>
       </form>
+      {!user.serviceOnly && user.isActive && (!user.authSource || user.authSource === 'local') && <div className="mt-3"><ResetLink user={user} /></div>}
     </Modal>
   );
 }

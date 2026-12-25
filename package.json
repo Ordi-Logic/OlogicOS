@@ -22,6 +22,7 @@
     "test:postgres-real": "bash scripts-private/test-postgres-real.sh",
     "lint": "echo \"lint: configuré en phase 0b\"",
     "crypto:rotate": "npm run crypto:rotate -w @ologicos/backend --",
+    "user:reset-password": "npm run user:reset-password -w @ologicos/backend --",
     "bench:scheduler": "node scripts-private/bench-scheduler.mjs",
     "new-module": "node scripts/new-module.js",
     "catalog": "node scripts/generate-catalog.js",

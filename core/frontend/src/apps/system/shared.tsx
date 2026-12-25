@@ -11,6 +11,7 @@ export interface Settings {
   ai: { confirmDestructiveTools: boolean };
   modules: { hidden: string[] };
   updater: { enabled: boolean; githubRepo: string; githubToken: string; releaseChannel: 'stable' | 'prerelease'; checkIntervalHours: number; updateMode: 'manual' | 'auto-patch' | 'auto-minor' | 'auto-all'; maintenanceWindow: { enabled: boolean; startHour: number; endHour: number }; backupBeforeUpdate: boolean; cascadeSatellites?: boolean };
+  backup: { enabled: boolean; destination: string; folder: string; intervalHours: number; retention: number; passphrase: string };
   notifications: { enabled: boolean; channel: 'discord' | 'slack' | 'gotify' | 'ntfy' | 'voipms'; url: string; minSeverity: 'warning' | 'error' | 'critical'; voipmsInstanceId: string; smsTo: string };
 }
 export interface SettingsView { settings: Settings; overrides: Record<string, Record<string, unknown>>; defaults: Settings; rev: number; updatedAt: string | null }

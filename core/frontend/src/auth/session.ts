@@ -246,8 +246,12 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit & { 
 }
 
 /** Téléchargement authentifié d'un fichier binaire (PDF, HTML…) : même Bearer / renouvellement que apiFetch, résultat en Blob. */
-export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string }> {
-  const run = () => fetch(path, { headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {}, credentials: 'same-origin' });
+export async function apiDownload(path: string, json?: unknown): Promise<{ blob: Blob; filename: string }> {
+  const run = () => fetch(path, {
+    ...(json === undefined ? {} : { method: 'POST', body: JSON.stringify(json) }),
+    headers: { ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}), ...(json === undefined ? {} : { 'content-type': 'application/json' }) },
+    credentials: 'same-origin',
+  });
   let res = await run();
   if (res.status === 401) {
     const user = await refreshSession();

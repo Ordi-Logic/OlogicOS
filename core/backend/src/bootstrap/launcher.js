@@ -39,10 +39,15 @@ export async function resolveRuntime({ env = process.env, log = console } = {}) 
   const secrets = ensureSecrets({ env, dataDir, dataExists });
   if (secrets.generated.includes('masterKey')) markSetupPending(dataDir);
   if (secrets.generated.length) log.info?.(`Clés générées automatiquement (${dataDir}${'/secrets/keys.json'}) — sauvegardez ce fichier : sans lui, les secrets chiffrés sont irrécupérables.`);
-  const base = loadConfig({ ...env, JWT_SECRET: secrets.jwtSecret, MASTER_ENCRYPTION_KEY: secrets.masterKey });
+  const keyEnv = {
+    ...env, JWT_SECRET: secrets.jwtSecret, MASTER_ENCRYPTION_KEY: secrets.masterKey,
+    ...(secrets.masterKeyId && !env.MASTER_ENCRYPTION_KEY_ID ? { MASTER_ENCRYPTION_KEY_ID: secrets.masterKeyId } : {}),
+    ...(secrets.oldKeys && !env.OLD_ENCRYPTION_KEYS ? { OLD_ENCRYPTION_KEYS: secrets.oldKeys } : {}),
+  };
+  const base = loadConfig(keyEnv);
   const runtime = readRuntimeConfig({ dataDir, masterKey: secrets.masterKey, masterKeyId: base.masterKeyId, oldKeys: base.oldKeys });
   const mongo = resolveMongo({ env, runtime });
-  const config = loadConfig({ ...env, JWT_SECRET: secrets.jwtSecret, MASTER_ENCRYPTION_KEY: secrets.masterKey, MONGO_URI: mongo.mongoUri, MONGO_DB: mongo.mongoDb });
+  const config = loadConfig({ ...keyEnv, MONGO_URI: mongo.mongoUri, MONGO_DB: mongo.mongoDb });
   return { config, dataDir, mongo, masterKey: secrets.masterKey };
 }
 
@@ -87,7 +92,7 @@ export async function launch({ env = process.env, log = console, buildServer, bu
   /** Nœud maître de cette base (créé une fois ; recréé si l'URI Mongo change). */
   async function ensureNode(config, dataDir) {
     if (!createNode || !buildStandbyServer) return null;
-    const key = `${config.mongoUri}|${config.mongoDb}`;
+    const key = `${config.mongoUri}|${config.mongoDb}|${config.masterKey}`; // clé changée par une restauration : nœud recréé
     if (node && nodeKey === key) return node;
     await node?.stop();
     const n = await createNode({ config, dataDir });

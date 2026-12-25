@@ -663,7 +663,8 @@
       "license": "License & Edition",
       "satellites": "Satellites (remote sites)",
       "modules": "Visible modules",
-      "identity": "Identity providers"
+      "identity": "Identity providers",
+      "backup": "Backup & restore"
     },
     "errors": {
       "generic": "Something went wrong. Please retry.",
@@ -691,7 +692,9 @@
       "name_taken": "This group name is already in use.",
       "service_only_role": "A service account is read-only.",
       "external_account": "External account: the password is managed by the identity provider.",
-      "account_not_resettable": "This account cannot reset its password (suspended or service account)."
+      "account_not_resettable": "This account cannot reset its password (suspended or service account).",
+      "backup_passphrase_weak": "The passphrase needs at least 12 characters.",
+      "backup_config_required": "A scheduled backup needs a destination and a passphrase."
     },
     "pwRules": {
       "min_length": "minimum length",
@@ -1586,6 +1589,42 @@
       "testOk": "Connected to Duo.",
       "testFail": "Could not connect to Duo (wrong host, ikey or skey, or Duo unreachable).",
       "needSave": "Save the settings before testing."
+    },
+    "backup": {
+      "title": "Full backup",
+      "hint": "The whole database, the master key and the installed modules in one encrypted archive. It is restored from the first-run wizard of a fresh installation.",
+      "enabled": "Scheduled backup",
+      "destination": "Destination",
+      "destinationHint": "Pick a storage outside this machine (S3, SFTP or Drive connector, network share).",
+      "noDestination": "None",
+      "missingDestination": "Destination not found",
+      "folder": "Folder (one per installation)",
+      "interval": "Frequency (hours)",
+      "retention": "Archives kept",
+      "passphrase": "Passphrase",
+      "passphraseHint": "At least 12 characters. Keep it outside OlogicOS: without it, the archives are useless.",
+      "status": "Status",
+      "never": "No successful backup yet.",
+      "lastSuccess": "Last success: {{date}} ({{file}}, {{size}}).",
+      "runNow": "Back up now",
+      "running": "Backup running…",
+      "done": "Backup sent and verified.",
+      "download": "Download an archive",
+      "downloadHint": "Builds an archive right now, protected by the passphrase typed here.",
+      "downloadPassphrase": "Archive passphrase",
+      "downloadAction": "Download",
+      "errors": {
+        "generic": "The backup failed.",
+        "NOT_CONFIGURED": "Destination or passphrase missing.",
+        "BACKUP_RUNNING": "A backup is already running.",
+        "NOT_FOUND": "Destination not found.",
+        "READ_ONLY": "The destination is read-only.",
+        "UNSUPPORTED": "Unsupported destination.",
+        "TIMEOUT": "The destination does not respond.",
+        "AUTH": "The destination rejected the credentials.",
+        "TRUNCATED": "The copy read back is incomplete.",
+        "CORRUPT": "The copy read back is corrupted."
+      }
     }
   },
   "integrationPicker": {
@@ -1869,6 +1908,32 @@
       "valid": "Valid key. It will be activated at launch.",
       "unlimited": "Unlimited instances",
       "max": "Up to {{max}} active instances"
+    },
+    "restore": {
+      "title": "Restore a backup",
+      "intro": "Takes over an existing installation (accounts, instances, vault, modules) instead of running this wizard. Use the passphrase chosen for the backup.",
+      "file": "Archive file (.olbk)",
+      "passphrase": "Passphrase",
+      "action": "Restore",
+      "sending": "Uploading and checking the archive…",
+      "restarting": "Restore complete. Restarting, then sign in with your previous credentials.",
+      "errors": {
+        "generic": "The restore failed.",
+        "BAD_PASSPHRASE": "Wrong passphrase.",
+        "BAD_FORMAT": "This file is not an OlogicOS backup.",
+        "CORRUPT": "The archive is corrupted.",
+        "TRUNCATED": "The archive is incomplete.",
+        "UNSUPPORTED_FORMAT": "Unsupported archive format: update OlogicOS first.",
+        "NEWER_VERSION": "The archive comes from a newer version: update OlogicOS first.",
+        "MASTER_KEY_CONFLICT": "This server's MASTER_ENCRYPTION_KEY differs from the archive's key: remove it and restart.",
+        "DATABASE_NOT_EMPTY": "The database already holds data: restoring requires an empty database.",
+        "TOO_LARGE": "The archive is too large.",
+        "mongo_unavailable": "MongoDB is unreachable.",
+        "modules_busy": "A module installation is running.",
+        "restore_busy": "A restore is already running.",
+        "setup_locked": "Setup is already complete.",
+        "setup_token_required": "Setup token missing or wrong."
+      }
     }
   },
   "vault": {

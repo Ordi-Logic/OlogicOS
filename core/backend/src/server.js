@@ -75,6 +75,8 @@ import { createSettingsRepo } from './repos/settings.js';
 import { createSettingsService } from './system/settings.js';
 import { settingsRoutes } from './system/settings-routes.js';
 import { createNotifier } from './system/notify.js';
+import { createBackupService, createBackupState } from './backup/service.js';
+import { backupRoutes } from './backup/routes.js';
 import { createUserAlerts } from './system/user-alerts.js';
 import { createPushService } from './push/service.js';
 import { createPushRepo } from './push/repo.js';
@@ -443,6 +445,17 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.decorate('userAlerts', userAlerts);
       await app.register(settingsRoutes, { settings, auditRepo: repos.audit, notifier, db: injectedDb, runtime: toolRuntime, registry });
       if (updater) await app.register(updaterRoutes, { updater });
+      // Sauvegarde complète planifiée (maître actif : ce serveur n'existe que sur lui).
+      if (storage && injectedDb) {
+        const backup = createBackupService({
+          db: injectedDb, dataDir: setup?.dataDir ?? resolveDataDir(), settings, storage, state: createBackupState(injectedDb), bus, log: app.log,
+          keys: () => ({ masterKey: config.masterKey, masterKeyId: config.masterKeyId, oldKeys: config.oldKeys }),
+          appVersion: readProductVersion(), modules: () => [...registry.values()].filter((e) => e.status === 'loaded').map((e) => ({ id: e.moduleId, version: e.manifest.version })),
+        });
+        await app.register(backupRoutes, { backup });
+        if (setup && config.schedulerEnabled !== false) app.addHook('onReady', async () => backup.start());
+        app.addHook('onClose', async () => backup.stop());
+      }
       // Réglages appliqués à chaud, sans redémarrage ; au démarrage, les surcharges en base sont appliquées une première fois.
       const hot = async (s, _before, changed = ['scheduler', 'general', 'security']) => {
         if (changed.includes('scheduler')) {
@@ -470,7 +483,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       if (await setupService.isInitialized()) {
         try { markSetupCompleted(setup.dataDir); } catch (e) { app.log.error({ code: e.code }, 'Marqueur de fin d\'installation non écrit'); }
       }
-      await app.register(setupRoutes, { ...setup, config, service: setupService, license, registry, modulesDir: config.modulesDir, moduleCatalog, mongoConnected: () => true });
+      await app.register(setupRoutes, { ...setup, config, db: injectedDb, service: setupService, license, registry, modulesDir: config.modulesDir, moduleCatalog, mongoConnected: () => true });
     }
 
     // Temps réel : seulement si l'auth est active (le handshake exige un JWT).

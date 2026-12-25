@@ -25,6 +25,7 @@ const HINT_KEYS = ['host', 'ip', 'address', 'name', 'node', 'hostname', 'target'
 const ALERT_TYPES = {
   'windows.service.stopped': { stem: 'service', state: 'stopped', severity: 'critical' },
   'windows.updates.available': { stem: 'updates', state: 'available', severity: 'warning' },
+  'windows.vm.stopped': { stem: 'vm', state: 'stopped', severity: 'critical' },
 };
 
 export const SEVERITY_RANK = { info: 0, warning: 1, critical: 2 };

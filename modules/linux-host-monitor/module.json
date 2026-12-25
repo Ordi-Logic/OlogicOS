@@ -1,6 +1,6 @@
 {
   "id": "linux-host-monitor",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "apiVersion": 1,
   "collections": [{ "name": "samples", "timeField": "ts" }],
   "name": "module.name",
@@ -145,7 +145,7 @@
         "readOnly": true,
         "inputSchema": {
           "type": "object",
-          "properties": {},
+          "properties": {"fresh": {"type": "boolean", "description": "Force une collecte immédiate au lieu du dernier relevé."}},
           "additionalProperties": false
         }
       },
@@ -280,7 +280,8 @@
           "additionalProperties": false
         }
       },
-      {"name": "linux_host_monitor_reboot_host", "description": "Redémarre l'hôte Linux (coupe tous ses services le temps du redémarrage). confirmHostname doit être exactement le nom d'hôte (linux_host_monitor_get_host_status → hostname) ou le nom de l'instance. Action destructive : validation humaine requise.", "handler": "rebootHost", "destructive": true, "inputSchema": {"type": "object", "required": ["confirmHostname"], "additionalProperties": false, "properties": {"confirmHostname": {"type": "string", "minLength": 1, "maxLength": 255}}}}
+      {"name": "linux_host_monitor_reboot_host", "description": "Redémarre l'hôte Linux (coupe tous ses services le temps du redémarrage). confirmHostname doit être exactement le nom d'hôte (linux_host_monitor_get_host_status → hostname) ou le nom de l'instance. Action destructive : validation humaine requise.", "handler": "rebootHost", "destructive": true, "inputSchema": {"type": "object", "required": ["confirmHostname"], "additionalProperties": false, "properties": {"confirmHostname": {"type": "string", "minLength": 1, "maxLength": 255}}}},
+      {"name": "linux_host_monitor_get_update_run", "description": "Suit une installation de mises à jour lancée par `apply_*_updates` (runId) : `running`, `done` (avec `ok`, `code`, `tail`) ou `unknown` (redémarrage d'OlogicOS ou installation plus récente).", "handler": "getUpdateRun", "readOnly": true, "inputSchema": {"type": "object", "required": ["runId"], "additionalProperties": false, "properties": {"runId": {"type": "string", "maxLength": 64}}}}
     ]
   },
   "ui": {

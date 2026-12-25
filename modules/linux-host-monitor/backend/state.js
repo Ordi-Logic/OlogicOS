@@ -12,7 +12,7 @@ export function stateOf(id) {
       snapshot: null, ring: [], lastAt: 0, failures: 0, prevStatus: null, running: null, purgeAt: 0,
       prevCpu: null, prevNet: null, prevIo: null, prevAt: 0,
       diskHigh: new Set(), failedUnits: new Set(), rebootRequired: null,
-      updates: null, updatesAt: 0, updatesRunning: null, pkgBusy: null, applyRun: null,
+      updates: null, updatesAt: 0, updatesRunning: null, pkgBusy: null, applyRun: null, lastRun: null,
     };
     states.set(id, s);
   }

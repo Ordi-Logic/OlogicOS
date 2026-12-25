@@ -11,11 +11,19 @@ const cfgOf = (ctx) => normConfig(ctx.instance.config);
 const pkgBrief = (p) => ({ name: p.name, current: p.current, candidate: p.candidate, security: p.security, kernel: p.kernel });
 const updBrief = (u) => (u ? { manager: u.manager, checkedAt: u.checkedAt, stale: u.stale === true, total: u.total, security: u.security, kernel: u.kernel, securityKnown: u.securityKnown } : null);
 
-export const getHostStatus = (_a, ctx) => guard(async () => {
+export const getHostStatus = (args, ctx) => guard(async () => {
   const inst = ctx.instance;
   let snap = await loadLatest(ctx, inst.id);
   const cfg = cfgOf(ctx);
-  if (!snap || Date.now() - Date.parse(snap.ts) > cfg.pollMs * 2) { await collect(inst, ctx, { force: true, signal: ctx.signal }); snap = await loadLatest(ctx, inst.id); }
+  const fresh = args?.fresh === true;
+  if (fresh || !snap || Date.now() - Date.parse(snap.ts) > cfg.pollMs * 2) {
+    const st = stateOf(inst.id);
+    if (fresh && st.running) await st.running; // une collecte déjà lancée ne reflète pas forcément l'état demandé
+    await collect(inst, ctx, { force: true, signal: ctx.signal });
+    // Un échec n'enregistre aucun relevé : `fresh` ne doit jamais rendre l'ancien état comme actuel.
+    if (fresh && st.failures > 0) throw Object.assign(new Error('x'), { code: 'UNAVAILABLE' });
+    snap = await loadLatest(ctx, inst.id);
+  }
   if (!snap) throw Object.assign(new Error('x'), { code: 'UNAVAILABLE' });
   const main = snap.disks?.[0];
   return {
@@ -27,6 +35,15 @@ export const getHostStatus = (_a, ctx) => guard(async () => {
     failedServices: (snap.failedServices ?? []).map((f) => f.unit), rebootRequired: snap.rebootRequired === true,
     updates: updBrief(await loadUpdates(ctx, inst.id)),
   };
+});
+
+/** Suivi d'une installation lancée par `apply_*_updates` : résultat conservé en mémoire jusqu'à l'installation suivante. */
+export const getUpdateRun = (args, ctx) => guard(async () => {
+  const st = stateOf(ctx.instance.id);
+  const instanceId = ctx.instance.id;
+  if (st.applyRun?.runId === args.runId) return { instanceId, runId: args.runId, status: 'running' };
+  if (st.lastRun?.runId === args.runId) return { instanceId, status: 'done', ...st.lastRun };
+  return { instanceId, runId: args.runId, status: 'unknown' };
 });
 
 export const checkAvailableUpdates = (args, ctx) => guard(async () => {
@@ -64,7 +81,7 @@ const applyWith = (scope) => (args, ctx) => guard(async () => {
   const r = await Promise.race([started.done, wait]).finally(() => clearTimeout(timer));
   const result = r ? (r.ok ? 'ok' : (r.error ?? `exit:${r.code}`)) : 'running';
   await audit(ctx, inst, 'updates-apply', `${scope}:${started.packages}`, result, 'mcp');
-  return r ? { instanceId: inst.id, ...r } : { instanceId: inst.id, runId: started.runId, status: 'running', packages: started.packages, note: 'Installation continues on the host. Follow it with linux_host_monitor_check_available_updates.' };
+  return r ? { instanceId: inst.id, ...r } : { instanceId: inst.id, runId: started.runId, status: 'running', packages: started.packages, note: 'Installation continues on the host. Follow it with linux_host_monitor_get_update_run.' };
 });
 
 export const applySecurityUpdates = applyWith('security');

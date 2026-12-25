@@ -831,7 +831,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     try {
       if (signal?.aborted) throw new Error('appel annulé');
       result = await Promise.race([
-        invoke(tool.entry, tool.handler, rest, { instance, satelliteId: routedTo, signal: ac.signal, timeoutMs, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null } }),
+        invoke(tool.entry, tool.handler, rest, { instance, satelliteId: routedTo, signal: ac.signal, timeoutMs, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null, ...(principal.userId ? { userId: principal.userId } : {}) } }),
         new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`délai dépassé (${timeoutMs} ms)`)); }, timeoutMs); }),
         new Promise((_, rej) => { signal?.addEventListener('abort', () => rej(new Error('appel annulé')), { once: true }); }),
       ]);

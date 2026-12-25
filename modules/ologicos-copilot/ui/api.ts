@@ -49,7 +49,10 @@ export interface EvalRun { total: number; run: number; passed: number; results: 
 export interface QuickPrompt { label: string; text: string }
 export interface Msg { role: 'user' | 'assistant'; content: string; parts?: Part[]; status?: string; errorCode?: string; origin?: 'followup' }
 export type Answer = string | number | boolean | string[];
-export interface QuestionField { id: string; label: string; type: 'text' | 'number' | 'boolean' | 'choice' | 'multichoice'; required: boolean; options?: string[] }
+export interface QuestionField { id: string; label: string; type: 'text' | 'number' | 'boolean' | 'choice' | 'multichoice' | 'instance' | 'storage'; required: boolean; options?: string[];
+  /** Champs `instance` / `storage` : liste construite par le serveur. */
+  items?: { value: string; label: string; hint?: string }[]; multiple?: boolean;
+}
 export interface Question { questionId: string; callId: string; title: string; fields: QuestionField[]; expiresAt: string }
 export interface Task { label: string; status: 'pending' | 'in_progress' | 'done' | 'failed' }
 export interface PlannedAction { tool: string; args: Record<string, unknown>; reason: string; instanceName: string | null; destructive: boolean }

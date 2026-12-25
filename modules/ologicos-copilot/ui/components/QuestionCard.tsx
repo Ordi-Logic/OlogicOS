@@ -39,27 +39,31 @@ export function QuestionCard({ question }: { question: Question }) {
       case 'boolean':
         return <div className="flex flex-wrap gap-2">{[true, false].map((b) => choiceButton(String(b), t(b ? 'question.yes' : 'question.no'), v === b, () => set(f.id, b)))}</div>;
       case 'choice':
-      case 'multichoice': {
-        const multi = f.type === 'multichoice';
+      case 'multichoice':
+      case 'instance':
+      case 'storage': {
+        const multi = f.type === 'multichoice' || !!f.multiple;
         const picked = Array.isArray(v) ? v : [];
-        const options = f.options ?? [];
-        if (options.length < 4) {
+        const options: { value: string; label: string; hint?: string }[] = f.items ?? (f.options ?? []).map((o) => ({ value: o, label: o }));
+        // Les instances et stockages gardent la liste (nom + précision), même courte.
+        if (!f.items && options.length < 4) {
           return (
             <div className="flex flex-wrap gap-2">
-              {options.map((o) => (multi
+              {options.map(({ value: o }) => (multi
                 ? choiceButton(o, o, picked.includes(o), () => set(f.id, picked.includes(o) ? picked.filter((x) => x !== o) : [...picked, o]))
                 : choiceButton(o, o, v === o, () => set(f.id, v === o && !f.required ? undefined : o))))}
             </div>
           );
         }
         return (
-          <div className="grid gap-1">
-            {options.map((o) => (
+          <div className="grid max-h-60 gap-1 overflow-y-auto">
+            {options.map(({ value: o, label, hint }) => (
               <label key={o} className={`flex items-center gap-2 rounded border border-hud-border px-2 py-1 hover:border-hud-accent ${touch}`}>
                 <input type={multi ? 'checkbox' : 'radio'} name={`${question.questionId}-${f.id}`} disabled={busy}
                   checked={multi ? picked.includes(o) : v === o}
                   onChange={(e) => set(f.id, multi ? (e.target.checked ? [...picked, o] : picked.filter((x) => x !== o)) : o)} />
-                <span>{o}</span>
+                <span>{label}</span>
+                {hint && <span className="ml-auto text-hud-muted">{hint}</span>}
               </label>
             ))}
           </div>

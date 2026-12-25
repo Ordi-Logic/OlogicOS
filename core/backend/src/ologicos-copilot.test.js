@@ -1,4 +1,5 @@
 // Module ologicos-copilot : loader réel + faux LLM HTTP (Ollama NDJSON, OpenAI SSE, Anthropic SSE) + faux module d'outils.
+import { normalizeForm, validateAnswers } from '../../../modules/ologicos-copilot/backend/questions.js';
 import { overridePublicKeyForTests } from './licensing/publicKey.js';
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +51,9 @@ const opsCode = `
 export async function register() {
   globalThis.__ops = [];
   globalThis.__opsHostnames = {};
+  globalThis.__opsIdle = false;
   return { instanceHostname: async (id) => globalThis.__opsHostnames[id] ?? null, mcp: {
+    restartPrecheck: async () => (globalThis.__opsIdle ? { nothingToDo: true, message: 'Already done.' } : null),
     status: async (a, ctx) => ({ name: ctx.instance.name, host: ctx.instance.config.host, token: ctx.instance.config.token, ok: true }),
     restart: async (a, ctx) => { globalThis.__ops.push(['restart', ctx.instance.name]); return { restarted: ctx.instance.name }; },
     login: async (a) => { globalThis.__ops.push(['login', a.host, a.password]); return { banner: 'echo ' + a.password }; },
@@ -1549,6 +1552,55 @@ test('outils locaux : présents en conversation même avec routage, jamais mémo
   const c = await w.client();
   await c.callTool({ name: 'ologicos_copilot_ask_diagnostic', arguments: { instanceId: inst.id, question: 'Prod va-t-il bien ?' } });
   for (const req of llmSrv.chats().slice(n)) assert.ok(!parseReq('ollama', req.body).toolNames.some((x) => x.startsWith('copilot_') && x !== 'copilot_request_tools'));
+});
+
+test('question : champ instance listé par nom, filtré, réponse avec les noms', async () => {
+  const w = await setup();
+  const field = { id: 'host', label: 'Machine', type: 'instance', filter: { modules: ['ops'] } };
+  const llmSrv = await fakeLlm('ollama', (r) => (r.toolResults.length === 0 ? { tools: [{ name: 'copilot_ask_user', args: { title: 'Cible', fields: [field] } }] } : { text: 'ok' }));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Redémarre');
+  const q = (await until(() => l.of('question-required')[0])).payload;
+  assert.deepEqual(q.fields[0].items.map((i) => i.label), ['Prod']);
+  const answer = (v) => w.api(w.admin, 'POST', `/questions/${q.questionId}/answer`, { answers: { host: v } });
+  assert.equal((await answer(inst.id)).statusCode, 400, 'hors de la liste filtrée');
+  assert.equal((await answer(w.prod.id)).statusCode, 200);
+  await done(l);
+  assert.match(parseReq('ollama', llmSrv.chats()[1].body).toolResults.at(-1), /Prod/);
+});
+
+test('formulaire : filtres des listes, choix multiple, liste vide', () => {
+  const lists = {
+    instance: [{ instanceId: 'a', moduleId: 'lin', name: 'Web', enabled: true, tags: ['prod'] }, { instanceId: 'b', moduleId: 'win', name: 'AD', enabled: true }, { instanceId: 'c', moduleId: 'lin', name: 'Off', enabled: false }],
+    storage: [{ ref: 'system:1', name: 'Sauvegardes', kind: 'system', type: 's3', access: 'write' }, { ref: 'ssh:2', name: 'NAS', kind: 'ssh', type: 'sftp', access: 'read' }],
+  };
+  const form = (field) => normalizeForm({ title: 't', fields: [{ id: 'f', label: 'F', ...field }] }, lists);
+  const values = (field) => form(field).fields[0].items.map((i) => i.value);
+  assert.deepEqual(values({ type: 'instance' }), ['a', 'b']);
+  assert.deepEqual(values({ type: 'instance', filter: { modules: ['lin'] } }), ['a']);
+  assert.deepEqual(values({ type: 'instance', filter: { instanceIds: ['ad'] } }), ['b']);
+  assert.deepEqual(values({ type: 'instance', filter: { tags: ['prod'] } }), ['a']);
+  assert.deepEqual(values({ type: 'storage', filter: { write: true } }), ['system:1']);
+  assert.deepEqual(values({ type: 'storage', filter: { types: ['sftp'] } }), ['ssh:2']);
+  assert.match(form({ type: 'instance', filter: { modules: ['nas'] } }).problem, /no instance/);
+  const { fields } = form({ type: 'storage', multiple: true });
+  assert.deepEqual(validateAnswers(fields, { f: ['system:1', 'ssh:2'] }), { f: ['system:1', 'ssh:2'] });
+  assert.equal(validateAnswers(fields, { f: ['system:9'] }), null);
+});
+
+test('rien à faire : aucune approbation, aucune exécution, résultat non fautif', async () => {
+  const w = await setup();
+  globalThis.__opsIdle = true;
+  const llmSrv = await fakeLlm('ollama', (r) => (r.toolResults.length === 0 ? { tools: [{ name: 'ops_restart', args: { instanceId: w.prod.id } }] } : { text: 'rien' }));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const l = await w.listen('admin@x.io');
+  await w.chat(w.admin, inst, 'Redémarre');
+  await done(l);
+  assert.equal(l.of('approval-required').length, 0);
+  assert.equal(l.of('tool-result')[0].payload.status, 'ok');
+  assert.match(parseReq('ollama', llmSrv.chats()[1].body).toolResults[0], /nothing_to_do/);
+  assert.deepEqual(globalThis.__ops, []);
 });
 
 test('liste de tâches : persistée sur la conversation et diffusée', async () => {

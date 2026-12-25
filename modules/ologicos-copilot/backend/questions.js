@@ -1,12 +1,31 @@
 import { randomUUID } from 'node:crypto';
 
 const DEFAULT_TTL_MS = 10 * 60_000;
-const TYPES = new Set(['text', 'number', 'boolean', 'choice', 'multichoice']);
+const TYPES = new Set(['text', 'number', 'boolean', 'choice', 'multichoice', 'instance', 'storage']);
+/** Types dont la liste est construite par le serveur (droits de l'utilisateur appliqués) : le modèle ne donne que des filtres. */
+export const LIST_TYPES = ['instance', 'storage'];
+const MAX_LISTED = 100;
 const ID = /^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/;
 const clean = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
+const wanted = (v) => (Array.isArray(v) && v.length ? new Set(v.map((x) => clean(x, 200).toLowerCase())) : null);
+const has = (set, ...values) => !set || values.some((v) => set.has(String(v ?? '').toLowerCase()));
+
+/** `instance` : filtres `modules`, `instanceIds` (id ou nom), `tags`. `storage` : `kinds`, `types`, `write`. Filtres cumulés. */
+function listOptions(type, filter, lists) {
+  const f = filter && typeof filter === 'object' ? filter : {};
+  if (type === 'instance') {
+    const modules = wanted(f.modules); const ids = wanted(f.instanceIds); const tags = wanted(f.tags);
+    return (lists.instance ?? []).filter((i) => i.enabled !== false && has(modules, i.moduleId) && has(ids, i.instanceId, i.name) && has(tags, ...(i.tags ?? [])))
+      .map((i) => ({ value: i.instanceId, label: i.name, hint: [i.moduleId, i.hostname ?? i.target?.host].filter(Boolean).join(' · ') }));
+  }
+  const kinds = wanted(f.kinds); const types = wanted(f.types);
+  return (lists.storage ?? []).filter((s) => has(kinds, s.kind) && has(types, s.type) && (f.write !== true || s.access === 'write'))
+    .map((s) => ({ value: s.ref, label: s.name, hint: s.type }));
+}
+
 /** Formulaire demandé par le modèle → { title, fields } normalisé, ou { problem } (message destiné au modèle). */
-export function normalizeForm(args) {
+export function normalizeForm(args, lists = {}) {
   const title = clean(args?.title, 200);
   if (!title) return { problem: '`title` is required.' };
   const raw = args?.fields;
@@ -25,6 +44,12 @@ export function normalizeForm(args) {
       if (options.length < 2 || options.length > 20) return { problem: `Field "${id}" needs 2 to 20 distinct string \`options\`.` };
       out.options = options;
     }
+    if (LIST_TYPES.includes(type)) {
+      const items = listOptions(type, f.filter, lists).slice(0, MAX_LISTED);
+      if (!items.length) return { problem: `Field "${id}": no ${type} available to this user matches the filter${type === 'storage' ? ' (an administrator may have to open AI access to the storage)' : ''}. Widen the filter or tell the user.` };
+      out.items = items;
+      out.multiple = f.multiple === true;
+    }
     fields.push(out);
   }
   return { title, fields };
@@ -42,7 +67,8 @@ export function validateAnswers(fields, input) {
       : f.type === 'number' ? typeof v === 'number' && Number.isFinite(v)
       : f.type === 'boolean' ? typeof v === 'boolean'
       : f.type === 'choice' ? f.options.includes(v)
-      : Array.isArray(v) && v.every((x) => f.options.includes(x)) && new Set(v).size === v.length;
+      : LIST_TYPES.includes(f.type) && !f.multiple ? f.items.some((i) => i.value === v)
+      : Array.isArray(v) && new Set(v).size === v.length && v.every((x) => (f.items ? f.items.some((i) => i.value === x) : f.options.includes(x)));
     if (!ok) return null;
     out[f.id] = v;
   }
@@ -82,7 +108,10 @@ export function createQuestions({ ttlMs = Number(process.env.OLOGICOS_COPILOT_QU
       if (skip) return settle(id, { status: 'skipped' });
       const valid = validateAnswers(p.event.fields, answers);
       if (!valid) return 'invalid';
-      return settle(id, { status: 'answered', answers: valid });
+      // Noms des instances / stockages choisis : le modèle n'a reçu aucune liste, les ids seuls ne lui diraient rien.
+      const selected = Object.fromEntries(p.event.fields.filter((f) => f.items && valid[f.id] !== undefined)
+        .map((f) => [f.id, [valid[f.id]].flat().map((v) => ({ id: v, name: f.items.find((i) => i.value === v).label }))]));
+      return settle(id, { status: 'answered', answers: valid, ...(Object.keys(selected).length ? { selected } : {}) });
     },
     pendingFor: (conversationId) => [...pending.values()].filter((p) => p.conversationId === conversationId).map((p) => p.event),
     cancelRun(runId) { for (const [id, p] of [...pending]) if (p.runId === runId) settle(id, { status: 'cancelled' }); },

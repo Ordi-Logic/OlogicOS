@@ -11,7 +11,10 @@
 Enter sends, Shift+Enter adds a line. Dictation, stopping a response and reporting a bad answer. With the viewer role, only diagnosis is possible.
 
 ### Approvals
-Any modifying action shows an **Approval required** card (action, instance). Instances are shown by name, including in the argument details. You may allow a tool for the conversation for 8 h, then **Revoke** it. Passwords typed on the card are never sent to the model.
+Any modifying action shows an **Approval required** card (action, instance). Instances are shown by name, including in the argument details. You may allow a tool for the conversation for 8 h, then **Revoke** it. Passwords typed on the card are never sent to the model. When already known information shows there is nothing to do (for instance no pending update), no approval is requested and the action is not counted as an error.
+
+### Questions
+The Co-Pilot can pause its answer to show you a form. To pick a machine, a service or a storage, it lists them by name, filtered to what is needed and limited to what you can see. Only storages an administrator opened to AI are offered.
 
 ### History, memory and wake-ups
 - Sessions are kept in the side panel.

@@ -561,8 +561,23 @@ EOF
   ok "Service $SVC_NAME activé"
 }
 
+# Modules « serveur » (FTP 21, SFTP 22, web 80/443…) sous PM2 : pas de capacité ambiante comme avec systemd. On abaisse le premier port
+# non privilégié (réglage système, qui survit aux mises à jour de Node.js, contrairement à « setcap » sur son binaire).
+allow_low_ports() {
+  local cur
+  cur=$(sysctl -n net.ipv4.ip_unprivileged_port_start 2>/dev/null) || cur=""
+  if [[ $cur =~ ^[0-9]+$ ]] && ((cur <= 21)); then return 0; fi
+  if sysctl -q -w net.ipv4.ip_unprivileged_port_start=21 2>/dev/null \
+    && echo 'net.ipv4.ip_unprivileged_port_start=21' > /etc/sysctl.d/50-ologicos-ports.conf; then
+    ok "Ports à partir de 21 ouverts aux processus non-root (/etc/sysctl.d/50-ologicos-ports.conf)"
+  else
+    warn "Ports < 1024 (FTP 21, web 80/443…) non autorisés : réglez net.ipv4.ip_unprivileged_port_start=21 sur cette machine."
+  fi
+}
+
 start_pm2() {
   step "PM2"
+  allow_low_ports
   ( cd "$APP"
     # PM2 lance node directement : en mode par défaut, argv[1] serait le conteneur de PM2 et server.js ne démarrerait pas.
     as_user pm2 start "$(command -v node)" --name "$SVC_NAME" --interpreter none --cwd "$APP" \

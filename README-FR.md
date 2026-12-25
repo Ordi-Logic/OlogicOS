@@ -55,7 +55,7 @@ Si OlogicOS vous fait gagner du temps, vous pouvez aider le projet à vivre en m
 | `core/shared` | `@ologicos/shared` | JSON Schemas (`module.schema.json`) et types TypeScript partagés |
 | `modules*/*` | un paquet par module | Modules autonomes, auto-découverts |
 
-**Principe fondamental :** `core/` est un chef d'orchestre agnostique. Aucune logique propre à un équipement ou service dans le cœur : tout vit dans les dossiers de modules (`modules`, `modules-homelab`, `modules-pro`, `modules-enterprise`). Un module n'importe jamais le cœur (et inversement) ; il n'utilise que les services injectés via `ctx` (`connectors`, `db`, `events`, `scheduler`, `crypto`, `logger`…) et, côté UI, le SDK `@ologicos/sdk`. Les modules sont découverts en scannant `modules/*/module.json` au démarrage (backend) et à la compilation via `import.meta.glob` (frontend). Un manifeste invalide désactive uniquement ce module — jamais le cœur.
+**Principe fondamental :** `core/` est un chef d'orchestre agnostique. Aucune logique propre à un équipement ou service dans le cœur : tout vit dans les dossiers de modules (`modules`, `modules-homelab`, `modules-pro`, `modules-enterprise`). Un module n'importe jamais le cœur (et inversement) ; il n'utilise que les services injectés via `ctx` (`connectors`, `db`, `events`, `scheduler`, `crypto`, `logger`…) et, côté UI, le SDK `@ologicos/sdk`. Les modules sont découverts en scannant `modules*/*/module.json` au démarrage (backend) et à la compilation via `import.meta.glob` (frontend). Un manifeste invalide désactive uniquement ce module — jamais le cœur.
 
 ### Fonctionnalités principales
 
@@ -89,6 +89,9 @@ OlogicOS existe en trois éditions. L'édition est définie par une clé de lice
 | Politiques d'escalade d'incidents (`incident-escalation`) | — | ✅² | ✅ |
 | Mises à jour automatiques (`auto-updater`) | — | ✅² | ✅ |
 | Intégrations de stockage distant — S3, Google Drive, SFTP (`integrations-pro`) | — | ✅² | ✅ |
+| Satellites (`satellites`) | — | — | ✅ |
+| Cluster multi-nœuds (`cluster`) | — | — | ✅ |
+| Fournisseurs d'identité externes — LDAP/AD, OIDC (`external-auth`) | — | — | ✅ |
 | Validité | — | durée fixe ou perpétuelle | durée fixe ou perpétuelle |
 | Période de grâce après expiration | — | 14 jours, droits inchangés | 14 jours, droits inchangés |
 | Fenêtre de support & mises à jour | communautaire (GitHub) | jusqu'à la date indiquée dans la clé | jusqu'à la date indiquée dans la clé |
@@ -105,66 +108,113 @@ OlogicOS existe en trois éditions. L'édition est définie par une clé de lice
 
 ## Modules disponibles
 
-25 modules sont fournis dans [`modules/`](modules/) (le dossier `_template` est le gabarit utilisé par `npm run new-module`).
+**53 modules**, tous accessibles avec **toutes les licences, Community comprise**. La licence ne réserve aucun module : elle limite le **nombre d'instances actives** (Community : 5 ; Pro : selon la clé, 25 par défaut ; Enterprise : illimité). Les modules `singleton` (marqués ◆) ne comptent pas dans ce quota.
+
+Seuls les 9 modules système sont livrés avec OlogicOS, dans [`modules/`](modules/) (le dossier `_template` est le gabarit utilisé par `npm run new-module`). Les autres sont optionnels : choisissez-les dans l'assistant de premier démarrage ou dans l'application **Catalogue de modules**. Ils vivent dans les dépôts [homelab](https://github.com/Ordi-Logic/OlogicOS-modules-homelab) (20), [pro](https://github.com/Ordi-Logic/OlogicOS-modules-pro) (21) et [enterprise](https://github.com/Ordi-Logic/OlogicOS-modules-enterprise) (3), extraits ici en sous-modules git pour le développement (voir [docs/organisation-modules.md](docs/organisation-modules.md)).
+
+> La colonne **Collection** indique le dépôt qui contient le module, **pas** la licence requise : un module de la collection `pro` ou `enterprise` s'installe et fonctionne aussi en Community.
+
+Quelques **fonctions** à l'intérieur de certains modules sont réservées (✅* dans les tableaux, détail dans la colonne Description) ; voir [Éditions & licences](#éditions--licences).
+
+### Système & plateforme
+
+| Module | Id | Collection | Community | Pro | Enterprise | Description |
+|---|---|---|:---:|:---:|:---:|---|
+| **Catalogue de modules ◆** | `module-catalog` | système | ✅ | ✅ | ✅ | Installer, mettre à jour et retirer des modules OlogicOS par lot, avec retour arrière automatique. |
+| **Catalogue d'applications ◆** | `app-catalog` | système | ✅ | ✅ | ✅ | Déployez des applications sur vos machines Docker, Linux, Proxmox (LXC) et Windows, et créez vos propres recettes. |
+| **Gestionnaire de fichiers** | `file-manager` | système | ✅* | ✅* | ✅ | Parcourir et transférer des fichiers entre stockages : SFTP, S3, GridFS, local, connecteurs du système et machines SSH. *Réservé : les sources SFTP, S3 et Google Drive exigent `integrations-pro`.* |
+| **Éditeur de fichiers ◆** | `file-editor` | système | ✅ | ✅ | ✅ | Édite les fichiers texte et de configuration de vos stockages, avec coloration syntaxique. |
+| **Centre d'incidents ◆** | `incident-center` | système | ✅* | ✅* | ✅ | Console NOC : alertes dédupliquées, corrélation topologique, maintenances et escalade multi-niveaux. *Réservé : créer ou modifier une politique d'escalade exige `incident-escalation`.* |
+| **Santé système** | `system-health` | système | ✅ | ✅ | ✅ | CPU, mémoire et disque de la machine qui héberge OlogicOS. |
+| **OlogicOS Co-Pilot** | `ologicos-copilot` | système | ✅* | ✅* | ✅ | Assistant IA et console MCP intégrée : interroge et pilote le homelab en langage naturel via les outils MCP des modules (Ollama, OpenAI-compatible, Anthropic). *Réservé : les nouvelles conversations IA exigent `ai-copilot`.* |
 
 ### Infrastructure & virtualisation
 
-| Module | Id | Description |
-|---|---|---|
-| **Proxmox VE** | `proxmox-ve` | Supervision et administration de serveurs/clusters Proxmox VE via l'API REST. |
-| **Docker Manager** | `docker-manager` | Moteurs Docker locaux ou distants (SSH, socket local, proxy TCP) : conteneurs, stacks Compose, logs, images, volumes, réseaux. |
-| **Linux Host Monitor** | `linux-host-monitor` | Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus, redémarrage. |
-| **Windows** | `windows` | Supervision sans agent de Windows Server 2012 R2–2025 et de Windows 10/11 (WinRM HTTPS + JEA, ou OpenSSH) : CPU, RAM, volumes, services, journal d'événements, redémarrage en attente. |
-| **SSH Bastion** | `ssh-bastion` | Terminal SSH unifié : cibles issues des autres modules, hôtes autonomes, sessions ad hoc, audit et snippets. |
-| **TrueNAS** | `truenas` | TrueNAS Scale / Core : pools ZFS, datasets, disques, snapshots, services et alertes. |
-| **Backups & Integrity** | `backup-monitor` | Suivi des sauvegardes (PBS, Proxmox VE, TrueNAS, ingestion par webhook) : santé, fraîcheur RPO, déduplication, vérification d'intégrité. |
+| Module | Id | Collection | Community | Pro | Enterprise | Description |
+|---|---|---|:---:|:---:|:---:|---|
+| **Proxmox VE** | `proxmox-ve` | homelab | ✅ | ✅ | ✅ | Supervision et administration de serveurs et clusters Proxmox VE via l'API REST. |
+| **VMware ESXi** | `vmware-esxi` | pro | ✅ | ✅ | ✅ | Supervision et administration d'hôtes VMware ESXi et de vCenter : VM, stockage, réseau. |
+| **Kubernetes** | `kubernetes` | enterprise | ✅ | ✅ | ✅ | Supervision et administration d'un cluster Kubernetes (k3s, RKE2) : nœuds, charges, pods, réseau, stockage, logs, console, YAML et Helm. |
+| **Docker Manager (multi-hôtes)** | `docker-manager` | système | ✅ | ✅ | ✅ | Supervision et administration de moteurs Docker locaux ou distants (SSH, socket local, proxy TCP) : conteneurs, stacks Compose, logs, images, volumes et réseaux. |
+| **Linux Host Monitor (hôtes distants)** | `linux-host-monitor` | système | ✅ | ✅ | ✅ | Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus et redémarrage. |
+| **Windows** | `windows` | pro | ✅ | ✅ | ✅ | Supervision sans agent de serveurs et postes Windows (WinRM HTTPS + JEA ou OpenSSH). |
+| **Node.js / PM2** | `nodejs-pm2` | pro | ✅ | ✅ | ✅ | Déployez et administrez des applications Node.js gérées par PM2, sur un hôte Linux ou dans Docker. |
+| **Bastion SSH (terminal unifié)** | `ssh-bastion` | pro | ✅ | ✅ | ✅ | Client terminal SSH dans OlogicOS : cibles des autres modules, hôtes autonomes, sessions ad hoc, audit et snippets. |
+
+### Stockage & sauvegardes
+
+| Module | Id | Collection | Community | Pro | Enterprise | Description |
+|---|---|---|:---:|:---:|:---:|---|
+| **TrueNAS** | `truenas` | homelab | ✅ | ✅ | ✅ | Supervision et administration de serveurs TrueNAS Scale / Core : pools ZFS, datasets, disques, snapshots, services et alertes. |
+| **Ceph** | `ceph` | enterprise | ✅ | ✅ | ✅ | Supervision et administration d'un cluster Ceph via l'API REST du Manager : santé, OSD, pools, RBD, CephFS, RGW, orchestrateur. |
+| **SeaweedFS** | `seaweedfs` | homelab | ✅ | ✅ | ✅ | Stockage objet distribué : supervision, identités S3, buckets, volumes et installation Docker ou native. |
+| **Sauvegardes & Intégrité** | `backup-monitor` | pro | ✅ | ✅ | ✅ | Supervision des sauvegardes (PBS, Proxmox VE, TrueNAS, ingestion webhook) : santé, fraîcheur RPO, déduplication et vérification d'intégrité. |
+
+### Serveurs de fichiers & Web
+
+| Module | Id | Collection | Community | Pro | Enterprise | Description |
+|---|---|---|:---:|:---:|:---:|---|
+| **Serveur web** | `web-server` | homelab | ✅ | ✅ | ✅ | Publie en HTTP/HTTPS les fichiers d'une source du gestionnaire de fichiers : FQDN, ports, certificats, authentification et statistiques. |
+| **Traefik** | `traefik` | pro | ✅ | ✅ | ✅ | Installer ou rattacher le reverse proxy Traefik, et publier automatiquement les services OlogicOS. |
+| **Serveur de fichiers SMB** | `smb-server` | pro | ✅ | ✅ | ✅ | Partage de fichiers Windows (SMB 2/3) dont chaque dossier provient d'une source du gestionnaire de fichiers, avec ses propres droits. Public ou protégé par comptes. |
+| **Serveur de fichiers NFS** | `nfs-server` | pro | ✅ | ✅ | ✅ | Export NFSv3 (sans démon externe) dont chaque dossier provient d'une source du gestionnaire de fichiers. Autorisation par adresse IP et correspondance uid/gid vers des comptes OlogicOS. Délégable à un satellite, avec ou sans réplication. |
+| **Serveur FTP / FTPS** | `ftp-server` | homelab | ✅ | ✅ | ✅ | Serveur FTP (mode passif) avec FTPS explicite : une racine et des sous-dossiers montés depuis les sources du gestionnaire de fichiers, chacun avec ses droits. Public ou protégé par comptes. |
+| **Serveur SFTP** | `sftp-server` | pro | ✅ | ✅ | ✅ | Serveur SFTP (SSH File Transfer Protocol) : une racine et des sous-dossiers montés depuis les sources du gestionnaire de fichiers, avec mot de passe ou clé SSH. |
+| **Serveur TFTP** | `tftp-server` | pro | ✅ | ✅ | ✅ | Serveur TFTP (UDP) exposant une seule source du gestionnaire de fichiers, pensé pour le boot réseau PXE/iPXE : modèles prêts à déployer (netboot.xyz, iPXE, pxelinux, GRUB, WinPE) et aide à la configuration du DHCP. |
 
 ### Réseau & sécurité
 
-| Module | Id | Description |
-|---|---|---|
-| **OPNsense** | `opnsense` | Supervision et configuration de pare-feu OPNsense via l'API REST. |
-| **Network Devices** | `network-devices` | Supervision et administration de switchs/routeurs L2/L3 (Cisco IOS, Cisco Small Business, TP-Link Omada, SNMP générique) pilotés par profils matériels. |
-| **Cisco Mobility Express** | `cisco-mobility-express` | Contrôleur Wi-Fi Cisco Mobility Express (AireOS) : points d'accès, SSID et clients Wi-Fi. |
-| **AdGuard Home** | `adguard-home` | DNS, journal des requêtes, réécritures locales et listes de filtres. |
-| **Cloudflare** | `cloudflare` | Zones et enregistrements DNS, DNS dynamique, cache, sécurité de zone, tunnels, journal d'audit. |
-| **WordPress** | `wordpress` | Supervision et gestion de sites WordPress via l'API REST : articles et brouillons, modération des commentaires, extensions, santé et latence. |
-| **Ping Monitor (Network monitor)** | `ping-monitor` | Disponibilité et latence de cibles HTTP(S), TCP et ICMP. |
-| **Network Scanner** | `network-scanner` | Découverte réseau : inventaire d'hôtes, scan de ports, identification de services et détection de dérive par segment. |
-| **Network Topology** | `network-topology` | Carte interactive de topologie (L2/L3 et virtualisation) corrélée automatiquement depuis les autres modules (singleton). |
+| Module | Id | Collection | Community | Pro | Enterprise | Description |
+|---|---|---|:---:|:---:|:---:|---|
+| **OPNsense** | `opnsense` | homelab | ✅ | ✅ | ✅ | Supervision et configuration de pare-feux OPNsense via l'API REST. |
+| **Équipements réseau (switches & routeurs)** | `network-devices` | pro | ✅ | ✅ | ✅ | Supervision et administration de switches L2/L3 et routeurs (Cisco IOS, Cisco Small Business, TP-Link Omada, SNMP générique) pilotées par profils matériels. |
+| **Cisco Mobility Express (WLC & flotte AP)** | `cisco-mobility-express` | pro | ✅ | ✅ | ✅ | Supervision et administration d'un contrôleur Wi-Fi Cisco Mobility Express (AireOS), de ses points d'accès, SSID et clients Wi-Fi. |
+| **NetBird** | `netbird` | homelab | ✅ | ✅ | ✅ | VPN maillé WireGuard : déploiement, configuration, surveillance et satellites. |
+| **AdGuard Home** | `adguard-home` | homelab | ✅ | ✅ | ✅ | Supervision et administration d'instances AdGuard Home : DNS, journal des requêtes, réécritures locales, listes de filtrage. |
+| **Cloudflare** | `cloudflare` | homelab | ✅ | ✅ | ✅ | Gestion des zones et enregistrements DNS Cloudflare, DNS dynamique (DDNS), cache, sécurité de zone, tunnels et journal d'audit via l'API Cloudflare. |
+| **Surveillance réseau** | `ping-monitor` | homelab | ✅ | ✅ | ✅ | Disponibilité et latence de cibles HTTP(S), TCP et ICMP. |
+| **Découverte réseau & scanner de ports** | `network-scanner` | homelab | ✅ | ✅ | ✅ | Inventaire des hôtes, scan de ports, identification de services et détection de dérive par segment réseau. |
+| **Cartographie réseau ◆** | `network-topology` | pro | ✅ | ✅ | ✅ | Carte topologique interactive (L2/L3 et virtualisation) corrélée automatiquement depuis les autres modules. |
 
-### Matériel (out-of-band)
+### Matériel & impression
 
-| Module | Id | Description |
-|---|---|---|
-| **iDRAC / IPMI (Server OOB)** | `server-oob` | Supervision matérielle, thermique et énergétique de serveurs physiques via leur BMC (Redfish et IPMI over LAN). |
+| Module | Id | Collection | Community | Pro | Enterprise | Description |
+|---|---|---|:---:|:---:|:---:|---|
+| **iDRAC / IPMI (gestion hors bande)** | `server-oob` | pro | ✅ | ✅ | ✅ | Supervision matérielle, thermique et alimentation de serveurs physiques via leur BMC (Redfish et IPMI over LAN). |
+| **Imprimantes réseau** | `printers` | homelab | ✅ | ✅ | ✅ | Supervision et impression sur imprimantes réseau (SNMP Printer-MIB, IPP/IPPS, JetDirect) : consommables, bacs, compteurs, alertes et impression de rapports PDF. |
 
 ### Bases de données
 
-| Module | Id | Description |
-|---|---|---|
-| **MongoDB Manager** | `mongodb-manager` | Supervision, exploration des données, index et diagnostics de performance (standalone ou replica set). |
-| **SQL Server Manager** | `sqlserver-manager` | Performance (DMV), sauvegardes, index, activité et SQL Server Agent pour Microsoft SQL Server. |
-| **MySQL / MariaDB Manager** | `mysql-manager` | Verrous InnoDB, requêtes lentes, processus, maintenance des tables et exploration SQL sécurisée (MySQL 8/9, MariaDB 10.5–11). |
-| **PostgreSQL Manager** | `postgres-manager` | Verrous, requêtes lentes, sessions, maintenance et exploration SQL sécurisée (PostgreSQL 13 à 17+). |
+| Module | Id | Collection | Community | Pro | Enterprise | Description |
+|---|---|---|:---:|:---:|:---:|---|
+| **MongoDB Manager** | `mongodb-manager` | pro | ✅ | ✅ | ✅ | Supervision, exploration des données, gestion des index et diagnostic de performance d'instances MongoDB (standalone ou replica set). |
+| **SQL Server Manager** | `sqlserver-manager` | pro | ✅ | ✅ | ✅ | Supervision, performance (DMV), sauvegardes, index, activité et SQL Server Agent d'instances Microsoft SQL Server. |
+| **MySQL / MariaDB Manager** | `mysql-manager` | pro | ✅ | ✅ | ✅ | Supervision, verrous InnoDB, requêtes lentes, processus, maintenance des tables et exploration SQL sécurisée de serveurs MySQL 8/9 et MariaDB 10.5 à 11. |
+| **PostgreSQL Manager** | `postgres-manager` | pro | ✅ | ✅ | ✅ | Supervision, verrous, requêtes lentes, sessions, maintenance et exploration SQL sécurisée de serveurs PostgreSQL 13 à 17+. |
+| **Oracle Manager** | `oracle-manager` | enterprise | ✅ | ✅ | ✅ | Supervision (sessions, tablespaces, blocages, SQL coûteux), console SQL et source de données pour les bases Oracle Database. |
 
-### Médias, domotique & télécom
+### Applications, médias, domotique & télécom
 
-| Module | Id | Description |
-|---|---|---|
-| **Plex Media Server** | `plex` | Lectures en direct, transcodage, bibliothèques et maintenance de Plex. |
-| **Jellyfin** | `jellyfin` | Lectures en direct, transcodage, bibliothèques et tâches planifiées de Jellyfin. |
-| **qBittorrent** | `qbittorrent` | Supervision et contrôle de clients qBittorrent (WebUI API v2) : débits, torrents, mode vitesse alternative, ajout de téléchargements. |
-| **Home Assistant** | `home-assistant` | Domotique, énergie et environnement en temps réel via WebSocket persistant : capteurs, prises, thermostats, volets, caméras, scènes, scripts. |
-| **VoIP.ms** | `voip-ms` | Téléphonie IP et passerelle SMS : solde, sous-comptes SIP, numéros DID, appels, messagerie vocale. |
+| Module | Id | Collection | Community | Pro | Enterprise | Description |
+|---|---|---|:---:|:---:|:---:|---|
+| **WordPress** | `wordpress` | homelab | ✅ | ✅ | ✅ | Gérez et surveillez des sites WordPress via leur API REST native : articles, brouillons, commentaires, extensions, santé et latence. |
+| **Plex Media Server** | `plex` | homelab | ✅ | ✅ | ✅ | Supervision des lectures en direct, du transcodage, des bibliothèques et de la maintenance de serveurs Plex Media Server. |
+| **Jellyfin** | `jellyfin` | homelab | ✅ | ✅ | ✅ | Supervision des lectures en direct, du transcodage, des bibliothèques et des tâches planifiées de serveurs Jellyfin. |
+| **Immich** | `immich` | homelab | ✅ | ✅ | ✅ | Photothèque Immich : supervision, albums, utilisateurs, bibliothèques externes et files de traitement. |
+| **qBittorrent** | `qbittorrent` | homelab | ✅ | ✅ | ✅ | Supervision et pilotage de clients qBittorrent (WebUI API v2) : débits, torrents, mode vitesse alternative, ajout et contrôle. |
+| **Home Assistant** | `home-assistant` | homelab | ✅ | ✅ | ✅ | Domotique, énergie et environnement en temps réel : capteurs, prises connectées, thermostats, ouvrants, caméras, scènes et scripts d'instances Home Assistant via WebSocket persistant (sans polling). |
+| **VoIP.ms** | `voip-ms` | homelab | ✅ | ✅ | ✅ | Téléphonie IP et passerelle SMS : solde, sous-comptes SIP, numéros DID, appels, messagerie vocale. |
 
-### Plateforme & IA
+### Automatisation, analyse & outils
 
-| Module | Id | Description |
-|---|---|---|
-| **Automation Engine** | `automation-engine` | Règles « si événement alors actions » inter-modules : outils MCP, notifications, webhooks, planification (singleton). |
-| **OlogicOS Co-Pilot** | `ologicos-copilot` | Assistant IA et console MCP intégrée : interrogez et pilotez le homelab en langage naturel (Ollama, compatible OpenAI, Anthropic). |
-| **System Health** | `system-health` | CPU, mémoire et disque de la machine qui héberge OlogicOS. |
+| Module | Id | Collection | Community | Pro | Enterprise | Description |
+|---|---|---|:---:|:---:|:---:|---|
+| **Moteur d'automatisation ◆** | `automation-engine` | pro | ✅ | ✅ | ✅ | Règles « si événement alors actions » entre tous les modules : outils MCP, notifications, webhooks, planification. |
+| **Studio de graphiques** | `custom-charts` | pro | ✅ | ✅ | ✅ | Graphiques composites multi-modules : superposez des métriques de n'importe quel module/instance sur une grille temporelle commune, avec double axe Y, seuils et modèles. |
+| **Report Studio ◆** | `report-builder` | pro | ✅* | ✅* | ✅ | Rapports multi-modules archivés, imprimables et exportables (PDF, HTML, Markdown). *Réservé : créer des modèles et générer des rapports exige `report-builder`.* |
+| **Boîte à Outils TI ◆** | `it-tools` | homelab | ✅ | ✅ | ✅ | Utilitaires réseau, sécurité et développement, sans aucun service tiers. |
+
+✅* : module accessible ; une partie de ses fonctions dépend de la clé. En Pro, seules les fonctions listées dans la clé sont débloquées.
 
 ---
 

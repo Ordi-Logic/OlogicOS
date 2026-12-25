@@ -11,7 +11,7 @@
 Entrée envoie, Maj+Entrée ajoute une ligne. Dictée, arrêt de la réponse et signalement d'une mauvaise réponse. En rôle lecteur, seul le diagnostic est possible.
 
 ### Approbations
-Toute action qui modifie quelque chose affiche une carte **Approbation requise** (action, instance). Vous pouvez autoriser un outil pour la conversation pendant 8 h, puis **Révoquer**. Les mots de passe saisis sur la carte ne sont jamais envoyés au modèle.
+Toute action qui modifie quelque chose affiche une carte **Approbation requise** (action, instance). Les instances y sont désignées par leur nom, y compris dans le détail des arguments. Vous pouvez autoriser un outil pour la conversation pendant 8 h, puis **Révoquer**. Les mots de passe saisis sur la carte ne sont jamais envoyés au modèle.
 
 ### Historique, mémoire et réveils
 - Sessions conservées dans le panneau latéral.

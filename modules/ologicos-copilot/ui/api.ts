@@ -61,7 +61,7 @@ export interface ConvMeta { tasks: Task[]; followups: Followup[]; grants: Grant[
 export type GrantScope = 'instance' | 'all';
 export interface Approval {
   approvalId: string; callId: string; name: string; moduleId: string | null; destructive: boolean;
-  args: Record<string, unknown>; instanceId: string | null; instanceName: string | null; expiresAt: string;
+  args: Record<string, unknown>; instanceId: string | null; instanceName: string | null; instanceNames?: Record<string, string>; expiresAt: string;
   secretFields?: string[]; secretsCached?: boolean; grantable?: boolean;
 }
 export interface ConvSummary { id: string; title: string; instanceId: string; status: string; updatedAt: string; attention?: boolean }

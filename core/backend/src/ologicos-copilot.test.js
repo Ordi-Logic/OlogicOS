@@ -325,6 +325,7 @@ test('approbation : pause, approbation, exécution unique, audit', async () => {
   assert.equal((await w.chat(w.op, inst, 'Redémarre Prod')).statusCode, 202);
   const req = (await until(() => l.of('approval-required')[0])).payload;
   assert.equal(req.name, 'ops_restart'); assert.equal(req.instanceName, 'Prod'); assert.equal(req.destructive, true); assert.equal(req.args.instanceId, w.prod.id);
+  assert.deepEqual(req.instanceNames, { [w.prod.id]: 'Prod' });
   assert.equal(globalThis.__ops.length, 0, 'rien n\'est exécuté avant approbation');
   assert.equal(l2.of('approval-required').length, 0, 'événement privé à l\'utilisateur demandeur');
   assert.equal(llmSrv.chats().length, 1, 'la boucle est en pause');

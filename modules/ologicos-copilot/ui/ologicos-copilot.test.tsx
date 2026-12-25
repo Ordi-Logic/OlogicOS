@@ -127,6 +127,13 @@ describe('ToolCapsule', () => {
 });
 
 describe('ApprovalCard', () => {
+  it('affiche le nom des instances à la place de leur identifiant dans les arguments', async () => {
+    const { ApprovalCard } = await import('./components/ApprovalCard');
+    const { container } = render(<ApprovalCard approval={{ approvalId: 'ap0', callId: 'c', name: 'docker_restart', moduleId: 'docker-manager', destructive: true, args: { instanceIds: ['i1', 'i2'] }, instanceId: null, instanceName: 'Docker-A, Docker-B', instanceNames: { i1: 'Docker-A', i2: 'Docker-B' }, expiresAt: new Date(Date.now() + 60_000).toISOString() }} />);
+    const shown = container.querySelector('pre')?.textContent ?? '';
+    expect(shown).toContain('"Docker-B"');
+    expect(shown).not.toContain('"i1"');
+  });
   const approval = { approvalId: 'ap1', callId: 'c', name: 'proxmox_ve_guest_power', moduleId: 'proxmox-ve', destructive: true, args: { vmid: 101, action: 'stop' }, instanceId: 'i1', instanceName: 'PVE-Prod', expiresAt: new Date(Date.now() + 60_000).toISOString() };
   it('détaille instance, action, paramètres ; Exécuter → approve, Annuler → reject', async () => {
     const { ApprovalCard } = await import('./components/ApprovalCard');

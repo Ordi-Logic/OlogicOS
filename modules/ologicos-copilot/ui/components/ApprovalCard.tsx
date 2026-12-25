@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon, inputClass, useIsPocket } from '@ologicos/sdk';
-import { api, pretty, type Approval, type GrantScope } from '../api';
+import { api, type Approval, type GrantScope } from '../api';
 
 /** Carte d'approbation critique : l'action est suspendue côté serveur tant que l'administrateur n'a pas tranché. */
 export function ApprovalCard({ approval }: { approval: Approval }) {
@@ -22,6 +22,9 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
     setBusy(verb); setErr(null);
     try { await api.decide(approval.approvalId, verb, verb === 'approve' && fields.length ? secrets : undefined, grant); } catch { setErr(t('approval.failed')); setBusy(null); }
   };
+  // Les identifiants d'instance sont remplacés par leur nom à l'affichage ; l'action exécutée reste celle conservée par le serveur.
+  const names = new Map(Object.entries(approval.instanceNames ?? {}));
+  const shownArgs = JSON.stringify(approval.args, (_, v: unknown) => (typeof v === 'string' ? names.get(v) ?? v : v), 2);
   const tone = approval.destructive ? 'border-hud-danger text-hud-danger' : 'border-hud-warn text-hud-warn';
   return (
     <div role="alertdialog" aria-label={t('approval.title')} data-testid="approval-card" className={`my-2 rounded-md border-2 bg-hud-surface-strong p-3 shadow-hud-glow ${tone}`}>
@@ -32,7 +35,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
         <dt className="text-hud-muted">{t('approval.instance')}</dt><dd>{approval.instanceName ?? approval.instanceId ?? '—'}</dd>
         <dt className="text-hud-muted">{t('approval.module')}</dt><dd>{approval.moduleId ?? '—'}</dd>
       </dl>
-      <pre className="mt-2 max-h-32 overflow-auto rounded border border-hud-border bg-hud-bg/60 p-2 text-xs text-hud-text">{pretty(approval.args)}</pre>
+      <pre className="mt-2 max-h-32 overflow-auto rounded border border-hud-border bg-hud-bg/60 p-2 text-xs text-hud-text">{shownArgs}</pre>
       {fields.map((f) => (
         <label key={f} className="mt-2 flex flex-col gap-1 text-xs text-hud-text">
           <span className="text-hud-muted">{t(`approval.secret.${f}`, { defaultValue: f })}</span>

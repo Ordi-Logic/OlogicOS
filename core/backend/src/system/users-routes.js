@@ -109,6 +109,8 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
       set.passwordChangedAt = new Date();
     }
     let updated;
+    // Réinitialisation par un administrateur : les mots de passe d'application tombent aussi (comptes de service exceptés).
+    if (password !== undefined && !nextService) await users.unset(target._id, ['appPasswords']);
     try { updated = await users.update(target._id, set); } catch (e) { if (dup(e)) return reply.code(409).send({ error: 'username_taken' }); throw e; }
     // Droits, état ou mot de passe modifiés : les sessions existantes de la cible sont révoquées immédiatement.
     if (password !== undefined || rest.role !== undefined || rest.isActive !== undefined || rest.allowedModules !== undefined || rest.groupIds !== undefined || rest.serviceOnly !== undefined) { await revoke(target._id); if (password !== undefined || rest.isActive === false) await dropDevices(target._id); }

@@ -1,4 +1,5 @@
 import { verifyPassword, dummyVerify } from '../auth/password.js';
+import { APP_PASSWORD_SCOPES, matchAppPassword } from '../auth/app-passwords.js';
 
 /**
  * Opérations « comptes » exposées aux modules (permissions `users:resolve`, `users:verify`, `users:credential`).
@@ -13,7 +14,7 @@ export function createUsersFacade({ users, crypto, groups = null, groupResolver 
       const u = await users.findById(String(id)).catch(() => null);
       if (!u) return null;
       const allowedModules = groupResolver ? await groupResolver.allowedModules(u) : (u.allowedModules ?? '*');
-      return { id: String(u._id), role: u.role, allowedModules, isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, twoFactorEnabled: u.twoFactor?.enabled === true, groupIds: u.groupIds ?? [], tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null, sshPublicKeys: Array.isArray(u.sshPublicKeys) ? u.sshPublicKeys : [], username: u.username ?? null, displayName: u.displayName ?? null };
+      return { id: String(u._id), role: u.role, allowedModules, isActive: u.isActive !== false, serviceOnly: u.serviceOnly === true, twoFactorEnabled: u.twoFactor?.enabled === true, groupIds: u.groupIds ?? [], tokenVersion: u.tokenVersion ?? 0, email: u.email ?? null, sshPublicKeys: Array.isArray(u.sshPublicKeys) ? u.sshPublicKeys : [], firstName: u.firstName ?? null, lastName: u.lastName ?? null, username: u.username ?? null, displayName: u.displayName ?? null };
     },
     /** Groupe d'utilisateurs → `{ id, name, memberIds }` (comptes ACTIFS seulement) ou null. Les comptes de service en font partie (ils servent aux protocoles). */
     async resolveGroup(groupId) {
@@ -35,6 +36,21 @@ export function createUsersFacade({ users, crypto, groups = null, groupResolver 
       const reason = !pw ? 'INVALID' : !u ? 'UNKNOWN' : u.isActive === false ? 'INACTIVE' : !u.passwordHash ? 'NO_PASSWORD' : (u.twoFactor?.enabled === true && allowTwoFactor !== true) ? 'TWO_FACTOR' : null;
       if (reason) { await dummyVerify(pw ?? 'x'); return { ok: false, reason }; }
       return await verifyPassword(u.passwordHash, pw) ? { ok: true } : { ok: false, reason: 'BAD_PASSWORD' };
+    },
+    /**
+     * Mot de passe d'application d'une portée donnée (`ldap`) → `{ ok, reason? }`. Vaut pour les comptes 2FA et externes ;
+     * un compte inactif reste refusé. Mêmes règles de `reason` que `verifyPassword`.
+     */
+    async verifyAppPassword(id, password, scope) {
+      if (!APP_PASSWORD_SCOPES.includes(scope) || typeof password !== 'string' || !password || password.length > 512) return { ok: false, reason: 'INVALID' };
+      const u = await users.findById(String(id)).catch(() => null);
+      if (!u) return { ok: false, reason: 'UNKNOWN' };
+      if (u.isActive === false) return { ok: false, reason: 'INACTIVE' };
+      const entry = matchAppPassword(u, password, scope);
+      if (!entry) return { ok: false, reason: 'BAD_PASSWORD' };
+      // Au plus une écriture par minute et par entrée : les clients LDAP se reconnectent sans cesse.
+      if (!entry.lastUsedAt || Date.now() - new Date(entry.lastUsedAt).getTime() > 60_000) await users.touchAppPassword?.(u._id, entry.id)?.catch?.(() => {});
+      return { ok: true };
     },
     /** Hash NT (NTLM) chiffré dans la fiche (AAD `user:<id>:smb`). */
     async setNtHash(id, hex) {

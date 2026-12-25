@@ -8,6 +8,7 @@ import { Button, IconButton, Modal, inputClass } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import type { Role } from '../../types';
 import { Field, Notice, errText } from '../system/shared';
+import { AppPasswordList } from '../profile/AppPasswords';
 
 interface AdminUser { id: string; email: string; username: string | null; displayName: string; role: Role; locale: 'fr' | 'en'; isActive: boolean; allowedModules: '*' | string[]; lastLoginAt: string | null; twoFactorEnabled?: boolean; groupIds?: string[]; serviceOnly?: boolean; authSource?: string }
 interface GroupRef { id: string; name: string }
@@ -83,6 +84,12 @@ function UserForm({ initial, onClose }: { initial?: AdminUser; onClose: () => vo
         {save.isError && <Notice kind="error">{errText(t, save.error)}</Notice>}
         <div className="flex justify-end gap-2"><Button onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" variant="primary" disabled={!valid || save.isPending}>{t('common.save')}</Button></div>
       </form>
+      {initial && (
+        <div className="mt-3 flex flex-col gap-2 border-t border-hud-border pt-3">
+          <p className="hud-label">{t('appPasswords.title')}</p>
+          <AppPasswordList base={`/api/system/users/${initial.id}/app-passwords`} canCreate={initial.serviceOnly === true} />
+        </div>
+      )}
     </Modal>
   );
 }

@@ -1,4 +1,15 @@
 {
+  "appPasswords": {
+    "title": "Application passwords (LDAP)",
+    "hint": "To sign in to other systems over LDAP. Required with two-factor authentication. They ask for no second factor: use one per system and revoke it once unused.",
+    "none": "No application password.",
+    "label": "Name (which system)",
+    "create": "Create an application password",
+    "revoke": "Revoke",
+    "lastUsed": "last used: {{date}}",
+    "once": "Copy this password now: it will not be shown again.",
+    "secret": "Application password created"
+  },
   "app": {
     "name": "OlogicOS",
     "publisher": "Ordi-Logic",
@@ -658,6 +669,8 @@
       "generic": "Something went wrong. Please retry.",
       "weak_password": "Password does not meet the policy:",
       "invalid_current_password": "The current password is incorrect.",
+      "too_many_app_passwords": "Maximum number of application passwords reached: revoke one.",
+      "service_account_only": "Service accounts only.",
       "last_admin": "Not allowed: this is the last active administrator.",
       "cannot_delete_self": "You cannot delete your own account.",
       "cannot_demote_self": "You cannot demote or suspend yourself.",
@@ -1414,7 +1427,8 @@
         "auto-updater": "Automatic updates",
         "integrations-pro": "Pro integrations",
         "satellites": "Satellites (remote sites)",
-        "external-auth": "External authentication (LDAP/AD, OIDC)"
+        "external-auth": "External authentication (LDAP/AD, OIDC)",
+        "ldap-server": "LDAP server"
       },
       "activateTitle": "Activate a license",
       "activateHint": "Paste the key received from Ordi-Logic (OLOGIC-V1…). It applies immediately, no restart needed.",

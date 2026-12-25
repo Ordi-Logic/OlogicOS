@@ -1,4 +1,15 @@
 {
+  "appPasswords": {
+    "title": "Mots de passe d'application (LDAP)",
+    "hint": "Pour vous connecter par LDAP à d'autres systèmes. Obligatoire avec la double authentification. Ils ne demandent pas de second facteur : un par système, à révoquer dès qu'il n'est plus utilisé.",
+    "none": "Aucun mot de passe d'application.",
+    "label": "Nom (système concerné)",
+    "create": "Créer un mot de passe d'application",
+    "revoke": "Révoquer",
+    "lastUsed": "dernière utilisation : {{date}}",
+    "once": "Copiez ce mot de passe maintenant : il ne sera plus affiché.",
+    "secret": "Mot de passe d'application créé"
+  },
   "app": {
     "name": "OlogicOS",
     "publisher": "Ordi-Logic",
@@ -658,6 +669,8 @@
       "generic": "Une erreur est survenue. Réessayez.",
       "weak_password": "Mot de passe non conforme à la politique :",
       "invalid_current_password": "Le mot de passe actuel est incorrect.",
+      "too_many_app_passwords": "Nombre maximal de mots de passe d’application atteint : révoquez-en un.",
+      "service_account_only": "Réservé aux comptes de service.",
       "last_admin": "Impossible : c'est le dernier administrateur actif.",
       "cannot_delete_self": "Vous ne pouvez pas supprimer votre propre compte.",
       "cannot_demote_self": "Vous ne pouvez pas vous rétrograder ou vous suspendre vous-même.",
@@ -1414,7 +1427,8 @@
         "auto-updater": "Mises à jour automatiques",
         "integrations-pro": "Intégrations Pro",
         "satellites": "Satellites (sites distants)",
-        "external-auth": "Authentification externe (LDAP/AD, OIDC)"
+        "external-auth": "Authentification externe (LDAP/AD, OIDC)",
+        "ldap-server": "Serveur LDAP"
       },
       "activateTitle": "Activer une licence",
       "activateHint": "Collez la clé reçue d'Ordi-Logic (OLOGIC-V1…). Elle s'applique immédiatement, sans redémarrage.",

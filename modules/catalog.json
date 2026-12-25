@@ -93,7 +93,7 @@
         "fr": "Console NOC : alertes dédupliquées, corrélation topologique, maintenances et escalade multi-niveaux.",
         "en": "NOC console: deduplicated alerts, topology correlation, maintenance windows and multi-level escalation."
       },
-      "version": "0.2.1",
+      "version": "0.2.2",
       "category": "operations",
       "minCoreVersion": null,
       "singleton": true,

@@ -14,6 +14,7 @@ import { createUsersRepo } from './repos/users.js';
 import { createGroupsRepo } from './repos/groups.js';
 import { groupsRoutes } from './system/groups-routes.js';
 import { createRefreshTokensRepo } from './repos/refresh-tokens.js';
+import { createPasswordResetsRepo } from './repos/password-resets.js';
 import { createSessionLocksRepo } from './repos/session-locks.js';
 import { createTrustedDevicesRepo, createTwoFactorChallengesRepo } from './repos/trusted-devices.js';
 import { authPlugin } from './auth/index.js';
@@ -166,6 +167,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       groups: createGroupsRepo(db),
       identityProviders: createIdentityProvidersRepo(db),
       refreshTokens: createRefreshTokensRepo(db),
+      passwordResets: createPasswordResetsRepo(db),
       sessionLocks: createSessionLocksRepo(db),
       trustedDevices: createTrustedDevicesRepo(db),
       twoFactorChallenges: createTwoFactorChallengesRepo(db),
@@ -201,7 +203,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   if (repos?.audit) app.decorate('audit', createAuditor({ repo: repos.audit, log: app.log }));
   if (repos) { await app.register(authPlugin, { config, repos, crypto }); await app.register(rbacPlugin, { registry }); }
   // Administration des comptes (admin uniquement, appliqué côté serveur).
-  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, registry, groups: repos.groups, ownership: { instances: repos.instances, desktops: repos.desktops, vault: repos.vault } });
+  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, passwordResets: repos.passwordResets, registry, groups: repos.groups, ownership: { instances: repos.instances, desktops: repos.desktops, vault: repos.vault } });
   if (repos?.groups && repos.users?.list && repos.refreshTokens) await app.register(groupsRoutes, { users: repos.users, groups: repos.groups, refreshTokens: repos.refreshTokens, instances: repos.instances, registry });
   // Bureaux virtuels de l'utilisateur (cœur) : l'auth est enregistrée avant, son hook global protège la route.
   if (repos?.desktops && repos.users) await app.register(desktopsRoutes, { desktopsRepo: repos.desktops, usersRepo: repos.users, instancesRepo: repos.instances });

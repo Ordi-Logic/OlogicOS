@@ -154,3 +154,4 @@ Une fois terminé, l'assistant est **verrouillé définitivement** (HTTP 403) : 
 - **MongoDB injoignable au démarrage** : le serveur reste en « mode installation » et reprend seul dès que la base répond (ou après enregistrement d'une URI dans l'assistant) ; rien à relancer.
 - **« Clé maître introuvable alors que la base contient des données »** : restaurez `data/secrets/keys.json` (ou définissez `MASTER_ENCRYPTION_KEY`). OlogicOS refuse volontairement d'en générer une nouvelle.
 - **Rotation de clé** : `npm run crypto:rotate` (voir `.env.example`).
+- **Mot de passe administrateur perdu** : `npm run user:reset-password -- <courriel>` (Docker et autres voies : `docs/recuperation-mot-de-passe.md`).

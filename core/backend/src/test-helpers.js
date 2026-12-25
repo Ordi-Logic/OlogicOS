@@ -4,6 +4,7 @@ const pick = (f) => (x) => Object.entries(f ?? {}).every(([k, v]) => !v || x[k] 
 // Compteur d'ids global au processus : comme les ObjectId, deux dépôts de tests ne produisent jamais le même id.
 let n = 0;
 
+import { createMemoryPasswordResetsRepo } from './repos/password-resets.js';
 import { createMemoryDesktopsRepo } from './repos/desktops.js';
 import { createMemoryIntegrationsRepo } from './integrations/repo.js';
 import { createMemorySetupRepo } from './repos/setup.js';
@@ -86,6 +87,7 @@ export function memoryRepos() {
       ack: async (id) => { const e = events.find((x) => x._id === id); if (e) e.ack = true; return e ?? null; },
       _all: events,
     },
+    passwordResets: createMemoryPasswordResetsRepo(),
     desktops: createMemoryDesktopsRepo(),
     setup: createMemorySetupRepo(),
     license: createMemoryLicenseRepo(),

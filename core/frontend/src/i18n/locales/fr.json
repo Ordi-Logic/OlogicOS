@@ -56,6 +56,21 @@
       "LICENSE_FEATURE_REQUIRED": "L'authentification externe n'est pas incluse dans la licence.",
       "provider_misconfigured": "Le fournisseur d'identité est mal configuré.",
       "provider_unavailable": "Le fournisseur d'identité est injoignable."
+    },
+    "reset": {
+      "link": "Mot de passe oublié ?",
+      "forgotTitle": "Mot de passe oublié",
+      "forgotHint": "Saisissez l’adresse e-mail de votre compte pour recevoir un lien de réinitialisation.",
+      "send": "Envoyer le lien",
+      "sent": "Si un compte correspond à cette adresse, un courriel vient de lui être envoyé. Le lien expire dans 30 minutes.",
+      "back": "Retour à la connexion",
+      "title": "Nouveau mot de passe",
+      "newPassword": "Nouveau mot de passe",
+      "confirm": "Confirmer le mot de passe",
+      "submit": "Changer le mot de passe",
+      "mismatch": "Les deux mots de passe ne correspondent pas.",
+      "invalid": "Ce lien n’est plus valide : il a expiré ou a déjà servi. Demandez-en un nouveau.",
+      "done": "Mot de passe changé. Vous pouvez vous connecter."
     }
   },
   "common": {
@@ -661,7 +676,9 @@
       "unauthorized": "Session expirée.",
       "group_in_use": "Ce groupe est utilisé par des instances de modules (serveurs). Le supprimer retirera leur accès.",
       "name_taken": "Ce nom de groupe est déjà utilisé.",
-      "service_only_role": "Un compte de service est en lecture seule."
+      "service_only_role": "Un compte de service est en lecture seule.",
+      "external_account": "Compte externe : le mot de passe se gère chez le fournisseur d’identité.",
+      "account_not_resettable": "Ce compte ne peut pas réinitialiser son mot de passe (suspendu ou de service)."
     },
     "pwRules": {
       "min_length": "longueur minimale",
@@ -796,7 +813,9 @@
       "dbTotals": "Données : {{data}} · Stockage : {{storage}} · Index : {{index}}",
       "collection": "Collection",
       "documents": "Documents",
-      "storage": "Stockage"
+      "storage": "Stockage",
+      "publicUrl": "URL publique",
+      "publicUrlHint": "Adresse par laquelle les utilisateurs joignent OlogicOS. Requise pour « Mot de passe oublié » par courriel, avec une intégration courriel par défaut."
     },
     "security": {
       "title": "Sécurité & sessions",
@@ -2157,7 +2176,15 @@
       "modules": "Modules"
     },
     "externalBadge": "externe",
-    "externalHint": "Compte géré par un fournisseur d'identité externe : le rôle et les groupes sont resynchronisés à chaque connexion et le mot de passe n'est pas géré ici."
+    "externalHint": "Compte géré par un fournisseur d'identité externe : le rôle et les groupes sont resynchronisés à chaque connexion et le mot de passe n'est pas géré ici.",
+    "resetLink": {
+      "hint": "Ou transmettez un lien : la personne choisit elle-même son mot de passe.",
+      "create": "Générer un lien de réinitialisation",
+      "label": "Lien de réinitialisation",
+      "copy": "Copier le lien",
+      "copied": "Lien copié",
+      "expires": "Usage unique, valable jusqu’au {{date}}."
+    }
   },
   "exposure": {
     "title": "Reverse proxy",

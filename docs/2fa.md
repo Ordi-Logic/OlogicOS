@@ -13,6 +13,7 @@
 ## Routes (utilisateur courant)
 `POST /api/auth/2fa/setup` · `verify-setup` · `disable` (mot de passe + code) · `GET|DELETE /api/auth/2fa/trusted-devices[/:deviceId]`.
 Admin : `POST /api/system/users/:id/reset-2fa` (audité).
+Mot de passe perdu : la 2FA reste exigée après réinitialisation (`docs/recuperation-mot-de-passe.md`).
 
 ## Réglages (`system_settings.security`)
 `trustedDeviceDays` (0 = désactivé, 7/14/30/90) · `require2faForAdmins` (admin sans 2FA : 403 `2fa_setup_required` hors `/api/auth/*`).

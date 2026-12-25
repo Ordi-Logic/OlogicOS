@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { bootstrap, useAuth } from './auth/session';
 import { LoginScreen } from './auth/LoginScreen';
 import { SsoPage } from './auth/SsoPage';
+import { ResetPasswordPage } from './auth/ResetPasswordPage';
 import { useSetupStatus } from './setup/api';
 import { OfflineBanner } from './pwa/OfflineBanner';
 import { MasterBanner } from './shell/MasterBanner';
@@ -122,6 +123,9 @@ export default function App() {
   useEffect(() => { shellRef.current?.toggleAttribute('inert', hidden); }, [hidden]);
   // L'état d'installation n'est demandé que tant que personne n'est connecté ; une erreur = installation existante (écran de connexion).
   const setup = useSetupStatus(status === 'anon');
+
+  // Lien de réinitialisation de mot de passe : accessible avec ou sans session.
+  if (window.location.pathname === '/reset-password') return <ResetPasswordPage />;
 
   if (status === 'loading') return <div className="hud-desktop grid h-full place-items-center text-sm text-hud-muted" role="status">{t('auth.loading')}</div>;
   if (status === 'anon' && setup.isPending) return <div className="hud-desktop grid h-full place-items-center text-sm text-hud-muted" role="status">{t('auth.loading')}</div>;

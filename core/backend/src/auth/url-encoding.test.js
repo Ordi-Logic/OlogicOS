@@ -35,7 +35,7 @@ const variants = (path) => [
 test('aucune route /api protégée n\'est atteignable sans jeton via un chemin encodé', async (t) => {
   const { app, routes } = await build();
   t.after(() => app.close());
-  const open = (r) => ['/api/health', '/api/health/active', '/api/node', '/api/auth/login', '/api/auth/login/2fa', '/api/auth/login/2fa/duo', '/api/auth/login/2fa/duo/status', '/api/auth/refresh', '/api/auth/logout', '/api/auth/providers'].includes(r.url)
+  const open = (r) => ['/api/health', '/api/health/active', '/api/node', '/api/auth/login', '/api/auth/login/2fa', '/api/auth/login/2fa/duo', '/api/auth/login/2fa/duo/status', '/api/auth/refresh', '/api/auth/logout', '/api/auth/providers', '/api/auth/password/options', '/api/auth/password/forgot', '/api/auth/password/reset', '/api/auth/password/reset/check'].includes(r.url)
     || /^\/api\/auth\/oidc\/:id\/(start|callback)$/.test(r.url)
     || r.url.startsWith('/api/system/setup/') || app.modulePublicRoutes.has(`${r.method} ${r.url}`);
   const guarded = routes.filter((r) => r.url.startsWith('/api/') && !open(r) && !['OPTIONS'].includes(r.method));

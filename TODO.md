@@ -40,6 +40,7 @@
 - [ ] **Permissions MCP** : Permettre de modifier le type d'outil (`read`, `write`, `destructive` — envisager de renommer *destructif* en *modification*).
 - [ ] **Vocal** : Intégrer TTS & STT.
 - [ ] **Automatisation** : Les fonctions MCP de base de données ne sont pas accessible dans l'automatisation.
+- [ ] **MCP Custom** possibilité de configuré des serveur MCP personnalisé
 
 ### Automatisation
 - [ ] **Mode avancé** : Version avancée style Node-RED.
@@ -88,6 +89,5 @@
 - [ ] **Crafty 4**
 - [ ] **Remote support** Fork de RustDesk
 - [ ] **Authentik**
-- [x] **Serveur LDAP intégré** (module `ldap-server`, Enterprise, lecture seule ; Windows en domaine non couvert)
 - [ ] **Catalogue d'applications** : Ajouter les « community scripts » Proxmox (mode installation seulement).
   - *À valider sur de vraies machines* : Proxmox (LXC) et Windows Server.

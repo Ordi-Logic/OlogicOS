@@ -197,6 +197,16 @@ export async function runAgent({
   const system = buildSystemPrompt({ instances, language, modules, now, mode, override: config.systemPromptOverride, workflowPrompt: exec?.systemPrompt ?? '', toolCount: [...active.values()].filter((t) => !t.virtual).length, specialist, routed, otherSpecialists, unloadedModules, recipe, localTools: localTools ? [...localTools.keys()] : [], memories, trace });
 
   const nameOf = async (id) => (id ? (await loadInstances()).find((i) => i.instanceId === id)?.name ?? null : null);
+  /** id → nom des instances citées dans les arguments : pour la carte d'approbation seulement, jamais renvoyé au modèle. */
+  const namesIn = async (args) => {
+    const byId = new Map((await loadInstances()).map((i) => [i.instanceId, i.name]));
+    const names = {};
+    const walk = (v) => {
+      if (typeof v === 'string') { if (byId.has(v)) names[v] = byId.get(v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    };
+    walk(args);
+    return names;
+  };
 
   /**
    * Contrôle préalable (AVANT toute carte d'approbation) : champs requis du schéma et `instanceId` réellement existant pour le module.
@@ -412,7 +422,7 @@ export async function runAgent({
       part.approval = { decision: 'granted', by: actor.id, at: new Date().toISOString() };
     } else if (needsApproval) {
       if (!approve || mode === 'readonly') return finish('rejected', { error: 'not_permitted', message: 'This action is not permitted in the current mode.' });
-      const decision = await approve({ callId: tc.id, name: tc.name, moduleId: def.moduleId, destructive: def.destructive, args: tc.args, argsMasked, instanceId, instanceIds, instanceName: instanceIds ? (await Promise.all(instanceIds.map(nameOf))).filter(Boolean).join(', ') || null : await nameOf(instanceId), secretSpec });
+      const decision = await approve({ callId: tc.id, name: tc.name, moduleId: def.moduleId, destructive: def.destructive, args: tc.args, argsMasked, instanceId, instanceIds, instanceName: instanceIds ? (await Promise.all(instanceIds.map(nameOf))).filter(Boolean).join(', ') || null : await nameOf(instanceId), instanceNames: await namesIn(tc.args), secretSpec });
       part.approval = { decision: decision.decision, by: decision.by, at: decision.at };
       if (decision.decision !== 'approved') {
         const why = decision.decision === 'rejected' ? 'rejected_by_admin' : decision.decision === 'expired' ? 'approval_expired' : 'cancelled';

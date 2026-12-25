@@ -48,7 +48,7 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
 
   return {
     /** → Promise<{ decision: 'approved'|'rejected'|'expired'|'cancelled', by, at }> */
-    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceIds = null, instanceName, secretSpec = null, emit, ttlMs: requestTtlMs = ttlMs }) {
+    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceIds = null, instanceName, instanceNames = {}, secretSpec = null, emit, ttlMs: requestTtlMs = ttlMs }) {
       const id = randomUUID();
       const fields = secretSpec?.fields ?? [];
       const key = fields.length ? JSON.stringify([userId, conversationId, name, secretSpec.bind.map((k) => args?.[k] ?? null)]) : null;
@@ -57,7 +57,7 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
       return new Promise((resolve) => {
         const timer = setTimeout(() => settle(id, 'expired', null), requestTtlMs);
         timer.unref?.();
-        const event = { approvalId: id, callId, name, moduleId, destructive, args: argsMasked, instanceId: instanceId ?? null, instanceName: instanceName ?? null, expiresAt: expiresAt.toISOString(), grantable: !fields.length, ...(fields.length ? { secretFields: fields } : {}) };
+        const event = { approvalId: id, callId, name, moduleId, destructive, args: argsMasked, instanceId: instanceId ?? null, instanceName: instanceName ?? null, instanceNames, expiresAt: expiresAt.toISOString(), grantable: !fields.length, ...(fields.length ? { secretFields: fields } : {}) };
         pending.set(id, { resolve, timer, userId, conversationId, name, instanceId: instanceId ?? null, instanceIds, runId, emit, fields, key, event });
         emit('approval-required', { ...event, ...(fields.length ? { secretsCached: !!recall(key) } : {}) });
       });

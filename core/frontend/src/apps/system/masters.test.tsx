@@ -41,6 +41,9 @@ describe('Maîtres', () => {
     fireEvent.click(submit);
     expect(await screen.findByText(/n'est pas joignable depuis ce satellite/)).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/system/satellites/a/master-role', body: { confirm: true } });
+    // Champ laissé vide : aucune URI envoyée (le maître transmet la sienne), et pas de pré-remplissage par le navigateur.
+    expect(calls.find((c) => c.method === 'PUT')?.body).not.toHaveProperty('mongoUri');
+    expect(document.querySelector('input[name="master-mongo-uri"]')).toHaveAttribute('autocomplete', 'new-password');
     expect(Object.keys(calls.find((c) => c.method === 'PUT')!.body as object)).toEqual(['confirm']);
   });
 

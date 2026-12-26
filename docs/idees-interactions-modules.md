@@ -4,11 +4,9 @@ Relevé du 2026-12-23. Aucune n'est programmée. L'interaction « baux DHCP ↔ 
 
 Règle commune : aucun import entre modules (événements, `ctx.exposure` ou `ctx.mcp.callTool` seulement).
 
-## 1. Sauvegardes de bases planifiées et suivies
-- **Constat** : les gestionnaires PostgreSQL, MySQL et MongoDB sauvegardent déjà vers un stockage, sans planification. Le moniteur de sauvegardes ne suit que PBS, PVE, TrueNAS et le webhook.
-- **Ajout** : job planifié avec rétention, événements `backup-finished` / `backup-failed`, suivi et RPO dans le moniteur (`events:subscribe`).
-- **Gain** : une base non sauvegardée devient visible et alerte.
-- **Effort** : moyen.
+## 1. Sauvegardes de bases planifiées et suivies (faite)
+- **Fait** : PostgreSQL, MySQL, MongoDB et SQL Server planifient leurs sauvegardes et émettent `<module>.backup-finished` / `backup-failed` ; le moniteur les suit avec sa source « OlogicOS » (`events:subscribe`). Rétention sauf SQL Server.
+- **Reste** : Oracle, restauration, lister les bases jamais sauvegardées, purge des `.bak` sur le serveur SQL.
 
 ## 2. DNS automatique à l'exposition d'un service
 - **Constat** : Traefik publie la route sans créer d'enregistrement DNS (Cloudflare ne sert qu'au certificat).

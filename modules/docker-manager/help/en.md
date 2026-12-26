@@ -17,7 +17,13 @@
 Search, level, live tail, copy and download.
 
 ### Images, volumes & networks
-List and remove (the name must be retyped for a volume). **Clean up dangling images** shows an estimate first.
+List and remove (the name must be retyped for a volume). **Clean up dangling images** shows an estimate first. On a large host, the cleanup can take several minutes.
+
+**Automatic cleanup** (per-instance setting, administrator, disabled by default) periodically deletes dangling images, or all unused images. It never touches volumes or networks.
+- The first run happens one period after saving. It is postponed while the host is unreachable or during a deployment.
+- The minimum age counts from when the image was built, not from when it was last used.
+- "All unused" also deletes older versions kept for rollback and locally built images.
+- If the instance's host changes, save the setting again.
 
 ### + Deploy
 A container or a Compose stack (validate syntax and ports first). Progress is displayed. Ready-to-use templates are in the **Application catalog**.

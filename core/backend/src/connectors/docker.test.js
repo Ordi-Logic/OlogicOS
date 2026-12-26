@@ -81,7 +81,7 @@ test('prune images : filtre dangling selon `all`', async () => {
   const { c, docs } = mk();
   await c.client(sock).pruneImages();
   await c.client(sock).pruneImages({ all: true });
-  assert.deepEqual(docs[0].calls.map((x) => x[1].filters.dangling), [['true'], ['false']]);
+  assert.deepEqual(docs.flatMap((d) => d.calls).map((x) => x[1].filters.dangling), [['true'], ['false']]);
   await c.close();
 });
 
@@ -214,4 +214,41 @@ test('swarm : appels transmis avec version en query et spec en corps ; identifia
   await assert.rejects(() => cl.updateNode('bad id;', 1, {}), { code: 'INVALID_TARGET' });
   await assert.rejects(() => cl.serviceLogs('../x'), { code: 'INVALID_TARGET' });
   await cc.close(); await c.close();
+});
+
+/** Démon HTTP réel : `_ping` immédiat, le reste après `delayMs` (null : jamais). */
+async function slowDaemon(delayMs) {
+  const seen = [];
+  const srv = http.createServer((q, r) => {
+    seen.push(decodeURIComponent(q.url));
+    if (q.url.endsWith('/_ping')) return r.end('OK');
+    if (delayMs === null) return undefined;
+    return setTimeout(() => { r.setHeader('content-type', 'application/json'); r.end('{"ImagesDeleted":[{}],"SpaceReclaimed":9}'); }, delayMs);
+  });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  const target = { connectionType: 'tcp-proxy', host: '127.0.0.1', port: srv.address().port };
+  return { seen, target, close: () => { srv.closeAllConnections(); srv.close(); } };
+}
+
+test('opération longue : la réponse peut dépasser connectTimeoutMs', async () => {
+  const d = await slowDaemon(600);
+  const c = createDockerConnector({ connectTimeoutMs: 200 });
+  try {
+    assert.equal((await c.client(d.target).pruneImages({ all: true, olderThanHours: 168 })).SpaceReclaimed, 9);
+    const url = d.seen.find((u) => u.includes('/images/prune'));
+    assert.ok(url.includes('"until":["168h"]') && url.includes('"dangling":["false"]'), url);
+  } finally { await c.close(); d.close(); }
+});
+
+test('opération longue : sans réponse = TIMEOUT ; hôte fermé = CONNECT sans attendre', async () => {
+  const d = await slowDaemon(null);
+  const c = createDockerConnector({ connectTimeoutMs: 200, longTimeoutMs: 400 });
+  try {
+    await assert.rejects(c.client(d.target).pruneImages(), { code: 'TIMEOUT' });
+  } finally { await c.close(); d.close(); }
+  const down = createDockerConnector({ connectTimeoutMs: 200 }); // longTimeoutMs par défaut : 10 min
+  const t0 = Date.now();
+  await assert.rejects(down.client(d.target).pruneImages(), { code: 'CONNECT' });
+  assert.ok(Date.now() - t0 < 2000);
+  await down.close();
 });

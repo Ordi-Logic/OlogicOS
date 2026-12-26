@@ -17,7 +17,13 @@
 Recherche, niveau, suivi en direct, copie et téléchargement.
 
 ### Images, volumes & réseaux
-Liste et suppression (le nom est à retaper pour un volume). **Nettoyer les images orphelines** affiche d'abord une estimation.
+Liste et suppression (le nom est à retaper pour un volume). **Nettoyer les images orphelines** affiche d'abord une estimation. Sur un gros hôte, le nettoyage peut prendre plusieurs minutes.
+
+**Épuration automatique** (réglage par instance, administrateur, désactivée par défaut) supprime périodiquement les images orphelines, ou toutes les images inutilisées. Elle ne touche jamais aux volumes ni aux réseaux.
+- La première exécution a lieu une période après l'enregistrement. Elle est reportée si l'hôte est injoignable ou pendant un déploiement.
+- L'âge minimal se compte depuis la construction de l'image, pas depuis sa dernière utilisation.
+- Le mode « toutes les inutilisées » supprime aussi les anciennes versions gardées pour revenir en arrière et les images construites localement.
+- Si l'hôte de l'instance change, enregistrez à nouveau le réglage.
 
 ### + Déployer
 Un conteneur ou une stack Compose (valider la syntaxe et les ports avant). La progression est affichée. Les modèles prêts à l'emploi sont dans le **Catalogue d'applications**.

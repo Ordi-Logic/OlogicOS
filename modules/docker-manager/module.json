@@ -1,6 +1,6 @@
 {
   "id": "docker-manager",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "minCoreVersion": "0.24.1",
   "apiVersion": 1,
   "name": "module.name",
@@ -160,7 +160,8 @@
     {"eventKey": "docker-manager.container-unhealthy", "label": {"fr": "Conteneur en mauvaise santé", "en": "Container unhealthy"}, "description": {"fr": "Le contrôle de santé d'un conteneur échoue.", "en": "A container health check is failing."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
     {"eventKey": "docker-manager.container-crash-loop", "label": {"fr": "Conteneur en boucle de redémarrage", "en": "Container crash loop"}, "description": {"fr": "Un conteneur redémarre en boucle.", "en": "A container keeps restarting."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
     {"eventKey": "docker-manager.swarm-node-down", "label": {"fr": "Nœud Swarm hors ligne", "en": "Swarm node down"}, "description": {"fr": "Un nœud du swarm n'est plus prêt ou joignable.", "en": "A swarm node is no longer ready or reachable."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1},
-    {"eventKey": "docker-manager.swarm-service-degraded", "label": {"fr": "Service Swarm dégradé", "en": "Swarm service degraded"}, "description": {"fr": "Moins de réplicas en cours que de réplicas désirés.", "en": "Fewer replicas running than desired."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 2}
+    {"eventKey": "docker-manager.swarm-service-degraded", "label": {"fr": "Service Swarm dégradé", "en": "Swarm service degraded"}, "description": {"fr": "Moins de réplicas en cours que de réplicas désirés.", "en": "Fewer replicas running than desired."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 2},
+    {"eventKey": "docker-manager.prune-failed", "label": {"fr": "Épuration des images en échec", "en": "Image cleanup failed"}, "description": {"fr": "L'épuration automatique des images a échoué.", "en": "The automatic image cleanup failed."}, "defaultEnabled": true, "defaultSeverity": "warning", "defaultConsecutiveCount": 1}
   ],
   "events": [
     "docker-manager.metrics",
@@ -175,6 +176,7 @@
     "docker-manager.swarm-service-recovered",
     "docker-manager.container-action",
     "docker-manager.prune-done",
+    "docker-manager.prune-failed",
     "docker-manager.deploy-progress",
     "docker-manager.log-line",
     "docker-manager.logs-subscribe",
@@ -268,6 +270,7 @@
       },
       {
         "name": "docker_manager_control_container",
+        "timeoutSec": 120,
         "description": "Démarre, arrête ou redémarre un conteneur (action à effet sur la production : validation humaine requise).",
         "handler": "controlContainer",
         "destructive": true,
@@ -340,7 +343,7 @@
         }
       },
       {"name": "docker_manager_estimate_prune", "description": "Estime sans rien supprimer ce qu'un nettoyage Docker libérerait : images, volumes ou réseaux inutilisés (nombre, taille, éléments). Pour les volumes, la liste inclut les volumes nommés inutilisés, que Docker 23+ ne supprime pas lors d'un prune.", "handler": "estimatePrune", "readOnly": true, "inputSchema": {"type": "object", "required": ["kind"], "additionalProperties": false, "properties": {"kind": {"type": "string", "enum": ["images", "volumes", "networks"]}, "all": {"type": "boolean", "description": "images seulement : true = toutes les images inutilisées, false (défaut) = images sans tag seulement"}}}},
-      {"name": "docker_manager_prune", "description": "Supprime les images, volumes ou réseaux Docker inutilisés d'un hôte (confirm=true obligatoire ; appeler docker_manager_estimate_prune avant). ATTENTION : kind=volumes détruit définitivement les données des volumes supprimés (volumes anonymes seulement sur Docker 23+, tous les volumes inutilisés sur les versions antérieures).", "handler": "prune", "destructive": true, "inputSchema": {"type": "object", "required": ["kind", "confirm"], "additionalProperties": false, "properties": {"kind": {"type": "string", "enum": ["images", "volumes", "networks"]}, "all": {"type": "boolean", "description": "images seulement : true = toutes les images inutilisées, false (défaut) = images sans tag seulement"}, "confirm": {"type": "boolean"}}}},
+      {"name": "docker_manager_prune", "timeoutSec": 600, "description": "Supprime les images, volumes ou réseaux Docker inutilisés d'un hôte (confirm=true obligatoire ; appeler docker_manager_estimate_prune avant). ATTENTION : kind=volumes détruit définitivement les données des volumes supprimés (volumes anonymes seulement sur Docker 23+, tous les volumes inutilisés sur les versions antérieures).", "handler": "prune", "destructive": true, "inputSchema": {"type": "object", "required": ["kind", "confirm"], "additionalProperties": false, "properties": {"kind": {"type": "string", "enum": ["images", "volumes", "networks"]}, "all": {"type": "boolean", "description": "images seulement : true = toutes les images inutilisées, false (défaut) = images sans tag seulement"}, "confirm": {"type": "boolean"}}}},
       {"name": "docker_manager_swarm_status", "description": "État Swarm d'un hôte : inactif, worker ou manager, ID du cluster, nombre de nœuds/managers. Ne renvoie jamais de jeton de join.", "handler": "swarmStatus", "readOnly": true, "inputSchema": {"type": "object", "additionalProperties": false, "properties": {}}},
       {"name": "docker_manager_swarm_list_nodes", "description": "Instance manager du swarm requise (sinon NOT_SWARM_MANAGER). Liste les nœuds du swarm : rôle, disponibilité, état, leader, labels, ressources.", "handler": "swarmListNodes", "readOnly": true, "inputSchema": {"type": "object", "additionalProperties": false, "properties": {}}},
       {"name": "docker_manager_swarm_list_services", "description": "Instance manager du swarm requise (sinon NOT_SWARM_MANAGER). Liste les services Swarm (image, réplicas désirés/en cours, ports, stack, état de mise à jour). Filtrable par stack ou services dégradés.", "handler": "swarmListServices", "readOnly": true, "inputSchema": {"type": "object", "additionalProperties": false, "properties": {"stackName": {"type": "string", "maxLength": 63}, "degradedOnly": {"type": "boolean"}}}},

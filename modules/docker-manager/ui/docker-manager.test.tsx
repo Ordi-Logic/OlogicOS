@@ -221,6 +221,22 @@ describe('Workspace — conteneurs & stacks', () => {
     fireEvent.click(screen.getByTestId('dm-confirm'));
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/prune/images', { method: 'POST', json: { dryRun: false, confirm: true, all: false } }));
   });
+  it('épuration automatique : réglage enregistré, avertissement en mode « inutilisées »', async () => {
+    const { default: Workspace } = await import('./Workspace');
+    IS_ADMIN = true;
+    const prev = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => (url.endsWith('/autoprune') && !opts?.method
+      ? { mode: 'off', intervalHours: 24, minAgeDays: 7, lastRunAt: null, lastResult: null, targetChanged: false } : prev(url, opts)));
+    render(<Workspace initialInstanceId="a" />);
+    await waitFor(() => screen.getByTestId('dm-autoprune'));
+    fireEvent.click(screen.getByTestId('dm-autoprune'));
+    await waitFor(() => screen.getByTestId('dm-auto-mode'));
+    expect(screen.queryByText(fr.autoprune.unusedWarning)).toBeNull();
+    fireEvent.change(screen.getByTestId('dm-auto-mode'), { target: { value: 'unused' } });
+    expect(screen.getByText(fr.autoprune.unusedWarning)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('dm-confirm'));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/modules/docker-manager/a/autoprune', { method: 'PUT', json: { mode: 'unused', intervalHours: 24, minAgeDays: 7 } }));
+  });
   it('inspecteur : variables sensibles masquées ; l\'œil (admin) redemande les valeurs au serveur', async () => {
     const { default: Workspace } = await import('./Workspace');
     IS_ADMIN = true;

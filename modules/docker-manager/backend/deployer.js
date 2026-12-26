@@ -12,6 +12,8 @@ import { updateContainer } from './recreate.js';
 export const PROGRESS_EVENT = 'docker-manager.deploy-progress';
 const LBL = { project: 'com.docker.compose.project', service: 'com.docker.compose.service', managed: 'ologicos.managed', hash: 'ologicos.config-hash' };
 const active = new Set();
+/** Un déploiement ou une mise à jour est en cours sur cette instance. */
+export const isDeploying = (instanceId) => active.has(instanceId);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (o) => createHash('sha256').update(JSON.stringify(o)).digest('hex').slice(0, 32);
 export const newDeployId = () => randomBytes(8).toString('hex');

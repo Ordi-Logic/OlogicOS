@@ -91,9 +91,9 @@ export async function pruneEstimate(ctx, inst, kind, { all = false } = {}) {
   return { kind, count: l.length, reclaimableBytes: 0, approximate: true, items: l.slice(0, 50).map((n) => ({ id: n.name })) };
 }
 
-export async function prune(ctx, inst, kind, { all = false } = {}) {
+export async function prune(ctx, inst, kind, { all = false, olderThanHours = 0 } = {}) {
   const docker = clientOf(ctx, inst.config);
-  const r = kind === 'images' ? await docker.pruneImages({ all }) : kind === 'volumes' ? await docker.pruneVolumes() : await docker.pruneNetworks();
+  const r = kind === 'images' ? await docker.pruneImages({ all, ...(olderThanHours ? { olderThanHours } : {}) }) : kind === 'volumes' ? await docker.pruneVolumes() : await docker.pruneNetworks();
   const deleted = (r?.ImagesDeleted ?? r?.VolumesDeleted ?? r?.NetworksDeleted ?? []).length;
   await refresh(ctx, inst);
   return { kind, deleted, reclaimedBytes: r?.SpaceReclaimed ?? 0 };

@@ -28,6 +28,7 @@ export default function PruneDialog({ instanceId, onClose, onDone }: { instanceI
       <p className="mb-3 text-sm" data-testid="dm-prune-estimate" role="status">
         {!est ? t('loading') : est.count === 0 ? t('prune.nothing') : t(est.approximate ? 'prune.estimateApprox' : 'prune.estimate', { count: est.count, size: fmtBytes(est.reclaimableBytes) })}
       </p>
+      {act.busy && <p className="mb-3 text-sm text-hud-muted" role="status">{t('prune.running')}</p>}
     </ConfirmDialog>
   );
 }

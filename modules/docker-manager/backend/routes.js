@@ -1,4 +1,5 @@
 import * as A from './actions.js';
+import { MODES, getPolicy, savePolicy } from './autoprune.js';
 import { DmError, MASK, isImageRef, CONTAINER_ACTIONS, STACK_ACTIONS, PRUNE_KINDS, normConfig, clampTail } from './validate.js';
 import { audit, listActions } from './state.js';
 import { startDeploy, validateStack, policyOf } from './deployer.js';
@@ -164,6 +165,14 @@ export async function createRoutes(ctx) {
       return r;
     })(req);
   });
+  router.get('/:instanceId/autoprune', { schema: { params: params() } }, async (req) => wrap(async () => getPolicy(ctx, await inst(req))));
+  // Suppression périodique sans confirmation à chaque fois : le réglage est réservé à l'administrateur.
+  router.put('/:instanceId/autoprune', {
+    preHandler: router.requireRole('admin'), schema: { params: params(), body: { type: 'object', required: ['mode', 'intervalHours', 'minAgeDays'], additionalProperties: false, properties: {
+      mode: { enum: MODES }, intervalHours: { type: 'integer', minimum: 6, maximum: 720 }, minAgeDays: { type: 'integer', minimum: 0, maximum: 365 },
+    } } },
+  }, doAction('autoprune.configure', (r) => r.body.mode, (i, r) => savePolicy(ctx, i, r.body)));
+
   router.post('/:instanceId/images/remove', {
     ...act, schema: { params: params(), body: { type: 'object', required: ['id', 'confirm'], additionalProperties: false, properties: { id: str(256), force: { type: 'boolean' }, confirm: { type: 'boolean' } } } },
   }, doAction('image.remove', (r) => r.body.id.slice(0, 80), (i, r) => A.removeImage(ctx, i, r.body.id, r.body)));

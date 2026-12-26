@@ -584,3 +584,53 @@ test('ports : plages 50000-50100 dépliées (hôte et conteneur), erreurs sur pl
     assert.throws(() => normContainerSpec({ name: 'a', image: 'nginx', ports: [{ hostPort: h, containerPort: c }] }, {}), (e) => e.code === 'invalid_port', `${h}→${c}`);
   }
 });
+
+test('épuration automatique : désactivée par défaut, échéance, reports, échec sans relance', async () => {
+  const AP = await import('../../../modules/docker-manager/backend/autoprune.js');
+  const docs = [];
+  const col = {
+    findOne: async () => (docs[0] ? { ...docs[0] } : null),
+    updateOne: async (_f, u) => { docs[0] = { ...docs[0], ...u.$set }; },
+    insertOne: async () => {},
+  };
+  const dock = fakeConnector();
+  const events = [];
+  const ctx = { db: { forInstance: () => ({ collection: () => col }) }, connectors: { docker: dock }, logger: null, events: { emit: (type, payload, o) => events.push({ type, payload, ...o }) } };
+  const inst = { id: 'auto-1', name: 'h', config: { connectionType: 'tcp-proxy', host: '10.0.0.7' } };
+  const H = 3_600_000;
+  const t0 = Date.parse('2026-01-01T00:00:00Z');
+  const prunes = () => dock.w.calls.filter((c) => c[0] === 'pruneImages').map((c) => c[1]);
+
+  assert.equal((await AP.getPolicy(ctx, inst)).mode, 'off');
+  assert.equal(await AP.runDueAutoPrune(ctx, inst, { now: t0 }), false);
+  await AP.savePolicy(ctx, inst, { mode: 'unused', intervalHours: 24, minAgeDays: 7 }, t0);
+  stateOf(inst.id).snapshot = { status: 'ok', ts: new Date().toISOString() };
+  assert.equal(await AP.runDueAutoPrune(ctx, inst, { now: t0 + 23 * H }), false); // jamais avant l'échéance
+  stateOf(inst.id).snapshot = { status: 'down', ts: new Date().toISOString() };
+  assert.equal(await AP.runDueAutoPrune(ctx, inst, { now: t0 + 25 * H }), false); // reportée
+  stateOf(inst.id).snapshot = { status: 'ok', ts: new Date().toISOString() };
+  assert.equal(await AP.runDueAutoPrune(ctx, { ...inst, config: { ...inst.config, host: '10.0.0.8' } }, { now: t0 + 25 * H }), false); // autre hôte
+  assert.deepEqual(prunes(), []);
+
+  assert.equal(await AP.runDueAutoPrune(ctx, inst, { now: t0 + 25 * H }), true);
+  assert.deepEqual(prunes(), [{ all: true, olderThanHours: 168 }]);
+  assert.deepEqual((await AP.getPolicy(ctx, inst)).lastResult, { ok: true, deleted: 2, reclaimedBytes: 57 });
+  assert.equal(events.find((e) => e.type === 'docker-manager.prune-done').payload.auto, true);
+  assert.equal(await AP.runDueAutoPrune(ctx, inst, { now: t0 + 26 * H }), false);
+
+  const failing = { ...ctx, connectors: { docker: { client: () => ({ pruneImages: async () => { throw Object.assign(new Error('x'), { code: 'TIMEOUT' }); } }) } } };
+  stateOf(inst.id).snapshot = { status: 'ok', ts: new Date().toISOString() };
+  assert.equal(await AP.runDueAutoPrune(failing, inst, { now: t0 + 50 * H }), true);
+  const fail = events.find((e) => e.type === 'docker-manager.prune-failed');
+  assert.deepEqual([fail.severity, fail.payload.reason], ['warning', 'TIMEOUT']);
+  assert.equal(await AP.runDueAutoPrune(failing, inst, { now: t0 + 51 * H }), false);
+});
+
+test('épuration automatique : réglage réservé à l’administrateur, bornes validées', async () => {
+  const { call, id, admin, op, viewer } = await setup();
+  const body = { mode: 'dangling', intervalHours: 24, minAgeDays: 7 };
+  for (const who of [op, viewer]) assert.equal((await call('PUT', `/${id}/autoprune`, who, body)).statusCode, 403);
+  assert.equal((await call('PUT', `/${id}/autoprune`, admin, { ...body, intervalHours: 1 })).statusCode, 400);
+  assert.equal((await call('PUT', `/${id}/autoprune`, admin, { ...body, mode: 'volumes' })).statusCode, 400);
+  assert.equal((await call('GET', `/${id}/autoprune`, viewer)).json().mode, 'off');
+});

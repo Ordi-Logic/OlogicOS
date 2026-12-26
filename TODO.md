@@ -4,7 +4,6 @@
 - [ ] **Mises à jour (Core / Outils)** : Mauvais outil utilisé pour les mises à jour (a utilisé `sécurité` au lieu de `all`).
 - [ ] **Studio Graphique** : La sauvegarde n'indique pas avoir réussi et le message de non-sauvegarde reste affiché.
 - [ ] **Linux** : Le log de mise à jour semble coupé avant la fin.
-- [ ] **Docker** : La suppression des images orphelines finit par *Hôte injoignable* si l'opération est trop longue.
 - [ ] **Copilot** : Empêcher l'IA d'inventer des `instanceId`.
 - [ ] **Core (MAJ Maître)** : Déclencher un refresh automatique de l'interface suite à une mise à jour du maître.
 - [ ] **Satellites** : Meilleure gestion/affichage des satellites en erreur.

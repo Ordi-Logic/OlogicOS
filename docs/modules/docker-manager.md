@@ -42,3 +42,7 @@ Détails : `docs/docker-swarm.md`. **Aucune entité « swarm » en base** : le s
 
 ## Tests
 `npm test` → `core/backend/src/docker-manager.test.js` (faux connecteur) et `connectors/docker.test.js` (dont un vrai serveur SSH ssh2 + dockerode). UI : `npm test -w @ologicos/frontend` (`ui/docker-manager.test.tsx`). Non validé contre un vrai démon Docker (aucun disponible en CI).
+
+## Nettoyage et épuration automatique
+- Le nettoyage manuel et les autres opérations longues attendent le démon jusqu'à 10 minutes. Un satellite (relais HTTP, 60 s) ou un reverse proxy devant OlogicOS peut couper la requête avant : le nettoyage continue alors sur l'hôte.
+- Épuration automatique : `GET`/`PUT /api/modules/docker-manager/:instanceId/autoprune` (`PUT` réservé à `admin`) — `mode` (`off`, `dangling`, `unused`), `intervalHours` (6 à 720), `minAgeDays` (0 à 365, filtre Docker `until`, date de construction). Événements `docker-manager.prune-done` et `docker-manager.prune-failed`.

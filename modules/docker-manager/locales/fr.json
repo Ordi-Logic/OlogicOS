@@ -40,7 +40,8 @@
     "version": "Docker {{version}}",
     "resources": "{{cpus}} CPU · {{mem}}",
     "prune": "Nettoyer les images orphelines",
-    "unreachable": "Hôte Docker injoignable : {{reason}}"
+    "unreachable": "Hôte Docker injoignable : {{reason}}",
+    "autoprune": "Épuration automatique"
   },
   "widget": {
     "engine": "Docker {{version}}",
@@ -169,7 +170,8 @@
     "confirm": "Nettoyer",
     "nothing": "Rien à nettoyer.",
     "estimate": "{{count}} élément(s) à supprimer, environ {{size}} récupérés.",
-    "estimateApprox": "{{count}} image(s) à supprimer, jusqu'à {{size}} (estimation : les couches partagées sont comptées une fois par image)."
+    "estimateApprox": "{{count}} image(s) à supprimer, jusqu'à {{size}} (estimation : les couches partagées sont comptées une fois par image).",
+    "running": "Nettoyage en cours : cela peut prendre plusieurs minutes."
   },
   "settings": {
     "type_ssh": "SSH (recommandé pour un hôte distant)",
@@ -273,7 +275,8 @@
     "swarm-node-down": "Nœud Swarm hors ligne",
     "swarm-node-recovered": "Nœud Swarm rétabli",
     "swarm-service-degraded": "Service Swarm dégradé",
-    "swarm-service-recovered": "Service Swarm rétabli"
+    "swarm-service-recovered": "Service Swarm rétabli",
+    "prune-failed": "Nettoyage des images en échec"
   },
   "deploy": {
     "button": "+ Déployer",
@@ -367,7 +370,8 @@
       "{{name}} ({{restarts}} redémarrages en {{windowMin}} min)",
       "{{name}}"
     ],
-    "prune-done": "{{kind}}"
+    "prune-done": "{{kind}}",
+    "prune-failed": "{{reason}}"
   },
   "eventActions": {
     "container.start": "Démarrage du conteneur {{target}}",
@@ -387,7 +391,8 @@
     "prune.networks": "Nettoyage des réseaux ({{target}})",
     "deploy.container": "Déploiement du conteneur {{target}}",
     "deploy.stack": "Déploiement de la pile {{target}}",
-    "reveal-env": "Consultation des variables d'environnement de {{target}}"
+    "reveal-env": "Consultation des variables d'environnement de {{target}}",
+    "autoprune.configure": "Réglage de l’épuration automatique ({{target}})"
   },
   "swarm": {
     "typeName": "Retapez « {{name}} » pour confirmer",
@@ -523,5 +528,21 @@
       "removeTitle": "Supprimer {{name}}",
       "removeWarning": "Un élément utilisé par un service peut être refusé par Docker."
     }
+  },
+  "autoprune": {
+    "title": "Épuration automatique des images",
+    "mode": "Images à supprimer",
+    "mode_off": "Désactivée",
+    "mode_dangling": "Orphelines (sans étiquette)",
+    "mode_unused": "Toutes les inutilisées (orphelines comprises)",
+    "intervalHours": "Fréquence (heures, 6 à 720)",
+    "minAgeDays": "Âge minimal de l’image (jours depuis sa construction)",
+    "unusedWarning": "Toute image sans conteneur sera supprimée, y compris une ancienne version gardée pour revenir en arrière ou une image construite localement.",
+    "targetChanged": "L’hôte de cette instance a changé : l’épuration est suspendue jusqu’au prochain enregistrement.",
+    "never": "Jamais exécutée.",
+    "lastOk": "Dernière exécution le {{date}} : {{count}} élément(s) supprimé(s), {{size}} récupérés.",
+    "lastFail": "Dernière exécution le {{date}} : échec ({{reason}}).",
+    "running": "Exécution en cours…",
+    "adminOnly": "Réglage réservé aux administrateurs."
   }
 }

@@ -19,6 +19,7 @@ const USER_SOCKET = /^\/run\/user\/\d{1,10}\/docker\.sock$/;
 
 const assertId = (id) => { if (typeof id !== 'string' || !ID.test(id)) throw new ConnectorError('INVALID_TARGET', 'identifiant de conteneur invalide'); return id; };
 const BUILD_MAX_MS = 30 * 60_000; // plafond global d'une construction
+const LONG_TIMEOUT_MS = 10 * 60_000; // nettoyage, suppression, arrêt : la réponse n'arrive qu'à la fin du travail du démon
 const assertImage = (id) => { if (typeof id !== 'string' || !IMAGE_ID.test(id)) throw new ConnectorError('INVALID_TARGET', 'identifiant d\'image invalide'); return id; };
 
 /** Chemin de socket autorisé : absolu, sans `..`, dans la liste blanche (env DOCKER_SOCKET_ALLOWED, séparée par des virgules). */
@@ -134,7 +135,7 @@ function createSshTransport(t, { connectTimeoutMs, log }) {
  */
 export function createDockerConnector({
   idleMs = 60_000, connectTimeoutMs = 10_000, requestTimeoutMs = 30_000, maxClients = 50, maxFollow = 100,
-  maxLogBytes = 2 * 1024 * 1024, buildMaxMs = BUILD_MAX_MS, log = { warn() {} }, dockerFactory = (o) => new (loadDockerode())(o), allowedSockets,
+  maxLogBytes = 2 * 1024 * 1024, buildMaxMs = BUILD_MAX_MS, longTimeoutMs = LONG_TIMEOUT_MS, log = { warn() {} }, dockerFactory = (o) => new (loadDockerode())(o), allowedSockets,
 } = {}) {
   const pool = new Map();
   let closed = false;
@@ -187,7 +188,7 @@ export function createDockerConnector({
     if (!entry) {
       if (pool.size >= maxClients) throw new ConnectorError('CONNECT', `pool Docker plein (${maxClients})`);
       const b = build(t);
-      entry = { transport: b.transport, docker: dockerFactory(b.opts), streamDocker: dockerFactory(b.streamOpts), busy: 0, idleTimer: null };
+      entry = { transport: b.transport, docker: dockerFactory(b.opts), streamDocker: dockerFactory(b.streamOpts), longDocker: null, longOpts: { ...b.streamOpts, timeout: longTimeoutMs }, busy: 0, idleTimer: null };
       pool.set(key, entry);
     }
     clearTimeout(entry.idleTimer);
@@ -202,32 +203,49 @@ export function createDockerConnector({
     };
     const withSignal = (o = {}, signal) => (signal ? { ...o, abortSignal: signal } : o);
 
-    const ctr = (id) => { assertId(id); return entry.docker.getContainer(id); };
+    /**
+     * Opération dont la réponse peut tarder. `connectionTimeout` de dockerode court jusqu'à la RÉPONSE : ce client n'en a
+     * pas. Le `ping` garde l'échec rapide d'un hôte injoignable ; notre minuterie borne aussi SSH, où le délai de socket
+     * n'a pas d'effet.
+     */
+    const long = (fn) => use(async () => {
+      await entry.docker.ping();
+      entry.longDocker ??= dockerFactory(entry.longOpts);
+      let timer;
+      try {
+        return await Promise.race([fn(entry.longDocker), new Promise((_, reject) => { timer = setTimeout(() => reject(new ConnectorError('TIMEOUT', 'délai dépassé')), longTimeoutMs); })]);
+      } finally { clearTimeout(timer); }
+    });
+
+    const ctr = (id, d = entry.docker) => { assertId(id); return d.getContainer(id); };
     /** Action de cycle de vie : 304 (déjà dans l'état demandé) = succès sans effet. */
-    const lifecycle = (name) => async (id, opts = {}) => use(async () => {
-      try { await ctr(id)[name](opts); return { ok: true, notModified: false }; } catch (e) { if (e?.statusCode === 304) return { ok: true, notModified: true }; throw e; }
+    const lifecycle = (name, run = use) => async (id, opts = {}) => run(async (d) => {
+      try { await ctr(id, d)[name](opts); return { ok: true, notModified: false }; } catch (e) { if (e?.statusCode === 304) return { ok: true, notModified: true }; throw e; }
     });
 
     return {
       ping: () => use((d) => d.ping()).then(() => true),
       info: () => use((d) => d.info()),
       version: () => use((d) => d.version()),
-      df: () => use((d) => d.df()),
+      df: () => long((d) => d.df()),
       listContainers: (o = {}) => use((d) => d.listContainers({ all: true, ...o })),
       inspect: (id) => use(() => ctr(id).inspect()),
       stats: (id, { signal } = {}) => use(() => ctr(id).stats(withSignal({ stream: false }, signal))),
-      start: lifecycle('start'), stop: lifecycle('stop'), restart: lifecycle('restart'), pause: lifecycle('pause'), unpause: lifecycle('unpause'),
+      start: lifecycle('start'), stop: lifecycle('stop', long), restart: lifecycle('restart', long), pause: lifecycle('pause'), unpause: lifecycle('unpause'),
       rename: (id, name) => use(() => ctr(id).rename({ name: assertId(name) })).then(() => ({ ok: true })),
-      remove: (id, { force = false, removeVolumes = false } = {}) => use(() => ctr(id).remove({ force: !!force, v: !!removeVolumes })).then(() => ({ ok: true })),
+      remove: (id, { force = false, removeVolumes = false } = {}) => long((d) => ctr(id, d).remove({ force: !!force, v: !!removeVolumes })).then(() => ({ ok: true })),
       listImages: (o = {}) => use((d) => d.listImages({ all: false, ...o })),
-      removeImage: (id, { force = false } = {}) => use((d) => d.getImage(assertImage(id)).remove({ force: !!force })),
+      removeImage: (id, { force = false } = {}) => long((d) => d.getImage(assertImage(id)).remove({ force: !!force })),
       listVolumes: () => use((d) => d.listVolumes()),
       /** Supprime un volume nommé ; Docker refuse (409) s'il est utilisé par un conteneur et `force` n'y change rien. */
-      removeVolume: (name, { force = false } = {}) => use((d) => d.getVolume(assertId(name)).remove({ force: !!force })),
+      removeVolume: (name, { force = false } = {}) => long((d) => d.getVolume(assertId(name)).remove({ force: !!force })),
       listNetworks: () => use((d) => d.listNetworks()),
-      pruneImages: ({ all = false } = {}) => use((d) => d.pruneImages({ filters: { dangling: [all ? 'false' : 'true'] } })),
-      pruneVolumes: () => use((d) => d.pruneVolumes()),
-      pruneNetworks: () => use((d) => d.pruneNetworks()),
+      /** `olderThanHours` : ne supprime que les images construites avant ce délai (filtre Docker `until`). */
+      pruneImages: ({ all = false, olderThanHours = 0 } = {}) => long((d) => d.pruneImages({ filters: {
+        dangling: [all ? 'false' : 'true'], ...(Number.isInteger(olderThanHours) && olderThanHours > 0 ? { until: [`${olderThanHours}h`] } : {}),
+      } })),
+      pruneVolumes: () => long((d) => d.pruneVolumes()),
+      pruneNetworks: () => long((d) => d.pruneNetworks()),
 
       // ── Déploiement (génériques : la validation métier reste dans le module) ──
       inspectImage: (ref) => use((d) => d.getImage(assertImage(ref)).inspect()),

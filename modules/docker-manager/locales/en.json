@@ -40,7 +40,8 @@
     "version": "Docker {{version}}",
     "resources": "{{cpus}} CPU · {{mem}}",
     "prune": "Clean up dangling images",
-    "unreachable": "Docker host unreachable: {{reason}}"
+    "unreachable": "Docker host unreachable: {{reason}}",
+    "autoprune": "Automatic cleanup"
   },
   "widget": {
     "engine": "Docker {{version}}",
@@ -169,7 +170,8 @@
     "confirm": "Clean up",
     "nothing": "Nothing to clean up.",
     "estimate": "{{count}} item(s) to remove, about {{size}} reclaimed.",
-    "estimateApprox": "{{count}} image(s) to remove, up to {{size}} (estimate: shared layers are counted once per image)."
+    "estimateApprox": "{{count}} image(s) to remove, up to {{size}} (estimate: shared layers are counted once per image).",
+    "running": "Cleanup in progress: this can take several minutes."
   },
   "settings": {
     "type_ssh": "SSH (recommended for a remote host)",
@@ -273,7 +275,8 @@
     "swarm-node-down": "Swarm node down",
     "swarm-node-recovered": "Swarm node recovered",
     "swarm-service-degraded": "Swarm service degraded",
-    "swarm-service-recovered": "Swarm service recovered"
+    "swarm-service-recovered": "Swarm service recovered",
+    "prune-failed": "Image cleanup failed"
   },
   "deploy": {
     "button": "+ Deploy",
@@ -367,7 +370,8 @@
       "{{name}} ({{restarts}} restarts in {{windowMin}} min)",
       "{{name}}"
     ],
-    "prune-done": "{{kind}}"
+    "prune-done": "{{kind}}",
+    "prune-failed": "{{reason}}"
   },
   "eventActions": {
     "container.start": "Started container {{target}}",
@@ -387,7 +391,8 @@
     "prune.networks": "Network prune ({{target}})",
     "deploy.container": "Deployed container {{target}}",
     "deploy.stack": "Deployed stack {{target}}",
-    "reveal-env": "Viewed environment variables of {{target}}"
+    "reveal-env": "Viewed environment variables of {{target}}",
+    "autoprune.configure": "Automatic cleanup setting ({{target}})"
   },
   "swarm": {
     "typeName": "Retype “{{name}}” to confirm",
@@ -523,5 +528,21 @@
       "removeTitle": "Remove {{name}}",
       "removeWarning": "Docker may refuse to remove an item used by a service."
     }
+  },
+  "autoprune": {
+    "title": "Automatic image cleanup",
+    "mode": "Images to delete",
+    "mode_off": "Disabled",
+    "mode_dangling": "Dangling (untagged)",
+    "mode_unused": "All unused (dangling included)",
+    "intervalHours": "Frequency (hours, 6 to 720)",
+    "minAgeDays": "Minimum image age (days since it was built)",
+    "unusedWarning": "Every image without a container will be deleted, including an older version kept for rollback or a locally built image.",
+    "targetChanged": "This instance now points to another host: cleanup is paused until you save again.",
+    "never": "Never run.",
+    "lastOk": "Last run on {{date}}: {{count}} item(s) deleted, {{size}} reclaimed.",
+    "lastFail": "Last run on {{date}}: failed ({{reason}}).",
+    "running": "Running…",
+    "adminOnly": "Only administrators can change this setting."
   }
 }

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InstancePicker, StatusDot, useAuthRole, useInstances, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
 import InspectorDrawer from './components/InspectorDrawer';
 import PruneDialog from './components/PruneDialog';
+import AutoPruneDialog from './components/AutoPruneDialog';
 import DeployDrawer from './components/DeployDrawer';
 import EditDrawer from './components/EditDrawer';
 import Containers from './tabs/Containers';
@@ -26,6 +27,8 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
   const [logLive, setLogLive] = useState(false);
   const [inspected, setInspected] = useState<Ctr | null>(null);
   const [pruning, setPruning] = useState(false);
+  const [autoPrune, setAutoPrune] = useState(false);
+  const closeAutoPrune = useCallback(() => setAutoPrune(false), []); // stable : le dialogue ne reprend pas le focus à chaque collecte
   const [deploying, setDeploying] = useState(false);
   const [editing, setEditing] = useState<Ctr | null>(null);
   useEffect(() => { setLogTarget(null); setInspected(null); setEditing(null); }, [instanceId]);
@@ -44,6 +47,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
         <span className="ml-auto flex gap-2">
           <Button data-testid="dm-deploy" disabled={!canAct || !snapshot || snapshot.status === 'down'} onClick={() => setDeploying(true)}>{t('deploy.button')}</Button>
           <Button data-testid="dm-prune" disabled={!canAct || !snapshot || snapshot.status === 'down'} onClick={() => setPruning(true)}>{t('header.prune')}{unused ? ` (${unused})` : ''}</Button>
+          <Button data-testid="dm-autoprune" disabled={!canAct} onClick={() => setAutoPrune(true)}>{t('header.autoprune')}</Button>
         </span>
       </div>
       {error && <p role="alert" className="text-sm text-hud-danger">{t('loadError')}</p>}
@@ -67,6 +71,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
       {inspected && <InspectorDrawer instanceId={instanceId} containerId={inspected.id} onClose={() => setInspected(null)} />}
       {deploying && snapshot && <DeployDrawer instanceId={instanceId} networks={snapshot.networks} onClose={() => setDeploying(false)} onDeployed={(p) => { setTab('containers'); void reload(); if (p.kind === 'stack' || p.kind === 'container') setLogTarget(null); }} />}
       {editing && snapshot && <EditDrawer key={editing.id} instanceId={instanceId} containerId={editing.id} networks={snapshot.networks} onClose={() => { setEditing(null); void reload(); }} />}
+      {autoPrune && <AutoPruneDialog instanceId={instanceId} onClose={closeAutoPrune} />}
       {pruning && <PruneDialog instanceId={instanceId} onClose={() => setPruning(false)} onDone={() => void reload()} />}
     </div>
   );

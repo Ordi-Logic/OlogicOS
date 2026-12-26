@@ -1,6 +1,6 @@
 {
   "id": "linux-host-monitor",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "apiVersion": 1,
   "collections": [{ "name": "samples", "timeField": "ts" }],
   "name": "module.name",
@@ -138,6 +138,7 @@
   ],
   "mcp": {
     "tools": [
+      { "name": "linux_host_monitor_get_security_facts", "description": "Faits de sécurité (contrat factsVersion 1) pour le module Bouclier. Lecture seule.", "handler": "getSecurityFacts", "internal": true, "readOnly": true, "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false } },
       {
         "name": "linux_host_monitor_get_host_status",
         "description": "État d'un hôte Linux : OS, noyau, uptime, CPU, RAM, disques, services systemd en échec, redémarrage requis et nombre de mises à jour en attente.",

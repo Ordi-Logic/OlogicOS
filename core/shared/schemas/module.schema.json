@@ -279,13 +279,14 @@
               "verify": {
                 "type": "array",
                 "maxItems": 8,
-                "description": "Vérification après action par le Co-Pilote : relecture par un outil en lecture seule du même module. La première variante dont `when` correspond aux arguments s'applique. `args` et `condition.value` acceptent `{instanceId}` et `{args.<nom>}`.",
+                "description": "Vérification après action par le Co-Pilote : relecture par un outil en lecture seule du même module. La première variante dont `when` correspond aux arguments s'applique. `args` et `condition.value` acceptent `{instanceId}`, `{args.<nom>}` et `{result.<nom>}` (résultat de l'action). `background: true` : l'action continue après la réponse ; en cours n'est pas un échec, et la condition décrit sa FIN (réussie ou non).",
                 "items": {
                   "type": "object",
                   "required": ["tool", "condition"],
                   "additionalProperties": false,
                   "properties": {
                     "when": { "type": "object" },
+                    "background": { "type": "boolean" },
                     "tool": { "type": "string" },
                     "args": { "type": "object" },
                     "condition": { "type": "object", "required": ["op"], "additionalProperties": false, "properties": { "path": { "type": "string" }, "op": { "enum": ["succeeds", "exists", "eq", "neq", "gt", "gte", "lt", "lte", "contains"] }, "value": { "type": ["string", "number", "boolean"] } } }

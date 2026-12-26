@@ -12,6 +12,7 @@ Contexte : `CLAUDE.md` §3. À déclarer dans `permissions` de `module.json` ; l
 | Permission | API injectée | Contrainte clé / Usage |
 | :--- | :--- | :--- |
 | `mcp:invoke` | `ctx.mcp.listTools`, `callTool` | Transmettre `role` et `modules` (`allowedModules`) ; outils admin refusés aux non-admins. |
+| `mcp:guard` | `ctx.mcp.guard({ tools, check })` | `check({ tool, instanceId })` → `null` ou `{ message }` : refuse ces outils pour cette instance à tout appelant sauf le module (Co-Pilote, `/mcp`, modules), avant approbation aussi. Erreur = refus. Ne couvre ni les routes REST ni les outils `noInstance`. Maître seulement (module non délégable). |
 | `realtime:user` | `ctx.realtime.emitToUser` | Envoi ciblé vers un utilisateur. |
 | `realtime:session` | `ctx.realtime.onClientMessage`, `onSocketDisconnect` | Gestion de session temps réel. |
 | `ssh:federate` | `ctx.federation.list`, `resolve` | Accès fédéré aux cibles SSH. |

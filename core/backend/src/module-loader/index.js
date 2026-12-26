@@ -140,7 +140,7 @@ export function semanticErrors(manifest, dirName) {
 /** Principal d'un appel `ctx.mcp` : borné par `modules` / `role` quand le module agit pour un utilisateur ou une clé. */
 export function principalFor(moduleId, o = {}) {
   return {
-    type: 'internal', name: `${moduleId}:${o.actor ?? 'system'}`,
+    type: 'internal', moduleId, name: `${moduleId}:${o.actor ?? 'system'}`,
     // Une liste explicite s'applique telle quelle : vide = aucun module, jamais « tous ».
     modules: Array.isArray(o.modules) ? o.modules : ['*'], readOnly: o.readOnly === true,
     ...(o.role ? { role: String(o.role) } : {}),
@@ -306,6 +306,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
               /** Test à blanc avant approbation : { ok } | { ok:false, message } (droits, schéma, jetons, validations de création). */
               precheck: (name, args, o = {}) => toolRuntime.precheck(principalOf(o), name, args ?? {}),
             };
+          }
+          if (perms.has('mcp:guard') && toolRuntime) {
+            /** guard({ tools, check({ tool, instanceId }) → null | { message } }) : refuse ces outils aux autres appelants. */
+            ctx.mcp = { ...ctx.mcp, guard: (spec) => toolRuntime.addGuard(manifest.id, spec) };
           }
           if (perms.has('integrations:use') && integrations) {
             /** Hub d'intégrations du cœur : notify / email.send / storage.* / list. Jamais de configuration ni de secret côté module. */

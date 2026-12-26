@@ -110,7 +110,7 @@
         "fr": "Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus et redémarrage",
         "en": "Agentless (SSH) monitoring and maintenance of Linux machines: metrics, updates, systemd services, processes and reboot"
       },
-      "version": "1.2.0",
+      "version": "1.3.0",
       "category": "system",
       "minCoreVersion": null,
       "singleton": false,
@@ -144,7 +144,7 @@
         "fr": "Assistant IA et console MCP intégrée : interroge et pilote le homelab en langage naturel via les outils MCP des modules (Ollama, OpenAI-compatible, Anthropic)",
         "en": "AI assistant and built-in MCP console: query and operate the homelab in natural language through the modules' MCP tools (Ollama, OpenAI-compatible, Anthropic)"
       },
-      "version": "1.3.0",
+      "version": "1.4.0",
       "category": "ai",
       "minCoreVersion": null,
       "singleton": false,

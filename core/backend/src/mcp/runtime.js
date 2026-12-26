@@ -195,6 +195,29 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   const validators = new Map(); // nom d'outil → fonction de validation
   let table = null;
 
+  /**
+   * Gardes d'outils (permission `mcp:guard`) : un module refuse certains outils pour certaines instances, quel que soit
+   * l'appelant (Co-Pilote, /mcp, autre module), sauf lui-même. Une garde en erreur refuse l'outil (fermé par défaut).
+   */
+  const guards = [];
+  function addGuard(moduleId, { tools, check } = {}) {
+    if (!Array.isArray(tools) || !tools.length || typeof check !== 'function') throw new Error('garde d\'outils invalide : { tools: [...], check } attendu');
+    guards.push({ moduleId, tools: new Set(tools), check });
+  }
+  async function guardRefusal(principal, name, instanceId) {
+    for (const g of guards) {
+      if (!g.tools.has(name) || (principal.type === 'internal' && principal.moduleId === g.moduleId)) continue;
+      try {
+        const r = await g.check({ tool: name, instanceId });
+        if (r?.message) return String(r.message);
+      } catch (e) {
+        log.error({ err: e.message, tool: name, guard: g.moduleId }, 'Garde d\'outil en erreur');
+        return `protection du module ${g.moduleId} indisponible : outil refusé`;
+      }
+    }
+    return null;
+  }
+
   /** Appels groupés : `instanceIds` (≤ MAX_BATCH_INSTANCES), chaque instance passe par callTool (droits, quota, satellite, audit). */
   const batchError = (tool, args) => {
     if (tool.noInstance || tool.singleton || !args || typeof args !== 'object') return null;
@@ -496,6 +519,14 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       if (!entry || entry.status !== 'loaded' || !canAccessModule(principal, args.moduleId)) return { ok: false, message: 'module introuvable' };
       const prep = await prepareCreate(principal, rr.args, { refPaths: rr.paths });
       if (prep.error) return { ok: false, message: scrub(err(prep.error), rr.values).message };
+    }
+    if (tool && !tool.noInstance) {
+      // Refus connu d'avance : aucune carte d'approbation pour un appel qui serait rejeté.
+      for (const ref of targets) {
+        const inst = await publicInstanceByRef(principal, ref, tool.moduleId);
+        const refusal = inst && await guardRefusal(principal, name, String(inst.id));
+        if (refusal) return { ok: false, message: targets.length > 1 ? `${inst.name} : ${refusal}` : refusal };
+      }
     }
     if (tool && !tool.readOnly) {
       const none = await nothingToDo(principal, tool, targets, rr.args);
@@ -815,6 +846,13 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       if (!instance.enabled) return err('instance désactivée');
     }
     if (tool.entry.status !== 'loaded') return err('module indisponible');
+    if (instance) {
+      const refusal = await guardRefusal(principal, name, String(instance.id));
+      if (refusal) {
+        audit(principal, 'core.mcp.denied', 'warning', { moduleId: tool.moduleId, instanceId: instance.id }, { tool: name, reason: 'guarded' });
+        return err(refusal);
+      }
+    }
     let routedTo = null;
     if (tool.noInstance && tool.satelliteRoute) {
       const route = await satelliteOf(principal, tool, rest);
@@ -856,7 +894,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
   }
 
   return {
-    listTools, describeTools, callTool, precheck, instanceFor, audit, invoke,
+    listTools, describeTools, callTool, precheck, instanceFor, audit, invoke, addGuard,
     resources: () => T().resources,
     visibleResources: (principal) => T().resources.filter((r) => canAccessModule(principal, r.moduleId)),
   };

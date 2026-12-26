@@ -3,7 +3,7 @@ import { providerOf } from './providers/index.js';
 import { buildCatalog, scopeOf, toLlmTools, llmSchema } from './tools.js';
 import { fitContext, fitLoop, requestCost, estimateTokens, hasRoom, resultLimit } from './context.js';
 import { compactResult, digestResult, projectResult } from './compact.js';
-import { callKey, admitsFailure, failureNotice, verifyAction, chatWithRetry, MAX_CONSECUTIVE_FAILURES } from './reliability.js';
+import { callKey, admitsFailure, failureNotice, verifyInstances, chatWithRetry, MAX_CONSECUTIVE_FAILURES } from './reliability.js';
 import { clarifyForm, clarifyNote } from './workflow/steps/clarify-step.js';
 import { planOf } from './workflow/steps/plan-step.js';
 import { buildSystemPrompt } from './prompt.js';
@@ -468,31 +468,34 @@ export async function runAgent({
     if (r.isError) return finish('error', { error: 'tool_error', message: r.message }, durationMs);
     const verification = !def.readOnly && wfs.verify && r.value?.status !== 'nothing_to_do' ? await verify(def, tc.args ?? {}, r.value) : null;
     if (!verification) return finish('ok', r.value, durationMs);
-    if (!verification.ok) unresolved.set(failureKey, tc.name);
+    // Une opération en arrière-plan sous surveillance n'est pas un échec : elle est seulement en cours.
+    if (!verification.ok && !verification.waiting) unresolved.set(failureKey, tc.name);
     part.verification = { ok: verification.ok, tool: verification.tool };
     return finish('ok', { result: r.value, verification }, durationMs);
   }
 
   /** Vérification après action (une par instance du lot) ; état non confirmé ⇒ attente programmée quand c'est possible. */
   async function verify(def, args, value) {
-    const ids = Array.isArray(args.instanceIds) ? args.instanceIds : [args.instanceId];
-    const failed = new Set((value?.results ?? []).filter((x) => x?.ok === false).map((x) => x.instanceId));
-    let outcome = null;
-    for (const instanceId of ids) {
-      if (failed.has(instanceId)) continue;
-      const one = await verifyAction({ def, args: { ...args, instanceId }, allowed, read, signal, ...wfs.verify });
-      if (one && (!outcome || !one.ok)) outcome = one;
-    }
-    if (!outcome || outcome.ok) return outcome && { ...outcome, message: 'The new state was read back and confirmed.' };
+    const outcomes = await verifyInstances({ def, args, result: value, allowed, read, signal, ...wfs.verify });
+    if (!outcomes.length) return null;
+    const { tool, background = false } = outcomes[0];
+    const pending = outcomes.filter((o) => !o.ok);
+    // Opération en arrière-plan : l'état relu (terminé, réussi ou non) est rendu au modèle.
+    const finished = background ? outcomes.filter((o) => o.ok).map(({ instanceId, state }) => ({ ...(instanceId ? { instanceId } : {}), state })) : [];
+    const report = finished.length ? { finished } : {};
+    if (!pending.length) return { ok: true, tool, ...report, message: background ? 'The operation is over. Read `finished` and report each real status: it may have failed.' : 'The new state was read back and confirmed.' };
     const wait = localTools?.get('copilot_wait_for');
-    if (wait) {
-      const scheduledWait = await wait.handler({ tool: outcome.tool, args: outcome.args, condition: outcome.condition, instruction: `Confirm the result of ${def.name} and report it to the user.` }, { allowed }).catch(() => ({ error: 'tool_error' }));
-      if (!scheduledWait?.error) {
-        scheduled = true;
-        return { ok: false, tool: outcome.tool, message: 'The expected state is NOT confirmed yet. A background wait is now active and will wake you up: say so, do not claim success, do not poll.' };
-      }
+    // En arrière-plan, chaque instance encore en cours a sa propre attente ; sinon une seule suffit.
+    const watched = [];
+    for (const o of wait ? (background ? pending : pending.slice(-1)) : []) {
+      const res = await wait.handler({ tool: o.tool, args: o.args, condition: o.condition, instruction: `Confirm the result of ${def.name} and report it to the user.` }, { allowed }).catch(() => ({ error: 'tool_error' }));
+      if (!res?.error) watched.push(o);
     }
-    return { ok: false, tool: outcome.tool, message: 'The expected state is NOT confirmed. Do not claim success: check again or tell the user.' };
+    if (!watched.length) return { ok: false, tool, ...report, message: 'The expected state is NOT confirmed. Do not claim success: check again or tell the user.' };
+    scheduled = true;
+    if (!background) return { ok: false, tool, message: 'The expected state is NOT confirmed yet. A background wait is now active and will wake you up: say so, do not claim success, do not poll.' };
+    const unwatched = pending.filter((o) => !watched.includes(o)).map((o) => o.instanceId);
+    return { ok: false, waiting: true, tool, ...report, ...(unwatched.length ? { unwatched } : {}), message: `The operation is still running in the background. A wait is active and will wake you up with the result: tell the user, end your turn, do not poll.${unwatched.length ? ' No wait could be set for the `unwatched` instances: tell the user to check them.' : ''}` };
   }
 
   // Étapes préalables du workflow (conversation interactive seulement : elles interrogent l'utilisateur).

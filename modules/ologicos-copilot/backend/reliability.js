@@ -18,14 +18,14 @@ const FAILURE_WORDS = /(échec|échou|erreur|refus|rejet|impossible|n['’]a pas
 export const admitsFailure = (text) => FAILURE_WORDS.test(String(text ?? ''));
 export const failureNotice = (list) => `[SYSTEM NOTICE: these actions did NOT succeed: ${list.join(', ')}. Your answer did not say so. Correct it now: state what failed and what remains to be done. Do not claim success.]`;
 
-/** `{instanceId}` et `{args.<nom>}` remplacés par les arguments de l'appel ; null si une référence est absente. */
-function fill(template, args) {
+/** `{instanceId}`, `{args.<nom>}` et `{result.<nom>}` remplacés par les valeurs de l'appel ; null si une référence est absente. */
+function fill(template, args, result) {
   let missing = false;
   const one = (v) => {
     if (typeof v === 'string') {
-      const whole = /^\{(instanceId|args\.[A-Za-z0-9_]+)\}$/.exec(v);
-      const get = (ref) => { const x = ref === 'instanceId' ? args.instanceId : args[ref.slice(5)]; if (x === undefined || x === null || x === '') missing = true; return x; };
-      return whole ? get(whole[1]) : v.replace(/\{(instanceId|args\.[A-Za-z0-9_]+)\}/g, (_, ref) => String(get(ref)));
+      const whole = /^\{(instanceId|(?:args|result)\.[A-Za-z0-9_]+)\}$/.exec(v);
+      const get = (ref) => { const [from, key] = ref.split('.'); const x = key === undefined ? args.instanceId : (from === 'result' ? result : args)?.[key]; if (x === undefined || x === null || x === '') missing = true; return x; };
+      return whole ? get(whole[1]) : v.replace(/\{(instanceId|(?:args|result)\.[A-Za-z0-9_]+)\}/g, (_, ref) => String(get(ref)));
     }
     if (Array.isArray(v)) return v.map(one);
     return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, one(x)])) : v;
@@ -38,12 +38,12 @@ function fill(template, args) {
  * Relit l'état après une action, d'après la déclaration `verify: [{ when, tool, args, condition }]` de l'outil (manifeste).
  * `read(tool, args)` exécute un outil en lecture seule. Retourne null si rien n'est vérifiable.
  */
-export async function verifyAction({ def, args, allowed, read, attempts = 3, delaySec = 3, signal }) {
+export async function verifyAction({ def, args, result, allowed, read, attempts = 3, delaySec = 3, signal }) {
   // Première variante dont `when` correspond aux arguments de l'appel.
   const spec = def?.verify?.find((v) => Object.entries(v.when ?? {}).every(([k, x]) => args[k] === x));
   if (!spec || !allowed.get(spec.tool)?.readOnly) return null;
-  const checkArgs = fill(spec.args ?? { instanceId: '{instanceId}' }, args);
-  const raw = fill(spec.condition ?? { op: 'succeeds' }, args);
+  const checkArgs = fill(spec.args ?? { instanceId: '{instanceId}' }, args, result);
+  const raw = fill(spec.condition ?? { op: 'succeeds' }, args, result);
   const condition = raw && normalizeCondition(raw);
   if (!checkArgs || !condition) return null;
   for (let i = 0; i < attempts; i += 1) {
@@ -51,9 +51,24 @@ export async function verifyAction({ def, args, allowed, read, attempts = 3, del
     if (signal?.aborted) break;
     let r;
     try { r = await read(spec.tool, checkArgs); } catch { r = { isError: true }; }
-    if (r.found !== false && !r.isError && conditionMet(condition, r.value)) return { ok: true, tool: spec.tool };
+    if (r.found !== false && !r.isError && conditionMet(condition, r.value)) return { ok: true, tool: spec.tool, ...(spec.background ? { background: true, state: r.value } : {}) };
   }
-  return { ok: false, tool: spec.tool, args: checkArgs, condition };
+  return { ok: false, tool: spec.tool, args: checkArgs, condition, ...(spec.background ? { background: true } : {}) };
+}
+
+/**
+ * `verifyAction` pour chaque instance visée (lot `instanceIds` : chacune avec SON résultat ; les appels en échec sont ignorés).
+ * → [{ instanceId, ok, tool, … }] des seules instances vérifiables.
+ */
+export async function verifyInstances({ args, result, ...rest }) {
+  const out = [];
+  for (const instanceId of Array.isArray(args.instanceIds) ? args.instanceIds : [args.instanceId]) {
+    const own = result?.results?.find((x) => x.instanceId === instanceId);
+    if (own?.ok === false) continue;
+    const one = await verifyAction({ ...rest, args: { ...args, instanceId }, result: own ? own.value : result });
+    if (one) out.push({ ...one, instanceId });
+  }
+  return out;
 }
 
 /**

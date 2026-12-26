@@ -12,7 +12,7 @@
 Processeur, mémoire, swap, systèmes de fichiers, interfaces réseau et historiques. Boutons **Terminal SSH** et **Redémarrer l'hôte** (confirmation en saisissant le nom de l'hôte).
 
 ### Mises à jour & paquets
-**Vérifier les MAJ**, puis installer les correctifs de sécurité, une sélection ou tout. La sortie s'affiche en direct. Un badge signale les paquets de sécurité et de noyau.
+**Vérifier les MAJ**, puis installer les correctifs de sécurité, une sélection ou tout. La sortie s'affiche en direct. Un badge signale les paquets de sécurité et de noyau. Lancée depuis le Co-Pilote, une installation longue est suivie en arrière-plan : il est réveillé à la fin et donne le résultat.
 
 ### Services systemd & journaux
 Filtre (tous, en échec, actifs), démarrer, arrêter, redémarrer, recharger, et les 50 dernières lignes du journal.

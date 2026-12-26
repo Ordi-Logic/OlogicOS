@@ -19,8 +19,9 @@ ENV NODE_ENV=production DEPLOYMENT_MODE=docker OLOGICOS_DATA_DIR=/data/ologicos 
 RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping iproute2 nmap libcap2-bin openssh-client curl ipmitool mariadb-client smbclient ca-certificates postgresql-common \
     # Clients PostgreSQL du dépôt officiel, un par version majeure : postgres-manager prend celui de la version du serveur
     # (un pg_restore plus récent envoie des réglages qu'un serveur plus ancien refuse).
+    # `env -u HOST` : le script du dépôt prendrait notre HOST=0.0.0.0 pour le nom du dépôt.
     && mkdir -p /usr/share/man/man1 /usr/share/man/man7 \
-    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && env -u HOST /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
     && apt-get install -y --no-install-recommends postgresql-client-14 postgresql-client-15 postgresql-client-16 postgresql-client-17 postgresql-client-18 postgresql-client-19 \
     && rm -rf /var/lib/apt/lists/* \
     && setcap cap_net_raw,cap_net_admin+eip "$(command -v nmap)" \

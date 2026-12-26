@@ -85,3 +85,16 @@ const runDeploy = async (kind, input, ctx) => {
 export const deployContainer = (args, ctx) => guard(() => runDeploy('container', args, ctx));
 export const deployComposeStack = (args, ctx) => guard(() => runDeploy('stack', args, ctx));
 export * from './mcp-swarm.js';
+
+/** Faits de sécurité (securityFacts v1) lus par le module Bouclier. Lecture seule. Ports publiés hors boucle locale par les conteneurs en marche. */
+export const getSecurityFacts = (_a, ctx) => guard(async () => {
+  const s = await A.snapshotFor(ctx, ctx.instance);
+  if (!s || s.status === 'down') throw new DmError('UNAVAILABLE');
+  const host = String(ctx.instance.config?.host ?? '');
+  const ports = new Map();
+  for (const c of s.containers ?? []) {
+    if (c.state !== 'running') continue;
+    for (const p of c.ports) if (p.hostPort && p.proto !== 'udp' && !['127.0.0.1', '::1'].includes(p.ip)) ports.set(p.hostPort, { port: p.hostPort, service: c.name });
+  }
+  return { factsVersion: 1, ts: Date.now(), hosts: [{ key: 'self', name: ctx.instance.name, ips: /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? [host] : [], ports: [...ports.values()] }] };
+});

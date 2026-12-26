@@ -28,7 +28,7 @@
         "fr": "Supervision et administration de moteurs Docker locaux ou distants (SSH, socket local, proxy TCP) : conteneurs, stacks Compose, logs, images, volumes et réseaux",
         "en": "Monitor and administer local or remote Docker engines (SSH, local socket, TCP proxy): containers, Compose stacks, logs, images, volumes and networks"
       },
-      "version": "1.1.1",
+      "version": "1.2.0",
       "category": "virtualization",
       "minCoreVersion": "0.24.1",
       "singleton": false,
@@ -110,7 +110,7 @@
         "fr": "Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus et redémarrage",
         "en": "Agentless (SSH) monitoring and maintenance of Linux machines: metrics, updates, systemd services, processes and reboot"
       },
-      "version": "1.3.0",
+      "version": "1.4.0",
       "category": "system",
       "minCoreVersion": null,
       "singleton": false,

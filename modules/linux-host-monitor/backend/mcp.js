@@ -155,3 +155,18 @@ export const getTopologyFacts = (_a, ctx) => guard(async () => {
   const ips = [...ipv4(ctx.instance.config?.host), ...(snap?.net ?? []).flatMap((n) => [n.ip, ...(n.ips ?? [])]).filter(Boolean).flatMap(ipv4)];
   return { factsVersion: 1, priority: 60, ts: Date.now(), devices: [{ key: 'self', role: 'server', name: snap?.hostname || ctx.instance.name, macs, ips: [...new Set(ips)], status: snap?.status === 'down' ? 'down' : snap?.status === 'degraded' ? 'degraded' : snap ? 'up' : 'unknown' }] };
 });
+
+/** Faits de sécurité (securityFacts v1) lus par le module Bouclier. Lecture seule. Aucune collecte : dernières données connues. */
+export const getSecurityFacts = (_a, ctx) => guard(async () => {
+  const snap = (await loadLatest(ctx, ctx.instance.id)) ?? null;
+  const updates = (await loadUpdates(ctx, ctx.instance.id)) ?? null;
+  // Jamais collecté : la source est « indisponible », pas « sans risque ».
+  if (!snap && !updates) throw Object.assign(new Error('x'), { code: 'UNAVAILABLE' });
+  const ipv4 = (h) => (/^\d{1,3}(\.\d{1,3}){3}$/.test(String(h ?? '')) ? [String(h)] : []);
+  const ips = [...ipv4(ctx.instance.config?.host), ...(snap?.net ?? []).flatMap((n) => [n.ip, ...(n.ips ?? [])]).flatMap(ipv4)];
+  const weaknesses = [];
+  if (updates?.security > 0) weaknesses.push({ kind: 'updates.security', host: 'self', data: { count: updates.security } });
+  else if (updates && !updates.securityKnown && updates.total > 0) weaknesses.push({ kind: 'updates.pending', host: 'self', data: { count: updates.total } });
+  if (snap?.rebootRequired === true) weaknesses.push({ kind: 'reboot.required', host: 'self' });
+  return { factsVersion: 1, ts: Date.now(), hosts: [{ key: 'self', name: snap?.hostname || ctx.instance.name, ips: [...new Set(ips)] }], weaknesses };
+});

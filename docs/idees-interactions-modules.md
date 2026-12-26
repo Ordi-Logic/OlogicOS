@@ -6,7 +6,8 @@ Règle commune : aucun import entre modules (événements, `ctx.exposure` ou `ct
 
 ## 1. Sauvegardes de bases planifiées et suivies (faite)
 - **Fait** : PostgreSQL, MySQL, MongoDB et SQL Server planifient leurs sauvegardes et émettent `<module>.backup-finished` / `backup-failed` ; le moniteur les suit avec sa source « OlogicOS » (`events:subscribe`). Rétention sauf SQL Server.
-- **Reste** : Oracle, restauration, lister les bases jamais sauvegardées, purge des `.bak` sur le serveur SQL.
+- **Restauration** : PostgreSQL restaure vers une nouvelle base et teste ses sauvegardes (1.3.0).
+- **Reste** : Oracle, restauration des autres moteurs, pastille « vérifié » dans le moniteur, lister les bases jamais sauvegardées, purge des `.bak` sur le serveur SQL.
 
 ## 2. DNS automatique à l'exposition d'un service
 - **Constat** : Traefik publie la route sans créer d'enregistrement DNS (Cloudflare ne sert qu'au certificat).

@@ -16,7 +16,12 @@ RUN if ls modules-*/*/package.json >/dev/null 2>&1; then npm install --no-save; 
 # --- 2. runtime : image légère, dépendances de production uniquement, utilisateur non-root ---
 FROM node:22-slim AS runtime
 ENV NODE_ENV=production DEPLOYMENT_MODE=docker OLOGICOS_DATA_DIR=/data/ologicos HOST=0.0.0.0 PORT=3000
-RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping iproute2 nmap libcap2-bin openssh-client curl ipmitool mariadb-client smbclient ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping iproute2 nmap libcap2-bin openssh-client curl ipmitool mariadb-client smbclient ca-certificates postgresql-common \
+    # Clients PostgreSQL du dépôt officiel, un par version majeure : postgres-manager prend celui de la version du serveur
+    # (un pg_restore plus récent envoie des réglages qu'un serveur plus ancien refuse).
+    && mkdir -p /usr/share/man/man1 /usr/share/man/man7 \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-14 postgresql-client-15 postgresql-client-16 postgresql-client-17 postgresql-client-18 postgresql-client-19 \
     && rm -rf /var/lib/apt/lists/* \
     && setcap cap_net_raw,cap_net_admin+eip "$(command -v nmap)" \
     && setcap cap_net_bind_service+ep "$(command -v node)" \

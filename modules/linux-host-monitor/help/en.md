@@ -12,7 +12,7 @@
 Processor, memory, swap, filesystems, network interfaces and history. **SSH terminal** and **Reboot host** buttons (confirmed by typing the host name).
 
 ### Updates & packages
-**Check for updates**, then install security fixes, a selection or everything. The output is shown live. A badge marks security and kernel packages.
+**Check for updates**, then install security fixes, a selection or everything. The output is shown live. A badge marks security and kernel packages. When started from the Copilot, a long installation is followed in the background: it is woken up at the end and reports the result.
 
 ### systemd services & logs
 Filter (all, failed, active), start, stop, restart, reload, and the last 50 journal lines.

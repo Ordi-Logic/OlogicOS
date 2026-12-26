@@ -1,6 +1,6 @@
 {
   "id": "linux-host-monitor",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "apiVersion": 1,
   "collections": [{ "name": "samples", "timeField": "ts" }],
   "name": "module.name",
@@ -176,6 +176,7 @@
         "description": "Installe les mises à jour de SÉCURITÉ en attente sur l'hôte (opération destructive : confirm=true obligatoire). Retourne le résumé d'exécution.",
         "handler": "applySecurityUpdates",
         "destructive": true,
+        "verify": [{"background": true, "tool": "linux_host_monitor_get_update_run", "args": {"instanceId": "{instanceId}", "runId": "{result.runId}"}, "condition": {"path": "status", "op": "neq", "value": "running"}}],
         "timeoutSec": 900,
         "inputSchema": {
           "type": "object",
@@ -195,6 +196,7 @@
         "description": "Installe TOUTES les mises à jour de paquets en attente sur l'hôte, sécurité et standard (y compris sur les gestionnaires qui ne distinguent pas la sécurité, ex. pacman). Ne redémarre pas l'hôte. Opération destructive : confirm=true obligatoire. Retourne le résumé d'exécution.",
         "handler": "applyAllUpdates",
         "destructive": true,
+        "verify": [{"background": true, "tool": "linux_host_monitor_get_update_run", "args": {"instanceId": "{instanceId}", "runId": "{result.runId}"}, "condition": {"path": "status", "op": "neq", "value": "running"}}],
         "timeoutSec": 900,
         "inputSchema": {
           "type": "object",

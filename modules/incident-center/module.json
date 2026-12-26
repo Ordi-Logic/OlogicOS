@@ -1,6 +1,6 @@
 {
   "id": "incident-center",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "apiVersion": 1,
   "name": "module.name",
   "description": "module.description",
@@ -59,7 +59,8 @@
         "handler": "getStats",
         "readOnly": true,
         "inputSchema": { "type": "object", "properties": { "days": { "type": "integer", "enum": [7, 30], "default": 7 } }, "additionalProperties": false }
-      }
+      },
+      {"name": "incident_center_end_maintenance", "description": "Clôt immédiatement une fenêtre de maintenance ouverte par incident_center_create_maintenance : les alertes reprennent.", "handler": "endMaintenance", "destructive": false, "inputSchema": {"type": "object", "required": ["maintenanceId"], "additionalProperties": false, "properties": {"maintenanceId": {"type": "string", "maxLength": 64}}}}
     ]
   },
   "ui": { "widget": { "supportsAggregate": false, "defaultMultiInstanceMode": "single", "minStackedHeight": 3 }, "workspace": {}, "settings": {}, "pocket": { "incidents": { "list": "/incidents?status=open", "ack": "/incidents/:id/ack" } } },

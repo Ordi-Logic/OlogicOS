@@ -152,11 +152,11 @@ test('maintenance immédiate : l\'alerte suivante est supprimée, sans escalade'
   assert.equal((await api('GET', '/summary')).body.suppressed, 1);
 });
 
-test('MCP : 5 outils avec drapeaux, maintenance destructive, acquittement', async () => {
+test('MCP : 6 outils avec drapeaux, maintenance destructive, acquittement', async () => {
   const { emit, client, api } = await setup();
   const c = await client();
   const tools = Object.fromEntries((await c.listTools()).tools.filter((t) => t.name.startsWith('incident_center_')).map((t) => [t.name, t]));
-  assert.deepEqual(Object.keys(tools).sort(), ['incident_center_acknowledge', 'incident_center_create_maintenance', 'incident_center_get_active', 'incident_center_get_details', 'incident_center_get_stats']);
+  assert.deepEqual(Object.keys(tools).sort(), ['incident_center_acknowledge', 'incident_center_create_maintenance', 'incident_center_end_maintenance', 'incident_center_get_active', 'incident_center_get_details', 'incident_center_get_stats']);
   assert.equal(tools.incident_center_get_active.annotations?.readOnlyHint, true);
   assert.equal(tools.incident_center_get_details.annotations?.readOnlyHint, true);
   assert.equal(tools.incident_center_create_maintenance.annotations?.destructiveHint, true);
@@ -168,6 +168,10 @@ test('MCP : 5 outils avec drapeaux, maintenance destructive, acquittement', asyn
   const ack = JSON.parse((await c.callTool({ name: 'incident_center_acknowledge', arguments: { instanceId, incidentId: act.incidents[0].id, note: 'copilot' } })).content[0].text);
   assert.equal(ack.status, 'acknowledged');
   assert.equal((await c.callTool({ name: 'incident_center_acknowledge', arguments: { instanceId, incidentId: 'nope' } })).isError, true);
+  const opened = JSON.parse((await c.callTool({ name: 'incident_center_create_maintenance', arguments: { targetModule: 'emitter', durationMinutes: 30, reason: 'test' } })).content[0].text);
+  const closed = await c.callTool({ name: 'incident_center_end_maintenance', arguments: { maintenanceId: opened.maintenanceId } });
+  assert.ok(!closed.isError, JSON.stringify(closed));
+  assert.equal((await c.callTool({ name: 'incident_center_end_maintenance', arguments: { maintenanceId: 'nope' } })).isError, true);
 });
 
 test('règles d\'alertes : routes (RBAC, validation), désactivation, anti-battement et rétablissement de bout en bout', async () => {

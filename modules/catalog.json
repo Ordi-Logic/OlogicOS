@@ -93,7 +93,7 @@
         "fr": "Console NOC : alertes dédupliquées, corrélation topologique, maintenances et escalade multi-niveaux.",
         "en": "NOC console: deduplicated alerts, topology correlation, maintenance windows and multi-level escalation."
       },
-      "version": "0.2.2",
+      "version": "0.3.0",
       "category": "operations",
       "minCoreVersion": null,
       "singleton": true,
@@ -110,7 +110,7 @@
         "fr": "Supervision et maintenance sans agent (SSH) de machines Linux : métriques, mises à jour, services systemd, processus et redémarrage",
         "en": "Agentless (SSH) monitoring and maintenance of Linux machines: metrics, updates, systemd services, processes and reboot"
       },
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "system",
       "minCoreVersion": null,
       "singleton": false,

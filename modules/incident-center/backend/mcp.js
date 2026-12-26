@@ -28,6 +28,12 @@ export const createMaintenance = (args, ctx) => guard(async () => {
   return { maintenanceId: doc.id, target, start: m.start, end: m.end };
 });
 
+export const endMaintenance = (args, ctx) => guard(async () => {
+  const r = await ctx.engine.endMaintenance(String(args.maintenanceId));
+  if (!r) throw new Error('maintenance_not_found');
+  return { maintenanceId: r.id, end: r.end };
+});
+
 export const getStats = (args, ctx) => guard(async () => ctx.engine.stats(args.days === 30 ? 30 : 7));
 
 const TIMELINE_LIMIT = 50;

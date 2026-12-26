@@ -244,6 +244,15 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
       emit('incident-center.maintenance', { maintenanceId: doc._id, kind: doc.kind, target: doc.target ?? {} }, 'info');
       return toPublic(doc);
     }),
+    /** Clôt maintenant une fenêtre ponctuelle ouverte par un outil (jamais celle d'une personne). */
+    endMaintenance: (id) => serial(async () => {
+      const m = await store.getMaintenance(id);
+      if (!m || m.kind !== 'once' || m.createdBy !== 'mcp') return null;
+      const end = at();
+      await store.saveMaintenance({ ...m, end: new Date(end).toISOString() });
+      await reconcile();
+      return { id: m._id, end: new Date(end).toISOString() };
+    }),
     maintenanceState(m) {
       const w = activeWindow(m, now());
       return w ? 'active' : nextStart(m, now()) ? 'scheduled' : m.enabled === false ? 'disabled' : 'ended';

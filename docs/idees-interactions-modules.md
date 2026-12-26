@@ -16,11 +16,9 @@ Règle commune : aucun import entre modules (événements, `ctx.exposure` ou `ct
 - **Gain** : « exposer » suffit à rendre le service joignable.
 - **Effort** : faible à moyen.
 
-## 3. Mises à jour encadrées
-- **Constat** : une mise à jour Proxmox, Linux ou Windows n'ouvre aucune fenêtre de maintenance et ne prend aucun instantané.
-- **Ajout** : instantané de la VM et fenêtre de maintenance automatique dans le Centre d'incidents.
-- **Gain** : retour arrière possible, moins d'incidents parasites.
-- **Effort** : moyen.
+## 3. Mises à jour encadrées (première version faite)
+- **Fait** : module `safe-updates` (homelab) pour les VM et conteneurs Proxmox sous Linux : instantané, fenêtre de maintenance, mise à jour, santé, retour arrière proposé. Il passe par `ctx.mcp.callTool`.
+- **Reste** : Proxmox et Windows eux-mêmes, VMware, planification et lots, contrôles applicatifs, détection du lien VM ↔ hôte, et suppression automatique des anciens instantanés.
 
 ## 4. Arrêt d'urgence ordonné
 - **Constat** : un modèle d'automatisation n'arrête qu'une VM, à configurer à la main.

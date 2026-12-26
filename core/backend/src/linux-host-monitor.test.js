@@ -321,7 +321,7 @@ test('loader réel : manifeste valide, outils MCP, secrets masqués, RBAC, doubl
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${ROOT}` } } }));
   cleanups.push(() => c.close());
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('linux_host_monitor_')).sort();
-  assert.deepEqual(names, ['linux_host_monitor_apply_all_updates', 'linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_list_processes', 'linux_host_monitor_manage_service', 'linux_host_monitor_reboot_host', 'linux_host_monitor_signal_process']);
+  assert.deepEqual(names, ['linux_host_monitor_apply_all_updates', 'linux_host_monitor_apply_security_updates', 'linux_host_monitor_check_available_updates', 'linux_host_monitor_get_host_status', 'linux_host_monitor_get_update_run', 'linux_host_monitor_list_processes', 'linux_host_monitor_manage_service', 'linux_host_monitor_reboot_host', 'linux_host_monitor_signal_process']);
 
   const mk = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'linux-host-monitor', name: 'web01', config: { instanceName: 'web01', host: '10.0.0.5', username: 'ologicos-mon', authType: 'password', password: 'SECRET-PW-1', sudoPassword: 'SECRET-SUDO-2', privateKey: 'SECRET-KEY-3' } } });
   assert.equal(mk.statusCode, 201, mk.body);
@@ -384,6 +384,21 @@ test('handlers MCP : statut, mises à jour, application (confirm), service (audi
   await assert.rejects(M.applySecurityUpdates({ confirm: false }, mctx), { message: 'CONFIRM_REQUIRED' });
   const ap = await M.applySecurityUpdates({ confirm: true }, mctx);
   assert.deepEqual([ap.ok, ap.packages, ap.code], [true, 2, 0]);
+  const done = await M.getUpdateRun({ runId: ap.runId }, mctx); // résultat relisible après la fin
+  assert.deepEqual([done.status, done.ok, done.code], ['done', true, 0]);
+  assert.equal((await M.getUpdateRun({ runId: 'autre' }, mctx)).status, 'unknown');
+  const before = w.calls.length;
+  await M.getHostStatus({ fresh: true }, mctx);
+  assert.ok(w.calls.length > before, 'fresh : nouvelle collecte');
+  const down = { ...mctx, connectors: { ssh: { exec: async () => { throw Object.assign(new Error('x'), { code: 'CONNECT' }); } } } };
+  await assert.rejects(M.getHostStatus({ fresh: true }, down), { message: 'UNAVAILABLE' }, 'jamais l’ancien relevé');
+
+  await M.checkAvailableUpdates({}, mctx);
+  const audited = w.calls.length;
+  await M.checkAvailableUpdates({}, mctx);
+  assert.equal(w.calls.length, audited, 'sans fresh : audit mémorisé');
+  await M.checkAvailableUpdates({ fresh: true }, mctx);
+  assert.ok(w.calls.length > audited, 'fresh : nouvel audit');
   await M.manageService({ serviceName: 'nginx.service', action: 'restart' }, mctx);
   assert.equal((await M.manageService({ serviceName: 'nginx.service', action: 'status' }, mctx)).active, 'active');
   assert.match((await M.manageService({ serviceName: 'nginx.service', action: 'logs', lines: 5 }, mctx)).text, /started/);

@@ -218,8 +218,8 @@ export function startApply(ctx, instance, cfg, { scope, packages, user }) {
     flush();
     emit({ seq: seq++, done: true, code, error });
     ctx.events.emit(`${EV}.update-finished`, { runId, scope, packages: names.length, code, error }, { instanceId: instance.id, severity: code === 0 ? 'info' : 'warning', persist: true });
-    st.pkgBusy = null; st.applyRun = null;
     const summary = { runId, scope, packages: names.length, code, error, ok: code === 0 && !error, tail: tail.slice(-2000) };
+    st.pkgBusy = null; st.applyRun = null; st.lastRun = summary; // relu par `get_update_run` quand l'appelant n'a pas attendu la fin
     // Ré-audit sans refresh (la liste locale vient d'être modifiée par le gestionnaire de paquets).
     try { await checkUpdates(ctx, instance, cfg, { refresh: false }); } catch { /* l'ancien cache reste marqué stale */ }
     return summary;

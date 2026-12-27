@@ -90,6 +90,17 @@ await run(() => apiFetch(url, { method: 'DELETE' }), { success: true }); // ou u
 
 Les UI sont **compilées** avec le frontend : après ajout d'un module, `npm run build -w @ologicos/frontend` (ou relancer `npm run dev`).
 
+#### Instantané rechargé sur événement : `useModuleSnapshot`
+
+```ts
+const fetch = useCallback((signal: AbortSignal) => apiFetch<Latest>(`${base(instanceId!)}/latest`, { signal }), [instanceId]);
+const { data, error, reload, mutate, lastEventAt } = useModuleSnapshot({ moduleId: 'mon-module', instanceId, fetch, events: 'mon-module.metrics' });
+```
+
+Mêmes garanties que `useLiveData`, plus un rechargement sur les événements du module (au plus un toutes les 2 s).
+Le badge « Données datant de … » s'affiche seul dans la fenêtre ou le widget ; pour une donnée lue avec `useLiveData`,
+appelez `useReportStale(stale, updatedAt)`. Déclarez `minCoreVersion` 0.37.0.
+
 ## 5. Traductions — `locales/fr.json` et `en.json`
 
 Mêmes clés dans les deux langues (testé). Les clés du manifeste (`name`, `description`, `label`) y sont résolues. Un événement `<id>.<nom>` se traduit par la clé `events.<nom>`.

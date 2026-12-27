@@ -4,6 +4,7 @@ import { Rnd } from 'react-rnd';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/ui';
+import { StaleIndicator, StaleZone } from '../components/StaleZone';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { WindowActivityContext } from '../sdk/activity';
 import { MIN_H, MIN_W, isOnDesktop, topWindowId, useWindows, type WinState } from '../store/windows';
@@ -49,6 +50,7 @@ export function Window({ win, title, icon, children }: Props) {
       style={{ zIndex: win.z, display: win.minimized || !here ? 'none' : 'block', pointerEvents: 'auto' }}
       data-testid={`window-${win.appId}`} data-module={win.moduleId}
     >
+      <StaleZone>
       <div
         role="dialog" aria-label={title} data-focused={isTop}
         className={`hud-glass-strong hud-corners animate-hud-in flex h-full w-full flex-col overflow-hidden rounded-lg border shadow-hud-window ${isTop ? 'border-hud-accent shadow-hud-glow' : 'border-hud-border'}`}
@@ -57,6 +59,7 @@ export function Window({ win, title, icon, children }: Props) {
           onContextMenu={(e) => { if (desktops.length > 1 && !win.sticky) { e.preventDefault(); setMoveMenu(true); } }}>
           <Icon name={icon} size={15} className="text-hud-primary" />
           <h2 className="flex-1 truncate text-sm font-medium tracking-wide">{title}</h2>
+          <StaleIndicator />
           <div className="win-nodrag flex items-center" role="group" aria-label={t('shell.windowControls')}>
             {helpUi && (
               <IconButton icon="help" label={t('moduleHelp.open')} aria-pressed={helpOpen} data-testid="win-help"
@@ -106,6 +109,7 @@ export function Window({ win, title, icon, children }: Props) {
           )}
         </div>
       </div>
+      </StaleZone>
     </Rnd>
   );
 }

@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../components/Icon';
+import { StaleIndicator, StaleZone } from '../../components/StaleZone';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { Button, IconButton, StatusDot } from '../../components/ui';
 import { useInstances, useModules } from '../../sdk/data';
@@ -207,6 +208,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
 
 
   return (
+    <StaleZone>
     <article
       className="group hud-glass backdrop-blur-md hud-corners flex h-full flex-col overflow-hidden rounded-lg border border-hud-border shadow-hud-glow"
       data-testid={`widget-${entry.id}`} data-display={aggregate ? 'aggregate' : effective} aria-label={label}
@@ -215,6 +217,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
       <header className={`widget-drag flex shrink-0 ${pocket ? 'flex-wrap ' : ''}items-center gap-2 border-b border-hud-border px-3 py-1.5 ${editing ? 'cursor-move bg-hud-accent/10' : ''}`}>
         <Icon name={info?.manifest?.icon ?? ui?.manifest.icon} size={14} className="text-hud-primary" />
         <h3 className="hud-label !text-hud-primary min-w-0 flex-1 truncate">{moduleName}</h3>
+        <StaleIndicator />
         <span className="flex min-w-0 shrink items-center gap-1.5 rounded border border-hud-border px-1.5 py-0.5 text-xs text-hud-text" data-testid="widget-badge">
           {shown && <StatusDot status={shown.status} label={false} />}
           <span className="truncate">{title}</span>
@@ -270,5 +273,6 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
         </div>
       )}
     </article>
+    </StaleZone>
   );
 }

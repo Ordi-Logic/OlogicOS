@@ -18,6 +18,7 @@ async function setup(env = {}) {
   await writeFile(path.join(dist, 'index.html'), '<!doctype html><title>J</title><script src="/theme-init.js"></script>');
   await writeFile(path.join(dist, 'theme-init.js'), '//t');
   await writeFile(path.join(dist, 'assets', 'app-abc123.js'), 'console.log(1)');
+  await writeFile(path.join(dist, 'assets', 'app-abc123.js.br'), 'BR');
   const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', FRONTEND_DIR: dist, SCHEDULER_ENABLED: 'false', ...env });
   return buildServer({ withDb: false, repos: memoryRepos(), config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
 }
@@ -32,6 +33,21 @@ test('le frontend compilé est servi sans JWT, avec cache adapté', async () => 
   assert.equal((await app.inject({ url: '/theme-init.js' })).statusCode, 200);
   const asset = await app.inject({ url: '/assets/app-abc123.js' });
   assert.match(asset.headers['cache-control'], /immutable/);
+  await app.close();
+});
+
+test('variantes précompressées : servies selon Accept-Encoding, avec le type et le cache du fichier d\'origine', async () => {
+  const app = await setup();
+  const plain = await app.inject({ url: '/assets/app-abc123.js' });
+  assert.equal(plain.headers['content-encoding'], undefined);
+  const br = await app.inject({ url: '/assets/app-abc123.js', headers: { 'accept-encoding': 'gzip, br' } });
+  assert.equal(br.headers['content-encoding'], 'br');
+  assert.match(br.headers['content-type'], /javascript/);
+  assert.match(br.headers['cache-control'], /immutable/);
+  assert.equal(br.body, 'BR');
+  const none = await app.inject({ url: '/theme-init.js', headers: { 'accept-encoding': 'br' } }); // pas de variante : original
+  assert.equal(none.statusCode, 200);
+  assert.equal(none.headers['content-encoding'], undefined);
   await app.close();
 });
 

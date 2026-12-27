@@ -12,7 +12,7 @@ vi.mock('../../registry', async (orig) => {
         mcp: { tools: [{ name: 'demo_get', description: 'Lire', readOnly: true }, { name: 'demo_hidden', description: 'Interne', internal: true }] },
       },
     },
-    widgets: {}, workspaces: {}, settings: {}, locales: {},
+    widgets: {}, workspaces: {}, settings: {},
     help: { '/demo/help/fr.md': async () => '## Guide de démonstration' },
   });
   return { ...real, getModuleUi: (id: string) => demo.get(id) };

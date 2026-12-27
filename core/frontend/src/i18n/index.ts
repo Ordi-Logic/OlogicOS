@@ -38,9 +38,18 @@ export function tm(moduleId: string, key: string | undefined, fallback?: string)
   return i18n.t(key, { ns: moduleNs(moduleId), defaultValue: fallback ?? key });
 }
 
+let loadLocale: (lng: Locale) => Promise<void> = async () => {};
+
+/** Chargement à la demande des traductions des modules (branché par `main.tsx`, évite un import i18n → registre). */
+export function setLocaleLoader(loader: (lng: Locale) => Promise<void>): void {
+  loadLocale = loader;
+}
+
 export async function setLanguage(lng: Locale): Promise<void> {
   localStorage.setItem(STORAGE_KEY, lng);
   document.documentElement.lang = lng;
+  // Avant le changement, pour ne jamais afficher de clé brute ; un échec (hors ligne) ne bloque pas la langue du cœur.
+  await loadLocale(lng).catch((e) => console.warn('[i18n] traductions des modules indisponibles', e));
   await i18n.changeLanguage(lng);
 }
 

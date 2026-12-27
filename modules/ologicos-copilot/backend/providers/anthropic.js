@@ -34,11 +34,18 @@ function toWire(messages) {
   return out;
 }
 
+/** Point de cache sur le dernier bloc : l'itération suivante de la boucle d'outils relit les messages au tarif du cache. */
+function withCachePoint(wire) {
+  const blocks = wire.at(-1)?.content;
+  if (blocks?.length) blocks[blocks.length - 1] = { ...blocks.at(-1), cache_control: CACHE };
+  return wire;
+}
+
 export const anthropic = {
   async chat({ ctx, config, system, messages, tools = [], signal, onText, maxTokens, jsonSchema }) {
     const body = {
       model: config.modelName, stream: true, max_tokens: maxTokens ?? 4096, temperature: config.temperature ?? 0.2,
-      system: systemBlocks(system), messages: toWire(messages),
+      system: systemBlocks(system), messages: tools.length && !jsonSchema ? withCachePoint(toWire(messages)) : toWire(messages),
       ...(tools.length ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters, ...(tools.length > 1 && t === tools[tools.length - 1] ? { cache_control: CACHE } : {}) })) } : {}),
     };
     // Sortie structurée : un outil unique imposé, dont les arguments sont la réponse.

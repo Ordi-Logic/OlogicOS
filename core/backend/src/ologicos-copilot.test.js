@@ -54,7 +54,7 @@ export async function register() {
   globalThis.__opsIdle = false;
   return { instanceHostname: async (id) => globalThis.__opsHostnames[id] ?? null, mcp: {
     restartPrecheck: async () => (globalThis.__opsIdle ? { nothingToDo: true, message: 'Already done.' } : null),
-    status: async (a, ctx) => ({ name: ctx.instance.name, host: ctx.instance.config.host, token: ctx.instance.config.token, ok: true }),
+    status: async (a, ctx) => (await globalThis.__opsGate?.(ctx.instance.name), { name: ctx.instance.name, host: ctx.instance.config.host, token: ctx.instance.config.token, ok: true }),
     restart: async (a, ctx) => { globalThis.__ops.push(['restart', ctx.instance.name]); return { restarted: ctx.instance.name }; },
     login: async (a) => { globalThis.__ops.push(['login', a.host, a.password]); return { banner: 'echo ' + a.password }; },
     touch: async (a, ctx) => { globalThis.__ops.push(['touch', ctx.instance.name]); return { touched: true }; },
@@ -2150,7 +2150,7 @@ test('contexte : Ollama reçoit num_ctx (32768 par défaut) et la date est en fi
   await done(l);
   const { body } = llmSrv.chats()[0];
   assert.equal(body.options.num_ctx, 32768);
-  assert.match(body.messages[0].content, /Session context:\nCurrent date\/time: [^\n]*$/);
+  assert.match(body.messages[0].content, /Session context:\n(?:[^\n]*\n)*Current date\/time: [^\n]*$/);
 });
 
 test('workflow : Clarifier interroge l\'utilisateur, Planifier valide, Vérifier relit l\'état', async () => {
@@ -2277,4 +2277,52 @@ test('évaluation : cas rejoués à blanc, signalement d\'une conversation, mét
   const metrics = (await w.api(w.admin, 'GET', '/metrics')).json();
   assert.equal(metrics.totals.runs, 1); assert.equal(metrics.totals.routed, 1);
   assert.equal((await w.api(w.op, 'GET', '/metrics')).statusCode, 403);
+});
+
+test('lectures d\'une même réponse en parallèle, action en barrière, résultats dans l\'ordre des appels', async () => {
+  const w = await setup();
+  const second = await w.mk('ops', 'Second', { host: 'h2', token: SECRET });
+  const log = []; let arrived = 0; let open; const both = new Promise((r) => { open = r; });
+  // Prod attend que Second ait commencé : en série, le premier appel resterait bloqué jusqu'au délai de secours.
+  globalThis.__opsGate = async (name) => {
+    log.push(`start ${name}`); arrived += 1; if (arrived === 2) open();
+    if (arrived <= 2) await Promise.race([both, sleep(2000)]);
+    if (name === 'Prod') await sleep(30);
+    log.push(`end ${name}`);
+  };
+  cleanups.push(() => { delete globalThis.__opsGate; });
+  const srv = await fakeLlm('ollama', (r) => (r.toolResults.length ? { text: 'Fait.' } : { tools: [
+    { name: 'ops_status', args: { instanceId: w.prod.id } }, { name: 'ops_status', args: { instanceId: second.id } },
+    { name: 'ops_restart', args: { instanceId: w.prod.id } }, { name: 'ops_status', args: { instanceId: second.id } },
+  ] }));
+  const inst = await w.llm(srv.url, 'ollama');
+  const l = await w.listen('op@x.io');
+  await w.chat(w.op, inst, 'État puis redémarrage');
+  const req = (await until(() => l.of('approval-required')[0])).payload;
+  assert.deepEqual(log, ['start Prod', 'start Second', 'end Second', 'end Prod'], 'lectures simultanées ; rien après l\'action tant qu\'elle attend');
+  await w.api(w.op, 'POST', `/approvals/${req.approvalId}/approve`);
+  assert.equal((await done(l)).payload.status, 'done');
+  assert.deepEqual(log.slice(4), ['start Second', 'end Second']);
+  const results = parseReq('ollama', srv.chats().at(-1).body).toolResults;
+  assert.equal(results.length, 4);
+  assert.match(results[0], /"Prod"/); assert.match(results[1], /"Second"/); assert.match(results[2], /restarted/);
+});
+
+test('Anthropic : point de cache sur le dernier message de la boucle d\'outils, jamais sur l\'appel du routeur', async () => {
+  const w = await setup();
+  const srv = await fakeLlm('anthropic', (r) => (isRouter(r) ? routeJson({ tools: ['ops_status'] })
+    : r.toolResults.length ? { text: 'OK.' } : { tools: [{ name: 'ops_status', args: { instanceId: w.prod.id } }] }));
+  const inst = await w.llm(srv.url, 'anthropic', { routingEnabled: true });
+  const l = await w.listen('op@x.io');
+  await w.chat(w.op, inst, 'État de Prod');
+  assert.equal((await done(l)).payload.status, 'done');
+  const [router, first, second] = srv.chats().map((c) => c.body);
+  const marked = (b) => b.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((x) => x.cache_control);
+  assert.equal(marked(router).length, 0);
+  assert.equal(marked(first).length, 1);
+  assert.deepEqual(marked(second).map((x) => x.type), ['tool_result']);
+  assert.equal(second.messages.at(-1).content.at(-1).cache_control.type, 'ephemeral');
+  // La partie mise en cache du système ne dépend pas des outils chargés.
+  assert.doesNotMatch(first.system[0].text, /Tools loaded for this request|Modules with tools not loaded yet/);
+  assert.match(first.system[1].text, /Tools loaded for this request: \d+/);
 });

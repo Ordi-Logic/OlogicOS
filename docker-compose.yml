@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     ports:
       - "${OLOGICOS_PORT:-3000}:3000"
+      # HTTPS de l'interface : actif une fois un certificat choisi (module Certificats > « HTTPS de l'interface »).
+      - "${OLOGICOS_HTTPS_PORT:-3443}:3443"
       # Canal des satellites (TLS, séparé de l'interface web) : à ouvrir uniquement vers les sites distants.
       - "${OLOGICOS_SATELLITE_PUBLISH_PORT:-3001}:3001"
       # Modules « serveur » (web-server, smb-server, nfs-server, ftp-server, sftp-server, ldap-server) : publiez ici les ports de vos sites, ex. "8080-8090:8080-8090" (plage autorisée : OLOGICOS_SERVER_PORT_RANGE).

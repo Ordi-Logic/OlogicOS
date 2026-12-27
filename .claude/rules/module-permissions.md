@@ -38,5 +38,8 @@ Contexte : `CLAUDE.md` §3. À déclarer dans `permissions` de `module.json` ; l
 | `storage:access` | `ctx.storage.list\|open\|transfer` | Interface de fichiers unifiée (défaut `none` pour opérateur/IA). |
 | `storage:mount` | `ctx.storageMounts.register({ list, open })` | Dossiers du module montés dans le gestionnaire de fichiers (`mount:<module>:<instance>:<id>`) avec son propre pilote. Admin seul par défaut ; jamais publiés ni partagés ; maître seulement. |
 | `net:listen` | `ctx.listeners.bind(siteId, opts)`, `bindTcp`, `bindUdp` | Partage d'écouteur HTTP/HTTPS ; TCP/UDP brut (un propriétaire par port) ; ports bornés, aucun socket direct (UDP : `udp.send`, `udp.openSession()` plafonnés). |
+| `certificates:publish` | `ctx.certificates.publish`, `remove` | Entrées `certificate` du coffre marquées au nom du module (`managedBy`) ; renouvellement propagé aux instances liées. Maître seulement. |
+| `certificates:consume` | `ctx.certificates.list`, `resolve`, `onChange` | Certificats gérés **et partagés** ; `resolve` rend la clé privée, usage backend seul. |
+| `acme:http01` | `ctx.acmeChallenge.set(token, keyAuth)`, `clear(token)` | Réponse aux défis HTTP-01 sur le port 80, avant le routage des sites ; port ouvert le temps du défi. |
 | `ssh:serve` | `ctx.sshServer.create`, `generateHostKey`, `fingerprint`, `parsePublicKey`, `publicKeyMatches` | Serveur SSH/SFTP porté par le cœur (`ssh2`) ; sockets fournis par `ctx.listeners` (`net:listen` requis) ; sous-système SFTP seulement (shell/exec/forward refusés). Pontée vers les satellites (façade locale au nœud, sans état global). |
 | `satellites:fanout` | `ctx.satellites.fanout` | Vues globales multi-sites (service maître uniquement). |

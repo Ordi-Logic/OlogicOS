@@ -23,6 +23,8 @@ const DEFAULT_LIMITS = {
   // UDP : débit par IP source (datagrammes/s), taille max d'une requête sur le port d'écoute, sessions éphémères (TFTP…).
   udpRatePerIp: 200, udpMaxRequest: 2048, maxUdpSessions: 256, udpSessionIdleMs: 30_000,
 };
+const ACME_PREFIX = '/.well-known/acme-challenge/';
+const ACME_PORT = 80;
 const DEFAULT_POLICY = { minPort: 1, maxPort: 65535, denyPorts: [27017, 27018, 5432, 3306] };
 
 /** Normalise et valide un nom d'hôte (FQDN, joker `*.x`, littéral IP). Retourne `null` si invalide. */
@@ -71,7 +73,7 @@ function proxyList(list) {
 
 const stripV6 = (ip) => (typeof ip === 'string' && ip.startsWith('::ffff:') ? ip.slice(7) : ip ?? '');
 
-export function createListenerManager({ log = console, policy = () => DEFAULT_POLICY, limits = DEFAULT_LIMITS, httpModule = http, httpsModule = https } = {}) {
+export function createListenerManager({ log = console, policy = () => DEFAULT_POLICY, limits = DEFAULT_LIMITS, httpModule = http, httpsModule = https, acmePort = ACME_PORT } = {}) {
   const lim = { ...DEFAULT_LIMITS, ...limits };
   const desired = new Map(); // owner -> spec normalisée
   const tcpDesired = new Map(); // owner -> { port, address, handler } (socket TCP brut, un propriétaire par port)
@@ -79,6 +81,7 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
   const udpSessions = new Set(); // sessions UDP éphémères ouvertes (plafonnées globalement)
   const servers = new Map(); // `${proto}:${port}` -> { server, proto, port, address, sites: Map(owner -> site), perIp: Map, state }
   const failures = new Map(); // `${owner}:${proto}` -> code
+  const challenges = new Map(); // jeton ACME HTTP-01 -> réponse attendue
 
   const pol = () => ({ ...DEFAULT_POLICY, ...(typeof policy === 'function' ? policy() : policy) });
 
@@ -183,6 +186,11 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
 
   function dispatch(entry, secure) {
     return (req, res) => {
+      // Défi ACME : avant le routage par `Host`, pour ne dépendre d'aucun site (jeton inconnu : routage normal).
+      if (!secure && entry.port === acmePort && req.method === 'GET' && req.url?.startsWith(ACME_PREFIX)) {
+        const answer = challenges.get(req.url.slice(ACME_PREFIX.length));
+        if (answer) { res.writeHead(200, { 'content-type': 'application/octet-stream', connection: 'close' }); res.end(answer); return; }
+      }
       const host = hostOf(req.headers.host);
       const site = matchSite(entry.sites, host);
       if (!site) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' }); res.end('Not found'); return; }
@@ -353,6 +361,8 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
       if (!want.has(key)) want.set(key, { proto: 'udp', port: t.port, address: t.address, sites: new Map() });
       want.get(key).sites.set(owner, { ...t, owner });
     }
+    // Défi en cours sans aucun site sur le port 80 : serveur ouvert le temps du défi.
+    if (challenges.size && !want.has(`http:${acmePort}`)) want.set(`http:${acmePort}`, { proto: 'http', port: acmePort, address: '0.0.0.0', sites: new Map() });
     for (const [key, entry] of [...servers]) {
       if (!want.has(key)) { servers.delete(key); await close(entry); }
     }
@@ -367,6 +377,7 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
         if (code) {
           servers.delete(key);
           for (const o of w.sites.keys()) failures.set(`${o}:${w.proto}`, code);
+          if (w.proto === 'http' && w.port === acmePort) failures.set('acme', code);
         }
       }
     }
@@ -429,7 +440,23 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
       for (const e of servers.values()) if (e.sites.has(owner)) for (const c of e.perIp.values()) n += c;
       return n;
     },
-    closeAll: () => serial(async () => { desired.clear(); tcpDesired.clear(); udpDesired.clear(); await reconcile(); }),
+    /** Publie la réponse d'un défi HTTP-01. Lève `ListenerError` si le port 80 ne peut pas répondre. */
+    setChallenge: (token, keyAuthorization) => serial(async () => {
+      if (!/^[A-Za-z0-9_-]{1,256}$/.test(String(token)) || !/^[A-Za-z0-9_.-]{1,600}$/.test(String(keyAuthorization))) throw new ListenerError('INVALID_INPUT');
+      const p = pol();
+      if (acmePort < p.minPort || acmePort > p.maxPort || p.denyPorts.includes(acmePort)) throw new ListenerError('PORT_DENIED');
+      for (const t of tcpDesired.values()) if (t.port === acmePort) throw new ListenerError('PORT_PROTOCOL_MISMATCH');
+      for (const d of desired.values()) if (d.httpsPort === acmePort) throw new ListenerError('PORT_PROTOCOL_MISMATCH');
+      challenges.set(String(token), String(keyAuthorization));
+      await reconcile();
+      if (!servers.get(`http:${acmePort}`)?.listening) {
+        challenges.delete(String(token));
+        await reconcile();
+        throw new ListenerError(failures.get('acme') ?? 'BIND_FAILED');
+      }
+    }),
+    clearChallenge: (token) => serial(async () => { if (challenges.delete(String(token))) await reconcile(); }),
+    closeAll: () => serial(async () => { challenges.clear(); desired.clear(); tcpDesired.clear(); udpDesired.clear(); await reconcile(); }),
     /** Ports d'écoute effectivement ouverts (diagnostic admin). */
     listening: () => [...servers.values()].filter((e) => e.listening).map((e) => ({ proto: e.proto, port: e.port, address: e.address, sites: e.sites.size })),
     /** Service limité à un module : les propriétaires sont préfixés, un module ne voit ni ne touche les sites des autres. */

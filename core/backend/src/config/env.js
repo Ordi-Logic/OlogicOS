@@ -39,6 +39,8 @@ export function loadConfig(env = process.env) {
     port: num(env.PORT, 3000),
     // Canal satellite : port TLS dédié, distinct du port web (l'espace de noms /satellite n'est jamais servi sur `port`).
     satellitePort: num(env.OLOGICOS_SATELLITE_PORT, 3001),
+    // HTTPS de l'interface (activé quand un certificat du coffre est choisi).
+    httpsPort: num(env.OLOGICOS_HTTPS_PORT, 3443),
     satelliteHost: env.OLOGICOS_SATELLITE_HOST ?? env.HOST ?? '0.0.0.0',
     satellitePublicHost: (env.OLOGICOS_SATELLITE_PUBLIC_HOST ?? '').trim(),
     satelliteTlsCert: env.OLOGICOS_SATELLITE_TLS_CERT ?? '',

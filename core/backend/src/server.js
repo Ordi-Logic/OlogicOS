@@ -111,6 +111,7 @@ import { resolvePublicKey } from './licensing/publicKey.js';
 import { licenseRoutes } from './routes/license.js';
 import { createSetupService } from './setup/service.js';
 import { launch } from './bootstrap/launcher.js';
+import { installProcessGuard } from './bootstrap/process-guard.js';
 import { createVaultService } from './vault/vaultService.js';
 import { createVaultRepo } from './vault/repo.js';
 import { createVaultAuditRepo, auditRow } from './vault/audit.js';
@@ -625,10 +626,12 @@ export function isEntryPoint(moduleUrl, argv1) {
 }
 
 if (isEntryPoint(import.meta.url, process.argv[1])) {
+  // Satellite et maître secondaire gèrent eux-mêmes leurs signaux d'arrêt.
+  const guard = installProcessGuard({ signals: !['secondary', 'satellite'].includes(process.env.OLOGICOS_ROLE) });
   try {
     if (process.env.OLOGICOS_ROLE === 'secondary') await (await import('./satellite/secondary.js')).launchSecondary({ launch, buildServer, buildSetupServer, buildStandbyServer, log: console });
     else if (process.env.OLOGICOS_ROLE === 'satellite') await (await import('./satellite/runtime.js')).launchSatellite({ log: console });
-    else await launch({ buildServer, buildSetupServer, buildStandbyServer, createNode, log: console });
+    else guard.attach(await launch({ buildServer, buildSetupServer, buildStandbyServer, createNode, log: console }));
   } catch (e) {
     console.error(`\nDémarrage impossible : ${e.message}\n`);
     process.exit(1);

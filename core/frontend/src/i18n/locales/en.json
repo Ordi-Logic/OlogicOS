@@ -244,6 +244,19 @@
     "workspace": "Application",
     "minimizedTag": "minimized"
   },
+  "search": {
+    "title": "Global search",
+    "button": "Search (Ctrl+K)",
+    "placeholder": "Instance, module, application or action…",
+    "empty": "No results.",
+    "addInstance": "Add an instance: {{name}}",
+    "kind": {
+      "instance": "Instance",
+      "module": "Module",
+      "app": "System",
+      "action": "Action"
+    }
+  },
   "launcher": {
     "showAll": "Show all modules",
     "showAllHint": "Also show modules without any instance",

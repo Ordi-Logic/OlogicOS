@@ -100,6 +100,14 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     return run;
   };
   const touched = new Map();
+  const watchers = new Set();
+  /** Prévient les consommateurs de certificats gérés (`ctx.certificates.onChange`) : id seul, jamais de contenu. */
+  const notifyManaged = (entry) => {
+    if (!entry?.managedBy) return;
+    for (const fn of watchers) {
+      try { Promise.resolve(fn({ id: entry.id })).catch((e) => log.warn?.({ err: e.message }, 'Coffre : consommateur de certificats en erreur')); } catch (e) { log.warn?.({ err: e.message }, 'Coffre : consommateur de certificats en erreur'); }
+    }
+  };
 
   const manifestOf = (moduleId) => registry.get(moduleId)?.manifest ?? null;
 
@@ -116,7 +124,7 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
       id: entry.id, label: entry.label, folder: entry.folder, type: entry.type, usernamePreview: entry.usernamePreview,
       description: entry.description, tags: entry.tags, expiresAt: entry.expiresAt, rotationReminderDays: entry.rotationReminderDays,
       accessControl: entry.accessControl, visibility: visibilityOf(entry), isOwner: a.owner, canShare: a.canShare,
-      createdBy: entry.createdBy, createdAt: entry.createdAt, updatedAt: entry.updatedAt, lastUsedAt: entry.lastUsedAt,
+      managedBy: entry.managedBy ?? null, createdBy: entry.createdBy, createdAt: entry.createdAt, updatedAt: entry.updatedAt, lastUsedAt: entry.lastUsedAt,
       canReveal: a.canReveal, canUse: a.canUse, canEdit: a.canEdit, canManageAccess: a.canManageAccess,
       usageCount,
     };
@@ -180,48 +188,118 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
       if (set.visibility !== undefined && !a.canShare) throw vaultError(403, 'VAULT_FORBIDDEN');
       if (set.visibility === 'shared' && visibilityOf(entry) !== 'shared') { set.accessControl = set.accessControl ?? structuredClone(entry.accessControl); shareDefaults(set.accessControl); }
       const linked = usersOf(await instances.list(), entry.id);
-      let rotated = [];
       if (secretPayload !== undefined) {
-        const payload = parsePayload(entry.type, secretPayload);
-        // Le nouveau secret doit rester utilisable par toutes les instances liées : vérifié AVANT d'écrire.
-        const plans = linked.map((inst) => ({ inst, config: publicFieldsFor(inst, entry, payload) }));
-        set.encryptedPayload = seal(crypto, entry.id, entry.type, payload);
-        set.usernamePreview = usernamePreviewOf(entry.type, payload);
-        set.ownerId = userId(user);
-        const saved = await repo.update(entry.id, set);
-        for (const p of plans) {
-          const patch = { updatedAt: set.updatedAt };
-          for (const [k, v] of Object.entries(p.config)) patch[`config.${k}`] = v;
-          await instances.update(p.inst._id, { set: patch, unset: {} });
-        }
-        rotated = linked;
-        return { result: view(saved, user, linked.length), rotatedFor: rotated, before: entry };
+        const saved = await writeSecret(entry, { ...set, ownerId: userId(user) }, parsePayload(entry.type, secretPayload), linked);
+        return { result: view(saved, user, linked.length), rotatedFor: linked, before: entry };
       }
       return { result: view(await repo.update(entry.id, set), user, linked.length), rotatedFor: [], before: entry };
     });
-    await hooks.changed?.(before, await repo.findById(id));
+    await afterWrite(before, await repo.findById(id), rotatedFor);
+    return result;
+  }
+
+  /** Nouveau secret : vérifié contre toutes les instances liées AVANT d'écrire, puis champs publics recopiés dans leur config. */
+  async function writeSecret(entry, set, payload, linked) {
+    const plans = linked.map((inst) => ({ inst, config: publicFieldsFor(inst, entry, payload) }));
+    const saved = await repo.update(entry.id, { ...set, encryptedPayload: seal(crypto, entry.id, entry.type, payload), usernamePreview: usernamePreviewOf(entry.type, payload) });
+    for (const p of plans) {
+      const patch = { updatedAt: set.updatedAt };
+      for (const [k, v] of Object.entries(p.config)) patch[`config.${k}`] = v;
+      await instances.update(p.inst._id, { set: patch, unset: {} });
+    }
+    return saved;
+  }
+
+  async function afterWrite(before, after, rotatedFor) {
+    await hooks.changed?.(before, after);
     if (rotatedFor.length) {
       // Hors verrou et sans bloquer la réponse : la collecte d'une instance peut durer.
       Promise.resolve(hooks.rotated?.(rotatedFor)).catch((e) => log.warn?.({ err: e.message }, 'Coffre : propagation de la rotation en erreur'));
     }
-    return result;
+    notifyManaged(after);
   }
 
   async function remove(user, id) {
+    return removeWhere(user, id, (e) => { if (!accessOf(user, e).canEdit) throw vaultError(403, 'VAULT_FORBIDDEN'); });
+  }
+
+  async function removeWhere(user, id, check) {
     const entry = await withLock(async () => {
       const e = await load(id, user);
-      if (!accessOf(user, e).canEdit) throw vaultError(403, 'VAULT_FORBIDDEN');
+      check(e);
       const usage = await getCredentialUsage(e.id);
       if (usage.length) {
-        const visible = usage.filter((u) => canAccessModule(user, u.moduleId));
+        const visible = user === null ? [] : usage.filter((u) => canAccessModule(user, u.moduleId));
         throw vaultError(409, 'CREDENTIAL_IN_USE', { usageCount: usage.length, instances: visible });
       }
       await repo.delete(e.id);
       return e;
     });
     await hooks.removed?.(entry);
+    notifyManaged(entry);
     return { ok: true };
   }
+
+  // ── Certificats gérés par un module (`ctx.certificates`) ──────────────────────────────────────────────
+
+  const ownedBy = (moduleId) => (e) => { if (e.managedBy !== moduleId || e.type !== 'certificate') throw vaultError(404, 'CREDENTIAL_NOT_FOUND'); };
+
+  /**
+   * Crée (sans `id`) ou renouvelle un certificat géré par `moduleId`. `ownerId` et `visibility` ne servent qu'à la création :
+   * les choix faits ensuite dans le coffre sont conservés. Le renouvellement se propage aux instances liées comme une rotation.
+   */
+  async function publishManaged(moduleId, { id, label, certificatePem, privateKeyPem, expiresAt = null, ownerId = null, visibility = 'shared' } = {}) {
+    const payload = parsePayload('certificate', { certificatePem, privateKeyPem });
+    const meta = parseMeta({ label, expiresAt }, { partial: false });
+    const now = new Date();
+    if (!id) {
+      const access = { allowedRoles: ['admin'], allowBlindUseForOperators: visibility === 'shared', allowedTargets: [] };
+      const newId = randomUUID();
+      const entry = {
+        id: newId, type: 'certificate', managedBy: moduleId, visibility: visibility === 'private' ? 'private' : 'shared',
+        label: meta.label, folder: '', description: '', tags: [], expiresAt: meta.expiresAt ?? null, rotationReminderDays: null,
+        usernamePreview: null, accessControl: access, encryptedPayload: seal(crypto, newId, 'certificate', payload),
+        ownerId: ownerId === null ? null : String(ownerId), createdBy: moduleId, createdAt: now, updatedAt: now, lastUsedAt: null, notified: null,
+      };
+      await repo.insert(entry);
+      await afterWrite(null, entry, []);
+      return { id: newId };
+    }
+    const { before, linked } = await withLock(async () => {
+      const entry = await load(id, null);
+      ownedBy(moduleId)(entry);
+      const users = usersOf(await instances.list(), entry.id);
+      await writeSecret(entry, { label: meta.label, expiresAt: meta.expiresAt ?? null, updatedAt: now }, payload, users);
+      return { before: entry, linked: users };
+    });
+    await afterWrite(before, await repo.findById(id), linked);
+    return { id: before.id };
+  }
+
+  const removeManaged = (moduleId, id) => removeWhere(null, id, ownedBy(moduleId));
+
+  /** Certificats gérés ET partagés (consommateurs) : métadonnées seulement. */
+  async function listManaged() {
+    return (await repo.list())
+      .filter((e) => e.managedBy && e.type === 'certificate' && visibilityOf(e) === 'shared')
+      .map((e) => ({ id: e.id, label: e.label, expiresAt: e.expiresAt, updatedAt: e.updatedAt }));
+  }
+
+  /** Contenu d'un certificat géré et partagé : usage backend seul (clé privée). */
+  async function resolveManaged(id) {
+    const entry = await load(id, null);
+    if (!entry.managedBy || entry.type !== 'certificate' || visibilityOf(entry) !== 'shared') throw vaultError(404, 'CREDENTIAL_NOT_FOUND');
+    return openEntry(entry);
+  }
+
+  /** Certificat choisi par un administrateur pour l'interface (cœur seulement) : clé privée, usage backend. */
+  async function openCertificate(id) {
+    const entry = await load(id, null);
+    if (entry.type !== 'certificate') throw vaultError(404, 'CREDENTIAL_NOT_FOUND');
+    return openEntry(entry);
+  }
+
+  const onManagedChange = (fn) => { watchers.add(fn); return () => watchers.delete(fn); };
 
   /** Déchiffre pour révélation. L'appelant (route) applique 2FA et audit. */
   async function reveal(user, id) {
@@ -295,5 +373,5 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     return out;
   }
 
-  return { withLock, list, create, update, remove, reveal, getCredentialUsage, resolveBindings, resolveInstanceConfig, assertTargets, view, load };
+  return { withLock, publishManaged, removeManaged, listManaged, resolveManaged, openCertificate, onManagedChange, list, create, update, remove, reveal, getCredentialUsage, resolveBindings, resolveInstanceConfig, assertTargets, view, load };
 }

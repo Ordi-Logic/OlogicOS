@@ -74,6 +74,7 @@ import { createAuditor } from './system/audit.js';
 import { createSettingsRepo } from './repos/settings.js';
 import { createSettingsService } from './system/settings.js';
 import { settingsRoutes } from './system/settings-routes.js';
+import { createUiHttps, uiHttpsRoutes } from './tls/ui-https.js';
 import { createNotifier } from './system/notify.js';
 import { createBackupService, createBackupState } from './backup/service.js';
 import { backupRoutes } from './backup/routes.js';
@@ -373,7 +374,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Avant les routes des modules : résout les liaisons au coffre dans leurs `test-connection`.
     if (vault && repos.vaultAudit) installTestConnectionHook(app, { vault, registry, audit: repos.vaultAudit });
     // Service d'écoute (`ctx.listeners`, permission `net:listen`) : ports bornés par OLOGICOS_SERVER_PORT_RANGE, jamais celui du cœur.
-    const listeners = createListenerManager({ log: app.log, policy: { minPort: config.serverPortRange?.min ?? 1, maxPort: config.serverPortRange?.max ?? 65535, denyPorts: [config.port, config.satellitePort, config.snmpTrapPort, 27017, 27018, 5432, 3306].filter(Boolean) } });
+    const listeners = createListenerManager({ log: app.log, policy: { minPort: config.serverPortRange?.min ?? 1, maxPort: config.serverPortRange?.max ?? 65535, denyPorts: [config.port, config.satellitePort, config.snmpTrapPort, config.httpsPort, 27017, 27018, 5432, 3306].filter(Boolean) } });
     app.addHook('onClose', async () => listeners.closeAll());
     // Identification par compte du portail (`ctx.sso`, permission `sso:portal`) : tickets à usage unique en base.
     const sso = repos.users && injectedDb ? createSsoService({ db: injectedDb, users: repos.users, groupResolver: app.groupResolver }) : null;
@@ -390,7 +391,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (setup && !secondaryNode) await moduleCatalog?.relocate(); // démarrage réel seulement (jamais un serveur de test)
     await loadModules({
       scope: node?.moduleScope ?? null,
-      moduleCatalog, deployments: createDeploymentsFacade({ deployer: instanceDeployer, registry }), exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
+      vault, moduleCatalog, deployments: createDeploymentsFacade({ deployer: instanceDeployer, registry }), exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
@@ -443,6 +444,15 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       const notifier = createNotifier({ settings, integrations: integrations.service, bus, log: app.log });
       const userAlerts = repos.users && repos.instances ? createUserAlerts({ users: repos.users, instances: repos.instances, integrations: integrations.service, settings, bus, log: app.log, groupResolver: app.groupResolver }) : null;
       app.decorate('userAlerts', userAlerts);
+      if (vault) {
+        const uiHttps = createUiHttps({ app, vault, settings, port: config.httpsPort, host: config.host, log: app.log });
+        const { changed, removed } = vaultHooks;
+        vaultHooks.changed = (before, after) => { changed?.(before, after); uiHttps.changed(after); };
+        vaultHooks.removed = (entry) => { removed?.(entry); uiHttps.changed(entry); };
+        await app.register(uiHttpsRoutes, { uiHttps, settings, vault });
+        app.addHook('onReady', async () => { uiHttps.apply(); });
+        app.addHook('onClose', async () => uiHttps.stop());
+      }
       await app.register(settingsRoutes, { settings, auditRepo: repos.audit, notifier, db: injectedDb, runtime: toolRuntime, registry });
       if (updater) await app.register(updaterRoutes, { updater });
       // Sauvegarde complète planifiée (maître actif : ce serveur n'existe que sur lui).

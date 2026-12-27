@@ -150,7 +150,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, moduleCatalog = null, deployments = null, scope = null, coreVersion = readProductVersion() }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, moduleCatalog = null, deployments = null, vault = null, scope = null, coreVersion = readProductVersion() }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -318,6 +318,21 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           if (perms.has('alerts:read') && alerts) {
             /** Politique d'alerte effective d'une instance (lecture seule, sans secret) : null si l'alerte n'est pas déclarée. */
             ctx.alerts = { resolve: (moduleId, instanceId, eventType) => alerts.resolve(moduleId, instanceId, eventType) };
+          }
+          if (vault && perms.has('certificates:publish')) {
+            /** Écrit dans le coffre des certificats marqués `managedBy` = ce module ; il ne peut toucher à aucune autre entrée. */
+            ctx.certificates = {
+              publish: (input) => vault.publishManaged(manifest.id, input),
+              remove: (id) => vault.removeManaged(manifest.id, id),
+            };
+          }
+          if (vault && perms.has('certificates:consume')) {
+            /** Certificats gérés et partagés du coffre. `resolve` rend la clé privée : usage backend seul. */
+            ctx.certificates = { ...ctx.certificates, list: () => vault.listManaged(), resolve: (id) => vault.resolveManaged(id), onChange: (fn) => vault.onManagedChange(fn) };
+          }
+          if (listeners && perms.has('acme:http01')) {
+            /** Réponses aux défis ACME HTTP-01 sur le port 80, partagé avec les sites existants. */
+            ctx.acmeChallenge = { set: (token, keyAuthorization) => listeners.setChallenge(token, keyAuthorization), clear: (token) => listeners.clearChallenge(token) };
           }
           if (perms.has('instances:read') && (listInstances || bridges?.instancesIndex)) {
             /** Index lecture seule des cibles (hôte + ports) des instances de tous les modules chargés : sans config ni secret. Sur un satellite : pont vers le maître. */

@@ -144,6 +144,12 @@ async function auth(app, { config, repos, crypto }) {
   await app.register(fastifyJwt, { secret: config.jwtSecret, sign: { expiresIn: config.accessTtl } });
   await app.register(rateLimit, { global: false });
 
+  // Connexion TLS directe (HTTPS de l'interface) : cookies `Secure` sous un nom distinct. Sous le même nom, ils empêcheraient
+  // l'accès HTTP de secours de poser les siens (un navigateur ne laisse pas HTTP écraser un cookie `Secure`).
+  const ownTls = (req) => !config.cookieSecure && req.raw.socket?.encrypted === true;
+  const cookieName = (req, name) => (ownTls(req) ? `${name}_tls` : name);
+  const cookieSecure = (req) => config.cookieSecure || ownTls(req);
+
   const signAccess = (u, sid) => app.jwt.sign({ sub: String(u._id), role: u.role, tv: u.tokenVersion, sid });
   const refreshExpiry = () => new Date(Date.now() + refreshDays() * 86_400_000);
 
@@ -152,10 +158,10 @@ async function auth(app, { config, repos, crypto }) {
     const token = randomBytes(32).toString('base64url');
     const expiresAt = refreshExpiry();
     await refreshTokens.insert({ tokenHash: sha256(token), userId, sid, expiresAt });
-    reply.setCookie(REFRESH_COOKIE, token, {
+    reply.setCookie(cookieName(reply.request, REFRESH_COOKIE), token, {
       httpOnly: true,
       sameSite: 'strict',
-      secure: config.cookieSecure,
+      secure: cookieSecure(reply.request),
       path: '/api/auth',
       expires: expiresAt,
     });
@@ -168,7 +174,7 @@ async function auth(app, { config, repos, crypto }) {
     return { accessToken: signAccess(user, sid), user: view(user) };
   });
 
-  const clearRefresh = (reply) => reply.clearCookie(REFRESH_COOKIE, { path: '/api/auth' });
+  const clearRefresh = (reply) => reply.clearCookie(cookieName(reply.request, REFRESH_COOKIE), { path: '/api/auth' });
 
   // Garde globale JWT + contrôle de tokenVersion (révocation).
   app.decorate('authenticate', async (req, reply) => {
@@ -233,7 +239,7 @@ async function auth(app, { config, repos, crypto }) {
   }
   /** Le navigateur porte-t-il une session verrouillée ? (un aller-retour OIDC silencieux ne doit pas la contourner) */
   const hasLockedSession = async (req) => {
-    const token = req.cookies?.[REFRESH_COOKIE];
+    const token = req.cookies?.[cookieName(req, REFRESH_COOKIE)];
     const row = token && refreshTokens.findByHash ? await refreshTokens.findByHash(sha256(token)) : null;
     return !!(row?.sid && await locks.modeOf(row.sid));
   };
@@ -280,7 +286,7 @@ async function auth(app, { config, repos, crypto }) {
         return reply.code(401).send({ error: 'invalid_credentials' });
       }
       if (user.twoFactor?.enabled === true) {
-        const cookie = req.cookies?.[TRUST_COOKIE];
+        const cookie = req.cookies?.[cookieName(req, TRUST_COOKIE)];
         const device = cookie && trustedDays() > 0 ? await trustedDevices.findValid(user._id, sha256hex(cookie)) : null;
         if (device) {
           await trustedDevices.touch(device.id, req.ip);
@@ -371,7 +377,7 @@ async function auth(app, { config, repos, crypto }) {
       const token = randomBytes(32).toString('hex');
       const expiresAt = new Date(Date.now() + trustedDays() * 86_400_000);
       await trustedDevices.create({ userId: user._id, tokenHash: sha256hex(token), deviceLabel: deviceLabelFromUA(req.headers['user-agent']), ipAddress: req.ip, expiresAt });
-      reply.setCookie(TRUST_COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: config.cookieSecure, path: '/api/auth', expires: expiresAt });
+      reply.setCookie(cookieName(reply.request, TRUST_COOKIE), token, { httpOnly: true, sameSite: 'strict', secure: cookieSecure(reply.request), path: '/api/auth', expires: expiresAt });
       audit(req, 'auth.trusted_device.created', { actor: user });
     }
     await users.touchLogin(user._id);
@@ -433,7 +439,7 @@ async function auth(app, { config, repos, crypto }) {
   });
 
   app.post('/api/auth/refresh', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const token = req.cookies?.[REFRESH_COOKIE];
+    const token = req.cookies?.[cookieName(req, REFRESH_COOKIE)];
     if (!token) return reply.code(401).send({ error: 'unauthorized' });
     const consumed = await refreshTokens.consume(sha256(token));
     const row = consumed?.value ?? consumed; // compat. versions du driver
@@ -450,7 +456,7 @@ async function auth(app, { config, repos, crypto }) {
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
-    const token = req.cookies?.[REFRESH_COOKIE];
+    const token = req.cookies?.[cookieName(req, REFRESH_COOKIE)];
     if (token) await refreshTokens.deleteByHash(sha256(token));
     clearRefresh(reply);
     return { ok: true };
@@ -605,7 +611,7 @@ async function auth(app, { config, repos, crypto }) {
   // ───── 2FA : enrôlement, désactivation, postes de confiance (utilisateur courant) ─────
   const noCrypto = (reply) => reply.code(503).send({ error: 'crypto_unavailable' });
   const strict = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
-  const clearTrust = (reply) => reply.clearCookie(TRUST_COOKIE, { path: '/api/auth' });
+  const clearTrust = (reply) => reply.clearCookie(cookieName(reply.request, TRUST_COOKIE), { path: '/api/auth' });
 
   // Mot de passe SMB / NTLM : hash NT chiffré sur la fiche (`user:<id>:smb`), lu par les modules via `ctx.users.getNtHash`. Jamais relu par une API.
   const smbAad = (u) => `user:${u._id}:smb`;
@@ -752,7 +758,7 @@ async function auth(app, { config, repos, crypto }) {
   });
 
   app.get('/api/auth/2fa/trusted-devices', async (req) => {
-    const current = req.cookies?.[TRUST_COOKIE];
+    const current = req.cookies?.[cookieName(req, TRUST_COOKIE)];
     const currentHash = current ? sha256hex(current) : null;
     const rows = await trustedDevices.list(req.currentUser._id);
     return rows.map(({ id, deviceLabel, ipAddress, createdAt, lastUsedAt, expiresAt, tokenHash }) => ({ id, deviceLabel, ipAddress, createdAt, lastUsedAt, expiresAt, current: !!currentHash && tokenHash === currentHash }));

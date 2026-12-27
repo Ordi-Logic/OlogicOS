@@ -281,3 +281,22 @@ test('UDP : session ignore un autre pair, port occupé = résultat, plafond de s
   assert.ok(calls - before <= 3, `acceptés: ${calls - before}`);
   await m.closeAll();
 });
+
+test('défi ACME HTTP-01 : ouvre le port seul, cohabite avec un site, se retire ensuite', async () => {
+  const port = await freePort();
+  const m = createListenerManager({ log: quiet, policy, acmePort: port });
+  const path = '/.well-known/acme-challenge/jeton_1';
+  try {
+    await m.setChallenge('jeton_1', 'jeton_1.empreinte');
+    assert.equal((await get(port, 'nimporte.test', path)).body, 'jeton_1.empreinte');
+    await m.clearChallenge('jeton_1');
+    await assert.rejects(get(port, 'nimporte.test', path), 'port refermé');
+    await m.bind('a', { hosts: ['a.test'], http: { port }, handler: reply('A') });
+    await m.setChallenge('jeton_1', 'jeton_1.empreinte');
+    assert.equal((await get(port, 'a.test', path)).body, 'jeton_1.empreinte');
+    assert.match((await get(port, 'a.test')).body, /^A\|/);
+    await m.clearChallenge('jeton_1');
+    assert.match((await get(port, 'a.test', path)).body, /^A\|/, 'jeton retiré : le site répond');
+    await assert.rejects(m.setChallenge('../x', 'y'), (e) => e.code === 'INVALID_INPUT');
+  } finally { await m.closeAll(); }
+});

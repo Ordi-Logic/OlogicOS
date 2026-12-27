@@ -69,6 +69,19 @@ Modifier le secret d'une entrée l'applique à toutes les instances liées : l'�
 jobs des instances actives sont relancés. Le nouveau secret est refusé s'il est incompatible avec une des instances liées.
 Les sessions SSH interactives déjà ouvertes ne sont pas coupées.
 
+## Certificats gérés par un module
+
+Un module peut tenir des entrées `certificate` à jour (champ `managedBy`), sans accès au reste du coffre :
+
+- `certificates:publish` → `ctx.certificates.publish({ id?, label, certificatePem, privateKeyPem, expiresAt, ownerId, visibility })`, `remove(id)`. Seules ses propres entrées ; un renouvellement se propage aux instances liées comme une rotation ; la suppression d'une entrée utilisée est refusée.
+- `certificates:consume` → `ctx.certificates.list()`, `resolve(id)`, `onChange(fn)` : entrées gérées **et partagées** seulement (`resolve` rend la clé privée, usage backend).
+
+Passer une entrée gérée en « privée » la retire des consommateurs (Traefik) ; les instances qui l'ont déjà liée la gardent.
+
+## HTTPS de l'interface
+
+Un administrateur choisit une entrée `certificate` (`PUT /api/system/https { certificateId }`, ou module Certificats). OlogicOS écoute alors aussi en HTTPS sur `OLOGICOS_HTTPS_PORT` (3443) et recharge le certificat à chaque rotation. Le port HTTP reste ouvert. Sur une connexion TLS directe, les cookies de session portent un nom distinct (`…_tls`) et sont `Secure`.
+
 ## Révélation et audit
 
 `POST /api/vault/credentials/:id/reveal` est la seule route qui renvoie un secret. La ligne d'audit est écrite avant la

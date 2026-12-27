@@ -30,6 +30,7 @@ const SCHEMA = {
       enabled: { type: 'boolean' }, apiHost: { type: 'string', maxLength: 100 }, ikey: { type: 'string', maxLength: 64 }, skey: { type: 'string', maxLength: 128 },
     } },
     ai: { type: 'object', additionalProperties: false, properties: { confirmDestructiveTools: { type: 'boolean' } } },
+    https: { type: 'object', additionalProperties: false, properties: { certificateId: { type: 'string', maxLength: 64 } } },
     modules: { type: 'object', additionalProperties: false, properties: {
       hidden: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', maxLength: 80, pattern: '^[a-z0-9][a-z0-9_-]*$' } },
     } },
@@ -63,6 +64,7 @@ export function defaultsFrom(config) {
     security: { sessionDurationHours: config.refreshTtlDays * 24, auditRetentionDays: 90, trustedDeviceDays: 30, maxIdleMinutes: 0, require2faForAdmins: false, requireTotpForVaultReveal: false, allowPublicSignup: false, passwordPolicy: { ...DEFAULT_PASSWORD_POLICY } },
     duo: { enabled: false, apiHost: '', ikey: '' },
     ai: { confirmDestructiveTools: true },
+    https: { certificateId: '' },
     modules: { hidden: [] },
     notifications: { enabled: false, channel: 'discord', minSeverity: 'critical', voipmsInstanceId: '', smsTo: '' },
     updater: { enabled: true, githubRepo: 'Ordi-Logic/OlogicOS', releaseChannel: 'stable', checkIntervalHours: 6, updateMode: 'manual', maintenanceWindow: { enabled: true, startHour: 2, endHour: 5 }, backupBeforeUpdate: true, cascadeSatellites: false },

@@ -5,7 +5,7 @@ import {
   type Connection, type Edge, type FinalConnectionState,
 } from '@xyflow/react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, Button, Icon, IconButton, inputClass, useInstances } from '@ologicos/sdk';
+import { ApiError, Button, Icon, IconButton, inputClass, useInstances, useAction } from '@ologicos/sdk';
 import { api, MODULE_ID, type NodeType, type Workflow, type WorkflowSummary, type WorkflowTrace } from '../api';
 import { defaultParams, freshId, fromFlow, ICON, MAX_EXECUTORS, MAX_NODES, newWorkflowId, nodeHeight, PALETTE, portsOf, SINGLETON, toFlow, tracedOrder, type FlowData, type FlowNode } from './model';
 import { autoLayout, freeSpot, linkProblem, NODE_W, problems } from './geometry';
@@ -50,6 +50,7 @@ function Canvas({ onClose, onLoadSpecialists }: { onClose: () => void; onLoadSpe
   const { data: instances = [] } = useInstances(MODULE_ID);
   const readOnly = !current || current.builtin;
 
+  const act = useAction();
   const refresh = useCallback(async () => { const r = await api.workflows().catch(() => null); if (r) setList(r.workflows); return r?.workflows ?? []; }, []);
   const load = useCallback(async (id: string) => {
     const r = await api.workflow(id).catch(() => null);
@@ -175,7 +176,7 @@ function Canvas({ onClose, onLoadSpecialists }: { onClose: () => void; onLoadSpe
   const remove = async () => {
     if (!current || current.builtin) return;
     if (!confirmDelete) { setConfirmDelete(true); return; }
-    await api.removeWorkflow(current.id).catch(() => undefined);
+    await act.run(() => api.removeWorkflow(current.id), { success: true });
     const l = await refresh(); await load(l[0]?.id ?? 'default');
   };
   const choose = (id: string) => { if (dirty && !window.confirm(t('workflow.discard'))) return; void load(id); };

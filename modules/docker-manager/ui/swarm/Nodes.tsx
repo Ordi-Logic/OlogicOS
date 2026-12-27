@@ -10,7 +10,7 @@ export default function Nodes({ instanceId, canAct, onChanged }: { instanceId: s
   const { items, error, loading, reload } = useSwarmList<SwarmNode>(instanceId, 'nodes', 'nodes');
   const act = useAction();
   const [del, setDel] = useState<SwarmNode | null>(null);
-  const update = (n: SwarmNode, body: object) => void act.run(() => post(`${sbase(instanceId)}/nodes/${encodeURIComponent(n.id)}/update`, body)).then((r) => { if (r) { void reload(); onChanged(); } });
+  const update = (n: SwarmNode, body: object) => void act.run(() => post(`${sbase(instanceId)}/nodes/${encodeURIComponent(n.id)}/update`, body), { success: true }).then((r) => { if (r) { void reload(); onChanged(); } });
   return (
     <div className="flex flex-col gap-2" data-testid="sw-nodes">
       {error && <p role="alert" className="text-sm text-hud-danger">{errText(t, error)}</p>}
@@ -31,7 +31,7 @@ export default function Nodes({ instanceId, canAct, onChanged }: { instanceId: s
         </div>))}
       {del && (
         <TypeConfirm title={t('swarm.node.removeTitle', { name: del.hostname })} warning={t('swarm.node.removeWarning')} expected={del.hostname ?? ''} confirmLabel={t('actions.remove')} busy={act.busy} error={act.error ? errText(t, act.error) : undefined}
-          onCancel={() => setDel(null)} onConfirm={(c) => void act.run(() => post(`${sbase(instanceId)}/nodes/${encodeURIComponent(del.id)}/remove`, { confirm: c })).then((r) => { if (r) { setDel(null); void reload(); onChanged(); } })} />)}
+          onCancel={() => setDel(null)} onConfirm={(c) => void act.run(() => post(`${sbase(instanceId)}/nodes/${encodeURIComponent(del.id)}/remove`, { confirm: c }), { success: true }).then((r) => { if (r) { setDel(null); void reload(); onChanged(); } })} />)}
     </div>
   );
 }

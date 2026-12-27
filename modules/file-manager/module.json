@@ -1,6 +1,7 @@
 {
   "id": "file-manager",
-  "version": "1.0.1",
+  "version": "1.0.2",
+  "minCoreVersion": "0.36.0",
   "apiVersion": 1,
   "name": "module.name",
   "description": "module.description",

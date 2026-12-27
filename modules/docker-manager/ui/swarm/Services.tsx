@@ -37,7 +37,7 @@ function CreateService({ instanceId, onClose, onDone }: { instanceId: string; on
   const submit = () => void act.run(() => post(`${sbase(instanceId)}/services`, {
     name: f.name.trim(), image: f.image.trim(), mode: f.mode, ...(f.mode === 'replicated' ? { replicas: Number(f.replicas) || 0 } : {}), ports: ports ?? [], env: env ?? [],
     networks: f.networks.split(',').map((x) => x.trim()).filter(Boolean), constraints: f.constraints.split('\n').map((x) => x.trim()).filter(Boolean),
-  })).then((r) => { if (r) { onDone(); onClose(); } });
+  }), { success: true }).then((r) => { if (r) { onDone(); onClose(); } });
   const L = 'flex flex-col gap-1 text-sm';
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-hud-bg/70 p-4" role="presentation" onClick={onClose}>
@@ -99,7 +99,7 @@ export default function Services({ instanceId, canAct, onChanged }: { instanceId
   const [del, setDel] = useState<SwarmService | null>(null);
   const [detail, setDetail] = useState<SwarmService | null>(null);
   const done = () => { void reload(); onChanged(); };
-  const call = (s: SwarmService, path: string, body?: object, after?: () => void) => void act.run(() => post(`${sbase(instanceId)}/services/${encodeURIComponent(s.id)}/${path}`, body)).then((r) => { if (r) { after?.(); done(); } });
+  const call = (s: SwarmService, path: string, body?: object, after?: () => void) => void act.run(() => post(`${sbase(instanceId)}/services/${encodeURIComponent(s.id)}/${path}`, body), { success: true }).then((r) => { if (r) { after?.(); done(); } });
   return (
     <div className="flex flex-col gap-2" data-testid="sw-services">
       <div className="flex justify-end"><Button data-testid="sw-svc-new" disabled={!canAct} onClick={() => setCreating(true)}>{t('swarm.service.create')}</Button></div>

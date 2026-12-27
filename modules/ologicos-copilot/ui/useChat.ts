@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { useUserEvents } from '@ologicos/sdk';
+import { useAction, useUserEvents } from '@ologicos/sdk';
 import { api, langOf, MODULE_ID, type Approval, type ConvDetail, type ConvMeta, type Msg, type Part, type PipelineStep, type Question, type ToolPart } from './api';
 
 interface Live { steps: PipelineStep[]; parts: Part[]; approvals: Approval[]; questions?: Question[]; running: boolean; runId: string | null; error: string | null; status: string | null }
@@ -135,7 +135,11 @@ export function useChat(onListChanged: () => void) {
     } finally { sending.current = false; }
   }, [onListChanged]);
 
-  const stop = useCallback(async () => { if (live.runId) await api.cancel(live.runId).catch(() => {}); }, [live.runId]);
+  const { run: cancel } = useAction();
+  const stop = useCallback(async () => {
+    const id = live.runId;
+    if (id) await cancel(() => api.cancel(id), { success: true });
+  }, [live.runId, cancel]);
 
   return { conv, meta, live, sendError, open, send, stop, setSendError, refreshMeta };
 }

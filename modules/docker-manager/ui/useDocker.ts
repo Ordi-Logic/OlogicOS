@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { apiFetch, ApiError, useModuleEvents, type InstanceStatus } from '@ologicos/sdk';
+import { apiFetch, useModuleEvents, type InstanceStatus } from '@ologicos/sdk';
 import type { SwarmInfo } from './swarm/useSwarm';
 
 export const MODULE = 'docker-manager';
@@ -57,16 +57,7 @@ export function useDocker(instanceId: string | undefined) {
   return { snapshot, error, reload: load, status: (snapshot?.status ?? 'unknown') as InstanceStatus };
 }
 
-/** Exécute une action serveur ; expose l'état occupé et le code d'erreur (jamais de message brut). */
-export function useAction() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
-    setBusy(true); setError(null);
-    try { return await fn(); } catch (e) { setError(e instanceof ApiError ? e.message : 'error'); return undefined; } finally { setBusy(false); }
-  }, []);
-  return { run, busy, error, clear: () => setError(null) };
-}
+export { useAction } from '@ologicos/sdk';
 export const post = <T,>(url: string, json?: unknown) => apiFetch<T>(url, { method: 'POST', json: json ?? {} });
 
 export const errText = (t: TFunction, code: string | null) => (code ? t(`errors.${code}`, { defaultValue: code }) : '');

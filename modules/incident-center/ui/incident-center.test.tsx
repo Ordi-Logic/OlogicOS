@@ -84,7 +84,7 @@ describe('Workspace', () => {
     const rows = await screen.findAllByTestId('incident-row');
     expect(rows).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Sévérité'), { target: { value: 'warning' } });
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('severity=warning')));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('severity=warning'), expect.anything()));
     fireEvent.click((await screen.findAllByTestId('incident-row'))[0]!);
     expect(await screen.findByTestId('incident-detail')).toBeInTheDocument();
     expect(await screen.findAllByTestId('timeline-entry')).toHaveLength(2);

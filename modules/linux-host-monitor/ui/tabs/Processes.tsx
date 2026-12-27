@@ -14,7 +14,7 @@ export default function Processes({ instanceId, canAct }: { instanceId: string; 
   const act = useAction();
   const load = () => apiFetch<{ processes: Proc[] }>(`${base(instanceId)}/processes?sort=${sort}&limit=20`).then((r) => { setList(r.processes); setLoadErr(null); }).catch((e: Error) => setLoadErr(e.message));
   useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [instanceId, sort]);
-  const send = () => pending && void act.run(() => post(`${base(instanceId)}/processes/${pending.p.pid}/signal`, { signal: pending.signal })).then((r) => { if (r) { setPending(null); void load(); } });
+  const send = () => pending && void act.run(() => post(`${base(instanceId)}/processes/${pending.p.pid}/signal`, { signal: pending.signal }), { success: true }).then((r) => { if (r) { setPending(null); void load(); } });
   const th = 'px-2 py-1 text-left text-xs font-normal text-hud-muted';
   return (
     <div className="flex flex-col gap-3" data-testid="lhm-processes">

@@ -22,7 +22,7 @@ export default function Services({ instanceId, canAct }: { instanceId: string; c
   useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [instanceId]);
   const shown = (list ?? []).filter((s) => (filter === 'failed' ? s.active === 'failed' : filter === 'active' ? s.active === 'active' : true));
   const showLogs = (unit: string) => void logAct.run(() => apiFetch<{ text: string }>(`${base(instanceId)}/services/${encodeURIComponent(unit)}/logs?lines=50`)).then((r) => { if (r) setLogs({ unit, text: r.text }); });
-  const doAct = () => pending && void act.run(() => post(`${base(instanceId)}/services/${encodeURIComponent(pending.unit)}/action`, { action: pending.action })).then((r) => { if (r) { setPending(null); void load(); } });
+  const doAct = () => pending && void act.run(() => post(`${base(instanceId)}/services/${encodeURIComponent(pending.unit)}/action`, { action: pending.action }), { success: true }).then((r) => { if (r) { setPending(null); void load(); } });
   const th = 'px-2 py-1 text-left text-xs font-normal text-hud-muted';
 
   return (

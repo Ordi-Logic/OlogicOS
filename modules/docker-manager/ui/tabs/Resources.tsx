@@ -18,11 +18,11 @@ export default function Resources({ instanceId, snapshot, canAct, onChanged }: {
   const act = useAction();
   const removeVol = () => {
     if (!delVol) return;
-    void act.run(() => post(`${base(instanceId)}/volumes/remove`, { name: delVol.name, confirm: typed })).then((r) => { if (r) { setDelVol(null); onChanged(); } });
+    void act.run(() => post(`${base(instanceId)}/volumes/remove`, { name: delVol.name, confirm: typed }), { success: true }).then((r) => { if (r) { setDelVol(null); onChanged(); } });
   };
   const remove = () => {
     if (!del) return;
-    void act.run(() => post(`${base(instanceId)}/images/remove`, { id: del.id, force, confirm: true })).then((r) => { if (r) { setDel(null); onChanged(); } });
+    void act.run(() => post(`${base(instanceId)}/images/remove`, { id: del.id, force, confirm: true }), { success: true }).then((r) => { if (r) { setDel(null); onChanged(); } });
   };
   return (
     <div className="flex flex-col gap-3" data-testid="dm-resources">

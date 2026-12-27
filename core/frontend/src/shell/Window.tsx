@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/ui';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { WindowActivityContext } from '../sdk/activity';
 import { MIN_H, MIN_W, isOnDesktop, topWindowId, useWindows, type WinState } from '../store/windows';
 import { useDesktop } from '../store/desktop';
 import { useKiosk } from '../store/kiosk';
@@ -94,7 +95,9 @@ export function Window({ win, title, icon, children }: Props) {
                   <button className="mt-3 underline" onClick={reset}>{t('common.retry')}</button></div>
               </div>
             )}>
-              <Suspense fallback={<p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>}>{children}</Suspense>
+              <WindowActivityContext.Provider value={!win.minimized && here}>
+                <Suspense fallback={<p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>}>{children}</Suspense>
+              </WindowActivityContext.Provider>
             </ErrorBoundary>
           </div>
           {helpUi && helpOpen && (

@@ -11,7 +11,7 @@ import path from 'node:path';
 export async function registerFrontend(app, dir) {
   if (!dir || !existsSync(path.join(dir, 'index.html'))) return false;
   await app.register(fastifyStatic, {
-    root: dir, wildcard: false, index: ['index.html'],
+    root: dir, wildcard: false, index: ['index.html'], preCompressed: true, // .br / .gz écrits par le build (scripts/precompress.mjs)
     setHeaders(reply, file) {
       // Fichiers hachés par Vite : immuables. Tout le reste (index.html, theme-init.js) doit se revalider.
       reply.header('cache-control', /[\\/]assets[\\/]/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache');

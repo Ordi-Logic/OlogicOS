@@ -4,19 +4,23 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import './themes/themes.css';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
-import './i18n';
-import { registerModuleLocales } from './registry';
+import { detectLocale, setLocaleLoader } from './i18n';
+import { loadModuleLocales } from './registry';
 import App from './App';
 import { registerPwa } from './pwa/register';
 import { installRegionalFormats } from './i18n/regional';
 
-registerModuleLocales();
+setLocaleLoader(loadModuleLocales);
 registerPwa();
 installRegionalFormats();
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
-createRoot(document.getElementById('root')!).render(
+const render = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}><App /></QueryClientProvider>
   </StrictMode>,
 );
+// Les traductions des modules précèdent le premier rendu ; si elles échouent, l'interface du cœur s'affiche quand même.
+void loadModuleLocales(detectLocale())
+  .catch((e) => console.warn('[i18n] traductions des modules indisponibles', e))
+  .finally(render);

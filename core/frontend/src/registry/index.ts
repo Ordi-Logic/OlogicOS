@@ -11,7 +11,6 @@ export interface ModuleUi {
   Widget?: Lazy<WidgetProps>;
   Workspace?: Lazy<WorkspaceProps>;
   Settings?: Lazy<SettingsProps>;
-  locales: Partial<Record<Locale, object>>;
   /** Guide utilisateur (`help/{fr,en}.md`), chargé à l'ouverture du panneau d'aide. */
   help: Partial<Record<Locale, () => Promise<string>>>;
 }
@@ -21,7 +20,6 @@ export interface GlobSources {
   widgets: Record<string, Loader<WidgetProps>>;
   workspaces: Record<string, Loader<WorkspaceProps>>;
   settings: Record<string, Loader<SettingsProps>>;
-  locales: Record<string, object>;
   help?: Record<string, () => Promise<string>>;
 }
 
@@ -33,7 +31,7 @@ export function createRegistry(src: GlobSources): Map<string, ModuleUi> {
   for (const [path, manifest] of Object.entries(src.manifests)) {
     const id = idOf(path, /\/([^/]+)\/module\.json$/);
     if (!id || id.startsWith('_') || manifest?.id !== id) continue; // `_template` et manifestes incohérents ignorés
-    reg.set(id, { id, manifest, locales: {}, help: {} });
+    reg.set(id, { id, manifest, help: {} });
   }
   const attach = <P,>(table: Record<string, Loader<P>>, re: RegExp, key: 'Widget' | 'Workspace' | 'Settings') => {
     for (const [path, loader] of Object.entries(table)) {
@@ -45,11 +43,6 @@ export function createRegistry(src: GlobSources): Map<string, ModuleUi> {
   attach(src.widgets, /\/([^/]+)\/ui\/Widget\.tsx$/, 'Widget');
   attach(src.workspaces, /\/([^/]+)\/ui\/Workspace\.tsx$/, 'Workspace');
   attach(src.settings, /\/([^/]+)\/ui\/Settings\.tsx$/, 'Settings');
-  for (const [path, bundle] of Object.entries(src.locales)) {
-    const m = /\/([^/]+)\/locales\/(fr|en)\.json$/.exec(path);
-    const entry = m ? reg.get(m[1]!) : undefined;
-    if (entry && m) entry.locales[m[2] as Locale] = bundle;
-  }
   for (const [path, loader] of Object.entries(src.help ?? {})) {
     const m = /\/([^/]+)\/help\/(fr|en)\.md$/.exec(path);
     const entry = m ? reg.get(m[1]!) : undefined;
@@ -87,12 +80,6 @@ export const registry = createRegistry({
     ...import.meta.glob<{ default: ComponentType<SettingsProps> }>('@modules-pro/[!_]*/ui/Settings.tsx'),
     ...import.meta.glob<{ default: ComponentType<SettingsProps> }>('@modules-enterprise/[!_]*/ui/Settings.tsx'),
   } as GlobSources['settings'],
-  locales: {
-    ...import.meta.glob<object>('@modules/[!_]*/locales/*.json', { eager: true, import: 'default' }),
-    ...import.meta.glob<object>('@modules-homelab/[!_]*/locales/*.json', { eager: true, import: 'default' }),
-    ...import.meta.glob<object>('@modules-pro/[!_]*/locales/*.json', { eager: true, import: 'default' }),
-    ...import.meta.glob<object>('@modules-enterprise/[!_]*/locales/*.json', { eager: true, import: 'default' }),
-  },
   help: {
     ...import.meta.glob<string>('@modules/[!_]*/help/*.md', { query: '?raw', import: 'default' }),
     ...import.meta.glob<string>('@modules-homelab/[!_]*/help/*.md', { query: '?raw', import: 'default' }),
@@ -101,9 +88,19 @@ export const registry = createRegistry({
   },
 });
 
-/** Fusionne les traductions des modules dans i18next (espace `mod:<id>`). */
-export function registerModuleLocales(reg: Map<string, ModuleUi> = registry): void {
-  for (const ui of reg.values()) for (const [lng, bundle] of Object.entries(ui.locales)) addModuleLocale(ui.id, lng as Locale, bundle);
+// Traductions : un fichier par langue (`locales.fr.ts`, `locales.en.ts`), seul celui de la langue active est téléchargé.
+const localeBundles: Record<Locale, () => Promise<{ default: Record<string, object> }>> = {
+  fr: () => import('./locales.fr'),
+  en: () => import('./locales.en'),
+};
+
+/** Fusionne les traductions des modules pour une langue dans i18next (espace `mod:<id>`). */
+export async function loadModuleLocales(lng: Locale, reg: Map<string, ModuleUi> = registry): Promise<void> {
+  const { default: bundles } = await localeBundles[lng]();
+  for (const [path, bundle] of Object.entries(bundles)) {
+    const id = idOf(path, /\/([^/]+)\/locales\/(?:fr|en)\.json$/);
+    if (id && reg.has(id)) addModuleLocale(id, lng, bundle);
+  }
 }
 
 export const hasHelp = (ui: ModuleUi | undefined): boolean => !!ui && Object.keys(ui.help).length > 0;

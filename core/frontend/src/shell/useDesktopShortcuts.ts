@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { useDesktop } from '../store/desktop';
+import { useKiosk } from '../store/kiosk';
+import { useSearchPalette } from './search/store';
 import { lockSession, useAuth } from '../auth/session';
 
 /** Lit la combinaison : `Ctrl+Alt+←/→` (cyclique) ou `Ctrl+Alt+1..8`. Basé sur `code` : indépendant de la disposition AZERTY/QWERTY. */
@@ -14,6 +16,11 @@ export function shortcutTarget(e: Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'sh
 /** `Ctrl+Alt+L` : verrouiller la session. */
 export const isLockShortcut = (e: Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'code'>) => e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyL';
 
+/** `Ctrl+K` / `Cmd+K` : recherche globale. */
+export const isSearchShortcut = (e: Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'key'>) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+/** Zones où Ctrl+K appartient à l'application : terminal et éditeurs de code. */
+const OWN_KEYS = '.xterm, .cm-editor, .monaco-editor';
+
 /** Raccourcis de navigation entre bureaux. Désactivés dans un terminal (xterm capture les touches). */
 export function useDesktopShortcuts(): void {
   useEffect(() => {
@@ -22,6 +29,15 @@ export function useDesktopShortcuts(): void {
       if (isLockShortcut(e) && !useAuth.getState().lock) {
         e.preventDefault();
         void lockSession('screen').catch((err) => console.warn('[lock] verrouillage impossible', err));
+        return;
+      }
+      if (isSearchShortcut(e)) {
+        // `defaultPrevented` : une application au premier plan a déjà pris ce raccourci pour sa propre recherche.
+        if (e.defaultPrevented || useAuth.getState().lock || useKiosk.getState().active) return;
+        if (e.target instanceof Element && e.target.closest(OWN_KEYS)) return;
+        e.preventDefault();
+        const { open, setOpen } = useSearchPalette.getState();
+        setOpen(!open);
         return;
       }
       const target = shortcutTarget(e);

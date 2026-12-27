@@ -13,6 +13,7 @@ import { useDesktop } from '../store/desktop';
 import { useKiosk } from '../store/kiosk';
 import { useAuth } from '../auth/session';
 import { KioskOverlay } from './kiosk/KioskOverlay';
+import { CommandPalette } from './search/CommandPalette';
 import { useDesktopShortcuts } from './useDesktopShortcuts';
 import { useDesktopAlertsFeed } from './widgets/useDesktopAlerts';
 
@@ -51,6 +52,7 @@ export function Desktop() {
       {kioskActive ? <KioskOverlay /> : <TopBar />}
       {(!kioskActive || (chromeVisible && !kioskLocked)) && <Dock />}
       {!kioskActive && <SupportButton />}
+      {!kioskActive && <CommandPalette />}
       <Toasts />
     </div>
   );

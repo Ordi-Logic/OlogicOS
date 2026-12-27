@@ -10,8 +10,8 @@ import { useNotifications } from '../../store/notifications';
 import { useWindows } from '../../store/windows';
 import { MAX_WIDGETS, useDesktop } from '../../store/desktop';
 import { POCKET_GROUPS, groupOf } from '../pocket/model';
+import { canSeeApp, norm } from '../search/entries';
 
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const SYSTEM = '__system';
 const FAVORITES = '__favorites';
 const favKey = (e: Pick<Entry, 'kind' | 'id'>) => `${e.kind}:${e.id}`;
@@ -46,7 +46,6 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
   const { t } = useTranslation();
   const { data: modules = [] } = useModules();
   const { data: instances = [], isSuccess: instancesLoaded } = useInstances();
-  const isAdmin = useAuth((s) => s.user?.role === 'admin');
   const role = useAuth((s) => s.user?.role);
   const openWindow = useWindows((s) => s.open);
   const favorites = useAuth((s) => s.user?.launcherFavorites ?? NONE);
@@ -87,12 +86,12 @@ export function AppLauncherMenu({ open, onClose, triggerRef }: Props) {
         instances: instances.filter((i) => i.moduleId === m.id).length, hasWorkspace: !!ui?.Workspace, canPin: !!ui?.Widget,
       };
     });
-    const core = CORE_APPS.filter((a) => a.id !== 'instances' && (!a.adminOnly || isAdmin) && (!a.roles || (!!role && a.roles.includes(role)))).map<Entry>((a) => ({
+    const core = CORE_APPS.filter((a) => a.id !== 'instances' && canSeeApp(a, role)).map<Entry>((a) => ({
       id: a.id, kind: 'core', name: t(`apps.${a.id}`), description: t(`launcher.coreApps.${a.id}`, { defaultValue: '' }), icon: a.icon,
       category: SYSTEM, categoryLabel: t('launcher.system'), instances: 0, hasWorkspace: true, canPin: false,
     }));
     return [...mods.sort((a, b) => a.name.localeCompare(b.name)), ...core];
-  }, [modules, instances, instancesLoaded, showAll, isAdmin, role, t]);
+  }, [modules, instances, instancesLoaded, showAll, role, t]);
 
   const categories = useMemo(() => POCKET_GROUPS.filter((g) => entries.some((e) => e.category === g)), [entries]);
   const q = norm(query.trim());

@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { useConnection } from '../sdk/socket';
 import { useDesktop } from '../store/desktop';
 import { useNotifications } from '../store/notifications';
+import { useSearchPalette } from './search/store';
 import { NotificationList } from './NotificationList';
 import { LOCALES } from '../i18n';
 import { VIEWPORT_PREFS, useViewportPref } from '../hooks/useViewportMode';
@@ -58,6 +59,10 @@ export function TopBar() {
         <span className={`${barBtn} ${connected ? 'text-hud-ok' : 'text-hud-danger'}`} role="img" title={connected ? t('shell.connected') : t('shell.disconnected')} aria-label={connected ? t('shell.connected') : t('shell.disconnected')} data-connected={connected}>
           <Icon name="wifi" size={16} />
         </span>
+
+        <button className={barBtn} aria-label={t('search.title')} title={t('search.button')} data-testid="search-open" onClick={() => useSearchPalette.getState().setOpen(true)}>
+          <Icon name="search" size={16} />
+        </button>
 
         {upd?.updateAvailable && upd.latest && (
           <button className={`${barBtn} ${upd.latest.kind === 'major' ? 'text-hud-warn' : 'text-hud-primary'}`} data-testid="update-badge" data-kind={upd.latest.kind}

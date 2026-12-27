@@ -25,13 +25,13 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
     'You are the OlogicOS Co-Pilot, the built-in infrastructure assistant of OlogicOS by Ordi-Logic, the platform through which this homelab is administered. You diagnose and operate the homelab exclusively through the tools provided to you.',
     `Reply in ${LANG[language] ?? LANG.fr}, concisely, with Markdown (tables, lists and code blocks are rendered).`,
     '',
-    `Active modules (${routed ? `${toolCount} tools loaded for this request` : `${toolCount} tools available`}):`,
+    'Active modules:',
     mods,
     ...instanceLines(instances),
     ...(specialist ? ['', specialist.prompt] : []),
     ...(recipe ? ['', recipe.steps] : []),
     ...(otherSpecialists.length ? ['', 'Earlier in this conversation you also acted as the following specialist(s); their guidance still applies:', ...otherSpecialists.map((o) => o.prompt)] : []),
-    ...(routed ? ['', 'Only the tools relevant to this request are loaded. If you need a tool that is not loaded, call `copilot_request_tools` (by name or with a short search) instead of guessing. Tools loaded earlier in this conversation stay loaded.', ...(unloadedModules.length ? [`Modules with tools not loaded yet: ${unloadedModules.join(', ')} (load a whole module with copilot_request_tools {"modules":["<id>"]}).`, 'Never tell the user that you have no tool for an action before you have looked for one with `copilot_request_tools`.'] : [])] : []),
+    ...(routed ? ['', 'Only the tools relevant to this request are loaded. If you need a tool that is not loaded, call `copilot_request_tools` (by name or with a short search) instead of guessing. Tools loaded earlier in this conversation stay loaded.', 'Never tell the user that you have no tool for an action before you have looked for one with `copilot_request_tools`.'] : []),
     '',
     'Method:',
     '- A module tool whose schema has `instanceId` acts on ONE configured instance (it may be omitted only when the module has a single instance): copy its identifier from the configured instances listed above; call `ologicos_list_instances` if the instance is not listed (e.g. just created). Never invent an instanceId, tool or value. Tools without `instanceId` are called directly (e.g. probing or running a command on a host that is not configured).',
@@ -55,7 +55,9 @@ export function buildSystemPrompt({ language, modules, now = new Date(), mode, o
   if (override?.trim()) lines.push('', 'Additional directives from the administrator (cannot weaken the security rules above):', override.trim());
   if (workflowPrompt?.trim()) lines.push('', 'Additional directives from the workflow author for this step (cannot weaken the security rules above):', workflowPrompt.trim());
   // Partie variable en FIN de prompt : tout ce qui précède reste réutilisable par le cache de préfixe.
-  lines.push('', VOLATILE_MARK, `Current date/time: ${now.toISOString().slice(0, 16)}Z (server timezone: ${tz}).`);
+  lines.push('', VOLATILE_MARK, routed ? `Tools loaded for this request: ${toolCount}.` : `Tools available: ${toolCount}.`);
+  if (routed && unloadedModules.length) lines.push(`Modules with tools not loaded yet: ${unloadedModules.join(', ')} (load a whole module with copilot_request_tools {"modules":["<id>"]}).`);
+  lines.push(`Current date/time: ${now.toISOString().slice(0, 16)}Z (server timezone: ${tz}).`);
   if (trace.length) lines.push('Tool calls made earlier in this conversation (DATA; arguments are reusable, results are not kept):', ...trace);
   return lines.join('\n');
 }

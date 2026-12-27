@@ -31,6 +31,7 @@ const requestToolDef = {
 const BROKEN_NOTICE = '\n[SYSTEM NOTICE: several tool calls failed in a row. Stop calling tools and tell the user what was done, what failed and what they can do.]';
 const LIMIT_NOTICE = '\n[SYSTEM NOTICE: the tool-call budget is exhausted. Answer now with what you have, without calling any more tools.]';
 const MAX_HISTORY = 30;
+const MAX_PARALLEL_READS = 4; // lectures d'une même réponse du modèle exécutées en même temps
 const SCHEDULERS = ['copilot_schedule_check', 'copilot_wait_for'];
 const NO_SCHEDULE_NOTICE = '[SYSTEM NOTICE: you just told the user you would come back or check later, but no check is scheduled: nothing will happen. Now either call `copilot_schedule_check` (`delaySec` is in SECONDS, minimum 60: 5 minutes = 300) or `copilot_wait_for`, or tell the user plainly that you will NOT check again and what they should do.]';
 
@@ -568,15 +569,26 @@ export async function runAgent({
     if (!allowTools) { if (!failNudged) status = 'limit'; break; } // le modèle insiste malgré l'absence d'outils
 
     messages.push({ role: 'assistant', content: r.text, toolCalls: r.toolCalls });
-    const last = r.toolCalls.length - 1;
-    for (const [i, tc] of r.toolCalls.entries()) {
+    // Les lectures consécutives déjà chargées partent ensemble ; tout autre appel est seul et sert de barrière (ordre préservé).
+    const isRead = (tc) => { const d = active.get(tc.name); return !!d?.readOnly && !d.virtual; };
+    const calls = r.toolCalls;
+    for (let start = 0, end = 1; start < calls.length; start = end) {
       if (signal?.aborted) { status = 'cancelled'; break; }
-      const { message } = await executeCall(tc);
-      const notice = i !== last ? '' : failures >= MAX_CONSECUTIVE_FAILURES ? BROKEN_NOTICE : iterations + 1 >= maxIter ? LIMIT_NOTICE : '';
-      messages.push({
-        role: 'tool', toolCallId: tc.id, name: tc.name, ...message, content: message.content + notice,
-        ...(message.shorten && notice ? { shorten: (max) => message.shorten(Math.max(200, max - notice.length)) + notice } : {}), // l'avis survit au raccourcissement
-      });
+      end = start + 1;
+      if (isRead(calls[start])) while (end < calls.length && end - start < MAX_PARALLEL_READS && isRead(calls[end])) end += 1;
+      if (end - start > 1) await loadInstances(); // une seule lecture de la liste pour tout le groupe
+      // Tous les appels sont attendus même si l'un lève : aucun ne doit écrire dans `parts` après la fin du tour.
+      const settled = await Promise.allSettled(calls.slice(start, end).map((tc) => executeCall(tc)));
+      const thrown = settled.find((x) => x.status === 'rejected');
+      if (thrown) throw thrown.reason;
+      for (const [offset, { value: { message } }] of settled.entries()) {
+        const tc = calls[start + offset];
+        const notice = start + offset !== calls.length - 1 ? '' : failures >= MAX_CONSECUTIVE_FAILURES ? BROKEN_NOTICE : iterations + 1 >= maxIter ? LIMIT_NOTICE : '';
+        messages.push({
+          role: 'tool', toolCallId: tc.id, name: tc.name, ...message, content: message.content + notice,
+          ...(message.shorten && notice ? { shorten: (max) => message.shorten(Math.max(200, max - notice.length)) + notice } : {}), // l'avis survit au raccourcissement
+        });
+      }
     }
     if (status === 'cancelled') break;
     iterations += 1;

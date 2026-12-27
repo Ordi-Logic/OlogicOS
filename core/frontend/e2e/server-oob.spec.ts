@@ -43,7 +43,7 @@ test('server-oob : dock, espace de travail, serveur injoignable, outils MCP', as
   const c = new Client({ name: 'e2e', version: '1' });
   await c.connect(new StreamableHTTPClientTransport(new URL(`${BACKEND}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${MCP_KEY}` } } }));
   const names = (await c.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('server_oob_')).sort();
-  expect(names).toEqual(['server_oob_get_telemetry', 'server_oob_get_topology_facts', 'server_oob_power_action', 'server_oob_read_sel_logs', 'server_oob_set_fan_speed']);
+  expect(names).toEqual(['server_oob_get_telemetry', 'server_oob_power_action', 'server_oob_read_sel_logs', 'server_oob_set_fan_speed']);
   const r = await c.callTool({ name: 'server_oob_read_sel_logs', arguments: { instanceId: id } });
   expect(JSON.stringify(r)).not.toContain('e2e-bmc-secret');
   await c.close();

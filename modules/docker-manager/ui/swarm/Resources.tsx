@@ -22,7 +22,7 @@ export default function Resources({ instanceId, canAct }: { instanceId: string; 
   const [del, setDel] = useState<Row | null>(null);
   const isNet = sub === 'networks';
   const open = () => { act.clear(); setName(''); setValue(''); setAttachable(false); setCreating(true); };
-  const create = () => void act.run(() => post(`${sbase(instanceId)}/${sub}`, isNet ? { name: name.trim(), attachable } : { name: name.trim(), value })).then((r) => { if (r) { setCreating(false); setValue(''); void list.reload(); } });
+  const create = () => void act.run(() => post(`${sbase(instanceId)}/${sub}`, isNet ? { name: name.trim(), attachable } : { name: name.trim(), value }), { success: true }).then((r) => { if (r) { setCreating(false); setValue(''); void list.reload(); } });
   return (
     <div className="flex flex-col gap-3" data-testid="sw-resources">
       <div className="flex items-center gap-1" role="tablist" aria-label={t('swarm.tabs.resources')}>
@@ -51,7 +51,7 @@ export default function Resources({ instanceId, canAct }: { instanceId: string; 
         </ConfirmDialog>)}
       {del && (
         <TypeConfirm title={t('swarm.res.removeTitle', { name: del.name })} warning={t('swarm.res.removeWarning')} expected={del.name} confirmLabel={t('actions.remove')} busy={act.busy} error={act.error ? errText(t, act.error) : undefined} onCancel={() => setDel(null)}
-          onConfirm={(c) => void act.run(() => post(`${sbase(instanceId)}/${sub}/${encodeURIComponent(del.id)}/remove`, { confirm: c })).then((r) => { if (r) { setDel(null); void list.reload(); } })} />)}
+          onConfirm={(c) => void act.run(() => post(`${sbase(instanceId)}/${sub}/${encodeURIComponent(del.id)}/remove`, { confirm: c }), { success: true }).then((r) => { if (r) { setDel(null); void list.reload(); } })} />)}
     </div>
   );
 }

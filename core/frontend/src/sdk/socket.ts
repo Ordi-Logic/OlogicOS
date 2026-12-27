@@ -33,7 +33,9 @@ export function useModuleBatchProgress(fn: (e: ModuleBatchProgress) => void): vo
   }, []);
 }
 
-export const useConnection = create<{ connected: boolean }>(() => ({ connected: false }));
+/** `epoch` augmente à chaque reconnexion : les données affichées sont alors à recharger. */
+export const useConnection = create<{ connected: boolean; epoch: number }>(() => ({ connected: false, epoch: 0 }));
+let hasConnected = false;
 
 const keyOf = (moduleId: string, instanceId?: string) => `${moduleId}|${instanceId ?? ''}`;
 
@@ -44,7 +46,8 @@ export function connectSocket(): void {
     auth: (cb) => cb({ token: getAccessToken() }),
   });
   socket.on('connect', () => {
-    useConnection.setState({ connected: true });
+    useConnection.setState((s) => ({ connected: true, epoch: hasConnected ? s.epoch + 1 : s.epoch }));
+    hasConnected = true;
     for (const r of refs.values()) socket!.emit('subscribe', { moduleId: r.moduleId, instanceId: r.instanceId });
   });
   socket.on('disconnect', () => useConnection.setState({ connected: false }));
@@ -66,6 +69,7 @@ export function disconnectSocket(): void {
   socket?.disconnect();
   socket = null;
   refs.clear();
+  hasConnected = false;
   useConnection.setState({ connected: false });
 }
 

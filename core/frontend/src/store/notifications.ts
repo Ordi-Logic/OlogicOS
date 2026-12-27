@@ -5,7 +5,14 @@ const MAX_ITEMS = 50;
 const MAX_TOASTS = 4;
 export const TOAST_MS = 7000;
 
+/** Résultat d'un clic de l'utilisateur : ni compteur de non lus, ni son, ni historique. */
+export interface ActionNotice { id: number; kind: 'success' | 'error'; message: string }
+let noticeId = 0;
+
 interface NotificationsStore {
+  notices: ActionNotice[];
+  notify: (kind: ActionNotice['kind'], message: string) => void;
+  dismissNotice: (id: number) => void;
   items: SystemEvent[];
   unread: number;
   toasts: SystemEvent[];
@@ -16,14 +23,16 @@ interface NotificationsStore {
 }
 
 export const useNotifications = create<NotificationsStore>((set) => ({
-  items: [], unread: 0, toasts: [],
+  items: [], unread: 0, toasts: [], notices: [],
+  notify: (kind, message) => set((s) => ({ notices: [{ id: ++noticeId, kind, message }, ...s.notices].slice(0, MAX_TOASTS) })),
+  dismissNotice: (id) => set((s) => ({ notices: s.notices.filter((n) => n.id !== id) })),
   push: (e) => set((s) => {
     if (s.items.some((i) => i.id === e.id)) return s; // doublon (reconnexion)
     return { items: [e, ...s.items].slice(0, MAX_ITEMS), unread: s.unread + 1, toasts: [e, ...s.toasts].slice(0, MAX_TOASTS) };
   }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   markAllRead: () => set({ unread: 0 }),
-  reset: () => set({ items: [], unread: 0, toasts: [] }),
+  reset: () => set({ items: [], unread: 0, toasts: [], notices: [] }),
 }));
 
 /** Seules les alertes (warning et plus) deviennent des notifications. */

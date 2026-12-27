@@ -1,7 +1,7 @@
 // Gestionnaire de fichiers : une connexion sur toute la zone par défaut, second panneau (split vertical) à la demande.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, ApiError, Button, Icon, IconButton, useAuthRole, useOpenInstanceCreator, useOpenInstanceEditor, useUserEvents, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
+import { apiFetch, ApiError, Button, Icon, IconButton, useAuthRole, useOpenInstanceCreator, useOpenInstanceEditor, useUserEvents, useWorkspaceHandoff, type WorkspaceProps, useLiveInterval } from '@ologicos/sdk';
 import Pane, { type Location } from './Pane';
 import { AccessDialog, TransferDialog } from './Dialogs';
 import { MODULE_ID, base, type Conflict, type Storage, type Transfer } from './api';
@@ -44,7 +44,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
     }).catch((e) => setError(describe(e)));
   }, [describe]);
   const loadTransfers = useCallback(() => {
-    apiFetch<{ transfers: Transfer[] }>(`${base}/transfers`).then((r) => setTransfers(r.transfers)).catch(() => {});
+    return apiFetch<{ transfers: Transfer[] }>(`${base}/transfers`).then((r) => setTransfers(r.transfers)).catch(() => {});
   }, []);
   useEffect(() => { if (allowed) { loadStorages(); loadTransfers(); } }, [allowed, loadStorages, loadTransfers]);
   useWorkspaceHandoff(MODULE_ID, (h) => {
@@ -71,10 +71,8 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   useEffect(() => {
     if (running < wasRunning.current) setRefreshKey((k) => k + 1);
     wasRunning.current = running;
-    if (!running) return;
-    const id = setInterval(loadTransfers, 3000);
-    return () => clearInterval(id);
-  }, [running, loadTransfers]);
+  }, [running]);
+  useLiveInterval(loadTransfers, running ? 3000 : null);
 
   const toggleSide = () => setSideOpen((v) => { localStorage.setItem('fm.side.open', v ? '0' : '1'); return !v; });
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {

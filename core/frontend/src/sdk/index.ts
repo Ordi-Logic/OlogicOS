@@ -19,6 +19,12 @@ export { useOpenInstanceCreator, useOpenInstanceEditor } from './instanceCreator
 export type { InstancePrefill } from './instanceCreator';
 export { Markdown } from '../components/Markdown';
 export { useInstances, useModules } from './data';
+export { useLiveData, useLiveInterval } from './liveData';
+export type { LiveData, LiveDataOptions } from './liveData';
+export { useIsActive } from './activity';
+export { useAction } from './action';
+export type { RunOptions } from './action';
+export { StaleBadge } from '../components/StaleBadge';
 export { InstancePicker } from '../components/InstancePicker';
 export { IntegrationPicker } from '../components/IntegrationPicker';
 export { CredentialSourcePicker } from '../components/credentials/CredentialSourcePicker';

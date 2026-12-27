@@ -93,10 +93,10 @@ export default function Containers({ instanceId, snapshot, host, canAct, onLogs,
   }, [visible]);
 
   const run = (c: Ctr, a: string) => void act.run(() => post(`${ctrBase(instanceId, c.id)}/${a}`)).then((r) => { if (r) onChanged(); });
-  const stackAct = (project: string, a: string) => void note.run(() => post(`${base(instanceId)}/stacks/${encodeURIComponent(project)}/${a}`)).then((r) => { if (r) { setPending(null); onChanged(); } });
+  const stackAct = (project: string, a: string) => void note.run(() => post(`${base(instanceId)}/stacks/${encodeURIComponent(project)}/${a}`), { success: true }).then((r) => { if (r) { setPending(null); onChanged(); } });
   const confirmRemove = () => {
     if (pending?.kind !== 'remove') return;
-    void act.run(() => post(`${ctrBase(instanceId, pending.ctr.id)}/remove`, { confirm: confirmName, force, removeVolumes: rmVolumes })).then((r) => { if (r) { setPending(null); onChanged(); } });
+    void act.run(() => post(`${ctrBase(instanceId, pending.ctr.id)}/remove`, { confirm: confirmName, force, removeVolumes: rmVolumes }), { success: true }).then((r) => { if (r) { setPending(null); onChanged(); } });
   };
   const row = (c: Ctr) => <Row key={c.id} c={c} host={host} canAct={canAct} busy={act.busy} onAct={run} onLogs={onLogs} onInspect={onInspect} onEdit={onEdit} onRemove={(x) => { setPending({ kind: 'remove', ctr: x }); setConfirmName(''); setForce(false); setRmVolumes(false); act.clear(); }} />;
 

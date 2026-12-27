@@ -2,7 +2,7 @@
 
 ## 🐛 Bogues & Correctifs prioritaires
 - [ ] **Mises à jour (Core / Outils)** : Mauvais outil utilisé pour les mises à jour (a utilisé `sécurité` au lieu de `all`).
-- [ ] **Studio Graphique** : La sauvegarde n'indique pas avoir réussi et le message de non-sauvegarde reste affiché.
+- [x] **Studio Graphique** : La sauvegarde n'indique pas avoir réussi et le message de non-sauvegarde reste affiché.
 - [ ] **Linux** : Le log de mise à jour semble coupé avant la fin.
 - [ ] **Copilot** : Empêcher l'IA d'inventer des `instanceId`.
 - [ ] **Core (MAJ Maître)** : Déclencher un refresh automatique de l'interface suite à une mise à jour du maître.

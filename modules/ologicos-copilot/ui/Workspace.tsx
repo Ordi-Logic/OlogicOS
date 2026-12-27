@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconButton, useAuthRole, useInstances, useIsPocket, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
+import { IconButton, useAuthRole, useInstances, useIsPocket, useWorkspaceHandoff, type WorkspaceProps, useAction } from '@ologicos/sdk';
 import { api, MODULE_ID, type ConvSummary, type ToolCatalog } from './api';
 import { sessionToolCount, useChat } from './useChat';
 import { Sidebar } from './components/Sidebar';
@@ -35,6 +35,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   // Cheminement (pipeline) : défaut de l'instance, surchargé par la bascule locale de l'utilisateur.
   const [pipelinePref, setPipelinePref] = useState<boolean | null>(() => { try { const v = localStorage.getItem('ologicos-copilot.pipeline'); return v === null ? null : v === '1'; } catch { return null; } });
 
+  const act = useAction();
   const refreshList = useCallback(() => { void api.conversations().then((r) => setList(r.conversations)).catch(() => {}); }, []);
   const refreshCatalog = useCallback(() => { void api.tools().then(setCatalog).catch(() => {}); }, []);
   const chat = useChat(refreshList);
@@ -59,7 +60,11 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
 
   const activeCount = catalog ? catalog.tools.filter((x) => x.allowed && !disabledModules.includes(x.moduleId ?? 'core')).length : null;
   const toggleModule = (id: string) => setDisabledModules((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
-  const remove = async (id: string) => { await api.remove(id).catch(() => {}); if (chat.conv.id === id) await chat.open(null); refreshList(); };
+  const remove = async (id: string) => {
+    const removed = await act.run(async () => { await api.remove(id); return true; }, { success: true });
+    if (removed && chat.conv.id === id) await chat.open(null);
+    refreshList();
+  };
 
   return (
     <div className="relative flex h-full min-h-0 text-hud-text" data-testid="copilot-workspace">

@@ -42,7 +42,7 @@ export default function UpdatesTab({ instanceId, summary, canAct, onChanged }: {
   const total = meta?.total ?? 0;
   const secNames = useMemo(() => pkgs.filter((p) => p.security).map((p) => p.name), [pkgs]);
   const toggle = (n: string) => setSel((cur) => { const x = new Set(cur); if (x.has(n)) x.delete(n); else x.add(n); return x; });
-  const check = () => void act.run(() => post(`${base(instanceId)}/updates/check`)).then((r) => { if (r) { onChanged(); void load(); } });
+  const check = () => void act.run(() => post(`${base(instanceId)}/updates/check`), { success: true }).then((r) => { if (r) { onChanged(); void load(); } });
   const apply = (scope: Scope) => void act.run(() => post<{ runId: string }>(`${base(instanceId)}/updates/apply`, { scope, confirm: true, ...(scope === 'selection' ? { packages: [...sel] } : {}) })).then((r) => {
     if (!r) return;
     run.current = r.runId; setConfirm(null); setLines([]); setResult(null); setRunning(true); setSel(new Set());

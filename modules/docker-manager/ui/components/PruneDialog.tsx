@@ -20,7 +20,7 @@ export default function PruneDialog({ instanceId, onClose, onDone }: { instanceI
     return () => { off = true; };
   }, [instanceId, all]);
 
-  const go = () => void act.run(() => post(`${base(instanceId)}/prune/images`, { dryRun: false, confirm: true, all })).then((r) => { if (r) { onDone(); onClose(); } });
+  const go = () => void act.run(() => post(`${base(instanceId)}/prune/images`, { dryRun: false, confirm: true, all }), { success: true }).then((r) => { if (r) { onDone(); onClose(); } });
   return (
     <ConfirmDialog title={t('prune.title')} warning={t('prune.warning')} confirmLabel={t('prune.confirm')} busy={act.busy} disabled={!est || est.count === 0}
       error={loadErr || act.error ? errText(t, loadErr ?? act.error) : undefined} onCancel={onClose} onConfirm={go}>

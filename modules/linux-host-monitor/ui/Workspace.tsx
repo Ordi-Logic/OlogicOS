@@ -28,7 +28,7 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
   const expected = snapshot?.hostname ?? inst?.name ?? '';
 
   const checkNow = () => void check.run(() => post(`${base(instanceId)}/updates/check`)).then(() => reload());
-  const doReboot = () => void reboot.run(() => post(`${base(instanceId)}/reboot`, { confirm: typed, confirmReboot: true })).then((r) => { if (r) { setRebooting(false); setTyped(''); } });
+  const doReboot = () => void reboot.run(() => post(`${base(instanceId)}/reboot`, { confirm: typed, confirmReboot: true }), { success: true }).then((r) => { if (r) { setRebooting(false); setTyped(''); } });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">

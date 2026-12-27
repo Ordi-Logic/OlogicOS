@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { apiFetch, ApiError, useModuleEvents } from '@ologicos/sdk';
+import { apiFetch, ApiError, useModuleEvents, useLiveData } from '@ologicos/sdk';
 
 export const MODULE = 'incident-center';
 export const B = `/api/modules/${MODULE}`;
@@ -57,18 +56,9 @@ export const toFailure = (e: unknown): Failure => (e instanceof ApiError ? { cod
 
 /** GET rechargé sur les événements du module et par sondage léger (le bus peut manquer un événement). */
 export function useLoad<T>(path: string | null, pollMs = 10_000) {
-  const [data, setData] = useState<T | undefined>();
-  const [error, setError] = useState(false);
-  const seq = useRef(0);
-  const load = useCallback(async () => {
-    if (!path) return;
-    const n = ++seq.current;
-    try { const r = await apiFetch<T>(path); if (n === seq.current) { setData(r); setError(false); } } catch { if (n === seq.current) setError(true); }
-  }, [path]);
-  useEffect(() => { void load(); }, [load]);
-  useEffect(() => { if (!pollMs) return undefined; const h = setInterval(() => { void load(); }, pollMs); return () => clearInterval(h); }, [load, pollMs]);
-  useModuleEvents(MODULE, undefined, (e) => { if (e.type.startsWith('incident-center.')) void load(); });
-  return { data, error, reload: load };
+  const { data, error, reload, updatedAt, stale } = useLiveData<T>(path ? (signal) => apiFetch<T>(path, { signal }) : null, { key: path ?? '', everyMs: pollMs });
+  useModuleEvents(MODULE, undefined, (e) => { if (e.type.startsWith('incident-center.')) void reload(); });
+  return { data, error: error !== null, reload, updatedAt, stale };
 }
 
 export const post = <T,>(path: string, json?: unknown) => apiFetch<T>(`${B}${path}`, { method: 'POST', json: json ?? {} });

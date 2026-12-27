@@ -17,7 +17,7 @@ export default function Overview({ instanceId, name, sw, canAct, onChanged }: { 
   const [force, setForce] = useState(false);
   const [rotate, setRotate] = useState<'worker' | 'manager' | null>(null);
   const active = !!sw?.active;
-  const run = (fn: () => Promise<unknown>, after: () => void) => void act.run(fn).then((r) => { if (r) { after(); onChanged(); } });
+  const run = (fn: () => Promise<unknown>, after: () => void) => void act.run(fn, { success: true }).then((r) => { if (r) { after(); onChanged(); } });
   return (
     <div className="flex flex-col gap-3" data-testid="sw-overview">
       <div className="flex flex-wrap items-center gap-2">

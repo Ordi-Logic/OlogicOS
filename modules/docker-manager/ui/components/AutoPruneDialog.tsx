@@ -25,7 +25,7 @@ export default function AutoPruneDialog({ instanceId, onClose }: { instanceId: s
   }, [url]);
 
   const valid = !!p && Number.isInteger(p.intervalHours) && p.intervalHours >= 6 && p.intervalHours <= 720 && Number.isInteger(p.minAgeDays) && p.minAgeDays >= 0 && p.minAgeDays <= 365;
-  const save = () => p && void act.run(() => apiFetch(url, { method: 'PUT', json: { mode: p.mode, intervalHours: p.intervalHours, minAgeDays: p.minAgeDays } })).then((r) => { if (r) onClose(); });
+  const save = () => p && void act.run(() => apiFetch(url, { method: 'PUT', json: { mode: p.mode, intervalHours: p.intervalHours, minAgeDays: p.minAgeDays } }), { success: true }).then((r) => { if (r) onClose(); });
   const num = (key: 'intervalHours' | 'minAgeDays', min: number, max: number) => (
     <label className="mb-2 flex flex-col gap-1 text-sm"><span className="hud-label">{t(`autoprune.${key}`)}</span>
       <input className={inputClass} type="number" min={min} max={max} disabled={!isAdmin || p?.mode === 'off'} data-testid={`dm-auto-${key}`}

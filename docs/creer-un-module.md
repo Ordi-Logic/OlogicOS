@@ -71,6 +71,23 @@ Sur un [maître secondaire](maitre-secondaire.md), le même module est chargé d
 
 Imports autorisés : `react`, `react-i18next` et **`@ologicos/sdk`** (`apiFetch`, `useModuleEvents`, `useInstances`, `InstancePicker`, `HudPanel`, `StatusDot`, `Sparkline`, `Meter`, `Button`, `useAuthRole`…). Règles : aucun texte en dur (`useTranslation('mod:<id>')`), aucune couleur hexadécimale (jetons `text-hud-primary`, `bg-hud-surface`, `border-hud-accent`…). Chaque composant est isolé par une `ErrorBoundary`.
 
+### Lire et agir : `useLiveData`, `useLiveInterval`, `useAction`
+
+N'écrivez ni `setInterval` ni gestion d'état « en cours / erreur » : le SDK le fait.
+
+```ts
+// Lecture tenue à jour : en pause si la fenêtre est réduite ou l'onglet caché, jamais deux requêtes à la fois,
+// délai maximal, essais espacés en cas d'échec, rechargement après une reconnexion.
+const { data, error, reload, stale, updatedAt } = useLiveData((signal) => apiFetch<Status>(url, { signal }), { key: url, everyMs: 10_000 });
+// <StaleBadge stale={stale} updatedAt={updatedAt} /> : « Données datant de … » quand l'actualisation échoue.
+
+// Modification : `success` notifie la réussite ou l'échec et ignore un second clic pendant l'exécution.
+const { run, busy, error: actionError } = useAction();
+await run(() => apiFetch(url, { method: 'DELETE' }), { success: true }); // ou un texte traduit
+```
+
+`success` est réservé aux modifications ; une lecture, ou un écran qui affiche déjà sa propre confirmation, l'omet. `useLiveInterval(fn, ms | null)` couvre les suivis qui ne sont pas une simple lecture. Un module qui utilise ces hooks déclare `"minCoreVersion": "0.36.0"` ou plus.
+
 Les UI sont **compilées** avec le frontend : après ajout d'un module, `npm run build -w @ologicos/frontend` (ou relancer `npm run dev`).
 
 ## 5. Traductions — `locales/fr.json` et `en.json`

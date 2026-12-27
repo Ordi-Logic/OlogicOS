@@ -59,7 +59,7 @@ export default function Stacks({ instanceId, canAct, onChanged }: { instanceId: 
       </fieldset>
       {del && (
         <TypeConfirm title={t('swarm.stack.removeTitle', { name: del.name })} warning={t('swarm.stack.removeWarning')} expected={del.name} confirmLabel={t('actions.remove')} busy={act.busy} error={act.error ? errText(t, act.error) : undefined} onCancel={() => setDel(null)}
-          onConfirm={(c) => void act.run(() => post(`${sbase(instanceId)}/stacks/${encodeURIComponent(del.name)}/remove`, { confirm: c })).then((r) => { if (r) { setDel(null); void reload(); onChanged(); } })} />)}
+          onConfirm={(c) => void act.run(() => post(`${sbase(instanceId)}/stacks/${encodeURIComponent(del.name)}/remove`, { confirm: c }), { success: true }).then((r) => { if (r) { setDel(null); void reload(); onChanged(); } })} />)}
     </div>
   );
 }

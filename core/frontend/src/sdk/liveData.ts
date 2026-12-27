@@ -15,6 +15,10 @@ export interface LiveData<T> {
   data: T | undefined;
   error: unknown;
   reload: () => Promise<void>;
+  /** Recharge maintenant si la donnée est visible, sinon dès qu'elle le redevient. */
+  invalidate: () => void;
+  /** Remplace la donnée ; une réponse déjà en route, plus ancienne, est ignorée. */
+  mutate: (next: (current: T | undefined) => T) => void;
   /** Heure (ms) du dernier chargement réussi. */
   updatedAt: number | null;
   /** Les données affichées n'ont pas pu être actualisées. */
@@ -38,6 +42,7 @@ function createRunner<T>(opts: {
   let started = false;
   let disposed = false;
   let outdated = false;
+  let generation = 0;
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let controller: AbortController | null = null;
@@ -58,17 +63,18 @@ function createRunner<T>(opts: {
     if (!fetcher) return;
     const ctrl = new AbortController();
     controller = ctrl;
+    const startedAt = generation;
     let deadline: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_, reject) => {
       deadline = setTimeout(() => { ctrl.abort(); reject(new ApiError(0, 'TIMEOUT')); }, opts.timeoutMs());
     });
     try {
       const data = await Promise.race([fetcher(ctrl.signal), expired]);
-      if (disposed) return;
+      if (disposed || startedAt !== generation) return;
       failures = 0;
       opts.onData(data);
     } catch (error) {
-      if (disposed) return;
+      if (disposed || startedAt !== generation) return;
       failures += 1;
       opts.onError(error);
     } finally {
@@ -100,6 +106,10 @@ function createRunner<T>(opts: {
       active = next;
       if (!next) clearTimeout(timer);
       else if (!started || outdated || opts.everyMs()) void run();
+    },
+    /** La donnée vient d'être remplacée localement : la réponse en route est périmée. */
+    supersede() {
+      generation += 1;
     },
     /** Le lien avec le serveur a été rétabli : ce qui est affiché a pu changer entre-temps. */
     refreshWhenPossible() {
@@ -152,6 +162,12 @@ export function useLiveData<T>(fetcher: Fetcher<T> | null, { key, everyMs = 0, t
   }, [epoch]);
 
   const reload = useCallback(() => runner.current?.run() ?? Promise.resolve(), []);
+  const invalidate = useCallback(() => runner.current?.refreshWhenPossible(), []);
+  const mutate = useCallback((next: (current: T | undefined) => T) => {
+    if (id === null) return;
+    runner.current?.supersede();
+    setSnap((s) => ({ key: id, data: next(s.key === id ? s.data : undefined), error: null, updatedAt: Date.now() }));
+  }, [id]);
   const mine = id !== null && snap.key === id;
   return {
     data: mine ? snap.data : undefined,
@@ -159,6 +175,8 @@ export function useLiveData<T>(fetcher: Fetcher<T> | null, { key, everyMs = 0, t
     updatedAt: mine ? snap.updatedAt : null,
     stale: mine && snap.error !== null && snap.data !== undefined,
     reload,
+    invalidate,
+    mutate,
   };
 }
 

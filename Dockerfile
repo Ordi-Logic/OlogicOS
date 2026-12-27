@@ -23,6 +23,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping ip
     && mkdir -p /usr/share/man/man1 /usr/share/man/man7 \
     && env -u HOST /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
     && apt-get install -y --no-install-recommends postgresql-client-14 postgresql-client-15 postgresql-client-16 postgresql-client-17 postgresql-client-18 postgresql-client-19 \
+    # mongodump / mongorestore (mongodb-manager). Le dépôt officiel MongoDB ne les publie pour Debian qu'en amd64.
+    && if [ "$(dpkg --print-architecture)" = amd64 ]; then \
+         curl -fsSL https://pgp.mongodb.com/server-8.0.asc -o /usr/share/keyrings/mongodb-server.asc \
+         && echo 'deb [signed-by=/usr/share/keyrings/mongodb-server.asc] https://repo.mongodb.org/apt/debian bookworm/mongodb-org/8.0 main' > /etc/apt/sources.list.d/mongodb-tools.list \
+         && apt-get update && apt-get install -y --no-install-recommends mongodb-database-tools; \
+       fi \
     && rm -rf /var/lib/apt/lists/* \
     && setcap cap_net_raw,cap_net_admin+eip "$(command -v nmap)" \
     && setcap cap_net_bind_service+ep "$(command -v node)" \

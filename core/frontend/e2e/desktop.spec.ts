@@ -108,3 +108,14 @@ test.describe.serial('OlogicOS', () => {
     await expect(page.getByLabel(/Adresse e-mail|Email address/)).toBeVisible(); // le cookie de refresh a été révoqué
   });
 });
+
+test('la recherche globale (Ctrl+K) ouvre une application au clavier', async ({ page }) => {
+  await login(page);
+  await page.keyboard.press('Control+k');
+  const input = page.getByTestId('command-palette-input');
+  await expect(input).toBeFocused();
+  await input.fill('events');
+  await input.press('Enter');
+  await expect(page.getByTestId('command-palette')).toHaveCount(0);
+  await expect(page.getByTestId('window-events')).toBeVisible();
+});

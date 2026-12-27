@@ -244,6 +244,19 @@
     "workspace": "Application",
     "minimizedTag": "réduite"
   },
+  "search": {
+    "title": "Recherche globale",
+    "button": "Rechercher (Ctrl+K)",
+    "placeholder": "Instance, module, application ou action…",
+    "empty": "Aucun résultat.",
+    "addInstance": "Ajouter une instance : {{name}}",
+    "kind": {
+      "instance": "Instance",
+      "module": "Module",
+      "app": "Système",
+      "action": "Action"
+    }
+  },
   "launcher": {
     "showAll": "Afficher tous les modules",
     "showAllHint": "Afficher aussi les modules sans instance",

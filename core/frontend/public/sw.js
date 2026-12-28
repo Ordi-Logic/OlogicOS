@@ -1,10 +1,10 @@
 /* Service worker OlogicOS : met en cache UNIQUEMENT l'app shell statique (HTML, assets hachés, icônes).
- * Règle stricte : jamais /api, /mcp ni /socket.io, ni aucune requête non-GET → données toujours temps réel, jamais périmées.
+ * Règle stricte : jamais /api, /mcp, /socket.io ni les endpoints SSO, ni aucune requête non-GET → données toujours temps réel, jamais périmées.
  * `__VERSION__` et `__PRECACHE__` sont remplacés au build (plugin Vite `ologicosPwa`). */
 const VERSION = '__VERSION__';
 const PRECACHE = '__PRECACHE__';
 const CACHE = `ologicos-shell-${VERSION}`;
-const NEVER_CACHE = /^\/(api|mcp|socket\.io)(\/|$|\?)/;
+const NEVER_CACHE = /^\/(api|mcp|socket\.io|oauth|_ologicos|\.well-known)(\/|$|\?)/;
 
 /** Stratégie pour une requête : 'bypass' (le navigateur gère seul), 'navigate', 'immutable' ou 'revalidate'. */
 function strategyFor(url, method, mode, origin) {

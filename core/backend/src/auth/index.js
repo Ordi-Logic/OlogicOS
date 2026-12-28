@@ -199,7 +199,7 @@ async function auth(app, { config, repos, crypto }) {
   app.addHook('onRequest', async (req, reply) => {
     const path = guardPath(req);
     // L'assistant de premier démarrage (/api/system/setup/*) est public ; chaque route se verrouille elle-même (403) une fois l'installation terminée.
-    if (!path.startsWith('/api/') || PUBLIC_ROUTES.has(path) || path.startsWith('/api/system/setup/') || /^\/api\/auth\/oidc\/[^/]+\/(start|callback)$/.test(path)) return;
+    if (!path.startsWith('/api/') || PUBLIC_ROUTES.has(path) || path.startsWith('/api/system/setup/') || /^\/api\/auth\/oidc\/[^/]+\/(start|callback)$/.test(path) || path === '/api/idp/forward/verify/:clientId') return;
     if (modulePublicRoutes.has(`${req.method} ${req.routeOptions?.url}`)) return;
     return app.authenticate(req, reply);
   });

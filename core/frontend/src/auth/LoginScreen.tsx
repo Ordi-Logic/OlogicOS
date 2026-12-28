@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, fetchLoginProviders, fetchPasswordResetByEmail, login, serviceSsoLogin, type LoginProvider, type SecondFactorMethods } from './session';
 import { ssoParams } from './SsoPage';
+import { rememberAuthorize } from './AuthorizePage';
 import { LOCALES, setLanguage } from '../i18n';
 import { Button, inputClass } from '../components/ui';
 import { TwoFactorPrompt } from './TwoFactorPrompt';
@@ -92,7 +93,7 @@ export function LoginScreen() {
         {canReset && !external && !service && <button type="button" className="mt-3 w-full text-center text-xs text-hud-primary underline" onClick={() => { setError(null); setPassword(''); setForgot(true); }}>{t('auth.reset.link')}</button>}
         {oidc.length > 0 && !service && (
           <div className="mt-4 flex flex-col gap-2 border-t border-hud-border pt-4" data-testid="login-oidc">
-            {oidc.map((p) => <a key={p.id} href={`/api/auth/oidc/${encodeURIComponent(p.id)}/start`} className="block w-full rounded-md border border-hud-border px-3 py-2 text-center text-sm text-hud-primary hover:bg-hud-accent/15">{t('auth.loginWith', { name: p.name })}</a>)}
+            {oidc.map((p) => <a key={p.id} onClick={rememberAuthorize} href={`/api/auth/oidc/${encodeURIComponent(p.id)}/start`} className="block w-full rounded-md border border-hud-border px-3 py-2 text-center text-sm text-hud-primary hover:bg-hud-accent/15">{t('auth.loginWith', { name: p.name })}</a>)}
           </div>
         )}
         {sso && <button type="button" className="mt-3 w-full text-center text-xs text-hud-primary underline" onClick={() => { setService(!service); setError(null); }}>{service ? t('auth.serviceAccount.back') : t('auth.serviceAccount.use')}</button>}

@@ -27,6 +27,10 @@ export default defineConfig({
     proxy: {
       '/api': { target: backend, changeOrigin: false },
       '/socket.io': { target: backend, ws: true },
+      // Endpoints SSO (fournisseur OpenID Connect et forward-auth).
+      '/oauth': { target: backend },
+      '/.well-known': { target: backend },
+      '/_ologicos': { target: backend },
     },
   },
   build: { chunkSizeWarningLimit: 700 },

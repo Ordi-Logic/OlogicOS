@@ -53,6 +53,20 @@ COLLECTIONS.identity_providers = {
   indexes: [[{ id: 1 }, { unique: true }], [{ nameKey: 1 }, { unique: true }]],
 };
 
+// Fournisseur SSO : applications, clé de signature (unique) et jetons hachés à durée limitée.
+COLLECTIONS.idp_clients = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['id', 'name', 'type'], properties: { id: { bsonType: 'string' }, name: { bsonType: 'string' }, type: { enum: ['confidential', 'public', 'forward'] } } } },
+  indexes: [[{ id: 1 }, { unique: true }]],
+};
+COLLECTIONS.idp_keys = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['kid', 'slot', 'publicJwk', 'privateKey'], properties: { kid: { bsonType: 'string' }, slot: { bsonType: 'string' } } } },
+  indexes: [[{ slot: 1 }, { unique: true }]],
+};
+COLLECTIONS.idp_grants = {
+  validator: { $jsonSchema: { bsonType: 'object', required: ['kind', 'hash', 'family', 'expiresAt'], properties: { kind: { bsonType: 'string' }, hash: { bsonType: 'string' }, family: { bsonType: 'string' } } } },
+  indexes: [[{ kind: 1, hash: 1 }, { unique: true }], [{ family: 1 }, {}], [{ clientId: 1 }, {}], [{ expiresAt: 1 }, { expireAfterSeconds: 0 }]],
+};
+
 COLLECTIONS.user_trusted_devices = {
   validator: { $jsonSchema: { bsonType: 'object', required: ['id', 'userId', 'tokenHash', 'expiresAt'], properties: { id: { bsonType: 'string' }, userId: { bsonType: 'string' }, tokenHash: { bsonType: 'string' } } } },
   indexes: [[{ tokenHash: 1 }, { unique: true }], [{ userId: 1 }, {}], [{ id: 1 }, { unique: true }], [{ expiresAt: 1 }, { expireAfterSeconds: 0 }]],

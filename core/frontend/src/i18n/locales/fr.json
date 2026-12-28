@@ -331,6 +331,33 @@
     "users": "Utilisateurs & groupes"
   },
   "instances": {
+    "health": {
+      "title": "Diagnostic — {{name}}",
+      "open": "Diagnostic de {{name}}",
+      "lastRun": "Dernier essai",
+      "failures": "Échecs consécutifs",
+      "nextRun": "Prochain essai",
+      "reason": "Raison",
+      "unspecified": "Cible injoignable, raison non précisée",
+      "noJobs": "Ce module n'a aucune vérification automatique.",
+      "disabled": "Instance désactivée : aucune vérification n'est planifiée.",
+      "paused": "Collecte en pause : satellite hors ligne.",
+      "retry": "Réessayer maintenant",
+      "running": "Essai déjà en cours.",
+      "loadError": "Impossible de charger le diagnostic.",
+      "retryError": "L'essai n'a pas pu être lancé.",
+      "reasons": {
+        "timeout": "Délai dépassé",
+        "auth": "Authentification refusée",
+        "unreachable": "Hôte injoignable",
+        "econnrefused": "Connexion refusée",
+        "ehostunreach": "Hôte injoignable",
+        "enotfound": "Nom d'hôte introuvable",
+        "invalid_config": "Configuration invalide",
+        "invalid_target": "Cible invalide",
+        "nodes_down": "Aucun nœud ne répond"
+      }
+    },
     "openModule": "Ouvrir le module sur cette instance",
     "hideSidebar": "Masquer la liste des modules",
     "showSidebar": "Afficher la liste des modules",

@@ -436,7 +436,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     await app.register(mcpRoutes, { registry, service, repos, bus, config, runtime: toolRuntime });
     await app.register(pocketRoutes, { registry, service, runtime: toolRuntime });
     await app.register(exportRoutes, { registry, service, repos, bus });
-    await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler, usersRepo: repos.users });
+    await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler, usersRepo: repos.users, instancesRepo: repos.instances });
     await app.register(systemRoutes, { getHealth, getPerformance, loadSim });
     if (integrations) await app.register(integrationsRoutes, { service: integrations.service, license });
     if (storage) await app.register(storageRoutes, { storage });

@@ -331,6 +331,33 @@
     "users": "Users & groups"
   },
   "instances": {
+    "health": {
+      "title": "Diagnostics — {{name}}",
+      "open": "Diagnostics for {{name}}",
+      "lastRun": "Last attempt",
+      "failures": "Consecutive failures",
+      "nextRun": "Next attempt",
+      "reason": "Reason",
+      "unspecified": "Target unreachable, no reason given",
+      "noJobs": "This module has no automatic check.",
+      "disabled": "Instance disabled: no check is scheduled.",
+      "paused": "Collection paused: satellite offline.",
+      "retry": "Retry now",
+      "running": "An attempt is already running.",
+      "loadError": "Unable to load diagnostics.",
+      "retryError": "The attempt could not be started.",
+      "reasons": {
+        "timeout": "Timed out",
+        "auth": "Authentication refused",
+        "unreachable": "Host unreachable",
+        "econnrefused": "Connection refused",
+        "ehostunreach": "Host unreachable",
+        "enotfound": "Host name not found",
+        "invalid_config": "Invalid configuration",
+        "invalid_target": "Invalid target",
+        "nodes_down": "No node is responding"
+      }
+    },
     "openModule": "Open the module on this instance",
     "hideSidebar": "Hide the module list",
     "showSidebar": "Show the module list",

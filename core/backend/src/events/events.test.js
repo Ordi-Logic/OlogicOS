@@ -257,6 +257,23 @@ test('GET /api/system/scheduler-stats : JWT requis, aucune donnée sensible, fil
   assert.ok(!r.body.includes('10.9.9.9'), 'aucune IP dans les stats');
 });
 
+test('raison d\'une panne : le code renvoyé par le module est conservé, le texte libre ignoré, effacé au succès', async () => {
+  const { repos, app, admin, mkInstance } = await setup({ failuresBeforeDown: 100, breakerBackoffMs: [40] });
+  reset(); state().result = { status: 'down', error: 'TIMEOUT' };
+  await mkInstance('Raison');
+  await waitFor(() => repos.jobs._all[0]?.lastError === 'TIMEOUT');
+  const run = () => app.inject({ method: 'POST', url: `/api/jobs/${repos.jobs._all[0]._id}/run`, headers: admin });
+  state().result = { status: 'down', error: 'mot de passe: hunter2' };
+  await waitFor(async () => (await run()).statusCode === 200);
+  assert.equal(repos.jobs._all[0].lastError, null);
+  state().result = { status: 'degraded', error: 'AUTH' };
+  await waitFor(async () => (await run()).statusCode === 200);
+  assert.equal(repos.jobs._all[0].lastError, 'AUTH');
+  state().result = { status: 'ok', error: 'AUTH' };
+  await waitFor(async () => (await run()).statusCode === 200);
+  assert.equal(repos.jobs._all[0].lastError, null);
+});
+
 test('API jobs : PATCH (admin), bornes d\'intervalle, désactivation, run manuel', async () => {
   const { app, admin, viewer, mkInstance } = await setup();
   const inst = await mkInstance('J');

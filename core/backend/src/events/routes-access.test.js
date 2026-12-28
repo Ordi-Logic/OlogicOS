@@ -11,13 +11,16 @@ async function setup() {
   await repos.events.insert({ type: 'system.x', severity: 'warning', moduleId: null, instanceId: null });
   const fw = await repos.jobs.ensure({ moduleId: 'opnsense', instanceId: 'fw1', jobId: 'poll' });
   const ping = await repos.jobs.ensure({ moduleId: 'ping-monitor', instanceId: 'p1', jobId: 'poll' });
+  for (const [_id, moduleId] of [['fw1', 'opnsense'], ['p1', 'ping-monitor']]) await repos.instances.insert({ _id, moduleId, name: _id, visibility: 'shared', ownerId: 'u1' });
   const ran = [];
+  const user = { _id: 'u2', role: 'operator', allowedModules: ['ping-monitor'] };
   const app = Fastify();
   app.decorate('requireRole', () => async () => {});
-  app.addHook('onRequest', async (req) => { req.currentUser = { role: 'operator', allowedModules: ['ping-monitor'] }; });
-  await eventsRoutes(app, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler: { nextRun: () => null, runNow: async (m) => { ran.push(m); return { status: 'ok' }; } } });
+  app.addHook('onRequest', async (req) => { req.currentUser = user; });
+  await eventsRoutes(app, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler: { nextRun: () => null, runNow: async (m) => { ran.push(m); return { status: 'ok' }; } }, instancesRepo: repos.instances });
   const post = (url) => app.inject({ method: 'POST', url });
-  return { repos, fw, ping, ran, post };
+  const jobIds = async () => (await app.inject({ url: '/api/jobs' })).json().map((j) => j.id);
+  return { repos, fw, ping, ran, post, user, jobIds };
 }
 
 test('acquittement : 404 sur l\'événement d\'un module hors droits, rien n\'est modifié', async () => {
@@ -34,6 +37,18 @@ test('lancement de job : 404 sur le job d\'un module hors droits, rien n\'est ex
   assert.deepEqual(ran, []);
   assert.equal((await post(`/api/jobs/${ping._id}/run`)).statusCode, 200);
   assert.deepEqual(ran, ['ping-monitor']);
+});
+
+test('job d\'une instance privée : visible et relançable par son propriétaire ou un administrateur seulement', async () => {
+  const { repos, ping, ran, post, user, jobIds } = await setup();
+  await repos.instances.update('p1', { set: { visibility: 'private' }, unset: {} });
+  assert.deepEqual(await jobIds(), []);
+  assert.equal((await post(`/api/jobs/${ping._id}/run`)).statusCode, 404);
+  assert.deepEqual(ran, []);
+  user._id = 'u1';
+  assert.deepEqual(await jobIds(), [String(ping._id)]);
+  Object.assign(user, { _id: 'u3', role: 'admin' });
+  assert.equal((await post(`/api/jobs/${ping._id}/run`)).statusCode, 200);
 });
 
 test('journal : `payload.by` résolu en courriel (`actor`), absent pour un compte inconnu, MCP ou un événement ancien', async () => {

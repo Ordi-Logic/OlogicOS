@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@+id/reload" android:title="@string/reload" android:showAsAction="never" />
+    <item android:id="@+id/files_item" android:title="@string/files_title" android:showAsAction="ifRoom" />
     <item android:id="@+id/status_item" android:title="@string/status_title" android:showAsAction="never" />
 </menu>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_intro">Reliez ce téléphone à votre serveur OlogicOS : dans la console, ouvrez Téléphones, puis « Ajouter un téléphone », et scannez le code.</string>
+    <string name="setup_data">Une fois relié, ce téléphone envoie à votre serveur : niveau de batterie et état de charge, stockage total et libre, fabricant, modèle, version d’Android et de l’application. Rien d’autre, et à personne d’autre.</string>
+    <string name="scan">Scanner le code d’appairage</string>
+    <string name="scan_prompt">Visez le code d’appairage</string>
+    <string name="pairing">Appairage en cours…</string>
+    <string name="invalid_qr">Ce n’est pas un code d’appairage OlogicOS (l’adresse du serveur doit être en https).</string>
+    <string name="confirm_server">Relier ce téléphone à %1$s ?\n\nNe continuez que s’il s’agit de votre serveur.</string>
+    <string name="confirm_certificate">Le certificat du serveur n’est pas reconnu (certificat auto-signé).\n\nEmpreinte SHA-256 :\n%1$s\n\nNe continuez que si elle correspond à celle de votre serveur.</string>
+    <string name="continue_action">Continuer</string>
+    <string name="invalid_code">Code expiré ou déjà utilisé : générez-en un nouveau.</string>
+    <string name="limit_reached">La licence du serveur ne permet pas un téléphone de plus.</string>
+    <string name="pair_failed">Appairage refusé (réponse %1$s du serveur). Vérifiez que le module Téléphones est installé.</string>
+    <string name="unreachable">Serveur injoignable ou certificat refusé.</string>
+    <string name="reload">Recharger</string>
+    <string name="status_title">Ce téléphone</string>
+    <string name="status_details">Nom : %1$s\nServeur : %2$s\nÉtat : %3$s\nDernier envoi réussi : %4$s\nMesures en attente : %5$d\nIntervalle : %6$d min</string>
+    <string name="pinned_certificate">Certificat confirmé (SHA-256) :\n%1$s</string>
+    <string name="never">jamais</string>
+    <string name="result_none">en attente du premier envoi</string>
+    <string name="result_ok">connecté</string>
+    <string name="result_retry">serveur injoignable, nouvel essai plus tard</string>
+    <string name="result_disabled">désactivé dans la console</string>
+    <string name="result_rejected">données refusées par le serveur (vérifiez l’heure du téléphone)</string>
+    <string name="result_revoked">accès révoqué : scannez un nouveau code</string>
+    <string name="battery_hint">Android peut suspendre les envois quand le téléphone est en veille. Autorisez l’application à fonctionner en arrière-plan.</string>
+    <string name="battery_allow">Autoriser en arrière-plan</string>
+    <string name="send_now">Envoyer maintenant</string>
+    <string name="pair_again">Scanner un nouveau code</string>
+    <string name="unpair">Dissocier ce téléphone</string>
+    <string name="confirm_unpair">Arrêter les envois et effacer le lien sur ce téléphone ? Pour le retirer du serveur, supprimez-le dans la console.</string>
+    <string name="channel_connection">Connexion au serveur</string>
+    <string name="channel_account">Avis sur le compte</string>
+    <string name="notification_title">Téléphone relié à OlogicOS</string>
+    <string name="notification_text">Batterie et stockage envoyés à %1$s</string>
+    <string name="revoked_title">Accès révoqué</string>
+    <string name="revoked_text">Ce téléphone n’envoie plus rien.</string>
+</resources>

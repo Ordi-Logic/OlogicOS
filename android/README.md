@@ -1,0 +1,31 @@
+# OlogicOS Android
+
+Application compagnon : interface mobile du serveur (WebView), appairage par QR et envoi de l'état du téléphone au module `mobile-devices`
+(protocole : [docs/modules/mobile-devices.md](../docs/modules/mobile-devices.md)). Android 10 ou plus récent, serveur en HTTPS.
+
+- `core/` : logique sans Android (protocole, file d'attente, certificat épinglé), testée sur la JVM.
+- `app/` : écrans, service de premier plan, stockage du jeton (Keystore). Inclus seulement si le SDK Android est présent.
+
+## Construire
+JDK 17 et SDK Android 35 (`ANDROID_HOME`) :
+```sh
+./gradlew :core:test :app:lintDebug :app:assembleDebug   # APK : app/build/outputs/apk/debug/
+```
+
+## Publier
+Un tag `android-vX.Y.Z` construit l'APK signé et l'attache à une release GitHub. Avant le tag, mettre à jour `versionCode` et
+`versionName` dans `app/build.gradle.kts`.
+
+Clé de signature, à créer **une seule fois** et à conserver hors du dépôt : sans elle, les téléphones refusent les mises à jour.
+```sh
+keytool -genkeypair -v -keystore ologicos.jks -alias ologicos -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 ologicos.jks | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD
+gh secret set ANDROID_KEY_ALIAS      # ologicos
+gh secret set ANDROID_KEY_PASSWORD
+```
+
+## Limites
+- Pas encore de notifications du serveur ni de commandes (phase 3), ni localisation, réseau ou données mobiles (phase 4).
+- Les téléchargements de fichiers depuis l'interface web ne fonctionnent pas dans l'application.
+- Certificat auto-signé : confirmé par son empreinte à l'appairage ; le temps réel de l'interface peut se limiter au mode HTTP.

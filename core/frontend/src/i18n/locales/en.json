@@ -120,6 +120,7 @@
   },
   "pwa": {
     "offline": "Offline — Reconnecting to OlogicOS...",
+    "unreachable": "Server unreachable — reconnecting...",
     "install": "Install the app",
     "installIos": "On iPhone / iPad: tap Share, then “Add to Home Screen”.",
     "updateReady": "A new version is ready.",

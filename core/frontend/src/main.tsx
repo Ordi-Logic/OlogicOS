@@ -8,10 +8,13 @@ import { detectLocale, setLocaleLoader } from './i18n';
 import { loadModuleLocales } from './registry';
 import App from './App';
 import { registerPwa } from './pwa/register';
+import { recoverFromMissingChunk } from './pwa/version';
 import { installRegionalFormats } from './i18n/regional';
 
 setLocaleLoader(loadModuleLocales);
 registerPwa();
+// Après un nouveau build, un fragment pas encore chargé n'existe plus.
+window.addEventListener('vite:preloadError', () => void recoverFromMissingChunk());
 installRegionalFormats();
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 

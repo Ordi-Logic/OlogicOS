@@ -11,7 +11,7 @@ import { memoryRepos } from './test-helpers.js';
 const dirs = [];
 after(() => Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true }))));
 
-async function setup(env = {}) {
+async function setup(env = {}, repos = memoryRepos()) {
   const dist = await mkdtemp(path.join(tmpdir(), 'ologicos-dist-'));
   dirs.push(dist);
   await mkdir(path.join(dist, 'assets'));
@@ -20,7 +20,7 @@ async function setup(env = {}) {
   await writeFile(path.join(dist, 'assets', 'app-abc123.js'), 'console.log(1)');
   await writeFile(path.join(dist, 'assets', 'app-abc123.js.br'), 'BR');
   const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', FRONTEND_DIR: dist, SCHEDULER_ENABLED: 'false', ...env });
-  return buildServer({ withDb: false, repos: memoryRepos(), config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
+  return buildServer({ withDb: false, repos, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
 }
 const html = { accept: 'text/html' };
 
@@ -48,6 +48,26 @@ test('variantes précompressées : servies selon Accept-Encoding, avec le type e
   const none = await app.inject({ url: '/theme-init.js', headers: { 'accept-encoding': 'br' } }); // pas de variante : original
   assert.equal(none.statusCode, 200);
   assert.equal(none.headers['content-encoding'], undefined);
+  await app.close();
+});
+
+test('/api/build : liste les fichiers hachés de l\'index.html courant, jamais en cache', async () => {
+  const repos = memoryRepos();
+  const user = await repos.users.create({ email: 'v@test.local', role: 'viewer' });
+  const app = await setup({}, repos);
+  const dist = dirs.at(-1);
+  const page = (n) => `<script type="module" crossorigin src="/assets/index-${n}.js"></script><link rel="stylesheet" href="/assets/index-${n}.css">`;
+  const read = async () => {
+    const res = await app.inject({ url: '/api/build', headers: { authorization: `Bearer ${app.jwt.sign({ sub: user._id, role: user.role, tv: user.tokenVersion })}` } });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.headers['cache-control'], 'no-store');
+    return res.json().assets;
+  };
+  await writeFile(path.join(dist, 'index.html'), page('aaa'));
+  assert.deepEqual(await read(), ['/assets/index-aaa.js', '/assets/index-aaa.css']);
+  await writeFile(path.join(dist, 'index.html'), page('bbb'));
+  assert.deepEqual(await read(), ['/assets/index-bbb.js', '/assets/index-bbb.css']);
+  assert.equal((await app.inject({ url: '/api/build' })).statusCode, 401);
   await app.close();
 });
 

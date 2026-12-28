@@ -61,7 +61,7 @@
 - [ ] **OPNsense** : Dans l'onglet *Services & Systèmes*, donner plus de place à la section *Journaux* et moins à *Services & Démons*.
 - [ ] **Opnsense** : HAProxy/NGinx auto configuration à partir des modules.
 - [ ] **Web Server** :
-  - Ajouter ACME / Let's Encrypt, reverse-proxy et HTTP/2.
+  - Reverse-proxy et HTTP/2.
   - Ajouter un API d'envoi de courriel.
 - [ ] **Home Assistant** :
   - Étendre aux autres modules la mise à jour dynamique des Widgets lors d'un changement de configuration.
@@ -88,5 +88,6 @@
 - [ ] **Crafty 4**
 - [ ] **Remote support** Fork de RustDesk
 - [ ] **Authentik**
+- [ ] **Fournisseur SSO**
 - [ ] **Catalogue d'applications** : Ajouter les « community scripts » Proxmox (mode installation seulement).
   - *À valider sur de vraies machines* : Proxmox (LXC) et Windows Server.

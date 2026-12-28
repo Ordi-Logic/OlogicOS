@@ -12,6 +12,7 @@ private const val MESSAGES = "messages"
 private const val ALERTS = "server_alerts"
 private const val RING = "ring"
 private const val RING_NOTIFICATION = 3
+private const val UPDATE_NOTIFICATION = 4
 
 /** Ce que le téléphone fait d'un message reçu. */
 object Inbox {
@@ -57,6 +58,7 @@ object Inbox {
                     .build()
                 manager.notify(message.id, 0, notice)
             }
+            "update" -> Updater.offer(context, message.data)
             // Contenu minimal, comme le Web Push : gravité, module et type ; le détail est dans la console.
             "alert" -> {
                 val title = if (message.data.optString("severity") == "critical") R.string.alert_critical else R.string.alert_warning
@@ -65,6 +67,13 @@ object Inbox {
                 manager.notify(message.id, 0, builder(context, ALERTS, context.getString(title), text).build())
             }
         }
+    }
+
+    /** Suivi d'une mise à jour : une seule notification, remplacée à chaque étape. */
+    fun updateNotice(context: Context, text: Int, action: PendingIntent? = null) {
+        val notice = builder(context, MESSAGES, context.getString(R.string.update_title), context.getString(text))
+        action?.let { notice.setContentIntent(it) }
+        context.getSystemService(NotificationManager::class.java).notify(UPDATE_NOTIFICATION, notice.build())
     }
 
     fun stopRinging(context: Context) {

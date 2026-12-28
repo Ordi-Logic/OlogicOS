@@ -25,6 +25,11 @@ gh secret set ANDROID_KEY_ALIAS      # ologicos
 gh secret set ANDROID_KEY_PASSWORD
 ```
 
+## Mise à jour par la console
+À partir de 0.4.0, le module **Téléphones** propose la dernière release `android-v*` au téléphone, qui télécharge l'APK depuis son
+serveur et l'installe. La première fois, Android demande d'autoriser l'application à installer des applications et de confirmer ;
+ensuite (Android 12 et plus), l'installation peut être silencieuse. La release doit être signée avec la même clé.
+
 ## Limites
 - Position, réseau et consommation : désactivés tant que l'utilisateur ne les accepte pas (écran « Données partagées »). La position exige
   « Toujours autoriser » ; sans services Google, elle peut être plus lente à obtenir en intérieur.

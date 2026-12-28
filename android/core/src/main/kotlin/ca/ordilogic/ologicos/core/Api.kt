@@ -7,6 +7,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /** Protocole : docs/modules/mobile-devices.md. */
@@ -73,6 +75,39 @@ class Api(private val client: OkHttpClient, private val baseUrl: String) {
         }
     } catch (_: java.io.IOException) {
         StreamEnd.CLOSED
+    }
+
+    /**
+     * Télécharge la mise à jour dans [target]. Faux, sans fichier laissé, si le serveur refuse ou si la taille ou
+     * l'empreinte ne sont pas celles annoncées.
+     */
+    fun download(token: String, offer: UpdateOffer, target: File): Boolean {
+        val request = Request.Builder().url(baseUrl.trimEnd('/') + BASE + "/device/apk").header("Authorization", "Bearer $token").build()
+        // Long : le serveur va parfois chercher l'APK avant de répondre.
+        val slow = client.newBuilder().callTimeout(10, TimeUnit.MINUTES).readTimeout(150, TimeUnit.SECONDS).build()
+        val digest = MessageDigest.getInstance("SHA-256")
+        var size = 0L
+        val complete = try {
+            slow.newCall(request).execute().use { response ->
+                if (response.code != 200) return@use false
+                val input = response.body!!.byteStream()
+                target.outputStream().use { out ->
+                    val buffer = ByteArray(65_536)
+                    while (size <= offer.size) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        size += read
+                        digest.update(buffer, 0, read)
+                        out.write(buffer, 0, read)
+                    }
+                }
+                size == offer.size && digest.digest().joinToString("") { "%02x".format(it) } == offer.sha256
+            }
+        } catch (_: java.io.IOException) {
+            false
+        }
+        if (!complete) target.delete()
+        return complete
     }
 
     fun ack(token: String, id: String): Boolean = try {

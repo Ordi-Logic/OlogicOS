@@ -67,4 +67,8 @@
     <string name="consent_blocked">Désactivé par l’administrateur du serveur.</string>
     <string name="consent_hours">Le serveur n’enregistre la position que de %1$s à %2$s.</string>
     <string name="consent_done">Terminé</string>
+    <string name="update_title">Mise à jour OlogicOS</string>
+    <string name="update_downloading">Téléchargement de la nouvelle version…</string>
+    <string name="update_confirm">Touchez pour installer la nouvelle version.</string>
+    <string name="update_failed">La mise à jour n\'a pas pu être installée. Relancez-la depuis la console.</string>
 </resources>

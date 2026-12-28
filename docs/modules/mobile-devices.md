@@ -35,6 +35,7 @@ Chaque message a la forme `event: <kind>` puis `data: {"id","kind","createdAt",�
 | `locate` | | 2 min |
 | `message` | `text` (500 max) | 7 jours |
 | `alert` | `severity`, `type`, `moduleId` (jamais de charge utile) | 24 h |
+| `update` | `version`, `size`, `sha256` (jamais d'adresse) | 24 h |
 
 Après traitement : `POST /device/messages/<id>/ack`. Sans accusé, le message est renvoyé à la connexion suivante : l'application ignore les `id` déjà traités. La file est limitée à 100 messages par appareil.
 
@@ -58,3 +59,13 @@ Champs facultatifs d'une mesure, envoyés seulement pour les catégories accept�
 `from`/`to` (`HH:MM`, heure locale) limitent la position et le `ssid` ; le téléphone et le serveur l'appliquent tous deux.
 Au message `locate`, l'application envoie aussitôt une mesure.
 
+
+## Mise à jour de l'application
+Au message `update`, l'application (0.4.0 et plus) refuse toute version non supérieure à la sienne, télécharge
+`GET /device/apk` (même jeton) sur son serveur appairé, vérifie la taille et l'empreinte SHA-256, puis installe l'APK. Android
+n'accepte que la même clé de signature. Une application plus ancienne accuse réception et ignore le message : le serveur ne le
+lui envoie pas.
+
+Le serveur prend la dernière release `android-vX.Y.Z` du dépôt OlogicOS (relue toutes les 6 h), vérifie l'empreinte publiée par
+GitHub et garde l'APK en mémoire. Commande : `POST /instances/<id>/update` ; option `autoUpdate` : proposition au plus une fois
+par jour et par version.

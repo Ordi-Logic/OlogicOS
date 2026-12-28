@@ -49,6 +49,36 @@ class CoreTest {
         server.shutdown()
     }
 
+    @Test fun updateOfferMustBeValidAndNewer() {
+        val sha = "a".repeat(64)
+        fun parse(version: String, size: Long = 10, hash: String = sha) = UpdateOffer.parse(JSONObject().put("version", version).put("size", size).put("sha256", hash))
+        assertEquals(true, parse("0.10.0")?.newerThan("0.9.9"))
+        assertEquals(false, parse("0.4.0")?.newerThan("0.4.0"))
+        assertEquals(false, parse("0.3.9")?.newerThan("0.4.0"))
+        assertNull(parse("1.0"))
+        assertNull(parse("1.0.0", size = 0))
+        assertNull(parse("1.0.0", size = 100_000_000))
+        assertNull(parse("1.0.0", hash = "abc"))
+    }
+
+    @Test fun downloadKeepsOnlyTheAnnouncedContent() {
+        val server = MockWebServer()
+        repeat(3) { server.enqueue(reply(200, "apk")) }
+        server.enqueue(reply(401))
+        server.start()
+        val api = Api(httpClient(), server.url("/").toString())
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest("apk".toByteArray()).joinToString("") { "%02x".format(it) }
+        val file = File.createTempFile("apk", ".bin").apply { deleteOnExit() }
+        assertEquals(true, api.download("tok", UpdateOffer("1.0.0", 3, sha), file))
+        assertEquals("apk", file.readText())
+        assertEquals(false, api.download("tok", UpdateOffer("1.0.0", 2, sha), file))
+        assertEquals(false, api.download("tok", UpdateOffer("1.0.0", 3, "b".repeat(64)), file))
+        assertEquals(false, file.exists())
+        assertEquals(false, api.download("tok", UpdateOffer("1.0.0", 3, sha), file))
+        assertEquals("/api/modules/mobile-devices/device/apk", server.takeRequest().path)
+        server.shutdown()
+    }
+
     @Test fun statusCodesMapToOutcomes() {
         val server = MockWebServer()
         listOf(401, 403, 400, 429, 302).forEach { server.enqueue(reply(it)) }

@@ -13,8 +13,8 @@ android {
         applicationId = "ca.ordilogic.ologicos"
         minSdk = 29
         targetSdk = 35
-        versionCode = 300 // 0.1.0 ; à augmenter à chaque version publiée
-        versionName = "0.3.0"
+        versionCode = 301 // 0.3.1 ; à augmenter à chaque version publiée
+        versionName = "0.3.1"
     }
     signingConfigs {
         if (keystore != null) create("release") {
@@ -42,4 +42,6 @@ android {
 dependencies {
     implementation(project(":core"))
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") // lecture du QR sans services Google
+    // Utilisée par l'écran de scan sans être déclarée par la bibliothèque : sans elle, plantage à l'ouverture.
+    implementation("androidx.core:core:1.13.1")
 }

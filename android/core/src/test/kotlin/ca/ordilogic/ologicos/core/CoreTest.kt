@@ -1,0 +1,76 @@
+package ca.ordilogic.ologicos.core
+
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import org.json.JSONObject
+import java.io.File
+import javax.net.ssl.SSLException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+private val DEVICE = DeviceInfo("Google", "Pixel", "15", "0.1.0")
+private fun queue(capacity: Int = 500) = SampleQueue(File.createTempFile("queue", ".json").apply { delete(); deleteOnExit() }, capacity)
+private fun sample(n: Int) = JSONObject().put("at", "2026-12-28T12:00:00Z").put("n", n)
+private fun reply(code: Int, body: String = "{}") = MockResponse().setResponseCode(code).setBody(body)
+
+class CoreTest {
+    @Test fun pairingPayloadRequiresHttps() {
+        assertEquals(PairingPayload("https://os.example.com:8443", "abc"), PairingPayload.parse("""{"v":1,"url":"https://os.example.com:8443/x","code":"abc"}"""))
+        assertNull(PairingPayload.parse("""{"v":1,"url":"http://os.example.com","code":"abc"}"""))
+        assertNull(PairingPayload.parse("""{"v":1,"url":"https://a:b@os.example.com","code":"abc"}"""))
+        assertNull(PairingPayload.parse("""{"v":2,"url":"https://os.example.com","code":"abc"}"""))
+        assertNull(PairingPayload.parse("https://example.com"))
+    }
+
+    @Test fun queueSurvivesRestartAndDropsOldest() {
+        val file = File.createTempFile("queue", ".json").apply { delete(); deleteOnExit() }
+        SampleQueue(file, 3).apply { repeat(5) { add(sample(it)) } }
+        assertEquals(listOf(2, 3, 4), SampleQueue(file, 3).peek(10).map { it.getInt("n") })
+        file.writeText("abîmé")
+        assertEquals(0, SampleQueue(file).size())
+    }
+
+    @Test fun flushSendsBatchesAndKeepsUnsent() {
+        val server = MockWebServer()
+        server.enqueue(reply(202, """{"telemetryMin":30}"""))
+        server.enqueue(reply(500))
+        server.start()
+        val q = queue().apply { repeat(150) { add(sample(it)) } }
+        assertEquals(SendResult.Retry, flush(q, Api(httpClient(), server.url("/").toString()), "tok", DEVICE))
+        assertEquals(50, q.size())
+        val first = server.takeRequest()
+        assertEquals("/api/modules/mobile-devices/device/telemetry", first.path)
+        assertEquals("Bearer tok", first.getHeader("Authorization"))
+        assertEquals(100, JSONObject(first.body.readUtf8()).getJSONArray("samples").length())
+        server.shutdown()
+    }
+
+    @Test fun statusCodesMapToOutcomes() {
+        val server = MockWebServer()
+        listOf(401, 403, 400, 429, 302).forEach { server.enqueue(reply(it)) }
+        server.start()
+        val api = Api(httpClient(), server.url("/").toString())
+        val seen = List(5) { api.send("tok", listOf(sample(it)), DEVICE) }
+        assertEquals(listOf(SendResult.Revoked, SendResult.Disabled, SendResult.Rejected, SendResult.Retry, SendResult.Retry), seen)
+        server.shutdown()
+    }
+
+    @Test fun selfSignedNeedsTheConfirmedPin() {
+        val certificate = HeldCertificate.Builder().commonName("maison").build() // aucun SAN pour l'adresse utilisée
+        val server = MockWebServer()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory(), false)
+        repeat(2) { server.enqueue(reply(201, """{"token":"t","name":"Pixel","telemetryMin":15}""")) }
+        server.start()
+        val url = server.url("/").toString()
+        assertFailsWith<SSLException> { Api(httpClient(), url).pair("c", "Pixel", DEVICE) }
+        val pin = probeFingerprint(url)
+        assertEquals(fingerprint(certificate.certificate), pin)
+        assertEquals(PairResult.Paired("t", "Pixel", 15), Api(httpClient(pin), url).pair("c", "Pixel", DEVICE))
+        assertFailsWith<SSLException> { Api(httpClient("00:11"), url).pair("c", "Pixel", DEVICE) }
+        server.shutdown()
+    }
+}

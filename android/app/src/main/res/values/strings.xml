@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">OlogicOS</string>
+    <string name="setup_intro">Link this phone to your OlogicOS server: in the console, open Phones, then “Add a phone”, and scan the code.</string>
+    <string name="setup_data">Once linked, this phone sends to your server: battery level and charging state, total and free storage, manufacturer, model, Android version and app version. Nothing else, and nothing to anyone else.</string>
+    <string name="scan">Scan the pairing code</string>
+    <string name="scan_prompt">Point the camera at the pairing code</string>
+    <string name="pairing">Linking…</string>
+    <string name="invalid_qr">This is not an OlogicOS pairing code (the server address must use https).</string>
+    <string name="confirm_server">Link this phone to %1$s?\n\nOnly continue if this is your server.</string>
+    <string name="confirm_certificate">The server certificate is not recognised (self-signed certificate).\n\nSHA-256 fingerprint:\n%1$s\n\nContinue only if it matches the one of your server.</string>
+    <string name="continue_action">Continue</string>
+    <string name="invalid_code">Code expired or already used: generate a new one.</string>
+    <string name="limit_reached">The server licence does not allow another phone.</string>
+    <string name="pair_failed">Pairing failed (server answer %1$s). Check that the Phones module is installed.</string>
+    <string name="unreachable">Server unreachable or certificate refused.</string>
+    <string name="reload">Reload</string>
+    <string name="status_title">This phone</string>
+    <string name="status_details">Name: %1$s\nServer: %2$s\nState: %3$s\nLast successful send: %4$s\nMeasurements waiting: %5$d\nInterval: %6$d min</string>
+    <string name="pinned_certificate">Confirmed certificate (SHA-256):\n%1$s</string>
+    <string name="never">never</string>
+    <string name="result_none">waiting for the first send</string>
+    <string name="result_ok">connected</string>
+    <string name="result_retry">server unreachable, will retry</string>
+    <string name="result_disabled">disabled in the console</string>
+    <string name="result_rejected">data refused by the server (check the phone clock)</string>
+    <string name="result_revoked">access revoked: scan a new code</string>
+    <string name="battery_hint">Android may suspend sending while the phone sleeps. Allow the app to run in the background.</string>
+    <string name="battery_allow">Allow in the background</string>
+    <string name="send_now">Send now</string>
+    <string name="pair_again">Scan a new code</string>
+    <string name="unpair">Unlink this phone</string>
+    <string name="confirm_unpair">Stop sending and erase the link from this phone? To remove the phone from the server, delete it in the console.</string>
+    <string name="channel_connection">Connection to the server</string>
+    <string name="channel_account">Account notices</string>
+    <string name="notification_title">Phone linked to OlogicOS</string>
+    <string name="notification_text">Battery and storage are sent to %1$s</string>
+    <string name="revoked_title">Access revoked</string>
+    <string name="revoked_text">This phone no longer sends anything.</string>
+</resources>

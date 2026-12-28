@@ -7,6 +7,7 @@ import { SsoPage } from './auth/SsoPage';
 import { ResetPasswordPage } from './auth/ResetPasswordPage';
 import { useSetupStatus } from './setup/api';
 import { OfflineBanner } from './pwa/OfflineBanner';
+import { UpdateBanner } from './pwa/UpdateBanner';
 import { MasterBanner } from './shell/MasterBanner';
 import { useViewportMode } from './hooks/useViewportMode';
 import { applyUserPreferences } from './shell/preferences';
@@ -143,6 +144,7 @@ export default function App() {
       {!hidden && lock === 'kiosk' && askUnlock && <LockScreen onCancel={() => useAuth.setState({ askUnlock: false })} />}
       <MasterBanner />
       <OfflineBanner />
+      <UpdateBanner />
     </>
   );
 }

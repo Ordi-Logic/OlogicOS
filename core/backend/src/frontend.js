@@ -1,6 +1,7 @@
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 
 /**
  * Sert l'application web compilée (core/frontend/dist) depuis le même processus : une seule origine,
@@ -16,6 +17,12 @@ export async function registerFrontend(app, dir) {
       // Fichiers hachés par Vite : immuables. Tout le reste (index.html, theme-init.js) doit se revalider.
       reply.header('cache-control', /[\\/]assets[\\/]/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache');
     },
+  });
+  // Build réellement servi : une page restée ouverte le compare au sien. Sous /api : jamais mis en cache par le service worker.
+  app.get('/api/build', async (_req, reply) => {
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8').catch(() => '');
+    reply.header('cache-control', 'no-store');
+    return { assets: [...index.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]) };
   });
   const API = /^\/(api|mcp|socket\.io)(\/|$|\?)/;
   app.setNotFoundHandler((req, reply) => {

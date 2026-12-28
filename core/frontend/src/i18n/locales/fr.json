@@ -120,6 +120,7 @@
   },
   "pwa": {
     "offline": "Hors ligne — Reconnexion à OlogicOS...",
+    "unreachable": "Serveur injoignable — reconnexion en cours...",
     "install": "Installer l'application",
     "installIos": "Sur iPhone / iPad : bouton Partager, puis « Sur l'écran d'accueil ».",
     "updateReady": "Une nouvelle version est prête.",

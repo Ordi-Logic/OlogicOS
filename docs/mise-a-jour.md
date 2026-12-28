@@ -63,6 +63,10 @@ Les modules, eux, s'installent sans recréer le conteneur : voir [catalogue-modu
 Aucun rollback automatique de l'image dans ce mode (le `HEALTHCHECK` de l'image et l'orchestrateur gardent la main) ; l'historique est clos au
 démarrage suivant si la version cible est atteinte.
 
+## Pages restées ouvertes
+
+`GET /api/build` (authentifiée) liste les fichiers hachés de l'`index.html` servi. La page la compare aux siens à l'ouverture de session, à chaque reconnexion, au retour sur l'onglet et toutes les 5 min, puis propose « Recharger ». Si un fragment est introuvable et que le build a changé, la page se recharge seule, une fois par build (une saisie non enregistrée dans une autre fenêtre est perdue). Sur le bureau comme dans Pocket, un bandeau signale un serveur injoignable après 3 s.
+
 ## API et temps réel
 
 `GET /api/system/updater/status`, `POST /check`, `POST /apply { targetTag }` (verrou : 409 `UPDATE_IN_PROGRESS`), `GET /history` — rôle `admin`.

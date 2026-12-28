@@ -21,13 +21,19 @@ import java.time.temporal.ChronoUnit
 object Telemetry {
     private var queue: SampleQueue? = null
 
-    @Synchronized
-    fun queue(context: Context): SampleQueue =
+    private val queueLock = Any()
+
+    /** Verrou distinct de [collectAndSend] : l'interface lit la file sans attendre la position ni le réseau. */
+    fun queue(context: Context): SampleQueue = synchronized(queueLock) {
         queue ?: SampleQueue(File(context.applicationContext.filesDir, "samples.json")).also { queue = it }
+    }
 
-    fun deviceInfo() = DeviceInfo(Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, BuildConfig.VERSION_NAME)
+    fun deviceInfo(context: Context? = null): DeviceInfo {
+        val collect = context?.takeIf { Store(it).policy != null }?.let { Collect.sharing(it) }
+        return DeviceInfo(Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, BuildConfig.VERSION_NAME, collect)
+    }
 
-    /** Batterie et stockage : aucune permission requise. */
+    /** Batterie et stockage sans permission ; le reste selon le consentement et la politique du serveur (voir [Collect]). */
     fun sample(context: Context): JSONObject {
         val sample = JSONObject().put("at", Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -39,6 +45,7 @@ object Telemetry {
         }
         val stats = StatFs(Environment.getDataDirectory().path)
         sample.put("storage", JSONObject().put("freeBytes", stats.availableBytes).put("totalBytes", stats.totalBytes))
+        Collect.addTo(context, sample)
         return sample
     }
 
@@ -49,12 +56,17 @@ object Telemetry {
         val url = store.url ?: return null
         val token = store.token ?: return null
         val pending = queue(context)
+        val sharing = Collect.sharing(context)
+        if (!sharing.location) pending.strip("location")
+        if (!sharing.network) pending.strip("network")
+        if (!sharing.usage) pending.strip("usage")
         pending.add(sample(context))
-        val result = flush(pending, Api(httpClient(store.pin), url), token, deviceInfo())
+        val result = flush(pending, Api(httpClient(store.pin), url), token, deviceInfo(context))
         if (store.token != token) return result // dissocié ou appairé de nouveau pendant l'envoi : ne rien écraser
         when (result) {
             is SendResult.Accepted -> {
                 store.telemetryMin = result.telemetryMin
+                store.policy = result.policy
                 store.lastSentAt = System.currentTimeMillis()
                 store.lastResult = "ok"
             }

@@ -42,6 +42,13 @@ object Inbox {
                     .build()
                 manager.notify(RING_NOTIFICATION, notice)
             }
+            // La mesure elle-même est envoyée par le service ; l'utilisateur est prévenu de la demande.
+            "locate" -> {
+                val shared = Collect.sharing(context).location && Collect.tracksNow(context)
+                val text = context.getString(if (shared) R.string.locate_sent else R.string.locate_refused)
+                manager.notify(message.id, 0, builder(context, MESSAGES, context.getString(R.string.locate_title), text).build())
+                if (shared) TelemetryService.start(context)
+            }
             "message" -> {
                 val text = message.data.optString("text")
                 if (text.isEmpty()) return

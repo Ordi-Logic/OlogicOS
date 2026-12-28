@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_intro">Reliez ce téléphone à votre serveur OlogicOS : dans la console, ouvrez Téléphones, puis « Ajouter un téléphone », et scannez le code.</string>
-    <string name="setup_data">Une fois relié, ce téléphone envoie à votre serveur : niveau de batterie et état de charge, stockage total et libre, fabricant, modèle, version d’Android et de l’application. Rien d’autre, et à personne d’autre.</string>
+    <string name="setup_data">Une fois relié, ce téléphone envoie à votre serveur : batterie, stockage, fabricant, modèle et versions. La position, le réseau et la consommation de données ne partent que si vous les acceptez, un à un. Rien n’est envoyé à quelqu’un d’autre.</string>
     <string name="scan">Scanner le code d’appairage</string>
     <string name="scan_prompt">Visez le code d’appairage</string>
     <string name="pairing">Appairage en cours…</string>
@@ -33,7 +33,7 @@
     <string name="channel_connection">Connexion au serveur</string>
     <string name="channel_account">Avis sur le compte</string>
     <string name="notification_title">Téléphone relié à OlogicOS</string>
-    <string name="notification_text">Batterie et stockage envoyés à %1$s</string>
+    <string name="notification_text">%1$s : envoyés à %2$s</string>
     <string name="revoked_title">Accès révoqué</string>
     <string name="revoked_text">Ce téléphone n’envoie plus rien.</string>
     <string name="channel_messages">Messages</string>
@@ -47,4 +47,24 @@
     <string name="alert_critical">Alerte critique OlogicOS</string>
     <string name="instant_on">Messages et alertes : connecté</string>
     <string name="instant_off">Messages et alertes : en attente de connexion</string>
+    <string name="shared_base">Batterie, stockage</string>
+    <string name="shared_location">position</string>
+    <string name="shared_network">réseau</string>
+    <string name="shared_usage">consommation</string>
+    <string name="locate_title">Position demandée</string>
+    <string name="locate_sent">Demandée depuis la console OlogicOS : votre position est envoyée.</string>
+    <string name="locate_refused">Demandée depuis la console OlogicOS : rien n’est envoyé (non partagée, ou hors des heures de suivi).</string>
+    <string name="consent_title">Données partagées</string>
+    <string name="consent_intro">Choisissez ce que ce téléphone envoie à votre serveur, en plus de la batterie et du stockage. Tout est refusé tant que vous ne l’activez pas, et vous pouvez changer d’avis à tout moment. Le titulaire du compte et les administrateurs du serveur peuvent le voir.</string>
+    <string name="consent_location">Position</string>
+    <string name="consent_location_text">Où se trouve le téléphone, à chaque envoi et sur demande, même application fermée. Android exige « Toujours autoriser ». Le serveur conserve les positions pendant sa durée de rétention.</string>
+    <string name="consent_network">Réseau</string>
+    <string name="consent_network_text">Wi-Fi ou cellulaire, opérateur, génération, signal, adresse IP locale. Le nom du Wi-Fi n’est envoyé que si la position est aussi partagée.</string>
+    <string name="consent_usage">Consommation de données</string>
+    <string name="consent_usage_text">Totaux mobile et Wi-Fi du mois en cours (ni par application, ni historique de navigation). Exige « Accès aux données d’utilisation ».</string>
+    <string name="consent_missing">Autorisation Android manquante : rien n’est encore envoyé.</string>
+    <string name="consent_allow">Accorder l’autorisation</string>
+    <string name="consent_blocked">Désactivé par l’administrateur du serveur.</string>
+    <string name="consent_hours">Le serveur n’enregistre la position que de %1$s à %2$s.</string>
+    <string name="consent_done">Terminé</string>
 </resources>

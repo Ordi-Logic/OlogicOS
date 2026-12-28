@@ -119,10 +119,13 @@ class MainActivity : Activity() {
                 store.name = result.name
                 store.telemetryMin = result.telemetryMin
                 store.token = result.token
+                store.policy = result.policy
+                store.resetSharing() // un nouvel appairage redemande le consentement
                 store.lastResult = null
                 store.lastSentAt = 0
                 if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
                 render(false)
+                if (result.policy != null) startActivity(Intent(this, ConsentActivity::class.java))
             }
             PairResult.InvalidCode -> message(getString(R.string.invalid_code))
             PairResult.LimitReached -> message(getString(R.string.limit_reached))

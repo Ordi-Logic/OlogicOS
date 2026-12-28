@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">OlogicOS</string>
     <string name="setup_intro">Link this phone to your OlogicOS server: in the console, open Phones, then “Add a phone”, and scan the code.</string>
-    <string name="setup_data">Once linked, this phone sends to your server: battery level and charging state, total and free storage, manufacturer, model, Android version and app version. Nothing else, and nothing to anyone else.</string>
+    <string name="setup_data">Once linked, this phone sends to your server: battery, storage, manufacturer, model and versions. Location, network and data usage are sent only if you accept them, one by one. Nothing is sent to anyone else.</string>
     <string name="scan">Scan the pairing code</string>
     <string name="scan_prompt">Point the camera at the pairing code</string>
     <string name="pairing">Linking…</string>
@@ -34,7 +34,7 @@
     <string name="channel_connection">Connection to the server</string>
     <string name="channel_account">Account notices</string>
     <string name="notification_title">Phone linked to OlogicOS</string>
-    <string name="notification_text">Battery and storage are sent to %1$s</string>
+    <string name="notification_text">%1$s: sent to %2$s</string>
     <string name="revoked_title">Access revoked</string>
     <string name="revoked_text">This phone no longer sends anything.</string>
     <string name="channel_messages">Messages</string>
@@ -48,4 +48,24 @@
     <string name="alert_critical">Critical OlogicOS alert</string>
     <string name="instant_on">Messages and alerts: connected</string>
     <string name="instant_off">Messages and alerts: waiting for the connection</string>
+    <string name="shared_base">Battery, storage</string>
+    <string name="shared_location">location</string>
+    <string name="shared_network">network</string>
+    <string name="shared_usage">data usage</string>
+    <string name="locate_title">Position requested</string>
+    <string name="locate_sent">Requested from the OlogicOS console: your position is being sent.</string>
+    <string name="locate_refused">Requested from the OlogicOS console: nothing sent (not shared, or outside tracking hours).</string>
+    <string name="consent_title">Shared data</string>
+    <string name="consent_intro">Choose what this phone sends to your server, in addition to battery and storage. Everything is off until you turn it on, and you can change your mind at any time. The account owner and the server administrators can see it.</string>
+    <string name="consent_location">Location</string>
+    <string name="consent_location_text">Where the phone is, at each send and on request, even when the app is closed. Android requires “Allow all the time”. Positions are kept by the server for its retention period.</string>
+    <string name="consent_network">Network</string>
+    <string name="consent_network_text">Wi-Fi or cellular, operator, generation, signal, local IP address. The Wi-Fi name is sent only if location is also shared.</string>
+    <string name="consent_usage">Data usage</string>
+    <string name="consent_usage_text">Mobile and Wi-Fi totals for the current month (not per app, no browsing history). Requires “Usage access”.</string>
+    <string name="consent_missing">Android permission missing: nothing is sent yet.</string>
+    <string name="consent_allow">Grant the permission</string>
+    <string name="consent_blocked">Turned off by the server administrator.</string>
+    <string name="consent_hours">The server records location from %1$s to %2$s only.</string>
+    <string name="consent_done">Done</string>
 </resources>

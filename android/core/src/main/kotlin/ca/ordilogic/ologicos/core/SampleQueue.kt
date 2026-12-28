@@ -25,6 +25,11 @@ class SampleQueue(private val file: File, private val capacity: Int = 500) {
     @Synchronized fun add(sample: JSONObject) { items = (items + sample).takeLast(capacity); save() }
     @Synchronized fun peek(max: Int): List<JSONObject> = items.take(max)
     @Synchronized fun remove(sent: List<JSONObject>) { items = items.filterNot { item -> sent.any { it === item } }; save() }
+    /** Partage retiré : ces champs ne partent pas, même déjà en file. */
+    @Synchronized fun strip(vararg keys: String) {
+        items.forEach { item -> keys.forEach { item.remove(it) } }
+        if (items.isNotEmpty()) save()
+    }
     @Synchronized fun clear() { items = emptyList(); file.delete() }
 }
 

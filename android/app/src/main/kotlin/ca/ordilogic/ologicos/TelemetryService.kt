@@ -51,11 +51,7 @@ class TelemetryService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION, notification())
-        }
+        foreground()
         if (Store(this).token == null) {
             stopSelf()
             return START_NOT_STICKY
@@ -69,16 +65,38 @@ class TelemetryService : Service() {
         return START_STICKY
     }
 
+    /** Le type « localisation » n'est demandé que si la position est réellement partagée. */
+    private fun foreground() {
+        val base = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        val location = if (Collect.sharing(this).location) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+        try {
+            startForeground(NOTIFICATION, notification(), base or location)
+        } catch (_: SecurityException) {
+            startForeground(NOTIFICATION, notification(), base) // permission retirée entre-temps
+        }
+    }
+
     private fun open(): PendingIntent =
         PendingIntent.getActivity(this, 0, Intent(this, StatusActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
     private fun notification(): Notification = Notification.Builder(this, CHANNEL)
         .setSmallIcon(R.drawable.ic_status)
         .setContentTitle(getString(R.string.notification_title))
-        .setContentText(getString(R.string.notification_text, Store(this).url.orEmpty()))
+        .setContentText(getString(R.string.notification_text, shared(), Store(this).url.orEmpty()))
         .setContentIntent(open())
         .setOngoing(true)
         .build()
+
+    /** Ce qui part, affiché en permanence. */
+    private fun shared(): String {
+        val sharing = Collect.sharing(this)
+        return listOfNotNull(
+            getString(R.string.shared_base),
+            getString(R.string.shared_location).takeIf { sharing.location },
+            getString(R.string.shared_network).takeIf { sharing.network },
+            getString(R.string.shared_usage).takeIf { sharing.usage },
+        ).joinToString(", ")
+    }
 
     private fun tick() {
         val wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ologicos:telemetry")

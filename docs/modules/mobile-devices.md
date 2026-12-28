@@ -69,3 +69,20 @@ lui envoie pas.
 Le serveur prend la dernière release `android-vX.Y.Z` du dépôt OlogicOS (relue toutes les 6 h), vérifie l'empreinte publiée par
 GitHub et garde l'APK en mémoire. Commande : `POST /instances/<id>/update` ; option `autoUpdate` : proposition au plus une fois
 par jour et par version.
+
+## Fichiers (application 0.5.0, module 0.5.0)
+La console associe des stockages à un téléphone (`GET|PUT /instances/:id/shares`, propriétaire ou admin, rôle admin/opérateur). Corps du `PUT` : `{ "shares": [ { "ref", "folder"?, "access": "read"|"write" } ] }` (20 au plus). On ne peut ajouter ou élargir qu'un droit qu'on a soi-même.
+
+Routes de l'appareil (même jeton) ; `share` est l'identifiant du partage, `path` un chemin relatif à son dossier :
+
+| Route | Effet |
+| --- | --- |
+| `GET /device/files/shares` | `{ shares: [{ id, name, access }] }` |
+| `GET /device/files?share=&path=` | `{ access, entries: [{ name, type: "file"\|"dir", size, modifiedAt }] }` |
+| `GET /device/files/content?share=&path=` | Fichier en flux (`attachment`) |
+| `POST /device/files/content?share=&path=&name=` | Corps `application/octet-stream` ; `path` = dossier ; 201 `{ name }` (« nom (2) » si le nom existe) |
+| `POST /device/files/folder` | `{ share, path?, name }` ; 201 |
+
+Erreurs : `{ "error": CODE }` : `401` (téléphone), `403 disabled|READ_ONLY`, `404 NOT_FOUND`, `400 INVALID_INPUT`, `409 EXISTS`.
+
+Droit effectif = minimum(partage, droit actuel du propriétaire sur le stockage, modules qui lui sont autorisés), recalculé à chaque requête. Segments `..`, `.`, `\` et caractères de contrôle refusés ; aucun lien symbolique n'est traversé sous un dossier partagé. Pas de suppression, de renommage ni d'écrasement. Un transfert commencé avant une révocation se termine. Envois et téléchargements : événement `mobile-devices.file_transfer`.

@@ -164,11 +164,13 @@ class MainActivity : Activity() {
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         menu.findItem(R.id.reload).isVisible = portal != null
         menu.findItem(R.id.status_item).isVisible = store.url != null
+        menu.findItem(R.id.files_item).isVisible = store.url != null
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
         R.id.reload -> true.also { portal?.view?.reload() }
+        R.id.files_item -> true.also { startActivity(Intent(this, FilesActivity::class.java)) }
         R.id.status_item -> true.also { startActivity(Intent(this, StatusActivity::class.java)) }
         else -> super.onOptionsItemSelected(item)
     }

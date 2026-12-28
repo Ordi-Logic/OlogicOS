@@ -24,12 +24,14 @@ private const val NOTIFICATION = 1
 private const val REVOKED_NOTIFICATION = 2
 
 /**
- * Service de premier plan : un envoi à chaque échéance (alarme qui réveille aussi en veille) et au retour du réseau.
+ * Service de premier plan : un envoi à chaque échéance (alarme qui réveille aussi en veille) et au retour du réseau,
+ * et le flux des messages du serveur ([Connection]).
  * La notification permanente indique à l'utilisateur que des données sont transmises.
  */
 class TelemetryService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
     private var watcher: ConnectivityManager.NetworkCallback? = null
+    private val connection by lazy { Connection(applicationContext) { tick() } }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -38,8 +40,10 @@ class TelemetryService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_connection), NotificationManager.IMPORTANCE_LOW))
         manager.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, getString(R.string.channel_account), NotificationManager.IMPORTANCE_DEFAULT))
+        Inbox.channels(this)
         watcher = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                connection.restart()
                 // Seulement s'il reste des mesures à envoyer : pas d'envoi à chaque bascule Wi-Fi / cellulaire.
                 if (Telemetry.queue(this@TelemetryService).size() > 0) tick()
             }
@@ -56,6 +60,11 @@ class TelemetryService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == STOP_RING) {
+            Inbox.stopRinging(this)
+            return START_STICKY
+        }
+        connection.ensure() // l'alarme périodique relance aussi le flux après une veille
         tick()
         return START_STICKY
     }
@@ -106,12 +115,16 @@ class TelemetryService : Service() {
     }
 
     override fun onDestroy() {
+        connection.stop()
+        Inbox.stopRinging(this)
         watcher?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
         executor.shutdown()
         super.onDestroy()
     }
 
     companion object {
+        const val STOP_RING = "ca.ordilogic.ologicos.STOP_RING"
+
         fun start(context: Context) {
             if (Store(context).token == null) return
             context.startForegroundService(Intent(context, TelemetryService::class.java))

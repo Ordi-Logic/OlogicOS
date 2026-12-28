@@ -1,6 +1,6 @@
 # OlogicOS Android
 
-Application compagnon : interface mobile du serveur (WebView), appairage par QR et envoi de l'état du téléphone au module `mobile-devices`
+Application compagnon : interface mobile du serveur (WebView), appairage par QR, envoi de l'état du téléphone au module `mobile-devices`, notifications, messages et sonnerie de recherche
 (protocole : [docs/modules/mobile-devices.md](../docs/modules/mobile-devices.md)). Android 10 ou plus récent, serveur en HTTPS.
 
 - `core/` : logique sans Android (protocole, file d'attente, certificat épinglé), testée sur la JVM.
@@ -26,6 +26,8 @@ gh secret set ANDROID_KEY_PASSWORD
 ```
 
 ## Limites
-- Pas encore de notifications du serveur ni de commandes (phase 3), ni localisation, réseau ou données mobiles (phase 4).
+- Pas encore de localisation, de réseau ni de données mobiles (phase 4).
+- Les messages arrivent par une connexion gardée ouverte (sans Firebase) : sans l'exemption d'optimisation de batterie, Android la suspend
+  en veille et ils n'arrivent qu'au réveil. Certains fabricants arrêtent le service malgré tout.
 - Les téléchargements de fichiers depuis l'interface web ne fonctionnent pas dans l'application.
 - Certificat auto-signé : confirmé par son empreinte à l'appairage ; le temps réel de l'interface peut se limiter au mode HTTP.

@@ -54,7 +54,8 @@ class StatusActivity : Activity() {
             store.name.orEmpty(), store.url.orEmpty(), getString(result), sent, Telemetry.queue(this).size(), store.telemetryMin,
         )
         val certificate = store.pin?.let { getString(R.string.pinned_certificate, it) }
-        findViewById<TextView>(R.id.details).text = listOfNotNull(summary, certificate).joinToString("\n\n")
+        val instant = if (paired) getString(if (Connection.connected) R.string.instant_on else R.string.instant_off) else null
+        findViewById<TextView>(R.id.details).text = listOfNotNull(summary, instant, certificate).joinToString("\n\n")
         findViewById<Button>(R.id.send).isEnabled = paired
         val exempt = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         findViewById<View>(R.id.battery_block).visibility = if (paired && !exempt) View.VISIBLE else View.GONE

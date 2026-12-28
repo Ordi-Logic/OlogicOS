@@ -28,7 +28,7 @@ Architecture, invariants et conventions globales : **toute modification de code 
 ## 3. Contrat d'un module
 `modules*/<id>/` : `module.json` (validé par `core/shared/schemas/module.schema.json`), `backend/{index,routes,jobs,mcp}.js` (`index.js` exporte `register(ctx)`), `ui/{Widget,Workspace,Settings?}.tsx`, `locales/{fr,en}.json`, `help/{fr,en}.md` (aide utilisateur affichée par l'icône « ? » de la fenêtre : à tenir à jour avec les fonctionnalités). Création : `npm run new-module <id> [-- --edition homelab|pro|enterprise]` (`docs/creer-un-module.md`).
 - `ctx` de base : `{ moduleId, router, connectors, db, events, scheduler, crypto, logger, getInstance, getInstanceAlertThreshold }`. `db` préfixe `mod_<moduleId>_*` + filtre `instanceId` ; `getInstance(id)` déchiffre les secrets côté backend uniquement.
-- Cycle de vie : `register()` peut retourner `onInstanceDisabled(id)`, `onInstanceRemoved(id)`, `instanceHostname(id)`.
+- Cycle de vie : `register()` peut retourner `onInstanceDisabled(id)`, `onInstanceRemoved(id)`, `instanceHostname(id)`, `onShutdown()` (fermer les connexions longues : flux SSE).
 - Manifeste invalide : ignoré avec log, jamais de crash du cœur. IDs réservés : `ologicos`, `core`, `system`, `api`, `mcp`.
 - **Permissions conditionnelles** (`permissions` de `module.json`) : chaque API `ctx.*` optionnelle n'est injectée que si déclarée. Table complète : `.claude/rules/module-permissions.md`.
 

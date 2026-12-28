@@ -37,4 +37,15 @@
     <string name="notification_text">Battery and storage are sent to %1$s</string>
     <string name="revoked_title">Access revoked</string>
     <string name="revoked_text">This phone no longer sends anything.</string>
+    <string name="channel_messages">Messages</string>
+    <string name="channel_alerts">Server alerts</string>
+    <string name="channel_ring">Find my phone</string>
+    <string name="ring_title">Your phone is being searched for</string>
+    <string name="ring_text">Asked from the OlogicOS console</string>
+    <string name="ring_stop">Stop</string>
+    <string name="message_title">OlogicOS message</string>
+    <string name="alert_warning">OlogicOS alert</string>
+    <string name="alert_critical">Critical OlogicOS alert</string>
+    <string name="instant_on">Messages and alerts: connected</string>
+    <string name="instant_off">Messages and alerts: waiting for the connection</string>
 </resources>

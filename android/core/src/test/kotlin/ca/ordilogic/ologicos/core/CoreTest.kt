@@ -89,7 +89,10 @@ class CoreTest {
         assertEquals(StreamEnd.CLOSED, read())
         assertEquals(listOf("ring" to "abcdefgh", "message" to "ijklmnop"), got.map { it.kind to it.id })
         assertEquals("Salut", got[1].data.getString("text"))
-        assertEquals("Bearer tok", server.takeRequest().getHeader("Authorization"))
+        server.takeRequest().let {
+            assertEquals("Bearer tok", it.getHeader("Authorization"))
+            assertEquals("OlogicOSAndroid", it.getHeader("User-Agent"))
+        }
         assertEquals(StreamEnd.REVOKED, read())
         assertEquals(StreamEnd.DISABLED, read())
         assertEquals(1, opened)

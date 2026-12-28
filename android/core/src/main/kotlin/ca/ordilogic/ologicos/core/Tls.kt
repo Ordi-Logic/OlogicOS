@@ -33,9 +33,13 @@ private class PinnedTrust(private val pin: String, private val system: X509Trust
     override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers
 }
 
+/** Des proxys et pare-feu applicatifs refusent (403) l'identité par défaut « okhttp/x » : l'application se nomme. */
+private const val USER_AGENT = "OlogicOSAndroid"
+
 fun httpClient(pin: String? = null): OkHttpClient {
     val base = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false) // le jeton ne part jamais vers une autre adresse
+        .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", USER_AGENT).build()) }
     if (pin == null) return base.build()
     val trust = PinnedTrust(pin, systemTrust())
     val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }

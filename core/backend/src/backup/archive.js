@@ -17,7 +17,7 @@ export const isBackedUp = (name) => NAME.test(name) && !name.startsWith('system.
 
 const meta = (o) => `M${EJSON.stringify(o)}\n`;
 
-async function* lines({ db, dataDir, keys, appVersion, modules, now }) {
+async function* lines({ db, dataDir, keys, appVersion, modules, now, exclude }) {
   yield meta({ t: 'manifest', format: FORMAT, appVersion, createdAt: now.toISOString(), modules });
   yield meta({ t: 'keys', masterKey: keys.masterKey, masterKeyId: keys.masterKeyId ?? 'k1', oldKeys: keys.oldKeys ?? '' });
   for (const name of DATA_FILES) {
@@ -28,7 +28,7 @@ async function* lines({ db, dataDir, keys, appVersion, modules, now }) {
   const counts = {};
   const all = await db.listCollections({}, { nameOnly: false }).toArray();
   for (const { name, type, options } of all.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (type === 'view' || !isBackedUp(name)) continue;
+    if (type === 'view' || !isBackedUp(name) || exclude.has(name)) continue;
     const col = db.collection(name);
     const indexes = (await col.indexes()).filter((i) => i.name !== '_id_').map(({ v, ns, ...i }) => i);
     yield meta({ t: 'collection', name, options: options ?? {}, indexes });
@@ -42,9 +42,12 @@ async function* lines({ db, dataDir, keys, appVersion, modules, now }) {
   yield meta({ t: 'end', counts });
 }
 
+/** Collections volumineuses et reconstructibles que les modules excluent de la sauvegarde (`noBackup` de leur manifeste). */
+export const excludedByManifests = (manifests) => new Set(manifests.flatMap((m) => (m?.noBackup ?? []).map((name) => `mod_${m.id.replaceAll('-', '_')}_${name}`)));
+
 /** Écrit l'archive chiffrée dans `out` (flux en écriture). */
-export async function writeArchive({ db, dataDir, keys, passphrase, appVersion, modules = [], out, now = new Date() }) {
-  const source = lines({ db, dataDir, keys, appVersion, modules, now });
+export async function writeArchive({ db, dataDir, keys, passphrase, appVersion, modules = [], out, now = new Date(), exclude = new Set() }) {
+  const source = lines({ db, dataDir, keys, appVersion, modules, now, exclude });
   await pipeline(async function* text() { for await (const l of source) yield Buffer.from(l); }, createGzip(), encryptWith(passphrase), out);
 }
 

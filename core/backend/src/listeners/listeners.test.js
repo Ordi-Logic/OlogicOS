@@ -300,3 +300,38 @@ test('défi ACME HTTP-01 : ouvre le port seul, cohabite avec un site, se retire 
     await assert.rejects(m.setChallenge('../x', 'y'), (e) => e.code === 'INVALID_INPUT');
   } finally { await m.closeAll(); }
 });
+
+test('UDP : limites propres au port (taille et débit), valeurs invalides refusées', async () => {
+  const m = createListenerManager({ log: quiet, policy, limits: { udpRatePerIp: 2 } });
+  const port = await freePort();
+  const sizes = [];
+  const handler = (msg) => { sizes.push(msg.length); };
+  await assert.rejects(m.bindUdp('o', { port, handler, maxRequest: 0 }), { code: 'INVALID_INPUT' });
+  await assert.rejects(m.bindUdp('o', { port, handler, ratePerIp: 'x' }), { code: 'INVALID_INPUT' });
+  await m.bindUdp('o', { port, bindAddress: '127.0.0.1', handler, maxRequest: 8000, ratePerIp: 4, recvBufferBytes: 1 << 20 });
+  await udpAsk(port, Buffer.alloc(5000, 97)); await udpAsk(port, Buffer.alloc(9000, 97));
+  assert.deepEqual(sizes, [5000]);
+  for (let i = 0; i < 6; i++) await udpAsk(port, 'x', { wait: 0 });
+  await udpAsk(port, 'y');
+  assert.ok(sizes.filter((n) => n === 1).length <= 4 && sizes.filter((n) => n === 1).length > 2);
+  await m.closeAll();
+});
+
+test('TCP + TLS : socket chiffré remis au handler, certificat renouvelé sans fermer le port, bascule en clair', async () => {
+  const m = createListenerManager({ log: quiet, policy });
+  const port = await freePort();
+  const handler = (sock) => { sock.on('data', (d) => sock.end(`ok:${d}`)); };
+  const talk = () => new Promise((resolve, reject) => {
+    const c = tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false }, () => { const cn = c.getPeerCertificate().subject.CN; c.write('hi'); let out = ''; c.on('data', (d) => { out += d; }); c.on('end', () => resolve([cn, out])); });
+    c.on('error', reject);
+  });
+  await assert.rejects(m.bindTcp('o', { port, handler, tls: { certificate: { certificatePem: 'x', privateKeyPem: 'y' } } }), { code: 'CERT_INVALID' });
+  const st = await m.bindTcp('o', { port, bindAddress: '127.0.0.1', handler, tls: { certificate: makeCert('a.test') } });
+  assert.equal(st.tcp.listening, true); assert.ok(st.certNotAfter);
+  assert.deepEqual(await talk(), ['a.test', 'ok:hi']);
+  await m.bindTcp('o', { port, bindAddress: '127.0.0.1', handler, tls: { certificate: makeCert('b.test') } });
+  assert.deepEqual(await talk(), ['b.test', 'ok:hi']);
+  await m.bindTcp('o', { port, bindAddress: '127.0.0.1', handler });
+  await assert.rejects(talk());
+  await m.closeAll();
+});

@@ -23,6 +23,8 @@ const DEFAULT_LIMITS = {
   // UDP : débit par IP source (datagrammes/s), taille max d'une requête sur le port d'écoute, sessions éphémères (TFTP…).
   udpRatePerIp: 200, udpMaxRequest: 2048, maxUdpSessions: 256, udpSessionIdleMs: 30_000,
 };
+/** Plafonds des options UDP qu'un module peut relever pour SON port (syslog : messages longs, pare-feu bavard). */
+const UDP_CAPS = { maxRequest: 65_535, ratePerIp: 20_000, recvBufferBytes: 16 * 1024 * 1024 };
 const ACME_PREFIX = '/.well-known/acme-challenge/';
 const ACME_PORT = 80;
 const DEFAULT_POLICY = { minPort: 1, maxPort: 65535, denyPorts: [27017, 27018, 5432, 3306] };
@@ -133,10 +135,22 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
     if (port < p.minPort || port > p.maxPort || p.denyPorts.includes(port)) throw new ListenerError('PORT_DENIED');
     const address = spec.bindAddress ? String(spec.bindAddress) : '0.0.0.0';
     if (!net.isIP(address)) throw new ListenerError('INVALID_ADDRESS');
-    return { port, address, handler: spec.handler, isTrusted: proxyList(spec.trustedProxies) };
+    const secure = spec.tls ? secureContextOf(spec.tls.certificate ?? {}) : null;
+    const tlsOptions = secure ? { cert: spec.tls.certificate.certificatePem, key: spec.tls.certificate.privateKeyPem, passphrase: spec.tls.certificate.passphrase || undefined, minVersion: 'TLSv1.2' } : null;
+    return { port, address, handler: spec.handler, isTrusted: proxyList(spec.trustedProxies), secure, tlsOptions };
   }
 
-  const normalizeUdp = normalizeTcp; // mêmes bornes de port/adresse ; l'UDP et le TCP ont des espaces de ports distincts
+  /** Mêmes bornes de port/adresse que le TCP (espaces de ports distincts), plus des limites propres au port, plafonnées. */
+  function normalizeUdp(spec) {
+    const base = normalizeTcp(spec);
+    const bounded = (key) => {
+      const v = spec[key];
+      if (v === undefined) return undefined;
+      if (!Number.isInteger(v) || v < 1) throw new ListenerError('INVALID_INPUT');
+      return Math.min(v, UDP_CAPS[key]);
+    };
+    return { ...base, maxRequest: bounded('maxRequest'), ratePerIp: bounded('ratePerIp'), recvBufferBytes: bounded('recvBufferBytes') };
+  }
 
   /** Un port UDP ne se partage pas : un seul propriétaire. */
   function udpConflictOf(owner, t) {
@@ -210,13 +224,13 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
   }
 
   /** Anti-abus UDP : plafond de datagrammes par seconde et par IP source. */
-  function udpAllow(entry, ip) {
+  function udpAllow(entry, ip, limit) {
     const now = Date.now();
     let r = entry.rate.get(ip);
     if (!r || now - r.t >= 1000) { r = { t: now, n: 0 }; entry.rate.set(ip, r); }
     r.n++;
     if (entry.rate.size > 10_000) for (const [k, v] of entry.rate) if (now - v.t >= 1000) entry.rate.delete(k);
-    return r.n <= lim.udpRatePerIp;
+    return r.n <= limit;
   }
 
   const sendOn = (sock, buf, port, addr) => new Promise((resolve) => {
@@ -260,16 +274,16 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
     });
   }
 
-  function createEntry(proto, port, address) {
-    const entry = { proto, port, address, sites: new Map(), perIp: new Map(), server: null, listening: false };
+  function createEntry(proto, port, address, tlsOptions = null) {
+    const entry = { proto, port, address, secured: !!tlsOptions, sites: new Map(), perIp: new Map(), server: null, listening: false };
     if (proto === 'udp') {
       entry.rate = new Map(); entry.sessions = new Set();
       entry.server = dgram.createSocket(net.isIPv6(address) ? 'udp6' : 'udp4');
       entry.server.on('message', (msg, rinfo) => {
         const site = entry.sites.values().next().value;
-        if (!site || msg.length > lim.udpMaxRequest) return;
+        if (!site || msg.length > (site.maxRequest ?? lim.udpMaxRequest)) return;
         const clientIp = stripV6(rinfo.address);
-        if (!udpAllow(entry, clientIp)) return;
+        if (!udpAllow(entry, clientIp, site.ratePerIp ?? lim.udpRatePerIp)) return;
         const udp = {
           clientIp, siteId: site.owner,
           send: (buf) => sendOn(entry.server, buf, rinfo.port, rinfo.address),
@@ -282,7 +296,7 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
       return entry;
     }
     if (proto === 'tcp') {
-      entry.server = net.createServer({ allowHalfOpen: false }, (sock) => {
+      const onSocket = (sock) => {
         const site = entry.sites.values().next().value;
         if (!site) { sock.destroy(); return; }
         sock.on('error', () => {}); // une erreur de socket ne doit jamais remonter au processus
@@ -291,7 +305,11 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
           log.warn?.({ owner: site.owner, code: e?.code }, 'Listener : erreur du handler TCP');
           sock.destroy();
         });
-      });
+      };
+      // TLS : le handler reçoit le socket déjà chiffré (`secureConnection`) ; les limites de connexions restent sur `connection`.
+      entry.server = tlsOptions
+        ? tls.createServer({ ...tlsOptions, allowHalfOpen: false, handshakeTimeout: 10_000 }, onSocket)
+        : net.createServer({ allowHalfOpen: false }, onSocket);
       entry.server.maxConnections = lim.maxConnections;
       track(entry);
       return entry;
@@ -317,7 +335,13 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
     if (entry.proto === 'udp') {
       return new Promise((resolve) => {
         const onError = (e) => { entry.server.off('listening', onOk); resolve(e.code === 'EADDRINUSE' ? 'PORT_IN_USE' : e.code === 'EACCES' ? 'PORT_DENIED' : 'BIND_FAILED'); };
-        const onOk = () => { entry.server.off('error', onError); entry.listening = true; entry.server.on('error', (e) => log.warn?.({ port: entry.port, code: e?.code }, 'Listener : erreur UDP')); resolve(null); };
+        const onOk = () => {
+          entry.server.off('error', onError); entry.listening = true;
+          entry.server.on('error', (e) => log.warn?.({ port: entry.port, code: e?.code }, 'Listener : erreur UDP'));
+          const size = entry.sites.values().next().value?.recvBufferBytes;
+          if (size) { try { entry.server.setRecvBufferSize(size); } catch { /* le système borne la taille : on garde la valeur par défaut */ } }
+          resolve(null);
+        };
         entry.server.once('error', onError); entry.server.once('listening', onOk);
         try { entry.server.bind(entry.port, entry.address); } catch { entry.server.off('listening', onOk); entry.server.off('error', onError); resolve('BIND_FAILED'); }
       });
@@ -369,8 +393,11 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
     failures.clear();
     for (const [key, w] of want) {
       let entry = servers.get(key);
-      if (entry && entry.address !== w.address) { servers.delete(key); await close(entry); entry = null; }
-      if (!entry) { entry = createEntry(w.proto, w.port, w.address); servers.set(key, entry); }
+      const site = w.sites.values().next().value;
+      const tlsOptions = w.proto === 'tcp' ? site?.tlsOptions ?? null : null;
+      if (entry && (entry.address !== w.address || (w.proto === 'tcp' && entry.secured !== !!tlsOptions))) { servers.delete(key); await close(entry); entry = null; }
+      if (!entry) { entry = createEntry(w.proto, w.port, w.address, tlsOptions); servers.set(key, entry); }
+      else if (tlsOptions) entry.server.setSecureContext(tlsOptions); // certificat renouvelé sans fermer le port
       entry.sites = w.sites; // remplacement atomique de la table de routage (certificats inclus)
       if (!entry.listening) {
         const code = await listen(entry);
@@ -385,7 +412,7 @@ export function createListenerManager({ log = console, policy = () => DEFAULT_PO
 
   function statusOf(owner) {
     const t = tcpDesired.get(owner);
-    if (t) return { address: t.address, tcp: { port: t.port, listening: servers.get(`tcp:${t.port}`)?.listening === true, code: failures.get(`${owner}:tcp`) ?? null } };
+    if (t) return { address: t.address, tcp: { port: t.port, listening: servers.get(`tcp:${t.port}`)?.listening === true, code: failures.get(`${owner}:tcp`) ?? null }, ...(t.secure ? { certNotAfter: t.secure.notAfter } : {}) };
     const u = udpDesired.get(owner);
     if (u) return { address: u.address, udp: { port: u.port, listening: servers.get(`udp:${u.port}`)?.listening === true, code: failures.get(`${owner}:udp`) ?? null } };
     const d = desired.get(owner);

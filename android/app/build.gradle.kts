@@ -13,8 +13,8 @@ android {
         applicationId = "ca.ordilogic.ologicos"
         minSdk = 29
         targetSdk = 35
-        versionCode = 302 // 0.3.2 ; à augmenter à chaque version publiée
-        versionName = "0.3.2"
+        versionCode = 400 // 0.4.0 ; à augmenter à chaque version publiée
+        versionName = "0.4.0"
     }
     signingConfigs {
         if (keystore != null) create("release") {

@@ -68,4 +68,8 @@
     <string name="consent_blocked">Turned off by the server administrator.</string>
     <string name="consent_hours">The server records location from %1$s to %2$s only.</string>
     <string name="consent_done">Done</string>
+    <string name="update_title">OlogicOS update</string>
+    <string name="update_downloading">Downloading the new version…</string>
+    <string name="update_confirm">Tap to install the new version.</string>
+    <string name="update_failed">The update could not be installed. Start it again from the console.</string>
 </resources>

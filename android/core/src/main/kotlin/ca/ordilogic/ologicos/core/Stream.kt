@@ -2,7 +2,7 @@ package ca.ordilogic.ologicos.core
 
 import org.json.JSONObject
 
-/** Message poussé par le serveur : `ring`, `message` ou `alert`. */
+/** Message poussé par le serveur : `ring`, `locate`, `message`, `alert` ou `update`. */
 data class ServerMessage(val id: String, val kind: String, val data: JSONObject)
 
 /** Lit un flux `text/event-stream` ligne par ligne ; les commentaires (`: ping`) et `retry` sont ignorés. */

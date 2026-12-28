@@ -514,6 +514,12 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
         for (const j of manifest.jobs ?? []) if (typeof handlers.jobs[j.handler] !== 'function') throw new Error(`handler de job introuvable : ${j.handler}`);
         for (const t of manifest.mcp?.tools ?? []) if (typeof handlers.mcp[t.handler] !== 'function') throw new Error(`handler MCP introuvable : ${t.handler}`);
         for (const r of manifest.mcp?.resources ?? []) if (typeof handlers.mcp[r.handler] !== 'function') throw new Error(`handler de ressource MCP introuvable : ${r.handler}`);
+        // onShutdown (facultatif) : ferme les connexions longues avant l'arrêt de l'écoute, qui sinon les attendrait.
+        if (typeof returned?.onShutdown === 'function') {
+          app.addHook('preClose', async () => {
+            try { await returned.onShutdown(); } catch (e) { log.warn({ module: dirName, err: e.message }, 'Hook onShutdown en erreur'); }
+          });
+        }
         entry.handlers = handlers;
       } else if ((manifest.jobs?.length ?? 0) + (manifest.mcp?.tools?.length ?? 0) + (manifest.mcp?.resources?.length ?? 0) > 0) {
         throw new Error('jobs/outils MCP déclarés mais backend/index.js absent');

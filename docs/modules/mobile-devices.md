@@ -23,3 +23,18 @@ Réponse 202 : `{ "ok": true, "accepted": 1, "telemetryMin": 15 }`.
 | `401` | Jeton révoqué ou propriétaire désactivé : effacer le jeton, proposer un nouvel appairage. |
 | `403 disabled` | Instance désactivée : garder le jeton, réessayer plus tard. |
 | `429` | Ralentir. |
+
+## Messages vers le téléphone
+`GET /device/stream` (même jeton) : flux `text/event-stream` gardé ouvert, un seul par appareil (le nouveau ferme l'ancien). Commentaire `: ping` toutes les 50 s ; sans rien recevoir pendant 2 min 30, l'application se reconnecte (délai croissant de 5 s à 5 min).
+
+Chaque message a la forme `event: <kind>` puis `data: {"id","kind","createdAt",…}` :
+
+| `kind` | Données | Expiration |
+| --- | --- | --- |
+| `ring` | | 2 min |
+| `message` | `text` (500 max) | 7 jours |
+| `alert` | `severity`, `type`, `moduleId` (jamais de charge utile) | 24 h |
+
+Après traitement : `POST /device/messages/<id>/ack`. Sans accusé, le message est renvoyé à la connexion suivante : l'application ignore les `id` déjà traités. La file est limitée à 100 messages par appareil.
+
+Le flux est refusé (401/403) comme la télémétrie, et fermé par le serveur à la révocation, à la désactivation ou à la suppression de l'instance.

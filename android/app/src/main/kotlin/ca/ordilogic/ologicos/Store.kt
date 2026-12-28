@@ -36,6 +36,11 @@ class Store(context: Context) {
         get() = prefs.getString("lastResult", null)
         set(v) = prefs.edit().putString("lastResult", v).apply()
 
+    /** Messages déjà affichés (voir `SeenIds`). */
+    var seenIds: String?
+        get() = prefs.getString("seenIds", null)
+        set(v) = prefs.edit().putString("seenIds", v).apply()
+
     var token: String?
         get() = try {
             prefs.getString("token", null)?.let { stored ->

@@ -1,0 +1,75 @@
+package ca.ordilogic.ologicos
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import ca.ordilogic.ologicos.core.ServerMessage
+
+private const val MESSAGES = "messages"
+private const val ALERTS = "server_alerts"
+private const val RING = "ring"
+private const val RING_NOTIFICATION = 3
+
+/** Ce que le téléphone fait d'un message reçu. */
+object Inbox {
+    fun channels(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        fun create(id: String, name: Int, silent: Boolean = false) {
+            val channel = NotificationChannel(id, context.getString(name), NotificationManager.IMPORTANCE_HIGH)
+            if (silent) channel.setSound(null, null) // la sonnerie est jouée par Ringer
+            manager.createNotificationChannel(channel)
+        }
+        create(MESSAGES, R.string.channel_messages)
+        create(ALERTS, R.string.channel_alerts)
+        create(RING, R.string.channel_ring, silent = true)
+    }
+
+    fun show(context: Context, message: ServerMessage) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        when (message.kind) {
+            "ring" -> {
+                Ringer.start(context) { manager.cancel(RING_NOTIFICATION) }
+                val stop = PendingIntent.getService(
+                    context, 1, Intent(context, TelemetryService::class.java).setAction(TelemetryService.STOP_RING), PendingIntent.FLAG_IMMUTABLE,
+                )
+                val notice = builder(context, RING, context.getString(R.string.ring_title), context.getString(R.string.ring_text))
+                    .setDeleteIntent(stop)
+                    .setContentIntent(stop)
+                    .addAction(Notification.Action.Builder(null, context.getString(R.string.ring_stop), stop).build())
+                    .build()
+                manager.notify(RING_NOTIFICATION, notice)
+            }
+            "message" -> {
+                val text = message.data.optString("text")
+                if (text.isEmpty()) return
+                val notice = builder(context, MESSAGES, context.getString(R.string.message_title), text)
+                    .setStyle(Notification.BigTextStyle().bigText(text))
+                    .build()
+                manager.notify(message.id, 0, notice)
+            }
+            // Contenu minimal, comme le Web Push : gravité, module et type ; le détail est dans la console.
+            "alert" -> {
+                val title = if (message.data.optString("severity") == "critical") R.string.alert_critical else R.string.alert_warning
+                val text = listOf(message.data.optString("moduleId"), message.data.optString("type").substringAfter('.'))
+                    .filter { it.isNotEmpty() && it != "null" }.joinToString(" · ")
+                manager.notify(message.id, 0, builder(context, ALERTS, context.getString(title), text).build())
+            }
+        }
+    }
+
+    fun stopRinging(context: Context) {
+        Ringer.stop()
+        context.getSystemService(NotificationManager::class.java).cancel(RING_NOTIFICATION)
+    }
+
+    private fun builder(context: Context, channel: String, title: String, text: String): Notification.Builder =
+        Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_status)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+}

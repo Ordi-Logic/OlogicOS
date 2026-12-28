@@ -73,4 +73,39 @@ class CoreTest {
         assertFailsWith<SSLException> { Api(httpClient("00:11"), url).pair("c", "Pixel", DEVICE) }
         server.shutdown()
     }
+
+    @Test fun streamDeliversMessagesAndReportsRefusal() {
+        val server = MockWebServer()
+        server.enqueue(reply(200, "retry: 5000\n\n: ping\n\nevent: ring\ndata: {\"id\":\"abcdefgh\"}\n\n" +
+            "event: message\ndata: {\"id\":\"../../x\",\"text\":\"non\"}\n\nevent: message\ndata: {\"id\":\"ijklmnop\",\"text\":\"Salut\"}\n\n"))
+        server.enqueue(reply(401))
+        server.enqueue(reply(403))
+        server.enqueue(reply(200))
+        server.start()
+        val api = Api(httpClient(), server.url("/").toString())
+        val got = mutableListOf<ServerMessage>()
+        var opened = 0
+        fun read() = api.readStream(api.openStream("tok"), { opened++ }) { got += it }
+        assertEquals(StreamEnd.CLOSED, read())
+        assertEquals(listOf("ring" to "abcdefgh", "message" to "ijklmnop"), got.map { it.kind to it.id })
+        assertEquals("Salut", got[1].data.getString("text"))
+        assertEquals("Bearer tok", server.takeRequest().getHeader("Authorization"))
+        assertEquals(StreamEnd.REVOKED, read())
+        assertEquals(StreamEnd.DISABLED, read())
+        assertEquals(1, opened)
+        assertEquals(true, api.ack("tok", "abcdefgh"))
+        repeat(2) { server.takeRequest() }
+        assertEquals("/api/modules/mobile-devices/device/messages/abcdefgh/ack", server.takeRequest().path)
+        server.shutdown()
+    }
+
+    @Test fun backoffGrowsAndSeenIdsStayBounded() {
+        val backoff = Backoff(1, 4)
+        assertEquals(listOf(1L, 2L, 4L, 4L), List(4) { backoff.next() })
+        backoff.reset()
+        assertEquals(1L, backoff.next())
+        val seen = SeenIds("a,b", 3)
+        assertEquals(listOf(false, true, true), listOf("a", "c", "d").map { seen.add(it) })
+        assertEquals("b,c,d", seen.serialize())
+    }
 }

@@ -81,6 +81,7 @@ import { excludedByManifests } from './backup/archive.js';
 import { backupRoutes } from './backup/routes.js';
 import { createUserAlerts } from './system/user-alerts.js';
 import { createPushService } from './push/service.js';
+import { createAlertFanout } from './system/alert-fanout.js';
 import { createPushRepo } from './push/repo.js';
 import { pushRoutes } from './push/routes.js';
 import { applyRetention } from './system/retention.js';
@@ -221,7 +222,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     // Licence signée hors ligne (Ed25519) : quota d'instances actives (hors modules `singleton`, semés par le système).
     let license = null;
     if (repos.license) {
-      const countActiveInstances = async () => (await repos.instances.list()).filter((i) => i.enabled !== false && registry.has(i.moduleId) && !registry.get(i.moduleId).manifest?.singleton).length;
+      const countActiveInstances = async () => (await repos.instances.list()).filter((i) => i.enabled !== false && registry.has(i.moduleId) && !registry.get(i.moduleId).manifest?.singleton && !registry.get(i.moduleId).manifest?.instanceQuota).length;
       license = createLicenseService({ repo: repos.license, countActiveInstances, publicKey: resolvePublicKey(), log: app.log });
       await license.load();
       app.decorate('license', license);
@@ -398,6 +399,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       getSystemPolicy: () => settings?.get().ai ?? { confirmDestructiveTools: true },
       listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id),
       getInstance: service.getDecrypted, getRemote: () => satelliteHub, getScheduler: () => scheduler, definitionsRepo: repos.moduleDefinitions,
+      alertFanout: repos.users && repos.instances ? createAlertFanout({ users: repos.users, instances: repos.instances, bus, groupResolver: app.groupResolver, log: app.log }) : null,
       integrations: integrations?.service ?? null, alerts, license, instancesService: service, users: repos.users ?? null, storage, sso, groups: repos.groups ?? null, groupResolver: app.groupResolver ?? null,
     });
     if (sso) await app.register(ssoRoutes, { sso, registry, users: repos.users });

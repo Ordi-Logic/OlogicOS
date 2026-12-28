@@ -2252,6 +2252,7 @@
       "failed": "Failed: check that the server can reach the Internet, then try again.",
       "blocked": {
         "insecure": "Unavailable: OlogicOS must be opened over HTTPS with a certificate this device trusts. Over HTTP (a LAN IP address, for instance) the browser forbids notifications. Put OlogicOS behind an HTTPS reverse proxy.",
+        "androidApp": "Notifications on this phone are handled by the OlogicOS app.",
         "iosInstall": "On iPhone and iPad, first add OlogicOS to the Home Screen (Share button, then “Add to Home Screen”), then open it from its icon. iOS 16.4 or later required.",
         "unsupported": "This browser does not support push notifications.",
         "denied": "Notifications are blocked for this site. Allow them in your browser or device settings, then come back.",

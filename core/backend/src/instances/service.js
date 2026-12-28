@@ -36,12 +36,19 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   let quotaChain = Promise.resolve();
   const withQuota = (manifest, fn) => {
     if (!license || manifest?.singleton) return fn();
-    const run = quotaChain.then(async () => { await assertQuota(); return fn(); });
+    const run = quotaChain.then(async () => { await assertQuota(manifest); return fn(); });
     quotaChain = run.catch(() => {});
     return run;
   };
-  async function assertQuota() {
-    const q = await license.canAddInstance();
+  /** Manifeste `instanceQuota` : plafond propre au module en Community, hors du quota général. */
+  async function moduleQuota(manifest) {
+    const { edition, state } = license.getStatus();
+    const limit = manifest.instanceQuota.communityLimit;
+    const current = (await instances.list({ moduleId: manifest.id })).filter((i) => i.enabled !== false).length;
+    return { ok: edition !== 'community' || current < limit, limit, current, edition, state };
+  }
+  async function assertQuota(manifest) {
+    const q = manifest?.instanceQuota ? await moduleQuota(manifest) : await license.canAddInstance();
     if (!q.ok) {
       throw Object.assign(new Error('LICENSE_INSTANCE_LIMIT_REACHED'), {
         statusCode: 402, code: 'LICENSE_INSTANCE_LIMIT_REACHED', license: { limit: q.limit, current: q.current, edition: q.edition, state: q.state },
@@ -222,7 +229,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     checkTags(body.tags);
     const { placement, satelliteId } = body.placement !== undefined ? await checkPlacement(manifest, body.placement) : { placement: null, satelliteId: await checkSatellite(manifest, body.satelliteId) };
     if (placement && placement.mode !== 'single') await assertSourceOnNodes(manifest, config, placement.nodes);
-    if (license && !manifest.singleton) await assertQuota();
+    if (license && !manifest.singleton) await assertQuota(manifest);
     return { manifest, name, config, secrets, vaultBindings, satelliteId, placement };
   }
 
@@ -285,7 +292,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     if (patch.enabled !== undefined) {
       if (typeof patch.enabled !== 'boolean') throw httpError(400, 'enabled: booléen attendu');
       // Réactiver une instance consomme du quota ; la désactiver n'est jamais bloquée.
-      if (patch.enabled && inst.enabled === false && license && !manifest.singleton) await assertQuota();
+      if (patch.enabled && inst.enabled === false && license && !manifest.singleton) await assertQuota(manifest);
       set.enabled = patch.enabled;
     }
     if (patch.tags !== undefined) set.tags = checkTags(patch.tags);

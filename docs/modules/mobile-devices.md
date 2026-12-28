@@ -1,0 +1,25 @@
+# Module `mobile-devices` — protocole de l'application mobile
+
+Base : `<serveur>/api/modules/mobile-devices`. HTTPS uniquement.
+
+## Appairage
+1. Dans la console, **Ajouter un téléphone** produit un QR : `{"v":1,"url":"https://…","code":"…"}` (code : 5 min, une seule fois).
+2. L'application envoie `POST /pair` : `{ "code", "name"?, "device"?: { manufacturer, model, androidVersion, appVersion } }`.
+3. Réponse 201 : `{ "token", "deviceId", "name", "telemetryMin" }`. Le jeton n'est rendu qu'une fois.
+
+Erreurs : `401 INVALID_CODE`, `402 LICENSE_INSTANCE_LIMIT_REACHED` (générer un nouveau code après avoir libéré une place).
+
+## Télémétrie
+`POST /device/telemetry` avec `Authorization: Bearer <token>` :
+```json
+{ "samples": [ { "at": "2026-12-28T12:00:00Z", "battery": { "level": 80, "charging": false }, "storage": { "freeBytes": 1000, "totalBytes": 4000 } } ],
+  "device": { "appVersion": "0.1.0" } }
+```
+1 à 100 mesures par envoi (mesures gardées pendant une coupure) ; un renvoi ne crée pas de doublon. Les mesures datées de plus de 5 minutes dans le futur ou plus vieilles que la rétention sont ignorées.
+Réponse 202 : `{ "ok": true, "accepted": 1, "telemetryMin": 15 }`.
+
+| Code | Conduite de l'application |
+| --- | --- |
+| `401` | Jeton révoqué ou propriétaire désactivé : effacer le jeton, proposer un nouvel appairage. |
+| `403 disabled` | Instance désactivée : garder le jeton, réessayer plus tard. |
+| `429` | Ralentir. |

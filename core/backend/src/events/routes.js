@@ -1,10 +1,11 @@
 import { canAccessModule } from '../auth/access.js';
+import { canSee } from '../auth/ownership.js';
 
 const q = (props) => ({ type: 'object', properties: props });
 const idParam = { type: 'object', properties: { id: { type: 'string', maxLength: 40 } } };
 
 /** API : journal d'événements (/api/events) et jobs planifiés (/api/jobs). */
-export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler, usersRepo }) {
+export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler, usersRepo, instancesRepo }) {
   const writer = { preHandler: app.requireRole('admin', 'operator') };
 
   /** Ajoute `actor` (courriel du compte) aux événements dont `payload.by` est l'id d'un utilisateur existant. */
@@ -31,8 +32,19 @@ export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler, users
   if (jobsRepo && scheduler) {
     const view = (j) => ({ ...j, id: String(j._id), _id: undefined, nextRunAt: scheduler.nextRun(j.instanceId, j.jobId) ?? j.nextRunAt });
 
+    /** Un job suit la visibilité de son instance : celui d'une instance invisible (ou disparue) n'existe pas pour l'appelant. */
+    const visibleJob = async (user, j) => {
+      if (!canAccessModule(user, j.moduleId)) return false;
+      const inst = await instancesRepo.findById(j.instanceId).catch(() => null);
+      return !!inst && canSee(user, inst);
+    };
+
     app.get('/api/jobs', { schema: { querystring: q({ moduleId: { type: 'string' }, instanceId: { type: 'string' } }) } },
-      async (req) => (await jobsRepo.list(req.query)).filter((j) => canAccessModule(req.currentUser, j.moduleId)).map(view));
+      async (req) => {
+        const jobs = await jobsRepo.list(req.query);
+        const visible = await Promise.all(jobs.map((j) => visibleJob(req.currentUser, j)));
+        return jobs.filter((_, n) => visible[n]).map(view);
+      });
 
     app.patch('/api/jobs/:id', {
       preHandler: app.requireRole('admin'),
@@ -41,7 +53,7 @@ export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler, users
 
     app.post('/api/jobs/:id/run', { ...writer, schema: { params: idParam } }, async (req) => {
       const job = await jobsRepo.findById(req.params.id).catch(() => null);
-      if (!job || !canAccessModule(req.currentUser, job.moduleId)) throw Object.assign(new Error('Job introuvable'), { statusCode: 404 });
+      if (!job || !(await visibleJob(req.currentUser, job))) throw Object.assign(new Error('Job introuvable'), { statusCode: 404 });
       const { status, error, durationMs } = await scheduler.runNow(job.moduleId, job.jobId, job.instanceId);
       return { status, error, durationMs };
     });

@@ -4,6 +4,8 @@ import { placementOf } from '../cluster/placement.js';
 
 const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const VALID_STATUS = new Set(['ok', 'degraded', 'down']);
+/** Raison renvoyée par un module : un code, jamais du texte libre (qui pourrait porter un secret). */
+const REASON_CODE = /^[A-Za-z0-9_.-]{1,60}$/;
 
 /** Hash FNV-1a 32 bits + finalisation murmur : décalage déterministe (stable d'un redémarrage à l'autre). */
 export function hash32(str) {
@@ -146,6 +148,7 @@ export function createScheduler({
             new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`timeout après ${jobTimeoutMs} ms`)); }, jobTimeoutMs); }),
           ]);
           outcome = 'ok';
+          if ((result?.status === 'down' || result?.status === 'degraded') && typeof result.error === 'string' && REASON_CODE.test(result.error)) error = result.error;
         } catch (e) {
           error = String(e.message ?? e).slice(0, 500);
         } finally { clearTimeout(timer); }

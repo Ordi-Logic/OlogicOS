@@ -19,6 +19,7 @@ import { RunOnPicker, runOnError } from '../components/RunOnPicker';
 import { PlacementPicker, placementModes } from '../components/PlacementPicker';
 import { useAppDeployer } from '../sdk/appDeployer';
 import { useSatellites } from './system/satellitesApi';
+import { InstanceHealthDialog } from './InstanceHealthDialog';
 import type { Instance, ModuleInfo, Placement } from '../types';
 
 /** Sous cette largeur de fenêtre, la liste des modules prend toute la place au lieu de partager l'écran. */
@@ -86,6 +87,7 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
   const { data: instances = [] } = useInstances();
   const [selected, setSelected] = useState<string | undefined>(initialModuleId);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [healthId, setHealthId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false); // vue « toutes les instances » (tous modules)
   const [cat, setCat] = useState('all');
   const [openCats, setOpenCats] = useState<Set<string>>(new Set()); // catégories dépliées (réduites par défaut)
@@ -300,7 +302,9 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
                         </td>
                         {showAll && <td className="px-2 text-xs">{(() => { const m = modules.find((x) => x.id === i.moduleId); return m ? modName(m) : i.moduleId; })()}</td>}
                         <td className="px-2"><VisibilityBadge value={i.visibility} /></td>
-                        <td className="px-2"><StatusDot status={i.status} /></td>
+                        <td className="px-2">
+                          <button type="button" className="rounded px-1 hover:bg-hud-accent/10" title={t('instances.health.open', { name: i.name })} aria-label={`${t('instances.health.open', { name: i.name })} — ${t(`status.${i.status}`)}`} onClick={() => setHealthId(i.id)}><StatusDot status={i.status} /></button>
+                        </td>
                         <td className="px-2">
                           <input type="checkbox" role="switch" aria-label={`${t('instances.enabled')} — ${i.name}`} checked={i.enabled} disabled={!(i.canManage ?? canWrite) || toggle.isPending}
                             onChange={() => toggle.mutate(i)} className="accent-[var(--hud-accent)]" />
@@ -326,6 +330,8 @@ export default function InstancesApp({ initialModuleId }: { initialModuleId?: st
           </>
         )}
       </section>}
+
+      {instances.filter((i) => i.id === healthId).map((i) => <InstanceHealthDialog key={i.id} instance={i} canRetry={canCreate} onClose={() => setHealthId(null)} />)}
 
       {dialog?.kind === 'form' && mod?.manifest && (
         <Modal wide onClose={closeDialog} title={dialog.instance ? t('instances.editTitle', { name: dialog.instance.name }) : t('instances.addTitle', { module: modName(mod) })}>

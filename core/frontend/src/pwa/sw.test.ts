@@ -9,7 +9,7 @@ const s = (path: string, method = 'GET', mode = 'cors') => mod.exports.strategyF
 
 describe('service worker : règles réseau', () => {
   it('ne touche jamais /api, /mcp ni /socket.io', () => {
-    for (const p of ['/api/instances', '/api/modules/x/y?a=1', '/mcp', '/socket.io/?EIO=4', '/api']) expect(s(p)).toBe('bypass');
+    for (const p of ['/api/instances', '/api/modules/x/y?a=1', '/mcp', '/socket.io/?EIO=4', '/api', '/oauth/authorize?client_id=x', '/_ologicos/x/callback', '/.well-known/openid-configuration']) expect(s(p)).toBe('bypass');
     expect(s('/api/instances', 'GET', 'navigate')).toBe('bypass');
   });
   it('ignore les requêtes non-GET et cross-origin', () => {

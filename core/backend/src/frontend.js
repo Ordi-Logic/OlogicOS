@@ -24,7 +24,7 @@ export async function registerFrontend(app, dir) {
     reply.header('cache-control', 'no-store');
     return { assets: [...index.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]) };
   });
-  const API = /^\/(api|mcp|socket\.io)(\/|$|\?)/;
+  const API = /^\/(api|mcp|socket\.io|oauth|_ologicos|\.well-known)(\/|$|\?)/;
   app.setNotFoundHandler((req, reply) => {
     if (req.method === 'GET' && !API.test(req.url) && (req.headers.accept ?? '').includes('text/html')) {
       return reply.header('cache-control', 'no-cache').sendFile('index.html'); // routes côté client (SPA)

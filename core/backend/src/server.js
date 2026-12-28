@@ -19,6 +19,8 @@ import { createSessionLocksRepo } from './repos/session-locks.js';
 import { createTrustedDevicesRepo, createTwoFactorChallengesRepo } from './repos/trusted-devices.js';
 import { authPlugin } from './auth/index.js';
 import { createIdentityProvidersRepo } from './repos/identity-providers.js';
+import { createIdpRepo } from './repos/idp.js';
+import { registerSsoProvider } from './auth/provider/index.js';
 import { rbacPlugin } from './auth/rbac.js';
 import { seedAdmin } from './auth/seed.js';
 import { createBus } from './events/bus.js';
@@ -172,6 +174,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       users: createUsersRepo(db),
       groups: createGroupsRepo(db),
       identityProviders: createIdentityProvidersRepo(db),
+      idp: createIdpRepo(db),
       refreshTokens: createRefreshTokensRepo(db),
       passwordResets: createPasswordResetsRepo(db),
       sessionLocks: createSessionLocksRepo(db),
@@ -208,6 +211,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   }
   if (repos?.audit) app.decorate('audit', createAuditor({ repo: repos.audit, log: app.log }));
   if (repos) { await app.register(authPlugin, { config, repos, crypto }); await app.register(rbacPlugin, { registry }); }
+  // Fournisseur SSO pour les applications tierces (lit les réglages et la licence à chaque requête).
+  if (repos?.idp && crypto) await registerSsoProvider(app, { repos, crypto });
   // Administration des comptes (admin uniquement, appliqué côté serveur).
   if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, passwordResets: repos.passwordResets, registry, groups: repos.groups, ownership: { instances: repos.instances, desktops: repos.desktops, vault: repos.vault } });
   if (repos?.groups && repos.users?.list && repos.refreshTokens) await app.register(groupsRoutes, { users: repos.users, groups: repos.groups, refreshTokens: repos.refreshTokens, instances: repos.instances, registry });

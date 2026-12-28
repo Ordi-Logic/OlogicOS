@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { bootstrap, useAuth } from './auth/session';
 import { LoginScreen } from './auth/LoginScreen';
 import { SsoPage } from './auth/SsoPage';
+import { AuthorizePage, takeAuthorize } from './auth/AuthorizePage';
 import { ResetPasswordPage } from './auth/ResetPasswordPage';
 import { useSetupStatus } from './setup/api';
 import { OfflineBanner } from './pwa/OfflineBanner';
@@ -133,6 +134,10 @@ export default function App() {
   if (status === 'anon' && setup.data && !setup.data.isInitialized) return <Suspense fallback={null}><FirstRunWizard status={setup.data} /></Suspense>;
   // Retour d'un site qui demande l'identification par le portail : connecté → ticket et retour au site ; sinon l'écran de connexion habituel.
   if (status === 'authed' && window.location.pathname === '/sso') return <SsoPage />;
+  // Application tierce en attente (SSO). Session verrouillée : d'abord le déverrouillage habituel.
+  if (status === 'authed' && !lock && window.location.pathname === '/authorize') return <AuthorizePage />;
+  const resume = status === 'authed' && window.location.pathname === '/' ? takeAuthorize() : null;
+  if (resume) { window.location.replace(resume); return null; }
   return (
     <>
       {status === 'authed' ? (

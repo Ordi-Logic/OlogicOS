@@ -15,6 +15,7 @@ import { createMemorySatellitesRepo } from './repos/satellites.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createMemoryGroupsRepo } from './repos/groups.js';
 import { createMemoryIdentityProvidersRepo } from './repos/identity-providers.js';
+import { createMemoryIdpRepo } from './repos/idp.js';
 
 export function memoryRepos() {
   const users = []; const insts = []; const jobs = []; const events = []; const keys = []; const audits = [];
@@ -22,6 +23,7 @@ export function memoryRepos() {
   return {
     groups: createMemoryGroupsRepo(),
     identityProviders: createMemoryIdentityProvidersRepo(),
+    idp: createMemoryIdpRepo(),
     users: {
       findByExternal: async (src, ext) => users.find((u) => u.authSource === src && u.externalId === String(ext)) ?? null,
       listBySource: async (src) => users.filter((u) => u.authSource === src),
@@ -47,6 +49,7 @@ export function memoryRepos() {
       insert: async (t) => { tokens.set(t.tokenHash, t); },
       findByHash: async (h) => tokens.get(h) ?? null,
       deleteBySid: async (sid) => { for (const [h, t] of tokens) if (t.sid === sid) tokens.delete(h); },
+      hasSid: async (sid) => [...tokens.values()].some((t) => t.sid === sid && t.expiresAt > new Date()),
       consume: async (h) => { const t = tokens.get(h); if (!t || t.expiresAt <= new Date()) return null; tokens.delete(h); return t; },
       deleteByHash: async (h) => { tokens.delete(h); },
       deleteAllForUser: async (id) => { for (const [h, t] of tokens) if (t.userId === String(id)) tokens.delete(h); },

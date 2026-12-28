@@ -23,6 +23,8 @@ import { createUsersRepo } from '../src/repos/users.js';
 import { rotateTwoFactorSecrets } from '../src/auth/rotate.js';
 import { createIdentityProvidersRepo } from '../src/repos/identity-providers.js';
 import { rotateIdentitySecrets } from '../src/auth/external/rotate.js';
+import { createIdpRepo } from '../src/repos/idp.js';
+import { rotateIdpKey } from '../src/auth/provider/rotate.js';
 import { createVaultRepo } from '../src/vault/repo.js';
 import { rotateVaultKeys } from '../src/vault/rotate.js';
 
@@ -63,6 +65,10 @@ try {
   const rp = await rotateIdentitySecrets({ repo: createIdentityProvidersRepo(db), crypto, dryRun });
   console.log(`fournisseurs d'identité : ${rp.providers} · secrets : ${rp.secrets} · rechiffrés : ${rp.rotated} · déjà à jour : ${rp.upToDate} · conflits : ${rp.conflicts} · échecs : ${rp.failed.length}`);
   for (const f of rp.failed) console.error(`  ÉCHEC fournisseur ${f.id} champ ${f.field} : ${f.reason}`);
+  const rk = await rotateIdpKey({ repo: createIdpRepo(db), crypto, dryRun });
+  console.log(`clé de signature SSO : ${rk.secrets} · rechiffrée : ${rk.rotated} · déjà à jour : ${rk.upToDate} · échecs : ${rk.failed.length}`);
+  for (const f of rk.failed) console.error(`  ÉCHEC clé SSO : ${f.reason}`);
+  r.failed.push(...rk.failed); r.conflicts += rk.conflicts;
   const rw = await rotatePushKey({ repo: createPushRepo(db), crypto, dryRun });
   console.log(`clé VAPID (push) : ${rw.secrets} · rechiffrée : ${rw.rotated} · déjà à jour : ${rw.upToDate} · échecs : ${rw.failed.length}`);
   for (const f of rw.failed) console.error(`  ÉCHEC clé VAPID : ${f.reason}`);

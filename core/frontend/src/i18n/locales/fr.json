@@ -708,7 +708,8 @@
       "satellites": "Satellites (sites distants)",
       "modules": "Modules affichés",
       "identity": "Fournisseurs d'identité",
-      "backup": "Sauvegarde et restauration"
+      "backup": "Sauvegarde et restauration",
+      "sso": "Serveur SSO"
     },
     "errors": {
       "generic": "Une erreur est survenue. Réessayez.",
@@ -1475,7 +1476,8 @@
         "integrations-pro": "Intégrations Pro",
         "satellites": "Satellites (sites distants)",
         "external-auth": "Authentification externe (LDAP/AD, OIDC)",
-        "ldap-server": "Serveur LDAP"
+        "ldap-server": "Serveur LDAP",
+        "sso-provider": "Serveur SSO (OpenID Connect, forward-auth)"
       },
       "activateTitle": "Activer une licence",
       "activateHint": "Collez la clé reçue d'Ordi-Logic (OLOGIC-V1…). Elle s'applique immédiatement, sans redémarrage.",
@@ -1668,6 +1670,66 @@
         "AUTH": "La destination refuse les identifiants.",
         "TRUNCATED": "La copie relue est incomplète.",
         "CORRUPT": "La copie relue est corrompue."
+      }
+    },
+    "sso": {
+      "hint": "Permet à d'autres applications de s'authentifier avec les comptes OlogicOS.",
+      "unlicensed": "Le serveur SSO fait partie de l'édition Enterprise.",
+      "noUrl": "Définissez d'abord l'URL publique en HTTPS (section Général) : elle identifie le serveur SSO.",
+      "add": "Ajouter une application",
+      "empty": "Aucune application.",
+      "createTitle": "Nouvelle application",
+      "editTitle": "Modifier « {{name}} »",
+      "name": "Nom",
+      "type": "Type",
+      "types": {
+        "confidential": "OIDC (serveur)",
+        "public": "OIDC (public)",
+        "forward": "Forward-auth"
+      },
+      "typeHint": {
+        "confidential": "Application avec un serveur capable de garder un secret (le cas courant).",
+        "public": "Application sans secret : PKCE obligatoire.",
+        "forward": "Application sans SSO, protégée par un reverse proxy."
+      },
+      "redirectUris": "URL de redirection",
+      "redirectUrisHint": "Une par ligne, exactement comme l'application les envoie.",
+      "logoutUris": "URL de retour après déconnexion",
+      "logoutUrisHint": "Facultatif, une par ligne.",
+      "appUrl": "Adresse de l'application",
+      "appUrlHint": "HTTPS, sans chemin.",
+      "access": "Accès",
+      "accessHint": "Seuls les groupes et utilisateurs cochés peuvent se connecter. Rien de coché : personne.",
+      "groups": "Groupes autorisés",
+      "users": "Utilisateurs autorisés",
+      "enabled": "Application active",
+      "emailVerified": "Annoncer les courriels comme vérifiés",
+      "emailVerifiedHint": "Requis par certaines applications. N'activez que si vous contrôlez les adresses des comptes.",
+      "on": "Active",
+      "off": "Désactivée",
+      "nobody": "Aucun utilisateur autorisé",
+      "connection": "Paramètres",
+      "connectionTitle": "Paramètres de « {{name}} »",
+      "issuer": "Émetteur (issuer)",
+      "discovery": "URL de découverte",
+      "clientId": "ID client",
+      "secret": "Secret client",
+      "secretOnce": "Copiez-le maintenant : il ne sera plus affiché.",
+      "verifyUrl": "URL de vérification du proxy",
+      "proxyPath": "Chemin à router vers OlogicOS",
+      "done": "Terminé",
+      "newSecret": "Nouveau secret",
+      "secretTitle": "Remplacer le secret",
+      "secretConfirm": "L'ancien secret de « {{name}} » cessera de fonctionner et les connexions en cours seront coupées.",
+      "deleteTitle": "Supprimer l'application",
+      "deleteConfirm": "Supprimer « {{name}} » ? Ses utilisateurs ne pourront plus s'y connecter.",
+      "errors": {
+        "generic": "Une erreur est survenue.",
+        "invalid_name": "Nom invalide.",
+        "redirect_uri_required": "Au moins une URL de redirection est requise.",
+        "invalid_redirect_uri": "URL de redirection invalide.",
+        "invalid_app_url": "Adresse invalide : HTTPS et sans chemin.",
+        "LICENSE_FEATURE_REQUIRED": "Licence Enterprise requise."
       }
     }
   },
@@ -2467,5 +2529,14 @@
       "completed": "Converti : prêt à être désigné maître secondaire",
       "failed": "Conversion échouée ({{code}})"
     }
+  },
+  "authorize": {
+    "title": "Connexion à une application",
+    "connecting": "Connexion à l'application en cours…",
+    "invalid": "Demande de connexion invalide.",
+    "expired": "Cette demande a expiré. Retournez à l'application et recommencez.",
+    "failed": "Impossible de continuer la connexion.",
+    "denied": "Votre compte n'a pas accès à « {{application}} ». Contactez un administrateur.",
+    "back": "Revenir au portail"
   }
 }

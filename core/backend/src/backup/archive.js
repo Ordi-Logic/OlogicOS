@@ -9,7 +9,7 @@ import { BackupError, encryptWith, decryptWith } from './cipher.js';
 
 export const FORMAT = 1;
 /** Sessions, défis et bail : propres à l'installation d'origine, jamais sauvegardés. */
-export const EPHEMERAL = new Set(['refresh_tokens', 'auth_2fa_challenges', 'password_resets', 'session_locks', 'system_master_lease']);
+export const EPHEMERAL = new Set(['refresh_tokens', 'auth_2fa_challenges', 'password_resets', 'session_locks', 'system_master_lease', 'idp_grants']);
 /** Fichiers de `data/` repris tels quels (liste blanche, aussi appliquée à la restauration). `runtime.json` est propre à la machine. */
 export const DATA_FILES = ['modules-lock.json', 'secrets/satellite-tls.crt', 'secrets/satellite-tls.key'];
 const NAME = /^[A-Za-z0-9_.-]{1,120}$/;

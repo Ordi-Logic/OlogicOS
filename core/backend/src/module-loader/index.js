@@ -150,7 +150,7 @@ export function principalFor(moduleId, o = {}) {
   };
 }
 
-export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, moduleCatalog = null, deployments = null, vault = null, scope = null, coreVersion = readProductVersion() }) {
+export async function loadModules({ app, modulesDir, registry = new Map(), bus, crypto, db, getInstance, getScheduler = () => null, connectors = null, definitionsRepo, toolRuntime = null, getIo = () => null, listInstances = null, getInstanceAny = null, clientMessages = null, metricsTtlDays = 7, getSystemPolicy = () => ({ confirmDestructiveTools: true }), integrations = null, alerts = null, license = null, instancesService = null, users = null, storage = null, listeners = null, sshServer = null, include = null, getRemote = () => null, bridges = null, realtimeRouter = null, sso = null, groups = null, groupResolver = null, exposure = null, moduleCatalog = null, deployments = null, alertFanout = null, vault = null, scope = null, coreVersion = readProductVersion() }) {
   // Tampon d'écriture partagé : insertions groupées des collections de métriques déclarées (flush 2 s / 50 docs, final à l'arrêt).
   const writeBuffer = db ? createWriteBuffer({ log: app.log }) : null;
   if (writeBuffer) app.addHook('onClose', async () => { await writeBuffer.stop(); });
@@ -315,6 +315,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
             /** Hub d'intégrations du cœur : notify / email.send / storage.* / list. Jamais de configuration ni de secret côté module. */
             ctx.integrations = integrations.facadeFor(manifest.id);
           }
+          if (perms.has('notifications:deliver') && alertFanout) {
+            /** onAlert({ users, deliver }) : alertes destinées aux comptes rendus par `users()`, mêmes règles que le Web Push. */
+            ctx.notifications = { onAlert: (spec) => { const off = alertFanout(spec); app.addHook('onClose', async () => off()); return off; } };
+          }
           if (perms.has('alerts:read') && alerts) {
             /** Politique d'alerte effective d'une instance (lecture seule, sans secret) : null si l'alerte n'est pas déclarée. */
             ctx.alerts = { resolve: (moduleId, instanceId, eventType) => alerts.resolve(moduleId, instanceId, eventType) };
@@ -362,7 +366,10 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           if (perms.has('instances:manage') && instancesService) {
             /** Cycle de vie des instances DU PRÉSENT module uniquement (moduleId imposé) : quota de licence, validation du manifeste, hooks du scheduler. */
             ctx.instances = {
-              create: async ({ name, config, tags } = {}) => instancesService.create(manifest.id, { name, config, tags }, null),
+              /** `ownerId` : instance PRIVÉE à ce compte (propriétaire + admin) ; sans lui, instance système partagée. */
+              create: async ({ name, config, tags, ownerId } = {}) => (ownerId
+                ? instancesService.create(manifest.id, { name, config, tags, visibility: 'private' }, { _id: String(ownerId) })
+                : instancesService.create(manifest.id, { name, config, tags }, null)),
               /** Met à jour la configuration d'une instance du présent module (champs listés seulement ; `null` efface un secret). Jamais le nom, le placement ni la visibilité. */
               update: async (id, { config } = {}) => {
                 const inst = await instancesService.get(String(id));

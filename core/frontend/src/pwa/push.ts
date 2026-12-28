@@ -5,7 +5,7 @@ const OWNER_KEY = 'ologicos.push.user';
 const API = '/api/push';
 
 /** Raison pour laquelle cet appareil ne peut pas recevoir de notifications (`null` = tout est prêt). */
-export type PushBlocker = 'insecure' | 'iosInstall' | 'unsupported' | 'denied' | 'noWorker';
+export type PushBlocker = 'insecure' | 'iosInstall' | 'unsupported' | 'denied' | 'noWorker' | 'androidApp';
 
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
@@ -14,6 +14,8 @@ const registration = async () => ('serviceWorker' in navigator ? navigator.servi
 const currentSubscription = async () => (await registration())?.pushManager?.getSubscription() ?? null;
 
 export async function pushBlocker(): Promise<PushBlocker | null> {
+  // Application Android OlogicOS (WebView) : ses notifications passent par son propre canal, pas par le Web Push.
+  if (navigator.userAgent.includes('OlogicOSAndroid')) return 'androidApp';
   if (!window.isSecureContext) return 'insecure';
   if (isIos() && !isStandalone()) return 'iosInstall'; // iOS n'expose le push qu'à l'application installée
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return 'unsupported';

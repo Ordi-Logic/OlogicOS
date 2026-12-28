@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/consent_intro" />
+        <TextView android:id="@+id/hours" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:visibility="gone" />
+        <Switch android:id="@+id/location" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="@string/consent_location" android:textAppearance="?android:attr/textAppearanceMedium" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/consent_location_text" />
+        <TextView android:id="@+id/location_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold" android:visibility="gone" />
+        <Button android:id="@+id/location_grant" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/consent_allow" android:visibility="gone" />
+        <Switch android:id="@+id/network" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="@string/consent_network" android:textAppearance="?android:attr/textAppearanceMedium" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/consent_network_text" />
+        <TextView android:id="@+id/network_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold" android:visibility="gone" />
+        <Switch android:id="@+id/usage" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="@string/consent_usage" android:textAppearance="?android:attr/textAppearanceMedium" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/consent_usage_text" />
+        <TextView android:id="@+id/usage_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold" android:visibility="gone" />
+        <Button android:id="@+id/usage_grant" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/consent_allow" android:visibility="gone" />
+        <Button android:id="@+id/done" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="@string/consent_done" />
+    </LinearLayout>
+</ScrollView>

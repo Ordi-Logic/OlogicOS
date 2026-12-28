@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import ca.ordilogic.ologicos.core.Policy
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -40,6 +42,28 @@ class Store(context: Context) {
     var seenIds: String?
         get() = prefs.getString("seenIds", null)
         set(v) = prefs.edit().putString("seenIds", v).apply()
+
+    /** Consentement donné sur ce téléphone, catégorie par catégorie ; tout est refusé au départ. */
+    var shareLocation: Boolean
+        get() = prefs.getBoolean("shareLocation", false)
+        set(v) = prefs.edit().putBoolean("shareLocation", v).apply()
+    var shareNetwork: Boolean
+        get() = prefs.getBoolean("shareNetwork", false)
+        set(v) = prefs.edit().putBoolean("shareNetwork", v).apply()
+    var shareUsage: Boolean
+        get() = prefs.getBoolean("shareUsage", false)
+        set(v) = prefs.edit().putBoolean("shareUsage", v).apply()
+
+    /** Dernière politique reçue du serveur ; `null` = serveur sans position ni réseau. */
+    var policy: Policy?
+        get() = prefs.getString("policy", null)?.let { runCatching { Policy.parse(JSONObject(it)) }.getOrNull() }
+        set(v) = prefs.edit().putString("policy", v?.toJson()?.toString()).apply()
+
+    fun resetSharing() {
+        shareLocation = false
+        shareNetwork = false
+        shareUsage = false
+    }
 
     var token: String?
         get() = try {

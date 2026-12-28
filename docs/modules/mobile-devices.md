@@ -32,9 +32,29 @@ Chaque message a la forme `event: <kind>` puis `data: {"id","kind","createdAt",�
 | `kind` | Données | Expiration |
 | --- | --- | --- |
 | `ring` | | 2 min |
+| `locate` | | 2 min |
 | `message` | `text` (500 max) | 7 jours |
 | `alert` | `severity`, `type`, `moduleId` (jamais de charge utile) | 24 h |
 
 Après traitement : `POST /device/messages/<id>/ack`. Sans accusé, le message est renvoyé à la connexion suivante : l'application ignore les `id` déjà traités. La file est limitée à 100 messages par appareil.
 
 Le flux est refusé (401/403) comme la télémétrie, et fermé par le serveur à la révocation, à la désactivation ou à la suppression de l'instance.
+
+## Position, réseau et données
+La réponse 201 de `/pair` et la réponse 202 de la télémétrie portent la politique du serveur :
+`"policy": { "location": true, "network": true, "usage": true, "from": "", "to": "" }`.
+Sans `policy` (ancien serveur), l'application n'envoie aucune de ces données : la validation refuserait le lot.
+
+Champs facultatifs d'une mesure, envoyés seulement pour les catégories acceptées sur le téléphone ET par la politique :
+
+| Champ | Contenu |
+| --- | --- |
+| `tz` | Décalage de l'heure locale en minutes (plage horaire). |
+| `location` | `lat`, `lon`, `accuracy` (mètres). |
+| `network` | `type` (`wifi`, `cellular`, `other`, `none`), `operator`, `generation`, `level` (0 à 4), `ssid`, `ip`. |
+| `usage` | `since` (début du mois), `mobileBytes`, `wifiBytes`. |
+
+`device.collect` `{ location, network, usage }` annonce ce qui est partagé ; `location: false` fait oublier la dernière position.
+`from`/`to` (`HH:MM`, heure locale) limitent la position et le `ssid` ; le téléphone et le serveur l'appliquent tous deux.
+Au message `locate`, l'application envoie aussitôt une mesure.
+

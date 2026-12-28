@@ -108,4 +108,27 @@ class CoreTest {
         assertEquals(listOf(false, true, true), listOf("a", "c", "d").map { seen.add(it) })
         assertEquals("b,c,d", seen.serialize())
     }
+
+    @Test fun policyComesFromTheServerAndLimitsHours() {
+        val server = MockWebServer()
+        server.enqueue(reply(202, """{"telemetryMin":15,"policy":{"location":true,"network":false,"usage":true,"from":"22:00","to":"06:00"}}"""))
+        server.enqueue(reply(202, """{"telemetryMin":15}"""))
+        server.start()
+        val api = Api(httpClient(), server.url("/").toString())
+        val device = DEVICE.copy(collect = Sharing(location = true, network = false, usage = false))
+        val policy = (api.send("tok", listOf(sample(1)), device) as SendResult.Accepted).policy!!
+        assertEquals(true, JSONObject(server.takeRequest().body.readUtf8()).getJSONObject("device").getJSONObject("collect").getBoolean("location"))
+        assertEquals(listOf(true, true, false, false), listOf(23 * 60, 0, 6 * 60, 12 * 60).map { policy.tracksAt(it) })
+        assertEquals(true, Policy(true, true, true).tracksAt(720))
+        assertEquals(policy, Policy.parse(policy.toJson()))
+        assertNull((api.send("tok", listOf(sample(2)), DEVICE) as SendResult.Accepted).policy)
+        server.takeRequest().let { assertEquals(false, JSONObject(it.body.readUtf8()).getJSONObject("device").has("collect")) }
+        server.shutdown()
+    }
+
+    @Test fun withdrawnDataLeavesTheQueue() {
+        val file = File.createTempFile("queue", ".json").apply { delete(); deleteOnExit() }
+        SampleQueue(file).apply { add(sample(1).put("location", JSONObject().put("lat", 1))); strip("location") }
+        assertEquals(false, SampleQueue(file).peek(1)[0].has("location"))
+    }
 }

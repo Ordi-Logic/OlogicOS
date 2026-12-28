@@ -25,6 +25,7 @@ class StatusActivity : Activity() {
         store = Store(this)
         setContentView(R.layout.activity_status)
         findViewById<Button>(R.id.send).setOnClickListener { send(it) }
+        findViewById<Button>(R.id.shared).setOnClickListener { startActivity(Intent(this, ConsentActivity::class.java)) }
         findViewById<Button>(R.id.battery).setOnClickListener { exemptFromBatteryOptimization() }
         findViewById<Button>(R.id.again).setOnClickListener {
             startActivity(Intent(this, MainActivity::class.java).putExtra(EXTRA_PAIR_AGAIN, true))
@@ -57,6 +58,7 @@ class StatusActivity : Activity() {
         val instant = if (paired) getString(if (Connection.connected) R.string.instant_on else R.string.instant_off) else null
         findViewById<TextView>(R.id.details).text = listOfNotNull(summary, instant, certificate).joinToString("\n\n")
         findViewById<Button>(R.id.send).isEnabled = paired
+        findViewById<View>(R.id.shared).visibility = if (paired && store.policy != null) View.VISIBLE else View.GONE
         val exempt = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         findViewById<View>(R.id.battery_block).visibility = if (paired && !exempt) View.VISIBLE else View.GONE
     }

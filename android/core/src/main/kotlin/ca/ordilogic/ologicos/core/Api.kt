@@ -14,14 +14,19 @@ private const val BASE = "/api/modules/mobile-devices"
 private val JSON = "application/json; charset=utf-8".toMediaType()
 private const val MAX_LINE = 16_384L
 
-data class DeviceInfo(val manufacturer: String, val model: String, val androidVersion: String, val appVersion: String) {
+data class DeviceInfo(
+    val manufacturer: String, val model: String, val androidVersion: String, val appVersion: String,
+    /** Annoncé seulement à un serveur qui envoie une politique. */
+    val collect: Sharing? = null,
+) {
     fun toJson(): JSONObject = JSONObject()
         .put("manufacturer", manufacturer.take(60)).put("model", model.take(80))
         .put("androidVersion", androidVersion.take(20)).put("appVersion", appVersion.take(20))
+        .apply { collect?.let { put("collect", it.toJson()) } }
 }
 
 sealed interface PairResult {
-    data class Paired(val token: String, val name: String, val telemetryMin: Int) : PairResult
+    data class Paired(val token: String, val name: String, val telemetryMin: Int, val policy: Policy? = null) : PairResult
     /** Code expiré ou déjà utilisé. */
     data object InvalidCode : PairResult
     /** Plafond de téléphones de la licence atteint. */
@@ -30,7 +35,7 @@ sealed interface PairResult {
 }
 
 sealed interface SendResult {
-    data class Accepted(val telemetryMin: Int) : SendResult
+    data class Accepted(val telemetryMin: Int, val policy: Policy? = null) : SendResult
     /** Jeton révoqué ou propriétaire désactivé : appairer de nouveau. */
     data object Revoked : SendResult
     /** Instance désactivée dans la console : réessayer plus tard. */
@@ -90,7 +95,7 @@ class Api(private val client: OkHttpClient, private val baseUrl: String) {
         val (status, json) = post("/pair", JSONObject().put("code", code).put("name", name.take(80)).put("device", device.toJson()))
         return when {
             status == 201 && json.optString("token").isNotEmpty() ->
-                PairResult.Paired(json.getString("token"), json.optString("name", name), json.optInt("telemetryMin", 15))
+                PairResult.Paired(json.getString("token"), json.optString("name", name), json.optInt("telemetryMin", 15), Policy.parse(json.optJSONObject("policy")))
             status == 401 -> PairResult.InvalidCode
             status == 402 -> PairResult.LimitReached
             else -> PairResult.Failed(status)
@@ -100,7 +105,7 @@ class Api(private val client: OkHttpClient, private val baseUrl: String) {
     fun send(token: String, samples: List<JSONObject>, device: DeviceInfo): SendResult = try {
         val (status, json) = post("/device/telemetry", JSONObject().put("samples", JSONArray(samples)).put("device", device.toJson()), token)
         when (status) {
-            202 -> SendResult.Accepted(json.optInt("telemetryMin", 15))
+            202 -> SendResult.Accepted(json.optInt("telemetryMin", 15), Policy.parse(json.optJSONObject("policy")))
             401 -> SendResult.Revoked
             403 -> SendResult.Disabled
             400, 413 -> SendResult.Rejected

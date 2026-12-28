@@ -31,7 +31,7 @@ export function PocketHeader({ onHealthClick }: { onHealthClick: () => void }) {
 
   return (
     <header className="hud-glass-strong relative z-10 flex shrink-0 items-center gap-2 border-b border-hud-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-      <img src="/icons/icon.svg" alt="" aria-hidden="true" className="h-8 w-8" />
+      <img src="/logo-ologicos.png" alt="" aria-hidden="true" className="h-8 w-8" />
       <span className="hidden text-sm font-semibold tracking-[0.2em] text-hud-primary min-[440px]:inline">{t('app.name')}</span>
       <div className="flex min-w-0 flex-1 justify-center">
         {count === 0 ? (

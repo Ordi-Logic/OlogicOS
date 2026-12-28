@@ -107,7 +107,7 @@ export function FirstRunWizard({ status }: { status: SetupStatus }) {
       <div className="hud-corners animate-hud-in isolate w-full max-w-3xl rounded-xl border border-hud-border p-6 shadow-hud-glow" aria-labelledby="wizard-title">
         <div aria-hidden="true" className="hud-glass-strong absolute inset-0 -z-10 rounded-xl" />
         <header className="mb-5 flex flex-wrap items-center gap-3">
-          <img src="/logo-ologicos.svg" alt="" aria-hidden="true" className="h-9 w-auto" />
+          <img src="/logo-ologicos.png" alt="" aria-hidden="true" className="h-9 w-auto" />
           <div className="flex-1">
             <h1 id="wizard-title" className="text-lg font-semibold tracking-[0.25em] text-hud-primary">{t('app.name')}</h1>
             <p className="text-[11px] uppercase tracking-widest text-hud-muted">{t('wizard.title')}</p>

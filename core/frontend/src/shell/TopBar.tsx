@@ -50,7 +50,7 @@ export function TopBar() {
       {/* Verre sur une couche enfant : sur l'en-tête, il priverait de flou les menus déroulants. */}
       <div aria-hidden="true" className="hud-glass-strong absolute inset-0 -z-10" />
       <div className="flex items-center gap-2">
-        <img src="/logo-ologicos.svg" alt="" aria-hidden="true" className="h-6 w-6 object-cover object-left" />
+        <img src="/logo-ologicos.png" alt="" aria-hidden="true" className="h-8 w-8" />
         <span className="text-sm font-semibold tracking-[0.25em] text-hud-primary">{t('app.name')}</span>
       </div>
       <div className="flex min-w-0 flex-1 items-center justify-center gap-4"><DesktopSwitcher /><Clock locale={i18n.language} /></div>

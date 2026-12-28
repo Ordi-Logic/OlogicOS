@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 
-const STATIC = ['/', '/index.html', '/manifest.webmanifest', '/theme-init.js', '/logo-ologicos.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
+const STATIC = ['/', '/index.html', '/manifest.webmanifest', '/theme-init.js', '/logo-ologicos.png', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
 function walk(dir: string, base = ''): string[] {
   return readdirSync(dir).flatMap((n) => {

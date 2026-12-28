@@ -7,7 +7,7 @@ export default function AboutApp() {
   const { data: license } = useLicense();
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-      <img src="/logo-ologicos.svg" alt="" aria-hidden="true" className="h-16 w-auto" />
+      <img src="/logo-ologicos.png" alt="" aria-hidden="true" className="h-16 w-auto" />
       <h2 className="text-lg font-semibold tracking-[0.3em] text-hud-primary">{t('app.name')}</h2>
       <p className="text-sm text-hud-muted">{t('app.byline')}</p>
       <p className="max-w-sm text-sm text-hud-primary">{t('about.description')}</p>

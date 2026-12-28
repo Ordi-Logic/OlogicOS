@@ -5,7 +5,7 @@
 - **iPhone / iPad (Safari)** : Partager → « Sur l'écran d'accueil ». Le démarrage est en plein écran (`display: standalone`).
 - Le service worker (`/sw.js`, production uniquement) ne met en cache **que** l'app shell statique (HTML, assets hachés, icônes). Il ne touche **jamais** `/api`, `/mcp`, `/socket.io` ni aucune requête non-GET : les données sont toujours temps réel. Hors ligne, un bandeau « Hors ligne — Reconnexion à OlogicOS... » s'affiche.
 - Une nouvelle version n'est activée qu'à la demande (bouton de l'onglet *Système*), pour ne jamais interrompre une mise à jour système.
-- Icônes : `public/icons/*.svg` → PNG versionnés via `node scripts/gen-icons.mjs`.
+- Icônes : `core/frontend/brand/logo-master.png` → PNG versionnés (web, PWA, Android) via `node scripts/gen-icons.mjs`. L’icône de notification Android (`drawable/ic_status.xml`) est un dessin vectoriel tenu à part.
 
 ## Bascule Desktop / Pocket
 `useViewportMode()` (`src/hooks`) : `< 768 px` → Pocket, de même qu'un téléphone tactile tenu en paysage (petit côté d'écran < 500 px) ; les tablettes et écrans plus grands → bureau inchangé. Le mode se force (Auto · Mobile / Pocket · Bureau Desktop) depuis le menu profil ou l'onglet *Système* (préférence de l'appareil, `localStorage ologicos.viewport`).

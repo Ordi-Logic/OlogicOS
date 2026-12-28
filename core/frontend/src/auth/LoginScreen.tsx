@@ -65,7 +65,7 @@ export function LoginScreen() {
       </div>
       <Shell {...(challenge || forgot ? {} : { onSubmit: submit })} className="hud-glass-strong hud-corners animate-hud-in w-full max-w-sm rounded-xl border border-hud-border p-7 shadow-hud-glow" aria-labelledby="login-title">
         <div className="mb-6 text-center">
-          <img src="/logo-ologicos.svg" alt="" aria-hidden="true" className="mx-auto mb-3 h-12 w-auto" />
+          <img src="/logo-ologicos.png" alt="" aria-hidden="true" className="mx-auto mb-3 h-28 w-28" />
           <h1 className="text-lg font-semibold tracking-[0.3em] text-hud-primary">{t('app.name')}</h1>
           <p className="mt-0.5 text-[11px] uppercase tracking-widest text-hud-muted">{t('app.byline')}</p>
           <p className="mt-1 text-xs text-hud-muted">{t('auth.subtitle')}</p>

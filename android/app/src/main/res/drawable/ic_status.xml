@@ -1,3 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Silhouette monochrome du logo (notifications et icône thématique) : hexagone et réseau de nœuds. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineJoin="round" android:pathData="M8,2h8a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2H8a2,2 0,0 1,-2 -2V4a2,2 0,0 1,2 -2z M11,18h2" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineJoin="round" android:pathData="M12,1.5l9.1,5.25v10.5L12,22.5l-9.1,-5.25V6.75z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1" android:pathData="M12,7L7.7,14.5h8.6zM12,7v5M7.7,14.5L12,12l4.3,2.5" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,5.2a1.8,1.8 0,1 1,0 3.6a1.8,1.8 0,1 1,0 -3.6zM7.7,12.7a1.8,1.8 0,1 1,0 3.6a1.8,1.8 0,1 1,0 -3.6zM16.3,12.7a1.8,1.8 0,1 1,0 3.6a1.8,1.8 0,1 1,0 -3.6zM12,10.4a1.6,1.6 0,1 1,0 3.2a1.6,1.6 0,1 1,0 -3.2z" />
 </vector>

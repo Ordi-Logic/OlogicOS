@@ -22,7 +22,7 @@ const code = (e) => (typeof e?.code === 'string' && /^[A-Z_]{3,40}$/.test(e.code
  * @param o.state  { get(), set(patch) } : état persisté (dernière tentative, dernière réussite)
  * @param o.keys   () => { masterKey, masterKeyId, oldKeys }
  */
-export function createBackupService({ db, dataDir, settings, storage, state, keys, appVersion, modules = () => [], bus = null, log = console, now = () => new Date() }) {
+export function createBackupService({ db, dataDir, settings, storage, state, keys, appVersion, modules = () => [], exclude = () => new Set(), bus = null, log = console, now = () => new Date() }) {
   let running = false;
   let timer = null;
 
@@ -34,7 +34,7 @@ export function createBackupService({ db, dataDir, settings, storage, state, key
   async function withArchive(passphrase, date, use) {
     const file = temp();
     try {
-      await writeArchive({ db, dataDir, keys: keys(), passphrase, appVersion, modules: modules(), out: createWriteStream(file, { mode: 0o600 }), now: date });
+      await writeArchive({ db, dataDir, keys: keys(), passphrase, appVersion, modules: modules(), exclude: exclude(), out: createWriteStream(file, { mode: 0o600 }), now: date });
       return await use(file);
     } finally { await rm(file, { force: true }).catch(() => {}); }
   }
@@ -123,7 +123,7 @@ export function createBackupService({ db, dataDir, settings, storage, state, key
       const date = now();
       const file = temp();
       try {
-        await writeArchive({ db, dataDir, keys: keys(), passphrase, appVersion, modules: modules(), out: createWriteStream(file, { mode: 0o600 }), now: date });
+        await writeArchive({ db, dataDir, keys: keys(), passphrase, appVersion, modules: modules(), exclude: exclude(), out: createWriteStream(file, { mode: 0o600 }), now: date });
       } catch (e) { await rm(file, { force: true }).catch(() => {}); throw e; }
       const stream = createReadStream(file);
       stream.once('close', () => { void rm(file, { force: true }).catch(() => {}); });

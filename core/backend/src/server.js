@@ -77,6 +77,7 @@ import { settingsRoutes } from './system/settings-routes.js';
 import { createUiHttps, uiHttpsRoutes } from './tls/ui-https.js';
 import { createNotifier } from './system/notify.js';
 import { createBackupService, createBackupState } from './backup/service.js';
+import { excludedByManifests } from './backup/archive.js';
 import { backupRoutes } from './backup/routes.js';
 import { createUserAlerts } from './system/user-alerts.js';
 import { createPushService } from './push/service.js';
@@ -462,6 +463,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
           db: injectedDb, dataDir: setup?.dataDir ?? resolveDataDir(), settings, storage, state: createBackupState(injectedDb), bus, log: app.log,
           keys: () => ({ masterKey: config.masterKey, masterKeyId: config.masterKeyId, oldKeys: config.oldKeys }),
           appVersion: readProductVersion(), modules: () => [...registry.values()].filter((e) => e.status === 'loaded').map((e) => ({ id: e.moduleId, version: e.manifest.version })),
+          exclude: () => excludedByManifests([...registry.values()].map((e) => e.manifest)),
         });
         await app.register(backupRoutes, { backup });
         if (setup && config.schedulerEnabled !== false) app.addHook('onReady', async () => backup.start());

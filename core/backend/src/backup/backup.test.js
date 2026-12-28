@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { EJSON } from 'bson';
 import { MongoClient, ObjectId, Binary, Int32, Double, Long } from 'mongodb';
-import { writeArchive, readArchive } from './archive.js';
+import { writeArchive, readArchive, excludedByManifests } from './archive.js';
 import { restoreArchive } from './restore.js';
 import { ensureSecrets } from '../bootstrap/autoSecrets.js';
 import { readRuntimeConfig, writeRuntimeConfig } from '../bootstrap/runtimeConfig.js';
@@ -147,4 +147,13 @@ test('vrai MongoDB : aller-retour entre deux bases jetables', { skip: !URI && 'T
   const idx = async (db, c) => (await db.collection(c).indexes()).map(({ v, ...i }) => i);
   for (const c of ['users', 'mod_x_metrics']) assert.deepEqual(await idx(b, c), await idx(a, c));
   assert.deepEqual((await b.listCollections({ name: 'users' }).toArray())[0].options, (await a.listCollections({ name: 'users' }).toArray())[0].options);
+});
+
+test('collections déclarées `noBackup` par un manifeste : absentes de l\'archive', async (t) => {
+  const s = await setup(t);
+  const exclude = excludedByManifests([{ id: 'x', noBackup: ['metrics'] }, { id: 'y' }]);
+  assert.deepEqual([...excludedByManifests([{ id: 'syslog-server', noBackup: ['messages'] }])], ['mod_syslog_server_messages']);
+  await writeArchive({ db: fakeDb(SAMPLE()), dataDir: s.source, keys: s.keys, passphrase: PASS, appVersion: '1.0.0', out: createWriteStream(s.file), exclude });
+  const { counts } = await readArchive(createReadStream(s.file), PASS);
+  assert.deepEqual(counts, { users: 1 });
 });

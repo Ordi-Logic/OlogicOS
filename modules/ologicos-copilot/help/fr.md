@@ -13,6 +13,8 @@ Entrée envoie, Maj+Entrée ajoute une ligne. Dictée, arrêt de la réponse et 
 ### Approbations
 Toute action qui modifie quelque chose affiche une carte **Approbation requise** (action, instance). Les instances y sont désignées par leur nom, y compris dans le détail des arguments. Vous pouvez autoriser un outil pour la conversation pendant 8 h, puis **Révoquer**. Les mots de passe saisis sur la carte ne sont jamais envoyés au modèle. Quand l'information déjà connue montre qu'il n'y a rien à faire (par exemple aucune mise à jour en attente), aucune approbation n'est demandée et l'action n'est pas comptée comme une erreur.
 
+Sans réponse après 15 secondes, une notification est envoyée à vos appareils (notifications push activées, ou application Android 0.6.0 reliée dans **Téléphones**). Elle indique l'action et l'instance, avec **Approuver** et **Refuser**. Une action destructive ou demandant un mot de passe n'offre que **Refuser** : touchez la notification pour ouvrir la carte complète. L'objet précis visé (telle machine virtuelle) n'apparaît que sur la carte : en cas de doute, ouvrez-la avant d'approuver. L'application Android demande le déverrouillage pour approuver ; la notification du navigateur ne le garantit pas. iOS et Firefox n'affichent pas les boutons.
+
 ### Questions
 Le Co-Pilote peut suspendre sa réponse pour vous poser un formulaire. Pour choisir une machine, un service ou un stockage, il affiche la liste par nom, filtrée selon le besoin et limitée à ce que vous pouvez voir. Seuls les stockages ouverts à l'IA par un administrateur sont proposés.
 

@@ -18,7 +18,7 @@ export function resolveWindow(win: WinState, t: TFunction): { title: string; ico
     const ui = getModuleUi(win.moduleId);
     if (!ui?.Workspace) return null;
     const W = ui.Workspace;
-    return { title: tm(win.moduleId, ui.manifest.name, win.moduleId), icon: ui.manifest.icon ?? 'box', content: <W initialInstanceId={win.instanceId} /> };
+    return { title: tm(win.moduleId, ui.manifest.name, win.moduleId), icon: ui.manifest.icon ?? 'box', content: <W initialInstanceId={win.instanceId} initialRef={win.ref} /> };
   }
   const app = coreApp(win.appId);
   if (!app) return null;

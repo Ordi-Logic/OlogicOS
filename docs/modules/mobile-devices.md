@@ -36,6 +36,9 @@ Chaque message a la forme `event: <kind>` puis `data: {"id","kind","createdAt",�
 | `message` | `text` (500 max) | 7 jours |
 | `alert` | `severity`, `type`, `moduleId` (jamais de charge utile) | 24 h |
 | `update` | `version`, `size`, `sha256` (jamais d'adresse) | 24 h |
+| `approval` | `moduleId`, `ref`, `token`, `expiresAt`, `title` et `body` (`{fr, en}`), `actions` | celle de la demande |
+
+`approval` (application 0.6.0 et plus) : les boutons appellent `POST <serveur>/api/modules/<moduleId>/actions/<ref>` avec `{ "token", "action": "approve"|"reject" }`, sans jeton d'appareil. Le jeton vaut pour cette seule demande et une seule décision ; `404` = traitée, expirée ou refusée. L'application construit elle-même l'adresse sur le serveur appairé, à partir de `moduleId` et `ref` validés.
 
 Après traitement : `POST /device/messages/<id>/ack`. Sans accusé, le message est renvoyé à la connexion suivante : l'application ignore les `id` déjà traités. La file est limitée à 100 messages par appareil.
 

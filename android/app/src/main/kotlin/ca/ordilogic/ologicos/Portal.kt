@@ -13,6 +13,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import ca.ordilogic.ologicos.core.ActionTarget
 import ca.ordilogic.ologicos.core.fingerprint
 import ca.ordilogic.ologicos.core.originOf
 
@@ -75,6 +76,9 @@ class Portal(private val activity: Activity, val view: WebView, private val orig
             }
         }
     }
+
+    /** Adresse construite ici à partir d'identifiants validés : le serveur ne fournit jamais d'URL. */
+    fun open(target: ActionTarget) = view.loadUrl(target.page(origin))
 
     fun onFileChosen(resultCode: Int, data: Intent?) {
         fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))

@@ -1,6 +1,6 @@
 # OlogicOS Android
 
-Application compagnon : interface mobile du serveur (WebView), appairage par QR, envoi de l'état du téléphone au module `mobile-devices`, notifications, messages, sonnerie de recherche, position et réseau (avec consentement), échange de fichiers avec les stockages associés au téléphone
+Application compagnon : interface mobile du serveur (WebView), appairage par QR, envoi de l'état du téléphone au module `mobile-devices`, notifications, messages, demandes d'approbation du Co-Pilote (boutons Approuver/Refuser), sonnerie de recherche, position et réseau (avec consentement), échange de fichiers avec les stockages associés au téléphone
 (menu **Fichiers**, **Partager → OlogicOS**)
 (protocole : [docs/modules/mobile-devices.md](../docs/modules/mobile-devices.md)). Android 10 ou plus récent, serveur en HTTPS.
 

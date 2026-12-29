@@ -1,16 +1,18 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { insertApproval, updateApproval } from './store.js';
 
 const DEFAULT_TTL_MS = 10 * 60_000;
 const SECRET_TTL_MS = 15 * 60_000; // réutilisation d'un secret saisi : même conversation, même utilisateur, même cible
 const GRANT_TTL_MS = 8 * 3600_000; // « autoriser pour la session »
+const NOTIFY_DELAY_MS = 15_000; // laisse le temps de répondre devant l'écran avant de solliciter le téléphone
+const sha256 = (s) => createHash('sha256').update(String(s)).digest();
 
 /**
  * Pause / reprise des appels d'outils modificateurs : la boucle de l'agent `await` request() ; l'utilisateur
  * résout via decide() (routes approve/reject). Les arguments exécutés sont ceux conservés ICI (mémoire),
  * jamais ceux renvoyés par le client. Expiration automatique ⇒ refus.
  */
-export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPILOT_APPROVAL_TTL_MS) || DEFAULT_TTL_MS } = {}) {
+export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPILOT_APPROVAL_TTL_MS) || DEFAULT_TTL_MS, notifyDelayMs = Number(process.env.OLOGICOS_COPILOT_NOTIFY_DELAY_MS) || NOTIFY_DELAY_MS } = {}) {
   const pending = new Map(); // approvalId → { resolve, timer, userId, conversationId, name, instanceId, runId, emit, fields, key, event }
   // Autorisations de session : (propriétaire, conversation, outil) → { instances: Set | '*', exp }. Mémoire uniquement.
   const grants = new Map();
@@ -35,20 +37,41 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
     return key ? remembered.get(key)?.values ?? null : null;
   };
 
-  function settle(id, decision, by, secrets = null) {
+  /** Sans secret à saisir ni effet destructif : seul cas où une notification peut approuver (le refus est toujours permis). */
+  const approvableFromNotice = (p) => !p.destructive && !p.fields.length;
+  const accountOf = async (p) => {
+    const u = await ctx.users?.resolve(p.userId);
+    if (!u || !u.isActive || u.serviceOnly || !['admin', 'operator'].includes(u.role)) return null;
+    const allowed = (m) => !m || u.allowedModules === '*' || u.allowedModules.includes(m);
+    return allowed(ctx.moduleId) && allowed(p.moduleId) ? u : null;
+  };
+
+  async function notify(id, notice) {
+    const p = pending.get(id);
+    if (!p) return;
+    const user = await accountOf(p);
+    if (!user || pending.get(id) !== p) return;
+    // Jeton à usage unique propre à cette demande : seule son empreinte reste ici, il meurt avec la demande.
+    const token = randomBytes(32).toString('base64url');
+    Object.assign(p, { tokenHash: sha256(token), tokenVersion: user.tokenVersion });
+    await ctx.notifications.notifyUser(p.userId, { ref: id, expiresAt: p.event.expiresAt, ...notice, actions: approvableFromNotice(p) ? ['approve', 'reject'] : ['reject'], token });
+  }
+
+  function settle(id, decision, by, secrets = null, via = null) {
     const p = pending.get(id);
     if (!p) return false;
     pending.delete(id);
     clearTimeout(p.timer);
+    clearTimeout(p.notifyTimer);
     p.emit('approval-resolved', { approvalId: id, decision });
-    updateApproval(ctx, id, { status: decision, decidedBy: by ?? null, decidedAt: new Date() }).catch(() => {});
+    updateApproval(ctx, id, { status: decision, decidedBy: by ?? null, decidedAt: new Date(), ...(via ? { decidedVia: via } : {}) }).catch(() => {});
     p.resolve({ decision, by: by ?? null, at: new Date().toISOString(), ...(secrets ? { secrets } : {}) });
     return true;
   }
 
   return {
     /** → Promise<{ decision: 'approved'|'rejected'|'expired'|'cancelled', by, at }> */
-    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceIds = null, instanceName, instanceNames = {}, secretSpec = null, emit, ttlMs: requestTtlMs = ttlMs }) {
+    request({ runId, conversationId, userId, callId, name, moduleId, destructive, args, argsMasked, instanceId, instanceIds = null, instanceName, instanceNames = {}, secretSpec = null, notice = null, emit, ttlMs: requestTtlMs = ttlMs }) {
       const id = randomUUID();
       const fields = secretSpec?.fields ?? [];
       const key = fields.length ? JSON.stringify([userId, conversationId, name, secretSpec.bind.map((k) => args?.[k] ?? null)]) : null;
@@ -58,7 +81,12 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
         const timer = setTimeout(() => settle(id, 'expired', null), requestTtlMs);
         timer.unref?.();
         const event = { approvalId: id, callId, name, moduleId, destructive, args: argsMasked, instanceId: instanceId ?? null, instanceName: instanceName ?? null, instanceNames, expiresAt: expiresAt.toISOString(), grantable: !fields.length, ...(fields.length ? { secretFields: fields } : {}) };
-        pending.set(id, { resolve, timer, userId, conversationId, name, instanceId: instanceId ?? null, instanceIds, runId, emit, fields, key, event });
+        const entry = { resolve, timer, userId, conversationId, name, moduleId, destructive, instanceId: instanceId ?? null, instanceIds, runId, emit, fields, key, event };
+        pending.set(id, entry);
+        if (notice && ctx.notifications?.notifyUser) {
+          entry.notifyTimer = setTimeout(() => notify(id, notice).catch((e) => ctx.logger?.warn?.({ code: e?.code ?? 'FAILED' }, 'Approbation non notifiée')), notifyDelayMs);
+          entry.notifyTimer.unref?.();
+        }
         emit('approval-required', { ...event, ...(fields.length ? { secretsCached: !!recall(key) } : {}) });
       });
     },
@@ -85,7 +113,24 @@ export function createApprovals(ctx, { ttlMs = Number(process.env.OLOGICOS_COPIL
       remembered.set(p.key, { values, exp: Date.now() + SECRET_TTL_MS });
       return settle(id, decision, user.id, values);
     },
+    /**
+     * Décision prise depuis une notification (jeton à usage unique, sans session) : le compte est revérifié et une
+     * approbation destructive ou à secret est refusée. `false` = réponse uniforme, sans dire pourquoi.
+     */
+    async decideByToken(id, token, decision) {
+      const p = pending.get(id);
+      if (!p?.tokenHash || !timingSafeEqual(p.tokenHash, sha256(token))) return false;
+      if (decision !== 'rejected' && !(decision === 'approved' && approvableFromNotice(p))) return false;
+      const user = await accountOf(p);
+      if (!user || user.tokenVersion !== p.tokenVersion || pending.get(id) !== p) return false;
+      return settle(id, decision, p.userId, null, 'notification');
+    },
     ownerOf: (id) => pending.get(id)?.userId ?? null,
+    /** `{ userId, conversationId }` d'une demande en attente, ou null. */
+    lookup(id) {
+      const p = pending.get(id);
+      return p ? { userId: p.userId, conversationId: p.conversationId } : null;
+    },
     /** Demandes en attente d'une conversation, au format de l'événement `approval-required` (réhydratation de l'UI). */
     pendingFor: (conversationId) => [...pending.values()].filter((p) => p.conversationId === conversationId)
       .map((p) => ({ ...p.event, ...(p.fields.length ? { secretsCached: !!recall(p.key) } : {}) })),

@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import ca.ordilogic.ologicos.core.ApprovalRequest
 import ca.ordilogic.ologicos.core.ServerMessage
 
 private const val MESSAGES = "messages"
@@ -26,6 +27,7 @@ object Inbox {
         create(MESSAGES, R.string.channel_messages)
         create(ALERTS, R.string.channel_alerts)
         create(RING, R.string.channel_ring, silent = true)
+        create(APPROVALS_CHANNEL, R.string.channel_approvals)
     }
 
     fun show(context: Context, message: ServerMessage) {
@@ -59,6 +61,7 @@ object Inbox {
                 manager.notify(message.id, 0, notice)
             }
             "update" -> Updater.offer(context, message.data)
+            "approval" -> ApprovalRequest.parse(message.data, Approvals.language())?.let { Approvals.show(context, it) }
             // Contenu minimal, comme le Web Push : gravité, module et type ; le détail est dans la console.
             "alert" -> {
                 val title = if (message.data.optString("severity") == "critical") R.string.alert_critical else R.string.alert_warning

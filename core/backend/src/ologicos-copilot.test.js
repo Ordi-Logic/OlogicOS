@@ -63,10 +63,15 @@ export async function register() {
 const noPermManifest = { id: 'noperm', version: '1.0.0', apiVersion: 1, category: 'test', name: 'noperm', instanceConfig: { schema: [] } };
 const noPermCode = `export async function register(ctx) { globalThis.__noperm = { mcp: ctx.mcp, realtime: ctx.realtime }; return {}; }`;
 
+// Transport de notifications factice : recueille ce qu'un téléphone recevrait.
+const phoneManifest = { id: 'phone', version: '1.0.0', apiVersion: 1, category: 'test', name: 'phone', permissions: ['notifications:deliver'], instanceConfig: { schema: [] } };
+const phoneCode = `export async function register(ctx) { ctx.notifications.onAlert({ users: async () => [], deliver: async () => {}, deliverAction: async (userId, notice) => { globalThis.__notices?.push({ userId, ...notice }); } }); return {}; }`;
+
 let dir;
 before(async () => {
+  process.env.OLOGICOS_COPILOT_NOTIFY_DELAY_MS = '1';
   dir = await mkdtemp(path.join(tmpdir(), 'ologicos-copilot-'));
-  for (const [m, c] of [[opsManifest, opsCode], [noPermManifest, noPermCode]]) {
+  for (const [m, c] of [[opsManifest, opsCode], [noPermManifest, noPermCode], [phoneManifest, phoneCode]]) {
     await mkdir(path.join(dir, m.id, 'backend'), { recursive: true });
     await writeFile(path.join(dir, m.id, 'module.json'), JSON.stringify(m));
     await writeFile(path.join(dir, m.id, 'backend', 'index.js'), c);
@@ -347,6 +352,39 @@ test('approbation : pause, approbation, exécution unique, audit', async () => {
   assert.ok(w.repos.events._all.some((e) => e.type === 'core.mcp.audit' && e.payload.key.startsWith('ologicos-copilot:')), 'audit cœur du principal copilote');
   const ap = [...w.db.collection('mod_ologicos_copilot_approvals').rows][0];
   assert.equal(ap.status, 'approved');
+});
+
+test('notification d\'approbation : boutons par jeton à usage unique, sans session ; destructif : refus seul', async () => {
+  globalThis.__notices = [];
+  cleanups.push(() => { delete globalThis.__notices; });
+  const w = await setup();
+  let tool = 'ops_restart';
+  const llmSrv = await fakeLlm('ollama', (r) => (r.toolResults.length ? { text: 'Fait.' } : { tools: [{ name: tool, args: { instanceId: w.prod.id } }] }));
+  const inst = await w.llm(llmSrv.url, 'ollama');
+  const ask = (message) => w.chat(w.op, inst, message);
+  const decide = (notice, token, action) => w.app.inject({ method: 'POST', url: `/api/modules/ologicos-copilot/actions/${notice.ref}`, payload: { token, action } });
+
+  await ask('redémarre');
+  const destructive = await until(() => globalThis.__notices[0]);
+  assert.deepEqual(destructive.actions, ['reject']);
+  assert.match(destructive.body.fr, /Redémarre — /);
+  assert.doesNotMatch(JSON.stringify(destructive.body), new RegExp(w.prod.id));
+  assert.equal((await decide(destructive, destructive.token, 'approve')).statusCode, 404);
+  assert.equal((await decide(destructive, 'x'.repeat(43), 'reject')).statusCode, 404);
+  assert.equal((await decide(destructive, destructive.token, 'reject')).statusCode, 200);
+  assert.equal((await decide(destructive, destructive.token, 'reject')).statusCode, 404);
+  assert.deepEqual(globalThis.__ops, []);
+
+  tool = 'ops_touch';
+  await ask('touche');
+  const safe = await until(() => globalThis.__notices[1]);
+  assert.deepEqual(safe.actions, ['approve', 'reject']);
+  const open = await w.api(w.op, 'GET', `/approvals/${safe.ref}`);
+  assert.equal(open.statusCode, 200);
+  assert.equal((await w.api(w.op2, 'GET', `/approvals/${safe.ref}`)).statusCode, 404);
+  assert.equal((await decide(safe, destructive.token, 'approve')).statusCode, 404); // jeton d'une autre demande
+  assert.equal((await decide(safe, safe.token, 'approve')).statusCode, 200);
+  await until(() => globalThis.__ops.length === 1);
 });
 
 test('approvalSecrets : mot de passe saisi par l\'humain, invisible du LLM, réutilisé pour la même cible seulement', async () => {

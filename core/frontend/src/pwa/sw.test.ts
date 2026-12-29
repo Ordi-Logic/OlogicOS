@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 type Strategy = (u: URL, method: string, mode: string, origin: string) => string;
 const src = readFileSync(`${process.cwd()}/public/sw.js`, 'utf8');
@@ -54,5 +54,32 @@ describe('service worker : notifications push', () => {
     const closed = worker([]);
     await closed.run('notificationclick', { notification: { close: () => {} } });
     expect(closed.opened).toEqual(['/?open=events']);
+  });
+
+  const decide = { url: '/api/modules/ologicos-copilot/actions/a1', token: 'jeton', results: { approve: 'Approuvée', reject: 'Refusée', gone: 'Expirée', failed: 'Échec' } };
+  const notification = (data: object) => ({ title: 'T', tag: 'action:a1', data, close: () => {} });
+  const url = '/?open=ologicos-copilot&ref=a1';
+
+  it('bouton : envoie le jeton sans cookie et affiche le résultat', async () => {
+    for (const [status, body] of [[200, 'Approuvée'], [404, 'Expirée'], [500, 'Échec']] as const) {
+      const fetch = vi.fn(async () => new Response('{}', { status }));
+      vi.stubGlobal('fetch', fetch);
+      const w = worker([]);
+      await w.run('notificationclick', { action: 'approve', notification: notification({ url, decide }) });
+      expect(fetch).toHaveBeenCalledWith(decide.url, expect.objectContaining({ method: 'POST', credentials: 'omit', body: JSON.stringify({ token: 'jeton', action: 'approve' }) }));
+      expect([w.shown.map(([, o]) => o.body), w.opened]).toEqual([[body], []]);
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it('n’appelle qu’une adresse de décision du même serveur, et n’ouvre qu’un lien connu', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const w = worker([]);
+    await w.run('notificationclick', { action: 'approve', notification: notification({ url: 'https://autre/', decide: { ...decide, url: 'https://autre/api' } }) });
+    await w.run('notificationclick', { notification: notification({ url }) });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(w.opened).toEqual(['/?open=events', url]);
+    vi.unstubAllGlobals();
   });
 });

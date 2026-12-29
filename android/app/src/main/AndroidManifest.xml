@@ -71,6 +71,10 @@
         </service>
 
         <receiver android:name=".InstallReceiver" android:exported="false" />
+        <!-- Boutons des demandes d'approbation. -->
+        <receiver android:name=".ApprovalReceiver" android:exported="false" />
+        <activity android:name=".ApprovalActivity" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

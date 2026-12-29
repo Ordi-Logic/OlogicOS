@@ -96,4 +96,13 @@
     <string name="files_failed">Transfert incomplet</string>
     <string name="files_summary">Réussis : %1$d · échecs : %2$d</string>
     <string name="channel_transfers">Transferts de fichiers</string>
+    <string name="channel_approvals">Approbations</string>
+    <string name="approval_title">Approbation</string>
+    <string name="approval_unlock">Déverrouillez le téléphone pour voir ou approuver la demande.</string>
+    <string name="approval_approve">Approuver</string>
+    <string name="approval_reject">Refuser</string>
+    <string name="approval_approved">Action approuvée</string>
+    <string name="approval_rejected">Action refusée</string>
+    <string name="approval_gone">Demande expirée ou déjà traitée</string>
+    <string name="approval_failed">Échec : touchez pour ouvrir la demande</string>
 </resources>

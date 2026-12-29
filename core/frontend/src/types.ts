@@ -151,7 +151,7 @@ export interface SystemEvent {
 
 /** Props standard des composants UI fournis par les modules. */
 export interface WidgetProps { instanceId?: string; instanceIds?: string[]; mode: 'single' | 'aggregate'; /** Rendu dense (mode liste) : facultatif pour les modules. */ compact?: boolean }
-export interface WorkspaceProps { initialInstanceId?: string }
+export interface WorkspaceProps { initialInstanceId?: string; initialRef?: string }
 export interface SettingsProps {
   moduleId: string;
   instance?: Instance | null;

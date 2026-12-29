@@ -13,6 +13,8 @@ Enter sends, Shift+Enter adds a line. Dictation, stopping a response and reporti
 ### Approvals
 Any modifying action shows an **Approval required** card (action, instance). Instances are shown by name, including in the argument details. You may allow a tool for the conversation for 8 h, then **Revoke** it. Passwords typed on the card are never sent to the model. When already known information shows there is nothing to do (for instance no pending update), no approval is requested and the action is not counted as an error.
 
+With no answer after 15 seconds, a notification is sent to your devices (push notifications enabled, or the Android app 0.6.0 paired in **Phones**). It shows the action and the instance, with **Approve** and **Reject**. A destructive action, or one that needs a password, only offers **Reject**: tap the notification to open the full card. The exact object targeted (a given virtual machine) only appears on the card: if in doubt, open it before approving. The Android app asks you to unlock before approving; the browser notification cannot guarantee it. iOS and Firefox do not show the buttons.
+
 ### Questions
 The Co-Pilot can pause its answer to show you a form. To pick a machine, a service or a storage, it lists them by name, filtered to what is needed and limited to what you can see. Only storages an administrator opened to AI are offered.
 

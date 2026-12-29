@@ -158,6 +158,22 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
     });
   }
 
+  router.get('/approvals/:approvalId', { schema: { params: idParams('approvalId') } }, async (req) => {
+    const user = userOf(req);
+    const p = approvals.lookup(req.params.approvalId);
+    if (!p || (p.userId !== user.id && user.role !== 'admin')) throw httpError(404, 'not_found');
+    return { conversationId: p.conversationId };
+  });
+  // Boutons d'une notification (route publique du manifeste) : le jeton à usage unique tient lieu d'identification.
+  router.post('/actions/:ref', {
+    logLevel: 'silent', bodyLimit: 1024, config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { params: idParams('ref'), body: { type: 'object', required: ['token', 'action'], additionalProperties: false, properties: { token: str(128), action: { enum: ['approve', 'reject'] } } } },
+  }, async (req) => {
+    const decision = req.body.action === 'approve' ? 'approved' : 'rejected';
+    if (!await approvals.decideByToken(req.params.ref, req.body.token, decision)) throw httpError(404, 'not_found');
+    return { ok: true, decision };
+  });
+
   // ── Inspecteur MCP & politique ─────────────────────────────────────────────────────────────────
   router.get('/tools', async (req) => {
     const user = userOf(req);

@@ -31,6 +31,8 @@ Prérequis :
 
 Contenu et destinataires : mêmes règles que les courriels personnels (événements `warning` et plus, seuil « Sévérité minimale », modules autorisés, instances privées, une alerte par type et instance toutes les 5 min). La charge ne contient que la gravité, le type et le module. Comme les courriels, le push suit les événements bruts : ni fenêtres de maintenance ni corrélation du Centre d'incidents.
 
+**Approbations du Co-Pilote** : sans réponse après 15 s, le propriétaire de la conversation reçoit une notification (action et instance) avec **Approuver** / **Refuser** ; une action destructive ou à secret n'offre que **Refuser**. Les boutons appellent `POST /api/modules/ologicos-copilot/actions/<id>` avec un jeton à usage unique porté par la notification (chiffrée de bout en bout par Web Push), sans session : qui tient le téléphone peut décider cette demande tant qu'elle est en attente, et le navigateur ne garantit pas le déverrouillage. iOS et Firefox n'affichent pas les boutons : toucher la notification ouvre la demande. L'application Android exige le déverrouillage pour approuver.
+
 Révocation : la déconnexion retire l'abonnement de l'appareil (réactivé à la reconnexion du même compte) ; « déconnecter toutes les sessions », un changement de mot de passe ou de droits, la désactivation ou la suppression du compte le suppriment au prochain envoi (utile pour un téléphone perdu). La clé privée VAPID est chiffrée en base et couverte par `npm run crypto:rotate`. `OLOGICOS_VAPID_SUBJECT` (`mailto:` ou `https:`) identifie votre serveur auprès des services push.
 
 ## Contribuer à Pocket depuis un module : `ui.pocket`

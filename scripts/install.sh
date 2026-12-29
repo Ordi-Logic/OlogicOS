@@ -315,6 +315,49 @@ ensure_smbclient() {
   warn "smbclient absent : les stockages SMB du gestionnaire de fichiers resteront indisponibles (paquet smbclient)."
 }
 
+# ---------------------------------------------------------------- Outils MongoDB (facultatif)
+# mongodump / mongorestore : sauvegardes du module MongoDB. Leur absence n'arrête jamais l'installation.
+ensure_mongo_tools() {
+  have mongodump && have mongorestore && return 0
+  if [[ $DRY_RUN -eq 0 && $EUID -eq 0 ]] && have apt-get; then
+    ( set -e; install_mongo_tools ) >/dev/null 2>&1 </dev/null && { ok "Outils MongoDB installés (mongodump, mongorestore)"; return 0; }
+  fi
+  warn "mongodump/mongorestore absents : les sauvegardes du module MongoDB resteront indisponibles (paquet mongodb-database-tools)."
+}
+
+install_mongo_tools() {
+  export DEBIAN_FRONTEND=noninteractive
+  # Dépôt déjà configuré (MongoDB installé par ce script ou à la main) : rien à ajouter.
+  apt-get install -y -qq mongodb-database-tools && return 0
+  # Un second dépôt MongoDB avec une autre clé bloquerait apt : on ne touche pas à une configuration existante.
+  grep -rqs "repo.mongodb.org" /etc/apt/sources.list /etc/apt/sources.list.d && return 1
+  local id codename distro component arch
+  id=$(. /etc/os-release; echo "${ID:-}")
+  codename=$(. /etc/os-release; echo "${VERSION_CODENAME:-}")
+  case "$id:$codename" in
+    debian:bookworm|debian:trixie) distro=debian; component=main ;;
+    ubuntu:jammy|ubuntu:noble) distro=ubuntu; component=multiverse ;;
+    *) return 1 ;;
+  esac
+  arch=$(dpkg --print-architecture)
+  case "$distro:$arch" in
+    debian:amd64|ubuntu:amd64|ubuntu:arm64) ;;
+    *) return 1 ;;
+  esac
+  apt-get update -qq
+  apt-get install -y -qq ca-certificates curl gnupg
+  local key=/usr/share/keyrings/mongodb-server-8.0.gpg list=/etc/apt/sources.list.d/mongodb-org-8.0.list
+  curl -fsSL --retry 3 -o "$TMP/mongodb-tools.asc" https://pgp.mongodb.com/server-8.0.asc
+  gpg --batch --yes --dearmor -o "$key" "$TMP/mongodb-tools.asc"
+  chmod 644 "$key"
+  echo "deb [ arch=$arch signed-by=$key ] https://repo.mongodb.org/apt/$distro $codename/mongodb-org/8.0 $component" > "$list"
+  # En cas d'échec, le dépôt ajouté est retiré pour ne pas gêner les mises à jour du système.
+  if ! { apt-get update -qq && apt-get install -y -qq mongodb-database-tools; }; then
+    rm -f "$list"
+    return 1
+  fi
+}
+
 # ---------------------------------------------------------------- MongoDB
 install_mongo() {
   local id="" codename="" distro arch
@@ -918,6 +961,7 @@ main() {
     if [[ $MODE == pm2 ]]; then ensure_pm2; fi
     if [[ $ROLE == master ]]; then ensure_mongo; fi
     ensure_smbclient
+    if [[ $ROLE != satellite ]]; then ensure_mongo_tools; fi
   fi
 
   if [[ $DRY_RUN -eq 1 ]]; then

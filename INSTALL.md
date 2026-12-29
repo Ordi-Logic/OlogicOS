@@ -148,6 +148,9 @@ Personnalisation (facultative, via `.env` ou l'environnement) : `OLOGICOS_PORT` 
 
 ---
 
+### Wake-on-LAN avec Docker
+Le réseau ponté par défaut ne laisse pas la diffusion atteindre le réseau local : le bouton **Réveiller** (découverte réseau) et le rallumage du module Onduleur restent sans effet. Sous Linux, passez le service `ologicos` en `network_mode: host` (retirez alors ses `ports`, et adaptez `MONGO_URI`, le nom de service `mongo` n'étant plus résolu), ou placez un satellite sur le réseau visé pour la découverte réseau.
+
 ## L'assistant de premier démarrage
 
 1. **Bienvenue** — langue FR/EN, nom de l'organisation, état de MongoDB (URI personnalisable : authentification, port, cluster), profil *Homelab / PME / MSP*.

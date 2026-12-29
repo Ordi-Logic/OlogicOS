@@ -45,3 +45,6 @@ Les actions sont réservées aux administrateurs et aux opérateurs.
 | Une installation est déjà en cours | Attendez la fin de l'opération. |
 | Mise à jour partielle non supportée | Sur Arch, utilisez **Tout mettre à jour**. |
 | systemd indisponible | L'onglet Services ne s'applique pas à cet hôte. |
+
+### Extinction (MCP)
+L'outil `linux_host_monitor_poweroff_host` éteint l'hôte (validation humaine, nom de l'hôte à confirmer). Utilisé aussi par les plans d'arrêt du module Onduleur.

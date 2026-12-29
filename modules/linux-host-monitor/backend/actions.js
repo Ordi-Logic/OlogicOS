@@ -78,6 +78,13 @@ export async function rebootHost(ctx, cfg) {
   return { scheduled: true };
 }
 
+// ── Extinction ──────────────────────────────────────────────────────────────────────────────
+export async function poweroffHost(ctx, cfg) {
+  const r = await run(ctx, cfg, '( sleep 2; systemctl poweroff || shutdown -h now ) >/dev/null 2>&1 </dev/null & echo scheduled', { sudo: true, timeoutMs: 20_000, maxBytes: 4096 });
+  if (!/scheduled/.test(r.stdout)) throw new LhmError('SHUTDOWN_FAILED');
+  return { scheduled: true };
+}
+
 // ── Sonde de connexion ─────────────────────────────────────────────────────────────────────
 /** SSH + /etc/os-release + uname + gestionnaire de paquets + niveau sudo. N'écrit rien. */
 export async function probe(rawCfg, ctx) {

@@ -19,7 +19,7 @@ L'identifiant : minuscules, chiffres, tirets (2–32 caractères, commence par u
 |---|---|
 | `id` | identique au nom du dossier |
 | `instanceConfig.schema` | champs `string number boolean select secret url duration` ; `secret` ou `encrypted: true` ⇒ chiffré AES-256-GCM, masqué `********` en lecture |
-| `connectors` | seuls ceux listés sont accessibles via `ctx.connectors` (`rest ssh telnet snmp mongo ipmi mssql pg mysql net docker websocket`) |
+| `connectors` | seuls ceux listés sont accessibles via `ctx.connectors` (`rest ssh telnet snmp mongo ipmi mssql pg mysql oracle net docker websocket winrm nut wol`) |
 | `jobs[]` | `{ id, handler, defaultInterval }` — handler `(instance, ctx, { signal })` ; peut retourner `{ status: 'ok'|'degraded'|'down' }` |
 | `events[]` | nommés `<id>.<événement>` ; `ctx.events.emit` refuse un type non déclaré |
 | `mcp.tools[]` | nommés `<id_avec_underscores>_<action>` ; `readOnly: true` si l'outil ne modifie rien (sinon audité et caché aux clés en lecture seule) ; `destructive: true` pour supprimer/redémarrer ; `adminOnly: true` = rôle `admin` exigé (clé API refusée) |
@@ -37,6 +37,10 @@ Un manifeste invalide met **le module** en erreur (visible dans l'application) ;
 - **Erreurs** : jamais de secret ni de texte brut distant dans un message ou un événement — exposez des codes.
 - **Données** : `ctx.db.forInstance(id).collection('x')` — préfixe `mod_<id>_` et filtre `instanceId` imposés ; purgées à la suppression de l'instance.
 - **Collections de métriques** (`collections` du manifeste) : le cœur y pose un index TTL (7 jours par défaut, sur `timeField` ou `ts`). À réserver aux échantillons ; ne pas y ranger de données durables (épingles, préférences) : ne pas les déclarer, leur collection est créée à la première écriture.
+
+### Onduleurs et réveil (`nut`, `wol`)
+- `ctx.connectors.nut.listUps({ host, port })` et `.listVars({ host, port }, nom)` : lecture seule d'un serveur NUT (IPv4 privée).
+- `ctx.connectors.wol.wake(mac, { broadcasts })` : paquet magique vers des adresses de diffusion privées.
 
 ### Connexion WebSocket persistante (`connectors: ["websocket"]`)
 Pour une cible qui pousse ses événements (au lieu d'être interrogée), déclarez `websocket` et ouvrez la session depuis le module :

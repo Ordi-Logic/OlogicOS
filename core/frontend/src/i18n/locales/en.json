@@ -1469,7 +1469,6 @@
       "featureOn": "unlocked",
       "featureOff": "not included",
       "features": {
-        "ai-copilot": "AI Copilot",
         "report-builder": "Report builder",
         "incident-escalation": "Incident escalation",
         "auto-updater": "Automatic updates",

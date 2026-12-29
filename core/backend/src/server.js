@@ -227,10 +227,10 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const transient = createTransientWindow({ startupGraceMs: config.startupGraceMs ?? 0 });
     const bus = createBus({ transient, onError: (e) => app.log.error({ err: e.message }, 'Écouteur d\'événement en erreur') });
     const hooks = {};
-    // Licence signée hors ligne (Ed25519) : quota d'instances actives (hors modules `singleton`, semés par le système).
+    // Licence signée hors ligne (Ed25519) : quota d'instances actives (hors modules `singleton`, semés par le système, et `quotaExempt`).
     let license = null;
     if (repos.license) {
-      const countActiveInstances = async () => (await repos.instances.list()).filter((i) => i.enabled !== false && registry.has(i.moduleId) && !registry.get(i.moduleId).manifest?.singleton && !registry.get(i.moduleId).manifest?.instanceQuota).length;
+      const countActiveInstances = async () => (await repos.instances.list()).filter((i) => i.enabled !== false && registry.has(i.moduleId) && !registry.get(i.moduleId).manifest?.singleton && !registry.get(i.moduleId).manifest?.instanceQuota && !registry.get(i.moduleId).manifest?.quotaExempt).length;
       license = createLicenseService({ repo: repos.license, countActiveInstances, publicKey: resolvePublicKey(), log: app.log });
       await license.load();
       app.decorate('license', license);

@@ -84,7 +84,7 @@ OlogicOS ships in three editions. The edition is set by an Ed25519-signed licens
 | License key | none | signed key | signed key |
 | Active instances¹ | up to **5** | per key (**25** by default) | **unlimited** |
 | Desktop (HUD), modules, MCP server, alerts, scheduler | ✅ | ✅ | ✅ |
-| AI Copilot (`ai-copilot`) | — | ✅² | ✅ |
+| AI Copilot | ✅ | ✅ | ✅ |
 | Report builder (`report-builder`) | — | ✅² | ✅ |
 | Incident escalation policies (`incident-escalation`) | — | ✅² | ✅ |
 | Automatic updates (`auto-updater`) | — | ✅² | ✅ |
@@ -98,7 +98,7 @@ OlogicOS ships in three editions. The edition is set by an Ed25519-signed licens
 | Grace period after expiry | — | 14 days, rights unchanged | 14 days, rights unchanged |
 | Support & updates window | community (GitHub) | until the date stated in the key | until the date stated in the key |
 
-¹ Enabled instances, excluding system-seeded `singleton` modules. At the limit, adding or re-enabling an instance is refused (`402 LICENSE_INSTANCE_LIMIT_REACHED`); existing instances are **never** disabled or removed.
+¹ Enabled instances, excluding system-seeded `singleton` modules and AI Copilot instances. At the limit, adding or re-enabling an instance is refused (`402 LICENSE_INSTANCE_LIMIT_REACHED`); existing instances are **never** disabled or removed.
 ² Features are listed in each key: an issued Pro key may include any subset. Reserved features only gate *creating / changing / launching new* items (`402 LICENSE_FEATURE_REQUIRED`); reading, deleting, monitoring, alerts and already-configured escalations keep working.
 
 **After expiry**, a 14-day *grace period* keeps all rights and shows an amber banner in *System settings → License & Edition*. Afterwards Community limits apply to new additions only: supervision, alerts and backups are never interrupted.
@@ -110,7 +110,7 @@ OlogicOS ships in three editions. The edition is set by an Ed25519-signed licens
 
 ## Available modules
 
-**61 modules**, all available with **every license, Community included**, except **LDAP server** (Enterprise). Otherwise, the license limits the **number of active instances** (Community: 5; Pro: per key, 25 by default; Enterprise: unlimited). `singleton` modules (marked ◆) do not count towards this quota.
+**61 modules**, all available with **every license, Community included**, except **LDAP server** (Enterprise). Otherwise, the license limits the **number of active instances** (Community: 5; Pro: per key, 25 by default; Enterprise: unlimited). `singleton` modules (marked ◆) and the AI Copilot do not count towards this quota.
 
 Only the 9 system modules ship with OlogicOS, in [`modules/`](modules/) (the `_template` folder is the scaffold used by `npm run new-module`). All other modules are optional: pick them in the first-run wizard or in the **Module catalog** app. They live in the [homelab](https://github.com/Ordi-Logic/OlogicOS-modules-homelab) (25), [pro](https://github.com/Ordi-Logic/OlogicOS-modules-pro) (23) and [enterprise](https://github.com/Ordi-Logic/OlogicOS-modules-enterprise) (4) repositories, checked out here as git submodules for development (see [docs/organisation-modules.md](docs/organisation-modules.md), in French).
 
@@ -128,7 +128,7 @@ A few **features** inside some modules are reserved (✅* in the tables, detaile
 | **File editor ◆** | `file-editor` | system | ✅ | ✅ | ✅ | Edit text and configuration files from your storages, with syntax highlighting. |
 | **Incident Center ◆** | `incident-center` | system | ✅* | ✅* | ✅ | NOC console: deduplicated alerts, topology correlation, maintenance windows and multi-level escalation. *Reserved: Creating or editing escalation policies needs `incident-escalation`.* |
 | **System health** | `system-health` | system | ✅ | ✅ | ✅ | CPU, memory and disk of the machine hosting OlogicOS. |
-| **OlogicOS Co-Pilot** | `ologicos-copilot` | system | ✅* | ✅* | ✅ | AI assistant and built-in MCP console: query and operate the homelab in natural language through the modules' MCP tools (Ollama, OpenAI-compatible, Anthropic). *Reserved: New AI conversations need `ai-copilot`.* |
+| **OlogicOS Co-Pilot** | `ologicos-copilot` | system | ✅ | ✅ | ✅ | AI assistant and built-in MCP console: query and operate the homelab in natural language through the modules' MCP tools (Ollama, OpenAI-compatible, Anthropic). |
 
 ### Infrastructure & virtualization
 

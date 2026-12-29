@@ -84,7 +84,7 @@ OlogicOS existe en trois éditions. L'édition est définie par une clé de lice
 | Clé de licence | aucune | clé signée | clé signée |
 | Instances actives¹ | jusqu'à **5** | selon la clé (**25** par défaut) | **illimitées** |
 | Bureau (HUD), modules, serveur MCP, alertes, scheduler | ✅ | ✅ | ✅ |
-| Co-Pilote IA (`ai-copilot`) | — | ✅² | ✅ |
+| Co-Pilote IA | ✅ | ✅ | ✅ |
 | Générateur de rapports (`report-builder`) | — | ✅² | ✅ |
 | Politiques d'escalade d'incidents (`incident-escalation`) | — | ✅² | ✅ |
 | Mises à jour automatiques (`auto-updater`) | — | ✅² | ✅ |
@@ -98,7 +98,7 @@ OlogicOS existe en trois éditions. L'édition est définie par une clé de lice
 | Période de grâce après expiration | — | 14 jours, droits inchangés | 14 jours, droits inchangés |
 | Fenêtre de support & mises à jour | communautaire (GitHub) | jusqu'à la date indiquée dans la clé | jusqu'à la date indiquée dans la clé |
 
-¹ Instances activées, hors modules `singleton` semés par le système. À la limite, l'ajout ou la réactivation d'une instance est refusé (`402 LICENSE_INSTANCE_LIMIT_REACHED`) ; les instances existantes ne sont **jamais** désactivées ni supprimées.
+¹ Instances activées, hors modules `singleton` semés par le système et instances du Co-Pilote. À la limite, l'ajout ou la réactivation d'une instance est refusé (`402 LICENSE_INSTANCE_LIMIT_REACHED`) ; les instances existantes ne sont **jamais** désactivées ni supprimées.
 ² Les fonctionnalités sont listées dans chaque clé : une clé Pro émise peut en inclure n'importe quel sous-ensemble. Les fonctionnalités réservées ne protègent que la *création / modification / nouvelle exécution* (`402 LICENSE_FEATURE_REQUIRED`) ; lecture, suppression, supervision, alertes et escalades déjà configurées continuent de fonctionner.
 
 **Après expiration**, une *période de grâce* de 14 jours conserve tous les droits et affiche un bandeau ambre dans *Paramètres système → Licence & Édition*. Ensuite, les limites Community s'appliquent aux nouveaux ajouts uniquement : supervision, alertes et sauvegardes ne sont jamais interrompues.
@@ -110,7 +110,7 @@ OlogicOS existe en trois éditions. L'édition est définie par une clé de lice
 
 ## Modules disponibles
 
-**61 modules**, tous accessibles avec **toutes les licences, Community comprise**, sauf le **Serveur LDAP** (Enterprise). Pour le reste, la licence limite le **nombre d'instances actives** (Community : 5 ; Pro : selon la clé, 25 par défaut ; Enterprise : illimité). Les modules `singleton` (marqués ◆) ne comptent pas dans ce quota.
+**61 modules**, tous accessibles avec **toutes les licences, Community comprise**, sauf le **Serveur LDAP** (Enterprise). Pour le reste, la licence limite le **nombre d'instances actives** (Community : 5 ; Pro : selon la clé, 25 par défaut ; Enterprise : illimité). Les modules `singleton` (marqués ◆) et le Co-Pilote ne comptent pas dans ce quota.
 
 Seuls les 9 modules système sont livrés avec OlogicOS, dans [`modules/`](modules/) (le dossier `_template` est le gabarit utilisé par `npm run new-module`). Les autres sont optionnels : choisissez-les dans l'assistant de premier démarrage ou dans l'application **Catalogue de modules**. Ils vivent dans les dépôts [homelab](https://github.com/Ordi-Logic/OlogicOS-modules-homelab) (25), [pro](https://github.com/Ordi-Logic/OlogicOS-modules-pro) (23) et [enterprise](https://github.com/Ordi-Logic/OlogicOS-modules-enterprise) (4), extraits ici en sous-modules git pour le développement (voir [docs/organisation-modules.md](docs/organisation-modules.md)).
 
@@ -128,7 +128,7 @@ Quelques **fonctions** à l'intérieur de certains modules sont réservées (✅
 | **Éditeur de fichiers ◆** | `file-editor` | système | ✅ | ✅ | ✅ | Édite les fichiers texte et de configuration de vos stockages, avec coloration syntaxique. |
 | **Centre d'incidents ◆** | `incident-center` | système | ✅* | ✅* | ✅ | Console NOC : alertes dédupliquées, corrélation topologique, maintenances et escalade multi-niveaux. *Réservé : créer ou modifier une politique d'escalade exige `incident-escalation`.* |
 | **Santé système** | `system-health` | système | ✅ | ✅ | ✅ | CPU, mémoire et disque de la machine qui héberge OlogicOS. |
-| **OlogicOS Co-Pilot** | `ologicos-copilot` | système | ✅* | ✅* | ✅ | Assistant IA et console MCP intégrée : interroge et pilote le homelab en langage naturel via les outils MCP des modules (Ollama, OpenAI-compatible, Anthropic). *Réservé : les nouvelles conversations IA exigent `ai-copilot`.* |
+| **OlogicOS Co-Pilot** | `ologicos-copilot` | système | ✅ | ✅ | ✅ | Assistant IA et console MCP intégrée : interroge et pilote le homelab en langage naturel via les outils MCP des modules (Ollama, OpenAI-compatible, Anthropic). |
 
 ### Infrastructure & virtualisation
 

@@ -31,7 +31,6 @@ Fonctionnalités (402 `LICENSE_FEATURE_REQUIRED` si absente) — seuls la **cré
 
 | Fonctionnalité | Protège |
 |---|---|
-| `ai-copilot` | `POST …/ologicos-copilot/instances/:id/chat` (nouvelles conversations) |
 | `report-builder` | création/modification de modèles, clonage de préréglage, génération, aperçu (archives, exports et rapports planifiés existants inchangés) |
 | `incident-escalation` | `POST/PUT …/incident-center/policies` (les politiques existantes continuent d'escalader) |
 | `auto-updater` | modes de mise à jour automatiques (la mise à jour manuelle reste libre) |
@@ -39,4 +38,4 @@ Fonctionnalités (402 `LICENSE_FEATURE_REQUIRED` si absente) — seuls la **cré
 | `external-auth` | fournisseurs d'identité externes LDAP/AD et OIDC (Pro et Enterprise ; `docs/fournisseurs-identite.md`) |
 
 Un module protège ses propres fonctions via `ctx.license.hasFeature()` (permission `license:read`) ; le cœur via `app.requireFeature()`.
-Les instances des modules `singleton` ne comptent pas dans le quota.
+Les instances des modules `singleton` et `quotaExempt` (Co-Pilote) ne comptent pas dans le quota.

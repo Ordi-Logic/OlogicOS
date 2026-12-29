@@ -32,7 +32,6 @@ async function setup() {
 }
 
 const GATED = [
-  ['ai-copilot', 'POST', '/api/modules/ologicos-copilot/instances/x/chat', { message: 'bonjour' }],
   ['report-builder', 'POST', '/api/modules/report-builder/instances/x/templates', { name: 'n' }],
   ['report-builder', 'POST', '/api/modules/report-builder/instances/x/templates/t/generate', {}],
   ['report-builder', 'POST', '/api/modules/report-builder/instances/x/preview', { template: {} }],
@@ -50,9 +49,14 @@ test('modules : fonctionnalités réservées → 402 LICENSE_FEATURE_REQUIRED en
   assert.notEqual((await call('GET', '/api/modules/report-builder/instances/x/templates')).statusCode, 402);
 });
 
+test('copilot : disponible en Community (aucune garde de licence)', async (t) => {
+  const { app, call } = await setup(); t.after(() => app.close());
+  assert.notEqual((await call('POST', '/api/modules/ologicos-copilot/instances/x/chat', { message: 'bonjour' })).statusCode, 402);
+});
+
 test('modules : avec la fonctionnalité, la garde laisse passer ', async (t) => {
   const { app, call } = await setup(); t.after(() => app.close());
-  assert.equal((await call('POST', '/api/system/license/activate', { key: mint(['report-builder', 'ai-copilot']) })).statusCode, 200);
+  assert.equal((await call('POST', '/api/system/license/activate', { key: mint(['report-builder']) })).statusCode, 200);
   for (const [feature, m, u, b] of GATED) {
     const r = await call(m, u, b);
     assert.notEqual(r.statusCode, 402, `${u} → ${r.statusCode}`);

@@ -8,8 +8,8 @@ import * as session from '../../auth/session';
 import type { LicenseStatus } from '../../store/license';
 
 const base: LicenseStatus = { edition: 'community', licensedTier: null, state: 'community', licensedTo: null, licenseId: null, issuedAt: null, expiresAt: null, supportUntil: null,
-  daysRemaining: null, graceDaysRemaining: null, graceEndsAt: null, maxInstances: 5, currentInstances: 3, features: [], availableFeatures: ['ai-copilot', 'report-builder', 'incident-escalation', 'auto-updater', 'integrations-pro'] };
-const pro: LicenseStatus = { ...base, edition: 'pro', licensedTier: 'pro', state: 'active', licensedTo: 'Clinique Saint-Charles', licenseId: 'abc', maxInstances: 25, currentInstances: 12, features: ['ai-copilot'], expiresAt: '2030-01-01T00:00:00Z', daysRemaining: 400 };
+  daysRemaining: null, graceDaysRemaining: null, graceEndsAt: null, maxInstances: 5, currentInstances: 3, features: [], availableFeatures: ['report-builder', 'incident-escalation', 'auto-updater', 'integrations-pro'] };
+const pro: LicenseStatus = { ...base, edition: 'pro', licensedTier: 'pro', state: 'active', licensedTo: 'Clinique Saint-Charles', licenseId: 'abc', maxInstances: 25, currentInstances: 12, features: ['report-builder'], expiresAt: '2030-01-01T00:00:00Z', daysRemaining: 400 };
 
 const show = (st: LicenseStatus) => {
   vi.spyOn(session, 'apiFetch').mockResolvedValue(st);
@@ -25,7 +25,7 @@ describe('Licence & Édition', () => {
     expect(screen.getByText('Clinique Saint-Charles')).toBeTruthy();
     expect(screen.getByTestId('license-usage').textContent).toBe('12 / 25 instances actives');
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('12');
-    expect(screen.getByTestId('feature-ai-copilot').dataset.enabled).toBe('true');
+    expect(screen.getByTestId('feature-report-builder').dataset.enabled).toBe('true');
     expect(screen.getByTestId('feature-auto-updater').dataset.enabled).toBe('false');
   });
 

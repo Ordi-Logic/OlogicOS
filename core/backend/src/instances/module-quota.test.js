@@ -25,6 +25,17 @@ test('instanceQuota : plafond propre en Community, illimité en Pro, réactivati
   for (let i = 0; i < 6; i += 1) await pro.create('phones', { name: `p${i}`, config: {} }, null);
 });
 
+test('quotaExempt : création et réactivation malgré le quota général saturé', async () => {
+  const svc = createInstancesService({
+    instances: memoryRepos().instances, crypto: createCrypto({ masterKey: Buffer.alloc(32, 1).toString('hex') }),
+    registry: new Map([['free', { status: 'loaded', manifest: { id: 'free', quotaExempt: true, instanceConfig: { schema: [] } } }]]),
+    license: { getStatus: () => ({ edition: 'community', state: 'community' }), canAddInstance: async () => ({ ok: false, limit: 5, current: 5 }), hasFeature: () => false },
+  });
+  const inst = await svc.create('free', { name: 'a', config: {} }, null);
+  await svc.update(inst.id, { enabled: false });
+  await svc.update(inst.id, { enabled: true });
+});
+
 test('propriétaire : instance privée à ce compte', async () => {
   const inst = await service('pro').create('phones', { name: 'x', config: {}, visibility: 'private' }, { _id: 'u1' });
   assert.equal(inst.ownerId, 'u1');

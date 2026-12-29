@@ -24,7 +24,7 @@ En mode Docker « bridge », le port doit être publié par le conteneur (défau
 Par projet, dans l'onglet « PM2 » : sous-domaine, domaine, HTTPS. Rien n'est exposé sans activation. La demande est appliquée par le module Traefik (resynchronisation sous une minute). Avec un socket Docker local, l'adresse de la machine est inconnue : saisissez-la. Traefik doit pouvoir joindre la machine sur le port du projet.
 
 ## Créer un projet sans archive
-Onglet « Déploiement », nouvelle application, « À partir d'un modèle » : serveur HTTP (sans dépendance), Express, ou projet vide. Le projet est installé, lancé et observé comme un déploiement. Un nom déjà pris est refusé ; un échec ne laisse rien sur la machine.
+Onglet « Déploiement », nouvelle application, « À partir d'un modèle » : serveur HTTP (sans dépendance), Express, ou projet vide. Le projet est installé, lancé et observé comme un déploiement. Un nom déjà pris est refusé ; un échec avant le lancement ne laisse rien sur la machine ; un projet installé qui ne démarre pas est conservé.
 
 ## Fichiers du projet (gestionnaire de fichiers)
 Onglet « État », « Fichiers » : « Monter comme stockage » ajoute la version en service au gestionnaire de fichiers, en lecture et écriture, sans copier d'identifiants. L'accès est réservé à l'administrateur tant qu'il n'est pas ouvert (gestionnaire de fichiers, « Accès »).
@@ -37,7 +37,7 @@ Onglet « État », « Fichiers » : « Monter comme stockage » ajoute la versi
 ## Déployer
 Onglet « Déploiement » : nom de l'application et archive `.zip` (100 Mo maximum), avec `package.json` à la racine ou dans un dossier unique, sans `node_modules`.
 
-Étapes : contrôle de l'archive, envoi, extraction, liens vers les données partagées, `npm ci` (ou `npm install`), script de construction facultatif, bascule, démarrage PM2, observation. Si l'application s'arrête ou redémarre pendant l'observation, la version précédente est rétablie. Cinq versions sont conservées.
+Étapes : contrôle de l'archive, envoi, extraction, liens vers les données partagées, `npm ci` (ou `npm install`), script de construction facultatif, bascule, démarrage PM2, observation. Si l'application s'arrête ou redémarre pendant l'observation, la version précédente est rétablie. Une application neuve (sans version précédente) qui ne démarre pas est au contraire conservée, pour être configurée puis redémarrée ; l'opération réussit avec l'avertissement « non démarrée » (`started: false`). Cinq versions sont conservées.
 
 Les **dossiers persistants** (ex. `uploads`) et le `.env` survivent aux versions. Le `.env` de la première archive amorce le fichier partagé ; ensuite celui de l'hôte fait foi.
 

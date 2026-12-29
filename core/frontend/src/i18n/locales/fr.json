@@ -1475,6 +1475,7 @@
         "auto-updater": "Mises à jour automatiques",
         "integrations-pro": "Intégrations Pro",
         "satellites": "Satellites (sites distants)",
+        "cluster": "Cluster (haute disponibilité)",
         "external-auth": "Authentification externe (LDAP/AD, OIDC)",
         "ldap-server": "Serveur LDAP",
         "sso-provider": "Serveur SSO (OpenID Connect, forward-auth)"

@@ -92,6 +92,8 @@ OlogicOS existe en trois éditions. L'édition est définie par une clé de lice
 | Satellites (`satellites`) | — | — | ✅ |
 | Cluster multi-nœuds (`cluster`) | — | — | ✅ |
 | Fournisseurs d'identité externes — LDAP/AD, OIDC (`external-auth`) | — | — | ✅ |
+| Serveur LDAP (`ldap-server`) | — | — | ✅ |
+| Fournisseur SSO — OpenID Connect, forward-auth (`sso-provider`) | — | — | ✅ |
 | Validité | — | durée fixe ou perpétuelle | durée fixe ou perpétuelle |
 | Période de grâce après expiration | — | 14 jours, droits inchangés | 14 jours, droits inchangés |
 | Fenêtre de support & mises à jour | communautaire (GitHub) | jusqu'à la date indiquée dans la clé | jusqu'à la date indiquée dans la clé |
@@ -108,11 +110,11 @@ OlogicOS existe en trois éditions. L'édition est définie par une clé de lice
 
 ## Modules disponibles
 
-**53 modules**, tous accessibles avec **toutes les licences, Community comprise**. La licence ne réserve aucun module : elle limite le **nombre d'instances actives** (Community : 5 ; Pro : selon la clé, 25 par défaut ; Enterprise : illimité). Les modules `singleton` (marqués ◆) ne comptent pas dans ce quota.
+**61 modules**, tous accessibles avec **toutes les licences, Community comprise**, sauf le **Serveur LDAP** (Enterprise). Pour le reste, la licence limite le **nombre d'instances actives** (Community : 5 ; Pro : selon la clé, 25 par défaut ; Enterprise : illimité). Les modules `singleton` (marqués ◆) ne comptent pas dans ce quota.
 
-Seuls les 9 modules système sont livrés avec OlogicOS, dans [`modules/`](modules/) (le dossier `_template` est le gabarit utilisé par `npm run new-module`). Les autres sont optionnels : choisissez-les dans l'assistant de premier démarrage ou dans l'application **Catalogue de modules**. Ils vivent dans les dépôts [homelab](https://github.com/Ordi-Logic/OlogicOS-modules-homelab) (20), [pro](https://github.com/Ordi-Logic/OlogicOS-modules-pro) (21) et [enterprise](https://github.com/Ordi-Logic/OlogicOS-modules-enterprise) (3), extraits ici en sous-modules git pour le développement (voir [docs/organisation-modules.md](docs/organisation-modules.md)).
+Seuls les 9 modules système sont livrés avec OlogicOS, dans [`modules/`](modules/) (le dossier `_template` est le gabarit utilisé par `npm run new-module`). Les autres sont optionnels : choisissez-les dans l'assistant de premier démarrage ou dans l'application **Catalogue de modules**. Ils vivent dans les dépôts [homelab](https://github.com/Ordi-Logic/OlogicOS-modules-homelab) (25), [pro](https://github.com/Ordi-Logic/OlogicOS-modules-pro) (23) et [enterprise](https://github.com/Ordi-Logic/OlogicOS-modules-enterprise) (4), extraits ici en sous-modules git pour le développement (voir [docs/organisation-modules.md](docs/organisation-modules.md)).
 
-> La colonne **Collection** indique le dépôt qui contient le module, **pas** la licence requise : un module de la collection `pro` ou `enterprise` s'installe et fonctionne aussi en Community.
+> La colonne **Collection** indique le dépôt qui contient le module, **pas** la licence requise : un module de la collection `pro` ou `enterprise` s'installe et fonctionne aussi en Community (sauf `ldap-server`).
 
 Quelques **fonctions** à l'intérieur de certains modules sont réservées (✅* dans les tableaux, détail dans la colonne Description) ; voir [Éditions & licences](#éditions--licences).
 
@@ -172,15 +174,21 @@ Quelques **fonctions** à l'intérieur de certains modules sont réservées (✅
 | **NetBird** | `netbird` | homelab | ✅ | ✅ | ✅ | VPN maillé WireGuard : déploiement, configuration, surveillance et satellites. |
 | **AdGuard Home** | `adguard-home` | homelab | ✅ | ✅ | ✅ | Supervision et administration d'instances AdGuard Home : DNS, journal des requêtes, réécritures locales, listes de filtrage. |
 | **Cloudflare** | `cloudflare` | homelab | ✅ | ✅ | ✅ | Gestion des zones et enregistrements DNS Cloudflare, DNS dynamique (DDNS), cache, sécurité de zone, tunnels et journal d'audit via l'API Cloudflare. |
+| **Domaines & DNS** | `domain-dns` | homelab | ✅ | ✅ | ✅ | DNS, DNS dynamique et suivi d'expiration des domaines : Route 53, Azure, Google, GoDaddy, easyDNS, DNS Made Easy, Cloudflare, DynDNS et DuckDNS. |
+| **Certificats** | `certificates` | homelab | ✅ | ✅ | ✅ | Certificats TLS Let's Encrypt, autorité interne et auto-signés, rangés dans le coffre-fort et renouvelés automatiquement. |
 | **Surveillance réseau** | `ping-monitor` | homelab | ✅ | ✅ | ✅ | Disponibilité et latence de cibles HTTP(S), TCP et ICMP. |
 | **Découverte réseau & scanner de ports** | `network-scanner` | homelab | ✅ | ✅ | ✅ | Inventaire des hôtes, scan de ports, identification de services et détection de dérive par segment réseau. |
 | **Cartographie réseau ◆** | `network-topology` | pro | ✅ | ✅ | ✅ | Carte topologique interactive (L2/L3 et virtualisation) corrélée automatiquement depuis les autres modules. |
+| **Bouclier ◆** | `security-shield` | pro | ✅ | ✅ | ✅ | Chemins d'attaque, risques et corrections approuvées. |
+| **Serveur Syslog** | `syslog-server` | homelab | ✅ | ✅ | ✅ | Reçoit et conserve les journaux des appareils (OPNsense, commutateurs, NAS…). |
+| **Serveur LDAP** | `ldap-server` | enterprise | — | — | ✅ | Annuaire LDAP en lecture seule : vos comptes et groupes OlogicOS pour vous connecter à d'autres systèmes (applications, équipements réseau, Linux). *Réservé : le serveur entier exige `ldap-server` (Enterprise).* |
 
 ### Matériel & impression
 
 | Module | Id | Collection | Community | Pro | Enterprise | Description |
 |---|---|---|:---:|:---:|:---:|---|
 | **iDRAC / IPMI (gestion hors bande)** | `server-oob` | pro | ✅ | ✅ | ✅ | Supervision matérielle, thermique et alimentation de serveurs physiques via leur BMC (Redfish et IPMI over LAN). |
+| **Onduleur** | `ups` | pro | ✅ | ✅ | ✅ | Surveillance d'onduleur (NUT, SNMP), arrêt ordonné des machines et rallumage. |
 | **Imprimantes réseau** | `printers` | homelab | ✅ | ✅ | ✅ | Supervision et impression sur imprimantes réseau (SNMP Printer-MIB, IPP/IPPS, JetDirect) : consommables, bacs, compteurs, alertes et impression de rapports PDF. |
 
 ### Bases de données
@@ -204,17 +212,19 @@ Quelques **fonctions** à l'intérieur de certains modules sont réservées (✅
 | **qBittorrent** | `qbittorrent` | homelab | ✅ | ✅ | ✅ | Supervision et pilotage de clients qBittorrent (WebUI API v2) : débits, torrents, mode vitesse alternative, ajout et contrôle. |
 | **Home Assistant** | `home-assistant` | homelab | ✅ | ✅ | ✅ | Domotique, énergie et environnement en temps réel : capteurs, prises connectées, thermostats, ouvrants, caméras, scènes et scripts d'instances Home Assistant via WebSocket persistant (sans polling). |
 | **VoIP.ms** | `voip-ms` | homelab | ✅ | ✅ | ✅ | Téléphonie IP et passerelle SMS : solde, sous-comptes SIP, numéros DID, appels, messagerie vocale. |
+| **Téléphones** | `mobile-devices` | homelab | ✅* | ✅ | ✅ | Téléphones Android appairés : présence, batterie, stockage, position et réseau. *Les téléphones ne comptent pas dans le quota général d'instances : 3 en Community, illimité en Pro et Enterprise.* |
 
 ### Automatisation, analyse & outils
 
 | Module | Id | Collection | Community | Pro | Enterprise | Description |
 |---|---|---|:---:|:---:|:---:|---|
 | **Moteur d'automatisation ◆** | `automation-engine` | pro | ✅ | ✅ | ✅ | Règles « si événement alors actions » entre tous les modules : outils MCP, notifications, webhooks, planification. |
+| **Mises à jour encadrées ◆** | `safe-updates` | homelab | ✅ | ✅ | ✅ | Mises à jour Linux avec instantané Proxmox, vérification de santé et retour arrière. |
 | **Studio de graphiques** | `custom-charts` | pro | ✅ | ✅ | ✅ | Graphiques composites multi-modules : superposez des métriques de n'importe quel module/instance sur une grille temporelle commune, avec double axe Y, seuils et modèles. |
 | **Report Studio ◆** | `report-builder` | pro | ✅* | ✅* | ✅ | Rapports multi-modules archivés, imprimables et exportables (PDF, HTML, Markdown). *Réservé : créer des modèles et générer des rapports exige `report-builder`.* |
 | **Boîte à Outils TI ◆** | `it-tools` | homelab | ✅ | ✅ | ✅ | Utilitaires réseau, sécurité et développement, sans aucun service tiers. |
 
-✅* : module accessible ; une partie de ses fonctions dépend de la clé. En Pro, seules les fonctions listées dans la clé sont débloquées.
+✅* : module accessible avec des limites : certaines fonctions dépendent de la clé (en Pro, seules celles listées dans la clé sont débloquées), ou un quota propre au module s'applique. — : exige une édition supérieure.
 
 ---
 

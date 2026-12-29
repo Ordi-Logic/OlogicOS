@@ -92,6 +92,8 @@ OlogicOS ships in three editions. The edition is set by an Ed25519-signed licens
 | Satellites (`satellites`) | — | — | ✅ |
 | Multi-node cluster (`cluster`) | — | — | ✅ |
 | External identity providers — LDAP/AD, OIDC (`external-auth`) | — | — | ✅ |
+| LDAP server (`ldap-server`) | — | — | ✅ |
+| SSO provider — OpenID Connect, forward-auth (`sso-provider`) | — | — | ✅ |
 | Validity | — | fixed term or perpetual | fixed term or perpetual |
 | Grace period after expiry | — | 14 days, rights unchanged | 14 days, rights unchanged |
 | Support & updates window | community (GitHub) | until the date stated in the key | until the date stated in the key |
@@ -108,11 +110,11 @@ OlogicOS ships in three editions. The edition is set by an Ed25519-signed licens
 
 ## Available modules
 
-**53 modules**, all available with **every license, Community included**. No module is reserved by the license: it limits the **number of active instances** (Community: 5; Pro: per key, 25 by default; Enterprise: unlimited). `singleton` modules (marked ◆) do not count towards this quota.
+**61 modules**, all available with **every license, Community included**, except **LDAP server** (Enterprise). Otherwise, the license limits the **number of active instances** (Community: 5; Pro: per key, 25 by default; Enterprise: unlimited). `singleton` modules (marked ◆) do not count towards this quota.
 
-Only the 9 system modules ship with OlogicOS, in [`modules/`](modules/) (the `_template` folder is the scaffold used by `npm run new-module`). All other modules are optional: pick them in the first-run wizard or in the **Module catalog** app. They live in the [homelab](https://github.com/Ordi-Logic/OlogicOS-modules-homelab) (20), [pro](https://github.com/Ordi-Logic/OlogicOS-modules-pro) (21) and [enterprise](https://github.com/Ordi-Logic/OlogicOS-modules-enterprise) (3) repositories, checked out here as git submodules for development (see [docs/organisation-modules.md](docs/organisation-modules.md), in French).
+Only the 9 system modules ship with OlogicOS, in [`modules/`](modules/) (the `_template` folder is the scaffold used by `npm run new-module`). All other modules are optional: pick them in the first-run wizard or in the **Module catalog** app. They live in the [homelab](https://github.com/Ordi-Logic/OlogicOS-modules-homelab) (25), [pro](https://github.com/Ordi-Logic/OlogicOS-modules-pro) (23) and [enterprise](https://github.com/Ordi-Logic/OlogicOS-modules-enterprise) (4) repositories, checked out here as git submodules for development (see [docs/organisation-modules.md](docs/organisation-modules.md), in French).
 
-> The **Collection** column names the repository that holds the module, **not** the license it requires: a module from the `pro` or `enterprise` collection installs and works on Community too.
+> The **Collection** column names the repository that holds the module, **not** the license it requires: a module from the `pro` or `enterprise` collection installs and works on Community too (except `ldap-server`).
 
 A few **features** inside some modules are reserved (✅* in the tables, detailed in the Description column); see [Editions & licensing](#editions--licensing).
 
@@ -172,15 +174,21 @@ A few **features** inside some modules are reserved (✅* in the tables, detaile
 | **NetBird** | `netbird` | homelab | ✅ | ✅ | ✅ | WireGuard mesh VPN: deployment, configuration, monitoring and satellites. |
 | **AdGuard Home** | `adguard-home` | homelab | ✅ | ✅ | ✅ | Monitoring and administration of AdGuard Home instances: DNS, query log, local rewrites, filter lists. |
 | **Cloudflare** | `cloudflare` | homelab | ✅ | ✅ | ✅ | Manage Cloudflare DNS zones and records, dynamic DNS (DDNS), cache, zone security, tunnels and the audit log through the Cloudflare API. |
+| **Domains & DNS** | `domain-dns` | homelab | ✅ | ✅ | ✅ | DNS, dynamic DNS and domain expiry tracking: Route 53, Azure, Google, GoDaddy, easyDNS, DNS Made Easy, Cloudflare, DynDNS and DuckDNS. |
+| **Certificates** | `certificates` | homelab | ✅ | ✅ | ✅ | Let's Encrypt, internal CA and self-signed TLS certificates, stored in the vault and renewed automatically. |
 | **Network monitor** | `ping-monitor` | homelab | ✅ | ✅ | ✅ | Availability and latency of HTTP(S), TCP and ICMP targets. |
 | **Network discovery & port scanner** | `network-scanner` | homelab | ✅ | ✅ | ✅ | Host inventory, port scan, service identification and drift detection per network segment. |
 | **Network topology ◆** | `network-topology` | pro | ✅ | ✅ | ✅ | Interactive topology map (L2/L3 and virtualization) automatically correlated from the other modules. |
+| **Shield ◆** | `security-shield` | pro | ✅ | ✅ | ✅ | Attack paths, risks and approved fixes. |
+| **Syslog server** | `syslog-server` | homelab | ✅ | ✅ | ✅ | Receives and keeps device logs (OPNsense, switches, NAS…). |
+| **LDAP server** | `ldap-server` | enterprise | — | — | ✅ | Read-only LDAP directory: your OlogicOS accounts and groups to sign in to other systems (applications, network devices, Linux). *Reserved: the whole server needs `ldap-server` (Enterprise).* |
 
 ### Hardware & printing
 
 | Module | Id | Collection | Community | Pro | Enterprise | Description |
 |---|---|---|:---:|:---:|:---:|---|
 | **iDRAC / IPMI (out-of-band management)** | `server-oob` | pro | ✅ | ✅ | ✅ | Hardware, thermal and power supervision of physical servers through their BMC (Redfish and IPMI over LAN). |
+| **UPS** | `ups` | pro | ✅ | ✅ | ✅ | UPS monitoring (NUT, SNMP), ordered machine shutdown and power-on. |
 | **Network printers** | `printers` | homelab | ✅ | ✅ | ✅ | Network printer monitoring and printing (SNMP Printer-MIB, IPP/IPPS, JetDirect): supplies, trays, counters, alerts and PDF report printing. |
 
 ### Databases
@@ -204,17 +212,19 @@ A few **features** inside some modules are reserved (✅* in the tables, detaile
 | **qBittorrent** | `qbittorrent` | homelab | ✅ | ✅ | ✅ | Monitor and control qBittorrent clients (WebUI API v2): speeds, torrents, alternative speed mode, adding and managing downloads. |
 | **Home Assistant** | `home-assistant` | homelab | ✅ | ✅ | ✅ | Real-time home automation, energy and environment: sensors, smart plugs, thermostats, covers, cameras, scenes and scripts from Home Assistant instances over a persistent WebSocket (no polling). |
 | **VoIP.ms** | `voip-ms` | homelab | ✅ | ✅ | ✅ | IP telephony and SMS gateway: balance, SIP sub-accounts, DID numbers, calls, voicemail. |
+| **Phones** | `mobile-devices` | homelab | ✅* | ✅ | ✅ | Paired Android phones: presence, battery, storage, location and network. *Phones do not count towards the general instance quota: 3 on Community, unlimited on Pro and Enterprise.* |
 
 ### Automation, analytics & tools
 
 | Module | Id | Collection | Community | Pro | Enterprise | Description |
 |---|---|---|:---:|:---:|:---:|---|
 | **Automation engine ◆** | `automation-engine` | pro | ✅ | ✅ | ✅ | "If event then actions" rules across all modules: MCP tools, notifications, webhooks, scheduling. |
+| **Safe updates ◆** | `safe-updates` | homelab | ✅ | ✅ | ✅ | Linux updates with a Proxmox snapshot, health check and rollback. |
 | **Chart Studio** | `custom-charts` | pro | ✅ | ✅ | ✅ | Cross-module composite charts: overlay metrics from any module/instance on a common time grid, with dual Y axes, thresholds and templates. |
 | **Report Studio ◆** | `report-builder` | pro | ✅* | ✅* | ✅ | Archived multi-module reports, printable and exportable (PDF, HTML, Markdown). *Reserved: Creating templates and generating reports needs `report-builder`.* |
 | **IT Toolbox ◆** | `it-tools` | homelab | ✅ | ✅ | ✅ | Network, security and developer utilities, with no third-party service. |
 
-✅* : module available; some of its features depend on the key. On Pro, only the features listed in the key are unlocked.
+✅* : module available, with limits: some features depend on the key (on Pro, only those listed in the key are unlocked), or a module-specific quota applies. — : requires a higher edition.
 
 ---
 

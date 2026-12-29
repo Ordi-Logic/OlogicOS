@@ -1438,7 +1438,15 @@
     },
     "license": {
       "status": "License status",
-      "statusHint": "Signed license verified offline: no activation server is ever contacted.",
+      "statusHint": "Signed license verified offline: your entitlements do not depend on any server.",
+      "identityTitle": "Instance identifier",
+      "identityHint": "At each startup the instance reports to licensing.ordilogic.ca: identifier, version, installation type, processor, memory and license key. OLOGICOS_LICENSING=off disables it.",
+      "copyId": "Copy",
+      "copiedId": "Copied",
+      "checkinOff": "Online reporting is disabled.",
+      "checkinNever": "Nothing has been sent yet.",
+      "checkinOk": "Last report sent: {{date}}",
+      "checkinFailed": "Last report failed ({{code}}): {{date}}",
       "editions": {
         "community": "Community",
         "pro": "OlogicOS Pro",

@@ -76,6 +76,7 @@ export function loadConfig(env = process.env) {
     jitterMaxMs: num(env.JITTER_MAX_MS, 60000),
     breakerFailures: num(env.BREAKER_FAILURES, 3),
     breakerBackoffMs: (env.BREAKER_BACKOFF_MS ?? '60000,120000,300000').split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0),
+    licensingEnabled: !['off', '0', 'false', 'no'].includes(String(env.OLOGICOS_LICENSING ?? '').trim().toLowerCase()), // annonce de l'instance au démarrage (docs/licences.md)
     restDefaultTimeoutMs: num(env.REST_DEFAULT_TIMEOUT_MS, 15000),
     sshIdleMs: num(env.SSH_IDLE_MS, 300000),
     metricsTtlDays: num(env.METRICS_TTL_DAYS, 7),

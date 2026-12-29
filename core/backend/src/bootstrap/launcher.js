@@ -143,6 +143,8 @@ export async function launch({ env = process.env, log = console, buildServer, bu
       if (n && switched && state === 'active' && n.moduleScope && !scopingSupported()) { exit(1); return; }
       const app = state === 'active' ? await buildServer({ config, setup, ...(n ? { node: n } : {}) }) : await buildStandbyServer({ config, node: n });
       current = await listen(app); builtFor = state;
+      // Annonce au service de licences à chaque démarrage, sans retarder celui-ci (un nœud en veille n'annonce rien).
+      app.licensingCheckin?.start().catch(() => {});
       log.info?.(`OlogicOS démarré${state === 'active' ? '' : ' en veille (relais vers le maître actif)'} (${redactMongoUri(config.mongoUri)}, source : ${mongo.source}).`);
       await onRole({ state, app: current, config });
       if (n && n.state !== state) serial(async () => { if (builtFor !== n.state) { await swapOut(); await boot(); } }).catch(failed); // rôle changé pendant le démarrage

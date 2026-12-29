@@ -77,7 +77,7 @@ Si OlogicOS vous fait gagner du temps, vous pouvez aider le projet à vivre en m
 
 ## Éditions & licences
 
-OlogicOS existe en trois éditions. L'édition est définie par une clé de licence signée Ed25519 (`OLOGIC-V1.…`) vérifiée **100 % hors ligne** — aucun serveur d'activation, aucune télémétrie. Sans clé, le produit fonctionne en **Community**.
+OlogicOS existe en trois éditions. L'édition est définie par une clé de licence signée Ed25519 (`OLOGIC-V1.…`) vérifiée **100 % hors ligne** — les droits ne dépendent jamais d'un serveur. À chaque démarrage, l'instance transmet son identifiant, sa version, son matériel de base et sa clé de licence à `licensing.ordilogic.ca` (`OLOGICOS_LICENSING=off` le désactive ; voir `docs/licences.md`). Sans clé, le produit fonctionne en **Community**.
 
 | | **Community** | **OlogicOS Pro** | **OlogicOS Enterprise** |
 |---|:---:|:---:|:---:|

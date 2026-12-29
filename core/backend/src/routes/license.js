@@ -1,15 +1,14 @@
 import { LicenseError } from '../licensing/errors.js';
 
-/** Vue publique d'une licence : jamais la clé complète. */
-const publicView = (st) => ({ ...st });
-
 /**
  * Licence & édition. Lecture : tout utilisateur authentifié (le hook JWT global protège la route). Écriture : admin, auditée
  * sans jamais journaliser la clé. Erreurs : codes génériques uniquement.
  */
-export async function licenseRoutes(app, { license }) {
+export async function licenseRoutes(app, { license, checkin = null }) {
   const admin = { preHandler: app.requireRole('admin') };
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
+  /** Vue publique : jamais la clé complète ; identité de l'instance jointe quand elle est disponible. */
+  const publicView = async (st) => ({ ...st, ...(await checkin?.info().catch(() => null)) });
 
   /** Garde de fonctionnalité réservée : `preHandler: app.requireFeature('auto-updater')` → 402 LICENSE_FEATURE_REQUIRED. */
   app.decorate('requireFeature', (feature) => async (_req, reply) => {

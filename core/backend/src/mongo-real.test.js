@@ -147,6 +147,17 @@ test('licence : le dépôt écrit dans system_settings malgré le validateur ($j
   assert.equal(await repo.get(), null);
 });
 
+test('identité d’instance : un seul identifiant malgré des appels concurrents, résultat d’annonce accepté par le validateur', opts, async () => {
+  const { createInstanceIdentityRepo } = await import('./repos/instance-identity.js');
+  const repo = createInstanceIdentityRepo(rawDb);
+  const docs = await Promise.all([repo.ensure(), repo.ensure(), repo.ensure()]);
+  assert.equal(new Set(docs.map((d) => d.instanceId)).size, 1);
+  await repo.saveResult({ lastCheckinAt: new Date(), lastResult: 'OK' });
+  const after = await repo.ensure();
+  assert.equal(after.instanceId, docs[0].instanceId);
+  assert.equal(after.lastResult, 'OK');
+});
+
 test('refresh : rotation, usage unique, et une seule réussite en cas de course', opts, async () => {
   const { app } = ctx;
   const { cookie } = await login(app);

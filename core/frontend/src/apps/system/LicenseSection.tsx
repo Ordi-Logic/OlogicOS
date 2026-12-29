@@ -32,6 +32,29 @@ function UsageGauge({ st }: { st: LicenseStatus }) {
   );
 }
 
+function InstanceIdentity({ id, checkin }: { id: string; checkin: LicenseStatus['checkin'] }) {
+  const { t, i18n } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => { try { await navigator.clipboard.writeText(id); setCopied(true); } catch { /* HTTP simple : l'identifiant reste sélectionnable */ } };
+  const date = checkin?.lastCheckinAt ? new Date(checkin.lastCheckinAt).toLocaleString(i18n.language) : null;
+  return (
+    <Section title={t('system.license.identityTitle')} hint={t('system.license.identityHint')}>
+      <div className="flex flex-wrap items-center gap-2">
+        <code data-testid="instance-id" className="select-all break-all font-mono text-xs text-hud-text">{id}</code>
+        <Button onClick={() => void copy()}>{copied ? t('system.license.copiedId') : t('system.license.copyId')}</Button>
+      </div>
+      {checkin && (
+        <p data-testid="license-checkin" className="text-xs text-hud-muted">
+          {!checkin.enabled ? t('system.license.checkinOff')
+            : !date ? t('system.license.checkinNever')
+              : checkin.lastResult === 'OK' ? t('system.license.checkinOk', { date })
+                : t('system.license.checkinFailed', { date, code: checkin.lastResult })}
+        </p>
+      )}
+    </Section>
+  );
+}
+
 export default function LicenseSection() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
@@ -97,6 +120,8 @@ export default function LicenseSection() {
           })}
         </ul>
       </Section>
+
+      {st.instanceId && <InstanceIdentity id={st.instanceId} checkin={st.checkin} />}
 
       <Section title={t('system.license.activateTitle')} hint={t('system.license.activateHint')}>
         <textarea value={key} onChange={(e) => setKey(e.target.value)} rows={4} spellCheck={false} autoComplete="off" maxLength={4096}

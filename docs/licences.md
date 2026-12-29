@@ -2,7 +2,7 @@
 
 > Réservé aux mainteneurs : `scripts-private/` est un sous-module git **privé** (`Ordi-Logic/OlogicOS-scripts-private`). Les contributeurs clonent sans `--recursive` ; le sous-module reste vide sans accès.
 
-Clés signées Ed25519, vérifiées **100 % hors ligne** : aucun serveur d'activation.
+Clés signées Ed25519, vérifiées **100 % hors ligne** : les droits ne dépendent d'aucun serveur. L'instance s'[annonce en ligne](#annonce-en-ligne) au démarrage, sans effet sur les droits.
 
 ## Éditeur (Ordi-Logic)
 ```bash
@@ -15,6 +15,27 @@ node scripts-private/generate-license.js --verify <clé> --public-key pub.pem   
 ```
 Options : `--features a,b,c`, `--support-months N`, `--key <pem>` (ou `OLOGIC_LICENSE_PRIVATE_KEY`), `--out <fichier>`.
 Sauvegardez la clé privée **hors dépôt** : la perdre ou la régénérer (`--force`) invalide toutes les licences émises. Rotation : publier une version avec la nouvelle clé publique puis ré-émettre les licences.
+
+## Annonce en ligne
+Prépare un futur mode de licence en ligne. Chaque base a un **identifiant unique** (UUID, document `_id: 'instance'` de `system_settings`), créé au premier démarrage. Il suit la base (sauvegarde, restauration, bascule vers un maître secondaire) : une copie de la base porte le même identifiant. Il est affiché dans **Paramètres système → Licence & Édition** avec le résultat du dernier envoi.
+
+À chaque démarrage, `POST https://licensing.ordilogic.ca/api/v1/instances/checkin` :
+```json
+{
+  "schema": 1,
+  "instanceId": "uuid v4",
+  "version": "0.46.0",
+  "installType": "docker | standalone | git",
+  "hardware": { "cpuModel": "…", "cpuCount": 8, "memoryBytes": 17179869184, "platform": "linux", "arch": "x64" },
+  "license": { "key": "OLOGIC-V1.…", "licenseId": "uuid", "tier": "pro", "state": "active", "expiresAt": "ISO 8601 | null" }
+}
+```
+- `license` vaut `null` sans clé enregistrée ; une clé expirée est transmise. Une clé illisible est transmise avec ses autres champs à `null` et `state: "community"`.
+- Ni nom d'hôte, ni courriel, ni liste de modules (le serveur voit toutefois l'adresse IP publique de la connexion). En conteneur, processeur et mémoire sont ceux de l'hôte.
+- Côté serveur : répondre `2xx` suffit, le corps est ignoré. Les redirections sont refusées.
+- Échec : reprises à 1, 5 puis 30 minutes, puis abandon jusqu'au prochain démarrage. Le démarrage n'est jamais retardé et **rien n'est écrit dans le journal** ; le dernier résultat reste visible dans Paramètres système.
+- Désactivation : `OLOGICOS_LICENSING=off` (l'identifiant reste créé, rien n'est envoyé).
+- Un satellite ou un maître en veille n'envoie rien.
 
 ## Activation
 Dans **Paramètres système → Licence & Édition**, ou dès l'assistant de premier démarrage (étape 4 « Licence », facultative). L'assistant vérifie la clé sans l'enregistrer (`POST /api/system/setup/license`), puis `complete` l'active avant de créer les équipements, pour que le quota de l'édition s'applique. Si l'initialisation échoue, la licence est retirée avec le reste.

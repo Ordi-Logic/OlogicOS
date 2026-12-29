@@ -1438,7 +1438,15 @@
     },
     "license": {
       "status": "État de la licence",
-      "statusHint": "Licence signée vérifiée hors ligne : aucune connexion à un serveur d'activation.",
+      "statusHint": "Licence signée vérifiée hors ligne : les droits ne dépendent d'aucun serveur.",
+      "identityTitle": "Identifiant de l'instance",
+      "identityHint": "À chaque démarrage, l'instance s'annonce à licensing.ordilogic.ca : identifiant, version, type d'installation, processeur, mémoire et clé de licence. OLOGICOS_LICENSING=off désactive l'envoi.",
+      "copyId": "Copier",
+      "copiedId": "Copié",
+      "checkinOff": "Annonce en ligne désactivée.",
+      "checkinNever": "Aucun envoi effectué pour le moment.",
+      "checkinOk": "Dernier envoi réussi : {{date}}",
+      "checkinFailed": "Dernier envoi en échec ({{code}}) : {{date}}",
       "editions": {
         "community": "Community",
         "pro": "OlogicOS Pro",

@@ -112,6 +112,8 @@ import { pocketRoutes } from './routes/pocket.js';
 import { setupRoutes } from './routes/setup.js';
 import { createSetupRepo } from './repos/setup.js';
 import { createLicenseRepo } from './repos/license.js';
+import { createInstanceIdentityRepo } from './repos/instance-identity.js';
+import { createCheckinService } from './licensing/checkin.js';
 import { createLicenseService } from './licensing/service.js';
 import { resolvePublicKey } from './licensing/publicKey.js';
 import { licenseRoutes } from './routes/license.js';
@@ -195,6 +197,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       storageAccess: createMongoAccessRepo(db),
       setup: createSetupRepo(db),
       license: createLicenseRepo(db),
+      instanceIdentity: createInstanceIdentityRepo(db),
       vault: createVaultRepo(db),
       vaultAudit: createVaultAuditRepo(db),
       push: createPushRepo(db),
@@ -229,6 +232,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const hooks = {};
     // Licence signée hors ligne (Ed25519) : quota d'instances actives (hors modules `singleton`, semés par le système, et `quotaExempt`).
     let license = null;
+    let checkin = null;
     if (repos.license) {
       const countActiveInstances = async () => (await repos.instances.list()).filter((i) => i.enabled !== false && registry.has(i.moduleId) && !registry.get(i.moduleId).manifest?.singleton && !registry.get(i.moduleId).manifest?.instanceQuota && !registry.get(i.moduleId).manifest?.quotaExempt).length;
       license = createLicenseService({ repo: repos.license, countActiveInstances, publicKey: resolvePublicKey(), log: app.log });
@@ -237,6 +241,12 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       const daily = setInterval(() => license.touch().catch(() => {}), 6 * 3_600_000);
       daily.unref();
       app.addHook('onClose', async () => clearInterval(daily));
+      // Annonce en ligne : démarrée par le lanceur seulement (jamais par un serveur de test).
+      if (repos.instanceIdentity) {
+        checkin = createCheckinService({ repo: repos.instanceIdentity, licenseRepo: repos.license, license, config });
+        app.decorate('licensingCheckin', checkin);
+        app.addHook('onClose', async () => checkin.stop());
+      }
     }
     // Coffre-fort d'identifiants : résout les liaisons `vaultBindings` des instances au moment du déchiffrement.
     const vaultHooks = {};
@@ -428,7 +438,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       await app.register(vaultRoutes, { vault, audit: repos.vaultAudit });
     }
     if (license) {
-      await app.register(licenseRoutes, { license });
+      await app.register(licenseRoutes, { license, checkin });
       // Transitions d'état (grâce, expiration) → événements persistés pour notifications / incidents.
       license.onChange((st, prev) => {
         if (st.state === prev) return;

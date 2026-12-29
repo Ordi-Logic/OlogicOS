@@ -45,3 +45,6 @@ Actions are reserved for administrators and operators.
 | An installation is already running | Wait for it to finish. |
 | Partial upgrade not supported | On Arch, use **Update everything**. |
 | systemd unavailable | The Services tab does not apply to this host. |
+
+### Power off (MCP)
+The `linux_host_monitor_poweroff_host` tool powers the host off (human approval, host name to confirm). Also used by the UPS module shutdown plans.

@@ -12,8 +12,10 @@ import { createNetConnector } from './net.js';
 import { createDockerConnector } from './docker.js';
 import { createWebsocketConnector } from './websocket.js';
 import { createWinrmConnector } from './winrm/index.js';
+import { createNutConnector } from './nut.js';
+import { createWolConnector } from './wol.js';
 
-export const CONNECTOR_NAMES = ['rest', 'ssh', 'telnet', 'snmp', 'mongo', 'ipmi', 'mssql', 'pg', 'mysql', 'oracle', 'net', 'docker', 'websocket', 'winrm'];
+export const CONNECTOR_NAMES = ['rest', 'ssh', 'telnet', 'snmp', 'mongo', 'ipmi', 'mssql', 'pg', 'mysql', 'oracle', 'net', 'docker', 'websocket', 'winrm', 'nut', 'wol'];
 
 /** Passerelle mutualisée : un seul jeu de connecteurs (et de pools) partagé par tous les modules. */
 export function createConnectors({ log, overrides = {}, options = {} } = {}) {
@@ -32,6 +34,8 @@ export function createConnectors({ log, overrides = {}, options = {} } = {}) {
     docker: createDockerConnector({ log }),
     websocket: createWebsocketConnector(),
     winrm: createWinrmConnector(),
+    nut: createNutConnector(),
+    wol: createWolConnector(),
     ...overrides, // tests : substitue un connecteur (ex. net avec boucle locale autorisée)
   };
 

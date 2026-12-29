@@ -45,7 +45,7 @@ test('sans licence : identité, type d’installation et matériel ; identifiant
   assert.equal(bodies.length, 2);
   const [a, b] = bodies.map((x) => x.body);
   assert.equal(a.instanceId, b.instanceId);
-  assert.deepEqual([a.schema, a.version, a.installType, a.license], [1, '1.2.3', 'docker', null]);
+  assert.deepEqual([a.schema, a.product, a.version, a.installType, a.license], [1, 'ologicos', '1.2.3', 'docker', null]);
   assert.deepEqual(Object.keys(a.hardware).sort(), ['arch', 'cpuCount', 'cpuModel', 'memoryBytes', 'platform']);
   assert.ok(a.hardware.cpuCount > 0 && a.hardware.memoryBytes > 0);
   assert.equal((await repo.ensure()).lastResult, 'OK');

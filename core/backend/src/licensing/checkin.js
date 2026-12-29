@@ -3,6 +3,8 @@ import { readProductVersion } from '../satellite/version.js';
 
 /** Hôte fixe : la clé de licence n'est envoyée nulle part ailleurs (ni variable d'environnement, ni réglage). */
 export const CHECKIN_URL = 'https://licensing.ordilogic.ca/api/v1/instances/checkin';
+/** Identifiant stable du produit : le service de licences en sert plusieurs. */
+export const PRODUCT = 'ologicos';
 export const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 30 * 60_000];
 const TIMEOUT_MS = 10_000;
 
@@ -35,6 +37,7 @@ export function createCheckinService({ repo, licenseRepo, license, config, url =
     const st = license.getStatus();
     return {
       schema: 1,
+      product: PRODUCT,
       instanceId,
       version,
       installType: config.deploymentMode,

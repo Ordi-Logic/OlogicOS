@@ -23,6 +23,7 @@ Prépare un futur mode de licence en ligne. Chaque base a un **identifiant uniqu
 ```json
 {
   "schema": 1,
+  "product": "ologicos",
   "instanceId": "uuid v4",
   "version": "0.46.0",
   "installType": "docker | standalone | git",
@@ -30,6 +31,7 @@ Prépare un futur mode de licence en ligne. Chaque base a un **identifiant uniqu
   "license": { "key": "OLOGIC-V1.…", "licenseId": "uuid", "tier": "pro", "state": "active", "expiresAt": "ISO 8601 | null" }
 }
 ```
+- `product` identifie le produit (`ologicos`), pour un service de licences commun à plusieurs produits.
 - `license` vaut `null` sans clé enregistrée ; une clé expirée est transmise. Une clé illisible est transmise avec ses autres champs à `null` et `state: "community"`.
 - Ni nom d'hôte, ni courriel, ni liste de modules (le serveur voit toutefois l'adresse IP publique de la connexion). En conteneur, processeur et mémoire sont ceux de l'hôte.
 - Côté serveur : répondre `2xx` suffit, le corps est ignoré. Les redirections sont refusées.

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, HudPanel, InstancePicker, inputClass, useAuthRole, useModules, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
+import { Button, HudPanel, InstancePicker, inputClass, useAuthRole, useIsPocket, useModules, useWorkspaceHandoff, type WorkspaceProps } from '@ologicos/sdk';
 import { FailureView } from './FailureView';
 import { AiTriageCard, IdentityHeader, ImpactCard, MetricsCard, RawErrorCard, SuggestedActions } from './Forensics';
 import MaintenanceTab from './MaintenanceTab';
@@ -100,6 +100,7 @@ function Incidents({ summary, selected, setSelected }: { summary?: Summary; sele
   const [severity, setSeverity] = useState<'' | Severity>('');
   const [module, setModule] = useState('');
   const [status, setStatus] = useState<StatusFilter>('');
+  const pocket = useIsPocket();
   const query = useMemo(() => {
     const q = new URLSearchParams();
     if (severity) q.set('severity', severity);
@@ -112,6 +113,15 @@ function Incidents({ summary, selected, setSelected }: { summary?: Summary; sele
   const { data: all = [] } = useLoad<Incident[]>(`${B}/incidents`, 0);
   const modules = [...new Set(all.map((i) => i.sourceModule))].sort();
   void summary;
+  // Vue mobile : le détail remplace la liste (sinon il s'affiche sous elle, hors de l'écran).
+  if (pocket && selected) {
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        <Button onClick={() => setSelected(null)}>{t('incidents.back')}</Button>
+        <Detail key={selected} id={selected} onChanged={() => void reload()} />
+      </div>
+    );
+  }
   return (
     <div className="grid gap-3 lg:h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-2 lg:min-h-0">

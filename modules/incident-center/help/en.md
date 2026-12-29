@@ -11,6 +11,7 @@ The **Incident Center** is the monitoring console: it gathers the alerts of ever
 - Header: mean time to resolve, open and correlated incidents.
 - Filters by severity, module and status.
 - Actions: **Acknowledge** (stops escalation), **Mark resolved**, **Snooze** 1, 4 or 24 h, intervention notes.
+- On mobile, tap an active incident on the home screen to open its details; “All incidents” goes back to the list.
 - Detail: timeline, metrics and thresholds, technical error, topology impact.
 - Co-Pilot AI analysis: probable cause and suggested checks. No action runs automatically.
 - Anomalies **under observation** are not confirmed yet: no incident and no notification.

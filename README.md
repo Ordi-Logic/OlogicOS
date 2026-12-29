@@ -141,6 +141,7 @@ A few **features** inside some modules are reserved (✅* in the tables, detaile
 | **Linux Host Monitor (remote hosts)** | `linux-host-monitor` | system | ✅ | ✅ | ✅ | Agentless (SSH) monitoring and maintenance of Linux machines: metrics, updates, systemd services, processes and reboot. |
 | **Windows** | `windows` | pro | ✅ | ✅ | ✅ | Agentless monitoring of Windows servers and workstations (WinRM HTTPS + JEA or OpenSSH). |
 | **Node.js / PM2** | `nodejs-pm2` | pro | ✅ | ✅ | ✅ | Deploy and manage Node.js applications run by PM2, on a Linux host or in Docker. |
+| **GitHub** | `github` | pro | ✅ | ✅ | ✅ | Monitor and manage GitHub repositories (personal and organizations): CI, pull requests, issues, releases, security alerts and repository administration. |
 | **SSH Bastion (unified terminal)** | `ssh-bastion` | pro | ✅ | ✅ | ✅ | SSH terminal client inside OlogicOS: targets from other modules, standalone hosts, ad-hoc sessions, audit and snippets. |
 
 ### Storage & backups

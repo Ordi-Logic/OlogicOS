@@ -7,6 +7,7 @@ import { SsoPage } from './auth/SsoPage';
 import { AuthorizePage, takeAuthorize } from './auth/AuthorizePage';
 import { ResetPasswordPage } from './auth/ResetPasswordPage';
 import { useSetupStatus } from './setup/api';
+import { getModuleUi } from './registry';
 import { OfflineBanner } from './pwa/OfflineBanner';
 import { UpdateBanner } from './pwa/UpdateBanner';
 import { MasterBanner } from './shell/MasterBanner';
@@ -41,12 +42,23 @@ function startKioskFromUrl() {
 
 const openEvents = () => { useWindows.getState().open({ appId: 'events', w: 820, h: 480 }); };
 
-/** `?open=events` (toucher d'une notification quand l'application était fermée) : ouvre l'historique, puis nettoie l'URL. */
+/** Élément d'un module visé par une notification d'action. */
+function openRef(moduleId: string, ref: string) {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(ref) || !getModuleUi(moduleId)?.Workspace) return;
+  useWindows.getState().open({ appId: 'workspace', moduleId, ref });
+}
+
+/** `?open=events` ou `?open=<module>&ref=<élément>` (notification touchée quand l'application était fermée) : ouvre, puis nettoie l'URL. */
 function openFromUrl() {
   const url = new URL(window.location.href);
-  if (url.searchParams.get('open') !== 'events') return;
-  openEvents();
+  const target = url.searchParams.get('open');
+  if (!target) return;
+  const ref = url.searchParams.get('ref');
+  if (target === 'events') openEvents();
+  else if (ref) openRef(target, ref);
+  else return;
   url.searchParams.delete('open');
+  url.searchParams.delete('ref');
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
@@ -95,7 +107,11 @@ function useSessionEffects() {
   useEffect(() => {
     const sw = navigator.serviceWorker;
     if (!sw) return;
-    const onMessage = (e: MessageEvent) => { if (e.data?.type === 'ologicos:open-events' && useAuth.getState().status === 'authed') openEvents(); };
+    const onMessage = (e: MessageEvent) => {
+      if (useAuth.getState().status !== 'authed') return;
+      if (e.data?.type === 'ologicos:open-events') openEvents();
+      else if (e.data?.type === 'ologicos:open-ref') openRef(String(e.data.moduleId), String(e.data.ref));
+    };
     sw.addEventListener('message', onMessage);
     sw.startMessages?.();
     return () => sw.removeEventListener('message', onMessage);

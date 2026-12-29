@@ -31,19 +31,44 @@ self.addEventListener('activate', (event) => {
 // La nouvelle version n'est activée qu'à la demande de la page (ne jamais couper une mise à jour système en cours).
 self.addEventListener('message', (event) => { if (event.data === 'SKIP_WAITING') self.skipWaiting(); });
 
-// Notifications push : tout vient de la charge utile (le worker n'appelle jamais l'API).
+// Notifications push : tout vient de la charge utile. Seul appel à l'API : un bouton d'action (approuver / refuser), avec le
+// jeton à usage unique reçu dans la notification — sans session ni cookie.
+const OPEN_URL = /^\/\?open=([a-z0-9-]+)&ref=([A-Za-z0-9_-]{1,64})$/;
+const DECIDE_URL = /^\/api\/modules\/[a-z0-9-]+\/actions\/[A-Za-z0-9_-]{1,64}$/;
+
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data?.json() ?? {}; } catch { /* charge illisible : notification générique */ }
-  event.waitUntil(self.registration.showNotification(data.title || 'OlogicOS', { body: data.body || '', tag: data.tag, icon: '/icons/icon-192.png' }));
+  const options = { body: data.body || '', tag: data.tag, icon: '/icons/icon-192.png' };
+  if (data.url) Object.assign(options, { data: { url: data.url, decide: data.decide }, actions: data.actions ?? [], requireInteraction: true });
+  event.waitUntil(self.registration.showNotification(data.title || 'OlogicOS', options));
 });
 
+async function decide({ title, tag, data }, action) {
+  const { url, token, results = {} } = data.decide;
+  let text = results.failed;
+  try {
+    const res = await fetch(url, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, action }) });
+    if (res.ok) text = results[action];
+    else if (res.status === 404) text = results.gone;
+  } catch { /* serveur injoignable */ }
+  // Échec : toucher le compte rendu ouvre toujours la demande.
+  await self.registration.showNotification(title, { body: text || '', tag, icon: '/icons/icon-192.png', data: { url: data.url } });
+}
+
 self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
+  const { notification, action } = event;
+  notification.close();
+  const data = notification.data ?? {};
+  if (action && data.decide && DECIDE_URL.test(data.decide.url)) {
+    event.waitUntil(decide(notification, action));
+    return;
+  }
+  const target = OPEN_URL.exec(data.url ?? '');
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     const client = list[0];
-    if (!client) return self.clients.openWindow('/?open=events');
-    client.postMessage({ type: 'ologicos:open-events' });
+    if (!client) return self.clients.openWindow(target ? data.url : '/?open=events');
+    client.postMessage(target ? { type: 'ologicos:open-ref', moduleId: target[1], ref: target[2] } : { type: 'ologicos:open-events' });
     return client.focus();
   }));
 });

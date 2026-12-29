@@ -1,6 +1,6 @@
 {
   "id": "ologicos-copilot",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "minCoreVersion": "0.36.0",
   "apiVersion": 1,
   "viewerWrite": true,
@@ -9,7 +9,8 @@
   "icon": "bot",
   "category": "ai",
   "connectors": ["rest"],
-  "permissions": ["mcp:invoke", "realtime:user", "system:policy", "license:read", "users:resolve", "integrations:use", "storage:access"],
+  "permissions": ["mcp:invoke", "realtime:user", "system:policy", "license:read", "users:resolve", "integrations:use", "storage:access", "notifications:user"],
+  "publicRoutes": [{ "method": "POST", "path": "/actions/:ref" }],
   "instanceConfig": {
     "autoGenerateFromSchema": false,
     "credentialSlots": [

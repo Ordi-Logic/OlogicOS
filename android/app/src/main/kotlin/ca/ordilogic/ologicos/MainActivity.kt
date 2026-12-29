@@ -14,6 +14,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.widget.Button
 import android.widget.TextView
+import ca.ordilogic.ologicos.core.ActionTarget
 import ca.ordilogic.ologicos.core.Api
 import ca.ordilogic.ologicos.core.PairResult
 import ca.ordilogic.ologicos.core.PairingPayload
@@ -30,16 +31,30 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var store: Store
     private var portal: Portal? = null
+    /** Demande touchée dans une notification, à montrer une fois le téléphone déverrouillé. */
+    private var target: ActionTarget? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
         render(intent?.getBooleanExtra(EXTRA_PAIR_AGAIN, false) == true)
+        if (savedInstanceState == null) openTarget(intent)
+    }
+
+    private fun openTarget(intent: Intent?) {
+        target = ActionTarget.of(intent?.getStringExtra(EXTRA_MODULE), intent?.getStringExtra(EXTRA_REF)) ?: return
+        if (DeviceLock.locked(this)) DeviceLock.ask(this, R.string.approval_title, R.string.approval_unlock) else showTarget()
+    }
+
+    private fun showTarget() {
+        target?.let { portal?.open(it) }
+        target = null
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_PAIR_AGAIN, false) || (portal != null && store.url == null)) render(intent.getBooleanExtra(EXTRA_PAIR_AGAIN, false))
+        openTarget(intent)
     }
 
     private fun render(pairAgain: Boolean) {
@@ -70,6 +85,15 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == FILE_CHOOSER) {
             portal?.onFileChosen(resultCode, data)
+            return
+        }
+        if (requestCode == UNLOCK_REQUEST) {
+            if (resultCode == RESULT_OK) {
+                DeviceLock.unlocked()
+                showTarget()
+            } else {
+                target = null
+            }
             return
         }
         val scanned = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)

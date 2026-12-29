@@ -84,6 +84,7 @@ import { backupRoutes } from './backup/routes.js';
 import { createUserAlerts } from './system/user-alerts.js';
 import { createPushService } from './push/service.js';
 import { createAlertFanout } from './system/alert-fanout.js';
+import { createUserNotifier } from './system/user-notify.js';
 import { createPushRepo } from './push/repo.js';
 import { pushRoutes } from './push/routes.js';
 import { applyRetention } from './system/retention.js';
@@ -397,7 +398,9 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       dockerFederation: createDockerFederation({ registry, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id) }),
     });
     if (setup && !secondaryNode) await moduleCatalog?.relocate(); // démarrage réel seulement (jamais un serveur de test)
+    const userNotifier = repos.users ? createUserNotifier({ users: repos.users, groupResolver: app.groupResolver, log: app.log }) : null;
     await loadModules({
+      userNotifier,
       scope: node?.moduleScope ?? null,
       vault, moduleCatalog, deployments: createDeploymentsFacade({ deployer: instanceDeployer, registry }), exposure, listeners, sshServer: createSshServerService(), app, registry, bus, connectors, crypto, db: injectedDb, modulesDir: config.modulesDir,
       toolRuntime, getIo: () => gateway?.io ?? null, clientMessages, realtimeRouter, metricsTtlDays: settings?.get().general.metricsRetentionDays ?? config.metricsTtlDays,
@@ -493,6 +496,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     if (repos.push && crypto && repos.users?.list && repos.instances) {
       const push = createPushService({ repo: repos.push, users: repos.users, instances: repos.instances, crypto, settings, bus, log: app.log, groupResolver: app.groupResolver });
       await app.register(pushRoutes, { push });
+      userNotifier?.addTransport(push.notifyAction);
       app.addHook('onClose', async () => push.stop());
     }
 

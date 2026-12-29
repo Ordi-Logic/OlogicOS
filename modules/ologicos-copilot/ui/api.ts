@@ -93,6 +93,8 @@ export const api = {
   chat: (instanceId: string, body: { message: string; conversationId?: string; language: 'fr' | 'en'; disabledModules?: string[]; workflowId?: string }) =>
     apiFetch<{ conversationId: string; runId: string; mode: 'full' | 'readonly' }>(`${BASE}/instances/${instanceId}/chat`, { method: 'POST', json: body }),
   cancel: (runId: string) => apiFetch(`${BASE}/runs/${runId}/cancel`, { method: 'POST' }),
+  /** Conversation d'une demande en attente (lien d'une notification) ; 404 si traitée ou expirée. */
+  approval: (id: string) => apiFetch<{ conversationId: string }>(`${BASE}/approvals/${encodeURIComponent(id)}`),
   decide: (approvalId: string, verb: 'approve' | 'reject', secrets?: Record<string, string>, grant?: GrantScope) => apiFetch(`${BASE}/approvals/${approvalId}/${verb}`, { method: 'POST', ...(secrets ? { json: { secrets } } : grant ? { json: { grant } } : {}) }),
   answer: (questionId: string, body: { answers: Record<string, Answer> } | { skip: true }) => apiFetch(`${BASE}/questions/${questionId}/answer`, { method: 'POST', json: body }),
   revokeGrants: (conversationId: string) => apiFetch(`${BASE}/conversations/${conversationId}/grants`, { method: 'DELETE' }),

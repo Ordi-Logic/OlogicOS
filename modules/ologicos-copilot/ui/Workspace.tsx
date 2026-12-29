@@ -12,7 +12,7 @@ import { registerSpecialistNames } from './specialistNames';
 import { WorkflowPicker } from './components/WorkflowPicker';
 
 /** OlogicOS Co-Pilot : historique | discussion | inspecteur MCP. */
-export default function Workspace({ initialInstanceId }: WorkspaceProps) {
+export default function Workspace({ initialInstanceId, initialRef }: WorkspaceProps) {
   const { t, i18n } = useTranslation('mod:ologicos-copilot');
   const { data: instances = [] } = useInstances(MODULE_ID);
   const canAct = useAuthRole(['admin', 'operator']);
@@ -40,6 +40,16 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
   const refreshCatalog = useCallback(() => { void api.tools().then(setCatalog).catch(() => {}); }, []);
   const chat = useChat(refreshList);
   useEffect(() => { refreshList(); refreshCatalog(); void api.specialists().then((r) => registerSpecialistNames(r.specialists)).catch(() => {}); }, [refreshList, refreshCatalog]);
+
+  // Notification d'approbation touchée : ouvre la conversation, dont la carte en attente se réaffiche.
+  const [handled, setHandled] = useState(false);
+  const openRef = useRef(chat.open);
+  openRef.current = chat.open;
+  useEffect(() => {
+    if (!initialRef) return;
+    setHandled(false);
+    void api.approval(initialRef).then((r) => openRef.current(r.conversationId)).catch(() => setHandled(true));
+  }, [initialRef]);
 
   useEffect(() => { if (chat.conv.id) setWorkflowChoice(chat.conv.workflowId ?? ''); }, [chat.conv.id, chat.conv.workflowId]);
 
@@ -89,6 +99,7 @@ export default function Workspace({ initialInstanceId }: WorkspaceProps) {
             <IconButton icon="sliders" label={t('inspector.toggle')} aria-pressed={drawer} onClick={() => setDrawer((d) => !d)} />
           </div>
         </div>
+        {handled && <p role="status" className="border-b border-hud-border px-3 py-1 text-sm text-hud-warn">{t('approval.handled')}</p>}
         {editorOpen ? <WorkflowEditor onClose={() => setEditing(false)} /> : <ChatFlow
           messages={chat.conv.messages} live={chat.live} running={chat.live.running} error={chat.live.error} sendError={chat.sendError}
           conversationId={chat.conv.id} meta={chat.meta} onMetaChanged={chat.refreshMeta}

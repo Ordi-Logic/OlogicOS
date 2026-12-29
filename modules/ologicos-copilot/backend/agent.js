@@ -1,4 +1,5 @@
 import { findInstance, CORE_INSTANCE_TOOLS } from './instance-ref.js';
+import { actionNotice } from './action-notice.js';
 import { providerOf } from './providers/index.js';
 import { buildCatalog, scopeOf, toLlmTools, llmSchema } from './tools.js';
 import { fitContext, fitLoop, requestCost, estimateTokens, hasRoom, resultLimit } from './context.js';
@@ -426,7 +427,8 @@ export async function runAgent({
       part.approval = { decision: 'granted', by: actor.id, at: new Date().toISOString() };
     } else if (needsApproval) {
       if (!approve || mode === 'readonly') return finish('rejected', { error: 'not_permitted', message: 'This action is not permitted in the current mode.' });
-      const decision = await approve({ callId: tc.id, name: tc.name, moduleId: def.moduleId, destructive: def.destructive, args: tc.args, argsMasked, instanceId, instanceIds, instanceName: instanceIds ? (await Promise.all(instanceIds.map(nameOf))).filter(Boolean).join(', ') || null : await nameOf(instanceId), instanceNames: await namesIn(tc.args), secretSpec });
+      const decision = await approve({ callId: tc.id, name: tc.name, moduleId: def.moduleId, destructive: def.destructive, args: tc.args, argsMasked, instanceId, instanceIds, instanceName: instanceIds ? (await Promise.all(instanceIds.map(nameOf))).filter(Boolean).join(', ') || null : await nameOf(instanceId), instanceNames: await namesIn(tc.args), secretSpec,
+        notice: actionNotice({ name: tc.name, description: def.description, inputSchema: def.inputSchema, args: tc.args, instanceName: instanceIds ? (await Promise.all(instanceIds.map(nameOf))).filter(Boolean).join(', ') || null : await nameOf(instanceId) }) });
       part.approval = { decision: decision.decision, by: decision.by, at: decision.at };
       if (decision.decision !== 'approved') {
         const why = decision.decision === 'rejected' ? 'rejected_by_admin' : decision.decision === 'expired' ? 'approval_expired' : 'cancelled';

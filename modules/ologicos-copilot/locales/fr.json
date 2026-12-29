@@ -107,6 +107,7 @@
     "preapproved": "pré-approuvé"
   },
   "approval": {
+    "handled": "Cette demande a déjà été traitée ou a expiré.",
     "title": "Approbation requise",
     "expiresIn": "expire dans {{sec}} s",
     "action": "Action",

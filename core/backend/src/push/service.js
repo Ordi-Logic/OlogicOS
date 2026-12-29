@@ -6,8 +6,8 @@ const COOLDOWN_MS = 5 * 60_000;
 const MAX_DEVICES = 10;
 const DEFAULT_SUBJECT = 'https://github.com/Ordi-Logic/OlogicOS';
 const TEXT = {
-  fr: { warning: 'Avertissement', error: 'Erreur', critical: 'Alerte critique', test: 'Test', testBody: 'Les notifications fonctionnent sur cet appareil.' },
-  en: { warning: 'Warning', error: 'Error', critical: 'Critical alert', test: 'Test', testBody: 'Notifications work on this device.' },
+  fr: { warning: 'Avertissement', error: 'Erreur', critical: 'Alerte critique', test: 'Test', testBody: 'Les notifications fonctionnent sur cet appareil.', approve: 'Approuver', reject: 'Refuser', approved: 'Action approuvée', rejected: 'Action refusée', gone: 'Demande expirée ou déjà traitée', failed: 'Échec : ouvrez OlogicOS' },
+  en: { warning: 'Warning', error: 'Error', critical: 'Critical alert', test: 'Test', testBody: 'Notifications work on this device.', approve: 'Approve', reject: 'Reject', approved: 'Action approved', rejected: 'Action rejected', gone: 'Request expired or already handled', failed: 'Failed: open OlogicOS' },
 };
 const textOf = (u) => TEXT[u.locale === 'en' ? 'en' : 'fr'];
 
@@ -38,9 +38,9 @@ export function createPushService({ repo, users, instances, crypto, settings, bu
   const title = (label) => `${settings?.get().general?.instanceName ?? 'OlogicOS'} — ${label}`;
 
   /** Envoie à un appareil ; `false` si le service push l'a refusé (l'abonnement expiré est supprimé). */
-  async function deliver(sub, message) {
+  async function deliver(sub, message, ttl = 3600) {
     try {
-      await send({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(message), { vapidDetails: { subject, ...(await vapid()) }, TTL: 3600, timeout: 10_000 });
+      await send({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(message), { vapidDetails: { subject, ...(await vapid()) }, TTL: ttl, timeout: 10_000 });
       return true;
     } catch (e) {
       if (e?.statusCode === 404 || e?.statusCode === 410) await repo.remove(sub.endpoint);
@@ -72,11 +72,29 @@ export function createPushService({ repo, users, instances, crypto, settings, bu
     }
   }
 
+  /** Action à traiter par un compte (`system/user-notify.js`), avec ses boutons. */
+  async function notifyAction(user, { moduleId, ref, token, expiresAt, title: heading, body, actions }) {
+    const t = textOf(user);
+    const locale = user.locale === 'en' ? 'en' : 'fr';
+    const ttl = Math.max(1, Math.round((expiresAt.getTime() - now()) / 1000));
+    const message = {
+      title: title(heading[locale]), body: body[locale], tag: `action:${ref}`, severity: 'warning',
+      url: `/?open=${moduleId}&ref=${ref}`,
+      actions: actions.map((a) => ({ action: a, title: t[a] })),
+      decide: { url: `/api/modules/${moduleId}/actions/${ref}`, token, results: { approve: t.approved, reject: t.rejected, gone: t.gone, failed: t.failed } },
+    };
+    for (const s of await repo.listByUser(String(user._id))) {
+      if (isLive(user, s)) await deliver(s, message, ttl);
+      else await repo.remove(s.endpoint);
+    }
+  }
+
   const stop = bus?.onAny((ev) => onEvent(ev).catch((e) => log?.warn?.({ code: e?.code ?? 'FAILED' }, 'Notifications push : échec'))) ?? (() => {});
 
   return {
     stop,
     onEvent,
+    notifyAction,
     publicKey: async () => (await vapid()).publicKey,
     async subscribe(user, { endpoint, keys: subKeys }) {
       const userId = String(user._id);

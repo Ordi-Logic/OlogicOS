@@ -164,4 +164,34 @@ class CoreTest {
         SampleQueue(file).apply { add(sample(1).put("location", JSONObject().put("lat", 1))); strip("location") }
         assertEquals(false, SampleQueue(file).peek(1)[0].has("location"))
     }
+
+    @Test fun approvalRequestAcceptsOnlyValidIdentifiers() {
+        fun data(module: String = "ologicos-copilot", ref: String = "a-1", actions: String = """["approve","reject"]""") = JSONObject(
+            """{"moduleId":"$module","ref":"$ref","token":"${"t".repeat(43)}","expiresAt":"2026-12-28T12:00:00.000Z",
+               "title":{"fr":"Titre","en":"Title"},"body":{"fr":"Corps","en":"Body"},"actions":$actions}""",
+        )
+        val request = ApprovalRequest.parse(data(), "fr")!!
+        assertEquals("Corps", request.body)
+        assertEquals(true, request.canApprove)
+        assertEquals("https://os.example.com/?open=ologicos-copilot&ref=a-1", request.target.page("https://os.example.com/"))
+        assertEquals(false, ApprovalRequest.parse(data(actions = """["reject"]"""), "en")!!.canApprove)
+        assertNull(ApprovalRequest.parse(data(module = "../x"), "fr"))
+        assertNull(ApprovalRequest.parse(data(ref = "a/../b"), "fr"))
+    }
+
+    @Test fun decisionSendsTheOneTimeTokenOnly() {
+        MockWebServer().use { server ->
+            server.enqueue(reply(200))
+            server.enqueue(reply(404))
+            server.start()
+            val api = Api(httpClient(), server.url("/").toString())
+            val target = ActionTarget.of("ologicos-copilot", "a-1")!!
+            assertEquals(DecisionResult.DONE, api.decide(target, "secret", true))
+            assertEquals(DecisionResult.GONE, api.decide(target, "secret", false))
+            val sent = server.takeRequest()
+            assertEquals("/api/modules/ologicos-copilot/actions/a-1", sent.path)
+            assertNull(sent.getHeader("Authorization"))
+            assertEquals("approve", JSONObject(sent.body.readUtf8()).getString("action"))
+        }
+    }
 }

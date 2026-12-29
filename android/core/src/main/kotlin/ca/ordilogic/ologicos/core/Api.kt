@@ -110,6 +110,22 @@ class Api(private val client: OkHttpClient, private val baseUrl: String) {
         return complete
     }
 
+    /** Décision prise depuis la notification : le jeton à usage unique tient lieu d'identification (jamais celui de l'appareil). */
+    fun decide(target: ActionTarget, token: String, approve: Boolean): DecisionResult = try {
+        val body = JSONObject().put("token", token).put("action", if (approve) "approve" else "reject")
+        val url = "${baseUrl.trimEnd('/')}/api/modules/${target.moduleId}/actions/${target.ref}"
+        client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+            .newCall(Request.Builder().url(url).post(body.toString().toRequestBody(JSON)).build()).execute().use { response ->
+                when (response.code) {
+                    200 -> DecisionResult.DONE
+                    404 -> DecisionResult.GONE
+                    else -> DecisionResult.FAILED
+                }
+            }
+    } catch (_: java.io.IOException) {
+        DecisionResult.FAILED
+    }
+
     fun ack(token: String, id: String): Boolean = try {
         post("/device/messages/$id/ack", JSONObject(), token).first == 200
     } catch (_: java.io.IOException) {

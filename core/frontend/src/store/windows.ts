@@ -5,13 +5,15 @@ import { confirmClose } from './closeGuards';
 export type WindowType = 'workspace' | 'settings' | 'system';
 export interface WinState {
   id: string; appId: string; moduleId?: string; instanceId?: string; windowType: WindowType; title?: string;
+  /** Élément à montrer à l'ouverture (lien d'une notification). */
+  ref?: string;
   x: number; y: number; w: number; h: number; z: number; minimized: boolean; maximized: boolean;
   /** Bureau virtuel de rattachement (null tant qu'aucun bureau n'est chargé). */
   desktopId: string | null;
   /** Épinglée : visible sur tous les bureaux. */
   sticky: boolean;
 }
-export interface OpenSpec { appId: string; moduleId?: string; instanceId?: string; w?: number; h?: number; windowType?: WindowType; title?: string; allowDuplicate?: boolean }
+export interface OpenSpec { appId: string; moduleId?: string; instanceId?: string; w?: number; h?: number; windowType?: WindowType; title?: string; allowDuplicate?: boolean; ref?: string }
 
 /** `appId` « workspace » = application du module, « settings » = configuration du module, le reste = application du cœur. */
 export const windowTypeOf = (appId: string): WindowType => (appId === 'workspace' ? 'workspace' : appId === 'settings' ? 'settings' : 'system');
@@ -67,7 +69,7 @@ export const useWindows = create<WindowsStore>((set, get) => ({
       // Rouvrir une fenêtre existante la ramène sur le bureau courant (sauf si elle est épinglée partout).
       set({
         z: z + 1,
-        windows: windows.map((w) => (w.id === existing.id ? { ...w, minimized: false, z: z + 1, instanceId: spec.instanceId ?? w.instanceId, desktopId: w.sticky ? w.desktopId : desktopId } : w)),
+        windows: windows.map((w) => (w.id === existing.id ? { ...w, minimized: false, z: z + 1, instanceId: spec.instanceId ?? w.instanceId, ref: spec.ref ?? w.ref, desktopId: w.sticky ? w.desktopId : desktopId } : w)),
       });
       return existing.id;
     }
@@ -76,7 +78,7 @@ export const useWindows = create<WindowsStore>((set, get) => ({
     set({
       z: z + 1,
       windows: [...windows, {
-        id, appId: spec.appId, moduleId: spec.moduleId, instanceId: spec.instanceId, windowType: spec.windowType ?? windowTypeOf(spec.appId), title: spec.title,
+        id, appId: spec.appId, moduleId: spec.moduleId, instanceId: spec.instanceId, ref: spec.ref, windowType: spec.windowType ?? windowTypeOf(spec.appId), title: spec.title,
         x: 90 + n * 32, y: 70 + n * 28, w: spec.w ?? 760, h: spec.h ?? 480, z: z + 1, minimized: false, maximized: false, desktopId, sticky: false,
       }],
     });

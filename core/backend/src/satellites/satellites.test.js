@@ -143,7 +143,7 @@ test('dérive de version signalée (outdated)', async () => {
 
 test('licence enterprise émise avant la fonctionnalité (sans « satellites » dans la clé) : accordée d\'office ; pro : jamais', async (t) => {
   const { app, call } = await setup(); t.after(() => app.close());
-  await call('POST', '/api/system/license/activate', { key: mint('enterprise', ['ai-copilot', 'report-builder']) });
+  await call('POST', '/api/system/license/activate', { key: mint('enterprise', ['report-builder']) });
   const st = (await call('GET', '/api/system/license')).json();
   assert.ok(st.features.includes('satellites'));
   assert.equal((await call('POST', '/api/system/satellites', { name: 'Lyon' })).statusCode, 201);

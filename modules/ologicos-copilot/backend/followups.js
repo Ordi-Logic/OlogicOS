@@ -190,7 +190,6 @@ export function createFollowups(ctx, { runs, tickMs = Number(process.env.OLOGICO
 
     const user = await actorFor(d);
     if (!user) return finish('cancelled');
-    if (ctx.license && !ctx.license.hasFeature('ai-copilot')) return finish('failed');
     const conversation = await S.getConversation(ctx, d.conversationId);
     if (!conversation || conversation.userId !== d.userId) return finish('cancelled');
     let instance;

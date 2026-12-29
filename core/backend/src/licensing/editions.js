@@ -1,4 +1,4 @@
-export const FEATURES = Object.freeze(['ai-copilot', 'report-builder', 'incident-escalation', 'auto-updater', 'integrations-pro', 'satellites', 'cluster', 'external-auth', 'ldap-server', 'sso-provider']);
+export const FEATURES = Object.freeze(['report-builder', 'incident-escalation', 'auto-updater', 'integrations-pro', 'satellites', 'cluster', 'external-auth', 'ldap-server', 'sso-provider']);
 /** Fonctionnalités réservées à l'édition enterprise : ignorées dans toute clé d'un autre palier. */
 export const ENTERPRISE_ONLY = Object.freeze(['satellites', 'cluster', 'external-auth', 'ldap-server', 'sso-provider']);
 export const TIERS = Object.freeze(['community', 'pro', 'enterprise']);

@@ -32,10 +32,11 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
   const activeBindings = (b) => Object.fromEntries(Object.entries(b).filter(([, v]) => v !== null));
   /** Une entrée ne doit pas disparaître entre sa vérification et l'écriture de la liaison. */
   const withVaultLock = (bindings, fn) => (vault && Object.keys(bindings ?? {}).length ? vault.withLock(fn) : fn());
+  const isQuotaFree = (manifest) => Boolean(manifest?.singleton || manifest?.quotaExempt);
   // Quota de licence : sérialise « vérifier + insérer » pour qu'une rafale de créations ne dépasse pas le plafond.
   let quotaChain = Promise.resolve();
   const withQuota = (manifest, fn) => {
-    if (!license || manifest?.singleton) return fn();
+    if (!license || isQuotaFree(manifest)) return fn();
     const run = quotaChain.then(async () => { await assertQuota(manifest); return fn(); });
     quotaChain = run.catch(() => {});
     return run;
@@ -229,7 +230,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     checkTags(body.tags);
     const { placement, satelliteId } = body.placement !== undefined ? await checkPlacement(manifest, body.placement) : { placement: null, satelliteId: await checkSatellite(manifest, body.satelliteId) };
     if (placement && placement.mode !== 'single') await assertSourceOnNodes(manifest, config, placement.nodes);
-    if (license && !manifest.singleton) await assertQuota(manifest);
+    if (license && !isQuotaFree(manifest)) await assertQuota(manifest);
     return { manifest, name, config, secrets, vaultBindings, satelliteId, placement };
   }
 
@@ -292,7 +293,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     if (patch.enabled !== undefined) {
       if (typeof patch.enabled !== 'boolean') throw httpError(400, 'enabled: booléen attendu');
       // Réactiver une instance consomme du quota ; la désactiver n'est jamais bloquée.
-      if (patch.enabled && inst.enabled === false && license && !manifest.singleton) await assertQuota(manifest);
+      if (patch.enabled && inst.enabled === false && license && !isQuotaFree(manifest)) await assertQuota(manifest);
       set.enabled = patch.enabled;
     }
     if (patch.tags !== undefined) set.tags = checkTags(patch.tags);

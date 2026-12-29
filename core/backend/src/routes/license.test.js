@@ -18,7 +18,7 @@ const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', LOG
 
 const mint = (over = {}) => {
   const now = Date.now();
-  const b = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'Clinique Saint-Charles', tier: 'pro', maxInstances: 25, features: ['auto-updater', 'ai-copilot'],
+  const b = b64urlEncode(JSON.stringify({ licenseId: randomUUID(), licensedTo: 'Clinique Saint-Charles', tier: 'pro', maxInstances: 25, features: ['auto-updater', 'report-builder'],
     issuedAt: new Date(now).toISOString(), expiresAt: new Date(now + 90 * 86_400_000).toISOString(), supportUntil: new Date(now + 365 * 86_400_000).toISOString(), ...over }));
   return `${KEY_PREFIX}.${b}.${b64urlEncode(sign(null, signingInput(b), privateKey))}`;
 };

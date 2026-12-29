@@ -13,7 +13,7 @@ const DAY = 86_400_000;
 const T0 = Date.parse('2026-06-01T00:00:00Z');
 
 function mint(over = {}, key = privateKey) {
-  const payload = { licenseId: randomUUID(), licensedTo: 'Clinique Saint-Charles', tier: 'pro', maxInstances: 25, features: ['ai-copilot', 'auto-updater'],
+  const payload = { licenseId: randomUUID(), licensedTo: 'Clinique Saint-Charles', tier: 'pro', maxInstances: 25, features: ['report-builder', 'auto-updater'],
     issuedAt: new Date(T0).toISOString(), expiresAt: new Date(T0 + 30 * DAY).toISOString(), supportUntil: new Date(T0 + 365 * DAY).toISOString(), ...over };
   const b = b64urlEncode(JSON.stringify(payload));
   return `${KEY_PREFIX}.${b}.${b64urlEncode(sign(null, signingInput(b), key))}`;
@@ -45,7 +45,7 @@ test('rejets : signature altérée, payload altéré, mauvaise clé, mauvais pr�
   assert.throws(() => verifyLicenseKey(k, null), { code: 'INVALID_LICENSE_SIGNATURE' });
   assert.throws(() => verifyLicenseKey(mint({ tier: 'gold' }), publicKey), { code: 'INVALID_LICENSE_FORMAT' });
   assert.throws(() => verifyLicenseKey(mint({ maxInstances: 0 }), publicKey), { code: 'INVALID_LICENSE_FORMAT' });
-  assert.deepEqual(verifyLicenseKey(mint({ features: ['ai-copilot', 'nope'] }), publicKey).features, ['ai-copilot']);
+  assert.deepEqual(verifyLicenseKey(mint({ features: ['report-builder', 'nope'] }), publicKey).features, ['report-builder']);
 });
 
 test('clé publique : PEM et DER base64 acceptés, valeur invalide = null', () => {
@@ -67,7 +67,7 @@ test('Community par défaut : 5 instances, aucune fonctionnalité', async () => 
   await s.load();
   const st = s.getStatus();
   assert.equal(st.edition, 'community'); assert.equal(st.state, 'community'); assert.equal(st.maxInstances, 5);
-  assert.equal(s.hasFeature('ai-copilot'), false);
+  assert.equal(s.hasFeature('report-builder'), false);
   clock.count = 4; assert.equal((await s.canAddInstance()).ok, true);
   clock.count = 5; const q = await s.canAddInstance();
   assert.deepEqual([q.ok, q.limit, q.current, q.edition], [false, 5, 5, 'community']);

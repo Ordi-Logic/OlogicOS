@@ -1469,7 +1469,6 @@
       "featureOn": "débloquée",
       "featureOff": "non incluse",
       "features": {
-        "ai-copilot": "Co-Pilote IA",
         "report-builder": "Générateur de rapports",
         "incident-escalation": "Escalade des incidents",
         "auto-updater": "Mises à jour automatiques",

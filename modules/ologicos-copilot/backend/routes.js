@@ -23,16 +23,9 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
   const { router, getInstance } = ctx;
   const act = { preHandler: router.requireRole('admin', 'operator') };
   const admin = { preHandler: router.requireRole('admin') };
-  /** Fonctionnalité de licence (`ctx.license`, permission license:read) : 402 si l'édition ne l'inclut pas. Jamais appliqué à la supervision existante. */
-  const needs = (feature) => async (_req, reply) => {
-    if (ctx.license && !ctx.license.hasFeature(feature)) {
-      return reply.code(402).send({ error: 'LICENSE_FEATURE_REQUIRED', message: 'LICENSE_FEATURE_REQUIRED', feature, edition: ctx.license.getStatus().edition });
-    }
-  };
 
   // ── Conversations ──────────────────────────────────────────────────────────────────────────────
   router.post('/instances/:id/chat', {
-    preHandler: needs('ai-copilot'),
     schema: {
       params: { type: 'object', required: ['id'], properties: { id: str(64) } },
       body: { type: 'object', required: ['message'], additionalProperties: false, properties: {
@@ -353,7 +346,7 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
   // Exécution à blanc : le graphe fourni (même non enregistré) est validé puis parcouru jusqu'à l'exécuteur, avec le catalogue
   // réel de l'administrateur. Un seul appel au modèle de routage ; le modèle principal et les outils ne sont JAMAIS appelés.
   router.post('/workflows/test', {
-    preHandler: [admin.preHandler, needs('ai-copilot')],
+    preHandler: admin.preHandler,
     schema: { body: { type: 'object', required: ['instanceId', 'message', 'workflow'], additionalProperties: false, properties: { instanceId: str(64), message: { type: 'string' }, workflow: { type: 'object' }, language: { enum: ['fr', 'en'] } } } },
   }, async (req) => {
     const bad = validateMessage(req.body.message);
@@ -388,7 +381,7 @@ export async function createRoutes(ctx, { approvals, questions, followups, runs 
   });
   // Un appel au routeur par cas actif, en série ; ni modèle principal ni outil modificateur.
   router.post('/eval/run', {
-    preHandler: [admin.preHandler, needs('ai-copilot')],
+    preHandler: admin.preHandler,
     schema: { body: { type: 'object', required: ['instanceId'], additionalProperties: false, properties: { instanceId: str(64), workflowId: str(64), language: { enum: ['fr', 'en'] } } } },
   }, async (req) => {
     const inst = await getInstance(req.body.instanceId);

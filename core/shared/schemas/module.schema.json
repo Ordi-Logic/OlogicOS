@@ -24,6 +24,7 @@
     },
     "permissions": { "type": "array", "items": { "type": "string" } },
     "singleton": { "type": "boolean" },
+    "quotaExempt": { "type": "boolean", "description": "true = les instances du module ne comptent pas dans le quota d'instances de la licence, sans limite propre." },
     "instanceQuota": { "type": "object", "required": ["communityLimit"], "additionalProperties": false, "description": "Les instances du module (ex. téléphones appairés) sortent du quota général de la licence : plafond propre en Community, illimité en Pro et Enterprise.", "properties": { "communityLimit": { "type": "integer", "minimum": 1, "maximum": 100 } } },
     "minCoreVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$", "description": "Version minimale d'OlogicOS : le module n'est pas chargé par un cœur plus ancien." },
     "interactions": { "type": "array", "maxItems": 16, "description": "Modules avec lesquels celui-ci interagit, affichés par le catalogue. L'interaction `traefik` est déduite de `exposes`.", "items": { "type": "object", "additionalProperties": false, "required": ["module", "note"], "properties": { "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "note": { "$ref": "#/definitions/i18nText" } } } },

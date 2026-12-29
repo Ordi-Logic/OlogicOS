@@ -41,6 +41,17 @@ Onglet « Déploiement » : nom de l'application et archive `.zip` (100 Mo maxim
 
 Les **dossiers persistants** (ex. `uploads`) et le `.env` survivent aux versions. Le `.env` de la première archive amorce le fichier partagé ; ensuite celui de l'hôte fait foi.
 
+## Depuis GitHub
+Onglet « Déploiement », « Depuis GitHub » : adresse du dépôt, branche, tag ou commit facultatif (défaut : branche par défaut). Le serveur OlogicOS télécharge l'archive du commit puis suit les étapes d'un déploiement ZIP ; la machine n'a besoin ni de `git` ni d'accès à GitHub.
+
+Avant toute écriture sur la machine, le projet doit avoir à la racine un `package.json` valide, avec `scripts.start`, un fichier d'entrée (`main` ou `index.js`), ou un script `build` qui produit `main`. Au premier chargement, `build` devient le script de construction.
+
+La source est mémorisée par projet et « Mettre à jour » redéploie la dernière version. Pour un dépôt privé, utilisez un jeton *fine-grained* limité au dépôt (« Contents : Read-only ») : chiffré (AES-256-GCM), jamais renvoyé ni envoyé à la machine, jamais réutilisé pour un autre dépôt. Un envoi ZIP sur le projet, ou sa suppression, oublie la source.
+
+L'IA peut charger un dépôt public et mettre à jour une source mémorisée ; elle ne reçoit jamais de jeton.
+
+Non pris en charge : sous-dossier d'un monorepo, liens symboliques, sous-modules, Git LFS, GitHub Enterprise.
+
 ## `.env`
 Édition clé/valeur ou texte, commentaires préservés. Les valeurs sont masquées ; les révéler est audité (fichier complet : administrateur). Un `viewer` ne voit que les noms. Redémarrez l'application après modification. Elle doit charger son `.env` elle-même, ou activez « Charger le `.env` au lancement » (fichier Node.js uniquement, Node ≥ 20.6).
 

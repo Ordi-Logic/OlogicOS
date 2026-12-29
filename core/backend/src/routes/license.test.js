@@ -44,6 +44,17 @@ test('GET : authentifié (tout rôle), Community par défaut ; anonyme refusé',
   }
 });
 
+test('identité : identifiant stable dans les réponses ; aucune annonce sans démarrage par le lanceur', async (t) => {
+  const { app, repos, call } = await setup(); t.after(() => app.close());
+  const first = (await call('view', 'GET', '/api/system/license')).json();
+  assert.match(first.instanceId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(first.checkin, { enabled: true, lastCheckinAt: null, lastResult: null });
+  const activated = (await call('admin', 'POST', '/api/system/license/activate', { key: mint() })).json();
+  assert.equal(activated.instanceId, first.instanceId);
+  assert.equal((await call('admin', 'DELETE', '/api/system/license')).json().instanceId, first.instanceId);
+  assert.equal((await repos.instanceIdentity.ensure()).lastResult, undefined);
+});
+
 test('RBAC : activate / delete → admin uniquement', async (t) => {
   const { app, call } = await setup(); t.after(() => app.close());
   for (const [m, u, b] of [['POST', '/api/system/license/activate', { key: mint() }], ['DELETE', '/api/system/license']]) {

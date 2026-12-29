@@ -51,4 +51,13 @@ describe('Licence & Édition', () => {
     await i18n.changeLanguage('en');
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Invalid signature'));
   });
+
+  it('identifiant de l\'instance et état du dernier envoi', async () => {
+    const { unmount } = show({ ...base, instanceId: 'uuid-1', checkin: { enabled: true, lastCheckinAt: '2026-01-01T00:00:00Z', lastResult: 'HTTP_503' } });
+    expect((await screen.findByTestId('instance-id')).textContent).toBe('uuid-1');
+    expect(screen.getByTestId('license-checkin').textContent).toContain('HTTP_503');
+    unmount();
+    show({ ...base, instanceId: 'uuid-1', checkin: { enabled: false, lastCheckinAt: null, lastResult: null } });
+    expect((await screen.findByTestId('license-checkin')).textContent).toBe('Annonce en ligne désactivée.');
+  });
 });

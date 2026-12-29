@@ -9,6 +9,7 @@ import { createMemoryDesktopsRepo } from './repos/desktops.js';
 import { createMemoryIntegrationsRepo } from './integrations/repo.js';
 import { createMemorySetupRepo } from './repos/setup.js';
 import { createMemoryLicenseRepo } from './repos/license.js';
+import { createMemoryInstanceIdentityRepo } from './repos/instance-identity.js';
 import { createMemoryVaultRepo } from './vault/repo.js';
 import { createMemoryVaultAuditRepo } from './vault/audit.js';
 import { createMemorySatellitesRepo } from './repos/satellites.js';
@@ -97,6 +98,7 @@ export function memoryRepos() {
     desktops: createMemoryDesktopsRepo(),
     setup: createMemorySetupRepo(),
     license: createMemoryLicenseRepo(),
+    instanceIdentity: createMemoryInstanceIdentityRepo(),
     vault: createMemoryVaultRepo(),
     vaultAudit: createMemoryVaultAuditRepo(),
     integrations: createMemoryIntegrationsRepo(),

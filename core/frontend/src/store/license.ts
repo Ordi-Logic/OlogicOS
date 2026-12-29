@@ -20,6 +20,8 @@ export interface LicenseStatus {
   currentInstances: number;
   features: string[];
   availableFeatures: string[];
+  instanceId?: string;
+  checkin?: { enabled: boolean; lastCheckinAt: string | null; lastResult: string | null };
 }
 
 export const LICENSE_QK = ['license'];

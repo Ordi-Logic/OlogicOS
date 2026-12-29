@@ -77,7 +77,7 @@ If OlogicOS saves you time, you can help keep the project alive with a coffee. T
 
 ## Editions & licensing
 
-OlogicOS ships in three editions. The edition is set by an Ed25519-signed license key (`OLOGIC-V1.…`) verified **100 % offline** — no activation server, no telemetry. Without a key, the product runs as **Community**.
+OlogicOS ships in three editions. The edition is set by an Ed25519-signed license key (`OLOGIC-V1.…`) verified **100 % offline** — entitlements never depend on a server. At each startup the instance reports its identifier, version, hardware basics and license key to `licensing.ordilogic.ca` (`OLOGICOS_LICENSING=off` disables it; see `docs/licences.md`). Without a key, the product runs as **Community**.
 
 | | **Community** | **OlogicOS Pro** | **OlogicOS Enterprise** |
 |---|:---:|:---:|:---:|

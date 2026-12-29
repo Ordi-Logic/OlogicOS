@@ -73,6 +73,7 @@ export function createSatelliteHub({ io, userIo = null, service, bus, license, l
       const st = ['running', 'completed', 'failed', 'rolled_back'].includes(u.status) ? u.status : 'running';
       const lastUpdate = { step: String(u.step ?? '').slice(0, 30), status: st, percent: Math.min(100, Math.max(0, Number(u.percent) || 0)), to: typeof u.to === 'string' ? u.to.slice(0, 40) : null, code: typeof u.code === 'string' && /^[A-Za-z_]{1,40}$/.test(u.code) ? u.code : null, at: new Date(clock()) };
       service.touch(id, { lastUpdate }).catch(() => {});
+      bus.transient?.[st === 'running' ? 'hold' : 'release'](`sat:${id}`);
       if (st !== 'running') bus.emit({ type: st === 'completed' ? 'core.satellite.updated' : 'core.satellite.update_failed', severity: st === 'completed' ? 'info' : 'warning', payload: { satelliteId: id, name, to: lastUpdate.to, status: st, code: lastUpdate.code } });
     });
 

@@ -93,7 +93,7 @@
         "fr": "Console NOC : alertes dédupliquées, corrélation topologique, maintenances et escalade multi-niveaux.",
         "en": "NOC console: deduplicated alerts, topology correlation, maintenance windows and multi-level escalation."
       },
-      "version": "0.3.1",
+      "version": "0.3.2",
       "category": "operations",
       "minCoreVersion": "0.36.0",
       "singleton": true,
@@ -161,7 +161,7 @@
         "fr": "CPU, mémoire et disque de la machine qui héberge OlogicOS",
         "en": "CPU, memory and disk of the machine hosting OlogicOS"
       },
-      "version": "1.0.1",
+      "version": "1.0.2",
       "category": "system",
       "minCoreVersion": null,
       "singleton": false,

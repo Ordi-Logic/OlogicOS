@@ -18,6 +18,9 @@ The **Incident Center** is the monitoring console: it gathers the alerts of ever
 ### Maintenance windows
 One-off or recurring, on everything, a module or an instance. Matching alerts are silenced.
 
+### Restarts and updates
+For 5 minutes after a start, and while the master or a satellite is being updated (then 5 more minutes), new incidents are created **muted** and warning notifications are not sent. An incident that recovers in the meantime closes quietly; if it persists, it is reopened and escalated. The delay after a start is set with `OLOGICOS_STARTUP_GRACE_SEC` (0 = disabled).
+
 ### Escalation policies
 Minimum severity, target modules, delayed steps (after N minutes), channel, recipients, language and recovery notification.
 

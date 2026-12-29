@@ -629,3 +629,19 @@ test('moteur : deux services en échec = deux incidents ; le rétablissement de 
   active = await store.listActive();
   assert.deepEqual(active.map((i) => i.sourceEntityId), ['cron.service']);
 });
+
+test('moteur : redémarrage ou mise à jour → sourdine, puis réouverture seulement si la panne persiste', async () => {
+  const s = setup();
+  await s.store.savePolicy(policy());
+  const transientUntil = new Date(s.clock.t + 60_000);
+  await s.fire(ev('ping-monitor.down', { host: 'a' }, { transientUntil }));
+  await s.fire(ev('ping-monitor.down', { host: 'b' }, { transientUntil }));
+  await s.advance(5_000);
+  await s.fire(ev('ping-monitor.recovered', { host: 'a' }, { severity: 'info' }));
+  assert.equal(s.sent.length, 0);
+  await s.advance(60_000);
+  await s.advance(5_000);
+  const list = await s.engine.list();
+  assert.deepEqual(list.map((i) => [i.sourceEntityId, i.status]), [['b', 'open']]);
+  assert.equal(s.sent.length, 1);
+});

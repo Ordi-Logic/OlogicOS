@@ -102,6 +102,7 @@ export function createUpdater({
     await readVersion();
     if (running || !(await state.acquireLock())) throw new UpdaterError('UPDATE_IN_PROGRESS', 409);
     let historyId;
+    bus?.transient?.hold('core');
     try {
       // Revérification fraîche : le tag demandé doit être une release éligible du dépôt configuré.
       const rels = await listReleases({ repo: c.githubRepo, token: settings.getGithubToken?.(), base: githubBase, dispatcher });
@@ -118,6 +119,7 @@ export function createUpdater({
       return { historyId, tag: rel.tagName, version: rel.version };
     } catch (e) {
       if (!historyId) await state.releaseLock().catch(() => {});
+      bus?.transient?.release('core');
       throw e;
     }
   }
@@ -133,6 +135,7 @@ export function createUpdater({
       log.error?.({ code }, 'Mise à jour en échec');
     }
     running = null;
+    bus?.transient?.release('core');
     await state.releaseLock().catch(() => {});
   }
 

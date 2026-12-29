@@ -17,6 +17,7 @@ export function createNotifier({ settings, integrations, bus, log }) {
     const n = settings.get().notifications;
     if (!n.enabled || !ev.type.startsWith('core.') || ev.type === 'core.settings.changed' || ev.type.startsWith('core.integration.')) return;
     if (RANK[ev.severity] < RANK[n.minSeverity]) return;
+    if (ev.transientUntil && ev.severity === 'warning') return; // redémarrage / mise à jour en cours
     const key = `${ev.type}:${ev.instanceId ?? ''}`;
     if (Date.now() - (last.get(key) ?? 0) < COOLDOWN_MS) return;
     last.set(key, Date.now());

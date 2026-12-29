@@ -84,7 +84,7 @@ async function setup({ escalation = true } = {}) {
   const pw = await hashPassword('correct-horse');
   await repos.users.create({ email: 'admin@x.io', passwordHash: pw, role: 'admin' });
   await repos.users.create({ email: 'viewer@x.io', passwordHash: pw, role: 'viewer' });
-  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MCP_API_KEY: ROOT, SCHEDULER_ENABLED: 'false', MODULES_DIR: modDir });
+  const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MCP_API_KEY: ROOT, SCHEDULER_ENABLED: 'false', OLOGICOS_STARTUP_GRACE_SEC: '0', MODULES_DIR: modDir });
   const app = await buildServer({ withDb: false, repos, db, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
   if (escalation) await app.license.activate(licenseKey(['incident-escalation']));
   await app.listen({ host: '127.0.0.1', port: 0 });

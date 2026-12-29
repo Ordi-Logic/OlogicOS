@@ -100,6 +100,10 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
     if (maint) {
       inc.status = 'suppressed'; inc.suppressedBy = { maintenanceId: maint._id, name: maint.name };
       pushTimeline(inc, { type: 'maintenance', maintenanceId: maint._id, name: maint.name });
+    } else if (+new Date(ev.transientUntil ?? 0) > now()) {
+      // Redémarrage / mise à jour en cours : en sourdine ; rouvert (et escaladé) par `reconcile` si la panne persiste.
+      inc.status = 'suppressed'; inc.suppressedUntil = new Date(ev.transientUntil); inc.transient = true;
+      pushTimeline(inc, { type: 'transient' });
     } else {
       upstream = await withTimeout(topo.upstream({ moduleId, instanceId, hints: inc.sourceHints }), PROBE_TIMEOUT_MS, []);
       inc.upstreamKnown = upstream.length > 0;
@@ -336,7 +340,8 @@ export function createEngine(ctx, store, { now = () => Date.now() } = {}) {
         const stillMaint = inc.suppressedBy && findMaintenance(maints, key, t);
         const snoozed = inc.suppressedUntil && +new Date(inc.suppressedUntil) > t;
         if (!stillMaint && !snoozed) {
-          const reason = inc.suppressedBy ? 'maintenance_ended' : 'snooze_ended';
+          const reason = inc.suppressedBy ? 'maintenance_ended' : inc.transient ? 'restart_ended' : 'snooze_ended';
+          inc.transient = false;
           inc.status = 'open'; inc.suppressedBy = null; inc.suppressedUntil = null;
           pushTimeline(inc, { type: 'reopened', reason });
           if (!inc.correlated) schedule(inc, policies, { base: t });

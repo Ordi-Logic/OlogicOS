@@ -3,7 +3,7 @@ import { canSee } from '../auth/ownership.js';
 
 export const RANK = { info: 0, warning: 1, error: 2, critical: 3 };
 // `core.integration.*` : jamais d'alerte sur l'échec d'envoi d'une alerte.
-export const isAlertable = (ev) => !!ev?.type && (RANK[ev.severity] ?? 0) >= RANK.warning && ev.type !== 'core.settings.changed' && !ev.type.startsWith('core.integration.');
+export const isAlertable = (ev) => !!ev?.type && !(ev.transientUntil && ev.severity === 'warning') && (RANK[ev.severity] ?? 0) >= RANK.warning && ev.type !== 'core.settings.changed' && !ev.type.startsWith('core.integration.');
 
 /**
  * Destinataires d'un événement parmi `users` (courriels et push personnels) : seuil `notifications.minSeverity`,

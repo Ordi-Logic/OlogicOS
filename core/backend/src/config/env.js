@@ -90,6 +90,7 @@ export function loadConfig(env = process.env) {
     adminPassword: env.ADMIN_PASSWORD ?? '',
     // Mise à jour (GitHub Releases) : mode de déploiement docker | standalone | git (auto-détecté si absent).
     deploymentMode: ['docker', 'standalone', 'git'].includes(env.DEPLOYMENT_MODE) ? env.DEPLOYMENT_MODE : (existsSync('/.dockerenv') ? 'docker' : existsSync(fileURLToPath(new URL('../../../../.git', import.meta.url))) ? 'git' : 'standalone'),
+    startupGraceMs: (/^\d{1,4}$/.test(env.OLOGICOS_STARTUP_GRACE_SEC ?? '') ? Number(env.OLOGICOS_STARTUP_GRACE_SEC) : 300) * 1000, // alertes différées après un démarrage (0 = désactivé)
     updaterRestart: ['exit', 'systemd', 'pm2'].includes(env.UPDATER_RESTART) ? env.UPDATER_RESTART : 'exit',
     updaterRestartTarget: env.UPDATER_RESTART_TARGET ?? '', // unité systemd (xxx.service) ou nom PM2
     updaterDockerWebhookUrl: env.UPDATER_DOCKER_WEBHOOK_URL ?? '',

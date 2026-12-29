@@ -130,8 +130,10 @@ export function createSatelliteMasterUpdater({
     if (running.has(id)) throw new MasterUpdateError('UPDATE_IN_PROGRESS', 409);
     running.add(id);
     const to = version;
-    const write = (step, percent, status = 'running', code = null) =>
-      service.touch(id, { lastUpdate: { step, status, percent, to, code, at: clock() } }).catch(() => {});
+    const write = (step, percent, status = 'running', code = null) => {
+      bus.transient?.[status === 'running' ? 'hold' : 'release'](`sat:${id}`);
+      return service.touch(id, { lastUpdate: { step, status, percent, to, code, at: clock() } }).catch(() => {});
+    };
     write('start', 5);
     (async () => {
       try {

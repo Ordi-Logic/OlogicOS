@@ -1,6 +1,6 @@
 {
   "id": "incident-center",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "minCoreVersion": "0.36.0",
   "apiVersion": 1,
   "name": "module.name",

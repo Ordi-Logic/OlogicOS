@@ -18,7 +18,7 @@ export const confirmDelayMs = (required, intervalSec) => Math.max(0, required - 
 function snapshot(ev) {
   let payload = ev.payload ?? {};
   try { if (JSON.stringify(payload).length > PAYLOAD_MAX_JSON) payload = { entity: payload.entity ?? null, summary: String(payload.summary ?? '').slice(0, 500) }; } catch { payload = {}; }
-  return { type: ev.type, severity: ev.severity ?? 'info', moduleId: ev.moduleId ?? null, instanceId: ev.instanceId ?? null, payload, ts: ev.ts ?? null };
+  return { type: ev.type, severity: ev.severity ?? 'info', moduleId: ev.moduleId ?? null, instanceId: ev.instanceId ?? null, payload, ts: ev.ts ?? null, transientUntil: ev.transientUntil ?? null };
 }
 
 export function createGatekeeper(ctx, store, { now = () => Date.now(), log = () => {} } = {}) {

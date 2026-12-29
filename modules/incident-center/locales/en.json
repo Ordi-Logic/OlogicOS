@@ -29,7 +29,7 @@
   "timeline": {
     "confirmed": "Confirmed after {{n}} consecutive detections",
     "created": "Incident created", "occurrence": "New occurrence", "severity": "Severity raised", "correlated": "Attached to a parent incident", "parent_resolved": "Parent incident resolved: escalation resumed",
-    "notified": "Notification sent", "escalated": "Escalation", "acknowledged": "Acknowledged", "note": "Note", "snoozed": "Snoozed", "maintenance": "Suppressed by a maintenance window",
+    "notified": "Notification sent", "escalated": "Escalation", "acknowledged": "Acknowledged", "note": "Note", "snoozed": "Snoozed", "maintenance": "Suppressed by a maintenance window", "transient": "Muted: restart or update in progress",
     "reopened": "Reopened", "resolved": "Resolved", "how": { "auto_resolved": "recovery detected", "auto_expired": "expired (no longer seen)", "manual": "manual resolution" }, "ok": "success", "failed": "failed"
   },
   "maintenance": {

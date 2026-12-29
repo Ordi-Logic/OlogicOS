@@ -32,6 +32,7 @@ import { createInstanceDeployer } from './instances/deploy.js';
 import { loadModules } from './module-loader/index.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
 import { createScheduler } from './events/scheduler.js';
+import { createTransientWindow } from './events/transient.js';
 import { attachGateway } from './events/gateway.js';
 import { eventsRoutes } from './events/routes.js';
 import { registerFrontend } from './frontend.js';
@@ -223,7 +224,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   // Modules : découverte, validation, montage des routes, CRUD générique des instances.
   // L'auth est enregistrée avant : son hook global protège aussi les routes des modules.
   if (repos?.instances && crypto) {
-    const bus = createBus({ onError: (e) => app.log.error({ err: e.message }, 'Écouteur d\'événement en erreur') });
+    const transient = createTransientWindow({ startupGraceMs: config.startupGraceMs ?? 0 });
+    const bus = createBus({ transient, onError: (e) => app.log.error({ err: e.message }, 'Écouteur d\'événement en erreur') });
     const hooks = {};
     // Licence signée hors ligne (Ed25519) : quota d'instances actives (hors modules `singleton`, semés par le système).
     let license = null;

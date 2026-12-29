@@ -18,6 +18,9 @@ Le **Centre d'incidents** est la console de supervision : il regroupe les alerte
 ### Fenêtres de maintenance
 Ponctuelles ou récurrentes, sur tout, un module ou une instance. Les alertes concernées sont mises en sourdine.
 
+### Redémarrage et mises à jour
+Pendant les 5 minutes qui suivent un démarrage, et pendant la mise à jour du maître ou d'un satellite (puis 5 minutes), les nouveaux incidents sont créés **en sourdine** et les notifications d'avertissement ne partent pas. Un incident rétabli entre-temps se ferme sans bruit ; s'il persiste, il est rouvert puis escaladé. Le délai après démarrage se règle avec `OLOGICOS_STARTUP_GRACE_SEC` (0 = désactivé).
+
 ### Politiques d'escalade
 Sévérité minimale, modules visés, paliers différés (après N minutes), canal, destinataires, langue et notification du rétablissement.
 

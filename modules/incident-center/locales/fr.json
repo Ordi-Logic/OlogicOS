@@ -29,7 +29,7 @@
   "timeline": {
     "confirmed": "Confirmé après {{n}} détections consécutives",
     "created": "Incident créé", "occurrence": "Nouvelle occurrence", "severity": "Sévérité relevée", "correlated": "Rattaché à un incident parent", "parent_resolved": "Incident parent résolu : escalade reprise",
-    "notified": "Notification envoyée", "escalated": "Escalade", "acknowledged": "Acquitté", "note": "Note", "snoozed": "Mis en sourdine", "maintenance": "Supprimé par une maintenance",
+    "notified": "Notification envoyée", "escalated": "Escalade", "acknowledged": "Acquitté", "note": "Note", "snoozed": "Mis en sourdine", "maintenance": "Supprimé par une maintenance", "transient": "En sourdine : redémarrage ou mise à jour en cours",
     "reopened": "Rouvert", "resolved": "Résolu", "how": { "auto_resolved": "rétablissement détecté", "auto_expired": "expiré (plus revu)", "manual": "résolution manuelle" }, "ok": "succès", "failed": "échec"
   },
   "maintenance": {

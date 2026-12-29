@@ -28,6 +28,9 @@ const ALERT_TYPES = {
   'windows.vm.stopped': { stem: 'vm', state: 'stopped', severity: 'critical' },
 };
 
+/** Rétablissements dont le nom ne porte pas le `stem` de l'alerte qu'ils referment. */
+const RECOVERY_TYPES = { 'system-health.recovered': 'threshold' };
+
 export const SEVERITY_RANK = { info: 0, warning: 1, critical: 2 };
 
 const clean = (v, max = 128) => String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
@@ -74,6 +77,7 @@ export function classify(ev) {
     const { stem, state, severity } = ALERT_TYPES[type];
     return { kind: 'alert', ruleKey: stem, severity, entityId, state };
   }
+  if (Object.hasOwn(RECOVERY_TYPES, type)) return { kind: 'recovery', ruleKey: RECOVERY_TYPES[type], entityId, severity: 'info' };
   const parsed = parseName(mod === 'core' ? name.replace(/^(job|integration)\./, '$1-') : name);
   const bus = String(ev.severity ?? 'info');
   if (parsed?.kind === 'recovery') return { kind: 'recovery', ruleKey: parsed.stem, entityId, severity: 'info' };

@@ -178,7 +178,7 @@ describe('locales & conformité', () => {
   it('les clés dynamiques existent (sévérités, statuts, chronologie, jours, erreurs serveur)', () => {
     for (const k of ['critical', 'warning', 'info']) expect(fr.severity).toHaveProperty(k);
     for (const k of ['open', 'acknowledged', 'suppressed', 'resolved', 'correlated']) expect(fr.status).toHaveProperty(k);
-    for (const k of ['created', 'occurrence', 'severity', 'correlated', 'parent_resolved', 'notified', 'escalated', 'acknowledged', 'note', 'snoozed', 'maintenance', 'reopened', 'resolved']) expect(fr.timeline).toHaveProperty(k);
+    for (const k of ['created', 'occurrence', 'severity', 'correlated', 'parent_resolved', 'notified', 'escalated', 'acknowledged', 'note', 'snoozed', 'maintenance', 'transient', 'reopened', 'resolved']) expect(fr.timeline).toHaveProperty(k);
     for (const k of ['active', 'scheduled', 'ended', 'disabled']) expect(fr.maintenance.state).toHaveProperty(k);
     for (const k of ['incident_not_found', 'incident_not_active', 'invalid_maintenance', 'invalid_policy', 'maintenance_not_found', 'policy_not_found', 'no_diagnostics', 'copilot_unavailable']) expect(fr.errors).toHaveProperty(k);
     expect(Object.keys(fr.maintenance.day)).toHaveLength(7);

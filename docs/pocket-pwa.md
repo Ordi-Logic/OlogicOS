@@ -11,7 +11,7 @@
 `useViewportMode()` (`src/hooks`) : `< 768 px` → Pocket, de même qu'un téléphone tactile tenu en paysage (petit côté d'écran < 500 px) ; les tablettes et écrans plus grands → bureau inchangé. Le mode se force (Auto · Mobile / Pocket · Bureau Desktop) depuis le menu profil ou l'onglet *Système* (préférence de l'appareil, `localStorage ologicos.viewport`).
 
 ## Onglets Pocket
-1. **Pocket** — incidents ouverts avec **Ack** (bouton ou glissement vers la droite), actions rapides, widgets du bureau actif sur une colonne.
+1. **Pocket** — incidents ouverts avec **Ack** (bouton ou glissement vers la droite) et détail au toucher, actions rapides, widgets du bureau actif sur une colonne.
 2. **Modules** — lanceur par famille, Workspace en plein écran.
 3. **Co-Pilote IA** — Workspace du module déclarant `ui.pocket.chat` (puces de commandes, dictée vocale si le navigateur la supporte, cartes d'approbation larges).
 4. **Système** — profil, sections des paramètres système (admin), applications du cœur (instances, événements, coffre, utilisateurs, clés MCP, à propos), mode d'affichage, installation, déconnexion.
@@ -44,6 +44,6 @@ Le cœur ne connaît aucun module : tout passe par le manifeste.
   "quickActions": [ { "id": "reboot", "tool": "mon_module_reboot", "label": "pocket.reboot", "icon": "play", "args": { }, "confirm": true } ]
 } }
 ```
-- `incidents.list` : `GET` relatif à `/api/modules/<id>` renvoyant `[{ id, title, severity: info|warning|error|critical, status, contextLine? }]` ; `incidents.ack` : `POST` avec le jeton `:id` (réservé admin/operator côté module).
+- `incidents.list` : `GET` relatif à `/api/modules/<id>` renvoyant `[{ id, title, severity: info|warning|error|critical, status, contextLine? }]` ; `incidents.ack` : `POST` avec le jeton `:id` (réservé admin/operator côté module). Toucher un incident ouvre le Workspace du module (s'il en a un) avec l'`id` dans le `prompt` de `useWorkspaceHandoff`.
 - `quickActions[].tool` doit être un outil MCP **déclaré** du module (sinon le manifeste est refusé). Le navigateur n'envoie que `moduleId` + `actionId` à `POST /api/pocket/actions` : outil et arguments sont lus dans le manifeste, rôle admin/operator, confirmation (`confirmed: true`) exigée pour un outil `destructive: true` ou une action `confirm`, exécution via le runtime MCP (audit des outils non lecture seule). Sans `instanceId`, la première instance activée est utilisée. Les arguments fixes ne doivent contenir aucun secret.
 - Dans un Workspace, `useIsPocket()` (`@ologicos/sdk`) indique la vue mobile (tiroirs, cibles tactiles).

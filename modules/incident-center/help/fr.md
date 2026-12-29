@@ -11,6 +11,7 @@ Le **Centre d'incidents** est la console de supervision : il regroupe les alerte
 - En-tête : temps moyen de résolution, incidents ouverts et corrélés.
 - Filtres par sévérité, module et statut.
 - Actions : **Acquitter** (stoppe l'escalade), **Marquer résolu**, **Sourdine** 1, 4 ou 24 h, notes d'intervention.
+- Sur mobile, touchez un incident actif de l'accueil pour ouvrir son détail ; « Tous les incidents » revient à la liste.
 - Détail : chronologie, métriques et seuils, erreur technique, impact topologique.
 - Analyse Co-Pilote IA : cause probable et vérifications suggérées. Aucune action n'est exécutée automatiquement.
 - Les anomalies **en observation** ne sont pas encore confirmées : ni incident ni notification.

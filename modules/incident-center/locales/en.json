@@ -24,7 +24,7 @@
   },
   "filters": { "severity": "Severity", "module": "Module", "status": "Status", "allSeverities": "All severities", "allModules": "All modules", "allStatuses": "All statuses", "open": "Open", "acknowledged": "Acknowledged", "correlated": "Correlated" },
   "observing": { "title": "Anomalies under observation ({{n}})", "hint": "Detected but unconfirmed anomalies: no incident or notification until the required number of consecutive detections is reached. A recovery clears them.", "confirmsIn": "confirms in {{n}} s" },
-  "incidents": { "empty": "No active incident.", "select": "Select an incident to see its details.", "children_one": "{{count}} child", "children_other": "{{count}} children" },
+  "incidents": { "back": "← All incidents", "empty": "No active incident.", "select": "Select an incident to see its details.", "children_one": "{{count}} child", "children_other": "{{count}} children" },
   "detail": { "notePlaceholder": "Intervention note", "children": "Correlated child incidents", "timeline": "Timeline" },
   "timeline": {
     "confirmed": "Confirmed after {{n}} consecutive detections",

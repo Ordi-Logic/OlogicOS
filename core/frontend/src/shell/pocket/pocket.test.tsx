@@ -6,6 +6,9 @@ import '../../i18n';
 import { useAuth } from '../../auth/session';
 import { IncidentBanner } from './tabs/IncidentBanner';
 import { BottomTabBar } from './BottomTabBar';
+import { useWindows } from '../../store/windows';
+
+vi.mock('../../registry', () => ({ getModuleUi: () => ({ Workspace: () => null }) }));
 
 const calls: { url: string; method: string }[] = [];
 const modules = [{ id: 'inc', status: 'loaded', version: '1', error: null, manifest: { id: 'inc', name: 'Inc', ui: { pocket: { incidents: { list: '/incidents?status=open', ack: '/incidents/:id/ack' } } } } }];
@@ -30,6 +33,12 @@ describe('Pocket', () => {
     expect(rows[0]).toHaveTextContent(/Disque plein|Disk full/);
     await userEvent.click(screen.getAllByRole('button', { name: /Acquitter|Acknowledge/ })[0]!);
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/modules/inc/incidents/a1/ack')).toBe(true));
+  });
+
+  it('ouvre le détail du module au toucher', async () => {
+    wrap(<IncidentBanner />);
+    await userEvent.click((await screen.findAllByTestId('pocket-incident-open'))[0]!);
+    expect(useWindows.getState().windows).toEqual([expect.objectContaining({ appId: 'workspace', moduleId: 'inc' })]);
   });
 
   it('masque l\'acquittement pour un viewer', async () => {

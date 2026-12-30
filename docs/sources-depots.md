@@ -22,9 +22,11 @@ Les modules `github` et `gitea` prêtent la lecture de leurs dépôts aux module
 | `web-server` | archive (ou sous-dossier), copiée dans la source du site | recopie, rien n'est supprimé |
 | `kubernetes` | un manifeste YAML | simulation puis application |
 
+La référence `@release` suit la dernière release publiée (hors brouillons et préversions) : le cœur la traduit en tag puis en SHA (`repo_no_release` s'il n'y en a pas). Seul `nodejs-pm2` la propose dans son interface.
+
 Mise à jour manuelle uniquement : aucune surveillance des dépôts.
 
 ## Brancher un nouveau module
-1. Déclarer `git:consume` (et `minCoreVersion` ≥ 0.51.0) : `ctx.repositories` et les routes `git/sources|repos|branches` sont fournis.
+1. Déclarer `git:consume` (et `minCoreVersion` ≥ 0.51.0) : `ctx.repositories` et les routes `git/sources|repos|branches|releases` sont fournis.
 2. Interface : `<RepoPicker moduleId="…" />` de `@ologicos/sdk`.
 3. Transmettre `req.currentUser` ou le `principal` MCP à la liaison ; `null` seulement pour relire une liaison enregistrée.

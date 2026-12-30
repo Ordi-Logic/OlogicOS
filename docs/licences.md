@@ -2,7 +2,7 @@
 
 > Réservé aux mainteneurs : `scripts-private/` est un sous-module git **privé** (`Ordi-Logic/OlogicOS-scripts-private`). Les contributeurs clonent sans `--recursive` ; le sous-module reste vide sans accès.
 
-Clés signées Ed25519, vérifiées **100 % hors ligne** : les droits ne dépendent d'aucun serveur. L'instance s'[annonce en ligne](#annonce-en-ligne) au démarrage, sans effet sur les droits.
+Clés signées Ed25519, vérifiées **100 % hors ligne** : les droits ne dépendent d'aucun serveur. L'instance s'[annonce en ligne](#annonce-en-ligne) au démarrage puis chaque jour ; la réponse peut lui remettre une clé signée.
 
 ## Éditeur (Ordi-Logic)
 ```bash
@@ -17,9 +17,9 @@ Options : `--features a,b,c`, `--support-months N`, `--key <pem>` (ou `OLOGIC_LI
 Sauvegardez la clé privée **hors dépôt** : la perdre ou la régénérer (`--force`) invalide toutes les licences émises. Rotation : publier une version avec la nouvelle clé publique puis ré-émettre les licences.
 
 ## Annonce en ligne
-Prépare un futur mode de licence en ligne. Chaque base a un **identifiant unique** (UUID, document `_id: 'instance'` de `system_settings`), créé au premier démarrage. Il suit la base (sauvegarde, restauration, bascule vers un maître secondaire) : une copie de la base porte le même identifiant. Il est affiché dans **Paramètres système → Licence & Édition** avec le résultat du dernier envoi.
+Permet de remettre une licence à distance. Chaque base a un **identifiant unique** (UUID, document `_id: 'instance'` de `system_settings`), créé au premier démarrage. Il suit la base (sauvegarde, restauration, bascule vers un maître secondaire) : une copie de la base porte le même identifiant. Il est affiché dans **Paramètres système → Licence & Édition** avec le résultat du dernier envoi.
 
-À chaque démarrage, `POST https://licensing.ordilogic.ca/api/v1/instances/checkin` :
+Au démarrage puis toutes les 24 h, `POST https://licensing.ordilogic.ca/api/v1/instances/checkin` :
 ```json
 {
   "schema": 1,
@@ -34,8 +34,8 @@ Prépare un futur mode de licence en ligne. Chaque base a un **identifiant uniqu
 - `product` identifie le produit (`ologicos`), pour un service de licences commun à plusieurs produits.
 - `license` vaut `null` sans clé enregistrée ; une clé expirée est transmise. Une clé illisible est transmise avec ses autres champs à `null` et `state: "community"`.
 - Ni nom d'hôte, ni courriel, ni liste de modules (le serveur voit toutefois l'adresse IP publique de la connexion). En conteneur, processeur et mémoire sont ceux de l'hôte.
-- Côté serveur : répondre `2xx` suffit, le corps est ignoré. Les redirections sont refusées.
-- Échec : reprises à 1, 5 puis 30 minutes, puis abandon jusqu'au prochain démarrage. Le démarrage n'est jamais retardé et **rien n'est écrit dans le journal** ; le dernier résultat reste visible dans Paramètres système.
+- Réponse : `2xx` suffit. Un `200 {"license": "OLOGIC-V1.…"}` remet une clé (attribuée dans OlogicLicensing, page **Instances**) : elle est vérifiée comme une saisie manuelle et appliquée seulement si sa date d'émission est postérieure à celle de la clé en place. Une clé refusée ou expirée est ignorée. L'activation est inscrite au journal d'audit. Une clé retirée avec **Désactiver** revient à l'annonce suivante tant qu'elle reste attribuée. Les redirections sont refusées.
+- Échec : reprises à 1, 5 puis 30 minutes, puis abandon jusqu'à l'envoi suivant. Le démarrage n'est jamais retardé et **rien n'est écrit dans le journal** ; le dernier résultat reste visible dans Paramètres système.
 - Désactivation : `OLOGICOS_LICENSING=off` (l'identifiant reste créé, rien n'est envoyé).
 - Un satellite ou un maître en veille n'envoie rien.
 

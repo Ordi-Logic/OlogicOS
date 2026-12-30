@@ -1440,7 +1440,7 @@
       "status": "État de la licence",
       "statusHint": "Licence signée vérifiée hors ligne : les droits ne dépendent d'aucun serveur.",
       "identityTitle": "Identifiant de l'instance",
-      "identityHint": "À chaque démarrage, l'instance s'annonce à licensing.ordilogic.ca : identifiant, version, type d'installation, processeur, mémoire et clé de licence. OLOGICOS_LICENSING=off désactive l'envoi.",
+      "identityHint": "Au démarrage puis chaque jour, l'instance s'annonce à licensing.ordilogic.ca : identifiant, version, type d'installation, processeur, mémoire et clé de licence. Une licence attribuée par Ordi-Logic est appliquée à la réception. OLOGICOS_LICENSING=off désactive l'envoi.",
       "copyId": "Copier",
       "copiedId": "Copié",
       "checkinOff": "Annonce en ligne désactivée.",
@@ -1742,6 +1742,11 @@
     }
   },
   "repoPicker": {
+    "follow": "Suivre",
+    "release": "Release",
+    "latestRelease": "Dernière release",
+    "prerelease": "préversion",
+    "noRelease": "Aucune release publiée",
     "source": "Instance Git",
     "repo": "Dépôt",
     "branch": "Branche",
@@ -1752,6 +1757,8 @@
     "truncated": "Liste tronquée : limitez le périmètre de l’instance.",
     "none": "Aucune instance GitHub ou Gitea disponible.",
     "errors": {
+      "repo_no_release": "Ce dépôt n'a aucune release publiée",
+      "repo_releases_unsupported": "Ce module de dépôts ne gère pas les releases : mettez-le à jour",
       "repo_source_not_found": "Instance de dépôts introuvable ou non autorisée",
       "repo_not_found": "Dépôt introuvable",
       "repo_auth": "Jeton refusé ou droits insuffisants",

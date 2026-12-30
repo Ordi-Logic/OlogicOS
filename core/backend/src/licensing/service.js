@@ -130,6 +130,17 @@ export function createLicenseService({ repo, countActiveInstances, publicKey, no
     return getStatus();
   }
 
+  /**
+   * Clé reçue du service de licences : mêmes contrôles qu'une saisie manuelle, et seulement si elle est plus récente
+   * que la clé en place. Retourne l'état obtenu, ou `null` si la clé est écartée.
+   */
+  async function receive(key) {
+    let p;
+    try { p = check(key); } catch { return null; }
+    if (payload && Date.parse(p.issuedAt) <= Date.parse(payload.issuedAt)) return null;
+    return activate(key, null);
+  }
+
   async function deactivate() {
     await repo.clear();
     apply(null);
@@ -137,7 +148,7 @@ export function createLicenseService({ repo, countActiveInstances, publicKey, no
   }
 
   return {
-    load, getStatus, hasFeature, canAddInstance, refreshCount, inspect, activate, deactivate, touch,
+    load, getStatus, hasFeature, canAddInstance, refreshCount, inspect, activate, receive, deactivate, touch,
     /** Abonnement aux transitions d'état : fn(status, previousState). */
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Façade lecture seule exposée aux modules (permission `license:read`). */

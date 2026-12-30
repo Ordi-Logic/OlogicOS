@@ -315,6 +315,16 @@ ensure_smbclient() {
   warn "smbclient absent : les stockages SMB du gestionnaire de fichiers resteront indisponibles (paquet smbclient)."
 }
 
+# ---------------------------------------------------------------- ipmitool (facultatif)
+# Seul IPMI over LAN (module Server OOB) en a besoin : son absence n'arrête jamais l'installation.
+ensure_ipmitool() {
+  have ipmitool && return 0
+  if [[ $DRY_RUN -eq 0 && $EUID -eq 0 ]] && have apt-get; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ipmitool </dev/null >/dev/null 2>&1 && { ok "ipmitool installé"; return 0; }
+  fi
+  warn "ipmitool absent : les commandes IPMI du module Server OOB resteront indisponibles (paquet ipmitool)."
+}
+
 # ---------------------------------------------------------------- Outils MongoDB (facultatif)
 # mongodump / mongorestore : sauvegardes du module MongoDB. Leur absence n'arrête jamais l'installation.
 ensure_mongo_tools() {
@@ -961,6 +971,7 @@ main() {
     if [[ $MODE == pm2 ]]; then ensure_pm2; fi
     if [[ $ROLE == master ]]; then ensure_mongo; fi
     ensure_smbclient
+    ensure_ipmitool
     if [[ $ROLE != satellite ]]; then ensure_mongo_tools; fi
   fi
 

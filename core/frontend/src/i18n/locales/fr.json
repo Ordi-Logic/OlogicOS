@@ -1741,6 +1741,25 @@
       }
     }
   },
+  "repoPicker": {
+    "source": "Instance Git",
+    "repo": "Dépôt",
+    "branch": "Branche",
+    "choose": "Choisir…",
+    "loading": "Chargement…",
+    "defaultBranch": "Branche par défaut",
+    "defaultBranchNamed": "Par défaut ({{name}})",
+    "truncated": "Liste tronquée : limitez le périmètre de l’instance.",
+    "none": "Aucune instance GitHub ou Gitea disponible.",
+    "errors": {
+      "repo_source_not_found": "Instance de dépôts introuvable ou non autorisée",
+      "repo_not_found": "Dépôt introuvable",
+      "repo_auth": "Jeton refusé ou droits insuffisants",
+      "repo_rate_limit": "Limite de requêtes atteinte : réessayez plus tard",
+      "repo_unreachable": "Serveur de dépôts injoignable",
+      "repo_unavailable_on_satellite": "Indisponible sur un satellite"
+    }
+  },
   "integrationPicker": {
     "none": "aucune instance configurée (Paramètres système → Connecteurs & Intégrations).",
     "default": "Instance par défaut de la catégorie"

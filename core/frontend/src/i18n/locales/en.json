@@ -1741,6 +1741,25 @@
       }
     }
   },
+  "repoPicker": {
+    "source": "Git instance",
+    "repo": "Repository",
+    "branch": "Branch",
+    "choose": "Choose…",
+    "loading": "Loading…",
+    "defaultBranch": "Default branch",
+    "defaultBranchNamed": "Default ({{name}})",
+    "truncated": "Truncated list: narrow the instance scope.",
+    "none": "No GitHub or Gitea instance available.",
+    "errors": {
+      "repo_source_not_found": "Repository instance not found or not allowed",
+      "repo_not_found": "Repository not found",
+      "repo_auth": "Token rejected or insufficient rights",
+      "repo_rate_limit": "Request limit reached: try again later",
+      "repo_unreachable": "Repository server unreachable",
+      "repo_unavailable_on_satellite": "Not available on a satellite"
+    }
+  },
   "integrationPicker": {
     "none": "no instance configured (System settings → Connectors & Integrations).",
     "default": "Category default instance"

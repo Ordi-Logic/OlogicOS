@@ -457,5 +457,54 @@
         }
       ]
     }
+  },
+  {
+    "id": "it-tools",
+    "name": {
+      "fr": "IT-Tools (application web)",
+      "en": "IT-Tools (web app)"
+    },
+    "description": {
+      "fr": "Application web open source d'utilitaires pour développeurs, distincte du module Boîte à Outils TI.",
+      "en": "Open-source web app of developer utilities, separate from the IT Toolbox module."
+    },
+    "icon": "sliders",
+    "category": "tools",
+    "recipe": {
+      "docker": {
+        "image": "corentinth/it-tools",
+        "tag": "2024.10.22-7ca5933",
+        "ports": [
+          {
+            "container": 80,
+            "key": "port"
+          }
+        ],
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 60
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port web",
+            "en": "Web port"
+          },
+          "default": 8082,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "lxc": {
+        "cores": 1,
+        "memoryMiB": 512,
+        "diskGiB": 8
+      },
+      "url": "http://{{host}}:{{param.port}}"
+    }
   }
 ]

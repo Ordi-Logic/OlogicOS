@@ -388,57 +388,6 @@
     }
   },
   {
-    "moduleId": "it-tools",
-    "edition": "homelab",
-    "singleton": true,
-    "icon": "sliders",
-    "category": "tools",
-    "name": {
-      "fr": "Boîte à Outils TI",
-      "en": "IT Toolbox"
-    },
-    "description": {
-      "fr": "Utilitaires réseau, sécurité et développement, sans aucun service tiers",
-      "en": "Network, security and developer utilities, with no third-party service"
-    },
-    "deploy": {
-      "docker": {
-        "image": "corentinth/it-tools",
-        "tag": "2024.10.22-7ca5933",
-        "ports": [
-          {
-            "container": 80,
-            "key": "port"
-          }
-        ],
-        "ready": {
-          "type": "tcp",
-          "portKey": "port",
-          "timeoutSec": 60
-        }
-      },
-      "params": [
-        {
-          "key": "port",
-          "type": "number",
-          "label": {
-            "fr": "Port web",
-            "en": "Web port"
-          },
-          "default": 8082,
-          "min": 1,
-          "max": 65535
-        }
-      ],
-      "lxc": {
-        "cores": 1,
-        "memoryMiB": 512,
-        "diskGiB": 8
-      },
-      "url": "http://{{host}}:{{param.port}}"
-    }
-  },
-  {
     "moduleId": "jellyfin",
     "edition": "homelab",
     "singleton": false,

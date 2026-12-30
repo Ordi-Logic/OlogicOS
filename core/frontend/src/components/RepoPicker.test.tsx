@@ -26,6 +26,20 @@ describe('RepoPicker', () => {
     expect(onChange).toHaveBeenLastCalledWith({ source: 'gitea:i1', repo: 'o/r', ref: 'dev' });
   });
 
+  it('releases : « dernière release » ou un tag précis', async () => {
+    stub({ ...DATA, releases: { releases: [{ tag: 'v1.0', name: '', prerelease: false }] } });
+    const onChange = vi.fn();
+    const value = { source: 'gitea:i1', repo: 'o/r', ref: '' };
+    const { rerender } = render(<RepoPicker moduleId="demo" releases value={value} onChange={onChange} />);
+    await screen.findByRole('option', { name: 'dev' });
+    fireEvent.change(screen.getByTestId('repo-mode'), { target: { value: 'release' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...value, ref: '@release' });
+    rerender(<RepoPicker moduleId="demo" releases value={{ ...value, ref: '@release' }} onChange={onChange} />);
+    await screen.findByRole('option', { name: 'v1.0' });
+    fireEvent.change(screen.getByTestId('repo-release'), { target: { value: 'v1.0' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...value, ref: 'v1.0' });
+  });
+
   it('sans instance disponible : message au lieu des listes', async () => {
     stub({ sources: { sources: [] } });
     render(<RepoPicker moduleId="demo" value={{ source: '', repo: '', ref: '' }} onChange={() => {}} />);

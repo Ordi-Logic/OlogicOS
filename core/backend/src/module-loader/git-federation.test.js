@@ -16,6 +16,8 @@ function setup() {
   const provider = {
     repos: async (id) => ({ repos: [{ fullName: id }] }),
     branches: async () => ({ branches: ['main'] }),
+    latestRelease: async () => ({ tag: 'v2.0.0' }),
+    releases: async () => ({ releases: [{ tag: 'v2.0.0' }] }),
     resolve: async (id, repo, ref) => { seen.push({ id, repo, ref }); return { ref: ref ?? 'main', sha: SHA }; },
     readFile: async () => 'contenu',
     archive: async () => Buffer.alloc(10),
@@ -77,4 +79,14 @@ test('fournisseur incomplet refusé ; satellite : indisponible mais modules touj
   await assert.rejects(unavailableRepositories().resolve('gitea:pub', 'o/r', '', null), { code: 'repo_unavailable_on_satellite' });
   assert.deepEqual(await unavailableRepositories().sources(admin), []);
   assert.equal(delegable({ permissions: ['git:provide', 'git:consume'] }).ok, true);
+});
+
+test('@release : dernière release traduite en tag puis en commit', async () => {
+  const { repos, provider, seen } = setup();
+  assert.deepEqual(await repos.resolve('gitea:pub', 'o/r', '@release', admin), { ref: '@release', tag: 'v2.0.0', sha: SHA });
+  assert.equal(seen.at(-1).ref, 'v2.0.0');
+  provider.latestRelease = async () => { throw Object.assign(new Error('x'), { code: 'NO_RELEASE' }); };
+  await assert.rejects(repos.resolve('gitea:pub', 'o/r', '@release', admin), { code: 'repo_no_release' });
+  delete provider.releases;
+  await assert.rejects(repos.releases('gitea:pub', 'o/r', admin), { code: 'repo_releases_unsupported' });
 });

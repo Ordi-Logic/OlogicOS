@@ -12,10 +12,13 @@ const SOURCE_REF = /^([a-z][a-z0-9-]{1,31}):([A-Za-z0-9_-]{1,64})$/;
 const REPO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 const GIT_REF = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/;
 const SHA = /^[0-9a-f]{40}$/;
+/** Référence « dernière release publiée » : `@` est refusé dans un nom de référence, aucune confusion possible. */
+export const LATEST_RELEASE = '@release';
 
 const STATUS = {
   repo_source_not_found: 404, repo_not_found: 404, repo_invalid: 400, repo_invalid_ref: 400, repo_invalid_path: 400,
   repo_forbidden: 403, repo_auth: 409, repo_rate_limit: 429, repo_too_large: 413, repo_unreachable: 502, repo_unavailable_on_satellite: 409,
+  repo_no_release: 404, repo_releases_unsupported: 409,
 };
 
 export class RepositoryError extends Error {
@@ -27,6 +30,7 @@ const fail = (code) => { throw new RepositoryError(code); };
 function toRepositoryError(e) {
   if (e instanceof RepositoryError) return e;
   const code = String(e?.code ?? '');
+  if (code === 'NO_RELEASE') return new RepositoryError('repo_no_release');
   if (code === 'NOT_FOUND') return new RepositoryError('repo_not_found');
   if (['AUTH', 'FORBIDDEN', 'SSO_REQUIRED', 'ORG_TOKEN_POLICY'].includes(code)) return new RepositoryError('repo_auth');
   if (code === 'RATE_LIMIT') return new RepositoryError('repo_rate_limit');
@@ -106,10 +110,23 @@ export function createGitFederation({ registry, listInstances }) {
       const full = repoName(repo);
       return call(() => t.provider.branches(t.instanceId, full));
     },
-    /** Branche, tag ou SHA (vide : branche par défaut) → { ref, sha }. */
+    /** { releases: [{ tag, name, prerelease, publishedAt }] } : releases publiées, brouillons exclus. */
+    async releases(ref, repo, principal) {
+      const t = await target(ref, principal);
+      const full = repoName(repo);
+      if (typeof t.provider.releases !== 'function') return fail('repo_releases_unsupported');
+      return call(() => t.provider.releases(t.instanceId, full));
+    },
+    /** Branche, tag ou SHA (vide : branche par défaut) → { ref, sha } ; `@release` → { ref: '@release', tag, sha }. */
     async resolve(ref, repo, name, principal) {
       const t = await target(ref, principal);
       const full = repoName(repo);
+      if (name === LATEST_RELEASE) {
+        if (typeof t.provider.latestRelease !== 'function') return fail('repo_releases_unsupported');
+        const tag = gitRef((await call(() => t.provider.latestRelease(t.instanceId, full))).tag);
+        const { sha } = await call(() => t.provider.resolve(t.instanceId, full, tag));
+        return { ref: LATEST_RELEASE, tag, sha };
+      }
       const wanted = name === undefined || name === null || name === '' ? null : gitRef(name);
       return call(() => t.provider.resolve(t.instanceId, full, wanted));
     },
@@ -142,7 +159,7 @@ export function createGitFederation({ registry, listInstances }) {
 /** Sur un satellite, les sources de dépôts restent sur la console maître. */
 export function unavailableRepositories() {
   const refuse = async () => fail('repo_unavailable_on_satellite');
-  return { sources: async () => [], repos: refuse, branches: refuse, resolve: refuse, readFile: refuse, archive: refuse };
+  return { sources: async () => [], repos: refuse, branches: refuse, releases: refuse, resolve: refuse, readFile: refuse, archive: refuse };
 }
 
 /** Routes communes des modules consommateurs (`/api/modules/<id>/git/*`) : le sélecteur de dépôt de l'interface les utilise. */
@@ -154,4 +171,6 @@ export function mountRepositoryRoutes(router, repositories) {
   router.get('/git/repos', { ...act, ...query({ source }) }, async (req) => repositories.repos(req.query.source, req.currentUser));
   router.get('/git/branches', { ...act, ...query({ source, repo: { type: 'string', maxLength: 141 } }) },
     async (req) => repositories.branches(req.query.source, req.query.repo, req.currentUser));
+  router.get('/git/releases', { ...act, ...query({ source, repo: { type: 'string', maxLength: 141 } }) },
+    async (req) => repositories.releases(req.query.source, req.query.repo, req.currentUser));
 }

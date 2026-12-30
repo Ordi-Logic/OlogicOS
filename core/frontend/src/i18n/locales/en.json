@@ -1742,6 +1742,11 @@
     }
   },
   "repoPicker": {
+    "follow": "Track",
+    "release": "Release",
+    "latestRelease": "Latest release",
+    "prerelease": "pre-release",
+    "noRelease": "No published release",
     "source": "Git instance",
     "repo": "Repository",
     "branch": "Branch",
@@ -1752,6 +1757,8 @@
     "truncated": "Truncated list: narrow the instance scope.",
     "none": "No GitHub or Gitea instance available.",
     "errors": {
+      "repo_no_release": "This repository has no published release",
+      "repo_releases_unsupported": "This repository module does not support releases: update it",
       "repo_source_not_found": "Repository instance not found or not allowed",
       "repo_not_found": "Repository not found",
       "repo_auth": "Token rejected or insufficient rights",

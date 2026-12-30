@@ -1742,6 +1742,11 @@
     }
   },
   "repoPicker": {
+    "follow": "Suivre",
+    "release": "Release",
+    "latestRelease": "Dernière release",
+    "prerelease": "préversion",
+    "noRelease": "Aucune release publiée",
     "source": "Instance Git",
     "repo": "Dépôt",
     "branch": "Branche",
@@ -1752,6 +1757,8 @@
     "truncated": "Liste tronquée : limitez le périmètre de l’instance.",
     "none": "Aucune instance GitHub ou Gitea disponible.",
     "errors": {
+      "repo_no_release": "Ce dépôt n'a aucune release publiée",
+      "repo_releases_unsupported": "Ce module de dépôts ne gère pas les releases : mettez-le à jour",
       "repo_source_not_found": "Instance de dépôts introuvable ou non autorisée",
       "repo_not_found": "Dépôt introuvable",
       "repo_auth": "Jeton refusé ou droits insuffisants",

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -7,6 +8,8 @@ import { loadConfig } from '../config/env.js';
 import { createMemoryInstanceIdentityRepo } from '../repos/instance-identity.js';
 import { createMemoryLicenseRepo } from '../repos/license.js';
 import { CHECKIN_URL, createCheckinService } from './checkin.js';
+import { b64urlEncode, KEY_PREFIX, signingInput } from './format.js';
+import { createLicenseService } from './service.js';
 
 const KEY = 'OLOGIC-V1.secretpayload.secretsignature';
 const community = { getStatus: () => ({ licenseId: null, licensedTier: null, state: 'community', expiresAt: null }) };
@@ -104,4 +107,55 @@ test('arrêt : la requête en cours est abandonnée et rien n’est plus écrit'
   svc.stop();
   await done;
   assert.equal((await repo.ensure()).lastResult, undefined);
+});
+
+const signed = (privateKey, o = {}) => {
+  const body = b64urlEncode(JSON.stringify({
+    licenseId: randomUUID(), licensedTo: 'Client', tier: 'pro', maxInstances: 25, features: [],
+    issuedAt: '2026-01-01T00:00:00.000Z', expiresAt: null, supportUntil: null, ...o,
+  }));
+  return `${KEY_PREFIX}.${body}.${b64urlEncode(sign(null, signingInput(body), privateKey))}`;
+};
+
+test('clé reçue en réponse : appliquée si valable et plus récente, sinon la clé en place reste', async (t) => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  let reply = null;
+  const { url } = await fakeServer(t, (_q, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(reply));
+  const licenseRepo = createMemoryLicenseRepo();
+  const license = createLicenseService({ repo: licenseRepo, countActiveInstances: async () => 0, publicKey });
+  await license.load();
+  const audits = [];
+  const repo = createMemoryInstanceIdentityRepo();
+  const receive = async (body) => {
+    reply = body;
+    const svc = make({ repo, licenseRepo, license, url, audit: (...a) => audits.push(a) });
+    await svc.start();
+    svc.stop();
+    assert.equal((await repo.ensure()).lastResult, 'OK');
+    return (await licenseRepo.get())?.key ?? null;
+  };
+  const current = signed(privateKey, { issuedAt: '2026-06-01T00:00:00.000Z' });
+
+  assert.equal(await receive('pas du JSON'), null);
+  assert.equal(await receive(JSON.stringify({ license: signed(generateKeyPairSync('ed25519').privateKey) })), null);
+  assert.equal(await receive(JSON.stringify({ license: current })), current);
+  assert.equal(license.getStatus().edition, 'pro');
+  assert.equal(await receive(JSON.stringify({ license: signed(privateKey) })), current); // plus ancienne
+  assert.equal(await receive(JSON.stringify({ license: signed(privateKey, { issuedAt: '2026-07-01T00:00:00.000Z', expiresAt: '2026-07-02T00:00:00.000Z' }) })), current); // expirée
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0][1], 'license.activate');
+});
+
+test('envoi quotidien après celui du démarrage, jusqu’à l’arrêt', async (t) => {
+  const { url, bodies } = await fakeServer(t, ok);
+  const svc = make({ url, everyMs: 10 });
+  t.after(() => svc.stop());
+  await svc.start();
+  for (let i = 0; i < 100 && bodies.length < 3; i++) await sleep(10);
+  assert.ok(bodies.length >= 3);
+  svc.stop();
+  await sleep(30);
+  const sent = bodies.length;
+  await sleep(40);
+  assert.equal(bodies.length, sent);
 });

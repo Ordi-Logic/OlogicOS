@@ -243,7 +243,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.addHook('onClose', async () => clearInterval(daily));
       // Annonce en ligne : démarrée par le lanceur seulement (jamais par un serveur de test).
       if (repos.instanceIdentity) {
-        checkin = createCheckinService({ repo: repos.instanceIdentity, licenseRepo: repos.license, license, config });
+        checkin = createCheckinService({ repo: repos.instanceIdentity, licenseRepo: repos.license, license, config, audit: app.audit });
         app.decorate('licensingCheckin', checkin);
         app.addHook('onClose', async () => checkin.stop());
       }

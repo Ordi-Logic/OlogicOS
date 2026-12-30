@@ -1440,7 +1440,7 @@
       "status": "License status",
       "statusHint": "Signed license verified offline: your entitlements do not depend on any server.",
       "identityTitle": "Instance identifier",
-      "identityHint": "At each startup the instance reports to licensing.ordilogic.ca: identifier, version, installation type, processor, memory and license key. OLOGICOS_LICENSING=off disables it.",
+      "identityHint": "At startup and then daily, the instance reports to licensing.ordilogic.ca: identifier, version, installation type, processor, memory and license key. A license assigned by Ordi-Logic is applied when received. OLOGICOS_LICENSING=off disables it.",
       "copyId": "Copy",
       "copiedId": "Copied",
       "checkinOff": "Online reporting is disabled.",

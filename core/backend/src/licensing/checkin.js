@@ -6,6 +6,7 @@ export const CHECKIN_URL = 'https://licensing.ordilogic.ca/api/v1/instances/chec
 /** Identifiant stable du produit : le service de licences en sert plusieurs. */
 export const PRODUCT = 'ologicos';
 export const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 30 * 60_000];
+const EVERY_MS = 24 * 3_600_000;
 const TIMEOUT_MS = 10_000;
 
 function hardwareInfo() {
@@ -14,20 +15,23 @@ function hardwareInfo() {
 }
 
 /**
- * Annonce de l'instance au service de licences, à chaque démarrage (docs/licences.md). N'accorde aucun droit :
- * la réponse n'est pas lue, un échec n'a aucun effet sur le serveur
- * et rien n'est écrit dans le journal (seul le dernier résultat est conservé, pour l'interface).
+ * Annonce de l'instance au service de licences, au démarrage puis chaque jour (docs/licences.md). La réponse peut
+ * porter une clé de licence, vérifiée comme une saisie manuelle : les droits ne dépendent que de la clé signée.
+ * Un échec n'a aucun effet sur le serveur et rien n'est écrit dans le journal (seul le dernier résultat est
+ * conservé, pour l'interface).
  *
  * @param {object} o
  * @param {{ensure:()=>Promise<object>, saveResult:(r:object)=>Promise<void>}} o.repo  identité de l'instance
  * @param {{get:()=>Promise<object|null>}} o.licenseRepo
- * @param {{getStatus:()=>object}} o.license
+ * @param {{getStatus:()=>object, receive:(key:string)=>Promise<object|null>}} o.license
+ * @param {(req:null, action:string, extra:object)=>void} [o.audit]  journal d'audit
  * @param {{licensingEnabled:boolean, deploymentMode:string}} o.config
- * @param {string} [o.url] @param {typeof fetch} [o.fetchImpl] @param {number[]} [o.retryDelaysMs]  injectables (tests)
+ * @param {string} [o.url] @param {typeof fetch} [o.fetchImpl] @param {number[]} [o.retryDelaysMs] @param {number} [o.everyMs]  injectables (tests)
  */
-export function createCheckinService({ repo, licenseRepo, license, config, url = CHECKIN_URL, fetchImpl = fetch, retryDelaysMs = RETRY_DELAYS_MS, version = readProductVersion() }) {
+export function createCheckinService({ repo, licenseRepo, license, config, url = CHECKIN_URL, fetchImpl = fetch, retryDelaysMs = RETRY_DELAYS_MS, everyMs = EVERY_MS, audit, version = readProductVersion() }) {
   const enabled = config.licensingEnabled !== false;
   let timer = null;
+  let daily = null;
   let stopped = false;
   const abort = new AbortController();
 
@@ -46,6 +50,14 @@ export function createCheckinService({ repo, licenseRepo, license, config, url =
     };
   }
 
+  /** Applique la clé éventuellement jointe à la réponse ; un refus laisse la clé en place. */
+  async function receive(res) {
+    const key = (await res.json().catch(() => null))?.license;
+    if (typeof key !== 'string') return;
+    const st = await license.receive(key).catch(() => null);
+    if (st) audit?.(null, 'license.activate', { target: { type: 'license', id: st.licenseId }, meta: { tier: st.licensedTier, state: st.state } });
+  }
+
   /** Une tentative ; retourne `OK` ou un code générique (jamais le message d'erreur, qui pourrait citer le corps). */
   async function send() {
     try {
@@ -54,7 +66,8 @@ export function createCheckinService({ repo, licenseRepo, license, config, url =
         method: 'POST', headers: { 'content-type': 'application/json' }, body,
         redirect: 'error', signal: AbortSignal.any([abort.signal, AbortSignal.timeout(TIMEOUT_MS)]),
       });
-      await res.body?.cancel().catch(() => {});
+      if (res.status === 200) await receive(res);
+      else await res.body?.cancel().catch(() => {});
       return res.ok ? 'OK' : `HTTP_${res.status}`;
     } catch (e) {
       return e?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK';
@@ -62,6 +75,7 @@ export function createCheckinService({ repo, licenseRepo, license, config, url =
   }
 
   async function attempt(n) {
+    clearTimeout(timer);
     const result = await send();
     if (stopped) return;
     await repo.saveResult({ lastCheckinAt: new Date(), lastResult: result }).catch(() => {});
@@ -75,9 +89,13 @@ export function createCheckinService({ repo, licenseRepo, license, config, url =
     /** Non bloquant pour l'appelant : la promesse (première tentative) n'a pas à être attendue. */
     async start() {
       await repo.ensure().catch(() => {});
-      if (enabled && !stopped) await attempt(0);
+      if (!enabled || stopped) return;
+      clearInterval(daily);
+      daily = setInterval(() => { attempt(0).catch(() => {}); }, everyMs);
+      daily.unref?.();
+      await attempt(0);
     },
-    stop() { stopped = true; clearTimeout(timer); abort.abort(); },
+    stop() { stopped = true; clearTimeout(timer); clearInterval(daily); abort.abort(); },
     /** Vue pour l'interface : identifiant et dernier envoi. */
     async info() {
       const doc = await repo.ensure();

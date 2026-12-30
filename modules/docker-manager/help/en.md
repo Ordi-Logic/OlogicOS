@@ -28,6 +28,8 @@ List and remove (the name must be retyped for a volume). **Clean up dangling ima
 ### + Deploy
 A container or a Compose stack (validate syntax and ports first). Progress is displayed. Ready-to-use templates are in the **Application catalog**.
 
+**From a repository** (Compose stack tab): when the GitHub or Gitea module has an instance, pick the instance, repository, branch and Compose file path, then **Load file**. The stack stays linked: **Edit**, then **Redeploy from repository** takes the latest file and keeps the variables (manual edits are then replaced). Only the Compose file is read. Access to the source module is required to create the link. Not available for a satellite-managed host.
+
 ### Swarm
 Overview, nodes, services, stacks, secrets, configs and overlay networks. **Form a swarm…** links several instances. Open ports 2377/tcp, 7946/tcp+udp and 4789/udp between hosts. Management is done from a manager.
 

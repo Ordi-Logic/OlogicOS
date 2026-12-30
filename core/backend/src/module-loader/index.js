@@ -21,6 +21,7 @@ import { createFanout } from './fanout.js';
 import { sanitizeRelayAudits } from '../satellites/relay-audit.js';
 import { createSshFederation } from './ssh-federation.js';
 import { createDbFederation } from './db-federation.js';
+import { createGitFederation, unavailableRepositories, mountRepositoryRoutes } from './git-federation.js';
 
 export const SUPPORTED_API_VERSION = 1;
 /** Types d'événements émis par le cœur (catalogue `ctx.catalog`). */
@@ -157,6 +158,8 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
   const validate = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(await readFile(SCHEMA_URL, 'utf8')));
   const log = app.log;
   const usersFacade = users ? createUsersFacade({ users, crypto, groups, groupResolver }) : null;
+  // Partagé entre modules : les fournisseurs s'y enregistrent, les consommateurs le lisent (l'ordre de chargement est indifférent).
+  const gitFederation = !bridges && listInstances ? createGitFederation({ registry, listInstances }) : null;
 
   const found = new Map(); // id → { dir, root }
   const perRoot = {};
@@ -477,6 +480,15 @@ export async function loadModules({ app, modulesDir, registry = new Map(), bus, 
           if (perms.has('docker:federate') && (bridges?.dockerHosts || (listInstances && getInstanceAny))) {
             /** Hôtes Docker déclarés (`federation.docker`) : `list()` sans secret, `resolve(id)` = cible déchiffrée du connecteur `docker` (backend seul). Équivaut à root sur ces hôtes. Sur un satellite : pont, hôtes assignés à ce satellite seulement. */
             ctx.dockerHosts = bridges?.dockerHosts ? bridges.dockerHosts(manifest.id) : createDockerFederation({ registry, listInstances, getInstanceAny });
+          }
+          if (perms.has('git:provide') && (gitFederation || bridges)) {
+            /** Fournit ses dépôts aux autres modules : `register({ repos, branches, resolve, readFile, archive })`, `moduleId` imposé. Sans effet sur un satellite. */
+            ctx.gitProvider = { register: (provider) => gitFederation?.register(manifest.id, provider) };
+          }
+          if (perms.has('git:consume') && (gitFederation || bridges)) {
+            /** Lecture des dépôts des modules fournisseurs, droits de l'appelant appliqués ; routes `/git/*` montées pour l'interface. Jamais de jeton. */
+            ctx.repositories = gitFederation ? gitFederation.facade : unavailableRepositories();
+            mountRepositoryRoutes(scope, ctx.repositories);
           }
           if (perms.has('storage:access') && (storage || bridges?.storage)) {
             /** Interface de fichiers standard : list / open / test / transfer + politiques. Droits appliqués par le cœur selon l'appelant ({ role } ou { role, ai: true }). */

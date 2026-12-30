@@ -30,6 +30,7 @@ export { StaleBadge } from '../components/StaleBadge';
 export { useReportStale } from '../components/StaleZone';
 export { InstancePicker } from '../components/InstancePicker';
 export { IntegrationPicker } from '../components/IntegrationPicker';
+export { RepoPicker, type RepoSelection } from '../components/RepoPicker';
 export { CredentialSourcePicker } from '../components/credentials/CredentialSourcePicker';
 export { useVaultBindings } from '../components/credentials/useVaultBindings';
 export type { VaultBindings } from '../components/credentials/useVaultBindings';

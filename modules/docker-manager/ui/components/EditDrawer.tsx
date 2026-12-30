@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiFetch, IconButton } from '@ologicos/sdk';
+import { apiFetch, Button, IconButton } from '@ologicos/sdk';
 import { base, ctrBase, errText, post, useAction, type DeployProgress, type Net } from '../useDocker';
 import ContainerForm, { EMPTY_CONTAINER, toBody, type ContainerState } from '../deploy/ContainerForm';
-import ComposeForm, { composeBody, type ComposeState } from '../deploy/ComposeForm';
+import ComposeForm, { composeBody, type ComposeState, type RepoLink } from '../deploy/ComposeForm';
 import DeployConsole from '../deploy/DeployConsole';
 
 interface Editable {
@@ -12,7 +12,7 @@ interface Editable {
   ports: { hostPort: number | string; containerPort: number | string; protocol: 'tcp' | 'udp'; hostIp: string }[];
   volumes: ContainerState['volumes']; env: ContainerState['env']; memoryLimitMb: number | null; cpuLimit: number | null;
 }
-interface SavedStack { stackName: string; composeYaml: string; env: { key: string; value: string; isSecret: boolean }[] }
+interface SavedStack { stackName: string; composeYaml: string; repository?: RepoLink | null; env: { key: string; value: string; isSecret: boolean }[] }
 type Loaded = { kind: 'container'; info: Editable; form: ContainerState } | { kind: 'stack'; form: ComposeState };
 
 const containerState = (c: Editable): ContainerState => ({
@@ -37,7 +37,7 @@ export default function EditDrawer({ instanceId, containerId, networks, onClose 
       const info = await apiFetch<Editable>(`${ctrBase(instanceId, containerId)}/config`);
       if (!info.savedStack) return { kind: 'container', info, form: containerState(info) } as Loaded;
       const s = await apiFetch<SavedStack>(`${base(instanceId)}/stacks/saved/${encodeURIComponent(info.savedStack)}`);
-      return { kind: 'stack', form: { stackName: s.stackName, yaml: s.composeYaml, envText: s.env.map((e) => `${e.key}=${e.value}`).join('\n'), secrets: s.env.filter((e) => e.isSecret).map((e) => e.key) } } as Loaded;
+      return { kind: 'stack', form: { stackName: s.stackName, yaml: s.composeYaml, envText: s.env.map((e) => `${e.key}=${e.value}`).join('\n'), secrets: s.env.filter((e) => e.isSecret).map((e) => e.key), repository: s.repository ?? null } } as Loaded;
     })().then((d) => { if (!off) setData(d); }).catch((e: { message?: string }) => { if (!off) setLoadErr(e.message ?? 'error'); });
     return () => { off = true; };
   }, [instanceId, containerId]);
@@ -68,6 +68,8 @@ export default function EditDrawer({ instanceId, containerId, networks, onClose 
         ) : data?.kind === 'stack' ? (
           <>
             <p className={hint}>{t('edit.stackHint', { name: data.form.stackName })} {t('edit.secretHint')}</p>
+            {data.form.repository && (
+              <Button variant="primary" data-testid="dm-edit-redeploy" disabled={act.busy} onClick={() => start(`${base(instanceId)}/stacks/saved/${encodeURIComponent(data.form.stackName)}/redeploy`, {})}>{t('deploy.repository.redeploy')}</Button>)}
             <ComposeForm editing instanceId={instanceId} value={data.form} onChange={(form) => setData({ ...data, form })} busy={act.busy} error={act.error}
               onDeploy={() => start(`${base(instanceId)}/stacks/deploy`, composeBody(data.form))} />
           </>

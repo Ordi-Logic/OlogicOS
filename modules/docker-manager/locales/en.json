@@ -257,7 +257,17 @@
     "invalid_address": "Invalid address (host or host:port)",
     "invalid_replicas": "Invalid replica count (0 to 1000)",
     "invalid_constraint": "Invalid placement constraint",
-    "no_previous_spec": "No previous version to restore"
+    "no_previous_spec": "No previous version to restore",
+    "no_repository_link": "No repository linked to this stack, or sources unavailable",
+    "repo_source_not_found": "Repository instance not found or not allowed",
+    "repo_not_found": "Repository or file not found",
+    "repo_auth": "Repository token rejected or insufficient rights",
+    "repo_invalid_ref": "Invalid branch, tag or commit",
+    "repo_invalid_path": "Invalid file path",
+    "repo_rate_limit": "Request limit reached",
+    "repo_too_large": "File too large",
+    "repo_unreachable": "Repository server unreachable",
+    "repo_unavailable_on_satellite": "Repository sources not available on a satellite"
   },
   "events": {
     "metrics": "Metrics collected",
@@ -347,7 +357,15 @@
     },
     "catalogMoved": "Ready-to-use templates are now in the Application catalog.",
     "catalogMissing": "Ready-to-use templates are in the Application catalog, which is not available for your account.",
-    "openCatalog": "Open the catalog"
+    "openCatalog": "Open the catalog",
+    "repository": {
+      "title": "From a GitHub / Gitea repository",
+      "path": "Compose file path",
+      "load": "Load file",
+      "hint": "Only the Compose file is read: no `build:` or repository files. \"Redeploy\" takes its latest version.",
+      "unlink": "Unlink",
+      "redeploy": "Redeploy from repository"
+    }
   },
   "warnings": {
     "port_in_use": "Port already published on the host."

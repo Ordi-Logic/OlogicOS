@@ -3,6 +3,8 @@
 import * as A from './actions.js';
 import { audit } from './state.js';
 import { startDeploy } from './deployer.js';
+import { loadFromRepository, prepareRedeploy } from './repository.js';
+import { normStackName } from './deploy-validate.js';
 import { DmError, MCP_ACTIONS, PRUNE_KINDS, containerRef, clampTail, isSensitiveKey } from './validate.js';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { throw new Error(e.code ?? 'error'); } };
@@ -84,6 +86,19 @@ const runDeploy = async (kind, input, ctx) => {
 
 export const deployContainer = (args, ctx) => guard(() => runDeploy('container', args, ctx));
 export const deployComposeStack = (args, ctx) => guard(() => runDeploy('stack', args, ctx));
+/** Sans argument : instances de dépôts ; avec `source` : ses dépôts ; avec `repo` en plus : ses branches. */
+export const listRepositories = (args, ctx) => guard(async () => {
+  if (!ctx.repositories) throw new DmError('no_repository_link');
+  if (!args.source) return { sources: await ctx.repositories.sources(ctx.principal) };
+  const r = args.repo ? await ctx.repositories.branches(args.source, args.repo, ctx.principal) : await ctx.repositories.repos(args.source, ctx.principal);
+  return { source: args.source, untrusted: true, ...r };
+});
+export const deployRepositoryStack = (args, ctx) => guard(async () => {
+  const loaded = await loadFromRepository(ctx, args, ctx.principal);
+  return runDeploy('stack', { stackName: args.stackName, envVars: args.envVars, ...loaded }, ctx);
+});
+export const redeployRepositoryStack = (args, ctx) => guard(async () => runDeploy('stack', await prepareRedeploy(ctx, ctx.instance, normStackName(args.stackName)), ctx));
+
 export * from './mcp-swarm.js';
 
 /** Faits de sécurité (securityFacts v1) lus par le module Bouclier. Lecture seule. Ports publiés hors boucle locale par les conteneurs en marche. */

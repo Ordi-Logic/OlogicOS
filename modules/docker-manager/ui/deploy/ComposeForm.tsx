@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, inputClass } from '@ologicos/sdk';
+import { Button, inputClass, RepoPicker } from '@ologicos/sdk';
 import { base, errText, parseEnvText, post, useAction, type ValidateResult } from '../useDocker';
 
-export interface ComposeState { stackName: string; yaml: string; envText: string; secrets: string[] }
+export interface RepoLink { source: string; repo: string; ref: string; path: string }
+export interface ComposeState { stackName: string; yaml: string; envText: string; secrets: string[]; repository?: RepoLink | null }
 export const EMPTY_COMPOSE: ComposeState = { stackName: '', yaml: '', envText: '', secrets: [] };
 
 export const composeBody = (s: ComposeState) => ({
   stackName: s.stackName.trim(), composeYaml: s.yaml, envVars: parseEnvText(s.envText, new Set(s.secrets)).map((e) => ({ key: e.key, value: e.value, isSecret: e.isSecret })),
+  ...(s.repository ? { repository: { source: s.repository.source, repo: s.repository.repo, ref: s.repository.ref, path: s.repository.path } } : {}),
 });
 
 /** Éditeur monospace avec gouttière de numéros de ligne (défilement synchronisé). */
@@ -28,6 +30,11 @@ export default function ComposeForm({ instanceId, value, onChange, busy, error, 
   const set = (p: Partial<ComposeState>) => onChange({ ...value, ...p });
   const v = useAction(); const [res, setRes] = useState<ValidateResult | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const [pick, setPick] = useState({ source: value.repository?.source ?? '', repo: value.repository?.repo ?? '', ref: value.repository?.ref ?? '' });
+  const [path, setPath] = useState(value.repository?.path ?? 'compose.yaml');
+  const git = useAction();
+  const loadRepository = () => void git.run(() => post<{ composeYaml: string; repository: RepoLink }>(`${base(instanceId)}/stacks/load-repository`, { source: pick.source, repo: pick.repo, path: path.trim(), ...(pick.ref ? { ref: pick.ref } : {}) }))
+    .then((r) => { if (r) { set({ yaml: r.composeYaml, repository: r.repository }); setRes(null); } });
   const validate = () => void v.run(() => post<ValidateResult>(`${base(instanceId)}/stacks/validate`, composeBody(value))).then((r) => r && setRes(r));
   const importFile = (f: File | undefined) => {
     if (!f || f.size > 262144) return;
@@ -41,6 +48,23 @@ export default function ComposeForm({ instanceId, value, onChange, busy, error, 
         <input ref={file} type="file" accept=".yml,.yaml,text/yaml" hidden data-testid="dm-cs-file" onChange={(e) => importFile(e.target.files?.[0])} />
         <Button type="button" onClick={() => file.current?.click()}>{t('deploy.importYml')}</Button>
       </div>
+      <details className="rounded border border-hud-border p-2" open={!!value.repository}>
+        <summary className="cursor-pointer">{t('deploy.repository.title')}</summary>
+        <div className="mt-2 flex flex-col gap-2">
+          <RepoPicker moduleId="docker-manager" value={pick} disabled={git.busy} onChange={setPick} />
+          <div className="flex items-end gap-2">
+            <label className="flex flex-1 flex-col gap-1">{t('deploy.repository.path')}<input className={inputClass} data-testid="dm-cs-path" value={path} onChange={(e) => setPath(e.target.value)} /></label>
+            <Button type="button" data-testid="dm-cs-load-repo" disabled={git.busy || !pick.source || !pick.repo || !path.trim()} onClick={loadRepository}>{t('deploy.repository.load')}</Button>
+          </div>
+          <p className="text-xs text-hud-muted">{t('deploy.repository.hint')}</p>
+          {value.repository && (
+            <p className="flex flex-wrap items-center gap-2 text-xs" data-testid="dm-cs-link">
+              <span className="font-mono">{value.repository.repo} · {value.repository.ref} · {value.repository.path}</span>
+              <Button type="button" className="px-2 py-0.5 text-xs" onClick={() => set({ repository: null })}>{t('deploy.repository.unlink')}</Button>
+            </p>)}
+          {git.error && <p role="alert" className="text-hud-danger">{errText(t, git.error)}</p>}
+        </div>
+      </details>
       <label className="flex flex-col gap-1">{t('deploy.composeYaml')}
         <CodeEditor testId="dm-cs-yaml" label={t('deploy.composeYaml')} value={value.yaml} onChange={(yaml) => { set({ yaml }); setRes(null); }} /></label>
       <label className="flex flex-col gap-1">{t('deploy.envFile')}

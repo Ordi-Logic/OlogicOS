@@ -178,6 +178,92 @@
     }
   },
   {
+    "moduleId": "gitea",
+    "edition": "pro",
+    "singleton": false,
+    "icon": "layers",
+    "category": "development",
+    "name": {
+      "fr": "Gitea",
+      "en": "Gitea"
+    },
+    "description": {
+      "fr": "Suivi et administration des dépôts Gitea : CI, pull requests, issues, releases.",
+      "en": "Monitoring and administration of Gitea repositories: CI, pull requests, issues, releases."
+    },
+    "deploy": {
+      "docker": {
+        "image": "gitea/gitea",
+        "tag": "29.0.0",
+        "ports": [
+          {
+            "container": 3000,
+            "key": "port"
+          },
+          {
+            "container": 22,
+            "key": "sshPort"
+          }
+        ],
+        "volumes": [
+          {
+            "name": "data",
+            "path": "/data"
+          }
+        ],
+        "env": {
+          "GITEA__server__ROOT_URL": "http://{{host}}:{{param.port}}/",
+          "GITEA__server__DOMAIN": "{{host}}",
+          "GITEA__server__SSH_DOMAIN": "{{host}}",
+          "GITEA__server__SSH_PORT": "{{param.sshPort}}"
+        },
+        "ready": {
+          "type": "tcp",
+          "portKey": "port",
+          "timeoutSec": 180
+        }
+      },
+      "params": [
+        {
+          "key": "port",
+          "type": "number",
+          "label": {
+            "fr": "Port web publié sur l'hôte",
+            "en": "Web port published on the host"
+          },
+          "default": 3000,
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "key": "sshPort",
+          "type": "number",
+          "label": {
+            "fr": "Port SSH (git) publié sur l'hôte",
+            "en": "SSH (git) port published on the host"
+          },
+          "default": 2222,
+          "min": 1,
+          "max": 65535
+        }
+      ],
+      "lxc": {
+        "cores": 2,
+        "memoryMiB": 2048,
+        "diskGiB": 16
+      },
+      "draft": true,
+      "manual": {
+        "fr": "Créez tout de suite le compte administrateur dans Gitea (sinon quiconque atteint le port peut le faire). Créez ensuite un jeton (Paramètres → Applications), saisissez-le dans l'instance, créée désactivée, puis activez-la. Sans runner, les workflows Actions ne s'exécutent pas.",
+        "en": "Create the administrator account in Gitea right away (otherwise anyone reaching the port can). Then create a token (Settings → Applications), enter it in the instance, created disabled, and enable it. Without a runner, Actions workflows do not run."
+      },
+      "instanceMap": {
+        "instanceName": "{{name}}",
+        "baseUrl": "http://{{host}}:{{param.port}}"
+      }
+    }
+  },
+  {
     "moduleId": "home-assistant",
     "edition": "homelab",
     "singleton": false,

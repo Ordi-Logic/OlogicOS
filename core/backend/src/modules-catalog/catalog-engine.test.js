@@ -8,7 +8,7 @@ import path from 'node:path';
 import { treeHash, hashModules } from '../../../shared/lib/tree-hash.js';
 import { createSource, resolveRepos } from './source.js';
 import { LEGACY_MODULES } from './legacy.js';
-import { createModuleCatalog } from './service.js';
+import { createModuleCatalog, systemErrorDetail } from './service.js';
 import { createUpdater } from '../updater/index.js';
 import { createState } from '../updater/state.js';
 import { createHistory } from '../updater/history.js';
@@ -418,4 +418,13 @@ test('échec de compilation : erreurs tsc conservées malgré stderr, module nom
   const r = buildFailure({ stdout: "../../modules/adguard-home/ui/Widget.tsx(3,1): error TS2305: no export.\n", stderr: 'npm error code 2\n' });
   assert.equal(r.moduleId, 'adguard-home');
   assert.match(r.summary, /TS2305/);
+});
+
+test('erreur système : opération et chemins pour le journal, relatifs à l\'application', () => {
+  const root = path.resolve('/opt/ologicos/app');
+  const err = { code: 'EPERM', syscall: 'rename', path: root, dest: `${root}.previous` };
+  assert.equal(systemErrorDetail(err, root), 'Opération refusée : rename « app » vers « app.previous »');
+  const outside = path.resolve('/var/tmp/x');
+  assert.equal(systemErrorDetail({ syscall: 'open', path: outside }, root), `Opération refusée : open « ${outside} »`);
+  assert.equal(systemErrorDetail(new Error('BUILD_FAILED'), root), null);
 });

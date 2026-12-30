@@ -22,6 +22,16 @@ const STEPS = { checking: 5, downloading: 15, building: 30, verifying: 75, switc
 const REPAIR_DELAY_MS = 20_000;
 const CONFIRM_WAITS = 15; // 15 × 20 s : au-delà du délai du chien de garde
 
+/** Détail d'une erreur système (« rename « a » vers « b » ») pour le journal des lots ; chemins relatifs au dossier qui contient l'application. */
+export function systemErrorDetail(err, rootDir) {
+  if (typeof err?.syscall !== 'string' || typeof err.path !== 'string') return null;
+  const show = (p) => {
+    const rel = path.relative(path.dirname(rootDir), p);
+    return (rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : p).replace(/\p{Cc}/gu, ' ').slice(0, 250);
+  };
+  return `Opération refusée : ${err.syscall} « ${show(err.path)} »${typeof err.dest === 'string' ? ` vers « ${show(err.dest)} »` : ''}`;
+}
+
 /**
  * Catalogue de modules : installe, met à jour et retire des modules optionnels par lot. Un lot suit le pipeline des mises à jour du cœur
  * (copie en staging → npm → build → vérifications → bascule → chien de garde avec retour arrière) et partage son verrou (`state`).
@@ -132,6 +142,8 @@ export function createModuleCatalog({
   async function fail(err) {
     const code = err?.code && /^[A-Z_]{2,40}$/.test(err.code) ? err.code : 'ERROR';
     const id = running?.historyId; const moduleId = err?.moduleId; const percent = running?.percent ?? 0; const adopting = running?.adopting;
+    const detail = systemErrorDetail(err, rootDir);
+    if (detail) await history.update(id, { line: detail }).catch(() => {}); // avant « Échec : CODE », que l'interface lit en dernière ligne
     await history.update(id, { status: 'failed', line: `${moduleId ? `Module ${moduleId} en cause — ` : ''}Échec : ${code}` }).catch(() => {});
     running = null;
     await state.releaseLock().catch(() => {});

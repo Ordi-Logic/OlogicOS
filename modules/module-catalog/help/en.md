@@ -14,7 +14,7 @@ Open the catalog and click **Refresh** to read the available versions.
 2. Click **Review batch**: the summary also lists npm dependencies.
 3. **Apply and restart**.
 
-OlogicOS downloads and builds without interruption (a few minutes), then restarts. On failure the previous state is restored. The **History** keeps track of batches.
+OlogicOS downloads and builds without interruption (a few minutes), then restarts. On failure the previous state is restored. The **History** keeps track of batches. If the system refused an operation (`EPERM`, `EACCES`…), the batch log shows the operation and the path involved.
 
 ### Widget
 Number of installed modules and available updates.

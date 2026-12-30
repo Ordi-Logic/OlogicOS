@@ -197,7 +197,9 @@ export async function deployStack(ctx, inst, input, rep, { userId } = {}) {
   }
   const names = new Set(plan.services.map((s) => s.name));
   for (const o of current.filter((c) => c.Labels?.[LBL.managed] === 'true' && !names.has(c.Labels?.[LBL.service]))) { rep.step('removing', { service: o.Labels[LBL.service] }); await docker.remove(o.Id, { force: true }); results.push({ name: o.Labels[LBL.service], action: 'removed' }); }
-  await saveStack(ctx, inst, { stackName, composeYaml, env, userId });
+  // Sans nouveau YAML, la stack reste liée à son dépôt ; un YAML saisi sans liaison la détache.
+  const repository = input.repository ?? (input.composeYaml === undefined ? stored?.repository ?? null : null);
+  await saveStack(ctx, inst, { stackName, composeYaml, env, userId, repository });
   await refresh(ctx, inst);
   return { ok: results.every((r) => r.ok !== false), project: plan.project, services: results, warnings: v.warnings };
 }

@@ -257,7 +257,17 @@
     "invalid_address": "Adresse invalide (hôte ou hôte:port)",
     "invalid_replicas": "Nombre de réplicas invalide (0 à 1000)",
     "invalid_constraint": "Contrainte de placement invalide",
-    "no_previous_spec": "Aucune version précédente à restaurer"
+    "no_previous_spec": "Aucune version précédente à restaurer",
+    "no_repository_link": "Aucun dépôt lié à cette stack, ou sources indisponibles",
+    "repo_source_not_found": "Instance de dépôts introuvable ou non autorisée",
+    "repo_not_found": "Dépôt ou fichier introuvable",
+    "repo_auth": "Jeton de dépôt refusé ou droits insuffisants",
+    "repo_invalid_ref": "Branche, tag ou commit invalide",
+    "repo_invalid_path": "Chemin de fichier invalide",
+    "repo_rate_limit": "Limite de requêtes atteinte",
+    "repo_too_large": "Fichier trop volumineux",
+    "repo_unreachable": "Serveur de dépôts injoignable",
+    "repo_unavailable_on_satellite": "Sources de dépôts indisponibles sur satellite"
   },
   "events": {
     "metrics": "Métriques collectées",
@@ -347,7 +357,15 @@
     },
     "catalogMoved": "Les modèles prêts à l'emploi se trouvent maintenant dans le Catalogue d'applications.",
     "catalogMissing": "Les modèles prêts à l'emploi se trouvent dans le Catalogue d'applications, qui n'est pas disponible pour votre compte.",
-    "openCatalog": "Ouvrir le catalogue"
+    "openCatalog": "Ouvrir le catalogue",
+    "repository": {
+      "title": "Depuis un dépôt GitHub / Gitea",
+      "path": "Chemin du fichier Compose",
+      "load": "Charger le fichier",
+      "hint": "Seul le fichier Compose est lu : ni `build:` ni fichiers du dépôt. « Redéployer » reprend sa dernière version.",
+      "unlink": "Détacher",
+      "redeploy": "Redéployer depuis le dépôt"
+    }
   },
   "warnings": {
     "port_in_use": "Port déjà publié sur l'hôte."

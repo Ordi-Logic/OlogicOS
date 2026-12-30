@@ -5,6 +5,7 @@ import { audit, listActions } from './state.js';
 import { startDeploy, validateStack, policyOf } from './deployer.js';
 import { normContainerSpec, normEnvVars, normStackName } from './deploy-validate.js';
 import { listStacks } from './stacks-store.js';
+import { loadFromRepository, prepareRedeploy } from './repository.js';
 import { editableConfig, planUpdate } from './recreate.js';
 import { createSwarmRoutes } from './swarm-routes.js';
 
@@ -15,11 +16,13 @@ const params = (extra = {}) => ({ type: 'object', required: ['instanceId', ...Ob
 const BAD = ['invalid_input', 'invalid_target', 'invalid_auth', 'invalid_container', 'invalid_stack', 'invalid_image', 'invalid_volume_name', 'confirmation_required', 'INVALID_TARGET',
   'invalid_name', 'invalid_port', 'invalid_volume', 'invalid_env', 'invalid_limit', 'invalid_compose', 'yaml_syntax', 'missing_services', 'unsupported_feature', 'port_conflict', 'bind_mount_forbidden', 'host_network_forbidden', 'capability_forbidden', 'missing_variable', 'invalid_network', 'edit_self', 'edit_unsupported',
   'invalid_address', 'invalid_replicas', 'invalid_constraint', 'no_previous_spec', 'network_missing'];
-const CONFLICT = ['CONFLICT', 'deploy_in_progress', 'edit_in_stack', 'edit_has_dependents', 'ALREADY_IN_SWARM', 'NOT_IN_SWARM', 'NOT_SWARM_MANAGER', 'last_manager'];
+const CONFLICT = ['CONFLICT', 'deploy_in_progress', 'edit_in_stack', 'edit_has_dependents', 'ALREADY_IN_SWARM', 'NOT_IN_SWARM', 'NOT_SWARM_MANAGER', 'last_manager', 'no_repository_link'];
 const DENIED = ['FORBIDDEN', 'edit_requires_admin'];
 /** Traduit une erreur en réponse HTTP : un code, jamais le message brut ni un secret. */
 export function toHttp(e) {
   if (!e?.code) throw e;
+  // Erreurs du pont des sources de dépôts : statut déjà fixé par le cœur.
+  if (e.code.startsWith('repo_') && e.statusCode) return Object.assign(new Error(e.code), { statusCode: e.statusCode });
   const statusCode = BAD.includes(e.code) ? 400 : e.code === 'NOT_FOUND' ? 404 : DENIED.includes(e.code) ? 403 : CONFLICT.includes(e.code) ? 409 : 502;
   return Object.assign(new Error(e.code), { statusCode });
 }
@@ -129,14 +132,33 @@ export async function createRoutes(ctx) {
     return reply.code(202).send({ deployId: d.deployId });
   });
 
-  const stackBody = obj({ stackName: str(63), composeYaml: str(262144), envVars: arr(200, obj({ key: str(128), value: str(16384), isSecret: { type: 'boolean' } }, ['key'])) }, ['stackName']);
+  const repoLink = { source: str(100), repo: str(141), ref: str(200), path: str(300) };
+  const stackBody = obj({ stackName: str(63), composeYaml: str(262144), envVars: arr(200, obj({ key: str(128), value: str(16384), isSecret: { type: 'boolean' } }, ['key'])), repository: obj(repoLink, ['source', 'repo']) }, ['stackName']);
   router.post('/:instanceId/stacks/validate', { ...act, schema: { params: params(), body: stackBody } }, async (req) => wrap(async () => {
     const i = await inst(req); const b = req.body;
     const envVars = normEnvVars(b.envVars); const stackName = normStackName(b.stackName);
     const { plan, ...r } = validateStack(await A.snapshotFor(ctx, i), b.composeYaml, { stackName, envVars, policy: policyOf(i.config) });
     return r;
   }));
-  router.post('/:instanceId/stacks/deploy', { ...act, schema: { params: params(), body: stackBody } }, deployRoute('stack'));
+  const deployStackRoute = deployRoute('stack');
+  router.post('/:instanceId/stacks/deploy', { ...act, schema: { params: params(), body: stackBody } }, async (req, reply) => {
+    await inst(req);
+    // La liaison enregistrée est celle que le cœur a autorisée pour cet appelant, jamais celle du client telle quelle.
+    if (req.body.repository) req.body.repository = (await wrap(() => loadFromRepository(ctx, req.body.repository, req.currentUser))).repository;
+    return deployStackRoute(req, reply);
+  });
+  router.post('/:instanceId/stacks/load-repository', { ...act, schema: { params: params(), body: obj(repoLink, ['source', 'repo']) } }, async (req) => wrap(async () => {
+    await inst(req);
+    return loadFromRepository(ctx, req.body, req.currentUser);
+  }));
+  router.post('/:instanceId/stacks/saved/:stackName/redeploy', { ...act, schema: { params: params({ stackName: str(63) }) } }, async (req, reply) => {
+    const i = await inst(req);
+    const input = await wrap(() => prepareRedeploy(ctx, i, normStackName(req.params.stackName)));
+    const d = startDeploy(ctx, i, 'stack', input, { userId: userOf(req) });
+    if (d.busy) throw toHttp(new DmError('deploy_in_progress'));
+    d.done.catch(() => {});
+    return reply.code(202).send({ deployId: d.deployId });
+  });
   router.get('/:instanceId/stacks/saved', { ...act, schema: { params: params() } }, async (req) => ({ stacks: await listStacks(ctx, await inst(req)) }));
   router.get('/:instanceId/stacks/saved/:stackName', { ...act, schema: { params: params({ stackName: str(63) }) } }, async (req) => wrap(async () => {
     const { loadStack } = await import('./stacks-store.js');

@@ -28,6 +28,8 @@ Liste et suppression (le nom est à retaper pour un volume). **Nettoyer les imag
 ### + Déployer
 Un conteneur ou une stack Compose (valider la syntaxe et les ports avant). La progression est affichée. Les modèles prêts à l'emploi sont dans le **Catalogue d'applications**.
 
+**Depuis un dépôt** (onglet Stack Compose) : si le module GitHub ou Gitea a une instance, choisissez instance, dépôt, branche et chemin du fichier Compose, puis **Charger le fichier**. La stack reste liée au dépôt : **Modifier** puis **Redéployer depuis le dépôt** reprend la dernière version du fichier en conservant les variables (les retouches manuelles sont alors remplacées). Seul le fichier Compose est lu. Accès au module d'origine requis pour créer la liaison. Indisponible sur un hôte géré par un satellite.
+
 ### Swarm
 Aperçu, nœuds, services, stacks, secrets, configs et réseaux overlay. **Former un swarm…** relie plusieurs instances. Ouvrez les ports 2377/tcp, 7946/tcp+udp et 4789/udp entre les hôtes. La gestion se fait depuis un manager.
 

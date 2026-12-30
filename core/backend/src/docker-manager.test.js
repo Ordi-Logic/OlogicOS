@@ -137,7 +137,7 @@ async function setup(o) {
   await repos.users.create({ email: 'op@x.io', passwordHash: pw, role: 'operator' });
   await repos.users.create({ email: 'viewer@x.io', passwordHash: pw, role: 'viewer' });
   const config = loadConfig({ JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MCP_API_KEY: ROOT, SCHEDULER_ENABLED: 'false' });
-  const app = await buildServer({ withDb: false, repos, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }), connectorOverrides: { docker: dock } });
+  const app = await buildServer({ withDb: false, repos, db: o?.db, config, crypto: createCrypto({ masterKey: 'e'.repeat(64) }), connectorOverrides: { docker: dock, ...(o?.rest ? { rest: o.rest } : {}) } });
   await app.listen({ host: '127.0.0.1', port: 0 });
   cleanups.push(() => app.close());
   const login = async (email) => ({ authorization: `Bearer ${(await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: 'correct-horse' } })).json().accessToken}` });
@@ -161,7 +161,7 @@ test('loader réel : manifeste chargé, outils MCP, secrets masqués et déchiff
   const swarmTools = all.filter((t) => t.name.startsWith('docker_manager_swarm_'));
   assert.equal(swarmTools.length, 17);
   for (const t of swarmTools) assert.ok(t.annotations?.readOnlyHint === true || t.annotations?.destructiveHint === true, `${t.name} non qualifié`);
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['docker_manager_control_container', 'docker_manager_deploy_compose_stack', 'docker_manager_deploy_container', 'docker_manager_estimate_prune', 'docker_manager_get_container_logs', 'docker_manager_get_host_summary', 'docker_manager_inspect_container', 'docker_manager_list_containers', 'docker_manager_prune']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['docker_manager_control_container', 'docker_manager_deploy_compose_stack', 'docker_manager_deploy_container', 'docker_manager_deploy_repository', 'docker_manager_estimate_prune', 'docker_manager_get_container_logs', 'docker_manager_get_host_summary', 'docker_manager_inspect_container', 'docker_manager_list_containers', 'docker_manager_list_repositories', 'docker_manager_prune', 'docker_manager_redeploy_repository']);
   assert.equal(tools.find((t) => t.name === 'docker_manager_control_container').annotations?.destructiveHint, true);
   const body = JSON.stringify((await app.inject({ url: '/api/instances', headers: admin })).json());
   for (const s of ['SECRET-KEY-MATERIAL', 'SECRET-PW-1', 'SECRET-PP-2']) assert.ok(!body.includes(s), `${s} fuité`);
@@ -633,4 +633,57 @@ test('épuration automatique : réglage réservé à l’administrateur, bornes 
   assert.equal((await call('PUT', `/${id}/autoprune`, admin, { ...body, intervalHours: 1 })).statusCode, 400);
   assert.equal((await call('PUT', `/${id}/autoprune`, admin, { ...body, mode: 'volumes' })).statusCode, 400);
   assert.equal((await call('GET', `/${id}/autoprune`, viewer)).json().mode, 'off');
+});
+
+test('stack liée à un dépôt Gitea : chargement, liaison vérifiée, redéploiement avec les variables conservées', async () => {
+  process.env.DEPLOY_VERIFY_MS = '0';
+  const token = 'f'.repeat(40);
+  let yaml = YAML_OK;
+  const rest = { request: async ({ url }) => {
+    const p = new URL(url).pathname.replace('/api/v1/', '');
+    const reply = (body) => ({ status: 200, ok: true, headers: {}, body });
+    if (p === 'repos/o/r') return reply({ default_branch: 'main' });
+    if (p === 'repos/o/r/commits') return reply([{ sha: 'c'.repeat(40) }]);
+    if (p === 'repos/o/r/contents/deploy/compose.yaml') return reply({ type: 'file', encoding: 'base64', size: yaml.length, content: Buffer.from(yaml).toString('base64') });
+    return { status: 404, ok: false, headers: {}, body: {} };
+  } };
+  const rows = new Map();
+  const col = (name) => {
+    if (!rows.has(name)) rows.set(name, []);
+    const list = rows.get(name);
+    const match = (f = {}) => (r) => Object.entries(f).every(([k, v]) => r[k] === v);
+    return {
+      collectionName: name, createIndex: async () => {}, insertOne: async (d) => { list.push({ ...d }); },
+      find: (f) => ({ toArray: async () => list.filter(match(f)) }), findOne: async (f) => list.find(match(f)) ?? null,
+      updateOne: async (f, u, opts) => { const r = list.find(match(f)); if (r) Object.assign(r, u.$set); else if (opts?.upsert) list.push({ ...f, ...u.$set }); },
+      deleteOne: async (f) => { const i = list.findIndex(match(f)); if (i >= 0) list.splice(i, 1); },
+    };
+  };
+  const { app, call, id, admin, op, dock } = await setup({ rest, db: { collection: col } });
+  const made = await app.inject({ method: 'POST', url: '/api/instances', headers: admin, payload: { moduleId: 'gitea', name: 'Forge', config: { instanceName: 'Forge', baseUrl: 'http://forge.lan', token } } });
+  const source = `gitea:${made.json().id}`;
+  const link = { source, repo: 'o/r', path: 'deploy/compose.yaml' };
+
+  const loaded = (await call('POST', `/${id}/stacks/load-repository`, op, link)).json();
+  assert.equal(loaded.composeYaml, YAML_OK);
+  assert.equal((await call('POST', `/${id}/stacks/load-repository`, op, { ...link, path: '../x' })).statusCode, 400);
+  assert.equal((await call('POST', `/${id}/stacks/deploy`, op, { stackName: 'demo', composeYaml: YAML_OK, repository: { ...link, source: 'gitea:inconnue' } })).statusCode, 404);
+  const deploy = { stackName: 'demo', composeYaml: loaded.composeYaml, repository: link, envVars: [{ key: 'PW', value: 'DB-PASSWORD-1', isSecret: true }] };
+  assert.equal((await call('POST', `/${id}/stacks/deploy`, op, deploy)).statusCode, 202);
+  await wait(200);
+  const saved = async () => (await call('GET', `/${id}/stacks/saved/demo`, op)).json();
+  assert.deepEqual((await saved()).repository, { ...link, ref: 'main', sha: 'c'.repeat(40) });
+
+  yaml = YAML_OK.replace('8088', '8099');
+  dock.w.calls.length = 0;
+  assert.equal((await call('POST', `/${id}/stacks/saved/demo/redeploy`, op)).statusCode, 202);
+  await wait(200);
+  assert.match((await saved()).composeYaml, /8099/);
+  assert.ok(dock.w.calls.some((c) => c[0] === 'createContainer' && c[1].Env.includes('POSTGRES_PASSWORD=DB-PASSWORD-1')));
+  assert.ok(!JSON.stringify([...rows.values()]).includes(token));
+
+  // Un YAML saisi sans liaison détache la stack : plus de redéploiement depuis le dépôt.
+  assert.equal((await call('POST', `/${id}/stacks/deploy`, op, { stackName: 'demo', composeYaml: YAML_OK, envVars: deploy.envVars })).statusCode, 202);
+  await wait(200);
+  assert.equal((await call('POST', `/${id}/stacks/saved/demo/redeploy`, op)).statusCode, 409);
 });

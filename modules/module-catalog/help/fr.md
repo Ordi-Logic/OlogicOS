@@ -14,7 +14,7 @@ Ouvrez le catalogue et cliquez **Actualiser** pour lire les versions disponibles
 2. Cliquez **Vérifier le lot** : le récapitulatif liste aussi les dépendances npm.
 3. **Appliquer et redémarrer**.
 
-OlogicOS télécharge et compile sans interruption (quelques minutes), puis redémarre. En cas d'échec, l'état précédent est restauré. L'**Historique** garde la trace des lots.
+OlogicOS télécharge et compile sans interruption (quelques minutes), puis redémarre. En cas d'échec, l'état précédent est restauré. L'**Historique** garde la trace des lots. Si le système a refusé une opération (`EPERM`, `EACCES`…), le journal du lot indique l'opération et le chemin concernés.
 
 ### Widget
 Nombre de modules installés et de mises à jour disponibles.

@@ -89,7 +89,8 @@ export function memoryRepos() {
     },
     events: {
       insert: async (ev) => { events.push({ _id: `e${++n}`, ...ev, ack: false }); },
-      list: async (f = {}) => events.filter(pick({ moduleId: f.moduleId, instanceId: f.instanceId })).reverse().slice(0, f.limit ?? 50),
+      count: async (eventId, count) => { const e = events.find((x) => x.eventId === eventId || x.id === eventId); if (e) Object.assign(e, { payload: { ...e.payload, count }, ack: false }); },
+      list: async (f = {}) => events.filter(pick({ moduleId: f.moduleId, instanceId: f.instanceId })).filter((e) => f.includeErrors || !e.type?.startsWith('core.error.')).reverse().slice(0, f.limit ?? 50),
       findById: async (id) => events.find((x) => x._id === id) ?? null,
       ack: async (id) => { const e = events.find((x) => x._id === id); if (e) e.ack = true; return e ?? null; },
       _all: events,

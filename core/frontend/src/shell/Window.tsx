@@ -92,7 +92,7 @@ export function Window({ win, title, icon, children }: Props) {
         </header>
         <div className="win-nodrag relative flex min-h-0 flex-1">
           <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-            <ErrorBoundary resetKey={win.id} fallback={(err, reset) => (
+            <ErrorBoundary resetKey={win.id} moduleId={win.moduleId} fallback={(err, reset) => (
               <div role="alert" className="grid h-full place-items-center p-6 text-center text-sm">
                 <div><p className="text-hud-danger">{t('common.error')}</p><p className="mt-1 text-xs text-hud-muted">{err.message}</p>
                   <button className="mt-3 underline" onClick={reset}>{t('common.retry')}</button></div>

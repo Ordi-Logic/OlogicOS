@@ -71,7 +71,7 @@ function InstanceChooser({ instances, selected, onChange, onClose }: { instances
 function InstanceBody({ Widget, entry, instanceId, compact }: { Widget: WidgetComponent; entry: WidgetEntry; instanceId: string; compact?: boolean }) {
   const { t } = useTranslation();
   return (
-    <ErrorBoundary resetKey={`${entry.id}:${instanceId}`} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
+    <ErrorBoundary resetKey={`${entry.id}:${instanceId}`} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
       <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
         <Widget mode="single" instanceId={instanceId} compact={compact} />
       </Suspense>
@@ -147,7 +147,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   if (!Widget || (info && info.status !== 'loaded')) body = <p className="text-sm text-hud-muted">{t('widgets.moduleUnavailable')}</p>;
   else if (aggregate) {
     body = (
-      <ErrorBoundary resetKey={entry.id} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
+      <ErrorBoundary resetKey={entry.id} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
         <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
           <Widget mode="aggregate" instanceIds={pool.map((i) => i.id)} />
         </Suspense>

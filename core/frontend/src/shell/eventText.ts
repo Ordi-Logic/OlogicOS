@@ -75,7 +75,13 @@ export function describeEvent(e: SystemEvent, t: TFunction, instanceName?: strin
 
   const action = typeof p.action === 'string' && typeof p.target === 'string' && typeof p.result === 'string' ? p.action : null;
   let what: string;
-  if (action !== null && e.moduleId) {
+  if (e.type.startsWith('core.error.')) {
+    // Rapport d'erreur : nature, endroit (route de l'API, sinon premier cadre de pile) et répétitions.
+    const frame = Array.isArray(p.stack) && typeof p.stack[0] === 'string' ? p.stack[0] : null;
+    const at = (e.type === 'core.error.http' ? field(p, 'where') : null) ?? frame;
+    const times = typeof p.count === 'number' && p.count > 1 ? `×${p.count}` : null;
+    what = [label, [field(p, 'name'), field(p, 'code'), at, times].filter(Boolean).join(' · ')].join(t('events.sep'));
+  } else if (action !== null && e.moduleId) {
     const result = p.result as string;
     const outcome = SUCCESS.has(result) ? t(`events.result.${result}`) : t('events.result.failed', { code: result });
     what = [describeAction(action, p.target as string, moduleMap(t, e.moduleId, 'eventActions')), outcome].join(t('events.sep'));

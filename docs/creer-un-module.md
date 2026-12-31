@@ -69,9 +69,11 @@ Sur un [maître secondaire](maitre-secondaire.md), le même module est chargé d
 
 | Fichier | Props | Rôle |
 |---|---|---|
-| `Widget.tsx` | `{ instanceId, mode: 'single', compact? }` (+ `instanceIds` si `mode: 'aggregate'`) | vue compacte du bureau pour **une** instance : liste, carrousel et choix d'instance sont gérés par le cœur (`ModuleWidgetWrapper`) ; `compact` = rendu dense en mode liste (facultatif) ; en mode agrégé, poser la classe `hud-instance-list` sur le conteneur direct des lignes d'instances pour bénéficier de l'affichage en colonnes |
+| `Widget.tsx` | `{ instanceId, mode: 'single', compact?, variant? }` (+ `instanceIds` si `mode: 'aggregate'`) | vue compacte du bureau pour **une** instance : liste, carrousel et choix d'instance sont gérés par le cœur (`ModuleWidgetWrapper`) ; `compact` = rendu dense en mode liste (facultatif) ; en mode agrégé, poser la classe `hud-instance-list` sur le conteneur direct des lignes d'instances pour bénéficier de l'affichage en colonnes |
 | `Workspace.tsx` | `{ initialInstanceId? }` | application dans une fenêtre |
 | `Settings.tsx` | `{ moduleId, instance?, onClose }` | seulement si `autoGenerateFromSchema: false` |
+
+**Modèles de widget** : `ui.widget.variants` (`[{ id, defaultSize?: { w, h }, minStackedHeight? }]`, 12 au plus) propose d'autres présentations à l'ajout au bureau et depuis l'en-tête du widget. Libellés dans les locales (`widgetVariants.<id>`) ; `Widget.tsx` reçoit `variant` (absent = standard, à garder comme repli). Ces modèles sont toujours rendus en `mode: 'single'` (la vue agrégée est réservée au standard). `h` et `minStackedHeight` sont en rangées de bureau (environ 96 px). Déclarer des modèles impose `minCoreVersion: 0.54.0`.
 
 Imports autorisés : `react`, `react-i18next` et **`@ologicos/sdk`** (`apiFetch`, `useModuleEvents`, `useInstances`, `InstancePicker`, `HudPanel`, `StatusDot`, `Sparkline`, `Meter`, `Button`, `useAuthRole`…). Règles : aucun texte en dur (`useTranslation('mod:<id>')`), aucune couleur hexadécimale (jetons `text-hud-primary`, `bg-hud-surface`, `border-hud-accent`…). Chaque composant est isolé par une `ErrorBoundary`.
 

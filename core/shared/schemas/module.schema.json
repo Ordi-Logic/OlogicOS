@@ -334,7 +334,27 @@
           "properties": {
             "supportsAggregate": { "type": "boolean" },
             "defaultMultiInstanceMode": { "enum": ["auto", "stacked", "carousel", "single"] },
-            "minStackedHeight": { "type": "integer", "minimum": 1, "maximum": 24 }
+            "minStackedHeight": { "type": "integer", "minimum": 1, "maximum": 24 },
+            "variants": {
+              "type": "array",
+              "maxItems": 12,
+              "description": "Modèles de widget proposés en plus du modèle standard. Libellés : `widgetVariants.<id>` dans les locales du module. `defaultSize.h` et `minStackedHeight` en rangées de bureau.",
+              "items": {
+                "type": "object",
+                "required": ["id"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z0-9-]{1,40}$" },
+                  "defaultSize": {
+                    "type": "object",
+                    "required": ["w", "h"],
+                    "additionalProperties": false,
+                    "properties": { "w": { "type": "integer", "minimum": 1, "maximum": 12 }, "h": { "type": "integer", "minimum": 1, "maximum": 24 } }
+                  },
+                  "minStackedHeight": { "type": "integer", "minimum": 1, "maximum": 24 }
+                }
+              }
+            }
           }
         },
         "workspace": { "type": "object" },

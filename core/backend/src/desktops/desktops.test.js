@@ -151,3 +151,14 @@ test('partage : bureau partagé en lecture seule, widgets d\'instances privées 
   assert.deepEqual(dup.json().widgets.map((w) => w.id), ['w2', 'w3']);
   assert.equal((await A('POST', `/api/desktops/${mine.id}/duplicate`)).statusCode, 404, 'pas de copie de son propre bureau');
 });
+
+test('modèle de widget : conservé à l\'enregistrement, identifiant invalide refusé', async () => {
+  const { app, A } = await setup();
+  const [desk] = (await A('GET', '/api/desktops')).json();
+  const w = widget('w1', { variant: 'top-domains' });
+  assert.equal((await A('PUT', `/api/desktops/${desk.id}`, { rev: desk.rev, widgets: [w] })).statusCode, 200);
+  const [after] = (await A('GET', '/api/desktops')).json();
+  assert.equal(after.widgets[0].variant, 'top-domains');
+  assert.equal((await A('PUT', `/api/desktops/${desk.id}`, { rev: after.rev, widgets: [{ ...w, variant: '../x' }] })).statusCode, 400);
+  await app.close();
+});

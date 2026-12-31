@@ -68,12 +68,12 @@ function InstanceChooser({ instances, selected, onChange, onClose }: { instances
 }
 
 /** Rend le Widget du module pour une instance, isolé par ErrorBoundary + Suspense. */
-function InstanceBody({ Widget, entry, instanceId, compact }: { Widget: WidgetComponent; entry: WidgetEntry; instanceId: string; compact?: boolean }) {
+function InstanceBody({ Widget, entry, instanceId, variant, compact }: { Widget: WidgetComponent; entry: WidgetEntry; instanceId: string; variant?: string; compact?: boolean }) {
   const { t } = useTranslation();
   return (
-    <ErrorBoundary resetKey={`${entry.id}:${instanceId}`} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
+    <ErrorBoundary resetKey={`${entry.id}:${instanceId}:${variant ?? ''}`} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
       <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
-        <Widget mode="single" instanceId={instanceId} compact={compact} />
+        <Widget mode="single" instanceId={instanceId} compact={compact} variant={variant} />
       </Suspense>
     </ErrorBoundary>
   );
@@ -97,6 +97,9 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   const widgetCfg = (info?.manifest ?? ui?.manifest)?.ui?.widget;
   const moduleName = tm(entry.moduleId, info?.manifest?.name ?? ui?.manifest.name, entry.moduleId);
   const aggregate = entry.mode === 'aggregate';
+  // Modèle retiré du manifeste (ou module changé) : retour au standard sans toucher à l'entrée enregistrée.
+  const variants = widgetCfg?.variants ?? [];
+  const variant = aggregate ? undefined : variants.find((v) => v.id === entry.variant);
   const displayMode: DisplayMode = entry.displayMode ?? 'single';
   const target = entry.targetInstanceId ?? entry.instanceId;
   const autoPlay = entry.carouselAutoPlay ?? true;
@@ -113,7 +116,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   const maxColumns = resolveColumns({ width: bodyWidth, count: pool.length });
   const [choosing, setChoosing] = useState(false);
 
-  const effective = aggregate ? 'single' : resolveDisplayMode({ displayMode, count: pool.length, h: entry.h / ROW_SCALE, minStackedHeight: widgetCfg?.minStackedHeight, columns });
+  const effective = aggregate ? 'single' : resolveDisplayMode({ displayMode, count: pool.length, h: entry.h / ROW_SCALE, minStackedHeight: variant?.minStackedHeight ?? widgetCfg?.minStackedHeight, columns });
   const alerts = useInstanceAlerts(entry.moduleId, instances);
   const carousel = useCarousel({ count: effective === 'carousel' ? pool.length : 0, autoPlay, intervalSec });
 
@@ -154,7 +157,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
       </ErrorBoundary>
     );
   } else if (effective === 'single') {
-    if (shown) body = <InstanceBody Widget={Widget} entry={entry} instanceId={shown.id} />;
+    if (shown) body = <InstanceBody Widget={Widget} entry={entry} instanceId={shown.id} variant={variant?.id} />;
     else if (isSuccess) body = <p className="text-sm text-hud-muted">{t(instances.length && displayMode !== 'single' ? 'widgets.noActiveInstance' : 'widgets.instanceGone')}</p>;
   } else if (effective === 'stacked') {
     body = (
@@ -166,7 +169,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
               <StatusDot status={i.status} label={false} />
               {ui?.Workspace && <IconButton icon="external" label={`${t('widgets.openWorkspace')} — ${i.name}`} className="widget-nodrag" onClick={() => openWs(i.id)} />}
             </div>
-            <InstanceBody Widget={Widget} entry={entry} instanceId={i.id} compact />
+            <InstanceBody Widget={Widget} entry={entry} instanceId={i.id} variant={variant?.id} compact />
           </li>
         ))}
       </ul>
@@ -189,7 +192,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
           if (e.deltaX > 0) carousel.next(); else carousel.prev();
         }}
       >
-        <InstanceBody Widget={Widget} entry={entry} instanceId={shown.id} />
+        <InstanceBody Widget={Widget} entry={entry} instanceId={shown.id} variant={variant?.id} />
       </div>
     );
   }
@@ -200,7 +203,9 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   const showColumns = !!Widget && (aggregate || effective === 'stacked') && maxColumns > 1;
   // Sur mobile (pas de survol) les contrôles sont toujours visibles, sur une 2e ligne pour laisser la place au titre.
   const pocket = useIsPocket();
-  const hasSettings = effective === 'carousel' || (!aggregate && effective === 'single' && displayMode === 'single' && instances.length > 1) || canChoose || showColumns || showControls || editing;
+  const hasSettings = effective === 'carousel' || (!aggregate && effective === 'single' && displayMode === 'single' && instances.length > 1) || canChoose || showColumns || showControls || variants.length > 0 || editing;
+  // Un modèle autre que standard est mono-instance : un widget agrégé passe alors en multi-instances « auto ».
+  const changeVariant = (id: string) => update(entry.id, id && aggregate ? { variant: id, mode: 'single', displayMode: 'auto' } : { variant: id || undefined });
   const openButton = shown && effective !== 'stacked' && ui?.Workspace ? <IconButton icon="external" label={`${t('widgets.openWorkspace')} — ${shown.name}`} className="widget-nodrag" onClick={() => { carousel.hold(); openWs(shown.id); }} /> : null;
   const controlsClass = pocket
     ? 'widget-nodrag order-last flex basis-full flex-wrap items-center justify-end gap-1'
@@ -238,6 +243,12 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
             <select className={smallSelect} aria-label={t('widgets.instance')} value={shown?.id ?? ''} onChange={(e) => update(entry.id, { targetInstanceId: e.target.value })}>
               {!shown && <option value="">…</option>}
               {instances.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+            </select>
+          )}
+          {!!Widget && variants.length > 0 && (
+            <select className={smallSelect} aria-label={t('widgets.variant')} value={variant?.id ?? ''} onChange={(e) => changeVariant(e.target.value)}>
+              <option value="">{t('widgets.variantDefault')}</option>
+              {variants.map((v) => <option key={v.id} value={v.id}>{tm(entry.moduleId, `widgetVariants.${v.id}`, v.id)}</option>)}
             </select>
           )}
           {canChoose && (

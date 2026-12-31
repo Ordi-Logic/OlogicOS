@@ -473,6 +473,8 @@
     "noInstance": "Aucune instance",
     "instanceGone": "Instance supprimée",
     "noActiveInstance": "Aucune instance active",
+    "variant": "Modèle",
+    "variantDefault": "Standard",
     "multiInstances": "Plusieurs instances",
     "includedInstances": "Instances à afficher",
     "displayMode": "Mode d'affichage",

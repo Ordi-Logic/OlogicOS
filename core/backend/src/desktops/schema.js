@@ -12,6 +12,7 @@ export const widgetSchema = {
     id: { type: 'string', minLength: 1, maxLength: 40 },
     moduleId: { type: 'string', pattern: '^[a-z][a-z0-9-]{1,31}$' },
     mode: { enum: ['single', 'aggregate'] },
+    variant: { type: 'string', pattern: '^[a-z0-9-]{1,40}$' }, // modèle de widget déclaré par le module
     instanceId: { type: 'string', maxLength: 40 },
     displayMode: { enum: ['auto', 'stacked', 'carousel', 'single'] },
     targetInstanceId: { type: 'string', maxLength: 40 },

@@ -1,4 +1,5 @@
 import { ObjectId } from 'mongodb';
+import { ERROR_TYPES } from '../system/error-reports.js';
 
 export function createEventsRepo(db) {
   const col = db.collection('system_events');
@@ -7,8 +8,10 @@ export function createEventsRepo(db) {
       eventId: ev.id, ts: ev.ts, type: ev.type, severity: ev.severity,
       moduleId: ev.moduleId, instanceId: ev.instanceId, payload: ev.payload, ack: false,
     }),
-    async list({ moduleId, instanceId, severity, before, limit = 50 } = {}) {
-      const q = {};
+    count: (eventId, count) => col.updateOne({ eventId }, { $set: { 'payload.count': count, ack: false } }),
+    /** Les rapports d'erreurs (réservés aux administrateurs) sont exclus sauf demande explicite. */
+    async list({ moduleId, instanceId, severity, before, limit = 50, includeErrors = false } = {}) {
+      const q = includeErrors ? {} : { type: { $nin: ERROR_TYPES } };
       if (moduleId) q.moduleId = moduleId;
       if (instanceId) q.instanceId = instanceId;
       if (severity) q.severity = { $in: severity.split(',') };

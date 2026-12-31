@@ -538,6 +538,11 @@
     "source": "Source",
     "types": {
       "core": {
+        "error": {
+          "ui": "Erreur de l'interface",
+          "http": "Erreur interne de l'API",
+          "process": "Erreur non gérée du serveur"
+        },
         "job": {
           "failed": "Échec d'une tâche planifiée",
           "recovered": "Tâche planifiée rétablie"

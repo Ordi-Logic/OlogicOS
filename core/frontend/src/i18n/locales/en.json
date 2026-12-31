@@ -538,6 +538,11 @@
     "source": "Source",
     "types": {
       "core": {
+        "error": {
+          "ui": "Interface error",
+          "http": "Internal API error",
+          "process": "Unhandled server error"
+        },
         "job": {
           "failed": "Scheduled job failed",
           "recovered": "Scheduled job recovered"

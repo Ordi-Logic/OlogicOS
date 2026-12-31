@@ -120,6 +120,7 @@ import { licenseRoutes } from './routes/license.js';
 import { createSetupService } from './setup/service.js';
 import { launch } from './bootstrap/launcher.js';
 import { installProcessGuard } from './bootstrap/process-guard.js';
+import { createErrorReporter } from './system/error-reports.js';
 import { createVaultService } from './vault/vaultService.js';
 import { createVaultRepo } from './vault/repo.js';
 import { createVaultAuditRepo, auditRow } from './vault/audit.js';
@@ -159,7 +160,14 @@ function genericServerErrors(err, req, reply) {
 
 export async function buildServer({ withDb = true, repos, config = defaultConfig, crypto, db: injectedDb, connectorOverrides, integrationFactories, setup, node = null } = {}) {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: config.trustProxy ?? false });
-  app.setErrorHandler(genericServerErrors);
+  let reportError = null; // disponible une fois le dépôt des événements prêt
+  app.setErrorHandler((err, req, reply) => {
+    if (!err.statusCode || err.statusCode === 500) {
+      const route = req.routeOptions?.url ?? null; // gabarit de la route, jamais l'URL réelle
+      reportError?.({ source: 'http', name: err.name, code: err.code, stack: err.stack, where: route && `${req.method} ${route}`, moduleId: /^\/api\/modules\/([a-z0-9-]+)/.exec(route ?? '')?.[1] ?? null });
+    }
+    return genericServerErrors(err, req, reply);
+  });
   const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
   await registerSecurityHeaders(app, config);
 
@@ -282,6 +290,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
 
     // Persistance sélective : tout ce qui n'est pas « info », ou marqué persist.
     if (repos.events) {
+      reportError = createErrorReporter({ repo: repos.events, log: app.log });
+      app.decorate('reportError', reportError); // signalement des rejets non gérés (bootstrap/process-guard.js)
       bus.onAny(async (ev) => {
         if (ev.persist || ev.severity !== 'info') await repos.events.insert(ev);
       });
@@ -459,7 +469,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     await app.register(mcpRoutes, { registry, service, repos, bus, config, runtime: toolRuntime });
     await app.register(pocketRoutes, { registry, service, runtime: toolRuntime });
     await app.register(exportRoutes, { registry, service, repos, bus });
-    await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler, usersRepo: repos.users, instancesRepo: repos.instances });
+    await app.register(eventsRoutes, { eventsRepo: repos.events, jobsRepo: repos.jobs, scheduler, usersRepo: repos.users, instancesRepo: repos.instances, reportError });
     await app.register(systemRoutes, { getHealth, getPerformance, loadSim });
     if (integrations) await app.register(integrationsRoutes, { service: integrations.service, license });
     if (storage) await app.register(storageRoutes, { storage });

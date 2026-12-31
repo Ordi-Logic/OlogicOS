@@ -5,7 +5,7 @@ const q = (props) => ({ type: 'object', properties: props });
 const idParam = { type: 'object', properties: { id: { type: 'string', maxLength: 40 } } };
 
 /** API : journal d'événements (/api/events) et jobs planifiés (/api/jobs). */
-export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler, usersRepo, instancesRepo }) {
+export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler, usersRepo, instancesRepo, reportError }) {
   const writer = { preHandler: app.requireRole('admin', 'operator') };
 
   /** Ajoute `actor` (courriel du compte) aux événements dont `payload.by` est l'id d'un utilisateur existant. */
@@ -16,16 +16,40 @@ export async function eventsRoutes(app, { eventsRepo, jobsRepo, scheduler, users
     return events.map((e) => (emails.get(e.payload?.by) ? { ...e, actor: emails.get(e.payload.by) } : e));
   }
 
+  /** Les rapports d'erreurs ne sont visibles que d'un administrateur, hors verrouillage. */
+  const seesErrors = (req) => req.currentUser?.role === 'admin' && !req.lockMode;
+
   if (eventsRepo) {
     app.get('/api/events', {
       schema: { querystring: q({ moduleId: { type: 'string' }, instanceId: { type: 'string' }, severity: { type: 'string' }, before: { type: 'string' }, limit: { type: 'integer' } }) },
-    }, async (req) => withActors((await eventsRepo.list(req.query)).filter((e) => !e.moduleId || canAccessModule(req.currentUser, e.moduleId))));
+    }, async (req) => withActors((await eventsRepo.list({ ...req.query, includeErrors: seesErrors(req) })).filter((e) => !e.moduleId || canAccessModule(req.currentUser, e.moduleId))));
 
     app.post('/api/events/:id/ack', { ...writer, schema: { params: idParam } }, async (req, reply) => {
       const found = await eventsRepo.findById(req.params.id);
-      if (!found || (found.moduleId && !canAccessModule(req.currentUser, found.moduleId))) return reply.code(404).send({ error: 'not_found' });
+      if (!found || (found.type?.startsWith('core.error.') && !seesErrors(req)) || (found.moduleId && !canAccessModule(req.currentUser, found.moduleId))) return reply.code(404).send({ error: 'not_found' });
       const ev = await eventsRepo.ack(req.params.id);
       return ev ? { ok: true } : reply.code(404).send({ error: 'not_found' });
+    });
+  }
+
+  if (reportError) {
+    // Erreur survenue dans l'interface : toute session (viewer compris), corps borné, débit limité.
+    app.post('/api/client-errors', {
+      bodyLimit: 16_384,
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+      schema: {
+        body: {
+          type: 'object', additionalProperties: false, required: ['name'],
+          properties: {
+            name: { type: 'string', maxLength: 80 }, stack: { type: 'string', maxLength: 8000 },
+            kind: { type: 'string', enum: ['render', 'error', 'rejection'] }, moduleId: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,60}$' },
+          },
+        },
+      },
+    }, async (req, reply) => {
+      const { name, stack, kind = 'error', moduleId = null } = req.body;
+      await reportError({ source: 'ui', name, stack, where: kind, moduleId });
+      return reply.code(204).send();
     });
   }
 

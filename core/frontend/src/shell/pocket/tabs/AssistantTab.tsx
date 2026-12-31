@@ -24,7 +24,7 @@ export function AssistantTab() {
         </div>
       )}
       <div className="pocket-content min-h-0 flex-1">
-        <ErrorBoundary resetKey={mod.id} fallback={(err) => <p role="alert" className="p-4 text-sm text-hud-danger">{t('widgets.loadError')} {err.message}</p>}>
+        <ErrorBoundary resetKey={mod.id} moduleId={mod.id} fallback={(err) => <p role="alert" className="p-4 text-sm text-hud-danger">{t('widgets.loadError')} {err.message}</p>}>
           <Suspense fallback={<p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>}><W /></Suspense>
         </ErrorBoundary>
       </div>

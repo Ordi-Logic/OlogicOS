@@ -9,6 +9,8 @@ export interface CustomTheme { base: 'dark' | 'light'; accent: string }
 export type DisplayMode = 'auto' | 'stacked' | 'carousel' | 'single';
 export const DISPLAY_MODES: readonly DisplayMode[] = ['auto', 'stacked', 'carousel', 'single'];
 
+export interface WidgetVariantDef { id: string; defaultSize?: { w: number; h: number }; minStackedHeight?: number }
+
 export interface WidgetEntry {
   id: string;
   moduleId: string;
@@ -16,6 +18,8 @@ export interface WidgetEntry {
   mode: 'single' | 'aggregate';
   /** Hérité : équivaut à `targetInstanceId` pour les anciens widgets. */
   instanceId?: string;
+  /** Modèle de widget (`ui.widget.variants` du manifeste). Absent = modèle standard. */
+  variant?: string;
   x: number; y: number; w: number; h: number;
   /** Version de grille (`2` = rangées fines ; absent = ancienne grille, migrée au chargement). */
   g?: number;
@@ -105,7 +109,7 @@ export interface Manifest {
   exposes?: { id: string }[];
   /** Recette de déploiement, exécutée par le module qui déclare `ui.appDeployer`. */
   deploy?: object;
-  ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number }; workspace?: object; settings?: object; pocket?: PocketManifest; fileOpener?: FileOpenerManifest; appDeployer?: boolean };
+  ui?: { widget?: { supportsAggregate?: boolean; defaultMultiInstanceMode?: DisplayMode; minStackedHeight?: number; variants?: WidgetVariantDef[] }; workspace?: object; settings?: object; pocket?: PocketManifest; fileOpener?: FileOpenerManifest; appDeployer?: boolean };
 }
 
 /** `ui.fileOpener` du manifeste : fichiers que le Workspace du module sait ouvrir. */
@@ -150,7 +154,7 @@ export interface SystemEvent {
 }
 
 /** Props standard des composants UI fournis par les modules. */
-export interface WidgetProps { instanceId?: string; instanceIds?: string[]; mode: 'single' | 'aggregate'; /** Rendu dense (mode liste) : facultatif pour les modules. */ compact?: boolean }
+export interface WidgetProps { instanceId?: string; instanceIds?: string[]; mode: 'single' | 'aggregate'; /** Rendu dense (mode liste) : facultatif pour les modules. */ compact?: boolean; /** Modèle choisi ; absent = standard. */ variant?: string }
 export interface WorkspaceProps { initialInstanceId?: string; initialRef?: string }
 export interface SettingsProps {
   moduleId: string;

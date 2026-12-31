@@ -43,7 +43,12 @@
     "unreachable": "Hôte Docker injoignable : {{reason}}",
     "autoprune": "Épuration automatique"
   },
+  "widgetVariants": {
+    "top-cpu": "Top 10 CPU (conteneurs)",
+    "top-mem": "Top 10 mémoire (conteneurs)"
+  },
   "widget": {
+    "noData": "Aucune donnée pour le moment",
     "engine": "Docker {{version}}",
     "stacks": "{{count}} stack(s)",
     "offline": "Hôte hors ligne",

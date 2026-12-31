@@ -39,11 +39,11 @@ paths:
 ---
 
 ## 3. Contrat des Composants d'un Module
-- **`Widget.tsx` :** Props `{ instanceId?, instanceIds?, mode: 'single' | 'aggregate', compact? }`.
+- **`Widget.tsx` :** Props `{ instanceId?, instanceIds?, mode: 'single' | 'aggregate', compact?, variant? }`.
   - Encapsulé par `core/frontend/src/shell/widgets/ModuleWidgetWrapper.tsx`.
   - **`Widget.tsx` reçoit toujours un `instanceId` valide en `mode: 'single'`** : ne pas coder de boucle multi-instances dans le widget. Le cœur gère nativement les modes `single`, `stacked` (`compact: true`), `carousel` (auto-play, pause au survol/focus, pastilles d'alerte) et `auto` (liste si `h ≥ max(minStackedHeight, nbInstances)`, sinon carrousel).
   - Seul `mode: 'aggregate'` (si `ui.widget.supportsAggregate: true` dans `module.json`) délègue une liste `instanceIds` au module.
-  - Options configurables dans `module.json` (`ui.widget`) : `supportsAggregate`, `defaultMultiInstanceMode`, `minStackedHeight` (défaut `3`).
+  - Options configurables dans `module.json` (`ui.widget`) : `supportsAggregate`, `defaultMultiInstanceMode`, `minStackedHeight` (défaut `3`), `variants` (modèles choisis à l'ajout ou depuis l'en-tête ; libellés `widgetVariants.<id>` ; `variant` absent = standard ; mono-instance, pas de vue agrégée ; `docs/creer-un-module.md`).
 - **`Workspace.tsx` :** Props `{ initialInstanceId? }`. Application complète dans une fenêtre OlogicOS.
 - **`Settings.tsx` :** Props `{ moduleId, instance?, onClose }`. Utilisé uniquement si `autoGenerateFromSchema: false` dans `module.json`.
 

@@ -1,7 +1,7 @@
 {
   "id": "docker-manager",
-  "version": "1.4.0",
-  "minCoreVersion": "0.51.0",
+  "version": "1.5.0",
+  "minCoreVersion": "0.54.0",
   "apiVersion": 1,
   "name": "module.name",
   "description": "module.description",
@@ -369,6 +369,7 @@
   },
   "ui": {
     "widget": {
+      "variants": [{"id": "top-cpu", "defaultSize": {"w": 4, "h": 4}, "minStackedHeight": 6}, {"id": "top-mem", "defaultSize": {"w": 4, "h": 4}, "minStackedHeight": 6}],
       "supportsAggregate": false,
       "defaultMultiInstanceMode": "auto",
       "minStackedHeight": 3

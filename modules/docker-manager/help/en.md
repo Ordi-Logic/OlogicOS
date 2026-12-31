@@ -38,6 +38,8 @@ Running, stopped and failing containers, CPU and RAM.
 
 Everyone can view the inventory; logs, inspection and actions are reserved for administrators and operators. Showing sensitive values is administrator-only and audited.
 
+Widget models: when adding to the desktop, the **Model** list offers, besides **Standard**: **Top 10 CPU (containers)**, **Top 10 memory (containers)**. The model can be changed later from the widget header. The “all instances” view only exists with Standard.
+
 ## Configuration
 | Field | Purpose |
 | --- | --- |

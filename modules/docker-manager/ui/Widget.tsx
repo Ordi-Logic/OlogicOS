@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Meter, StatusDot, useInstances, useOpenWorkspace, type WidgetProps } from '@ologicos/sdk';
 import { MODULE, useDocker } from './useDocker';
+import { TopContainers } from './widgets/TopContainers';
 
 function Count({ label, value, tone, testId }: { label: string; value: number; tone: string; testId: string }) {
   return (
@@ -48,7 +49,8 @@ function Single({ instanceId, compact }: { instanceId: string; compact?: boolean
   );
 }
 
-export default function Widget({ instanceId, compact }: WidgetProps) {
+export default function Widget({ instanceId, compact, variant }: WidgetProps) {
   if (!instanceId) return null; // ModuleWidgetWrapper fournit toujours un instanceId (mode single) ; pas de vue agrégée
+  if (variant === 'top-cpu' || variant === 'top-mem') return <TopContainers instanceId={instanceId} kind={variant === 'top-cpu' ? 'cpu' : 'mem'} compact={compact} />;
   return <Single instanceId={instanceId} compact={compact} />;
 }

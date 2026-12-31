@@ -28,9 +28,12 @@ export interface AddSpec {
   carouselAutoPlay?: boolean;
   carouselIntervalSec?: number;
   focusOnAlert?: boolean;
+  variant?: string;
+  /** Taille initiale du modèle choisi (`h` en rangées de bureau) ; non enregistrée telle quelle. */
+  size?: { w: number; h: number };
 }
 
-export type WidgetPatch = Partial<Pick<WidgetEntry, 'displayMode' | 'targetInstanceId' | 'carouselAutoPlay' | 'carouselIntervalSec' | 'includedInstanceIds' | 'focusOnAlert' | 'columns'>>;
+export type WidgetPatch = Partial<Pick<WidgetEntry, 'displayMode' | 'targetInstanceId' | 'carouselAutoPlay' | 'carouselIntervalSec' | 'includedInstanceIds' | 'focusOnAlert' | 'columns' | 'variant' | 'mode'>>;
 export type DesktopPatch = Partial<{ name: string; icon: string; accentThemeOverride: DesktopAccent | null; visibility: 'private' | 'shared' }>;
 /** Cible d'un changement de bureau : identifiant, index (0..7) ou déplacement relatif cyclique. */
 export type SwitchTarget = { id: string } | { index: number } | { delta: number };
@@ -121,9 +124,10 @@ export const useDesktop = create<DesktopStore>((set, get) => {
     add(spec) {
       const { widgets, activeId } = get();
       if (!activeId || widgets.length >= MAX_WIDGETS) return null;
+      const { size, ...rest } = spec;
       const id = newId();
       const y = widgets.reduce((m, w) => Math.max(m, w.y + w.h), 0);
-      const entry: WidgetEntry = normalizeWidget({ id, ...spec, x: 0, y, ...DEFAULT_SIZE, g: GRID_VERSION });
+      const entry: WidgetEntry = normalizeWidget({ id, ...rest, x: 0, y, ...(size ? { w: Math.min(size.w, COLS), h: size.h * ROW_SCALE } : DEFAULT_SIZE), g: GRID_VERSION });
       if (entry.mode === 'single') {
         entry.carouselAutoPlay ??= true;
         entry.carouselIntervalSec ??= DEFAULT_INTERVAL_SEC;

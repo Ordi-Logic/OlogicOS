@@ -43,7 +43,12 @@
     "unreachable": "Docker host unreachable: {{reason}}",
     "autoprune": "Automatic cleanup"
   },
+  "widgetVariants": {
+    "top-cpu": "Top 10 CPU (containers)",
+    "top-mem": "Top 10 memory (containers)"
+  },
   "widget": {
+    "noData": "No data yet",
     "engine": "Docker {{version}}",
     "stacks": "{{count}} stack(s)",
     "offline": "Host offline",

@@ -110,9 +110,13 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
   const [instanceId, setInstanceId] = useState<string>();
   const [displayMode, setDisplayMode] = useState<DisplayMode>();
   const [excluded, setExcluded] = useState<string[]>([]);
+  const [variantId, setVariantId] = useState('');
   const { data: instances = [] } = useInstances(moduleId || undefined);
   const mod = candidates.find((m) => m.id === moduleId);
-  const canAggregate = mod?.manifest?.ui?.widget?.supportsAggregate === true;
+  const variants = mod?.manifest?.ui?.widget?.variants ?? [];
+  const variant = variants.find((v) => v.id === variantId);
+  // La vue agrégée est propre au modèle standard.
+  const canAggregate = !variant && mod?.manifest?.ui?.widget?.supportsAggregate === true;
   const canMulti = instances.length > 1;
   const effectiveInstance = instanceId ?? instances[0]?.id;
   const effectiveDisplay: DisplayMode = displayMode ?? mod?.manifest?.ui?.widget?.defaultMultiInstanceMode ?? 'auto';
@@ -125,19 +129,20 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
         <form className="flex flex-col gap-3" onSubmit={(e) => {
           e.preventDefault();
           if (!valid) return;
+          const chosen = { variant: variant?.id, size: variant?.defaultSize };
           if (mode === 'multi') {
             add({
-              moduleId, mode: 'single', displayMode: effectiveDisplay,
+              moduleId, mode: 'single', displayMode: effectiveDisplay, ...chosen,
               includedInstanceIds: included.length === instances.length ? undefined : included,
             });
           } else if (mode === 'aggregate') add({ moduleId, mode });
-          else add({ moduleId, mode, instanceId: effectiveInstance, targetInstanceId: effectiveInstance, displayMode: 'single' });
+          else add({ moduleId, mode, instanceId: effectiveInstance, targetInstanceId: effectiveInstance, displayMode: 'single', ...chosen });
           onClose();
         }}>
           <label className="flex flex-col gap-1">
             <span className="hud-label">{t('widgets.module')}</span>
             <input type="search" className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('widgets.searchModule')} aria-label={t('widgets.searchModule')} />
-            <select className={inputClass} value={moduleId} aria-label={t('widgets.module')} onChange={(e) => { setModuleId(e.target.value); setInstanceId(undefined); setDisplayMode(undefined); setExcluded([]); setMode('single'); }}>
+            <select className={inputClass} value={moduleId} aria-label={t('widgets.module')} onChange={(e) => { setModuleId(e.target.value); setInstanceId(undefined); setDisplayMode(undefined); setExcluded([]); setMode('single'); setVariantId(''); }}>
               {shown.map((m) => <option key={m.id} value={m.id}>{label(m)}</option>)}
               {!shown.length && <option value="">{t('widgets.noModuleMatch')}</option>}
             </select>
@@ -152,6 +157,16 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
               {!instances.length && !canAggregate && <option value="">{t('widgets.noInstance')}</option>}
             </select>
           </label>
+          {variants.length > 0 && (
+            <label className="flex flex-col gap-1">
+              <span className="hud-label">{t('widgets.variant')}</span>
+              <select className={inputClass} value={variant?.id ?? ''} aria-label={t('widgets.variant')}
+                onChange={(e) => { setVariantId(e.target.value); if (e.target.value && mode === 'aggregate') setMode(canMulti ? 'multi' : 'single'); }}>
+                <option value="">{t('widgets.variantDefault')}</option>
+                {variants.map((v) => <option key={v.id} value={v.id}>{tm(moduleId, `widgetVariants.${v.id}`, v.id)}</option>)}
+              </select>
+            </label>
+          )}
           {mode === 'multi' && (
             <>
               <label className="flex flex-col gap-1">

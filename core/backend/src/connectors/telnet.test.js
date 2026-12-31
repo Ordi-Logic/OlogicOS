@@ -40,7 +40,7 @@ before(async () => {
       for (const ch of text) {
         if (ch === ' ' && state === 'more') { state = 'cmd'; send('line2\r\nrouter> '); continue; }
         if (ch !== '\n' && ch !== '\r') { line += ch; continue; }
-        if (ch === '\n' || !line) { line = line; if (!line) continue; }
+        if (ch === '\n' || !line) { if (!line) continue; }
         const l = line; line = '';
         if (state === 'user') { user = l; state = 'pass'; send('Password: '); }
         else if (state === 'pass') {

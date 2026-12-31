@@ -18,6 +18,7 @@ import { startKiosk } from '../auth/lock';
 import { useSystemNav, useUpdaterSocket, useUpdaterStatus } from '../store/updater';
 import { DesktopSwitcher } from './dock/DesktopSwitcher';
 import type { ThemeId } from '../types';
+import { DEFAULT_CUSTOM_ACCENT } from '../themes/defaults';
 
 const THEMES: ThemeId[] = ['ologicos-dark', 'ologicos-light', 'custom'];
 type Menu = 'notifications' | 'theme' | 'user' | null;
@@ -105,7 +106,7 @@ export function TopBar() {
               {THEMES.map((id) => (
                 <li key={id}>
                   <button role="radio" aria-checked={user.theme === id} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-hud-accent/15 ${user.theme === id ? 'text-hud-primary' : ''}`}
-                    onClick={() => { void changeTheme(id, user.customTheme ?? { base: 'dark', accent: '#a78bfa' }); close(); }}>
+                    onClick={() => { void changeTheme(id, user.customTheme ?? { base: 'dark', accent: DEFAULT_CUSTOM_ACCENT }); close(); }}>
                     <span className="w-4">{user.theme === id && <Icon name="check" size={14} />}</span>{t(`prefs.themes.${id}`)}
                   </button>
                 </li>

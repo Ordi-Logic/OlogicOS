@@ -8,6 +8,7 @@ import { HEX } from '../themes/apply';
 import { Button, inputClass } from '../components/ui';
 import { Icon } from '../components/Icon';
 import type { ThemeId } from '../types';
+import { DEFAULT_CUSTOM_ACCENT, PICKER_FALLBACK } from '../themes/defaults';
 
 const THEMES: ThemeId[] = ['ologicos-dark', 'ologicos-light', 'custom'];
 const IDLE_DELAYS = [1, 5, 10, 15, 30, 60, 120, 240];
@@ -15,7 +16,7 @@ const IDLE_DELAYS = [1, 5, 10, 15, 30, 60, 120, 240];
 export default function PreferencesApp() {
   const { t, i18n } = useTranslation();
   const user = useAuth((s) => s.user);
-  const [accent, setAccent] = useState(user?.customTheme?.accent ?? '#a78bfa');
+  const [accent, setAccent] = useState(user?.customTheme?.accent ?? DEFAULT_CUSTOM_ACCENT);
   const [base, setBase] = useState<'dark' | 'light'>(user?.customTheme?.base ?? 'dark');
   const [exportError, setExportError] = useState(false);
   if (!user) return null;
@@ -67,7 +68,7 @@ export default function PreferencesApp() {
           <div className="mt-4 flex flex-wrap items-end gap-4">
             <label className="flex flex-col gap-1 text-sm">
               <span className="hud-label">{t('prefs.accent')}</span>
-              <input type="color" value={HEX.test(accent) ? accent : '#22d3ee'} className="h-9 w-16 cursor-pointer rounded border border-hud-border bg-transparent"
+              <input type="color" value={HEX.test(accent) ? accent : PICKER_FALLBACK} className="h-9 w-16 cursor-pointer rounded border border-hud-border bg-transparent"
                 onChange={(e) => { setAccent(e.target.value); void changeTheme('custom', { base, accent: e.target.value }); }} />
             </label>
             <fieldset className="flex flex-col gap-1">

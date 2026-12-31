@@ -29,6 +29,8 @@ jobs:
           cache: npm
       # Le lockfile ne couvre pas les sous-modules : `npm ci` échouerait.
       - run: npm install --no-save
+      - name: Lint et règles d'or
+        run: npm run lint
       # Le runner n'est pas root : le test HTTP-01 des certificats écoute sur le port 80.
       - run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
       - name: Tests backend et modules

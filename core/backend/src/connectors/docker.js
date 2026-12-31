@@ -271,7 +271,7 @@ export function createDockerConnector({
           if (err) return reject(err);
           // docker-modem n'applique abortSignal qu'à l'envoi de la requête, pas à la réponse en flux : on coupe nous-mêmes.
           const stop = () => stream.destroy(new Error('BUILD_TIMEOUT'));
-          const timer = setTimeout(stop, buildMaxMs); timer.unref?.();
+          const timer = setTimeout(stop, buildMaxMs); // jamais `unref` : la promesse du build en dépend
           signal?.addEventListener?.('abort', stop, { once: true });
           d.modem.followProgress(stream, (e, out) => {
             clearTimeout(timer); signal?.removeEventListener?.('abort', stop);

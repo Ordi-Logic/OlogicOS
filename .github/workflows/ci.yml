@@ -20,15 +20,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Sous-modules de modules (versions épinglées par le dépôt)
         run: git submodule update --init modules-homelab modules-pro modules-enterprise
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22   # même version majeure que le Dockerfile
           cache: npm
       # Le lockfile ne couvre pas les sous-modules : `npm ci` échouerait.
       - run: npm install --no-save
+      # Le runner n'est pas root : le test HTTP-01 des certificats écoute sur le port 80.
+      - run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
       - name: Tests backend et modules
         run: npm test
       - name: Tests de l'interface

@@ -37,7 +37,7 @@ Onglet « État », « Fichiers » : « Monter comme stockage » ajoute la versi
 ## Déployer
 Onglet « Déploiement » : nom de l'application et archive `.zip` (100 Mo maximum), avec `package.json` à la racine ou dans un dossier unique, sans `node_modules`.
 
-Étapes : contrôle de l'archive, envoi, extraction, liens vers les données partagées, `npm ci` (ou `npm install`), script de construction facultatif, bascule, démarrage PM2, observation. Si l'application s'arrête ou redémarre pendant l'observation, la version précédente est rétablie. Une application neuve (sans version précédente) qui ne démarre pas est au contraire conservée, pour être configurée puis redémarrée ; l'opération réussit avec l'avertissement « non démarrée » (`started: false`). Cinq versions sont conservées.
+Étapes : contrôle de l'archive, envoi, extraction, liens vers les données partagées, `npm ci` (ou `npm install`), script de construction facultatif, bascule, démarrage PM2, observation. Si l'application s'arrête ou redémarre pendant l'observation, la version précédente est rétablie. Une application neuve (sans version précédente) qui ne démarre pas est au contraire conservée, pour être configurée puis redémarrée ; l'opération réussit avec l'avertissement « non démarrée » (`started: false`). Cinq versions sont conservées ; une version hors service peut aussi être supprimée à la main (onglet « Déploiement »).
 
 Les **dossiers persistants** (ex. `uploads`) et le `.env` survivent aux versions. Le `.env` de la première archive amorce le fichier partagé ; ensuite celui de l'hôte fait foi.
 

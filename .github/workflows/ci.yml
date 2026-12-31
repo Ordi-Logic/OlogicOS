@@ -1,0 +1,39 @@
+# Tests du cœur et des modules, puis typecheck et build de l'interface, sur chaque PR et sur main.
+# Les trois dépôts de modules sont publics (aucun jeton) ; `scripts-private` n'est pas récupéré : les tests qui en dépendent sont ignorés.
+# Non couverts ici : Playwright et les tests `*-real` (vrai MongoDB, PostgreSQL…), ignorés sans serveur.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sous-modules de modules (versions épinglées par le dépôt)
+        run: git submodule update --init modules-homelab modules-pro modules-enterprise
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22   # même version majeure que le Dockerfile
+          cache: npm
+      # Le lockfile ne couvre pas les sous-modules : `npm ci` échouerait.
+      - run: npm install --no-save
+      - name: Tests backend et modules
+        run: npm test
+      - name: Tests de l'interface
+        if: ${{ !cancelled() }}
+        run: npm test -w @ologicos/frontend
+      - name: Typecheck et build
+        if: ${{ !cancelled() }}
+        run: npm run build

@@ -21,7 +21,7 @@ export function IntegrationsStep({ state, set, hostsWithOllama }: { state: Wizar
     setBusy(true);
     try { setFound((await setupFetch<{ found: Found[] }>('detect-ollama', { json: { hosts: hostsWithOllama } })).found); } catch { setFound([]); } finally { setBusy(false); }
   }
-  const useOllama = (f: Found, model: string) => set({ ai: { providerType: 'ollama', baseUrl: f.url, modelName: model, apiKey: '' } });
+  const applyOllama = (f: Found, model: string) => set({ ai: { providerType: 'ollama', baseUrl: f.url, modelName: model, apiKey: '' } });
   const ai = state.ai;
 
   return (
@@ -52,7 +52,7 @@ export function IntegrationsStep({ state, set, hostsWithOllama }: { state: Wizar
         {found?.map((f) => (
           <div key={f.url} className="flex flex-wrap items-center gap-2 rounded-md border border-hud-border p-2 text-sm">
             <span className="text-hud-ok">{t('wizard.integrations.found', { url: f.url })}</span>
-            <select aria-label={t('wizard.integrations.model')} className={`${inputClass} !w-auto`} defaultValue="" onChange={(e) => e.target.value && useOllama(f, e.target.value)}>
+            <select aria-label={t('wizard.integrations.model')} className={`${inputClass} !w-auto`} defaultValue="" onChange={(e) => e.target.value && applyOllama(f, e.target.value)}>
               <option value="">{t('wizard.integrations.model')}…</option>
               {f.models.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>

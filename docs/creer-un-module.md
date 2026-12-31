@@ -35,7 +35,7 @@ Un manifeste invalide met **le module** en erreur (visible dans l'application) ;
 - **Entrées non fiables** : toute valeur de configuration envoyée vers un processus, une URL ou un chemin se valide (liste blanche), `execFile` sans shell, `shellQuote()` pour SSH.
 - **Pannes** : une cible en panne est un *résultat* (`{ status: 'down' }`), pas une exception ; un job qui lève = échec technique (backoff, instance `down` après 3 échecs).
 - **Erreurs** : jamais de secret ni de texte brut distant dans un message ou un événement — exposez des codes.
-- **Données** : `ctx.db.forInstance(id).collection('x')` — préfixe `mod_<id>_` et filtre `instanceId` imposés ; purgées à la suppression de l'instance.
+- **Données** : `ctx.db.forInstance(id).collection('x')` — préfixe `mod_<id>_` et filtre `instanceId` imposés ; purgées à la suppression de l'instance. `ctx.db.objectId(valeur?)` crée ou relit un identifiant : un module n'importe jamais `mongodb` (cœur ≥ 0.53.0).
 - **Collections de métriques** (`collections` du manifeste) : le cœur y pose un index TTL (7 jours par défaut, sur `timeField` ou `ts`). À réserver aux échantillons ; ne pas y ranger de données durables (épingles, préférences) : ne pas les déclarer, leur collection est créée à la première écriture.
 
 ### Onduleurs et réveil (`nut`, `wol`)

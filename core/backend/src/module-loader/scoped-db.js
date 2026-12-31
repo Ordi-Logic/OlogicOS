@@ -19,6 +19,8 @@ export function createScopedDb(db, moduleId, { buffer = null, buffered = new Set
   return {
     /** Collection du module (toutes instances). À utiliser avec précaution. */
     collection: raw,
+    /** Identifiant Mongo (neuf, ou relu d'une chaîne) : un module n'importe jamais le pilote. */
+    objectId: (value) => new ObjectId(value),
     /** Vue limitée à une instance : filtre et champ instanceId imposés. */
     forInstance(instanceId) {
       const iid = String(instanceId);

@@ -196,6 +196,7 @@ export function createPgConnector({
       await client.query({ text: "SELECT set_config('statement_timeout', $1, false)", values: [String(Math.max(1, Math.trunc(timeoutMs)))] });
       try { return await readRows(client, text, values, maxRows ?? 5000); } finally {
         // reset : la requête peut avoir modifié la session (SET ROLE, search_path…) → on la remet à zéro avant de la rendre au pool
+        // oxlint-disable-next-line eslint/no-unsafe-finally -- voulu : une session non réinitialisée ne doit pas être réutilisée, quitte à remplacer le résultat
         if (reset) { try { await client.query('DISCARD ALL'); } catch (err) { throw Object.assign(new ConnectorError('CONNECT', 'session PostgreSQL à recycler', { cause: err }), { destroy: true }); } }
       }
     });
@@ -236,6 +237,7 @@ export function createPgConnector({
         return await readRows(client, text, values, maxRows);
       } finally {
         if (started) {
+          // oxlint-disable-next-line eslint/no-unsafe-finally -- voulu : une session non réinitialisée ne doit pas être réutilisée, quitte à remplacer le résultat
           try { await client.query('ROLLBACK'); await client.query('DISCARD ALL'); } catch (err) { throw Object.assign(new ConnectorError('CONNECT', 'session PostgreSQL à recycler', { cause: err }), { destroy: true }); }
         }
       }

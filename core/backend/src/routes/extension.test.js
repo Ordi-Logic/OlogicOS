@@ -1,12 +1,15 @@
 // Extension navigateur de bout en bout : vrai serveur, dépôts en mémoire.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import zlib from 'node:zlib';
 import { buildServer } from '../server.js';
 import { loadConfig } from '../config/env.js';
 import { createCrypto } from '../crypto/index.js';
 import { memoryRepos } from '../test-helpers.js';
 import { hashPassword } from '../auth/password.js';
 import { urlMatches, normalizeUrl } from '../vault/urls.js';
+import { readProductVersion } from '../satellite/version.js';
+import { crc32Fallback } from '../system/zip.js';
 
 const crypto = createCrypto({ masterKey: 'e'.repeat(64) });
 const SECRET = 'SENTINELLE-ext-7711';
@@ -164,3 +167,44 @@ test('révocation : par le titulaire, par l\'administrateur, par changement de j
   await repos.users.bumpTokenVersion(user._id);
   assert.equal((await call(third, 'GET', '/api/extension/v1/status')).statusCode, 401);
 });
+
+test('téléchargement : ZIP à la version du serveur, réservé à une session', async () => {
+  setSettings({ allowBrowserExtension: true });
+  const version = readProductVersion();
+  const who = await login('zip@t.local', 'viewer');
+  for (const target of ['chrome', 'firefox']) {
+    const r = await call(who, 'GET', `/api/auth/extension/download/${target}`);
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(r.headers['content-type'], 'application/zip');
+    assert.ok(r.headers['content-disposition'].includes(`ologicos-extension-${target}-${version}.zip`));
+    const files = unzip(r.rawPayload);
+    const manifest = JSON.parse(files.get('manifest.json'));
+    assert.equal(manifest.version, version);
+    assert.equal(Boolean(manifest.browser_specific_settings), target === 'firefox');
+    for (const f of ['popup.html', 'lib.js', '_locales/fr/messages.json', 'icons/icon-192.png']) assert.ok(files.has(f), f);
+    assert.ok(!files.has('package.js'));
+  }
+  assert.equal((await call({}, 'GET', '/api/auth/extension/download/chrome')).statusCode, 401);
+  assert.equal((await call(who, 'GET', '/api/auth/extension/download/safari')).statusCode, 400);
+  setSettings({});
+  assert.equal((await call(who, 'GET', '/api/auth/extension/download/chrome')).statusCode, 403);
+});
+
+test('ZIP : le CRC de repli égale celui de zlib', () => {
+  const data = Buffer.from('OlogicOS é');
+  assert.equal(crc32Fallback(data), zlib.crc32(data));
+});
+
+/** Lecture des entrées non compressées, CRC vérifié. */
+function unzip(buffer) {
+  const files = new Map();
+  for (let at = 0; buffer.readUInt32LE(at) === 0x04034b50;) {
+    const size = buffer.readUInt32LE(at + 18); const start = at + 30 + buffer.readUInt16LE(at + 26);
+    const data = buffer.subarray(start, start + size);
+    assert.equal(buffer.readUInt32LE(at + 14), zlib.crc32(data));
+    files.set(buffer.toString('utf8', at + 30, start), data);
+    at = start + size;
+  }
+  return files;
+}
+

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { apiFetch } from '../../auth/session';
+import { apiDownload, apiFetch } from '../../auth/session';
 import { Button, inputClass } from '../../components/ui';
 import { Field, Notice, errText } from '../system/shared';
 import { ExtensionDeviceList, type ExtensionDevice } from './ExtensionDevices';
@@ -20,12 +20,31 @@ export default function ExtensionSection() {
     mutationFn: () => apiFetch<{ code: string }>('/api/auth/extension/pairing-code', { method: 'POST' }),
     onSuccess: (r) => setCode(r.code),
   });
-  const failure = error ?? pairing.error;
+  const download = useMutation({
+    mutationFn: (target: 'chrome' | 'firefox') => apiDownload(`/api/auth/extension/download/${target}`),
+    onSuccess: ({ blob, filename }) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+  });
+  const failure = error ?? pairing.error ?? download.error;
   return (
     <div className="flex max-w-2xl flex-col gap-3" data-testid="extension-section">
       <p className="text-sm text-hud-muted">{t('extension.intro')}</p>
       {data && !data.enabled && <Notice kind="error">{t('extension.disabled')}</Notice>}
       {!secureOrigin() && <p className="text-xs text-hud-warn">{t('extension.needsHttps')}</p>}
+      {data?.enabled && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={download.isPending} onClick={() => download.mutate('chrome')}>{t('extension.downloadChrome')}</Button>
+            <Button disabled={download.isPending} onClick={() => download.mutate('firefox')}>{t('extension.downloadFirefox')}</Button>
+          </div>
+          <p className="text-xs text-hud-muted">{t('extension.installChrome')}</p>
+          <p className="text-xs text-hud-muted">{t('extension.installFirefox')}</p>
+          <p className="text-xs text-hud-muted">{t('extension.updateHint')}</p>
+        </div>
+      )}
       {data?.enabled && <div><Button variant="primary" disabled={pairing.isPending} onClick={() => pairing.mutate()}>{t('extension.connect')}</Button></div>}
       {code && (
         <div className="flex flex-col gap-2 rounded-md border border-hud-ok/60 p-2">

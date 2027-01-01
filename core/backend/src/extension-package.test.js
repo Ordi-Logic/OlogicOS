@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { manifestFor } from '../../../scripts/build-extension.mjs';
+import { manifestFor } from '../../../extension/package.js';
 import { hostPattern, pageOrigin, serverOrigin } from '../../../extension/lib.js';
 
 const dir = new URL('../../../extension/', import.meta.url);

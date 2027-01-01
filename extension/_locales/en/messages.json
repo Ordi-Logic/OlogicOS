@@ -162,5 +162,6 @@
   },
   "error_CREDENTIAL_IN_USE": {
     "message": "Entry linked to a device: edit it in the Vault."
-  }
+  },
+  "outdated": {"message": "Version $1 is available: download it from OlogicOS (My profile → Browser extension)."}
 }

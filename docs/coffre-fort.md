@@ -125,13 +125,19 @@ copie, génère un mot de passe et enregistre ou met à jour un identifiant (tou
 
 **Installation**
 
-1. `node scripts/build-extension.mjs` produit `extension/dist/chrome` et `extension/dist/firefox`.
-2. Chrome / Edge : page des extensions → mode développeur → « Charger l'extension non empaquetée » → `dist/chrome`.
-3. Firefox : `about:debugging` → Ce Firefox → « Charger un module temporaire » → `dist/firefox/manifest.json`. Il disparaît au
-   redémarrage : une installation durable exige une signature Mozilla (mode « non listé », compte AMO).
-4. Un administrateur active *Paramètres système → Sécurité → Autoriser l'extension navigateur du coffre-fort* (désactivée par défaut).
-5. Chaque utilisateur : *Mon profil → Extension navigateur → Connecter une extension*, puis saisit l'adresse et le code dans les
+1. Un administrateur active *Paramètres système → Sécurité → Autoriser l'extension navigateur du coffre-fort* (désactivée par défaut).
+2. Chaque utilisateur télécharge le ZIP dans *Mon profil → Extension navigateur*. Le serveur l'assemble à la demande depuis
+   `extension/`, à sa propre version : rien à construire.
+   - Chrome / Edge : décompresser, page des extensions → mode développeur → « Charger l'extension non empaquetée » → ce dossier.
+   - Firefox : `about:debugging` → Ce Firefox → « Charger un module temporaire » → le ZIP. Il disparaît au redémarrage : une
+     installation durable exige une signature Mozilla (mode « non listé », compte AMO).
+3. Chaque utilisateur : *Mon profil → Extension navigateur → Connecter une extension*, puis saisit l'adresse et le code dans les
    réglages de l'extension (code à usage unique, 5 minutes).
+
+**Mise à jour** : le navigateur ne met pas l'extension à jour seul. Quand la version du serveur diffère, la fenêtre de
+l'extension le signale : retélécharger, remplacer le contenu du même dossier, recharger l'extension.
+
+En développement, `node scripts/build-extension.mjs` produit `extension/dist/chrome` et `extension/dist/firefox`.
 
 L'adresse doit être en **HTTPS** avec un certificat reconnu par le navigateur (`localhost` excepté) : voir *HTTPS de l'interface*.
 

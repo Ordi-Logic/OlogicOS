@@ -2131,7 +2131,8 @@
       "api_token": "Jeton d'API",
       "snmp_v3": "SNMPv3",
       "certificate": "Certificat",
-      "secure_note": "Note sécurisée"
+      "secure_note": "Note sécurisée",
+      "totp": "TOTP (code à usage unique)"
     },
     "fields": {
       "username": "Utilisateur",
@@ -2148,7 +2149,13 @@
       "privKey": "Clé de chiffrement",
       "certificatePem": "Certificat (PEM)",
       "privateKeyPem": "Clé privée (PEM)",
-      "content": "Contenu"
+      "content": "Contenu",
+      "account": "Compte",
+      "issuer": "Émetteur",
+      "totpSecret": "Clé TOTP (Base32)",
+      "totpAlgorithm": "Algorithme TOTP",
+      "totpDigits": "Nombre de chiffres",
+      "totpPeriod": "Période (secondes)"
     },
     "charsets": {
       "lower": "a-z",
@@ -2228,7 +2235,9 @@
         "DELETE": "Suppression",
         "GENERATE": "Génération",
         "ATTACH": "Liaison",
-        "TEST": "Test de connexion"
+        "TEST": "Test de connexion",
+        "VISIBILITY_CHANGE": "Changement de visibilité",
+        "TOTP_CODE": "Code TOTP"
       }
     },
     "picker": {
@@ -2260,7 +2269,29 @@
       "VAULT_AUDIT_UNAVAILABLE": "Le journal d'audit est indisponible : le secret n'a pas été révélé.",
       "VAULT_TOTP_REQUIRED": "Un code de double authentification est requis.",
       "VAULT_TOTP_INVALID": "Code de double authentification invalide.",
-      "VAULT_TOTP_LOCKED": "Trop de codes erronés. Réessayez plus tard."
+      "VAULT_TOTP_LOCKED": "Trop de codes erronés. Réessayez plus tard.",
+      "VAULT_NO_TOTP": "Cet identifiant n'a pas de TOTP."
+    },
+    "totp": {
+      "optional": "TOTP (facultatif)",
+      "configured": "Un TOTP est configuré. Laissez la clé vide pour le conserver.",
+      "remove": "Retirer le TOTP",
+      "link": "Lien otpauth://",
+      "import": "Importer",
+      "qr": "Image du QR code",
+      "qrHint": "Vous pouvez aussi coller une capture d'écran ici. L'image est lue dans le navigateur et n'est jamais envoyée.",
+      "imported": "Clé TOTP importée.",
+      "invalid": "Lien TOTP invalide ou non pris en charge.",
+      "hotp": "Les codes à compteur (HOTP) ne sont pas pris en charge.",
+      "migration": "Export de Google Authenticator non pris en charge : utilisez le QR code d'activation du service.",
+      "noQr": "Aucun QR code lisible dans cette image.",
+      "code": "Code TOTP",
+      "title": "Code TOTP de « {{label}} »",
+      "expiresIn_one": "Expire dans {{count}} seconde",
+      "expiresIn_other": "Expire dans {{count}} secondes",
+      "expired": "Ce code a expiré.",
+      "audited": "Chaque demande de code est inscrite au journal d'audit.",
+      "newCode": "Nouveau code"
     }
   },
   "sso": {

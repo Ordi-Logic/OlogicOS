@@ -92,6 +92,28 @@ export async function vaultRoutes(app, { vault, audit }) {
     }
   });
 
+  app.post('/api/vault/credentials/:id/totp', {
+    ...guard,
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: { params },
+  }, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    let credential = null;
+    try {
+      credential = await vault.load(req.params.id, req.currentUser);
+      const out = await vault.totpCode(req.currentUser, req.params.id);
+      // Comme pour la révélation : pas de trace, pas de code.
+      try { await audit.insert(auditRow(req, 'TOTP_CODE', { credential })); } catch (e) {
+        req.log.error({ err: e.message }, 'Audit du coffre non enregistré : code TOTP refusé');
+        return reply.code(503).send({ error: 'VAULT_AUDIT_UNAVAILABLE', message: 'VAULT_AUDIT_UNAVAILABLE' });
+      }
+      return out;
+    } catch (e) {
+      if (e?.vault) await record(req, 'TOTP_CODE', { credential, credentialId: req.params.id, outcome: 'failure', reason: e.code });
+      return fail(reply, e);
+    }
+  });
+
   app.post('/api/vault/generate', {
     ...guard,
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },

@@ -8,10 +8,11 @@ import { Icon } from '../../components/Icon';
 import { CredentialModal } from './CredentialModal';
 import { RevealDialog } from './RevealDialog';
 import { AuditTab } from './AuditTab';
+import { TotpDialog } from './TotpDialog';
 import { TYPE_ICONS, expiryStateOf, vaultApi, type Credential } from './api';
 
 type Filter = { kind: 'all' } | { kind: 'folder'; folder: string } | { kind: 'certApi' } | { kind: 'expiring' };
-type Dialog = { kind: 'edit'; credential: Credential | null } | { kind: 'reveal' | 'usage' | 'delete'; credential: Credential } | null;
+type Dialog = { kind: 'edit'; credential: Credential | null } | { kind: 'reveal' | 'totp' | 'usage' | 'delete'; credential: Credential } | null;
 
 const DEFAULT_FOLDERS = ['infrastructure', 'network', 'databases'] as const;
 
@@ -131,6 +132,7 @@ export default function VaultWindow() {
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Button disabled={!c.canReveal} title={c.canReveal ? undefined : t('vault.blindBadge')} onClick={() => setDialog({ kind: 'reveal', credential: c })}>{t('vault.revealCopy')}</Button>
+                        {c.hasTotp && c.canUse && <Button onClick={() => setDialog({ kind: 'totp', credential: c })}>{t('vault.totp.code')}</Button>}
                         {c.canEdit && <Button onClick={() => setDialog({ kind: 'edit', credential: c })}>{t('vault.rotateEdit')}</Button>}
                       </div>
                     </li>
@@ -144,6 +146,7 @@ export default function VaultWindow() {
 
       {dialog?.kind === 'edit' && <CredentialModal credential={dialog.credential} isAdmin={isAdmin} onClose={close} onSaved={() => { void refresh(); close(); }} />}
       {dialog?.kind === 'reveal' && <RevealDialog credential={dialog.credential} onClose={close} />}
+      {dialog?.kind === 'totp' && <TotpDialog credential={dialog.credential} onClose={close} />}
       {dialog?.kind === 'usage' && <UsageDialog credential={dialog.credential} onClose={close} />}
       {dialog?.kind === 'delete' && (
         <Modal title={t('vault.delete.title')} onClose={close}>

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { inputClass } from '../../components/ui';
 import { vaultApi } from './api';
 
-const ACTIONS = ['REVEAL', 'CREATE', 'UPDATE', 'DELETE', 'GENERATE', 'ATTACH', 'TEST'];
+const ACTIONS = ['REVEAL', 'CREATE', 'UPDATE', 'DELETE', 'GENERATE', 'ATTACH', 'TEST', 'VISIBILITY_CHANGE', 'TOTP_CODE'];
 
 export function AuditTab() {
   const { t, i18n } = useTranslation();

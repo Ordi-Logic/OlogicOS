@@ -43,6 +43,7 @@ const P: Record<string, string> = {
   chevronUp: 'M5 15l7-7 7 7',
   chevronDown: 'M5 9l7 7 7-7',
   chevronRight: 'M9 5l7 7-7 7',
+  clock: 'M12 3a9 9 0 100 18 9 9 0 000-18z M12 7v5l3 3',
   monitor: 'M4 4h16a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z M8 21h8 M12 16v5',
   star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3z',
   help: 'M12 3a9 9 0 100 18 9 9 0 000-18z M9.5 9.5a2.5 2.5 0 014.9.7c0 1.7-2.4 2.3-2.4 3.8 M12 17h.01',

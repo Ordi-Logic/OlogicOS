@@ -7,7 +7,8 @@ import { vaultError } from './errors.js';
 import { applySlot, slotFor } from './slots.js';
 import { hostsOf, isTargetRule, targetsAllowed } from './targets.js';
 import { isVisibility, visibilityOf } from '../auth/ownership.js';
-import { CREDENTIAL_TYPES, PAYLOAD_SCHEMAS, usernamePreviewOf } from './types.js';
+import { CREDENTIAL_TYPES, PAYLOAD_SCHEMAS, TOTP_KEYS, TOTP_SCHEMA, normalizeTotp, usernamePreviewOf } from './types.js';
+import { base32Decode, hotp } from '../auth/totp.js';
 
 const ROLES = ['admin', 'operator'];
 const TOUCH_EVERY_MS = 10 * 60_000;
@@ -37,6 +38,7 @@ const ajv = new Ajv({ allErrors: false, strict: false });
 const validMeta = ajv.compile(META_SCHEMA);
 const validAccess = ajv.compile(ACCESS_SCHEMA);
 const validPayload = Object.fromEntries(CREDENTIAL_TYPES.map((t) => [t, ajv.compile(PAYLOAD_SCHEMAS[t])]));
+const validTotp = ajv.compile(TOTP_SCHEMA);
 /** Chemin fautif uniquement : jamais la valeur reçue. */
 const where = (validate) => (validate.errors ?? []).map((e) => e.params?.missingProperty ?? e.params?.additionalProperty ?? (e.instancePath.replace(/^\//, '') || '(racine)'));
 
@@ -83,6 +85,30 @@ function parsePayload(type, payload) {
   return payload;
 }
 
+const withoutTotp = (p) => Object.fromEntries(Object.entries(p).filter(([k]) => !TOTP_KEYS.includes(k)));
+const onlyTotp = (p) => Object.fromEntries(Object.entries(p).filter(([k]) => TOTP_KEYS.includes(k)));
+const hasTotpOf = (type, payload) => type === 'username_password' && !!payload.totpSecret;
+
+/** Champ `totp` d'une requête : `undefined` = inchangé, `null` = retiré, objet = remplacé. */
+function parseTotp(type, totp) {
+  if (totp === undefined || totp === null) {
+    if (totp === null && type !== 'username_password') throw vaultError(400, 'VAULT_INVALID', { fields: ['totp'] });
+    return totp;
+  }
+  const out = normalizeTotp(totp);
+  if (type !== 'username_password' || !validTotp(out)) throw vaultError(400, 'VAULT_INVALID', { fields: ['totp'] });
+  return out;
+}
+
+/** Nouveau contenu secret ; `previous` (ancien contenu) sert à conserver le TOTP quand la requête n'en parle pas. */
+function nextPayload(type, payload, totp, previous = null) {
+  const input = normalizeTotp(payload);
+  if (type !== 'username_password' || !input || typeof input !== 'object') return parsePayload(type, input);
+  if (totp !== undefined) return parsePayload(type, { ...withoutTotp(input), ...totp });
+  const kept = previous && !input.totpSecret ? onlyTotp(previous) : {};
+  return parsePayload(type, { ...input, ...kept });
+}
+
 /**
  * @param {object} deps
  * @param {object} deps.repo       dépôt `system_vault_credentials`
@@ -124,6 +150,7 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
       id: entry.id, label: entry.label, folder: entry.folder, type: entry.type, usernamePreview: entry.usernamePreview,
       description: entry.description, tags: entry.tags, expiresAt: entry.expiresAt, rotationReminderDays: entry.rotationReminderDays,
       accessControl: entry.accessControl, visibility: visibilityOf(entry), isOwner: a.owner, canShare: a.canShare,
+      hasTotp: entry.type === 'totp' || entry.hasTotp === true,
       managedBy: entry.managedBy ?? null, createdBy: entry.createdBy, createdAt: entry.createdAt, updatedAt: entry.updatedAt, lastUsedAt: entry.lastUsedAt,
       canReveal: a.canReveal, canUse: a.canUse, canEdit: a.canEdit, canManageAccess: a.canManageAccess,
       usageCount,
@@ -151,11 +178,11 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
   }
 
   async function create(user, body = {}) {
-    const { type, secretPayload, accessControl, ...meta } = body;
+    const { type, secretPayload, accessControl, totp, ...meta } = body;
     if (!CREDENTIAL_TYPES.includes(type)) throw vaultError(400, 'VAULT_INVALID', { fields: ['type'] });
     if (accessControl !== undefined && user.role !== 'admin') throw vaultError(403, 'VAULT_FORBIDDEN');
     const m = parseMeta(meta, { partial: false });
-    const payload = parsePayload(type, secretPayload);
+    const payload = nextPayload(type, secretPayload, parseTotp(type, totp));
     const access = parseAccess(accessControl ?? {}, { allowedRoles: ['admin'], allowBlindUseForOperators: false, allowedTargets: [] });
     // Un accès explicitement ouvert aux opérateurs (accessControl) vaut partage ; sinon privé par défaut.
     const visibility = isVisibility(m.visibility) ? m.visibility : (opensToOperators(access) ? 'shared' : 'private');
@@ -165,7 +192,7 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     const entry = {
       id, type, visibility, label: m.label, folder: m.folder ?? '', description: m.description ?? '', tags: m.tags ?? [],
       expiresAt: m.expiresAt ?? null, rotationReminderDays: m.rotationReminderDays ?? null,
-      usernamePreview: usernamePreviewOf(type, payload), accessControl: access,
+      usernamePreview: usernamePreviewOf(type, payload), hasTotp: hasTotpOf(type, payload), accessControl: access,
       encryptedPayload: seal(crypto, id, type, payload),
       // `ownerId` = dernier utilisateur à avoir fixé le secret (il le connaît) ; `createdBy` = auteur d'origine, affiché.
       ownerId: userId(user), createdBy: user.email ?? userId(user), createdAt: now, updatedAt: now, lastUsedAt: null, notified: null,
@@ -176,7 +203,7 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
   }
 
   async function update(user, id, body = {}) {
-    const { type, secretPayload, accessControl, ...meta } = body;
+    const { type, secretPayload, accessControl, totp, ...meta } = body;
     const { result, rotatedFor, before } = await withLock(async () => {
       const entry = await load(id, user);
       const a = accessOf(user, entry);
@@ -188,9 +215,16 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
       if (set.visibility !== undefined && !a.canShare) throw vaultError(403, 'VAULT_FORBIDDEN');
       if (set.visibility === 'shared' && visibilityOf(entry) !== 'shared') { set.accessControl = set.accessControl ?? structuredClone(entry.accessControl); shareDefaults(set.accessControl); }
       const linked = usersOf(await instances.list(), entry.id);
+      const code = parseTotp(entry.type, totp);
       if (secretPayload !== undefined) {
-        const saved = await writeSecret(entry, { ...set, ownerId: userId(user) }, parsePayload(entry.type, secretPayload), linked);
+        const previous = code === undefined && entry.hasTotp ? openEntry(entry) : null;
+        const saved = await writeSecret(entry, { ...set, ownerId: userId(user) }, nextPayload(entry.type, secretPayload, code, previous), linked);
         return { result: view(saved, user, linked.length), rotatedFor: linked, before: entry };
+      }
+      if (code !== undefined) {
+        // TOTP seul : ni rotation (les instances liées n'en reçoivent rien) ni changement de propriétaire du mot de passe.
+        const payload = nextPayload(entry.type, openEntry(entry), code);
+        Object.assign(set, { encryptedPayload: seal(crypto, entry.id, entry.type, payload), hasTotp: hasTotpOf(entry.type, payload) });
       }
       return { result: view(await repo.update(entry.id, set), user, linked.length), rotatedFor: [], before: entry };
     });
@@ -201,7 +235,7 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
   /** Nouveau secret : vérifié contre toutes les instances liées AVANT d'écrire, puis champs publics recopiés dans leur config. */
   async function writeSecret(entry, set, payload, linked) {
     const plans = linked.map((inst) => ({ inst, config: publicFieldsFor(inst, entry, payload) }));
-    const saved = await repo.update(entry.id, { ...set, encryptedPayload: seal(crypto, entry.id, entry.type, payload), usernamePreview: usernamePreviewOf(entry.type, payload) });
+    const saved = await repo.update(entry.id, { ...set, encryptedPayload: seal(crypto, entry.id, entry.type, payload), usernamePreview: usernamePreviewOf(entry.type, payload), hasTotp: hasTotpOf(entry.type, payload) });
     for (const p of plans) {
       const patch = { updatedAt: set.updatedAt };
       for (const [k, v] of Object.entries(p.config)) patch[`config.${k}`] = v;
@@ -308,6 +342,18 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     return { type: entry.type, secretPayload: openEntry(entry) };
   }
 
+  /** Code TOTP courant : permis dès qu'on peut utiliser l'entrée (Blind-Use compris), la clé ne sort jamais. */
+  async function totpCode(user, id, now = Date.now()) {
+    const entry = await load(id, user);
+    if (!accessOf(user, entry).canUse) throw vaultError(403, 'VAULT_FORBIDDEN');
+    const p = openEntry(entry);
+    if (!p.totpSecret) throw vaultError(404, 'VAULT_NO_TOTP');
+    const period = Number(p.totpPeriod ?? 30);
+    const seconds = Math.floor(now / 1000);
+    const code = hotp(base32Decode(p.totpSecret), Math.floor(seconds / period), { algorithm: p.totpAlgorithm, digits: Number(p.totpDigits ?? 6) });
+    return { code, period, remaining: period - (seconds % period) };
+  }
+
   // ── Liaisons ──────────────────────────────────────────────────────────────────────────────────────────
 
   /** Valeurs NON secrètes à recopier dans `config` pour les slots d'une instance liés à `credentialId`. */
@@ -373,5 +419,5 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     return out;
   }
 
-  return { withLock, publishManaged, removeManaged, listManaged, resolveManaged, openCertificate, onManagedChange, list, create, update, remove, reveal, getCredentialUsage, resolveBindings, resolveInstanceConfig, assertTargets, view, load };
+  return { withLock, publishManaged, removeManaged, listManaged, resolveManaged, openCertificate, onManagedChange, list, create, update, remove, reveal, totpCode, getCredentialUsage, resolveBindings, resolveInstanceConfig, assertTargets, view, load };
 }

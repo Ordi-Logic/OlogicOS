@@ -2,7 +2,9 @@ import { VisibilityPicker } from '../../components/VisibilityPicker';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal, inputClass } from '../../components/ui';
-import { CREDENTIAL_TYPES, TYPE_FIELDS, copyText, vaultApi, type Credential, type CredentialType, type FieldSpec } from './api';
+import { TotpImport } from './TotpImport';
+import type { OtpauthFields } from './otpauth';
+import { CREDENTIAL_TYPES, TOTP_FIELDS, TYPE_FIELDS, copyText, vaultApi, type Credential, type CredentialType, type FieldSpec } from './api';
 
 interface Props {
   /** Absent : création. Présent : édition des métadonnées et, sur demande, rotation du secret. */
@@ -26,6 +28,9 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
   const [type, setType] = useState<CredentialType>(credential?.type ?? types[0]!);
   const [rotate, setRotate] = useState(!credential);
   const [payload, setPayload] = useState<Record<string, string>>({});
+  // TOTP facultatif d'un `username_password` : indépendant de la rotation du mot de passe.
+  const [totp, setTotp] = useState<Record<string, string>>({});
+  const [removeTotp, setRemoveTotp] = useState(false);
   const [meta, setMeta] = useState({
     label: credential?.label ?? '', folder: credential?.folder ?? '', description: credential?.description ?? '',
     tags: (credential?.tags ?? []).join(', '), expiresAt: credential?.expiresAt?.slice(0, 10) ?? '',
@@ -54,6 +59,17 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
     try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : t('common.error')); } finally { setBusy(false); }
   };
 
+  const valuesOf = (specs: FieldSpec[], values: Record<string, string>) => Object.fromEntries(specs
+    .map((f) => [f.key, values[f.key] ?? (f.kind === 'select' ? f.options![0]! : '')] as const)
+    .filter(([, v]) => v !== ''));
+
+  const importTotp = ({ account, issuer, ...key }: OtpauthFields) => {
+    if (type === 'username_password') { setTotp(key as Record<string, string>); setRemoveTotp(false); return; }
+    setPayload({ ...key, ...(account ? { account } : {}), ...(issuer ? { issuer } : {}) } as Record<string, string>);
+    const suggested = [issuer, account].filter(Boolean).join(' - ').slice(0, 120);
+    if (suggested) setMeta((m) => (m.label.trim() ? m : { ...m, label: suggested }));
+  };
+
   const save = () => run(async () => {
     const body: Record<string, unknown> = {
       label: meta.label.trim(), folder: meta.folder.trim(), description: meta.description, tags: list(meta.tags, /,/),
@@ -62,10 +78,10 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
     };
     if (canShare && (!credential || visibility !== (credential.visibility ?? 'private'))) body.visibility = visibility;
     if (showAccess) body.accessControl = { allowedRoles: access.operatorReveal ? ['admin', 'operator'] : ['admin'], allowBlindUseForOperators: access.blind, allowedTargets: list(access.targets, /[\s,]+/) };
-    if (rotate) {
-      body.secretPayload = Object.fromEntries(fields
-        .map((f) => [f.key, payload[f.key] ?? (f.kind === 'select' ? f.options![0]! : '')] as const)
-        .filter(([, v]) => v !== ''));
+    if (rotate) body.secretPayload = valuesOf(fields, payload);
+    if (type === 'username_password') {
+      if (totp.totpSecret) body.totp = valuesOf(TOTP_FIELDS, totp);
+      else if (removeTotp) body.totp = null;
     }
     onSaved(credential ? await vaultApi.update(credential.id, body) : await vaultApi.create({ ...body, type }));
   });
@@ -80,16 +96,16 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
     setCopied(false);
   });
 
-  const control = (f: FieldSpec) => {
+  const control = (f: FieldSpec, values = payload, change = set) => {
     const id = `${uid}-${f.key}`;
-    const value = payload[f.key] ?? '';
+    const value = values[f.key] ?? '';
     if (f.kind === 'select') {
-      return <select id={id} className={inputClass} value={value || f.options![0]} onChange={(e) => set(f.key, e.target.value)}>{f.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
+      return <select id={id} className={inputClass} value={value || f.options![0]} onChange={(e) => change(f.key, e.target.value)}>{f.options!.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
     }
     if (f.kind === 'multiline') {
-      return <textarea id={id} className={`${inputClass} min-h-24 font-mono text-xs`} value={value} spellCheck={false} autoComplete="off" onChange={(e) => set(f.key, e.target.value)} />;
+      return <textarea id={id} className={`${inputClass} min-h-24 font-mono text-xs`} value={value} spellCheck={false} autoComplete="off" onChange={(e) => change(f.key, e.target.value)} />;
     }
-    return <input id={id} className={inputClass} type={f.kind === 'secret' && !show ? 'password' : 'text'} value={value} spellCheck={false} autoComplete={f.kind === 'secret' ? 'new-password' : 'off'} onChange={(e) => set(f.key, e.target.value)} />;
+    return <input id={id} className={inputClass} type={f.kind === 'secret' && !show ? 'password' : 'text'} value={value} spellCheck={false} autoComplete={f.kind === 'secret' ? 'new-password' : 'off'} placeholder={f.key === 'totpPeriod' ? '30' : undefined} onChange={(e) => change(f.key, e.target.value)} />;
   };
   const metaField = (key: keyof typeof meta, props: React.InputHTMLAttributes<HTMLInputElement> = {}, required = false) => (
     <div className="flex flex-col gap-1">
@@ -105,7 +121,7 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
             <label className="hud-label" htmlFor={`${uid}-type`}>{t('vault.form.type')}</label>
-            <select id={`${uid}-type`} className={inputClass} value={type} disabled={!!credential} onChange={(e) => { setType(e.target.value as CredentialType); setPayload({}); }}>
+            <select id={`${uid}-type`} className={inputClass} value={type} disabled={!!credential} onChange={(e) => { setType(e.target.value as CredentialType); setPayload({}); setTotp({}); }}>
               {(credential ? [credential.type] : types).map((k) => <option key={k} value={k}>{t(`vault.types.${k}`)}</option>)}
             </select>
           </div>
@@ -122,6 +138,7 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
             </label>
           )}
           {credential && rotate && credential.usageCount > 0 && <p className="text-xs text-hud-warn">{t('vault.form.rotateWarning', { count: credential.usageCount })}</p>}
+          {rotate && type === 'totp' && <TotpImport onImport={importTotp} />}
           {rotate && fields.map((f) => (
             <div key={f.key} className="flex flex-col gap-1">
               <label className="hud-label" htmlFor={`${uid}-${f.key}`}>{t(`vault.fields.${f.key}`)}{f.required ? ' *' : ''}</label>
@@ -155,6 +172,33 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} className="accent-[var(--hud-accent)]" />{t('vault.form.showValues')}</label>
           )}
         </fieldset>
+
+        {type === 'username_password' && (
+          <fieldset className="flex flex-col gap-3 rounded-md border border-hud-border p-3">
+            <legend className="hud-label px-1">{t('vault.totp.optional')}</legend>
+            {credential?.hasTotp && (
+              <>
+                <p className="text-xs text-hud-muted">{t('vault.totp.configured')}</p>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={removeTotp} onChange={(e) => { setRemoveTotp(e.target.checked); setTotp({}); }} className="accent-[var(--hud-accent)]" />
+                  {t('vault.totp.remove')}
+                </label>
+              </>
+            )}
+            {!removeTotp && (
+              <>
+                <TotpImport onImport={importTotp} />
+                {TOTP_FIELDS.map((f) => (
+                  <div key={f.key} className="flex flex-col gap-1">
+                    <label className="hud-label" htmlFor={`${uid}-${f.key}`}>{t(`vault.fields.${f.key}`)}</label>
+                    {control(f, totp, (k, v) => setTotp((p) => ({ ...p, [k]: v })))}
+                  </div>
+                ))}
+                {totp.totpSecret && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} className="accent-[var(--hud-accent)]" />{t('vault.form.showValues')}</label>}
+              </>
+            )}
+          </fieldset>
+        )}
 
         {metaField('description', { maxLength: 1000 })}
         {metaField('tags')}

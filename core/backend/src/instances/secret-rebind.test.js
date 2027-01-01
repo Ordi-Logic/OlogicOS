@@ -57,3 +57,18 @@ test('URL : seul un changement d\'origine compte, pas le chemin', async () => {
   await service.update(id, { config: { baseUrl: 'https://fw.lan/api/v2' } });
   assert.equal((await service.getDecrypted(id)).config.token, 't1');
 });
+
+test('nom pris par une requête concurrente : 409 et non 500 ; un hook de suppression en échec ne fait pas échouer la suppression', async () => {
+  const store = new Map(); let n = 0;
+  const instances = { newId: () => `i${++n}`, findById: async (id) => store.get(String(id)) ?? null, findByName: async () => null, list: async () => [...store.values()],
+    insert: async (d) => { if ([...store.values()].some((x) => x.name === d.name)) throw Object.assign(new Error('E11000'), { code: 11000 }); store.set(String(d._id), d); },
+    update: async () => { throw Object.assign(new Error('E11000'), { code: 11000 }); }, delete: async (id) => store.delete(String(id)) };
+  const registry = new Map([['demo', { moduleId: 'demo', status: 'loaded', manifest: { id: 'demo', instanceConfig: { schema: [] } } }]]);
+  const logged = [];
+  const svc = createInstancesService({ instances, crypto: {}, registry, hooks: { removed: async () => { throw new Error('purge'); } }, log: { error: (o) => logged.push(o) } });
+  const a = await svc.create('demo', { name: 'a', config: {} });
+  await assert.rejects(svc.create('demo', { name: 'a', config: {} }), (e) => e.statusCode === 409);
+  await assert.rejects(svc.update(a.id, { name: 'b' }), (e) => e.statusCode === 409);
+  assert.equal((await svc.remove(a.id)).ok, true);
+  assert.equal(logged.length, 1);
+});

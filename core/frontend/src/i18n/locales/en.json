@@ -2003,6 +2003,7 @@
       "setup_locked": "Setup is already complete.",
       "setup_token_required": "Setup token required.",
       "mongo_unavailable": "MongoDB is unreachable.",
+      "email_taken": "This email address is already used by another account.",
       "invalid_email": "Invalid email.",
       "generic": "Initialization failed.",
       "modules_busy": "A module batch is running: wait for the restart to finish.",

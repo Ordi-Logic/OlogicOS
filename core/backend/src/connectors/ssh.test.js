@@ -215,3 +215,30 @@ test('pty : flux brut, écriture, resize, fermeture distante puis locale (une se
   assert.equal(await code(ssh.pty(target({ password: 'mauvais' }))), 'AUTH');
   await ssh.close();
 });
+
+test('pool : l\'attente d\'un canal est bornée et rejetée à la fermeture', async () => {
+  const short = createSshConnector({ maxChannels: 1, channelWaitMs: 40 });
+  await short.exec(target(), 'echo hi');
+  const busy = code(short.exec(target(), 'hang', { timeoutMs: 400 }));
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await code(short.exec(target(), 'echo hi')), 'TIMEOUT');
+  await short.close(); await busy;
+
+  const ssh = createSshConnector({ maxChannels: 1 });
+  await ssh.exec(target(), 'echo hi'); // connexion établie avant de remplir le seul canal
+  const first = code(ssh.exec(target(), 'hang', { timeoutMs: 400 }));
+  await new Promise((r) => setTimeout(r, 100));
+  const second = code(ssh.exec(target(), 'echo hi'));
+  await new Promise((r) => setTimeout(r, 20));
+  await ssh.close();
+  assert.equal(await second, 'CLOSED');
+  await first;
+});
+
+test('close() pendant la connexion : les appelants sont rejetés, jamais bloqués', async () => {
+  const ssh = createSshConnector();
+  const pending = code(ssh.exec(target(), 'echo hi'));
+  await new Promise((r) => setImmediate(r));
+  await ssh.close();
+  assert.match(await pending, /^(CONNECT|CLOSED)$/);
+});

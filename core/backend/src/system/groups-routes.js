@@ -21,7 +21,7 @@ export async function groupsRoutes(app, { users, groups, refreshTokens, instance
   const members = async (gid) => (await users.list()).filter((u) => (u.groupIds ?? []).includes(gid));
   const refresh = () => app.groupResolver?.invalidate();
   // Droits des membres modifiés : leurs sessions sont révoquées (les droits sont recalculés à chaque requête, mais les sockets restent ouverts).
-  const revokeMembers = async (list) => { for (const u of list) { await users.bumpTokenVersion(u._id); await refreshTokens.deleteAllForUser(u._id); } };
+  const revokeMembers = async (list) => { for (const u of list) { await users.bumpTokenVersion(u._id); await refreshTokens.deleteAllForUser(u._id); app.realtime?.gateway?.disconnectUser(u._id); } };
   /** Instances de modules qui utilisent le groupe (`ologicosGroups`, `ssoGroups`). */
   const usedBy = async (gid) => {
     if (!instances?.list) return [];

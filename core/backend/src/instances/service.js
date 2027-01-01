@@ -20,7 +20,9 @@ const aadFor = (moduleId, instanceId, key) => `${moduleId}:${instanceId}:${key}`
  * Logique métier des ModuleInstances : validation contre le manifeste,
  * chiffrement des secrets au repos, masquage dans toute réponse publique.
  */
-export function createInstancesService({ instances, crypto, registry, hooks = {}, license = null, vault = null, satellites = null, isNodeOnline = () => false }) {
+export function createInstancesService({ instances, crypto, registry, hooks = {}, license = null, vault = null, satellites = null, isNodeOnline = () => false, log = console }) {
+  /** Deux requêtes simultanées passent la vérification du nom : l'index unique (moduleId, name) tranche, en 409 et non en 500. */
+  const nameTaken = (name) => (e) => { throw e?.code === 11000 ? httpError(409, `Une instance « ${name} » existe déjà`) : e; };
   const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   /** `vaultBindings` reçu d'un client : objet { slotId: credentialId | null }. */
   function bindingsInput(value) {
@@ -259,7 +261,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       visibility: visibilityInput(body.visibility) ?? 'shared', // défaut : partagé (modifiable à la création)
       createdAt: now, updatedAt: now,
     };
-    await instances.insert(doc);
+    await instances.insert(doc).catch(nameTaken(name));
     await hooks.changed?.(String(_id));
     return toPublic(doc);
     });
@@ -363,7 +365,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       if (patch.placement !== undefined || patch.satelliteId !== undefined) await assertConsumersCovered(inst, nextNodes);
     }
     const disabling = patch.enabled === false && inst.enabled !== false; // lu avant l'écriture
-    const updated = await instances.update(inst._id, { set, unset });
+    const updated = await instances.update(inst._id, { set, unset }).catch(nameTaken(set.name ?? inst.name));
     await hooks.changed?.(String(inst._id));
     if (disabling) {
       for (const n of nodesOf(inst)) await hooks.disabled?.(inst.moduleId, String(inst._id), { satelliteId: n });
@@ -418,7 +420,13 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     const inst = await getRaw(id);
     if (registry.get(inst.moduleId)?.manifest?.singleton) throw httpError(409, `Le module ${inst.moduleId} est à instance unique : suppression interdite`);
     await instances.delete(inst._id);
-    for (const n of nodesOf(inst)) await hooks.removed?.(inst.moduleId, String(inst._id), { satelliteId: n }); // chaque nœud libère son état ; le nettoyage du cœur est idempotent
+    // Chaque nœud libère son état ; le nettoyage du cœur est idempotent. L'instance n'existe déjà plus : un échec ici est journalisé,
+    // pas renvoyé au client, qui ne pourrait pas réessayer (404).
+    for (const n of nodesOf(inst)) {
+      try { await hooks.removed?.(inst.moduleId, String(inst._id), { satelliteId: n }); } catch (e) {
+        log.error?.({ module: inst.moduleId, instance: String(inst._id), err: e.message }, 'Nettoyage après suppression incomplet');
+      }
+    }
     return { ok: true, moduleId: inst.moduleId, instanceId: String(inst._id) };
   }
 

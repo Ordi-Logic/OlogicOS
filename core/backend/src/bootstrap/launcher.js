@@ -115,6 +115,10 @@ export async function launch({ env = process.env, log = console, buildServer, bu
     if (closed) return;
     if (node?.state === 'active') { node.suspend(60_000); await node.release(null); }
     try { await serial(async () => { if (!current && !closed) await boot(); }); return; } catch (err) { log.error?.(`Mise en veille impossible : ${err.message}`); }
+    retryBoot();
+  }
+  /** Plus aucun serveur à l'écoute : nouvel essai périodique jusqu'à en reconstruire un. */
+  function retryBoot() {
     clearInterval(timer); timer = setInterval(() => { serial(async () => { if (!current && !closed) await boot(); }).then(() => { if (current) { clearInterval(timer); timer = null; } }, () => {}); }, retryMs); timer.unref?.();
   }
 
@@ -169,7 +173,12 @@ export async function launch({ env = process.env, log = console, buildServer, bu
     retry();
   }
 
-  function reload() { return serial(async () => { await swapOut(); await boot(); }); }
+  function reload() {
+    return serial(async () => {
+      await swapOut();
+      try { await boot(); } catch (e) { if (!current && !closed) retryBoot(); throw e; }
+    });
+  }
 
   // Échec au démarrage : le bail est rendu, sinon un maître qui redémarre en boucle empêcherait tout relais.
   try { await serial(boot); } catch (e) { closed = true; if (node?.enforced && node.state === 'active') await node.release(null); await node?.stop(); throw e; }

@@ -282,3 +282,19 @@ test('montages de modules : admin seul par défaut, jamais publiés, satellite e
     assert.deepEqual(await svc.list({ share: true, by: 'smb-server', node: null }), []);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test('lecture partielle sans plage native : la source est fermée quand le consommateur abandonne', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'olo-storage-'));
+  try {
+    let source;
+    const driver = { capabilities: {}, read: async () => { source = new Readable({ read() {} }); source.push('abcdef'); return { stream: source, size: 1000 }; }, close: async () => {} };
+    const registry = new Map([['test', { moduleId: 'test', status: 'loaded', manifest: { federation: { files: { protocolKey: 'protocol', operatorAccessKey: 'operatorAccess', aiAccessKey: 'aiAccess' } } } }]]);
+    const inst = { id: '1', name: 'Test', enabled: true, config: { protocol: 'local', operatorAccess: 'read', aiAccess: 'none' } };
+    const svc = createStorageService({ registry, instances: { list: async () => [inst], getDecrypted: async () => ({ config: inst.config }) }, accessRepo: createMemoryAccessRepo(), loaders: { local: async () => ({ create: () => driver }) }, log: {} });
+    const h = await svc.open(admin, 'test:1');
+    const { stream } = await h.read('f', { range: { start: 0, end: 500 } });
+    stream.destroy();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(source.destroyed, true);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

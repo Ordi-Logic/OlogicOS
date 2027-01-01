@@ -12,6 +12,7 @@ const CALLER = Object.freeze({ role: 'admin' });
 const FILE = /^ologicos-\d{8}-\d{6}\.olbk$/;
 const HOUR = 3_600_000;
 const TICK_MS = 5 * 60_000;
+const STOP_WAIT_MS = 3_000; // sous le délai de fermeture du serveur (5 s, `bootstrap/launcher.js`)
 const RETRY_MS = HOUR;
 const STALE_REPEAT_MS = 24 * HOUR;
 
@@ -25,6 +26,7 @@ const code = (e) => (typeof e?.code === 'string' && /^[A-Z_]{3,40}$/.test(e.code
 export function createBackupService({ db, dataDir, settings, storage, state, keys, appVersion, modules = () => [], exclude = () => new Set(), bus = null, log = console, now = () => new Date() }) {
   let running = false;
   let timer = null;
+  let current = null; // sauvegarde en cours : `stop()` l'attend
 
   const cfg = () => settings.get().backup;
   const temp = () => path.join(dataDir, `backup-${randomBytes(6).toString('hex')}.tmp`);
@@ -77,6 +79,8 @@ export function createBackupService({ db, dataDir, settings, storage, state, key
   async function run() {
     if (running) throw new BackupError('BACKUP_RUNNING', 409);
     running = true;
+    let done;
+    current = new Promise((r) => { done = r; });
     try {
       await state.set({ lastAttemptAt: now() });
       const r = await send();
@@ -89,7 +93,7 @@ export function createBackupService({ db, dataDir, settings, storage, state, key
       await state.set({ lastError: failure }).catch(() => {});
       emit('core.backup.failed', 'critical', { code: failure });
       throw e instanceof BackupError ? e : new BackupError(failure, 502);
-    } finally { running = false; }
+    } finally { running = false; current = null; done(); }
   }
 
   /** Appelé périodiquement : lance la sauvegarde due, et alerte si la dernière réussie est trop ancienne. */
@@ -135,7 +139,14 @@ export function createBackupService({ db, dataDir, settings, storage, state, key
       timer = setInterval(() => { void tick().catch((e) => log.error?.({ code: code(e) }, 'Sauvegarde : contrôle en échec')); }, TICK_MS);
       timer.unref?.();
     },
-    stop() { clearInterval(timer); timer = null; },
+    /** Laisse à une sauvegarde en cours un court délai pour finir (la base se ferme ensuite) ; jamais au-delà de l'arrêt du serveur. */
+    async stop() {
+      clearInterval(timer); timer = null;
+      if (!current) return;
+      let late;
+      await Promise.race([current, new Promise((r) => { late = setTimeout(r, STOP_WAIT_MS); })]);
+      clearTimeout(late);
+    },
   };
 }
 

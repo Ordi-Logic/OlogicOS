@@ -73,7 +73,8 @@ export function createSetupService({ users, setupRepo, settings, instances, inte
     if (!(await setupRepo.acquireLock())) throw fail(403, 'setup_locked');
     const undo = [];
     try {
-      const user = await users.create({ email: admin.email, passwordHash: await hashPassword(admin.password), role: 'admin', locale: language, displayName: admin.displayName.trim() });
+      const user = await users.create({ email: admin.email, passwordHash: await hashPassword(admin.password), role: 'admin', locale: language, displayName: admin.displayName.trim() })
+        .catch((e) => { throw e?.code === 11000 ? fail(409, 'email_taken') : e; });
       undo.push(() => users.remove(user._id));
 
       const preset = PROFILES[deploymentProfile].settings;

@@ -27,7 +27,11 @@ export function createRpcClient({ host, port, program, version, auth = null, tim
     let buf = Buffer.alloc(0);
     let fragments = [];
     let size = 0;
-    s.once('connect', () => { clearTimeout(timer); socket = s; connecting = null; resolve(s); });
+    s.once('connect', () => {
+      clearTimeout(timer); connecting = null;
+      if (closed) { s.destroy(); return reject(new StorageError('ABORTED')); } // fermé pendant l'établissement
+      socket = s; resolve(s);
+    });
     s.on('error', (e) => { clearTimeout(timer); connecting = null; const err = toStorageError(e); drop(s, err); reject(err); });
     s.on('close', () => { clearTimeout(timer); drop(s, new StorageError('CONNECT')); });
     s.on('data', (chunk) => {

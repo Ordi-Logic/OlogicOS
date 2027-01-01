@@ -22,7 +22,7 @@ export function normalizeFingerprint(fp) {
  * Sans `hostKeySha256` la clé d'hôte n'est PAS vérifiée (un avertissement est journalisé) : épinglez-la
  * (voir hostKey()).
  */
-export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000, maxConnections = 100, maxChannels = 5, maxOutputBytes = 1024 * 1024, log = { warn() {} } } = {}) {
+export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000, maxConnections = 100, maxChannels = 5, channelWaitMs = 60_000, maxOutputBytes = 1024 * 1024, log = { warn() {} } } = {}) {
   const pool = new Map();
   const dedicatedEntries = new Set();
   let closed = false;
@@ -56,6 +56,7 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
 
     entry.ready = new Promise((resolve, reject) => {
       client.once('ready', () => resolve(entry));
+      client.once('close', () => reject(new ConnectorError('CONNECT', 'connexion SSH fermée'))); // fermée avant 'ready' sans erreur (connecteur arrêté)
       client.once('error', (e) => {
         entry.dead = true;
         if (pool.get(key) === entry) pool.delete(key); // sinon une connexion morte occuperait le pool jusqu'à un éventuel 'close'
@@ -66,7 +67,10 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
       });
     });
     entry.ready.catch(() => {});
-    client.on('close', () => { entry.dead = true; clearTimeout(entry.idleTimer); if (pool.get(key) === entry) pool.delete(key); });
+    client.on('close', () => {
+      entry.dead = true; clearTimeout(entry.idleTimer); if (pool.get(key) === entry) pool.delete(key);
+      for (const wake of entry.waiters.splice(0)) wake(new ConnectorError('CONNECT', 'connexion SSH fermée'));
+    });
     client.on('error', () => { entry.dead = true; if (pool.get(key) === entry) pool.delete(key); }); // erreurs tardives (keepalive) : recréée au prochain appel
 
     client.connect(connectOptions(t, (hash) => {
@@ -96,7 +100,20 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
     // Place libre : on la prend. Sinon on attend qu'un canal nous la TRANSFÈRE (release ne la libère pas),
     // ce qui empêche un nouvel appelant de s'intercaler et de dépasser maxChannels.
     if (entry.channels < maxChannels) entry.channels++;
-    else await new Promise((res) => entry.waiters.push(res));
+    else {
+      await new Promise((resolve, reject) => {
+        let timer;
+        const wake = (err) => { clearTimeout(timer); if (err) reject(err); else resolve(); };
+        timer = setTimeout(() => {
+          const i = entry.waiters.indexOf(wake);
+          if (i >= 0) entry.waiters.splice(i, 1);
+          reject(new ConnectorError('TIMEOUT', 'aucun canal SSH libéré à temps'));
+        }, channelWaitMs);
+        timer.unref?.();
+        entry.waiters.push(wake);
+      });
+      if (entry.dead) return acquire(t); // la connexion est morte entre-temps : nouvelle connexion
+    }
     return entry;
   }
 
@@ -133,14 +150,18 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
     const entry = await acquire(target);
     try {
       return await new Promise((resolve, reject) => {
+        let channel = null; let done = false;
+        const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); fn(v); };
+        // Le délai couvre aussi l'ouverture du canal : sur une connexion qui se ferme, ssh2 peut ne jamais rappeler.
+        const timer = setTimeout(() => {
+          channel?.close(); channel?.destroy();
+          finish(reject, new ConnectorError('TIMEOUT', `commande interrompue après ${timeoutMs} ms`));
+        }, timeoutMs);
         entry.client.exec(command, (err, stream) => {
-          if (err) return reject(new ConnectorError('PROTOCOL', redact(err.message), { cause: err }));
-          let stdout = ''; let stderr = ''; let truncated = false; let done = false;
-          const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); fn(v); };
-          const timer = setTimeout(() => {
-            stream.close(); stream.destroy();
-            finish(reject, new ConnectorError('TIMEOUT', `commande interrompue après ${timeoutMs} ms`));
-          }, timeoutMs);
+          if (err) return finish(reject, new ConnectorError('PROTOCOL', redact(err.message), { cause: err }));
+          if (done) { stream.close(); return; } // délai déjà dépassé pendant l'ouverture
+          channel = stream;
+          let stdout = ''; let stderr = ''; let truncated = false;
           const add = (cur, chunk) => {
             if (cur.length + chunk.length > maxBytes) { truncated = true; return cur + chunk.toString('utf8', 0, Math.max(0, maxBytes - cur.length)); }
             return cur + chunk.toString('utf8');
@@ -276,7 +297,11 @@ export function createSshConnector({ idleMs = 300_000, connectTimeoutMs = 10_000
     },
     async close() {
       closed = true;
-      for (const e of pool.values()) { clearTimeout(e.idleTimer); e.client.end(); }
+      for (const e of pool.values()) {
+        clearTimeout(e.idleTimer);
+        for (const wake of e.waiters.splice(0)) wake(new ConnectorError('CLOSED', 'connecteur SSH fermé')); // avant qu'un canal libéré ne les relance
+        e.client.end();
+      }
       pool.clear();
       for (const e of dedicatedEntries) endDedicated(e);
     },

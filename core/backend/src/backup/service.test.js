@@ -84,3 +84,14 @@ test('vrai MongoDB : l’état est accepté par le validateur de system_settings
   await state.set({ lastError: null });
   assert.equal((await state.get()).lastError, null);
 });
+
+test('stop() attend la sauvegarde en cours (la base se ferme ensuite)', async (t) => {
+  const s = await setup(t);
+  let finished = false;
+  const run = s.service.run().then(() => { finished = true; });
+  await s.service.stop();
+  assert.equal(s.doc().lastError, null);
+  assert.ok(s.doc().lastSuccessAt, 'résultat déjà écrit au retour de stop()');
+  await run;
+  assert.equal(finished, true);
+});

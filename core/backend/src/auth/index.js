@@ -215,7 +215,7 @@ async function auth(app, { config, repos, crypto }) {
     ? createIdentityService({
       repo: repos.identityProviders, users, groups: repos.groups, crypto,
       license: { hasFeature: (f) => (app.license ? app.license.hasFeature(f) : true) },
-      revoke: async (id) => { await users.bumpTokenVersion(id); await refreshTokens.deleteAllForUser(id); },
+      revoke: async (id) => { await users.bumpTokenVersion(id); await refreshTokens.deleteAllForUser(id); app.realtime?.gateway?.disconnectUser(id); },
       audit: (action, extra) => audit(null, action, extra), log: app.log,
     })
     : null;

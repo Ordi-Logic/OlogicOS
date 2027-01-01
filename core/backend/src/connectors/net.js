@@ -284,8 +284,10 @@ export function createNetConnector({
         if (addr === ip && flags !== '0x0' && mac && mac !== '00:00:00:00:00:00') return mac.toLowerCase();
       }
     } catch { /* /proc indisponible (non-Linux) : repli ip neigh */ }
+    await acquire(); // chaque repli lance un processus
     return new Promise((resolve) => {
       execFileImpl('ip', ['neigh', 'show', ip], { timeout: 2000, maxBuffer: PING_MAX_BYTES }, (err, stdout) => {
+        release();
         const line = err ? '' : String(stdout).split('\n').find((l) => /lladdr\s/i.test(l) && !/\b(FAILED|INCOMPLETE)\b/.test(l));
         const m = line && /lladdr\s+([0-9a-f:]{17})/i.exec(line);
         resolve(m ? m[1].toLowerCase() : null);
@@ -304,10 +306,12 @@ export function createNetConnector({
   }
 
   /** Ping ICMP (binaire système, sans shell). → { alive, latencyMs? } ; `ping` absent ⇒ alive:false, unavailable:true. */
-  function ping(ip, { timeoutMs = 1000 } = {}) {
+  async function ping(ip, { timeoutMs = 1000 } = {}) {
     assertTarget(ip);
+    await acquire();
     return new Promise((resolve) => {
       execFileImpl('ping', ['-c', '1', '-W', String(Math.max(1, Math.ceil(timeoutMs / 1000))), ip], { timeout: timeoutMs + 1000, maxBuffer: PING_MAX_BYTES }, (err, stdout) => {
+        release();
         if (err) return resolve({ alive: false, ...(err.code === 'ENOENT' ? { unavailable: true } : {}) });
         const m = /time[=<]([\d.]+)/.exec(String(stdout));
         resolve({ alive: true, latencyMs: m ? Math.round(Number(m[1])) : null });

@@ -32,9 +32,20 @@ export async function create(cfg, deps = {}) {
     await c.end().catch(() => {});
     throw mismatch ? new StorageError('INVALID_TARGET', { cause: e }) : toStorageError(e);
   }
+  // Un serveur qui se tait après la poignée de main ne doit pas bloquer une opération indéfiniment. Les transferts de contenu
+  // (flux de lecture et d'écriture) ne sont pas bornés : leur durée dépend de la taille du fichier.
+  const opTimeoutMs = deps.sftpTimeoutMs ?? 60_000;
+  const timed = (promise) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new StorageError('TIMEOUT'));
+      Promise.resolve(c.end()).catch(() => {});
+      c.client?.destroy?.(); // la session est inutilisable : `end` seul attendrait le serveur muet
+    }, opTimeoutMs);
+    Promise.resolve(promise).then(resolve, reject).finally(() => clearTimeout(timer));
+  });
   const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { throw code(e); } };
   // API bas niveau de ssh2 : droits et propriétaire se posent sur le handle ouvert, jamais par chemin.
-  const call = (method, ...args) => new Promise((resolve, reject) => c.sftp[method](...args, (err, v) => (err ? reject(err) : resolve(v))));
+  const call = (method, ...args) => timed(new Promise((resolve, reject) => c.sftp[method](...args, (err, v) => (err ? reject(err) : resolve(v)))));
   const ok = (p) => p.then(() => true, () => false);
   const inherit = async (handle, prev) => {
     const cur = await call('fstat', handle);
@@ -62,18 +73,18 @@ export async function create(cfg, deps = {}) {
     capabilities: { mkdir: 'native', rename: 'native', serverCopy: false, mtime: true },
     list: wrap(async (p) => ({
       cursor: null,
-      entries: (await c.list(remote(p))).filter((f) => f.name !== '.' && f.name !== '..').map((f) => {
+      entries: (await timed(c.list(remote(p)))).filter((f) => f.name !== '.' && f.name !== '..').map((f) => {
         const type = f.type === 'd' ? 'dir' : f.type === '-' ? 'file' : 'link';
         return { name: f.name, path: join(p, f.name), type, size: type === 'file' ? f.size : null, modifiedAt: f.modifyTime ? new Date(f.modifyTime) : null };
       }),
     })),
     stat: wrap(async (p) => {
-      const st = await c.lstat(remote(p));
+      const st = await timed(c.lstat(remote(p)));
       const type = typeOf(st);
       return { name: path.posix.basename(p), path: p, type, size: type === 'file' ? st.size : null, modifiedAt: st.modifyTime ? new Date(st.modifyTime) : null };
     }),
     read: wrap(async (p) => {
-      const st = await c.stat(remote(p));
+      const st = await timed(c.stat(remote(p)));
       if (st.isDirectory) throw new StorageError('IS_DIR');
       return { stream: guarded(c.createReadStream(remote(p))), size: st.size };
     }),
@@ -91,25 +102,25 @@ export async function create(cfg, deps = {}) {
         const written = handle;
         handle = null;
         await call('close', written);
-        try { await c.posixRename(tmp, target); } catch {
+        try { await timed(c.posixRename(tmp, target)); } catch {
           // Serveur sans l'extension posix-rename : remplacement en deux temps.
-          if (await c.exists(target)) await c.delete(target);
-          await c.rename(tmp, target);
+          if (await timed(c.exists(target))) await timed(c.delete(target));
+          await timed(c.rename(tmp, target));
         }
       } catch (e) {
         if (handle) await ok(call('close', handle));
-        await c.delete(tmp).catch(() => {});
+        await timed(c.delete(tmp)).catch(() => {});
         throw e;
       }
     }),
-    mkdir: wrap(async (p) => { await c.mkdir(remote(p)); }),
-    rename: wrap(async (from, to) => { await c.rename(remote(from), remote(to)); }),
+    mkdir: wrap(async (p) => { await timed(c.mkdir(remote(p))); }),
+    rename: wrap(async (from, to) => { await timed(c.rename(remote(from), remote(to))); }),
     remove: wrap(async (p) => {
-      const st = await c.lstat(remote(p));
+      const st = await timed(c.lstat(remote(p)));
       if (typeOf(st) === 'dir') {
-        if ((await c.list(remote(p))).length) throw new StorageError('NOT_EMPTY');
-        await c.rmdir(remote(p));
-      } else await c.delete(remote(p));
+        if ((await timed(c.list(remote(p)))).length) throw new StorageError('NOT_EMPTY');
+        await timed(c.rmdir(remote(p)));
+      } else await timed(c.delete(remote(p)));
     }),
     close: async () => { await c.end().catch(() => {}); },
   };

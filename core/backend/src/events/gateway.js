@@ -170,5 +170,26 @@ export function attachGateway({ app, bus, registry, repos, config, clientMessage
     privacyOf(ev.instanceId).then(route).catch(() => {}); // erreur de lecture : on n'émet rien plutôt que de risquer une fuite
   });
 
-  return { io, close: async () => { off(); offLocks?.(); clearTimeout(batchTimer); await io.close(); } };
+  /** Droits, groupes ou état d'un compte modifiés : ses sockets sont coupées ; le client renouvelle son jeton puis se reconnecte. */
+  const disconnectUser = (userId) => {
+    for (const s of io.of('/').sockets.values()) {
+      if (s.data.user?.id !== String(userId)) continue;
+      s.emit('auth:expired');
+      s.disconnect(true);
+    }
+  };
+
+  /** Visibilité ou propriétaire d'une instance modifiés : oublie le cache et retire de sa salle les abonnés qui ne la voient plus. */
+  const revalidateInstance = async (instanceId) => {
+    const iid = String(instanceId);
+    privacy.delete(iid);
+    const inst = await repos.instances?.findById(iid);
+    if (!inst) return;
+    const room = roomInstance(inst.moduleId, iid);
+    for (const s of io.of('/').sockets.values()) {
+      if (s.rooms.has(room) && !canSee({ _id: s.data.user.id, role: s.data.user.role }, inst)) s.leave(room);
+    }
+  };
+
+  return { io, disconnectUser, revalidateInstance, close: async () => { off(); offLocks?.(); clearTimeout(batchTimer); flushBatches(); await io.close(); } };
 }

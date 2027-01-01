@@ -50,6 +50,7 @@ import { createServiceGateway } from './satellites/service-gateway.js';
 import { createUsersFacade } from './module-loader/users-facade.js';
 import { createModulesSync } from './satellites/modules-sync.js';
 import { createSatelliteHub } from './satellites/hub.js';
+import { createStaleFilter } from './satellites/reconcile.js';
 import { createSatelliteListener } from './satellites/listener.js';
 import { satelliteRoutes } from './satellites/routes.js';
 import { createMastersService } from './satellites/masters.js';
@@ -320,7 +321,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     };
     // Une instance déléguée : le satellite libère aussi ses connexions et son état en mémoire.
     const relayGone = (kind, moduleId, instanceId, satelliteId) => (satelliteId ? satelliteHub?.instanceGone(satelliteId, { moduleId, instanceId, kind }).catch(() => {}) : undefined);
-    hooks.moved = (moduleId, instanceId, { satelliteId } = {}) => { dbGateway?.invalidate(); return relayGone('removed', moduleId, instanceId, satelliteId); };
+    // `satelliteId` null : c'est le maître qui cesse d'exécuter l'instance, ses écouteurs doivent se fermer aussi.
+    hooks.moved = (moduleId, instanceId, { satelliteId } = {}) => { dbGateway?.invalidate(); return satelliteId ? relayGone('removed', moduleId, instanceId, satelliteId) : notifyModule('onInstanceRemoved', moduleId, instanceId); };
     hooks.disabled = async (moduleId, instanceId, { satelliteId } = {}) => { await notifyModule('onInstanceDisabled', moduleId, instanceId); await relayGone('disabled', moduleId, instanceId, satelliteId); };
     let exposureRef = null; // registre d'exposition, créé plus bas
     hooks.removed = async (moduleId, instanceId, { satelliteId } = {}) => {
@@ -375,8 +377,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     clusterCoordinator = createClusterCoordinator({
       instancesRepo: repos.instances, isOnline: (id) => satelliteHub?.isOnline(id) === true, bus, hooks, log: app.log,
       names: async () => Object.fromEntries((await satService?.list?.().catch(() => []) ?? []).map((x) => [String(x._id), x.name])),
-      // Prise de relais : laisser aux satellites le temps de se reconnecter avant de les juger hors ligne.
-      warmupMs: node?.enforced ? 60_000 : 0,
+      // Démarrage ou prise de relais : laisser aux satellites le temps de se reconnecter avant de les juger hors ligne.
+      warmupMs: 60_000,
       ...(config.clusterOptions ?? {}),
     });
     app.get('/api/system/cluster', { preHandler: app.requireRole('admin') }, async () => ({ instances: await clusterCoordinator.status() }));
@@ -562,7 +564,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       app.addHook('onReady', async () => { await satelliteListener.listen(); });
       app.addHook('onClose', async () => satelliteListener.close());
       dbGateway = createDbGateway({ db: injectedDb, registry, instancesRepo: repos.instances, isServed: (sid, uid) => satelliteHub?.serves(sid, uid) === true });
-      satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway, getModulesSync: () => modulesSync, getMasters: () => masters,
+      satelliteHub = createSatelliteHub({ io: satelliteListener.io, userIo: gateway?.io ?? null, service: satService, bus, license, log: app.log, version: readProductVersion(), registry, dbGateway, getModulesSync: () => modulesSync, getMasters: () => masters, staleInstances: createStaleFilter({ instances: repos.instances }),
         serviceGateway: createServiceGateway({ exposure: exposureRef, registry, toolRuntime, listInstances: service.list, getInstanceAny: (id) => service.getDecrypted(id), getStorage: () => storage, usersFacade: repos.users ? createUsersFacade({ users: repos.users, crypto, groups: repos.groups, groupResolver: app.groupResolver }) : null, instancesService: service, hostedModules: (sid) => dbGateway.hostedModules(sid), owns: (sid, iid) => dbGateway.owns(sid, iid) }) });
       if (node && crypto) {
         masters = createMastersService({ node, service: satService, hub: satelliteHub, crypto, config, bus, log: app.log, version: readProductVersion(), ...(config.mastersOptions ?? {}) });

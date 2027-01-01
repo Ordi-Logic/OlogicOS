@@ -13,6 +13,13 @@ export function createSatellite({ masterUrl, enrollToken = '', dataDir, version 
   const agent = createSatelliteAgent({ masterUrl, enrollToken, dataDir, version, log, masterFingerprint, ...(heartbeatMs ? { heartbeatMs } : {}), ...(extra ? { extra } : {}), ...(retry ? { retry } : {}) });
   const host = createModuleHost({ modulesDir, send: agent.send, call: agent.call, log, env, spoolFile: path.join(dataDir, 'spool', 'db.jsonl'), dataDir, denyPorts, scope: secondary ? 'satellite' : null }); // secondaire : exemplaire des modules distinct de celui du serveur maître
   agent.onConnected(() => host.drainSpool());
+  // Libère ce qui a été déplacé, désactivé ou supprimé pendant la coupure (un maître plus ancien ne répond pas : rien n'est libéré).
+  agent.onConnected(async () => {
+    const held = host.held();
+    if (!held.length) return;
+    const r = await agent.call('reconcile', { held });
+    for (const g of r?.ok ? r.gone : []) await host.instanceGone(g).catch((e) => log.warn?.(`Libération d'instance incomplète (${g.moduleId}) : ${e.message}`));
+  });
   agent.handle('runJob', async (msg) => ({ ok: true, result: enc(await host.runJob(msg)) }));
   agent.handle('callTool', async (msg) => ({ ok: true, result: enc(await host.callTool(msg)) }));
   agent.handle('clientMessage', async (msg) => ({ ok: true, result: enc(await host.clientMessage(msg) ?? {}) }));

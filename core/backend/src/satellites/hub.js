@@ -13,7 +13,7 @@ const USER_WINDOW_MS = 24 * 3600_000; // un satellite n'émet que vers des utili
 const MAX_RT_BYTES = 256 * 1024;
 const MAX_FAILS = 10; // essais d'authentification échoués par adresse et par minute
 
-export function createSatelliteHub({ io, userIo = null, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null, serviceGateway = null, getModulesSync = () => null, getMasters = () => null }) {
+export function createSatelliteHub({ io, userIo = null, service, bus, license, log, version = null, clock = () => Date.now(), registry = null, dbGateway = null, serviceGateway = null, getModulesSync = () => null, getMasters = () => null, staleInstances = null }) {
   const nsp = io.of('/satellite');
   const sockets = new Map(); // satelliteId -> socket
   const fails = new Map(); // ip -> { n, reset }
@@ -105,6 +105,12 @@ export function createSatelliteHub({ io, userIo = null, service, bus, license, l
         const severity = ['info', 'warning', 'error', 'critical'].includes(ev.severity) ? ev.severity : undefined;
         bus.emit({ type: ev.type, payload, moduleId: ev.moduleId, instanceId: ev.instanceId ?? null, severity, persist: ev.persist === true });
       } catch (e) { log.warn?.({ satelliteId: id, err: e.message }, 'Événement de satellite ignoré'); }
+    });
+
+    // Reconnexion : le satellite annonce ce qu'il exécute ; le maître répond ce qu'il doit libérer (ordres perdus pendant la coupure).
+    socket.on('reconcile', async (msg, ack) => {
+      if (typeof ack !== 'function') return;
+      try { ack(staleInstances ? { ok: true, gone: await staleInstances(id, msg?.held) } : { ok: false }); } catch (e) { log.warn?.({ satelliteId: id, err: e.message }, 'Réconciliation impossible'); ack({ ok: false }); }
     });
 
     // Accès base de données par procuration (le satellite n'a pas de MongoDB) : cf. db-gateway.js.

@@ -228,6 +228,8 @@ export function createModuleHost({ modulesDir, send, call, log = console, env = 
     },
     /** Lien avec le maître coupé : plus personne ne peut recevoir les flux, on les ferme tous. */
     linkDown() { storage.linkDown(); for (const [socketId, user] of [...liveSockets]) this.socketGone({ socketId, user }); },
+    /** Instances tenues en mémoire (annoncées au maître à la reconnexion). */
+    held: () => [...instances].map(([instanceId, i]) => ({ moduleId: i.moduleId, instanceId })),
     /** Désactivation / suppression / déplacement d'une instance : libère ses ressources en mémoire. */
     async instanceGone({ moduleId, instanceId, kind }) {
       const entry = registry.get(moduleId);

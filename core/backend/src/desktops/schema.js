@@ -21,6 +21,8 @@ export const widgetSchema = {
     includedInstanceIds: { type: 'array', maxItems: 50, items: { type: 'string', maxLength: 40 } },
     focusOnAlert: { type: 'boolean' },
     columns: { type: 'integer', minimum: 1, maximum: 4 },
+    mobileOrder: { type: 'integer', minimum: 0, maximum: 1000 }, // vue mobile : rang dans la colonne
+    mobileHeight: { enum: ['s', 'm', 'l'] },
     x: { type: 'integer', minimum: 0, maximum: 100 }, y: { type: 'integer', minimum: 0, maximum: 4000 }, g: { type: 'integer', minimum: 1, maximum: 10 },
     w: { type: 'integer', minimum: 1, maximum: 24 }, h: { type: 'integer', minimum: 1, maximum: 100 },
   },

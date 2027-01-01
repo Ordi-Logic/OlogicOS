@@ -11,7 +11,9 @@
 `useViewportMode()` (`src/hooks`) : `< 768 px` → Pocket, de même qu'un téléphone tactile tenu en paysage (petit côté d'écran < 500 px) ; les tablettes et écrans plus grands → bureau inchangé. Le mode se force (Auto · Mobile / Pocket · Bureau Desktop) depuis le menu profil ou l'onglet *Système* (préférence de l'appareil, `localStorage ologicos.viewport`).
 
 ## Onglets Pocket
-1. **Pocket** — incidents ouverts avec **Ack** (bouton ou glissement vers la droite) et détail au toucher, actions rapides, widgets du bureau actif sur une colonne.
+1. **Pocket** — incidents ouverts avec **Ack** (bouton ou glissement vers la droite) et détail au toucher, actions rapides, widgets sur une colonne.
+   - Le bureau affiché se choisit en haut de la section ; chaque appareil retient le sien, sans changer celui de l'ordinateur (pour une vue propre au téléphone, créer un bureau « Mobile » avec **+**). **Gérer le bureau** : renommer, icône, nuance, visibilité, ordre, suppression, duplication d'un bureau partagé.
+   - **Organiser** : ajouter, retirer, monter, descendre et régler la hauteur. Ordre et hauteur mobiles (`mobileOrder`, `mobileHeight`) ne modifient pas la disposition sur ordinateur ; l'ajout et le retrait valent pour le bureau sur tous les appareils.
 2. **Modules** — lanceur par famille, Workspace en plein écran.
 3. **Co-Pilote IA** — Workspace du module déclarant `ui.pocket.chat` (puces de commandes, dictée vocale si le navigateur la supporte, cartes d'approbation larges).
 4. **Système** — profil, sections des paramètres système (admin), applications du cœur (instances, événements, coffre, utilisateurs, clés MCP, à propos), mode d'affichage, installation, déconnexion.

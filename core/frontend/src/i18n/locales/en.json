@@ -176,8 +176,20 @@
       "done_close": "Close"
     },
     "widgets": {
-      "title": "Favorite widgets",
-      "empty": "No widget pinned on this desktop."
+      "title": "Widgets",
+      "empty": "No widgets on this desktop. Use “Organize” to add some.",
+      "organize": "Organize",
+      "done": "Done",
+      "manage": "Manage desktop",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "height": "Mobile height",
+      "heights": {
+        "auto": "Auto height",
+        "s": "Small",
+        "m": "Medium",
+        "l": "Large"
+      }
     },
     "modules": {
       "search": "Search a module",
@@ -506,7 +518,10 @@
     "alertError": "error",
     "newInstance": "+ New instance…",
     "deployInstance": "+ Deploy…",
-    "configureInstance": "Configure instance"
+    "configureInstance": "Configure instance",
+    "settings": "Widget settings",
+    "settingsTitle": "Settings — {{name}}",
+    "autoPlay": "Auto-scroll"
   },
   "events": {
     "sep": ": ",

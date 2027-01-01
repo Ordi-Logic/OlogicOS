@@ -38,7 +38,7 @@ Conteneurs en cours, arrêtés et en erreur, CPU et RAM.
 
 Consulter l'inventaire est ouvert à tous ; les logs, l'inspection et les actions sont réservés aux administrateurs et opérateurs. L'affichage des valeurs sensibles est réservé à l'administrateur et journalisé.
 
-Modèles de widget : à l'ajout au bureau, la liste **Modèle** propose, en plus de **Standard** : **Top 10 CPU (conteneurs)**, **Top 10 mémoire (conteneurs)**. Le modèle se change ensuite depuis l'en-tête du widget. La vue « toutes les instances » n'existe qu'en Standard.
+Modèles de widget : à l'ajout au bureau, la liste **Modèle** propose, en plus de **Standard** : **Top 10 CPU (conteneurs)**, **Top 10 mémoire (conteneurs)**. Le modèle se change ensuite avec le bouton engrenage du widget (**Réglages du widget**). La vue « toutes les instances » n'existe qu'en Standard.
 
 ## Configuration
 | Champ | Rôle |

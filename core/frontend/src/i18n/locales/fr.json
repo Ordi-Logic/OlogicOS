@@ -176,8 +176,20 @@
       "done_close": "Fermer"
     },
     "widgets": {
-      "title": "Widgets favoris",
-      "empty": "Aucun widget épinglé sur ce bureau."
+      "title": "Widgets",
+      "empty": "Aucun widget sur ce bureau. Utilisez « Organiser » pour en ajouter.",
+      "organize": "Organiser",
+      "done": "Terminer",
+      "manage": "Gérer le bureau",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "height": "Hauteur sur mobile",
+      "heights": {
+        "auto": "Hauteur auto",
+        "s": "Petit",
+        "m": "Moyen",
+        "l": "Grand"
+      }
     },
     "modules": {
       "search": "Rechercher un module",
@@ -506,7 +518,10 @@
     "alertError": "erreur",
     "newInstance": "+ Nouvelle instance…",
     "deployInstance": "+ Déployer…",
-    "configureInstance": "Configurer l'instance"
+    "configureInstance": "Configurer l'instance",
+    "settings": "Réglages du widget",
+    "settingsTitle": "Réglages — {{name}}",
+    "autoPlay": "Défilement automatique"
   },
   "events": {
     "sep": " : ",

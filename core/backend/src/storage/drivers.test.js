@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 import { randomBytes } from 'node:crypto';
 import { conformance, serviceFor, admin, put } from './conformance.js';
 import { keptMode } from './drivers/keep-mode.js';
@@ -239,4 +239,31 @@ test('sftp : un serveur muet donne TIMEOUT et la session est fermée', async () 
   const h = await openWith('sftp', { host: '127.0.0.1' }, { deps: { factories: { sftp: () => client }, sftpTimeoutMs: 30 } })();
   await assert.rejects(h.read('f'), (e) => e.code === 'TIMEOUT');
   assert.equal(ended, 1);
+});
+
+test('sftp : un écrasement qui échoue conserve l\'original', async () => {
+  const files = new Map([['/f.txt', 'original']]);
+  const no = () => Object.assign(new Error('Failure'), { code: 4 });
+  const no2 = () => Object.assign(new Error('No such file'), { code: 2 });
+  const client = {
+    connect: async () => {}, end: async () => {},
+    posixRename: async () => { throw no(); },
+    rename: async (a, b) => { if (a.includes('.ologicos-tmp-')) throw no(); files.set(b, files.get(a)); files.delete(a); },
+    exists: async (p) => (files.has(p) ? '-' : false),
+    lstat: async (p) => {
+      if (p === '/') return { isDirectory: true };
+      if (!files.has(p)) throw no2();
+      return { isFile: true, size: files.get(p).length };
+    },
+    delete: async (p) => { files.delete(p); },
+    sftp: {
+      lstat: (p, cb) => cb(Object.assign(new Error('absent'), { code: 2 })),
+      open: (p, f, o, cb) => { files.set(p, ''); cb(null, p); },
+      close: (h, cb) => cb(null),
+      createWriteStream: (p) => new Writable({ write(c, e, cb) { files.set(p, files.get(p) + c); cb(); } }),
+    },
+  };
+  const h = await openWith('sftp', { host: '127.0.0.1' }, { deps: { factories: { sftp: () => client } } })();
+  await assert.rejects(put(h, 'f.txt', 'nouveau', { overwrite: true }));
+  assert.deepEqual([...files], [['/f.txt', 'original']]);
 });

@@ -7,6 +7,7 @@ import { normalizeFingerprint } from '../../connectors/ssh.js';
 import { StorageError, toStorageError } from '../errors.js';
 import { join } from '../paths.js';
 import { keptMode } from './keep-mode.js';
+import { replaceViaBackup } from './replace.js';
 
 const code = (e) => {
   if (e?.code === 2 || /no such file/i.test(e?.message ?? '')) return new StorageError('NOT_FOUND', { cause: e });
@@ -104,8 +105,8 @@ export async function create(cfg, deps = {}) {
         await call('close', written);
         try { await timed(c.posixRename(tmp, target)); } catch {
           // Serveur sans l'extension posix-rename : remplacement en deux temps.
-          if (await timed(c.exists(target))) await timed(c.delete(target));
-          await timed(c.rename(tmp, target));
+          if (await timed(c.exists(target))) await replaceViaBackup({ rename: (a, b) => timed(c.rename(a, b)), remove: (x) => timed(c.delete(x)) }, tmp, target);
+          else await timed(c.rename(tmp, target));
         }
       } catch (e) {
         if (handle) await ok(call('close', handle));

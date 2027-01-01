@@ -14,8 +14,10 @@ const USER = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$/;
  * - Une seule commande à la fois par hôte (les BMC supportent peu de sessions).
  * target : { host, port=623, username, password, cipherSuite=3 }
  */
-export function createIpmiConnector({ bin = process.env.IPMITOOL_BIN || 'ipmitool', defaultTimeoutMs = 15_000, defaultMaxBytes = 1024 * 1024 } = {}) {
+export function createIpmiConnector({ bin = process.env.IPMITOOL_BIN || 'ipmitool', defaultTimeoutMs = 15_000, defaultMaxBytes = 1024 * 1024, maxQueued = 32 } = {}) {
   const queues = new Map(); // host:port → dernière promesse de la file
+  const depth = new Map(); // commandes en cours ou en attente par BMC
+  const children = new Set();
   let closed = false;
 
   function validate(target, argv, { allowRaw }) {
@@ -38,10 +40,13 @@ export function createIpmiConnector({ bin = process.env.IPMITOOL_BIN || 'ipmitoo
   function run(target, argv, cs, timeoutMs, maxBytes) {
     const args = ['-I', 'lanplus', '-H', target.host, '-p', String(target.port ?? 623), '-U', target.username, '-C', String(cs), '-N', '3', '-R', '1', '-E', ...argv];
     return new Promise((resolve, reject) => {
+      if (closed) return reject(new ConnectorError('CLOSED', 'connecteur fermé')); // commande restée en file
       const child = execFile(bin, args, {
         env: { PATH: process.env.PATH ?? '/usr/bin:/bin', IPMI_PASSWORD: target.password, LC_ALL: 'C' },
         timeout: timeoutMs, maxBuffer: maxBytes, windowsHide: true, encoding: 'utf8',
       }, (err, stdout, stderr) => {
+        children.delete(child);
+        if (closed && err) return reject(new ConnectorError('CLOSED', 'connecteur fermé'));
         const clean = (s) => redact(String(s ?? '').replaceAll(target.password, '***'));
         if (!err) return resolve({ code: 0, stdout: clean(stdout), stderr: clean(stderr), truncated: false });
         if (err.code === 'ENOENT') return reject(new ConnectorError('IPMI_ERROR', 'ipmitool introuvable'));
@@ -53,6 +58,7 @@ export function createIpmiConnector({ bin = process.env.IPMITOOL_BIN || 'ipmitoo
         // Code retour ≠ 0 : un résultat, comme ssh.exec (le module décide).
         resolve({ code: typeof err.code === 'number' ? err.code : 1, stdout: clean(stdout), stderr: text.slice(0, 500), truncated: false });
       });
+      children.add(child);
       child.stdin?.end();
     });
   }
@@ -63,11 +69,18 @@ export function createIpmiConnector({ bin = process.env.IPMITOOL_BIN || 'ipmitoo
       if (closed) throw new ConnectorError('CLOSED', 'connecteur fermé');
       const cs = validate(target, argv, { allowRaw });
       const key = `${target.host}:${target.port ?? 623}`;
+      // Un BMC plus lent que la cadence de sondage ne doit pas faire grossir sa file sans fin.
+      if ((depth.get(key) ?? 0) >= maxQueued) throw new ConnectorError('BUSY', 'trop de commandes IPMI en attente');
+      depth.set(key, (depth.get(key) ?? 0) + 1);
       const prev = queues.get(key) ?? Promise.resolve();
       const job = prev.catch(() => {}).then(() => run(target, argv, cs, timeoutMs, maxBytes));
       queues.set(key, job);
-      try { return await job; } finally { if (queues.get(key) === job) queues.delete(key); }
+      try { return await job; } finally {
+        if (queues.get(key) === job) queues.delete(key);
+        const left = depth.get(key) - 1;
+        if (left > 0) depth.set(key, left); else depth.delete(key);
+      }
     },
-    async close() { closed = true; queues.clear(); },
+    async close() { closed = true; queues.clear(); for (const child of children) child.kill(); },
   };
 }

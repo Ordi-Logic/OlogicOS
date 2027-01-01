@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { assertSafeHost } from '../../integrations/net-guard.js';
 import { StorageError, toStorageError } from '../errors.js';
+import { replaceViaBackup } from './replace.js';
 import { join, basename, dirname } from '../paths.js';
 
 const code = (e) => {
@@ -99,8 +100,8 @@ export async function create(cfg, deps = {}) {
         if (signal?.aborted) throw new StorageError('ABORTED');
         try { await client.rename(tmp, remote(p)); } catch {
           // Serveur qui refuse de renommer sur un fichier existant.
-          await client.remove(remote(p));
-          await client.rename(tmp, remote(p));
+          const rename = async (a, b) => { if (client.closed) await connect(); await client.rename(a, b); };
+          await replaceViaBackup({ rename, remove: (x) => client.remove(x) }, tmp, remote(p));
         }
       } catch (e) {
         if (client.closed) await connect().catch(() => {});

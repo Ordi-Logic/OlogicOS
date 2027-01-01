@@ -22,7 +22,10 @@ export function createAlertFanout({ users, instances, bus, groupResolver, log, n
         if (now() - (last.get(key) ?? 0) < COOLDOWN_MS) continue;
         last.set(key, now());
         if (last.size > 2000) last.clear();
-        await deliver(String(u._id), { severity: ev.severity, type: ev.type, moduleId: ev.moduleId ?? null });
+        // Un destinataire en échec ne prive pas les suivants.
+        try { await deliver(String(u._id), { severity: ev.severity, type: ev.type, moduleId: ev.moduleId ?? null }); } catch (e) {
+          log?.warn?.({ code: e?.code ?? 'FAILED' }, 'Distribution d’alerte : échec');
+        }
       }
     }
     return bus.onAny((ev) => onEvent(ev).catch((e) => log?.warn?.({ code: e?.code ?? 'FAILED' }, 'Distribution d’alerte : échec')));

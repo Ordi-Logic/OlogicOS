@@ -5,11 +5,19 @@ import fs from 'node:fs/promises';
 import { IntegrationError } from './errors.js';
 
 /** Cibles toujours interdites (SSRF vers métadonnées cloud / lien-local). Le LAN reste permis : Gotify, MinIO, SMTP internes. */
+// `BlockList` compare des adresses et non des chaînes : les règles IPv4 valent aussi pour leurs formes IPv6 mappées (`::ffff:a9fe:a9fe`).
+const blocked = new net.BlockList();
+blocked.addSubnet('169.254.0.0', 16, 'ipv4');
+blocked.addAddress('0.0.0.0', 'ipv4');
+blocked.addAddress('::', 'ipv6');
+blocked.addSubnet('fe80::', 10, 'ipv6');
+blocked.addAddress('fd00:ec2::254', 'ipv6');
+
 export function isForbiddenAddress(addr) {
-  const h = String(addr).toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'metadata.google.internal' || h === 'metadata' || h === '0.0.0.0' || h === '::') return true;
-  if (/^169\.254\./.test(h) || /^fe[89ab][0-9a-f]:/.test(h) || /^::ffff:169\.254\./.test(h) || h === 'fd00:ec2::254') return true;
-  return false;
+  const h = String(addr).toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '').replace(/\.$/, '');
+  if (h === 'metadata.google.internal' || h === 'metadata') return true;
+  const family = net.isIP(h);
+  return family !== 0 && blocked.check(h, `ipv${family}`);
 }
 
 /** Valide une URL http(s) de destination : schéma, pas d'identifiants, pas de cible interdite. Retourne un code d'erreur ou null. */

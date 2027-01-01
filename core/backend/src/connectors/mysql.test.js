@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMysqlConnector, mapError } from './mysql.js';
+import { EventEmitter } from 'node:events';
+import { createMysqlConnector, mapError, queryBounded } from './mysql.js';
 
 const code = (p) => p.then(() => 'no-error', (e) => e.code);
 const T = { host: 'db1.lab', port: 3306, username: 'ologicos_monitor', password: 'S3cret!pw' };
@@ -200,5 +201,55 @@ test('mysql : connexion obtenue APRÈS le chien de garde → détruite, jamais f
   assert.equal(f.made[0].destroyed, 1, 'connexion tardive détruite');
   assert.equal(f.made[0].released, 0);
   assert.equal(f.st.inflight, 0);
+  await c.close();
+});
+
+test('mysql : avec le driver réel, seules maxRows + 1 lignes sont gardées ; OK et erreur remontent', async () => {
+  const mysql = (await import('mysql2')).default;
+  const column = { catalog: 'def', schema: '', table: '', orgTable: '', name: 'n', orgName: 'n', characterSet: 33, columnLength: 11, columnType: 3, flags: 0, decimals: 0 };
+  const server = mysql.createServer((conn) => {
+    conn.on('error', () => {});
+    conn.serverHandshake({ protocolVersion: 10, serverVersion: '8.4.0', connectionId: 1, statusFlags: 2, characterSet: 33, capabilityFlags: 0xffffff ^ 2048 ^ (1 << 23) });
+    conn.on('query', (sql) => {
+      conn.sequenceId = 1;
+      if (sql === 'SELECT n') return conn.writeTextResult(Array.from({ length: 2000 }, (_, n) => ({ n })), [column]);
+      if (sql === 'UPDATE t') return conn.writeOk({ affectedRows: 7, insertId: 0 });
+      return conn.writeError({ code: 1064, message: 'syntax' });
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const run = async (sql) => {
+    const core = mysql.createConnection({ host: '127.0.0.1', port: server._server.address().port, user: 'u', password: 'p' });
+    core.on('error', () => {});
+    try { return await queryBounded({ connection: core }, sql, undefined, 5); } finally { core.destroy(); }
+  };
+  try {
+    const [rows, fields] = await run('SELECT n');
+    assert.deepEqual([rows.map((x) => x.n), fields.map((f) => f.name)], [[0, 1, 2, 3, 4, 5], ['n']]);
+    assert.equal((await run('UPDATE t'))[0].affectedRows, 7);
+    await assert.rejects(run('BOOM'), (e) => e.errno !== undefined || e.code !== undefined);
+  } finally { server._server.close(); }
+});
+
+test('mysql : hors lecture seule aussi, la requête utilisateur passe par la collecte bornée', async () => {
+  const f = fake();
+  const make = f.poolFactory;
+  let streamed = 0;
+  f.poolFactory = (config) => {
+    const pool = make(config); const get = pool.getConnection;
+    pool.getConnection = async () => {
+      const conn = await get();
+      conn.connection = Object.assign(new EventEmitter(), { query: () => {
+        const q = new EventEmitter();
+        setImmediate(() => { q.emit('fields', [{ name: 'n' }]); for (let n = 0; n < 100; n++) { streamed++; q.emit('result', { n }); } q.emit('end'); });
+        return q;
+      } });
+      return conn;
+    };
+    return pool;
+  };
+  const c = createMysqlConnector({ poolFactory: f.poolFactory });
+  const r = await c.withPool(T, ({ userQuery }) => userQuery('SELECT n FROM t', { readOnly: false, maxRows: 3 }));
+  assert.deepEqual([r.rows.length, r.truncated, streamed], [3, true, 100]);
   await c.close();
 });

@@ -76,3 +76,14 @@ test('ipmi : commandes sérialisées par hôte, fermeture', async () => {
   await c.close();
   assert.equal(await code(c.exec(target, ['sdr'])), 'CLOSED');
 });
+
+test('ipmi : file par BMC bornée ; close() arrête les commandes en cours et en attente', async () => {
+  const c = createIpmiConnector({ bin, maxQueued: 3 });
+  const pending = [1, 2, 3].map(() => code(c.exec(target, ['mc', 'hang'])));
+  assert.equal(await code(c.exec(target, ['sdr'])), 'BUSY');
+  await new Promise((r) => setTimeout(r, 200));
+  const started = Date.now();
+  await c.close();
+  assert.deepEqual(await Promise.all(pending), ['CLOSED', 'CLOSED', 'CLOSED']);
+  assert.ok(Date.now() - started < 3000);
+});

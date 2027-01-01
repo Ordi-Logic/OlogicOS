@@ -14,7 +14,7 @@ before(async () => {
   server = net.createServer((sock) => {
     sockets.add(sock);
     sock.on('error', () => {});
-    let state = 'user'; let line = ''; let user = '';
+    let state = 'user'; let line = ''; let user = ''; let chunk = '';
     const send = (s) => sock.write(s);
 
     if (mode === 'split-iac') {
@@ -38,6 +38,7 @@ before(async () => {
         if (buf[i] === IAC && buf[i + 1] >= WILL && buf[i + 1] <= DONT) { clientReplies.push([buf[i + 1], buf[i + 2]]); i += 2; } else text += String.fromCharCode(buf[i]);
       }
       for (const ch of text) {
+        if (ch === ' ' && state === 'endless') { setTimeout(() => send(`${chunk}\r\n--More--`), 5); continue; }
         if (ch === ' ' && state === 'more') { state = 'cmd'; send('line2\r\nrouter> '); continue; }
         if (ch !== '\n' && ch !== '\r') { line += ch; continue; }
         if (ch === '\n' || !line) { if (!line) continue; }
@@ -49,6 +50,7 @@ before(async () => {
         } else if (state === 'cmd') {
           if (l === 'show ver') send(`${l}\r\nIOS 1.0\r\nrouter> `);
           else if (l === 'show long') { state = 'more'; send(`${l}\r\nline1\r\n--More--`); }
+          else if (mode === 'pager') { state = 'endless'; chunk = l === 'big' ? 'x'.repeat(3000) : '.'; send(`${l}\r\n--More--`); }
           else if (l === 'iac') send(Buffer.concat([Buffer.from(`${l}\r\nbyte:`), Buffer.from([IAC, IAC]), Buffer.from('\r\nrouter> ')]));
           else send(`${l}\r\n% Unknown\r\nrouter> `);
         }
@@ -150,4 +152,13 @@ test('validation de la cible', async () => {
   const t = createTelnetConnector();
   assert.equal(await code(t.open({ host: 'a b' })), 'INVALID_TARGET');
   assert.equal(await code(t.open({ host: '127.0.0.1', port: 70000 })), 'INVALID_TARGET');
+});
+
+test('pagination sans fin : sortie plafonnée et durée d\'une commande bornée', async () => {
+  mode = 'pager';
+  const t = createTelnetConnector({ maxBufferBytes: 10_000 });
+  assert.equal(await code(t.exec(target(), { ...creds, commands: ['big'], timeoutMs: 2000 })), 'TOO_LARGE');
+  assert.equal(await code(t.exec(target(), { ...creds, commands: ['slow'], timeoutMs: 2000, commandTimeoutMs: 200 })), 'TIMEOUT');
+  mode = 'normal';
+  await t.close();
 });

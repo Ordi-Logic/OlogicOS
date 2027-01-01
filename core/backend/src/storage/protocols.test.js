@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import http from 'node:http';
 import fs from 'node:fs/promises';
-import { conformance, serviceFor, admin, put } from './conformance.js';
+import { conformance, serviceFor, admin, put, text } from './conformance.js';
 import { parseListing } from './drivers/smb.js';
 import { Writer, Reader } from './drivers/nfs/xdr.js';
 
@@ -77,7 +77,7 @@ async function ftpServer(tree) {
         case 'MKD': tree.m.set(path(arg), null); return say('257 created');
         case 'RMD': case 'DELE': if (!tree.m.has(path(arg))) return say('550 no such file'); tree.remove(path(arg)); return say('250 ok');
         case 'RNFR': if (!tree.m.has(path(arg))) return say('550 no such file'); from = path(arg); return say('350 ready');
-        case 'RNTO': tree.move(from, path(arg)); return say('250 renamed');
+        case 'RNTO': if (tree.refuse?.(from)) return say('553 refused'); tree.move(from, path(arg)); return say('250 renamed');
         case 'QUIT': say('221 bye'); return ctl.end();
         default: return say('502 not implemented');
       }
@@ -179,7 +179,7 @@ function fakeSmbclient(tree, calls) {
       if (!tree.m.get(norm(a))) throw fail('NT_STATUS_OBJECT_NAME_NOT_FOUND');
       await fs.writeFile(b, tree.m.get(norm(a)));
     } else if (verb === 'mkdir') tree.m.set(norm(a), null);
-    else if (verb === 'rename') { if (!tree.m.has(norm(a))) throw fail('NT_STATUS_OBJECT_NAME_NOT_FOUND'); tree.move(norm(a), norm(b)); }
+    else if (verb === 'rename') { if (tree.refuse?.(norm(a))) throw fail('NT_STATUS_ACCESS_DENIED'); if (!tree.m.has(norm(a))) throw fail('NT_STATUS_OBJECT_NAME_NOT_FOUND'); tree.move(norm(a), norm(b)); }
     else if (verb === 'del' || verb === 'rmdir') { if (!tree.m.has(norm(a))) throw fail('NT_STATUS_NO_SUCH_FILE'); tree.remove(norm(a)); }
     else throw new Error(`commande inattendue : ${cmd}`);
     return { stdout: '', stderr: '' };
@@ -350,4 +350,26 @@ test('nfs : export refusé, config invalide, serveur muet', async () => {
   try {
     await assert.rejects(openOptions('nfs', nfsConfig(mute.address().port), { deps: { timeoutMs: 300 } }), (e) => e.code === 'TIMEOUT');
   } finally { mute.close(); }
+});
+
+/** Le renommage du temporaire échoue toujours : l'original doit survivre, quel que soit le pilote. */
+async function overwriteFails(tree, h) {
+  await put(h, 'f.txt', 'original');
+  tree.refuse = (from) => from.includes('.ologicos-tmp-');
+  await assert.rejects(put(h, 'f.txt', 'nouveau', { overwrite: true }));
+  tree.refuse = null;
+  assert.equal(await text(h, 'f.txt'), 'original');
+  assert.deepEqual((await h.listAll('')).map((e) => e.name), ['f.txt'], 'ni temporaire ni copie de côté');
+}
+
+test('ftp : un écrasement qui échoue conserve l\'original', async () => {
+  const tree = memfs(); const srv = await ftpServer(tree);
+  try { const h = await openOptions('ftp', { host: '127.0.0.1', port: srv.port, username: 'bob', password: 'secret' }, { deps: { timeoutMs: 3000 } }); await overwriteFails(tree, h); await h.close(); } finally { srv.close(); }
+});
+
+test('smb : un écrasement qui échoue conserve l\'original', async () => {
+  const tree = memfs();
+  const h = await openOptions('smb', smbConfig, { deps: { execFile: fakeSmbclient(tree, []) } });
+  await overwriteFails(tree, h);
+  await h.close();
 });

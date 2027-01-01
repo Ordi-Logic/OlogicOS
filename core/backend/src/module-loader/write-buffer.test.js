@@ -44,3 +44,17 @@ test('scoped-db : insertOne groupé pour une collection déclarée, lecture apr�
   const other = createScopedDb(db, 'm', { buffer: b, buffered: new Set() }).forInstance('i1').collection('samples');
   await other.insertOne({ v: 2 }); assert.equal(col.singles.length, 1); // non déclarée : synchrone
 });
+
+test('base bloquée : les documents en attente sont plafonnés, puis l\'écriture reprend', async () => {
+  let release; const gate = new Promise((r) => { release = r; });
+  const col = { collectionName: 'c', total: 0, insertMany: async function (d) { await gate; this.total += d.length; } };
+  const logs = [];
+  const b = createWriteBuffer({ flushMs: 10_000, maxDocs: 10, maxQueued: 30, log: { warn: (o) => logs.push(o) } });
+  for (let i = 0; i < 100; i++) b.add(col, { i });
+  release(); await b.flushAll();
+  assert.equal(col.total, 30);
+  assert.equal(logs.length, 1, 'un seul avertissement par épisode');
+  for (let i = 0; i < 10; i++) b.add(col, { i });
+  await b.flushAll();
+  assert.equal(col.total, 40);
+});

@@ -116,11 +116,11 @@ export function createTelnetConnector({ defaultTimeoutMs = 10_000, maxBufferByte
 
   /**
    * Connexion + login optionnel + liste de commandes. Retourne [{ command, output }].
-   * opts : { username?, password?, loginPrompt, passwordPrompt, prompt, pager, failure, commands[], timeoutMs }
+   * opts : { username?, password?, loginPrompt, passwordPrompt, prompt, pager, failure, commands[], timeoutMs, commandTimeoutMs }
    */
   async function exec(target, opts) {
     const {
-      username, password, commands = [], timeoutMs = defaultTimeoutMs,
+      username, password, commands = [], timeoutMs = defaultTimeoutMs, commandTimeoutMs = Math.max(timeoutMs * 10, 60_000),
       loginPrompt = /(?:login|username)\s*:\s*$/i, passwordPrompt = /password\s*:\s*$/i,
       prompt = /[#>$]\s*$/, pager = /--More--|<--- More --->/i, failure = /(incorrect|failed|denied|invalid|bad password)/i,
     } = opts;
@@ -141,7 +141,11 @@ export function createTelnetConnector({ defaultTimeoutMs = 10_000, maxBufferByte
         s.writeln(command);
         let out = '';
         const both = new RegExp(`${prompt.source}|${pager.source}`, 'i');
+        // `timeoutMs` borne chaque page ; ceci borne la commande entière, pagination comprise.
+        const deadline = Date.now() + commandTimeoutMs;
         for (;;) {
+          if (out.length > maxBufferBytes) throw new ConnectorError('TOO_LARGE', 'sortie Telnet dépassée');
+          if (Date.now() >= deadline) throw new ConnectorError('TIMEOUT', `Telnet : commande interrompue après ${commandTimeoutMs} ms`);
           const r = await s.expect(both, to);
           if (pager.test(r.match) && !prompt.test(r.match)) { out += r.before; s.write(' '); continue; }
           out += r.before;

@@ -53,6 +53,32 @@ const shape = (res, maxRows) => {
 };
 
 /**
+ * Exécute une requête en ne GARDANT que `maxRows` + 1 lignes (la ligne en trop signale la troncature) : le serveur les envoie toutes, mais
+ * elles sont jetées au fil de l'eau. Vaut en écriture aussi, où `sql_select_limit` n'est pas posé. Rend `[rows, fields]` comme `query()`.
+ * Un seul jeu de résultats est conservé (le premier, pour une procédure). Sans connexion `mysql2` sous-jacente (tests) : `query()`.
+ */
+export function queryBounded(conn, text, values, maxRows) {
+  const core = conn.connection;
+  if (typeof core?.query !== 'function') return values?.length ? conn.query(text, values) : conn.query(text);
+  const keep = (Number.isInteger(maxRows) && maxRows > 0 ? maxRows : 5000) + 1;
+  return new Promise((resolve, reject) => {
+    const rows = []; let fields; let header = null; let sets = 0;
+    const done = (fn, v) => { core.removeListener('error', lost); fn(v); };
+    const lost = (e) => done(reject, e);
+    core.once('error', lost); // connexion perdue : mysql2 prévient la connexion, pas la requête sans rappel
+    const q = values?.length ? core.query(text, values) : core.query(text);
+    q.on('fields', (f) => { if (++sets === 1) fields = f; });
+    q.on('result', (row) => {
+      if (sets > 1) return;
+      if (!fields) header = row; // écriture : en-tête OK (affectedRows), pas une ligne
+      else if (rows.length < keep) rows.push(row);
+    });
+    q.on('error', lost);
+    q.on('end', () => done(resolve, [header ?? rows, fields]));
+  });
+}
+
+/**
  * Accès à un MySQL / MariaDB EXTERNE. Un `mysql2` Pool borné (connectionLimit 3, idle 30 s, connectTimeout 8 s) par cible ; pool unique par
  * instance (la base se change par `USE`). Pools fermés après `idleMs` d'inactivité.
  * target : { host, port?, username, password, database?, sslEnabled?, ignoreSslErrors?, timeoutMs? }
@@ -185,7 +211,7 @@ export function createMysqlConnector({ idleMs = 30_000, defaultTimeoutMs = 8000,
           await conn.query('START TRANSACTION READ ONLY');
           started = true;
         }
-        return shape(await (values?.length ? conn.query(text, values) : conn.query(text)), maxRows);
+        return shape(await queryBounded(conn, text, values, maxRows), maxRows);
       } catch (err) { if (!(err instanceof ConnectorError) && ['PROTOCOL_CONNECTION_LOST'].includes(err?.code)) ctl.destroy(); throw err; } finally {
         try {
           if (started) await conn.query('ROLLBACK');

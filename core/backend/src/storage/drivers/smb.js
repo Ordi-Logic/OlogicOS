@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { assertSafeHost } from '../../integrations/net-guard.js';
 import { StorageError, toStorageError } from '../errors.js';
 import { join, basename, dirname } from '../paths.js';
+import { replaceViaBackup } from './replace.js';
 
 const STATUS = [
   [/NT_STATUS_(OBJECT_NAME_NOT_FOUND|OBJECT_PATH_NOT_FOUND|NO_SUCH_FILE|NOT_FOUND)/, 'NOT_FOUND'],
@@ -126,8 +127,9 @@ export async function create(cfg, deps = {}) {
         await pipeline(stream, createWriteStream(spool, { mode: 0o600 }), { signal });
         await smb(`put "${spool}" "${tmp}"`, { signal, timeout: 0 });
         const exists = await stat(p).then(() => true, (e) => { if (e.code === 'NOT_FOUND') return false; throw e; });
-        if (exists) await smb(`del "${target}"`);
-        await smb(`rename "${tmp}" "${target}"`);
+        const rename = (a, b) => smb(`rename "${a}" "${b}"`);
+        if (exists) await replaceViaBackup({ rename, remove: (x) => smb(`del "${x}"`) }, tmp, target);
+        else await rename(tmp, target);
       } catch (e) {
         await smb(`del "${tmp}"`).catch(() => {});
         throw signal?.aborted ? new StorageError('ABORTED') : toStorageError(e);

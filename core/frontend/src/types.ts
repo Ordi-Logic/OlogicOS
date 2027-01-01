@@ -9,7 +9,7 @@ export interface CustomTheme { base: 'dark' | 'light'; accent: string }
 export type DisplayMode = 'auto' | 'stacked' | 'carousel' | 'single';
 export const DISPLAY_MODES: readonly DisplayMode[] = ['auto', 'stacked', 'carousel', 'single'];
 
-export interface WidgetVariantDef { id: string; defaultSize?: { w: number; h: number }; minStackedHeight?: number }
+export interface WidgetVariantDef { id: string; defaultSize?: { w: number; h: number }; minStackedHeight?: number; /** Le modèle sait aussi se rendre en vue agrégée (`mode: 'aggregate'`). */ supportsAggregate?: boolean }
 
 export interface WidgetEntry {
   id: string;

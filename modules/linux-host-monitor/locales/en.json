@@ -36,7 +36,8 @@
     "updates": "{{count}} updates",
     "updatesSecurity": "{{count}} updates ({{security}} security)",
     "updatesUnknown": "Updates unknown",
-    "reboot": "Reboot required"
+    "reboot": "Reboot required",
+    "noHost": "No host."
   },
   "meters": {
     "cpu": "CPU",
@@ -276,5 +277,8 @@
     "reboot": "Host reboot",
     "updates-check": "Update check",
     "updates-apply": "Update installation ({{target}})"
+  },
+  "widgetVariants": {
+    "updates": "Fleet updates"
   }
 }

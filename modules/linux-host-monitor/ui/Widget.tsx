@@ -1,21 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { Meter, StatusDot, useInstances, type WidgetProps } from '@ologicos/sdk';
-import { fmtUptime, toneText, updateTone, useHost, type Updates } from './useHost';
-
-export function UpdateBadge({ updates, reboot }: { updates: Updates | null; reboot: boolean }) {
-  const { t } = useTranslation('mod:linux-host-monitor');
-  const tone = updateTone(updates);
-  const label = !updates || updates.manager === null ? t('widget.updatesUnknown')
-    : updates.total === 0 ? t('widget.upToDate')
-    : (updates.security ?? 0) > 0 ? t('widget.updatesSecurity', { count: updates.total, security: updates.security })
-    : t('widget.updates', { count: updates.total });
-  return (
-    <span className="flex flex-wrap items-center gap-1.5">
-      <span data-testid="lhm-updates-badge" data-tone={tone} className={`rounded border border-current px-1.5 py-0.5 text-xs ${toneText[tone]}`}>{label}</span>
-      {reboot && <span data-testid="lhm-reboot-badge" role="status" className="rounded border border-current px-1.5 py-0.5 text-xs text-hud-warn">{t('widget.reboot')}</span>}
-    </span>
-  );
-}
+import { UpdateBadge } from './components/UpdateBadge';
+import { fmtUptime, useHost } from './useHost';
+import FleetUpdates from './widgets/FleetUpdates';
 
 function Single({ instanceId, compact }: { instanceId: string; compact?: boolean }) {
   const { t } = useTranslation('mod:linux-host-monitor');
@@ -38,7 +25,8 @@ function Single({ instanceId, compact }: { instanceId: string; compact?: boolean
   );
 }
 
-export default function Widget({ instanceId, compact }: WidgetProps) {
-  if (!instanceId) return null; // ModuleWidgetWrapper fournit toujours un instanceId (mode single) ; pas de vue agrégée
+export default function Widget({ instanceId, instanceIds, variant, compact }: WidgetProps) {
+  if (variant === 'updates') return <FleetUpdates ids={instanceId ? [instanceId] : instanceIds} />;
+  if (!instanceId) return null; // seul le modèle « mises à jour » a une vue agrégée
   return <Single instanceId={instanceId} compact={compact} />;
 }

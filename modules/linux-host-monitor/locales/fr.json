@@ -36,7 +36,8 @@
     "updates": "{{count}} MAJ",
     "updatesSecurity": "{{count}} MAJ ({{security}} sécu)",
     "updatesUnknown": "MAJ inconnues",
-    "reboot": "Reboot requis"
+    "reboot": "Reboot requis",
+    "noHost": "Aucun hôte."
   },
   "meters": {
     "cpu": "CPU",
@@ -276,5 +277,8 @@
     "reboot": "Redémarrage de l'hôte",
     "updates-check": "Vérification des mises à jour",
     "updates-apply": "Installation des mises à jour ({{target}})"
+  },
+  "widgetVariants": {
+    "updates": "Parc à mettre à jour"
   }
 }

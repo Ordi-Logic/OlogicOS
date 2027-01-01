@@ -68,7 +68,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   const aggregate = entry.mode === 'aggregate';
   // Modèle retiré du manifeste (ou module changé) : retour au standard sans toucher à l'entrée enregistrée.
   const variants = widgetCfg?.variants ?? [];
-  const variant = aggregate ? undefined : variants.find((v) => v.id === entry.variant);
+  const variant = variants.find((v) => v.id === entry.variant && (!aggregate || v.supportsAggregate));
   const displayMode: DisplayMode = entry.displayMode ?? 'single';
   const target = entry.targetInstanceId ?? entry.instanceId;
   const autoPlay = entry.carouselAutoPlay ?? true;
@@ -119,9 +119,9 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   if (!Widget || (info && info.status !== 'loaded')) body = <p className="text-sm text-hud-muted">{t('widgets.moduleUnavailable')}</p>;
   else if (aggregate) {
     body = (
-      <ErrorBoundary resetKey={entry.id} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
+      <ErrorBoundary resetKey={`${entry.id}:${variant?.id ?? ''}`} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
         <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
-          <Widget mode="aggregate" instanceIds={pool.map((i) => i.id)} />
+          <Widget mode="aggregate" instanceIds={pool.map((i) => i.id)} variant={variant?.id} />
         </Suspense>
       </ErrorBoundary>
     );
@@ -173,8 +173,11 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   const showInstance = !aggregate && effective === 'single' && displayMode === 'single' && instances.length > 1;
   const showVariants = !!Widget && variants.length > 0;
   const hasSettings = effective === 'carousel' || showInstance || canChoose || showColumns || showControls || showVariants;
-  // Un modèle autre que standard est mono-instance : un widget agrégé passe alors en multi-instances « auto ».
-  const changeVariant = (id: string) => update(entry.id, id && aggregate ? { variant: id, mode: 'single', displayMode: 'auto' } : { variant: id || undefined });
+  // Un widget agrégé passe en multi-instances « auto » si le modèle choisi (standard compris) n'a pas de vue agrégée.
+  const changeVariant = (id: string) => {
+    const keeps = id ? variants.find((v) => v.id === id)?.supportsAggregate : widgetCfg?.supportsAggregate;
+    update(entry.id, aggregate && !keeps ? { variant: id || undefined, mode: 'single', displayMode: 'auto' } : { variant: id || undefined });
+  };
 
   return (
     <StaleZone>

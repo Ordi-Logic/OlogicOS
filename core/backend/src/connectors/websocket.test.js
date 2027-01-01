@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import https from 'node:https';
+import net from 'node:net';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -81,4 +82,14 @@ test('raw + sous-protocole + certificat client : trames binaires dans les deux s
     await new Promise((r) => setTimeout(r, 50));
     assert.deepEqual(got, [Buffer.from([1, 0xff]), Buffer.from([2, 0, 0x80])]);
   } finally { await c.close(); for (const x of secure.clients) x.terminate(); secure.close(); server.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('close() pendant la connexion : la tentative est abandonnée, rien ne survit', async () => {
+  const sockets = [];
+  const mute = net.createServer((sock) => { sockets.push(sock); sock.on('error', () => {}); });
+  await new Promise((r) => mute.listen(0, '127.0.0.1', r));
+  const c = createWebsocketConnector();
+  const pending = code(c.connect({ url: `ws://127.0.0.1:${mute.address().port}/x`, connectTimeoutMs: 4000 }));
+  await c.close();
+  try { assert.equal(await pending, 'CLOSED'); } finally { for (const s of sockets) s.destroy(); mute.close(); }
 });

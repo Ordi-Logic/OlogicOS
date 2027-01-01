@@ -47,3 +47,22 @@ test('anti-tempête et boucle évitée', async () => {
   await emit({ type: 'core.integration.failed', severity: 'warning' });
   assert.equal(sent.length, 2, 'l’échec d’envoi ne déclenche pas d’alerte');
 });
+
+test('envoi en échec : nouvel essai après 30 s, sans attendre la fenêtre de 5 minutes', async () => {
+  const handlers = [];
+  let t = 1_000_000; let ok = false; let tries = 0;
+  createUserAlerts({
+    users: { list: async () => [u('a')] }, instances: { findById: async () => null }, now: () => t,
+    integrations: { facadeFor: () => ({ email: { send: async () => { tries++; return ok ? { ok: true } : { ok: false, code: 'TIMEOUT' }; } } }) },
+    settings: { get: () => ({ general: {} }) }, bus: { onAny: (fn) => { handlers.push(fn); return () => {}; } },
+  });
+  const emit = () => handlers[0]({ type: 'core.job.down', severity: 'warning' });
+  await emit(); await emit();
+  assert.equal(tries, 1, 'pas de rafale sur un canal en panne');
+  ok = true; t += 31_000;
+  await emit();
+  assert.equal(tries, 2);
+  t += 31_000;
+  await emit();
+  assert.equal(tries, 2, 'envoi réussi : fenêtre normale');
+});

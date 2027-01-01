@@ -101,7 +101,8 @@ export function createSnmpConnector({ defaultTimeoutMs = 3000, defaultRetries = 
       const s = session(target);
       entry = { s, uses: 0, timer: null };
       const e0 = entry;
-      s.on('error', () => drop(key, e0)); // erreur de socket : recréée au prochain appel
+      // Erreur de socket : recréée au prochain appel. net-snmp ne la réémet pas sous le nom `error`, d'où l'écoute du socket.
+      s.dgram?.on('error', () => drop(key, e0));
       s.on('close', () => { if (cache.get(key) === e0) cache.delete(key); clearTimeout(e0.timer); });
       cache.set(key, entry);
     }

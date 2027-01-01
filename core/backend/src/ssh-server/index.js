@@ -348,8 +348,9 @@ export function createSshServer({ hostKeys, ident = 'OlogicOS-SFTP', authenticat
     client.on('ready', () => {
       client.on('session', (accept) => {
         const session = accept();
-        session.on('sftp', (acceptSftp) => {
-          if (!principal || sftpRun) return;
+        session.on('sftp', (acceptSftp, rejectSftp) => {
+          // Un seul sous-système par connexion : la demande suivante est refusée, jamais laissée sans réponse.
+          if (!principal || sftpRun) return rejectSftp?.();
           const sftp = acceptSftp();
           sftpRun = runSftp(sftp, { vfs: vfs(principal), limits, hooks, onActivity: touch, log });
         });

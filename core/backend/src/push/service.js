@@ -3,6 +3,7 @@ import { createRecipientFilter, isAlertable } from '../system/alert-recipients.j
 
 export const PRIVATE_KEY_AAD = 'system:webpush:privateKey';
 const COOLDOWN_MS = 5 * 60_000;
+const RETRY_MS = 30_000; // aucun appareil atteint
 const MAX_DEVICES = 10;
 const DEFAULT_SUBJECT = 'https://github.com/Ordi-Logic/OlogicOS';
 const TEXT = {
@@ -68,7 +69,8 @@ export function createPushService({ repo, users, instances, crypto, settings, bu
       last.set(key, now());
       if (last.size > 2000) last.clear();
       const message = { title: title(textOf(u)[ev.severity]), body: `${ev.type}${ev.moduleId ? ` (${ev.moduleId})` : ''}`, severity: ev.severity, tag: key };
-      await Promise.all(byUser.get(String(u._id)).filter((s) => isLive(u, s)).map((s) => deliver(s, message)));
+      const results = await Promise.all(byUser.get(String(u._id)).filter((s) => isLive(u, s)).map((s) => deliver(s, message)));
+      if (!results.some(Boolean)) last.set(key, now() - COOLDOWN_MS + RETRY_MS);
     }
   }
 

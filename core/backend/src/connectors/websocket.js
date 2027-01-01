@@ -8,6 +8,7 @@ import { ConnectorError, redact } from './errors.js';
  */
 export function createWebsocketConnector({ defaultConnectTimeoutMs = 10_000, defaultMaxPayload = 8 * 1024 * 1024 } = {}) {
   const sessions = new Set();
+  const pending = new Set(); // connexions en cours : close() doit pouvoir les abandonner
 
   function mapError(e) {
     if (e instanceof ConnectorError) return e;
@@ -92,7 +93,10 @@ export function createWebsocketConnector({ defaultConnectTimeoutMs = 10_000, def
     });
     ws.on('pong', () => { lastPong = Date.now(); });
 
+    let abandon;
     await new Promise((resolve, reject) => {
+      abandon = () => { try { ws.terminate(); } catch { /* idem */ } reject(new ConnectorError('CLOSED', 'connecteur fermé')); };
+      pending.add(abandon);
       const onAbort = () => { try { ws.terminate(); } catch { /* idem */ } reject(new ConnectorError('TIMEOUT', 'connexion annulée')); };
       if (opts.signal?.aborted) return onAbort();
       opts.signal?.addEventListener('abort', onAbort, { once: true });
@@ -101,7 +105,7 @@ export function createWebsocketConnector({ defaultConnectTimeoutMs = 10_000, def
         opts.signal?.removeEventListener('abort', onAbort);
         reject(/timed out|timeout/i.test(String(e?.message)) ? new ConnectorError('TIMEOUT', `délai dépassé (${connectTimeoutMs} ms)`, { cause: e }) : mapError(e));
       });
-    });
+    }).finally(() => pending.delete(abandon));
 
     sessions.add(session);
     ws.on('error', (e) => finish({ code: mapError(e).code }));
@@ -122,6 +126,6 @@ export function createWebsocketConnector({ defaultConnectTimeoutMs = 10_000, def
   return {
     connect,
     stats: () => ({ sessions: sessions.size }),
-    async close() { for (const s of [...sessions]) s.close(); },
+    async close() { for (const abandon of [...pending]) abandon(); for (const s of [...sessions]) s.close(); },
   };
 }

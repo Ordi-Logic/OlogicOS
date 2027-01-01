@@ -158,3 +158,16 @@ test('traps : débit limité (maxPerSecond)', async () => {
     assert.equal(rx.stats().dropped, 5);
   } finally { rx.stop(); }
 });
+
+test('erreur du socket UDP : la session quitte le cache et la suivante est neuve', async () => {
+  const s = createSnmpConnector();
+  const original = snmp.createSession;
+  const made = [];
+  snmp.createSession = (...a) => { const x = original.apply(snmp, a); made.push(x); return x; };
+  try {
+    await s.get(v2(), ['1.3.6.1.2.1.1.5.0']);
+    assert.equal(s.stats().sessions, 1);
+    made[0].dgram.emit('error', Object.assign(new Error('x'), { code: 'ECONNREFUSED' }));
+    assert.equal(s.stats().sessions, 0);
+  } finally { snmp.createSession = original; await s.close(); }
+});

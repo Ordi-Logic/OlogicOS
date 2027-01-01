@@ -1,6 +1,7 @@
 import { createRecipientFilter, isAlertable } from './alert-recipients.js';
 
 const COOLDOWN_MS = 5 * 60_000;
+const RETRY_MS = 30_000; // après un échec d'envoi
 const USERS_TTL_MS = 30_000;
 const LABEL = { fr: { warning: 'avertissement', error: 'erreur', critical: 'critique', alert: 'Alerte', event: 'Événement' }, en: { warning: 'warning', error: 'error', critical: 'critical', alert: 'Alert', event: 'Event' } };
 
@@ -38,7 +39,10 @@ export function createUserAlerts({ users, instances, integrations, settings, bus
         const sev = L[ev.severity] ?? ev.severity;
         const message = `${ev.type}${ev.moduleId ? ` (${ev.moduleId})` : ''}`;
         const r = await facade.email.send({ to: u.email, subject: `${instanceName} — ${L.alert} ${sev}`, hud: { title: `${L.alert} ${sev}`, message, severity: ev.severity, lang: u.locale === 'en' ? 'en' : 'fr', instanceName } });
-        if (!r.ok) log?.warn?.({ code: r.code }, 'Alerte personnelle non envoyée');
+        if (!r.ok) {
+          last.set(key, now() - COOLDOWN_MS + RETRY_MS);
+          log?.warn?.({ code: r.code }, 'Alerte personnelle non envoyée');
+        }
       }
     } catch (e) { log?.warn?.({ code: e?.code ?? 'FAILED' }, 'Alertes personnelles : échec'); }
   });

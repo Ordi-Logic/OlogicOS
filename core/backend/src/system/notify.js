@@ -1,5 +1,6 @@
 const RANK = { info: 0, warning: 1, error: 2, critical: 3 };
 const COOLDOWN_MS = 5 * 60_000;
+const RETRY_MS = 30_000; // après un échec d'envoi
 
 /**
  * Alertes critiques du cœur → instance de notification PAR DÉFAUT du hub d'intégrations (`system_integrations`).
@@ -24,7 +25,10 @@ export function createNotifier({ settings, integrations, bus, log }) {
     if (last.size > 500) last.clear();
     const instanceName = settings.get().general.instanceName;
     const r = await send({ title: `${instanceName} — ${ev.severity}`, text: `${ev.type}${ev.moduleId ? ` (${ev.moduleId})` : ''}`, severity: ev.severity });
-    if (!r.ok) log?.warn?.({ code: r.code }, 'Notification globale non envoyée');
+    if (!r.ok) {
+      last.set(key, Date.now() - COOLDOWN_MS + RETRY_MS);
+      log?.warn?.({ code: r.code }, 'Notification globale non envoyée');
+    }
   });
 
   return { send, stop };

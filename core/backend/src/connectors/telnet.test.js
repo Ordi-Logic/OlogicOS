@@ -162,3 +162,14 @@ test('pagination sans fin : sortie plafonnée et durée d\'une commande bornée'
   mode = 'normal';
   await t.close();
 });
+
+test('close() pendant la connexion : open() échoue et aucune session ne reste', async () => {
+  mode = 'silent';
+  const t = createTelnetConnector();
+  let session;
+  const pending = t.open(target()).then((s) => { session = s; return 'opened'; }, (e) => e.code);
+  await t.close();
+  const outcome = await pending;
+  session?.close();
+  assert.equal(outcome, 'CLOSED');
+});

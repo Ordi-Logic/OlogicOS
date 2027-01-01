@@ -7,6 +7,7 @@ const loadCursor = lazyDriver('pg-cursor', () => import('pg-cursor'));
 const DB_RE = /^[^\u0000-\u001f"\\]{1,63}$/;
 const SSL_MODES = new Set(['disable', 'prefer', 'require', 'verify-ca']);
 const MAX_CONN = 3; // plafond de connexions simultanées par (hôte, port, compte), toutes bases confondues
+const CURSOR_CLOSE_MS = 1000; // attente maximale de la fermeture d'un curseur
 
 /** Convertit une erreur du driver en ConnectorError : le message brut du serveur n'est jamais exposé par les modules. */
 export function mapError(err) {
@@ -165,7 +166,15 @@ export function createPgConnector({
       const truncated = rows.length > limit;
       const out = (truncated ? rows.slice(0, limit) : rows).map(normRow);
       return { rows: out, columns: columns.length ? columns : Object.keys(out[0] ?? {}), truncated };
-    } finally { await new Promise((resolve) => { try { cur.close(() => resolve()); } catch { resolve(); } }); }
+    } finally {
+      // Connexion morte : pg-cursor n'appelle jamais le rappel. Attente bornée, puis connexion détruite.
+      let timer;
+      await new Promise((resolve) => {
+        timer = setTimeout(() => { client.suspect = true; resolve(); }, CURSOR_CLOSE_MS);
+        try { cur.close(() => resolve()); } catch { resolve(); }
+      });
+      clearTimeout(timer);
+    }
   }
 
   /** Emprunte une connexion (sémaphore + pool), exécute fn(client), la rend (détruite si l'état est incertain). */
@@ -180,7 +189,7 @@ export function createPgConnector({
       return await Promise.race([fn(client), watchdog]);
     } catch (err) { destroy = destroy || err?.destroy === true || (!(err instanceof ConnectorError) && /Connection terminated|ECONN/.test(String(err?.message))); throw mapError(err); } finally {
       clearTimeout(timer);
-      if (client) client.release(destroy);
+      if (client) client.release(destroy || client.suspect === true);
       e.active--;
       release(e.sem);
     }

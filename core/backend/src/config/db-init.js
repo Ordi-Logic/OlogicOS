@@ -157,6 +157,13 @@ COLLECTIONS.system_vault_credentials = {
   },
   indexes: [[{ id: 1 }, { unique: true }]],
 };
+// Extension navigateur : appareils appairés (jeton haché) et codes d'appairage (5 minutes).
+COLLECTIONS.system_extension_devices = {
+  indexes: [[{ tokenHash: 1 }, { unique: true }], [{ userId: 1 }, {}], [{ id: 1 }, { unique: true }], [{ expiresAt: 1 }, { expireAfterSeconds: 0 }]],
+};
+COLLECTIONS.system_extension_pairings = {
+  indexes: [[{ codeHash: 1 }, { unique: true }], [{ userId: 1 }, {}], [{ expiresAt: 1 }, { expireAfterSeconds: 0 }]],
+};
 COLLECTIONS.system_vault_audit = {
   validator: { $jsonSchema: { bsonType: 'object', required: ['timestamp', 'action', 'outcome'], properties: { action: { bsonType: 'string' }, outcome: { enum: ['success', 'failure'] } } } },
   indexes: [[{ timestamp: -1 }, {}], [{ credentialId: 1, timestamp: -1 }, {}]],

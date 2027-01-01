@@ -137,7 +137,7 @@ test('RBAC modules : viewer en lecture seule, allowedModules filtre catalogue / 
   await app.close();
 });
 
-test('suppression : instances et identifiants passent à l\'admin, bureaux supprimés, rien ne devient orphelin', async () => {
+test('suppression : le partagé passe à l\'admin, le coffre privé est effacé, bureaux supprimés', async () => {
   const { app, repos, call } = await setup();
   const admin = String((await repos.users.findByEmail('admin@x.io'))._id);
   const op = String((await repos.users.findByEmail('op@x.io'))._id);
@@ -146,11 +146,17 @@ test('suppression : instances et identifiants passent à l\'admin, bureaux suppr
     { _id: 'i2', moduleId: 'm', name: 'partagée', ownerId: op, visibility: 'shared' },
     { _id: 'i3', moduleId: 'm', name: 'autre', ownerId: admin, visibility: 'shared' },
   );
-  await repos.vault.insert({ id: 'c1', ownerId: op, visibility: 'private' });
+  await repos.vault.insert({ id: 'c1', label: 'a', ownerId: op, visibility: 'private' });
+  await repos.vault.insert({ id: 'c2', label: 'b', ownerId: op, visibility: 'shared' });
+  await repos.vault.insert({ id: 'c3', label: 'c', ownerId: op, visibility: 'private' }); // utilisée par une instance
+  repos.instances._all[0].vaultBindings = { ssh: 'c3' };
+  assert.deepEqual((await call('admin', 'GET', `/api/system/users/${op}/deletion-summary`)).json(), { privateCredentials: 1 });
   await repos.desktops.insert({ userId: op, name: 'perso', icon: 'grid', order: 0, widgets: [], rev: 0 });
   assert.equal((await call('admin', 'DELETE', `/api/system/users/${op}`)).statusCode, 200);
   assert.deepEqual(repos.instances._all.map((i) => [i.ownerId, i.visibility]), [[admin, 'private'], [admin, 'shared'], [admin, 'shared']]);
-  assert.equal((await repos.vault.findById('c1')).ownerId, admin);
+  assert.equal(await repos.vault.findById('c1'), null);
+  assert.equal((await repos.vault.findById('c2')).ownerId, admin);
+  assert.equal((await repos.vault.findById('c3')).ownerId, admin);
   assert.equal(await repos.desktops.count(op), 0);
   await app.close();
 });

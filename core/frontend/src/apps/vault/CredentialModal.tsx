@@ -12,19 +12,24 @@ interface Props {
   /** Restreint les types proposés à la création (ex. types acceptés par un module). */
   allowedTypes?: CredentialType[];
   isAdmin: boolean;
+  /** Coffre personnel d'un lecteur : types restreints, jamais partagé. */
+  personal?: boolean;
   onSaved: (c: Credential) => void;
   onClose: () => void;
 }
 
+/** Types que l'extension navigateur sait remplir. */
+const WEB_TYPES: CredentialType[] = ['username_password', 'totp'];
+const PERSONAL_TYPES: CredentialType[] = ['username_password', 'totp', 'secure_note'];
 const FOLDERS = ['infrastructure', 'network', 'databases', 'emergency'] as const;
 const CHARSETS = ['lower', 'upper', 'digits', 'symbols'] as const;
 const list = (s: string, sep: RegExp) => s.split(sep).map((x) => x.trim()).filter(Boolean);
 
 /** Création / édition d'une entrée du coffre. Sans `<form>` : la modale peut s'ouvrir depuis un formulaire d'instance. */
-export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, onClose }: Props) {
+export function CredentialModal({ credential, allowedTypes, isAdmin, personal = false, onSaved, onClose }: Props) {
   const { t } = useTranslation();
   const uid = useId();
-  const types = allowedTypes?.length ? allowedTypes : [...CREDENTIAL_TYPES];
+  const types = allowedTypes?.length ? allowedTypes : personal ? PERSONAL_TYPES : [...CREDENTIAL_TYPES];
   const [type, setType] = useState<CredentialType>(credential?.type ?? types[0]!);
   const [rotate, setRotate] = useState(!credential);
   const [payload, setPayload] = useState<Record<string, string>>({});
@@ -42,7 +47,8 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
     targets: (credential?.accessControl.allowedTargets ?? []).join('\n'),
   });
   const [visibility, setVisibility] = useState<'private' | 'shared'>(credential?.visibility ?? 'private');
-  const canShare = !credential || credential.canShare === true;
+  const canShare = !personal && (!credential || credential.canShare === true);
+  const [urls, setUrls] = useState((credential?.urls ?? []).join('\n'));
   const [gen, setGen] = useState<{ length: number; charsets: string[] }>({ length: 24, charsets: [...CHARSETS] });
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -78,6 +84,7 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
     };
     if (canShare && (!credential || visibility !== (credential.visibility ?? 'private'))) body.visibility = visibility;
     if (showAccess) body.accessControl = { allowedRoles: access.operatorReveal ? ['admin', 'operator'] : ['admin'], allowBlindUseForOperators: access.blind, allowedTargets: list(access.targets, /[\s,]+/) };
+    if (WEB_TYPES.includes(type)) body.urls = list(urls, /\s+/);
     if (rotate) body.secretPayload = valuesOf(fields, payload);
     if (type === 'username_password') {
       if (totp.totpSecret) body.totp = valuesOf(TOTP_FIELDS, totp);
@@ -198,6 +205,14 @@ export function CredentialModal({ credential, allowedTypes, isAdmin, onSaved, on
               </>
             )}
           </fieldset>
+        )}
+
+        {WEB_TYPES.includes(type) && (
+          <div className="flex flex-col gap-1">
+            <label className="hud-label" htmlFor={`${uid}-urls`}>{t('vault.form.urls')}</label>
+            <textarea id={`${uid}-urls`} className={`${inputClass} min-h-16 font-mono text-xs`} value={urls} spellCheck={false} placeholder="https://exemple.fr" onChange={(e) => setUrls(e.target.value)} />
+            <p className="text-xs text-hud-muted">{t('vault.form.urlsHint')}</p>
+          </div>
         )}
 
         {metaField('description', { maxLength: 1000 })}

@@ -1,5 +1,7 @@
 // Surveillance des expirations du coffre : une passage au démarrage puis quotidien. L'état notifié est persisté sur l'entrée,
 // un redémarrage ne réémet donc rien. Les payloads ne portent que l'id, le libellé et la date.
+import { visibilityOf } from '../auth/ownership.js';
+
 const DAY_MS = 86_400_000;
 const DEFAULT_WINDOW_DAYS = 14;
 
@@ -15,11 +17,13 @@ export function createExpiryWatcher({ repo, bus, log = console, now = () => Date
   let chain = Promise.resolve();
   const serial = (fn) => { const run = chain.then(fn); chain = run.catch(() => {}); return run; };
 
+  // Le nom d'une entrée privée ne part pas dans les événements, que d'autres que son propriétaire lisent.
+  const nameOf = (e) => (visibilityOf(e) === 'private' && e.ownerId ? '🔒' : e.label);
   const emit = (state, entry) => bus.emit({
     type: `core.vault.credential_${state}`,
     severity: state === 'restored' ? 'info' : state === 'expired' ? 'critical' : 'warning',
     persist: true,
-    payload: { entity: { id: entry.id, name: entry.label }, label: entry.label, expiresAt: entry.expiresAt ? new Date(entry.expiresAt).toISOString() : null },
+    payload: { entity: { id: entry.id, name: nameOf(entry) }, label: nameOf(entry), expiresAt: entry.expiresAt ? new Date(entry.expiresAt).toISOString() : null },
   });
 
   async function checkEntry(entry) {

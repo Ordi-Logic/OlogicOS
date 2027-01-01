@@ -1,7 +1,8 @@
 # Coffre-fort d'identifiants
 
 Une entrée chiffrée, N instances qui s'y réfèrent : le mot de passe d'un compte partagé se change à un seul endroit.
-Application **Coffre-fort** du bureau (administrateurs et opérateurs).
+Application **Coffre-fort** du bureau. Les administrateurs et opérateurs y gèrent aussi les identifiants des instances ; chaque
+compte, lecteurs compris, y a son coffre personnel. Une [extension navigateur](#extension-navigateur) remplit les sites Web.
 
 ## Types d'entrées
 
@@ -41,13 +42,16 @@ type de l'entrée : un chiffré recopié dans une autre entrée ne s'ouvre pas.
 
 | | admin | opérateur autorisé à révéler | opérateur, Blind-Use | viewer |
 |---|---|---|---|---|
-| Voir les métadonnées | oui | oui | oui | non |
-| Révéler / copier | oui | oui | non | non |
-| Attacher à une instance | oui | si la cible est autorisée | si la cible est autorisée | non |
-| Modifier / tourner / supprimer | oui | ses propres entrées | non | non |
-| Changer les droits d'accès | oui | non | non | non |
+| Voir les métadonnées | oui¹ | oui | oui | ses entrées |
+| Révéler / copier | oui¹ | oui | non | ses entrées |
+| Attacher à une instance | oui¹ | si la cible est autorisée | si la cible est autorisée | non |
+| Modifier / tourner / supprimer | oui¹ | ses propres entrées | non | ses entrées privées |
+| Changer les droits d'accès | oui¹ | non | non | non |
 
-Une entrée qu'un opérateur ne peut pas voir répond `404`.
+¹ Sauf les entrées **privées d'un autre utilisateur**, auxquelles un administrateur n'a aucun accès.
+
+Une entrée qu'un utilisateur ne peut pas voir répond `404`. Un lecteur crée des entrées `username_password`, `totp` ou
+`secure_note`, toujours privées.
 
 **Cibles autorisées.** Attacher un identifiant à une instance revient à l'envoyer à l'hôte de cette instance. Un opérateur ne
 peut donc attacher une entrée qui n'est pas la sienne que si tous les hôtes de l'instance figurent dans
@@ -57,18 +61,26 @@ peut donc attacher une entrée qui n'est pas la sienne que si tous les hôtes de
 
 Chaque entrée appartient à son créateur (`ownerId`) et a une visibilité :
 
-- **Privée** (défaut à la création) : visible uniquement par son propriétaire et les administrateurs ; pour les autres, elle répond `404`.
+- **Privée** (défaut à la création) : accessible à son seul propriétaire, **administrateurs exclus** ; pour les autres, elle répond `404`.
+  Son libellé est masqué dans le journal d'audit et les événements d'expiration. Les entrées privées sans propriétaire
+  (certificats gérés par un module) restent aux administrateurs.
 - **Partagée** : visible et utilisable des autres selon `accessControl` (Blind-Use, révélation). Passer une entrée en partagé active le Blind-Use
   pour les opérateurs si l'accès ne leur est pas déjà ouvert. Un `accessControl` qui ouvre l'accès aux opérateurs vaut partage.
 
 Seul le propriétaire ou un administrateur change la visibilité (audit `VISIBILITY_CHANGE`). Les entrées existantes sont migrées en « partagé ».
 
-**Instance partagée + identifiant privé** : autorisé. Le système (jobs, MCP, satellites) ouvre toujours l'identifiant ; les autres utilisateurs
-utilisent l'instance sans voir ni libellé, ni valeur, ni pouvoir le lier à leurs propres instances. Seul le propriétaire de l'instance
-(ou un admin) peut changer son hôte, donc rediriger le secret.
+**Portée de cette règle.** Elle est appliquée par l'application (interface, API, MCP, extension), ce n'est pas un chiffrement
+par utilisateur : qui contrôle le serveur et sa clé maître (ou une sauvegarde et sa phrase secrète), ou réinitialise le mot de
+passe d'un compte puis s'y connecte, peut encore lire. Les réinitialisations par un administrateur sont auditées.
 
-**Suppression d'un utilisateur** : ses entrées du coffre et ses instances passent à l'administrateur qui supprime le compte (visibilité conservée,
-aucune instance interrompue) ; ses bureaux, personnels, sont supprimés. Les nombres sont tracés dans l'audit `users.delete`.
+**Instance partagée + identifiant privé** : autorisé. Le système (jobs, MCP, satellites) ouvre toujours l'identifiant ; les autres utilisateurs
+utilisent l'instance sans voir ni libellé, ni valeur, ni pouvoir le lier à leurs propres instances. Changer l'hôte exige de reconfirmer la
+liaison : seul le propriétaire de l'identifiant peut donc rediriger le secret ; un administrateur peut seulement le détacher.
+
+**Suppression d'un utilisateur** : ses entrées **privées sont effacées** (la confirmation en donne le nombre), sauf celles
+qu'une instance utilise, transférées à l'administrateur qui supprime le compte pour ne rien interrompre (il pourra alors les
+lire). Ses entrées partagées et ses instances lui sont transférées ; ses bureaux sont supprimés. Les nombres sont tracés dans
+l'audit `users.delete`.
 
 ## Lier une instance
 
@@ -106,6 +118,39 @@ pour révéler un secret du coffre-fort* (`security.requireTotpForVaultReveal`) 
 Le journal (`system_vault_audit`, onglet « Journal d'audit », administrateurs) trace `REVEAL`, `CREATE`, `UPDATE`, `DELETE`,
 `GENERATE`, `ATTACH`, `TEST`, avec utilisateur, entrée, date, adresse IP et résultat. Jamais de valeur.
 
+## Extension navigateur
+
+Chrome, Edge (et dérivés) et Firefox. Elle propose les entrées `username_password` et `totp` du site ouvert, remplit au clic,
+copie, génère un mot de passe et enregistre ou met à jour un identifiant (toujours privé à la création).
+
+**Installation**
+
+1. `node scripts/build-extension.mjs` produit `extension/dist/chrome` et `extension/dist/firefox`.
+2. Chrome / Edge : page des extensions → mode développeur → « Charger l'extension non empaquetée » → `dist/chrome`.
+3. Firefox : `about:debugging` → Ce Firefox → « Charger un module temporaire » → `dist/firefox/manifest.json`. Il disparaît au
+   redémarrage : une installation durable exige une signature Mozilla (mode « non listé », compte AMO).
+4. Un administrateur active *Paramètres système → Sécurité → Autoriser l'extension navigateur du coffre-fort* (désactivée par défaut).
+5. Chaque utilisateur : *Mon profil → Extension navigateur → Connecter une extension*, puis saisit l'adresse et le code dans les
+   réglages de l'extension (code à usage unique, 5 minutes).
+
+L'adresse doit être en **HTTPS** avec un certificat reconnu par le navigateur (`localhost` excepté) : voir *HTTPS de l'interface*.
+
+**Sites proposés** : même hôte et même port qu'une adresse Web de l'entrée, ou sous-domaine d'un nom de domaine enregistré
+(jamais pour une IP) ; une adresse `https` ne remplit pas une page `http`. Le serveur revérifie l'origine au moment de remplir.
+En Blind-Use, une entrée n'est ni proposée ni remplie.
+
+**Sécurité**
+
+- Le navigateur reçoit un jeton d'appareil, valable sur `/api/extension/v1/` seulement, qui expire après 30 jours sans usage.
+  Il tombe avec un changement de mot de passe, une déconnexion globale, une suspension ou la désactivation de l'extension ;
+  l'utilisateur (profil) et un administrateur (fiche du compte) peuvent le révoquer. Il reste dans le profil du navigateur :
+  qui contrôle ce profil peut utiliser le coffre jusque-là.
+- Avec *Exiger un code 2FA pour révéler*, un code déverrouille l'appareil 15 minutes.
+- Chaque secret délivré est audité avant la réponse (`AUTOFILL`, `REVEAL`) ; sans journal, rien n'est délivré.
+- L'accès aux sites n'est pas demandé, sauf si l'utilisateur active « Proposer d'enregistrer après une connexion » : une
+  pastille « + » signale alors un identifiant saisi, gardé en mémoire 2 minutes et enregistré seulement sur demande.
+- Le presse-papiers n'est pas vidé automatiquement après une copie.
+
 ## Expiration
 
 Une vérification quotidienne émet `core.vault.credential_expiring` (dans les `rotationReminderDays` jours, 14 par défaut),
@@ -124,6 +169,8 @@ incident dans le centre d'incidents. Les événements portent l'id, le libellé 
 | `POST /api/vault/credentials/:id/reveal` | `{ totpCode? }` |
 | `POST /api/vault/generate` | `{ kind: 'password', length, charsets }` ou `{ kind: 'ssh_key', algorithm: 'ed25519' \| 'rsa' }` |
 | `GET /api/vault/audit` | admin |
+| `/api/auth/extension…` | code d'appairage, navigateurs connectés |
+| `/api/extension/v1/…` | extension, jeton d'appareil seulement (`routes/extension.js`) |
 | `PUT /api/instances/:id/vault-bindings` | `{ vaultBindings: { <slot>: <id> } }`, admin et opérateur |
 
 `POST` et `PATCH /api/instances` acceptent aussi `vaultBindings` (`null` = détacher).

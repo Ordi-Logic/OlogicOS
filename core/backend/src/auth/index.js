@@ -201,6 +201,8 @@ async function auth(app, { config, repos, crypto }) {
     // L'assistant de premier démarrage (/api/system/setup/*) est public ; chaque route se verrouille elle-même (403) une fois l'installation terminée.
     if (!path.startsWith('/api/') || PUBLIC_ROUTES.has(path) || path.startsWith('/api/system/setup/') || /^\/api\/auth\/oidc\/[^/]+\/(start|callback)$/.test(path) || path === '/api/idp/forward/verify/:clientId') return;
     if (modulePublicRoutes.has(`${req.method} ${req.routeOptions?.url}`)) return;
+    // Extension navigateur : jeton d'appareil, vérifié par chaque route (routes/extension.js). Jugé sur le motif routé.
+    if (req.routeOptions?.url?.startsWith('/api/extension/v1/')) return;
     return app.authenticate(req, reply);
   });
 

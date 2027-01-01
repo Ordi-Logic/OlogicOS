@@ -9,6 +9,13 @@ export function createVaultRepo(db) {
     update: (id, set) => col.findOneAndUpdate({ id: String(id) }, { $set: set }, { ...noId, returnDocument: 'after' }),
     delete: async (id) => (await col.deleteOne({ id: String(id) })).deletedCount > 0,
     reassignOwner: async (from, to) => (await col.updateMany({ ownerId: String(from) }, { $set: { ownerId: String(to) } })).modifiedCount,
+    /** Supprime les entrées privées d'un compte (hors `keep` et certificats gérés) et les renvoie. */
+    deletePrivateOf: async (ownerId, keep = []) => {
+      const filter = { ownerId: String(ownerId), visibility: 'private', managedBy: { $in: [null] }, id: { $nin: [...keep] } };
+      const rows = await col.find(filter, noId).toArray();
+      if (rows.length) await col.deleteMany({ ...filter, id: { $in: rows.map((r) => r.id) } });
+      return rows;
+    },
     /** Remplace la DEK enveloppée seulement si elle n'a pas changé depuis la lecture (rotation de clé maître). */
     replaceDek: async (id, expected, next) => (await col.updateOne({ id: String(id), 'encryptedPayload.dek.ct': expected.ct }, { $set: { 'encryptedPayload.dek': next } })).modifiedCount === 1,
   };
@@ -27,6 +34,12 @@ export function createMemoryVaultRepo() {
     },
     delete: async (id) => rows.delete(String(id)),
     reassignOwner: async (from, to) => { let n = 0; for (const r of rows.values()) if (r.ownerId === String(from)) { r.ownerId = String(to); n++; } return n; },
+    deletePrivateOf: async (ownerId, keep = []) => {
+      const kept = new Set(keep);
+      const out = [...rows.values()].filter((r) => r.ownerId === String(ownerId) && r.visibility === 'private' && !r.managedBy && !kept.has(r.id));
+      for (const r of out) rows.delete(r.id);
+      return out;
+    },
     replaceDek: async (id, expected, next) => {
       const r = rows.get(String(id)); if (!r || r.encryptedPayload.dek.ct !== expected.ct) return false;
       r.encryptedPayload.dek = next; return true;

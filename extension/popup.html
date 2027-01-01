@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body class="popup">
+  <header>
+    <strong data-i18n="extName"></strong>
+    <button id="settings" type="button" data-i18n="settings"></button>
+  </header>
+  <p id="message" role="alert" hidden></p>
+
+  <section id="unpaired" hidden>
+    <p data-i18n="unpaired"></p>
+    <button id="pair" type="button" class="primary" data-i18n="pairButton"></button>
+  </section>
+
+  <form id="unlock" hidden>
+    <p data-i18n="unlockHint"></p>
+    <input id="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-i18n-placeholder="totpPlaceholder">
+    <button class="primary" data-i18n="unlockButton"></button>
+  </form>
+
+  <main id="main" hidden>
+    <input id="search" type="search" autocomplete="off" data-i18n-placeholder="search">
+    <ul id="entries"></ul>
+    <div class="row">
+      <button id="save-open" type="button" data-i18n="saveButton"></button>
+      <button id="generate" type="button" data-i18n="generateButton"></button>
+    </div>
+    <form id="save" hidden>
+      <input id="save-username" autocomplete="off" data-i18n-placeholder="username">
+      <input id="save-password" type="password" autocomplete="off" data-i18n-placeholder="password">
+      <label class="row"><input id="save-show" type="checkbox"> <span data-i18n="show"></span></label>
+      <div class="row">
+        <button class="primary" data-i18n="saveNew"></button>
+        <button id="save-update" type="button" hidden data-i18n="saveUpdate"></button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

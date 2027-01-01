@@ -1,17 +1,32 @@
 // Journal d'audit du coffre (`system_vault_audit`). Aucune valeur de secret : les champs sont construits par liste blanche.
-export const AUDIT_ACTIONS = ['REVEAL', 'CREATE', 'UPDATE', 'DELETE', 'GENERATE', 'ATTACH', 'TEST', 'VISIBILITY_CHANGE', 'TOTP_CODE'];
+export const AUDIT_ACTIONS = ['REVEAL', 'CREATE', 'UPDATE', 'DELETE', 'GENERATE', 'ATTACH', 'TEST', 'VISIBILITY_CHANGE', 'TOTP_CODE', 'AUTOFILL', 'EXTENSION_PAIR', 'EXTENSION_REVOKE'];
+
+import { visibilityOf } from '../auth/ownership.js';
+import { isPrivateToOther } from './vaultService.js';
 
 const clip = (v, n) => (v === null || v === undefined ? null : String(v).slice(0, n));
 const escape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function auditRow(req, action, { credential = null, credentialId = null, outcome = 'success', reason = null } = {}) {
+export function auditRow(req, action, { credential = null, credentialId = null, outcome = 'success', reason = null, origin = null } = {}) {
   const u = req?.currentUser;
   return {
     timestamp: new Date(), action, outcome, reason: clip(reason, 80),
     userId: u ? String(u._id) : null, username: clip(u?.email, 254),
     credentialId: clip(credential?.id ?? credentialId, 64), credentialLabel: clip(credential?.label, 120),
     ipAddress: clip(req?.ip, 64),
+    ...(origin ? { origin: clip(origin, 300) } : {}),
+    // Libellé d'une entrée privée : masqué à la lecture pour tous sauf son propriétaire (`maskAuditRows`).
+    ...(credential && visibilityOf(credential) === 'private' && credential.ownerId ? { privateOwner: String(credential.ownerId) } : {}),
   };
+}
+
+/** Journal rendu à `user` : les libellés d'entrées privées d'autrui (à l'écriture ou aujourd'hui) sont masqués. */
+export function maskAuditRows(rows, user, entries = []) {
+  const current = new Set(entries.filter((e) => isPrivateToOther(user, e)).map((e) => e.id));
+  return rows.map(({ privateOwner, ...row }) => {
+    const hidden = (privateOwner && privateOwner !== String(user?._id)) || current.has(row.credentialId);
+    return hidden ? { ...row, credentialLabel: null, ...(row.origin ? { origin: null } : {}) } : row;
+  });
 }
 
 export function createVaultAuditRepo(db) {

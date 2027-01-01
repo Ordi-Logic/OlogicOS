@@ -879,7 +879,9 @@
       },
       "reset2fa": "Reset 2FA",
       "reset2faTitle": "Reset 2FA",
-      "reset2faConfirm": "Disable 2FA for “{{name}}”, revoke their trusted devices and end their sessions? This action is audited."
+      "reset2faConfirm": "Disable 2FA for “{{name}}”, revoke their trusted devices and end their sessions? This action is audited.",
+      "deletePrivateVault_one": "{{count}} private vault entry will be permanently deleted.",
+      "deletePrivateVault_other": "{{count}} private vault entries will be permanently deleted."
     },
     "general": {
       "identity": "Platform identity",
@@ -917,7 +919,8 @@
       "require2fa": "Require 2FA for administrator accounts",
       "requireTotpForVault": "Require a 2FA code to reveal a vault secret",
       "maxIdle": "Maximum idle time before locking (minutes)",
-      "maxIdleHint": "0: each user chooses freely. Otherwise nobody can exceed this delay."
+      "maxIdleHint": "0: each user chooses freely. Otherwise nobody can exceed this delay.",
+      "allowBrowserExtension": "Allow the vault browser extension"
     },
     "notify": {
       "title": "Global system alerts",
@@ -2188,7 +2191,9 @@
       "generateEd25519": "Generate an Ed25519 key",
       "generateRsa": "Generate an RSA 4096 key",
       "copyPublicKey": "Copy public key",
-      "showValues": "Show typed values"
+      "showValues": "Show typed values",
+      "urls": "Web addresses",
+      "urlsHint": "One per line. The extension offers the entry on these sites."
     },
     "access": {
       "title": "Access rights",
@@ -2238,7 +2243,10 @@
         "ATTACH": "Attachment",
         "TEST": "Connection test",
         "VISIBILITY_CHANGE": "Visibility change",
-        "TOTP_CODE": "TOTP code"
+        "TOTP_CODE": "TOTP code",
+        "AUTOFILL": "Autofill (extension)",
+        "EXTENSION_PAIR": "Extension connected",
+        "EXTENSION_REVOKE": "Extension revoked"
       }
     },
     "picker": {
@@ -2325,7 +2333,8 @@
       "credentials": "Credentials & passwords",
       "preferences": "Preferences",
       "notifications": "Notifications",
-      "security": "Security (2FA)"
+      "security": "Security (2FA)",
+      "extension": "Browser extension"
     },
     "identity": {
       "hint": "This information is visible to OlogicOS administrators.",
@@ -2626,5 +2635,18 @@
     "failed": "The sign-in could not continue.",
     "denied": "Your account does not have access to “{{application}}”. Contact an administrator.",
     "back": "Back to the portal"
+  },
+  "extension": {
+    "title": "Browser extension",
+    "intro": "Fill passwords from your vault on websites with Chrome, Edge or Firefox.",
+    "disabled": "An administrator must enable the extension first (System settings → Security).",
+    "needsHttps": "The extension requires an HTTPS address trusted by the browser. Open OlogicOS over HTTPS to get the address to enter.",
+    "connect": "Connect an extension",
+    "once": "Enter both values in the extension. The code works once and expires in 5 minutes.",
+    "server": "Server address",
+    "code": "Pairing code",
+    "none": "No browser connected.",
+    "lastUsed": "last used {{date}}",
+    "revoke": "Revoke"
   }
 }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body class="options">
+  <h1 data-i18n="extName"></h1>
+  <p id="message" role="alert" hidden></p>
+
+  <form id="pairing">
+    <p data-i18n="pairingHint"></p>
+    <label><span data-i18n="server"></span><input id="server" type="text" autocomplete="off" placeholder="https://ologicos.lan:3443" required></label>
+    <label><span data-i18n="code"></span><input id="code" type="text" autocomplete="off" placeholder="xxxx-xxxx-xxxx" required></label>
+    <button class="primary" data-i18n="pairButton"></button>
+  </form>
+
+  <section id="paired" hidden>
+    <p id="account"></p>
+    <label class="row"><input id="capture" type="checkbox"> <span data-i18n="captureOption"></span></label>
+    <small data-i18n="captureHint"></small>
+    <p><button id="forget" type="button" data-i18n="forget"></button></p>
+  </section>
+</body>
+</html>

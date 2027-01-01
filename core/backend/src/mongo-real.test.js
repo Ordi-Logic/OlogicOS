@@ -18,6 +18,9 @@ import { createWriteBuffer } from './module-loader/write-buffer.js';
 import { createScopedDb } from './module-loader/scoped-db.js';
 import { createLoadSimulator } from './system/load-sim.js';
 import { createLimiter } from './events/limiter.js';
+import { initDb } from './config/db-init.js';
+import { createLicenseRepo } from './repos/license.js';
+import { createVaultRepo } from './vault/repo.js';
 
 const URI = process.env.TEST_MONGO_URI;
 const opts = { skip: URI ? false : 'TEST_MONGO_URI non défini' };
@@ -71,6 +74,30 @@ after(async () => {
 });
 
 const servers = [];
+test('licence et coffre : date observée avancée sans réécrire la clé ; restauration d\'une entrée acceptée par le validateur', opts, async () => {
+  const client = new MongoClient(URI); await client.connect();
+  const db = client.db(DB);
+  try {
+    await initDb(db, { info() {}, warn() {} });
+    const license = createLicenseRepo(db);
+    await license.touch(5);
+    assert.equal(await license.get(), null, 'aucune licence créée');
+    await license.save({ key: 'k', lastSeenAt: 10 });
+    await license.touch(20); await license.touch(15);
+    const doc = await license.get();
+    assert.deepEqual([doc.key, doc.lastSeenAt], ['k', 20]);
+    await license.clear();
+
+    const vault = createVaultRepo(db);
+    const entry = { id: 'rollback', label: 'a', type: 'username_password', encryptedPayload: { dek: {}, data: {} }, accessControl: {}, createdAt: new Date() };
+    await vault.insert({ ...entry });
+    // Restauration d'une entrée ancienne : les champs qu'elle n'avait pas reviennent à `null`.
+    const restored = await vault.update('rollback', { label: 'a', visibility: null, hasTotp: null, usernamePreview: null, ownerId: null });
+    assert.equal(restored.label, 'a');
+    await vault.delete('rollback');
+  } finally { await client.close(); }
+});
+
 test('arrêt : la base est fermée après les services qui écrivent dedans', opts, async () => {
   const config = loadConfig({ MONGO_URI: URI, MONGO_DB: DB, JWT_SECRET: 'j'.repeat(40), MASTER_ENCRYPTION_KEY: 'ab'.repeat(32), LOG_LEVEL: 'silent', MODULES_DIR: dir, SCHEDULER_ENABLED: 'false' });
   const app = await buildServer({ withDb: true, config });

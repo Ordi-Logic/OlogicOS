@@ -102,8 +102,7 @@ export function createLicenseService({ repo, countActiveInstances, publicKey, no
     const t = now();
     if (t > lastSeenAt) {
       lastSeenAt = t;
-      const doc = await repo.get().catch(() => null);
-      if (doc?.key) await repo.save({ ...doc, lastSeenAt }).catch(() => {});
+      await repo.touch(lastSeenAt).catch(() => {});
     }
     if (getStatus().state !== lastState) notify();
   }

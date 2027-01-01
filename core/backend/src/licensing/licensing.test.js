@@ -150,3 +150,30 @@ test('façade module : lecture seule, sans clé', async () => {
   assert.ok(Object.isFrozen(f));
   assert.ok(!JSON.stringify(f.getStatus()).includes(KEY_PREFIX));
 });
+
+test('la mémorisation de la date ne réécrit jamais la clé : activation ou retrait pendant `touch`', async () => {
+  const oldKey = mint(); const newKey = mint({ issuedAt: new Date(T0 + DAY).toISOString(), maxInstances: 50 });
+  for (const [change, expected] of [[(s) => s.activate(newKey, null), newKey], [(s) => s.deactivate(), undefined]]) {
+    const repo = createMemoryLicenseRepo();
+    const { s, clock } = svc({ repo });
+    await s.activate(oldKey, null);
+    // `get` lent : l'état est modifié entre la lecture et l'écriture de `touch`.
+    const get = repo.get; let release; const gate = new Promise((r) => { release = r; });
+    repo.get = async () => { const doc = await get(); await gate; return doc; };
+    clock.t += DAY;
+    const touching = s.touch();
+    await change(s);
+    release(); await touching;
+    const doc = await get();
+    assert.equal(doc?.key, expected);
+  }
+});
+
+test('la date observée est mémorisée et ne recule pas', async () => {
+  const { s, clock, repo } = svc();
+  await s.activate(mint(), null);
+  clock.t += DAY; await s.touch();
+  assert.equal((await repo.get()).lastSeenAt, T0 + DAY);
+  clock.t -= 2 * DAY; await s.touch();
+  assert.equal((await repo.get()).lastSeenAt, T0 + DAY);
+});

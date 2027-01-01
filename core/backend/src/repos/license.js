@@ -6,6 +6,8 @@ export function createLicenseRepo(db) {
     get: () => col.findOne({ _id: 'license' }),
     // `rev` est exigé par le validateur de `system_settings` (config/db-init.js) : sans lui, MongoDB refuse l'écriture (erreur 121).
     save: async (doc) => { await col.replaceOne({ _id: 'license' }, { _id: 'license', ...doc, rev: 1 }, { upsert: true }); },
+    /** Avance la date observée sans toucher au reste : ne réécrit jamais une clé remplacée entre-temps, ne recrée pas une licence retirée. */
+    touch: async (lastSeenAt) => { await col.updateOne({ _id: 'license' }, { $max: { lastSeenAt } }); },
     clear: async () => { await col.deleteOne({ _id: 'license' }); },
   };
 }
@@ -15,6 +17,7 @@ export function createMemoryLicenseRepo() {
   return {
     get: async () => (doc ? structuredClone(doc) : null),
     save: async (d) => { doc = { _id: 'license', ...structuredClone(d) }; },
+    touch: async (lastSeenAt) => { if (doc) doc.lastSeenAt = Math.max(Number(doc.lastSeenAt) || 0, lastSeenAt); },
     clear: async () => { doc = null; },
   };
 }

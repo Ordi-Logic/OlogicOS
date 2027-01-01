@@ -280,3 +280,26 @@ test('TOTP facultatif : ajouté sans le mot de passe, conservé à la rotation, 
   const note = await vault.create(admin, { type: 'secure_note', label: 'n', secretPayload: { content: 'c' } });
   await assert.rejects(vault.update(admin, note.id, { totp: { totpSecret: TOTP_SECRET } }), /VAULT_INVALID/);
 });
+
+test('rotation : si une instance liée ne peut pas être mise à jour, le coffre et les autres instances restent tels quels', async () => {
+  const bound = (id) => ({ _id: id, moduleId: 'demo', config: { host: 'h', username: 'ancien', authType: 'password' }, vaultBindings: {} });
+  const rows = [bound('i1'), bound('i2'), bound('i3')];
+  const { svc, repo, rotated } = setup(rows);
+  const v = await svc.create(admin, { type: 'username_password', label: 'Compte', secretPayload: { username: 'ancien', password: SECRET } });
+  for (const r of rows) r.vaultBindings = { ssh: v.id };
+  const before = await repo.findById(v.id);
+  const snapshot = structuredClone(rows.map((r) => r.config));
+  // La deuxième instance échoue après que la première a été modifiée.
+  const apply = (r, { set, unset = {} }) => {
+    for (const [k, val] of Object.entries(set)) { const [a, b] = k.split('.'); if (b) r[a][b] = val; else r[a] = val; }
+    for (const k of Object.keys(unset)) { const [a, b] = k.split('.'); if (b) delete r[a][b]; else delete r[a]; }
+  };
+  let calls = 0;
+  const failing = createVaultService({ repo, crypto, registry: new Map([['demo', { manifest }]]), hooks: { rotated: (l) => rotated.push(...l) }, log: { error() {}, warn() {} },
+    instances: { list: async () => rows, update: async (id, change) => { if (++calls === 2) throw new Error('base indisponible'); apply(rows.find((x) => x._id === id), change); } } });
+  await assert.rejects(failing.update(admin, v.id, { label: 'Renommé', secretPayload: { username: 'nouveau', password: 'autre-secret' } }), /base indisponible/);
+  const after = await repo.findById(v.id);
+  assert.deepEqual([after.encryptedPayload, after.usernamePreview, after.label], [before.encryptedPayload, before.usernamePreview, before.label]);
+  assert.deepEqual(rows.map((r) => r.config), snapshot);
+  assert.equal(rotated.length, 0, 'aucune propagation d\'une rotation annulée');
+});

@@ -128,6 +128,8 @@ import { createVaultAuditRepo, auditRow } from './vault/audit.js';
 import { createExpiryWatcher } from './vault/expiryWatcher.js';
 import { installTestConnectionHook } from './vault/testConnectionHook.js';
 import { vaultRoutes } from './routes/vault.js';
+import { extensionRoutes } from './routes/extension.js';
+import { createExtensionDevicesRepo } from './auth/extension-devices.js';
 import { markSetupCompleted } from './setup/state.js';
 import rateLimit from '@fastify/rate-limit';
 
@@ -216,6 +218,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       instanceIdentity: createInstanceIdentityRepo(db),
       vault: createVaultRepo(db),
       vaultAudit: createVaultAuditRepo(db),
+      extensionDevices: createExtensionDevicesRepo(db),
       push: createPushRepo(db),
     };
     await repos.users.backfill();
@@ -235,7 +238,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   // Fournisseur SSO pour les applications tierces (lit les réglages et la licence à chaque requête).
   if (repos?.idp && crypto) await registerSsoProvider(app, { repos, crypto });
   // Administration des comptes (admin uniquement, appliqué côté serveur).
-  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, passwordResets: repos.passwordResets, registry, groups: repos.groups, ownership: { instances: repos.instances, desktops: repos.desktops, vault: repos.vault } });
+  let vaultRemoved = null; // posé avec la surveillance des expirations du coffre, plus bas
+  if (repos?.users?.list && repos.refreshTokens) await app.register(usersRoutes, { users: repos.users, refreshTokens: repos.refreshTokens, trustedDevices: repos.trustedDevices, twoFactorChallenges: repos.twoFactorChallenges, passwordResets: repos.passwordResets, registry, groups: repos.groups, ownership: { instances: repos.instances, desktops: repos.desktops, vault: repos.vault, vaultRemoved: (entry) => vaultRemoved?.(entry) } });
   if (repos?.groups && repos.users?.list && repos.refreshTokens) await app.register(groupsRoutes, { users: repos.users, groups: repos.groups, refreshTokens: repos.refreshTokens, instances: repos.instances, registry });
   // Bureaux virtuels de l'utilisateur (cœur) : l'auth est enregistrée avant, son hook global protège la route.
   if (repos?.desktops && repos.users) await app.register(desktopsRoutes, { desktopsRepo: repos.desktops, usersRepo: repos.users, instancesRepo: repos.instances });
@@ -453,8 +457,10 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
       expiryWatcher = createExpiryWatcher({ repo: repos.vault, bus, log: app.log });
       vaultHooks.changed = (_before, after) => after && expiryWatcher.check(after.id);
       vaultHooks.removed = (entry) => expiryWatcher.removed(entry);
+      vaultRemoved = vaultHooks.removed;
       app.addHook('onClose', async () => expiryWatcher.stop());
       await app.register(vaultRoutes, { vault, audit: repos.vaultAudit });
+      if (repos.extensionDevices) await app.register(extensionRoutes, { vault, audit: repos.vaultAudit, devices: repos.extensionDevices, users: repos.users });
     }
     if (license) {
       await app.register(licenseRoutes, { license, checkin });

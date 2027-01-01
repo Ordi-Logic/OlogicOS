@@ -9,10 +9,18 @@ import { Icon } from '../../components/Icon';
 import type { Role } from '../../types';
 import { Field, Notice, errText } from '../system/shared';
 import { AppPasswordList } from '../profile/AppPasswords';
+import { UserExtensionDevices } from '../profile/ExtensionDevices';
 
 interface AdminUser { id: string; email: string; username: string | null; displayName: string; role: Role; locale: 'fr' | 'en'; isActive: boolean; allowedModules: '*' | string[]; lastLoginAt: string | null; twoFactorEnabled?: boolean; groupIds?: string[]; serviceOnly?: boolean; authSource?: string }
 interface GroupRef { id: string; name: string }
 const QK = ['system-users'];
+
+/** Nombre d'entrées privées du coffre que la suppression effacera (jamais leurs noms). */
+function PrivateVaultWarning({ userId }: { userId: string }) {
+  const { t } = useTranslation();
+  const { data } = useQuery({ queryKey: ['deletion-summary', userId], queryFn: () => apiFetch<{ privateCredentials?: number }>(`/api/system/users/${encodeURIComponent(userId)}/deletion-summary`), gcTime: 0 });
+  return data?.privateCredentials ? <p className="mt-2 text-sm text-hud-warn">{t('system.users.deletePrivateVault', { count: data.privateCredentials })}</p> : null;
+}
 const ROLES: Role[] = ['admin', 'operator', 'viewer'];
 const BADGE: Record<Role, string> = { admin: 'border-hud-danger/60 text-hud-danger', operator: 'border-hud-warn/60 text-hud-warn', viewer: 'border-hud-ok/60 text-hud-ok' };
 
@@ -90,6 +98,7 @@ function UserForm({ initial, onClose }: { initial?: AdminUser; onClose: () => vo
           <AppPasswordList base={`/api/system/users/${initial.id}/app-passwords`} canCreate={initial.serviceOnly === true} />
         </div>
       )}
+      {initial && <UserExtensionDevices userId={initial.id} />}
     </Modal>
   );
 }
@@ -196,6 +205,7 @@ export default function UsersTab() {
       {mode?.kind === 'delete' && (
         <Modal title={t('system.users.deleteTitle')} onClose={() => setMode(null)}>
           <p className="text-sm">{t('system.users.deleteConfirm', { name: mode.user.displayName })}</p>
+          <PrivateVaultWarning userId={mode.user.id} />
           {del.isError && <div className="mt-2"><Notice kind="error">{errText(t, del.error)}</Notice></div>}
           <div className="mt-4 flex justify-end gap-2"><Button onClick={() => setMode(null)}>{t('common.cancel')}</Button><Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(mode.user.id)}>{t('common.delete')}</Button></div>
         </Modal>

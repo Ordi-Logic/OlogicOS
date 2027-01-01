@@ -12,6 +12,7 @@ import { createMemoryLicenseRepo } from './repos/license.js';
 import { createMemoryInstanceIdentityRepo } from './repos/instance-identity.js';
 import { createMemoryVaultRepo } from './vault/repo.js';
 import { createMemoryVaultAuditRepo } from './vault/audit.js';
+import { createMemoryExtensionDevicesRepo } from './auth/extension-devices.js';
 import { createMemorySatellitesRepo } from './repos/satellites.js';
 import { createMemoryAccessRepo } from './storage/access.js';
 import { createMemoryGroupsRepo } from './repos/groups.js';
@@ -102,6 +103,7 @@ export function memoryRepos() {
     instanceIdentity: createMemoryInstanceIdentityRepo(),
     vault: createMemoryVaultRepo(),
     vaultAudit: createMemoryVaultAuditRepo(),
+    extensionDevices: createMemoryExtensionDevicesRepo(),
     integrations: createMemoryIntegrationsRepo(),
     storageAccess: createMemoryAccessRepo(),
     satellites: createMemorySatellitesRepo(),

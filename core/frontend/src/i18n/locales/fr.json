@@ -879,7 +879,9 @@
       },
       "reset2fa": "Réinitialiser le 2FA",
       "reset2faTitle": "Réinitialiser le 2FA",
-      "reset2faConfirm": "Désactiver le 2FA de « {{name}} », révoquer ses postes de confiance et fermer ses sessions ? Cette action est journalisée."
+      "reset2faConfirm": "Désactiver le 2FA de « {{name}} », révoquer ses postes de confiance et fermer ses sessions ? Cette action est journalisée.",
+      "deletePrivateVault_one": "{{count}} entrée privée de son coffre-fort sera définitivement effacée.",
+      "deletePrivateVault_other": "{{count}} entrées privées de son coffre-fort seront définitivement effacées."
     },
     "general": {
       "identity": "Identité de la plateforme",
@@ -917,7 +919,8 @@
       "require2fa": "Imposer le 2FA aux comptes administrateur",
       "requireTotpForVault": "Exiger un code 2FA pour révéler un secret du coffre-fort",
       "maxIdle": "Inactivité maximale avant verrouillage (minutes)",
-      "maxIdleHint": "0 : chaque utilisateur choisit librement. Sinon, aucun ne peut dépasser ce délai."
+      "maxIdleHint": "0 : chaque utilisateur choisit librement. Sinon, aucun ne peut dépasser ce délai.",
+      "allowBrowserExtension": "Autoriser l'extension navigateur du coffre-fort"
     },
     "notify": {
       "title": "Alertes système globales",
@@ -2188,7 +2191,9 @@
       "generateEd25519": "Générer une clé Ed25519",
       "generateRsa": "Générer une clé RSA 4096",
       "copyPublicKey": "Copier la clé publique",
-      "showValues": "Afficher les valeurs saisies"
+      "showValues": "Afficher les valeurs saisies",
+      "urls": "Adresses Web",
+      "urlsHint": "Une par ligne. L'extension propose l'entrée sur ces sites."
     },
     "access": {
       "title": "Droits d'accès",
@@ -2238,7 +2243,10 @@
         "ATTACH": "Liaison",
         "TEST": "Test de connexion",
         "VISIBILITY_CHANGE": "Changement de visibilité",
-        "TOTP_CODE": "Code TOTP"
+        "TOTP_CODE": "Code TOTP",
+        "AUTOFILL": "Remplissage (extension)",
+        "EXTENSION_PAIR": "Extension connectée",
+        "EXTENSION_REVOKE": "Extension révoquée"
       }
     },
     "picker": {
@@ -2325,7 +2333,8 @@
       "credentials": "Identifiants & mots de passe",
       "preferences": "Préférences",
       "notifications": "Notifications",
-      "security": "Sécurité (2FA)"
+      "security": "Sécurité (2FA)",
+      "extension": "Extension navigateur"
     },
     "identity": {
       "hint": "Ces informations sont visibles des administrateurs d'OlogicOS.",
@@ -2626,5 +2635,18 @@
     "failed": "Impossible de continuer la connexion.",
     "denied": "Votre compte n'a pas accès à « {{application}} ». Contactez un administrateur.",
     "back": "Revenir au portail"
+  },
+  "extension": {
+    "title": "Extension navigateur",
+    "intro": "Remplissez les mots de passe de votre coffre sur les sites Web depuis Chrome, Edge ou Firefox.",
+    "disabled": "Un administrateur doit d'abord activer l'extension (Paramètres système → Sécurité).",
+    "needsHttps": "L'extension exige une adresse HTTPS reconnue par le navigateur. Ouvrez OlogicOS en HTTPS pour obtenir l'adresse à saisir.",
+    "connect": "Connecter une extension",
+    "once": "Saisissez ces deux valeurs dans l'extension. Le code sert une seule fois et expire dans 5 minutes.",
+    "server": "Adresse du serveur",
+    "code": "Code d'appairage",
+    "none": "Aucun navigateur connecté.",
+    "lastUsed": "dernière utilisation {{date}}",
+    "revoke": "Révoquer"
   }
 }

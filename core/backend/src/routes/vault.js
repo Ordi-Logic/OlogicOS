@@ -1,12 +1,15 @@
 // API du coffre-fort d'identifiants (/api/vault/*) : admin et operator ; les droits par entrée sont appliqués par le service.
-import { auditRow, AUDIT_ACTIONS } from '../vault/audit.js';
+import { auditRow, maskAuditRows, AUDIT_ACTIONS } from '../vault/audit.js';
 import { generatePassword, generateSshKeyPair, CHARSETS } from '../vault/generators.js';
 import { canAccessModule } from '../auth/access.js';
 
 const params = { type: 'object', properties: { id: { type: 'string', maxLength: 64 } } };
 
 export async function vaultRoutes(app, { vault, audit }) {
-  const guard = { preHandler: app.requireRole('admin', 'operator') };
+  // Kiosque verrouillé : `requireRole` le traite comme un viewer, qui a pourtant son coffre personnel. Refus explicite.
+  const unlocked = async (req, reply) => { if (req.lockMode) return reply.code(403).send({ error: 'forbidden' }); };
+  const guard = { preHandler: [unlocked, app.requireRole('admin', 'operator', 'viewer')] };
+  const staff = { preHandler: app.requireRole('admin', 'operator') };
   const record = (req, action, extra) => audit.insert(auditRow(req, action, extra))
     .catch((e) => req.log.error({ err: e.message, action }, 'Audit du coffre non enregistré'));
   const fail = (reply, e) => {
@@ -16,7 +19,7 @@ export async function vaultRoutes(app, { vault, audit }) {
 
   app.get('/api/vault/credentials', guard, async (req) => vault.list(req.currentUser));
 
-  app.get('/api/vault/credentials/:id/usage', { ...guard, schema: { params } }, async (req, reply) => {
+  app.get('/api/vault/credentials/:id/usage', { ...staff, schema: { params } }, async (req, reply) => {
     try {
       const entry = await vault.load(req.params.id, req.currentUser);
       return (await vault.getCredentialUsage(entry.id)).filter((u) => canAccessModule(req.currentUser, u.moduleId));
@@ -131,6 +134,7 @@ export async function vaultRoutes(app, { vault, audit }) {
     reply.header('cache-control', 'no-store');
     try {
       const { kind, length, charsets, algorithm, comment } = req.body;
+      if (req.currentUser.role === 'viewer' && kind !== 'password') return reply.code(403).send({ error: 'forbidden' });
       const out = kind === 'password'
         ? { password: generatePassword({ length, charsets }) }
         : await generateSshKeyPair({ algorithm, comment: comment || undefined });
@@ -146,5 +150,5 @@ export async function vaultRoutes(app, { vault, audit }) {
       from: { type: 'string', format: 'date-time' }, to: { type: 'string', format: 'date-time' }, before: { type: 'string', format: 'date-time' },
       limit: { type: 'integer', minimum: 1, maximum: 200, default: 100 },
     } } },
-  }, async (req) => audit.list(req.query));
+  }, async (req) => maskAuditRows(await audit.list(req.query), req.currentUser, await vault.entries()));
 }

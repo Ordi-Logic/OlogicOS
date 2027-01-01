@@ -1,0 +1,166 @@
+{
+  "extName": {
+    "message": "Coffre-fort OlogicOS"
+  },
+  "extDescription": {
+    "message": "Remplit les mots de passe de votre coffre-fort OlogicOS."
+  },
+  "settings": {
+    "message": "Réglages"
+  },
+  "unpaired": {
+    "message": "Ce navigateur n'est pas encore connecté à OlogicOS."
+  },
+  "pairButton": {
+    "message": "Connecter"
+  },
+  "pairingHint": {
+    "message": "Dans OlogicOS : Mon profil → Extension navigateur → Connecter une extension."
+  },
+  "server": {
+    "message": "Adresse du serveur"
+  },
+  "code": {
+    "message": "Code d'appairage"
+  },
+  "pairedOk": {
+    "message": "Navigateur connecté."
+  },
+  "pairedAs": {
+    "message": "Connecté en tant que $USER$ à $SERVER$",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      },
+      "server": {
+        "content": "$2"
+      }
+    }
+  },
+  "captureOption": {
+    "message": "Proposer d'enregistrer après une connexion"
+  },
+  "captureHint": {
+    "message": "Demande l'accès à tous les sites. Une pastille « + » apparaît sur l'icône ; rien n'est enregistré sans votre accord."
+  },
+  "forget": {
+    "message": "Déconnecter ce navigateur"
+  },
+  "forgotten": {
+    "message": "Déconnecté. Révoquez aussi le navigateur dans votre profil OlogicOS."
+  },
+  "unlockHint": {
+    "message": "Saisissez votre code 2FA pour déverrouiller (15 minutes)."
+  },
+  "totpPlaceholder": {
+    "message": "Code à 6 chiffres"
+  },
+  "unlockButton": {
+    "message": "Déverrouiller"
+  },
+  "search": {
+    "message": "Chercher dans le coffre"
+  },
+  "saveButton": {
+    "message": "Enregistrer…"
+  },
+  "generateButton": {
+    "message": "Générer un mot de passe"
+  },
+  "username": {
+    "message": "Utilisateur"
+  },
+  "password": {
+    "message": "Mot de passe"
+  },
+  "show": {
+    "message": "Afficher"
+  },
+  "saveNew": {
+    "message": "Nouvelle entrée"
+  },
+  "saveUpdate": {
+    "message": "Mettre à jour"
+  },
+  "saved": {
+    "message": "Enregistré dans le coffre."
+  },
+  "incomplete": {
+    "message": "Utilisateur et mot de passe requis."
+  },
+  "fill": {
+    "message": "Remplir"
+  },
+  "copyUsername": {
+    "message": "Copier l’utilisateur"
+  },
+  "copyPassword": {
+    "message": "Copier le mot de passe"
+  },
+  "copyTotp": {
+    "message": "Copier le code"
+  },
+  "linkSite": {
+    "message": "Associer à ce site"
+  },
+  "copied": {
+    "message": "Copié."
+  },
+  "totpCopied": {
+    "message": "Rempli. Code à usage unique copié."
+  },
+  "nothingFilled": {
+    "message": "Aucun champ reconnu sur cette page : utilisez Copier."
+  },
+  "noMatch": {
+    "message": "Aucune entrée pour ce site."
+  },
+  "noResult": {
+    "message": "Aucun résultat."
+  },
+  "error_generic": {
+    "message": "Une erreur est survenue."
+  },
+  "error_NETWORK": {
+    "message": "Serveur injoignable, ou certificat non reconnu par le navigateur."
+  },
+  "error_SERVER_URL": {
+    "message": "Adresse invalide : HTTPS est obligatoire."
+  },
+  "error_PERMISSION": {
+    "message": "Autorisation d'accès au serveur refusée."
+  },
+  "error_PAIRING_INVALID": {
+    "message": "Code inconnu, déjà utilisé ou expiré."
+  },
+  "error_EXTENSION_DISABLED": {
+    "message": "L'extension est désactivée sur ce serveur."
+  },
+  "error_EXTENSION_LOCKED": {
+    "message": "Déverrouillez avec votre code 2FA."
+  },
+  "error_TOO_MANY_DEVICES": {
+    "message": "Trop de navigateurs connectés : révoquez-en un."
+  },
+  "error_unauthorized": {
+    "message": "Accès révoqué ou expiré : connectez de nouveau l'extension."
+  },
+  "error_ORIGIN_MISMATCH": {
+    "message": "Cette entrée ne correspond pas à ce site."
+  },
+  "error_PAGE_CHANGED": {
+    "message": "La page a changé : rouvrez l’extension."
+  },
+  "error_VAULT_TOTP_INVALID": {
+    "message": "Code 2FA invalide."
+  },
+  "error_VAULT_TOTP_LOCKED": {
+    "message": "Trop de codes erronés : réessayez plus tard."
+  },
+  "error_VAULT_AUDIT_UNAVAILABLE": {
+    "message": "Journal indisponible : aucun secret n’est délivré."
+  },
+  "error_CREDENTIAL_IN_USE": {
+    "message": "Entrée liée à un équipement : modifiez-la dans le Coffre-fort."
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "extName": {
+    "message": "OlogicOS Vault"
+  },
+  "extDescription": {
+    "message": "Fills passwords from your OlogicOS vault."
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "unpaired": {
+    "message": "This browser is not connected to OlogicOS yet."
+  },
+  "pairButton": {
+    "message": "Connect"
+  },
+  "pairingHint": {
+    "message": "In OlogicOS: My profile → Browser extension → Connect an extension."
+  },
+  "server": {
+    "message": "Server address"
+  },
+  "code": {
+    "message": "Pairing code"
+  },
+  "pairedOk": {
+    "message": "Browser connected."
+  },
+  "pairedAs": {
+    "message": "Signed in as $USER$ on $SERVER$",
+    "placeholders": {
+      "user": {
+        "content": "$1"
+      },
+      "server": {
+        "content": "$2"
+      }
+    }
+  },
+  "captureOption": {
+    "message": "Offer to save after signing in"
+  },
+  "captureHint": {
+    "message": "Requires access to all sites. A “+” badge appears on the icon; nothing is saved without your consent."
+  },
+  "forget": {
+    "message": "Disconnect this browser"
+  },
+  "forgotten": {
+    "message": "Disconnected. Also revoke the browser in your OlogicOS profile."
+  },
+  "unlockHint": {
+    "message": "Enter your 2FA code to unlock (15 minutes)."
+  },
+  "totpPlaceholder": {
+    "message": "6-digit code"
+  },
+  "unlockButton": {
+    "message": "Unlock"
+  },
+  "search": {
+    "message": "Search the vault"
+  },
+  "saveButton": {
+    "message": "Save…"
+  },
+  "generateButton": {
+    "message": "Generate a password"
+  },
+  "username": {
+    "message": "Username"
+  },
+  "password": {
+    "message": "Password"
+  },
+  "show": {
+    "message": "Show"
+  },
+  "saveNew": {
+    "message": "New entry"
+  },
+  "saveUpdate": {
+    "message": "Update"
+  },
+  "saved": {
+    "message": "Saved to the vault."
+  },
+  "incomplete": {
+    "message": "Username and password are required."
+  },
+  "fill": {
+    "message": "Fill"
+  },
+  "copyUsername": {
+    "message": "Copy username"
+  },
+  "copyPassword": {
+    "message": "Copy password"
+  },
+  "copyTotp": {
+    "message": "Copy code"
+  },
+  "linkSite": {
+    "message": "Link to this site"
+  },
+  "copied": {
+    "message": "Copied."
+  },
+  "totpCopied": {
+    "message": "Filled. One-time code copied."
+  },
+  "nothingFilled": {
+    "message": "No field recognised on this page: use Copy."
+  },
+  "noMatch": {
+    "message": "No entry for this site."
+  },
+  "noResult": {
+    "message": "No result."
+  },
+  "error_generic": {
+    "message": "Something went wrong."
+  },
+  "error_NETWORK": {
+    "message": "Server unreachable, or certificate not trusted by the browser."
+  },
+  "error_SERVER_URL": {
+    "message": "Invalid address: HTTPS is required."
+  },
+  "error_PERMISSION": {
+    "message": "Permission to access the server was denied."
+  },
+  "error_PAIRING_INVALID": {
+    "message": "Unknown, used or expired code."
+  },
+  "error_EXTENSION_DISABLED": {
+    "message": "The extension is disabled on this server."
+  },
+  "error_EXTENSION_LOCKED": {
+    "message": "Unlock with your 2FA code."
+  },
+  "error_TOO_MANY_DEVICES": {
+    "message": "Too many connected browsers: revoke one."
+  },
+  "error_unauthorized": {
+    "message": "Access revoked or expired: connect the extension again."
+  },
+  "error_ORIGIN_MISMATCH": {
+    "message": "This entry does not match this site."
+  },
+  "error_PAGE_CHANGED": {
+    "message": "The page changed: reopen the extension."
+  },
+  "error_VAULT_TOTP_INVALID": {
+    "message": "Invalid 2FA code."
+  },
+  "error_VAULT_TOTP_LOCKED": {
+    "message": "Too many wrong codes: try again later."
+  },
+  "error_VAULT_AUDIT_UNAVAILABLE": {
+    "message": "Audit log unavailable: no secret is released."
+  },
+  "error_CREDENTIAL_IN_USE": {
+    "message": "Entry linked to a device: edit it in the Vault."
+  }
+}

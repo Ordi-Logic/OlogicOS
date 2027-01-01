@@ -9,7 +9,7 @@ export interface Credential {
   expiresAt: string | null; rotationReminderDays: number | null; accessControl: AccessControl;
   createdBy: string; createdAt: string; updatedAt: string; lastUsedAt: string | null;
   canReveal: boolean; canUse: boolean; canEdit: boolean; canManageAccess: boolean; usageCount: number;
-  visibility?: 'private' | 'shared'; isOwner?: boolean; canShare?: boolean; hasTotp?: boolean;
+  urls?: string[]; visibility?: 'private' | 'shared'; isOwner?: boolean; canShare?: boolean; hasTotp?: boolean;
 }
 export interface CredentialUsage { instanceId: string; moduleId: string; name: string; enabled: boolean }
 export interface VaultAuditRow {

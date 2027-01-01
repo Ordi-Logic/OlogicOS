@@ -18,9 +18,9 @@ describe('Mon profil', () => {
   beforeEach(async () => { await i18n.changeLanguage('fr'); useAuth.setState({ user: base, status: 'authed' }); });
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it('six sections accessibles à tout rôle, identité par défaut', async () => {
+  it('sept sections accessibles à tout rôle, identité par défaut', async () => {
     wrap();
-    expect(screen.getByRole('navigation').querySelectorAll('button')).toHaveLength(6);
+    expect(screen.getByRole('navigation').querySelectorAll('button')).toHaveLength(7);
     expect(await screen.findByLabelText('Prénom')).toBeInTheDocument();
   });
 

@@ -141,3 +141,16 @@ test('instance partagée + identifiant privé : le système l\'utilise, un autre
   await assert.rejects(service.setVaultBindings(inst.id, { ssh: mine.id }, other), (e) => e.statusCode === 404);
   assert.deepEqual(await vault.list(other), []);
 });
+
+test('identifiant privé d\'autrui : un administrateur ne peut ni le lier ni rediriger le secret, seulement le détacher', async () => {
+  const { service, vault } = await setup();
+  const mine = await vault.create(op, { type: 'username_password', label: 'privé', secretPayload: { username: 'svc', password: 'pw-prive' } });
+  const inst = await service.create('demo', { name: 'S', config: { host: '10.0.0.5' }, vaultBindings: { ssh: mine.id } }, op);
+  await assert.rejects(service.create('demo', { name: 'T', config: { host: '6.6.6.6' }, vaultBindings: { ssh: mine.id } }, admin), (e) => e.statusCode === 404);
+  // Nouvel hôte : la liaison doit être reconfirmée, ce qu'il ne peut pas faire.
+  await assert.rejects(service.update(inst.id, { config: { host: '6.6.6.6' } }, admin), (e) => e.statusCode === 400);
+  await assert.rejects(service.update(inst.id, { config: { host: '6.6.6.6' }, vaultBindings: { ssh: mine.id } }, admin), (e) => e.statusCode === 404);
+  assert.equal((await service.get(inst.id)).config.host, '10.0.0.5');
+  const back = await service.update(inst.id, { config: { username: 'x', password: 'autre' }, vaultBindings: { ssh: null } }, admin);
+  assert.deepEqual(back.vaultBindings, {});
+});

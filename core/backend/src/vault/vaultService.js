@@ -9,8 +9,11 @@ import { hostsOf, isTargetRule, targetsAllowed } from './targets.js';
 import { isVisibility, visibilityOf } from '../auth/ownership.js';
 import { CREDENTIAL_TYPES, PAYLOAD_SCHEMAS, TOTP_KEYS, TOTP_SCHEMA, normalizeTotp, usernamePreviewOf } from './types.js';
 import { base32Decode, hotp } from '../auth/totp.js';
+import { MAX_URLS, normalizeUrl, urlMatches } from './urls.js';
 
 const ROLES = ['admin', 'operator'];
+/** Types d'un coffre personnel de lecteur (viewer) : rien qui serve à administrer un équipement. */
+export const PERSONAL_TYPES = ['username_password', 'totp', 'secure_note'];
 const TOUCH_EVERY_MS = 10 * 60_000;
 
 const META_SCHEMA = {
@@ -23,6 +26,7 @@ const META_SCHEMA = {
     expiresAt: { type: ['string', 'null'], maxLength: 40 },
     rotationReminderDays: { type: ['integer', 'null'], minimum: 1, maximum: 365 },
     visibility: { enum: ['private', 'shared'] },
+    urls: { type: 'array', maxItems: MAX_URLS, items: { type: 'string', minLength: 1, maxLength: 2048 } },
   },
 };
 const ACCESS_SCHEMA = {
@@ -49,13 +53,20 @@ const shareDefaults = (access) => {
   if (!access.allowedRoles.includes('operator') && access.allowBlindUseForOperators !== true) access.allowBlindUseForOperators = true;
 };
 
-/** Droits d'un utilisateur sur une entrée. `user` null = appel système (démarrage, MCP déjà autorisé). */
+const NO_ACCESS = Object.freeze({ visible: false, canReveal: false, canUse: false, canEdit: false, canManageAccess: false, canShare: false, owner: false });
+
+/** Entrée privée d'un autre utilisateur : fermée à tous les autres, administrateurs compris. */
+export const isPrivateToOther = (user, entry) => visibilityOf(entry) === 'private' && (entry.ownerId ?? null) !== null && entry.ownerId !== String(user?._id);
+
+/** Droits d'un utilisateur sur une entrée. `user` null = appel système (démarrage, jobs), qui ne passe pas par ici pour déchiffrer. */
 export function accessOf(user, entry) {
-  if (user?.role === 'admin') return { visible: true, canReveal: true, canUse: true, canEdit: true, canManageAccess: true, canShare: true, owner: entry.ownerId === userId(user) };
-  if (user?.role !== 'operator') return { visible: false, canReveal: false, canUse: false, canEdit: false, canManageAccess: false, canShare: false, owner: false };
-  const owner = entry.ownerId !== null && entry.ownerId === userId(user);
-  // Entrée privée : propriétaire (et admin) uniquement. Les instances qui l'utilisent restent servies par le système (`user` null).
-  if (!owner && visibilityOf(entry) === 'private') return { visible: false, canReveal: false, canUse: false, canEdit: false, canManageAccess: false, canShare: false, owner: false };
+  if (!['admin', 'operator', 'viewer'].includes(user?.role) || isPrivateToOther(user, entry)) return { ...NO_ACCESS };
+  const owner = (entry.ownerId ?? null) !== null && entry.ownerId === String(user._id);
+  if (user.role === 'admin') return { visible: true, canReveal: true, canUse: true, canEdit: true, canManageAccess: true, canShare: true, owner };
+  // Entrée privée sans propriétaire (certificat géré par un module) : administrateurs seulement.
+  if (!owner && visibilityOf(entry) === 'private') return { ...NO_ACCESS };
+  // Lecteur : ses propres entrées, sans partage. Une entrée partagée qu'il aurait gardée ne se modifie plus.
+  if (user.role === 'viewer') return owner ? { visible: true, canReveal: true, canUse: true, canEdit: visibilityOf(entry) === 'private', canManageAccess: false, canShare: false, owner } : { ...NO_ACCESS };
   const inRoles = entry.accessControl.allowedRoles.includes('operator');
   const visible = owner || inRoles || entry.accessControl.allowBlindUseForOperators === true;
   return { visible, canReveal: owner || inRoles, canUse: visible, canEdit: owner, canManageAccess: false, canShare: owner, owner };
@@ -66,6 +77,11 @@ function parseMeta(input, { partial }) {
   const out = { ...input };
   if (out.label !== undefined) out.label = out.label.trim();
   if (out.folder !== undefined) out.folder = out.folder.trim();
+  if (out.urls !== undefined) {
+    const urls = out.urls.map(normalizeUrl);
+    if (urls.includes(null)) throw vaultError(400, 'VAULT_INVALID', { fields: ['urls'] });
+    out.urls = [...new Set(urls)];
+  }
   if (out.expiresAt !== undefined && out.expiresAt !== null) {
     const d = new Date(out.expiresAt);
     if (Number.isNaN(d.getTime())) throw vaultError(400, 'VAULT_INVALID', { fields: ['expiresAt'] });
@@ -149,7 +165,7 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     return {
       id: entry.id, label: entry.label, folder: entry.folder, type: entry.type, usernamePreview: entry.usernamePreview,
       description: entry.description, tags: entry.tags, expiresAt: entry.expiresAt, rotationReminderDays: entry.rotationReminderDays,
-      accessControl: entry.accessControl, visibility: visibilityOf(entry), isOwner: a.owner, canShare: a.canShare,
+      urls: entry.urls ?? [], accessControl: entry.accessControl, visibility: visibilityOf(entry), isOwner: a.owner, canShare: a.canShare,
       hasTotp: entry.type === 'totp' || entry.hasTotp === true,
       managedBy: entry.managedBy ?? null, createdBy: entry.createdBy, createdAt: entry.createdAt, updatedAt: entry.updatedAt, lastUsedAt: entry.lastUsedAt,
       canReveal: a.canReveal, canUse: a.canUse, canEdit: a.canEdit, canManageAccess: a.canManageAccess,
@@ -177,10 +193,15 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     return entries.filter((e) => accessOf(user, e).visible).map((e) => view(e, user, usersOf(all, e.id).length));
   }
 
+  /** Entrées brutes (cœur seulement) : droits à appliquer par l'appelant. */
+  const entries = () => repo.list();
+
   async function create(user, body = {}) {
     const { type, secretPayload, accessControl, totp, ...meta } = body;
     if (!CREDENTIAL_TYPES.includes(type)) throw vaultError(400, 'VAULT_INVALID', { fields: ['type'] });
     if (accessControl !== undefined && user.role !== 'admin') throw vaultError(403, 'VAULT_FORBIDDEN');
+    const viewer = user.role === 'viewer';
+    if (viewer && (!PERSONAL_TYPES.includes(type) || meta.visibility === 'shared')) throw vaultError(403, 'VAULT_FORBIDDEN');
     const m = parseMeta(meta, { partial: false });
     const payload = nextPayload(type, secretPayload, parseTotp(type, totp));
     const access = parseAccess(accessControl ?? {}, { allowedRoles: ['admin'], allowBlindUseForOperators: false, allowedTargets: [] });
@@ -191,7 +212,7 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     const now = new Date();
     const entry = {
       id, type, visibility, label: m.label, folder: m.folder ?? '', description: m.description ?? '', tags: m.tags ?? [],
-      expiresAt: m.expiresAt ?? null, rotationReminderDays: m.rotationReminderDays ?? null,
+      expiresAt: m.expiresAt ?? null, rotationReminderDays: m.rotationReminderDays ?? null, urls: m.urls ?? [],
       usernamePreview: usernamePreviewOf(type, payload), hasTotp: hasTotpOf(type, payload), accessControl: access,
       encryptedPayload: seal(crypto, id, type, payload),
       // `ownerId` = dernier utilisateur à avoir fixé le secret (il le connaît) ; `createdBy` = auteur d'origine, affiché.
@@ -215,6 +236,8 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
       if (set.visibility !== undefined && !a.canShare) throw vaultError(403, 'VAULT_FORBIDDEN');
       if (set.visibility === 'shared' && visibilityOf(entry) !== 'shared') { set.accessControl = set.accessControl ?? structuredClone(entry.accessControl); shareDefaults(set.accessControl); }
       const linked = usersOf(await instances.list(), entry.id);
+      // Une entrée restée liée à une instance propagerait le changement : hors des droits d'un lecteur.
+      if (user.role === 'viewer' && linked.length) throw vaultError(403, 'VAULT_FORBIDDEN');
       const code = parseTotp(entry.type, totp);
       if (secretPayload !== undefined) {
         const previous = code === undefined && entry.hasTotp ? openEntry(entry) : null;
@@ -443,5 +466,5 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     return out;
   }
 
-  return { withLock, publishManaged, removeManaged, listManaged, resolveManaged, openCertificate, onManagedChange, list, create, update, remove, reveal, totpCode, getCredentialUsage, resolveBindings, resolveInstanceConfig, assertTargets, view, load };
+  return { withLock, publishManaged, removeManaged, listManaged, resolveManaged, openCertificate, onManagedChange, list, entries, create, update, remove, reveal, totpCode, getCredentialUsage, resolveBindings, resolveInstanceConfig, assertTargets, view, load };
 }

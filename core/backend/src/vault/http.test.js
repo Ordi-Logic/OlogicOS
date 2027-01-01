@@ -67,10 +67,12 @@ test('usageCount et liste des instances liées', async () => {
   assert.deepEqual((await as(admin, 'GET', `/api/vault/credentials/${cred.id}/usage`)).json(), [{ instanceId: inst.id, moduleId: 'postgres-manager', name: 'PG-1', enabled: true }]);
 });
 
-test('sans JWT : 401 ; viewer : 403 partout', async () => {
+test('sans JWT : 401 ; viewer : rien des entrées d\'autrui', async () => {
   assert.equal((await as({}, 'GET', '/api/vault/credentials')).statusCode, 401);
-  for (const [m, url, body] of [['GET', '/api/vault/credentials'], ['POST', `/api/vault/credentials/${cred.id}/reveal`, {}], ['POST', '/api/vault/generate', { kind: 'password' }], ['DELETE', `/api/vault/credentials/${cred.id}`]]) {
-    assert.equal((await as(viewer, m, url, body)).statusCode, 403, `${m} ${url}`);
+  assert.deepEqual((await as(viewer, 'GET', '/api/vault/credentials')).json(), []);
+  for (const [status, m, url, body] of [[404, 'POST', `/api/vault/credentials/${cred.id}/reveal`, {}], [404, 'DELETE', `/api/vault/credentials/${cred.id}`],
+    [403, 'GET', `/api/vault/credentials/${cred.id}/usage`], [403, 'GET', '/api/vault/audit'], [403, 'POST', '/api/vault/generate', { kind: 'ssh_key' }]]) {
+    assert.equal((await as(viewer, m, url, body)).statusCode, status, `${m} ${url}`);
   }
 });
 
@@ -215,7 +217,9 @@ const call = (principal, name, args = {}) => app.modules.toolRuntime.callTool(pr
 test('MCP vault_list_references : champs publics exacts, aucun secret', async () => {
   const r = await call(key, 'vault_list_references');
   assert.equal(r.isError, false);
-  assert.ok(r.value.length >= 2);
+  // Une clé API n'est personne : aucune entrée privée, même celles de l'administrateur.
+  assert.ok(r.value.some((c) => c.id === blind.id));
+  assert.ok(!r.value.some((c) => c.id === cred.id));
   for (const row of r.value) assert.deepEqual(Object.keys(row).sort(), ['expiresAt', 'folder', 'id', 'label', 'type', 'usageCount', 'usernamePreview']);
   assert.ok(!JSON.stringify(r).includes(SECRET));
 });
@@ -272,9 +276,9 @@ test('code TOTP : Blind-Use autorisé et audité, clé jamais renvoyée, 404 / 4
   assert.equal(r.headers['cache-control'], 'no-store');
   assert.ok(!r.body.includes(totpSecret));
   assert.equal((await as(operator, 'POST', `/api/vault/credentials/${hidden.id}/totp`)).statusCode, 404);
-  assert.equal((await as(viewer, 'POST', `/api/vault/credentials/${shared.id}/totp`)).statusCode, 403);
+  assert.equal((await as(viewer, 'POST', `/api/vault/credentials/${shared.id}/totp`)).statusCode, 404);
   const rows = (await as(admin, 'GET', '/api/vault/audit?action=TOTP_CODE')).json();
-  assert.deepEqual(rows.map((x) => x.outcome).sort(), ['failure', 'success']);
+  assert.deepEqual(rows.map((x) => x.outcome).sort(), ['failure', 'failure', 'success']); // opérateur réussi, opérateur et viewer refusés
   const insert = repos.vaultAudit.insert;
   repos.vaultAudit.insert = async () => { throw new Error('panne'); };
   try {
@@ -282,4 +286,20 @@ test('code TOTP : Blind-Use autorisé et audité, clé jamais renvoyée, 404 / 4
     assert.equal(down.statusCode, 503);
     assert.ok(!('code' in down.json()));
   } finally { repos.vaultAudit.insert = insert; }
+});
+
+test('coffre personnel : le viewer a le sien, fermé à l\'administrateur, journal compris', async () => {
+  const base = { type: 'username_password', label: 'Banque de Léa', secretPayload: { username: 'lea', password: SECRET } };
+  assert.equal((await as(viewer, 'POST', '/api/vault/credentials', { ...base, visibility: 'shared' })).statusCode, 403);
+  assert.equal((await as(viewer, 'POST', '/api/vault/credentials', { ...base, type: 'api_token', secretPayload: { token: 't' } })).statusCode, 403);
+  assert.equal((await as(viewer, 'POST', '/api/vault/credentials', { ...base, urls: ['https://u:p@banque.example'] })).statusCode, 400);
+  const mine = (await as(viewer, 'POST', '/api/vault/credentials', { ...base, urls: ['banque.example/login?token=abc'] })).json();
+  assert.deepEqual([mine.visibility, mine.urls], ['private', ['https://banque.example/login']]);
+  assert.equal((await as(viewer, 'POST', `/api/vault/credentials/${mine.id}/reveal`, {})).json().secretPayload.password, SECRET);
+  assert.ok(!(await as(admin, 'GET', '/api/vault/credentials')).body.includes('Banque de Léa'));
+  assert.equal((await as(admin, 'POST', `/api/vault/credentials/${mine.id}/reveal`, {})).statusCode, 404);
+  const log = (await as(admin, 'GET', `/api/vault/audit?credentialId=${mine.id}`)).json();
+  assert.ok(log.length >= 2);
+  assert.ok(log.every((r) => r.credentialLabel === null && !('privateOwner' in r)), JSON.stringify(log));
+  assert.equal((await as(admin, 'PUT', `/api/instances/${inst.id}/vault-bindings`, { vaultBindings: { auth: mine.id } })).statusCode, 404);
 });

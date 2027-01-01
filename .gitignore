@@ -21,3 +21,4 @@ secrets/
 
 # Assets de release générés (npm run release:assets)
 release-assets/
+extension/dist/

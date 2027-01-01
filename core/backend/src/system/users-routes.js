@@ -147,16 +147,33 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
     return { path: resetPath(token), expiresAt };
   });
 
+  const linkedCredentials = async () => (await ownership.instances?.list() ?? []).flatMap((i) => Object.values(i.vaultBindings ?? {}));
+
+  // Ce que la suppression effacera : un nombre, jamais de libellé.
+  app.get('/api/system/users/:id/deletion-summary', { ...admin, schema: { params: idParams } }, async (req, reply) => {
+    const target = await users.findById(req.params.id);
+    if (!target) return reply.code(404).send({ error: 'not_found' });
+    const linked = new Set(await linkedCredentials());
+    const entries = (await ownership.vault?.list()) ?? [];
+    return { privateCredentials: entries.filter((e) => e.ownerId === String(target._id) && e.visibility === 'private' && !e.managedBy && !linked.has(e.id)).length };
+  });
+
   app.delete('/api/system/users/:id', { ...admin, schema: { params: idParams } }, async (req, reply) => {
     const target = await users.findById(req.params.id);
     if (!target) return reply.code(404).send({ error: 'not_found' });
     if (String(target._id) === String(req.currentUser._id)) return reply.code(409).send({ error: 'cannot_delete_self' });
     if (target.role === 'admin' && target.isActive !== false && (await users.countActiveAdmins()) <= 1) return reply.code(409).send({ error: 'last_admin' });
-    // Ressources du compte : instances et entrées du coffre passent à l'admin qui supprime (visibilité conservée, rien ne s'interrompt) ;
+    // Ressources du compte : instances et entrées partagées passent à l'admin qui supprime (rien ne s'interrompt) ;
     // les bureaux, personnels, sont supprimés.
+    // Ses entrées privées ne passent à personne : effacées, sauf celles dont une instance a besoin (transférées).
     const heir = req.currentUser._id;
+    const linked = await linkedCredentials();
+    const instancesMoved = (await ownership.instances?.reassignOwner(target._id, heir)) ?? 0;
+    const purged = (await ownership.vault?.deletePrivateOf(target._id, linked)) ?? [];
+    for (const entry of purged) await ownership.vaultRemoved?.(entry);
     const moved = {
-      instances: (await ownership.instances?.reassignOwner(target._id, heir)) ?? 0,
+      instances: instancesMoved,
+      credentialsDeleted: purged.length,
       credentials: (await ownership.vault?.reassignOwner(target._id, heir)) ?? 0,
       desktops: (await ownership.desktops?.removeAllForUser(target._id)) ?? 0,
     };

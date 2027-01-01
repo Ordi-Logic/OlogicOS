@@ -141,7 +141,13 @@ test('matrice des droits', () => {
   assert.deepEqual(pick(op, e({ allowBlindUseForOperators: true })), [true, false, true, false, false]);
   assert.deepEqual(pick(op, e({ allowedRoles: ['admin', 'operator'] })), [true, true, true, false, false]);
   assert.deepEqual(pick(op, e({}, 'u-op')), [true, true, true, true, false]);
-  assert.deepEqual(pick(viewer, e({ allowBlindUseForOperators: true, allowedRoles: ['admin', 'operator'] }, 'u-v')), [false, false, false, false, false]);
+  // Lecteur : ses seules entrées ; une entrée partagée restée à son nom se lit sans se modifier.
+  assert.deepEqual(pick(viewer, e({ allowBlindUseForOperators: true, allowedRoles: ['admin', 'operator'] })), [false, false, false, false, false]);
+  assert.deepEqual(pick(viewer, e({}, 'u-v')), [true, true, true, false, false]);
+  assert.deepEqual(pick(viewer, { ...e({}, 'u-v'), visibility: 'private' }), [true, true, true, true, false]);
+  // Entrée privée d'un autre : fermée à tous, administrateur compris. Sans propriétaire : administrateurs.
+  for (const u of [admin, op, viewer]) assert.deepEqual(pick(u, { ...e({ allowedRoles: ['admin', 'operator'] }, 'u-autre'), visibility: 'private' }), [false, false, false, false, false]);
+  assert.deepEqual(pick(admin, { ...e({}, null), visibility: 'private' }), [true, true, true, true, true]);
 });
 
 function setup(insts = []) {
@@ -232,7 +238,12 @@ test('visibilité : entrée privée invisible aux autres, partagée utilisable e
   assert.equal(mine.visibility, 'private');
   assert.equal((await svc.list(other)).length, 0);
   await assert.rejects(svc.reveal(other, mine.id), (e) => e.statusCode === 404);
-  assert.equal((await svc.list(admin)).length, 1, 'admin voit tout');
+  // L'administrateur non plus : ni liste, ni révélation, ni TOTP, ni modification, ni suppression, ni liaison.
+  assert.equal((await svc.list(admin)).length, 0);
+  for (const attempt of [() => svc.reveal(admin, mine.id), () => svc.totpCode(admin, mine.id), () => svc.update(admin, mine.id, { visibility: 'shared' }),
+    () => svc.remove(admin, mine.id), () => svc.resolveBindings(manifest, { ssh: mine.id }, { user: admin })]) {
+    await assert.rejects(attempt(), (e) => e.statusCode === 404);
+  }
   // Instance (partagée) liée à l'entrée privée : le système ouvre toujours le secret.
   rows[0].vaultBindings = { ssh: mine.id };
   assert.equal((await svc.resolveInstanceConfig(manifest, rows[0], rows[0].config)).password, SECRET);

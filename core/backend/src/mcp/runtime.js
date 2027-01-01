@@ -108,6 +108,8 @@ export const CORE_TOOLS = [
 const ADMIN_ONLY_TOOLS = new Set(['core_get_performance', 'core_check_system_updates', 'core_trigger_system_update', 'core_configure_instance_alerts', 'core_create_instance', 'core_list_satellite_deploy_targets', 'core_deploy_satellite', 'core_get_cluster_status', 'core_set_instance_placement', 'core_list_masters', 'core_promote_master']);
 // Outils réservés aux administrateurs et aux opérateurs (comme `/api/vault`).
 const STAFF_ONLY_TOOLS = new Set(['vault_list_references']);
+/** Identité présentée au coffre : sans compte (clé API, appel interne), aucune entrée privée n'est accessible. */
+const vaultUser = (principal) => ({ role: principal.role ?? 'admin', _id: principal.userId ?? null });
 const roleAllows = (principal, t) => !principal.role || principal.role === 'admin'
   || (!ADMIN_ONLY_TOOLS.has(t.name) && (!STAFF_ONLY_TOOLS.has(t.name) || principal.role === 'operator'));
 
@@ -438,7 +440,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     if (bindings && !principal.role && !principal.modules.includes('*')) return { error: 'accès au coffre-fort refusé pour cette clé' };
     let bound = null; let targetAllowed = true;
     if (bindings) {
-      try { bound = await vault.resolveBindings(entry.manifest, bindings); } catch (e) { if (!e?.vault) throw e; return { error: createError(e) }; }
+      try { bound = await vault.resolveBindings(entry.manifest, bindings, { user: vaultUser(principal) }); } catch (e) { if (!e?.vault) throw e; return { error: createError(e) }; }
       given.push(...secretKeys.filter((k) => Object.hasOwn(bound.values, k) && !given.includes(k)));
     }
     let draft = !secretFields.filter((f) => f.required).every((f) => given.includes(f.key));
@@ -588,7 +590,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
         const vault = getVault(); if (!vault) return err('coffre-fort indisponible');
         if (!principal.role && !principal.modules.includes('*')) return err('accès au coffre-fort refusé pour cette clé');
         // Un opérateur ne voit que ce que `/api/vault` lui montrerait. Projection par liste blanche.
-        const rows = await vault.list({ role: principal.role ?? 'admin', _id: null });
+        const rows = await vault.list(vaultUser(principal));
         return res(rows.map(({ id, label, type, folder, usernamePreview, usageCount, expiresAt }) => ({ id, label, type, folder, usernamePreview, usageCount, expiresAt })));
       }
       case 'core_get_license': {

@@ -51,7 +51,8 @@ export default function VaultWindow() {
   const qc = useQueryClient();
   const role = useAuth((s) => s.user?.role);
   const isAdmin = role === 'admin';
-  const allowed = isAdmin || role === 'operator';
+  const isViewer = role === 'viewer';
+  const allowed = isAdmin || isViewer || role === 'operator';
   const [tab, setTab] = useState<'credentials' | 'audit'>('credentials');
   const [filter, setFilter] = useState<Filter>({ kind: 'all' });
   const [query, setQuery] = useState('');
@@ -124,9 +125,9 @@ export default function VaultWindow() {
                         {c.canEdit && <IconButton icon="trash" label={`${t('common.delete')} ${c.label}`} onClick={() => setDialog({ kind: 'delete', credential: c })} className="hover:!text-hud-danger" />}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        {c.usageCount > 0 ? (
+                        {c.usageCount > 0 && !isViewer ? (
                           <button type="button" onClick={() => setDialog({ kind: 'usage', credential: c })} className="rounded-full border border-hud-accent px-2 py-0.5 text-hud-primary hover:bg-hud-accent/15">{t('vault.usedBy', { count: c.usageCount })}</button>
-                        ) : <span className="rounded-full border border-hud-border px-2 py-0.5 text-hud-muted">{t('vault.unused')}</span>}
+                        ) : !isViewer && <span className="rounded-full border border-hud-border px-2 py-0.5 text-hud-muted">{t('vault.unused')}</span>}
                         {expiry && <span className={`rounded-full border px-2 py-0.5 ${expiry === 'expired' ? 'border-hud-danger text-hud-danger' : 'border-hud-warn text-hud-warn'}`}>{t(`vault.expiry.${expiry}`, { date: new Date(c.expiresAt!).toLocaleDateString(i18n.language) })}</span>}
                         {!c.canReveal && <span className="rounded-full border border-hud-border px-2 py-0.5 text-hud-muted">{t('vault.blindBadge')}</span>}
                       </div>
@@ -144,7 +145,7 @@ export default function VaultWindow() {
         )}
       </section>
 
-      {dialog?.kind === 'edit' && <CredentialModal credential={dialog.credential} isAdmin={isAdmin} onClose={close} onSaved={() => { void refresh(); close(); }} />}
+      {dialog?.kind === 'edit' && <CredentialModal credential={dialog.credential} isAdmin={isAdmin} personal={isViewer} onClose={close} onSaved={() => { void refresh(); close(); }} />}
       {dialog?.kind === 'reveal' && <RevealDialog credential={dialog.credential} onClose={close} />}
       {dialog?.kind === 'totp' && <TotpDialog credential={dialog.credential} onClose={close} />}
       {dialog?.kind === 'usage' && <UsageDialog credential={dialog.credential} onClose={close} />}

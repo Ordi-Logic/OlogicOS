@@ -82,11 +82,15 @@ describe('VaultWindow', () => {
     expect(screen.queryByText("Journal d'audit")).toBeNull();
   });
 
-  it('viewer : aucun appel au coffre', () => {
+  it('viewer : son coffre personnel, sans journal, ni partage, ni types techniques', async () => {
     role = 'viewer';
     withQuery(<VaultWindow />);
-    expect(screen.getByText(/réservé aux administrateurs et aux opérateurs/)).toBeInTheDocument();
-    expect(apiFetch).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('button', { name: /Nouvel identifiant/ }));
+    expect(screen.queryByText("Journal d'audit")).toBeNull();
+    const types = [...screen.getByLabelText('Type').querySelectorAll('option')].map((o) => o.value);
+    expect(types).toEqual(['username_password', 'totp', 'secure_note']);
+    expect(screen.getByLabelText('Adresses Web')).toBeInTheDocument();
+    expect(screen.queryByText(/Partagé/)).toBeNull();
   });
 
   it('rien n\'est demandé avant le clic sur « Révéler », et la valeur disparaît à la fermeture', async () => {

@@ -13,6 +13,7 @@ const sections = [
   { id: 'preferences', icon: 'sliders', C: lazy(() => import('./PreferencesSection')) },
   { id: 'notifications', icon: 'bell', C: lazy(() => import('./NotificationsSection')) },
   { id: 'security', icon: 'shield', C: lazy(() => import('./SecuritySection')) },
+  { id: 'extension', icon: 'plug', C: lazy(() => import('./ExtensionSection')) },
 ] as const;
 type SectionId = (typeof sections)[number]['id'];
 

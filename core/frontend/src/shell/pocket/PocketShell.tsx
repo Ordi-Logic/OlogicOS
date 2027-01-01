@@ -3,6 +3,7 @@ import { useDesktopAlertsFeed } from '../widgets/useDesktopAlerts';
 import { useUpdaterSocket } from '../../store/updater';
 import { topWindowId, useWindows } from '../../store/windows';
 import { useModules } from '../../sdk/data';
+import { useDesktop } from '../../store/desktop';
 import { Toasts } from '../Toasts';
 import { BottomTabBar } from './BottomTabBar';
 import { PocketContext } from './context';
@@ -26,6 +27,7 @@ export function PocketShell() {
   useDesktopAlertsFeed();
   useUpdaterSocket();
   const { count } = usePocketHealth();
+  const accent = useDesktop((s) => s.desktops.find((d) => d.id === s.activeId)?.accentThemeOverride ?? undefined);
   const windows = useWindows((s) => s.windows);
   const z = useWindows((s) => s.z);
   const close = useWindows((s) => s.close);
@@ -48,7 +50,7 @@ export function PocketShell() {
 
   return (
     <PocketContext.Provider value>
-      <div className="hud-desktop pocket-root fixed inset-0 flex flex-col overflow-hidden" data-testid="pocket-shell" role="application">
+      <div className="hud-desktop pocket-root fixed inset-0 flex flex-col overflow-hidden" data-testid="pocket-shell" data-accent={accent} role="application">
         <PocketHeader onHealthClick={() => show('urgence')} />
         <main className="pocket-main min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-tab={tab}>
           <div hidden={!!active} className="h-full">

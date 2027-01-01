@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Desktop, DesktopAccent, DisplayMode, WidgetEntry } from '../types';
+import type { Desktop, DesktopAccent, DisplayMode, MobileHeight, WidgetEntry } from '../types';
 
 export const COLS = 12;
 /** Rangées de grille par ancienne unité (~1 po) : granularité verticale 4× plus fine. */
@@ -15,6 +15,15 @@ export const MAX_DESKTOPS = 8;
 export const DEFAULT_INTERVAL_SEC = 8;
 export const INTERVALS_SEC = [5, 8, 10, 15, 30] as const;
 const ACTIVE_KEY = 'ologicos.desktop.active';
+
+/** Hauteurs proposées en vue mobile, en rangées de grille. */
+export const MOBILE_HEIGHT_ROWS: Record<MobileHeight, number> = { s: 10, m: 14, l: 20 };
+
+/** Ordre de la colonne mobile : rang choisi, puis ordre de lecture de la grille (les widgets sans rang suivent). */
+export function mobileSorted(widgets: readonly WidgetEntry[]): WidgetEntry[] {
+  const rank = (w: WidgetEntry) => w.mobileOrder ?? Number.MAX_SAFE_INTEGER;
+  return [...widgets].sort((a, b) => rank(a) - rank(b) || a.y - b.y || a.x - b.x);
+}
 
 interface LayoutItem { i: string; x: number; y: number; w: number; h: number }
 
@@ -33,7 +42,7 @@ export interface AddSpec {
   size?: { w: number; h: number };
 }
 
-export type WidgetPatch = Partial<Pick<WidgetEntry, 'displayMode' | 'targetInstanceId' | 'carouselAutoPlay' | 'carouselIntervalSec' | 'includedInstanceIds' | 'focusOnAlert' | 'columns' | 'variant' | 'mode'>>;
+export type WidgetPatch = Partial<Pick<WidgetEntry, 'displayMode' | 'targetInstanceId' | 'carouselAutoPlay' | 'carouselIntervalSec' | 'includedInstanceIds' | 'focusOnAlert' | 'columns' | 'variant' | 'mode' | 'mobileHeight'>>;
 export type DesktopPatch = Partial<{ name: string; icon: string; accentThemeOverride: DesktopAccent | null; visibility: 'private' | 'shared' }>;
 /** Cible d'un changement de bureau : identifiant, index (0..7) ou déplacement relatif cyclique. */
 export type SwitchTarget = { id: string } | { index: number } | { delta: number };
@@ -52,6 +61,8 @@ interface DesktopStore {
   remove: (id: string) => void;
   /** Modifie la configuration d'affichage d'un widget (déclenche la sauvegarde automatique). */
   updateWidget: (id: string, patch: WidgetPatch) => void;
+  /** Échange deux widgets dans la colonne mobile, sans toucher à la disposition du bureau. */
+  swapMobileOrder: (a: string, b: string) => void;
   /** Applique une disposition issue de la grille ; retourne true si quelque chose a changé. */
   applyLayout: (items: readonly LayoutItem[]) => boolean;
   switchTo: (t: SwitchTarget) => void;
@@ -137,6 +148,13 @@ export const useDesktop = create<DesktopStore>((set, get) => {
     },
     remove: (id) => mutateActive((w) => w.filter((x) => x.id !== id)),
     updateWidget: (id, patch) => mutateActive((w) => w.map((x) => (x.id === id ? { ...x, ...patch } : x))),
+    swapMobileOrder: (a, b) => mutateActive((ws) => {
+      const ids = mobileSorted(ws).map((w) => w.id);
+      const i = ids.indexOf(a), j = ids.indexOf(b);
+      if (i < 0 || j < 0 || i === j) return ws;
+      [ids[i], ids[j]] = [b, a];
+      return ws.map((w) => ({ ...w, mobileOrder: ids.indexOf(w.id) }));
+    }),
     applyLayout(items) {
       const byId = new Map(items.map((i) => [i.i, i]));
       let changed = false;

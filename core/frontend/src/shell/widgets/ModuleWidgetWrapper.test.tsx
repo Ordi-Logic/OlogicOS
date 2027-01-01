@@ -30,6 +30,7 @@ const entry = (over: Partial<WidgetEntry> = {}): WidgetEntry => ({
   id: 'w1', moduleId: 'demo', mode: 'single', displayMode: 'auto', x: 0, y: 0, w: 4, h: 12, g: 2,
   carouselAutoPlay: false, carouselIntervalSec: 8, ...over,
 });
+const openSettings = () => fireEvent.click(screen.getByRole('button', { name: /Widget settings/ }));
 const mount = (e: WidgetEntry) => { useDesktop.getState().hydrate([desk([e])]); return render(<ModuleWidgetWrapper entry={e} editing={false} />); };
 
 describe('ModuleWidgetWrapper', () => {
@@ -58,6 +59,8 @@ describe('ModuleWidgetWrapper', () => {
   it('single : instance ciblée + sélecteur qui persiste le choix', () => {
     mount(entry({ displayMode: 'single', targetInstanceId: 'c' }));
     expect(screen.getByTestId('demo-widget')).toHaveTextContent('single:c');
+    expect(screen.queryByRole('combobox')).toBeNull(); // l'en-tête ne porte plus aucun réglage
+    openSettings();
     fireEvent.change(screen.getByRole('combobox', { name: 'Instance' }), { target: { value: 'a' } });
     expect(useDesktop.getState().widgets[0]!.targetInstanceId).toBe('a');
   });
@@ -65,6 +68,7 @@ describe('ModuleWidgetWrapper', () => {
   it('includedInstanceIds filtre la liste ; le menu de mode écrit displayMode', () => {
     mount(entry({ h: 16, includedInstanceIds: ['a', 'c'] }));
     expect(screen.getAllByTestId('demo-widget')).toHaveLength(2);
+    openSettings();
     fireEvent.change(screen.getByRole('combobox', { name: 'Display mode' }), { target: { value: 'carousel' } });
     expect(useDesktop.getState().widgets[0]!.displayMode).toBe('carousel');
   });
@@ -79,7 +83,7 @@ describe('ModuleWidgetWrapper', () => {
     const e = entry({ h: 16 });
     const { rerender } = mount(e);
     const sync = () => rerender(<ModuleWidgetWrapper entry={useDesktop.getState().widgets[0]!} editing={false} />);
-    fireEvent.click(screen.getByRole('button', { name: /Choose displayed instances/ }));
+    openSettings();
     fireEvent.click(screen.getByRole('checkbox', { name: 'inst-b' }));
     expect(useDesktop.getState().widgets[0]!.includedInstanceIds).toEqual(['a', 'c']);
     sync();
@@ -87,7 +91,7 @@ describe('ModuleWidgetWrapper', () => {
     expect(useDesktop.getState().widgets[0]!.includedInstanceIds).toEqual(['c']);
     sync();
     expect(screen.getByTestId('demo-widget')).toHaveTextContent('single:c');
-    fireEvent.click(screen.getByRole('button', { name: /Choose displayed instances/ }));
+    openSettings();
     expect(screen.getByRole('checkbox', { name: 'inst-c' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
     expect(useDesktop.getState().widgets[0]!.includedInstanceIds).toBeUndefined();
@@ -112,6 +116,7 @@ describe('ModuleWidgetWrapper', () => {
       withWidth(900);
       mount(entry({ h: 16 }));
       expect(screen.getByTestId('widget-stacked')).toHaveStyle({ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' });
+      openSettings();
       fireEvent.change(screen.getByRole('combobox', { name: 'Columns' }), { target: { value: '2' } });
       expect(useDesktop.getState().widgets[0]!.columns).toBe(2);
     });
@@ -120,6 +125,7 @@ describe('ModuleWidgetWrapper', () => {
       withWidth(320);
       mount(entry({ h: 16, columns: 3 }));
       expect(screen.getByTestId('widget-stacked')).toHaveStyle({ gridTemplateColumns: 'repeat(1, minmax(0, 1fr))' });
+      openSettings();
       expect(screen.queryByRole('combobox', { name: 'Columns' })).toBeNull();
     });
   });

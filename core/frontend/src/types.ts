@@ -32,7 +32,13 @@ export interface WidgetEntry {
   focusOnAlert?: boolean;
   /** Colonnes en affichage multi-instances (liste / agrégé). Absent = auto ; toujours bornées par la largeur réelle du widget. */
   columns?: number;
+  /** Vue mobile uniquement : rang dans la colonne et hauteur. La disposition du bureau (`x/y/w/h`) n'en dépend pas. */
+  mobileOrder?: number;
+  mobileHeight?: MobileHeight;
 }
+
+export const MOBILE_HEIGHTS = ['s', 'm', 'l'] as const;
+export type MobileHeight = (typeof MOBILE_HEIGHTS)[number];
 
 export const DESKTOP_ACCENTS = ['cyan', 'amber', 'emerald', 'violet', 'rose'] as const;
 export type DesktopAccent = (typeof DESKTOP_ACCENTS)[number];

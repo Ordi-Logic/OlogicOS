@@ -27,6 +27,7 @@ const entry = (over: Partial<WidgetEntry> = {}): WidgetEntry => ({
   id: 'w1', moduleId: 'demo', mode: 'single', displayMode: 'single', targetInstanceId: 'a', x: 0, y: 0, w: 4, h: 12, g: 2, ...over,
 });
 const stored = () => useDesktop.getState().widgets[0]!;
+const openSettings = () => fireEvent.click(screen.getByRole('button', { name: /Widget settings/ }));
 const mount = (e: WidgetEntry) => { useDesktop.getState().hydrate([desk([e])]); return render(<ModuleWidgetWrapper entry={e} editing={false} />); };
 
 describe('modèles de widget', () => {
@@ -46,6 +47,7 @@ describe('modèles de widget', () => {
   it('widget posé : transmet le modèle et permet d\'en changer sans bouger le widget', () => {
     const { rerender } = mount(entry({ variant: 'top' }));
     expect(screen.getByTestId('demo-widget')).toHaveTextContent('single:top');
+    openSettings();
     fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), { target: { value: '' } });
     expect(stored().variant).toBeUndefined();
     expect(stored()).toMatchObject({ w: 4, h: 12 });
@@ -55,6 +57,7 @@ describe('modèles de widget', () => {
 
   it('widget agrégé : choisir un modèle le convertit en multi-instances', () => {
     mount(entry({ mode: 'aggregate', displayMode: undefined, targetInstanceId: undefined }));
+    openSettings();
     fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), { target: { value: 'top' } });
     expect(stored()).toMatchObject({ variant: 'top', mode: 'single', displayMode: 'auto' });
   });

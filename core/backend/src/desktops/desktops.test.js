@@ -160,5 +160,8 @@ test('modèle de widget : conservé à l\'enregistrement, identifiant invalide r
   const [after] = (await A('GET', '/api/desktops')).json();
   assert.equal(after.widgets[0].variant, 'top-domains');
   assert.equal((await A('PUT', `/api/desktops/${desk.id}`, { rev: after.rev, widgets: [{ ...w, variant: '../x' }] })).statusCode, 400);
+  const mobile = (await A('PUT', `/api/desktops/${desk.id}`, { rev: after.rev, widgets: [{ ...w, mobileOrder: 0, mobileHeight: 'l' }] })).json();
+  assert.deepEqual([mobile.widgets[0].mobileOrder, mobile.widgets[0].mobileHeight], [0, 'l']);
+  assert.equal((await A('PUT', `/api/desktops/${desk.id}`, { rev: mobile.rev, widgets: [{ ...w, mobileHeight: 'xl' }] })).statusCode, 400);
   await app.close();
 });

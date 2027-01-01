@@ -84,7 +84,7 @@ export function DesktopSwitcher() {
   );
 }
 
-function DesktopMenu({ desktop, index, total, onClose }: { desktop: Desktop; index: number; total: number; onClose: () => void }) {
+export function DesktopMenu({ desktop, index, total, onClose }: { desktop: Desktop; index: number; total: number; onClose: () => void }) {
   const { t } = useTranslation();
   const patch = useDesktop((s) => s.patchDesktop);
   const desktops = useDesktop((s) => s.desktops);
@@ -150,7 +150,7 @@ function DesktopMenu({ desktop, index, total, onClose }: { desktop: Desktop; ind
 interface SharedDesktop extends Desktop { ownerEmail: string | null }
 
 /** Bureaux partagés par les autres utilisateurs : lecture seule, avec « Dupliquer » vers ses propres bureaux. */
-function SharedDesktops({ onClose }: { onClose: () => void }) {
+export function SharedDesktops({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const { data } = useQuery({ queryKey: ['desktops', 'shared'], queryFn: () => apiFetch<SharedDesktop[]>('/api/desktops/shared'), staleTime: 30_000 });
   if (!data?.length) return null;

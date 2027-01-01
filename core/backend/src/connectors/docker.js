@@ -316,7 +316,7 @@ export function createDockerConnector({
           stream.on('data', demux);
           stream.once('end', () => done());
           stream.once('close', () => done());
-          stream.once('error', done);
+          stream.on('error', done); // `on` et non `once` : une seconde erreur sans auditeur arrêterait le processus
           if (input?.length) stream.write(input);
         });
         const info = await run.inspect();

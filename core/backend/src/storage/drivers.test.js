@@ -232,3 +232,11 @@ test('sftp : une erreur ssh2 tardive n’arrête pas le serveur, une erreur en c
 test('type inconnu', async () => {
   for (const type of ['gopher', '__proto__', '']) await assert.rejects(serviceFor(type, {}).open(admin, 'test:1'), (e) => e.code === 'UNSUPPORTED');
 });
+
+test('sftp : un serveur muet donne TIMEOUT et la session est fermée', async () => {
+  let ended = 0;
+  const client = { connect: async () => {}, end: async () => { ended++; }, stat: () => new Promise(() => {}) };
+  const h = await openWith('sftp', { host: '127.0.0.1' }, { deps: { factories: { sftp: () => client }, sftpTimeoutMs: 30 } })();
+  await assert.rejects(h.read('f'), (e) => e.code === 'TIMEOUT');
+  assert.equal(ended, 1);
+});

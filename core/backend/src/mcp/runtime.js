@@ -865,13 +865,13 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const onAbort = () => ac.abort();
     signal?.addEventListener('abort', onAbort, { once: true });
     const timeoutMs = Math.max(config.mcpToolTimeoutMs, tool.timeoutMs);
-    let timer; let outcome = 'ok'; let result;
+    let timer; let onCancel; let outcome = 'ok'; let result;
     try {
       if (signal?.aborted) throw new Error('appel annulé');
       result = await Promise.race([
         invoke(tool.entry, tool.handler, rest, { instance, satelliteId: routedTo, signal: ac.signal, timeoutMs, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null, ...(principal.userId ? { userId: principal.userId } : {}) } }),
         new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`délai dépassé (${timeoutMs} ms)`)); }, timeoutMs); }),
-        new Promise((_, rej) => { signal?.addEventListener('abort', () => rej(new Error('appel annulé')), { once: true }); }),
+        new Promise((_, rej) => { onCancel = () => rej(new Error('appel annulé')); signal?.addEventListener('abort', onCancel, { once: true }); }),
       ]);
     } catch (e) {
       if (e.message === NOTHING_TO_DO) result = nothing();
@@ -883,6 +883,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
+      if (onCancel) signal?.removeEventListener('abort', onCancel);
     }
     // Audit de tout outil non strictement en lecture seule.
     if (!tool.readOnly) {

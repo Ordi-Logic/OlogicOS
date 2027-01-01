@@ -162,7 +162,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: config.trustProxy ?? false });
   let reportError = null; // disponible une fois le dépôt des événements prêt
   app.setErrorHandler((err, req, reply) => {
-    if (!err.statusCode || err.statusCode === 500) {
+    if (!err.statusCode || err.statusCode >= 500) {
       const route = req.routeOptions?.url ?? null; // gabarit de la route, jamais l'URL réelle
       reportError?.({ source: 'http', name: err.name, code: err.code, stack: err.stack, where: route && `${req.method} ${route}`, moduleId: /^\/api\/modules\/([a-z0-9-]+)/.exec(route ?? '')?.[1] ?? null });
     }
@@ -170,6 +170,8 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   });
   const registry = new Map(); // registre des modules (créé tôt : partagé avec les routes d'administration)
   await registerSecurityHeaders(app, config);
+  // Passerelle temps réel, créée bien plus bas : décorée ici pour que les routes déjà enregistrées puissent couper des sockets.
+  app.decorate('realtime', { gateway: null });
 
   let hadUsers = null; // des comptes existaient-ils au démarrage ? (null : dépôts injectés par un test)
   // Le chiffrement est obligatoire dès que la base est utilisée : échec rapide si la clé est invalide.
@@ -181,7 +183,12 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     });
     const db = await connectDb(config);
     injectedDb = db;
-    await initDb(db, app.log, { eventsTtlDays: config.eventsTtlDays });
+    // Enregistré avant tous les autres : Fastify exécute les `onClose` en ordre inverse, la base se ferme donc en dernier.
+    app.addHook('onClose', async () => closeDb());
+    try { await initDb(db, app.log, { eventsTtlDays: config.eventsTtlDays }); } catch (e) {
+      await closeDb().catch(() => {}); // l'application n'est jamais rendue à l'appelant : personne d'autre ne fermerait ce client
+      throw e;
+    }
     repos = {
       users: createUsersRepo(db),
       groups: createGroupsRepo(db),
@@ -264,7 +271,7 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
     const secondaryNode = node?.kind === 'secondary'; // maître secondaire en relais : l'installation appartient au mécanisme de mise à jour du satellite
     let satelliteHub = null; let satelliteDeployer = null; let satelliteCascade = null; let modulesSync = null; let satelliteListener = null; let masters = null;
     let dbGateway = null; let clusterCoordinator = null;
-    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService, isNodeOnline: (id) => satelliteHub?.isOnline(id) === true });
+    const service = createInstancesService({ instances: repos.instances, crypto, registry, hooks, license, vault, satellites: satService, isNodeOnline: (id) => satelliteHub?.isOnline(id) === true, log: app.log });
     let scheduler = null;
     // Rotation en cascade : état en mémoire libéré, puis les jobs des instances actives repartent avec le nouveau secret.
     vaultHooks.rotated = async (linked) => {
@@ -534,6 +541,15 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
 
     // Temps réel : seulement si l'auth est active (le handshake exige un JWT).
     if (repos.users) gateway = attachGateway({ app, bus, registry, repos, config, clientMessages });
+    if (gateway) {
+      app.realtime.gateway = gateway;
+      // Instance passée en privé : les abonnés qui ne la voient plus quittent sa salle avant toute autre réaction.
+      const changed = hooks.changed;
+      hooks.changed = async (id) => {
+        await gateway.revalidateInstance(id).catch((e) => app.log.error({ err: e.message }, 'Abonnements temps réel non réévalués'));
+        return changed?.(id);
+      };
+    }
     // Changement de rôle : les connexions ouvertes (temps réel, flux MCP, téléchargements) sont coupées avant l'arrêt de l'écoute, qui les attendrait.
     if (node) app.addHook('preClose', async () => { gateway?.io.disconnectSockets(true); app.server.closeAllConnections(); });
 
@@ -621,10 +637,6 @@ export async function buildServer({ withDb = true, repos, config = defaultConfig
   app.get('/api/node', async () => nodeView(node));
 
   await registerFrontend(app, config.frontendDir);
-
-  app.addHook('onClose', async () => {
-    if (withDb) await closeDb();
-  });
 
   return app;
 }

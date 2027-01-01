@@ -41,7 +41,8 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
   const admin = { preHandler: app.requireRole('admin') };
   const policy = () => app.systemSettings?.get().security?.passwordPolicy ?? DEFAULT_PASSWORD_POLICY;
   const audit = (req, action, extra) => app.audit?.(req, action, extra);
-  const revoke = async (id) => { await users.bumpTokenVersion(id); await refreshTokens.deleteAllForUser(id); };
+  const cut = (id) => app.realtime?.gateway?.disconnectUser(id);
+  const revoke = async (id) => { await users.bumpTokenVersion(id); await refreshTokens.deleteAllForUser(id); cut(id); };
   const dropDevices = async (id) => { await trustedDevices?.deleteAllForUser(id); await twoFactorChallenges?.deleteAllForUser(id); await passwordResets?.deleteAllForUser(id); };
   const unknownModules = (list) => (Array.isArray(list) ? list.filter((m) => registry && !registry.has(m)) : []);
   const dup = (e) => e?.code === 11000;
@@ -109,11 +110,12 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
       set.passwordChangedAt = new Date();
     }
     let updated;
-    // Réinitialisation par un administrateur : les mots de passe d'application tombent aussi (comptes de service exceptés).
-    if (password !== undefined && !nextService) await users.unset(target._id, ['appPasswords']);
     try { updated = await users.update(target._id, set); } catch (e) { if (dup(e)) return reply.code(409).send({ error: 'username_taken' }); throw e; }
     // Droits, état ou mot de passe modifiés : les sessions existantes de la cible sont révoquées immédiatement.
     if (password !== undefined || rest.role !== undefined || rest.isActive !== undefined || rest.allowedModules !== undefined || rest.groupIds !== undefined || rest.serviceOnly !== undefined) { await revoke(target._id); if (password !== undefined || rest.isActive === false) await dropDevices(target._id); }
+    // Réinitialisation par un administrateur : les mots de passe d'application tombent aussi (comptes de service exceptés), une fois le
+    // nouveau mot de passe enregistré.
+    if (password !== undefined && !nextService) { await users.unset(target._id, ['appPasswords']); }
     app.groupResolver?.invalidate();
     audit(req, password !== undefined ? 'users.password_reset' : 'users.update', {
       target: { type: 'user', id: target._id },
@@ -126,9 +128,10 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
   app.post('/api/system/users/:id/reset-2fa', { ...admin, schema: { params: idParams } }, async (req, reply) => {
     const target = await users.findById(req.params.id);
     if (!target) return reply.code(404).send({ error: 'not_found' });
-    await users.update(target._id, { twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } });
-    await dropDevices(target._id);
+    // Sessions d'abord : un échec en cours de route ne laisse jamais le 2FA désactivé avec des sessions encore valides.
     await revoke(target._id);
+    await dropDevices(target._id);
+    await users.update(target._id, { twoFactor: { enabled: false, secretEncrypted: null, enabledAt: null, backupCodes: [], lastStep: -1 } });
     audit(req, 'users.2fa_reset', { target: { type: 'user', id: target._id }, meta: { email: target.email, hadTwoFactor: target.twoFactor?.enabled === true } });
     return { ok: true };
   });
@@ -149,9 +152,6 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
     if (!target) return reply.code(404).send({ error: 'not_found' });
     if (String(target._id) === String(req.currentUser._id)) return reply.code(409).send({ error: 'cannot_delete_self' });
     if (target.role === 'admin' && target.isActive !== false && (await users.countActiveAdmins()) <= 1) return reply.code(409).send({ error: 'last_admin' });
-    await users.remove(target._id);
-    await refreshTokens.deleteAllForUser(target._id);
-    await dropDevices(target._id);
     // Ressources du compte : instances et entrées du coffre passent à l'admin qui supprime (visibilité conservée, rien ne s'interrompt) ;
     // les bureaux, personnels, sont supprimés.
     const heir = req.currentUser._id;
@@ -160,6 +160,11 @@ export async function usersRoutes(app, { users, refreshTokens, trustedDevices, t
       credentials: (await ownership.vault?.reassignOwner(target._id, heir)) ?? 0,
       desktops: (await ownership.desktops?.removeAllForUser(target._id)) ?? 0,
     };
+    // Le compte disparaît en dernier : si une réaffectation échoue, la suppression peut être relancée.
+    await users.remove(target._id);
+    await refreshTokens.deleteAllForUser(target._id);
+    cut(target._id);
+    await dropDevices(target._id);
     audit(req, 'users.delete', { target: { type: 'user', id: target._id }, meta: { email: target.email, role: target.role, ...moved } });
     return { ok: true };
   });

@@ -197,3 +197,10 @@ test('dnsQuery : type hors liste blanche et noms invalides refusés avant toute 
   await assert.rejects(c.dnsQuery('x.lan', 'ANY'), (e) => e.code === 'INVALID_TARGET');
   for (const bad of ['', 'a b', 'x;rm -rf /', '$(id)', '-x.lan', 'a..b', 'a'.repeat(300), null]) await assert.rejects(c.dnsQuery(bad, 'A'), (e) => e.code === 'INVALID_TARGET', String(bad));
 });
+
+test('ping : soumis à la limite de concurrence globale', async () => {
+  let running = 0; let max = 0;
+  const c = createNetConnector({ maxConcurrency: 2, execFileImpl: (cmd, args, o, cb) => { running++; max = Math.max(max, running); setTimeout(() => { running--; cb(null, 'time=1 ms'); }, 10); } });
+  await Promise.all(Array.from({ length: 6 }, (_, i) => c.ping(`10.0.0.${i + 1}`)));
+  assert.equal(max, 2);
+});

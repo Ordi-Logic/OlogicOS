@@ -71,6 +71,19 @@ after(async () => {
 });
 
 const servers = [];
+test('arrêt : la base est fermée après les services qui écrivent dedans', opts, async () => {
+  const config = loadConfig({ MONGO_URI: URI, MONGO_DB: DB, JWT_SECRET: 'j'.repeat(40), MASTER_ENCRYPTION_KEY: 'ab'.repeat(32), LOG_LEVEL: 'silent', MODULES_DIR: dir, SCHEDULER_ENABLED: 'false' });
+  const app = await buildServer({ withDb: true, config });
+  await app.ready();
+  const order = [];
+  const closeConnectors = app.modules.connectors.close;
+  app.modules.connectors.close = async () => { order.push('connecteurs'); await closeConnectors(); };
+  const closeClient = MongoClient.prototype.close;
+  MongoClient.prototype.close = function close(...args) { order.push('mongo'); return closeClient.apply(this, args); };
+  try { await app.close(); } finally { MongoClient.prototype.close = closeClient; }
+  assert.deepEqual(order, ['connecteurs', 'mongo']);
+});
+
 async function boot(keyEnv = { MASTER_ENCRYPTION_KEY: 'ab'.repeat(32) }) {
   const config = loadConfig({
     MONGO_URI: URI, MONGO_DB: DB, JWT_SECRET: 'j'.repeat(40), ...keyEnv, LOG_LEVEL: 'silent',

@@ -258,6 +258,7 @@ export function makeHandle(info, driver) {
         },
       });
       r.stream.on('error', (e) => cut.destroy(e));
+      cut.once('close', () => r.stream.destroy()); // `pipe` ne ferme pas la source quand le consommateur abandonne
       return { stream: r.stream.pipe(cut), size: r.size };
     },
     async write(path, stream, { overwrite = false, size = null, signal } = {}) {

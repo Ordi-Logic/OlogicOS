@@ -2003,6 +2003,7 @@
       "setup_locked": "L'installation est déjà terminée.",
       "setup_token_required": "Jeton d'installation requis.",
       "mongo_unavailable": "MongoDB est injoignable.",
+      "email_taken": "Cette adresse e-mail est déjà utilisée par un autre compte.",
       "invalid_email": "Courriel invalide.",
       "generic": "Échec de l'initialisation.",
       "modules_busy": "Un lot de modules est en cours : patientez la fin du redémarrage.",

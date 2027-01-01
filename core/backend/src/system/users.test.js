@@ -154,3 +154,16 @@ test('suppression : instances et identifiants passent à l\'admin, bureaux suppr
   assert.equal(await repos.desktops.count(op), 0);
   await app.close();
 });
+
+test('suppression : une réaffectation en échec laisse le compte, la suppression est rejouable', async () => {
+  const { app, repos, call } = await setup();
+  const id = String((await repos.users.findByEmail('op@x.io'))._id);
+  const real = repos.instances?.reassignOwner;
+  repos.instances.reassignOwner = async () => { throw new Error('base indisponible'); };
+  assert.equal((await call('admin', 'DELETE', `/api/system/users/${id}`)).statusCode, 500);
+  assert.ok(await repos.users.findById(id), 'compte conservé');
+  repos.instances.reassignOwner = real ?? (async () => 0);
+  assert.equal((await call('admin', 'DELETE', `/api/system/users/${id}`)).statusCode, 200);
+  assert.equal(await repos.users.findById(id), null);
+  await app.close();
+});

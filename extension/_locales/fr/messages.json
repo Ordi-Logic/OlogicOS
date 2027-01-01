@@ -162,5 +162,6 @@
   },
   "error_CREDENTIAL_IN_USE": {
     "message": "Entrée liée à un équipement : modifiez-la dans le Coffre-fort."
-  }
+  },
+  "outdated": {"message": "Version $1 disponible : téléchargez-la depuis OlogicOS (Mon profil → Extension navigateur)."}
 }

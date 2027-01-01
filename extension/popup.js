@@ -114,6 +114,9 @@ async function start() {
   origin = pageOrigin(tab?.url);
   $('save-open').disabled = $('generate').disabled = !origin;
   const status = await api('status');
+  const { version } = ext.runtime.getManifest();
+  $('outdated').textContent = t('outdated', status.version ?? '');
+  $('outdated').hidden = !status.version || status.version === version;
   if (status.locked) { show('unlock'); $('totp').focus(); return; }
   show('main');
   await load();

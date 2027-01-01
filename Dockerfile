@@ -57,8 +57,10 @@ COPY --chown=ologicos:ologicos core/shared ./core/shared
 COPY --chown=ologicos:ologicos core/frontend ./core/frontend
 COPY --chown=ologicos:ologicos --from=builder /app/core/frontend/dist ./core/frontend/dist
 COPY --chown=ologicos:ologicos --from=builder /app/core/frontend/build-modules.json ./core/frontend/build-modules.json
+# Extension navigateur : le ZIP téléchargé depuis le profil est assemblé à la demande à partir de ces sources.
+COPY --chown=ologicos:ologicos extension ./extension
 # Identifiant de l'image : un build de modules fait pour une autre image est ignoré. Dérivé du contenu (même contenu = même identifiant).
-RUN find package.json package-lock.json core modules modules-homelab modules-pro modules-enterprise -type f -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-32 > /tmp/image-id \
+RUN find package.json package-lock.json core extension modules modules-homelab modules-pro modules-enterprise -type f -not -path '*/node_modules/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-32 > /tmp/image-id \
     && install -o ologicos -g ologicos -m 0644 /tmp/image-id /app/.image-id && rm /tmp/image-id \
     && mkdir -p /srv/ologicos/builds && chown -R ologicos:ologicos /srv/ologicos
 USER ologicos

@@ -3,6 +3,9 @@
 import {
   DEVICE_IDLE_MS, MAX_DEVICES, UNLOCK_MS, consumePairingCode, createDevice, findDevice, issuePairingCode, publicDevice,
 } from '../auth/extension-devices.js';
+import { TARGETS } from '../../../../extension/package.js';
+import { readProductVersion } from '../satellite/version.js';
+import { extensionArchive } from '../system/extension-archive.js';
 import { auditRow } from '../vault/audit.js';
 import { generatePassword } from '../vault/generators.js';
 import { urlMatches } from '../vault/urls.js';
@@ -46,6 +49,17 @@ export async function extensionRoutes(app, { vault, audit, devices, users }) {
     if (!enabled()) return refuse(reply, 403, 'EXTENSION_DISABLED');
     if (!usable(req.currentUser)) return refuse(reply, 403, 'forbidden');
     return issuePairingCode(devices, req.currentUser);
+  });
+
+  app.get('/api/auth/extension/download/:target', {
+    ...session, config: limit(10), schema: { params: { type: 'object', properties: { target: { type: 'string', enum: TARGETS } } } },
+  }, async (req, reply) => {
+    if (!enabled()) return refuse(reply, 403, 'EXTENSION_DISABLED');
+    if (!usable(req.currentUser)) return refuse(reply, 403, 'forbidden');
+    const version = readProductVersion();
+    const archive = await extensionArchive(req.params.target, version);
+    return reply.header('cache-control', 'no-store').type('application/zip')
+      .header('content-disposition', `attachment; filename="ologicos-extension-${req.params.target}-${version}.zip"`).send(archive);
   });
 
   const revoke = async (req, reply, userId) => {
@@ -98,7 +112,7 @@ export async function extensionRoutes(app, { vault, audit, devices, users }) {
   const usableEntries = async (user) => (await vault.list(user)).filter((e) => FILLABLE.includes(e.type) && e.canReveal);
 
   app.get('/api/extension/v1/status', device(), async (req) => ({
-    user: { email: req.currentUser.email }, locked: !unlocked(req),
+    user: { email: req.currentUser.email }, locked: !unlocked(req), version: readProductVersion(),
   }));
 
   app.post('/api/extension/v1/unlock', device(10, body({ totpCode: { type: 'string', maxLength: 16 } }, ['totpCode'])), async (req, reply) => {

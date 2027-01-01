@@ -6,7 +6,7 @@ const instances: Instance[] = ['a', 'b'].map((n) => ({
   id: n, moduleId: 'demo', name: `inst-${n}`, enabled: true, config: {}, status: 'ok',
   lastSeenAt: null, tags: [], createdAt: '', updatedAt: '',
 }));
-const manifest = { id: 'demo', name: 'Demo', ui: { widget: { supportsAggregate: true, variants: [{ id: 'top', defaultSize: { w: 6, h: 4 } }] } } };
+const manifest = { id: 'demo', name: 'Demo', ui: { widget: { supportsAggregate: true, variants: [{ id: 'top', defaultSize: { w: 6, h: 4 } }, { id: 'fleet', supportsAggregate: true }] } } };
 
 vi.mock('../../sdk/data', () => ({
   useInstances: () => ({ data: instances, isSuccess: true }),
@@ -60,6 +60,25 @@ describe('modèles de widget', () => {
     openSettings();
     fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), { target: { value: 'top' } });
     expect(stored()).toMatchObject({ variant: 'top', mode: 'single', displayMode: 'auto' });
+  });
+
+  it('modèle agrégeable : ajouté et conservé en vue agrégée', () => {
+    useDesktop.getState().hydrate([desk([])]);
+    render(<AddWidgetDialog onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), { target: { value: 'fleet' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Instance' }), { target: { value: '__all' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to desktop' }));
+    expect(stored()).toMatchObject({ mode: 'aggregate', variant: 'fleet' });
+  });
+
+  it('widget agrégé : un modèle agrégeable reste agrégé', () => {
+    const aggregate = entry({ mode: 'aggregate', displayMode: undefined, targetInstanceId: undefined });
+    const { rerender } = mount(aggregate);
+    openSettings();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), { target: { value: 'fleet' } });
+    expect(stored()).toMatchObject({ mode: 'aggregate', variant: 'fleet' });
+    rerender(<ModuleWidgetWrapper entry={stored()} editing={false} />);
+    expect(screen.getByTestId('demo-widget')).toHaveTextContent('aggregate:fleet');
   });
 
   it('modèle inconnu : rendu standard', () => {

@@ -345,6 +345,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "id": { "type": "string", "pattern": "^[a-z0-9-]{1,40}$" },
+                  "supportsAggregate": { "type": "boolean", "description": "Le modèle accepte aussi la vue agrégée (`instanceIds`). Exige `minCoreVersion` 0.56.0." },
                   "defaultSize": {
                     "type": "object",
                     "required": ["w", "h"],

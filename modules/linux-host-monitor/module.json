@@ -1,7 +1,7 @@
 {
   "id": "linux-host-monitor",
-  "version": "1.5.0",
-  "minCoreVersion": "0.36.0",
+  "version": "1.6.0",
+  "minCoreVersion": "0.56.0",
   "apiVersion": 1,
   "collections": [{ "name": "samples", "timeField": "ts" }],
   "name": "module.name",
@@ -291,7 +291,7 @@
     ]
   },
   "ui": {
-    "widget": {
+    "widget": { "variants": [{ "id": "updates", "defaultSize": { "w": 4, "h": 5 }, "minStackedHeight": 5, "supportsAggregate": true }],
       "supportsAggregate": false,
       "defaultMultiInstanceMode": "auto",
       "minStackedHeight": 3

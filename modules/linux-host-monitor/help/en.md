@@ -25,6 +25,8 @@ Host load, pending updates and required reboot.
 
 Actions are reserved for administrators and operators.
 
+Other widget model, **Fleet updates** (pick it in the “Model” list, when adding or from the gear): pending updates of the chosen hosts, most urgent first: security fixes, then required reboot.
+
 ## Configuration
 | Field | Purpose |
 | --- | --- |

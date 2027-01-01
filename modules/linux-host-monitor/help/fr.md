@@ -25,6 +25,8 @@ Charge de l'hôte, mises à jour en attente et redémarrage requis.
 
 Les actions sont réservées aux administrateurs et aux opérateurs.
 
+Autre modèle de widget, **Parc à mettre à jour** (à choisir dans la liste « Modèle », à l'ajout ou depuis l'engrenage) : les mises à jour en attente des hôtes choisis, les plus urgents en tête : correctifs de sécurité, puis redémarrage requis.
+
 ## Configuration
 | Champ | Rôle |
 | --- | --- |

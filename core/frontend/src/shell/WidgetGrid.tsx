@@ -115,8 +115,8 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
   const mod = candidates.find((m) => m.id === moduleId);
   const variants = mod?.manifest?.ui?.widget?.variants ?? [];
   const variant = variants.find((v) => v.id === variantId);
-  // La vue agrégée est propre au modèle standard.
-  const canAggregate = !variant && mod?.manifest?.ui?.widget?.supportsAggregate === true;
+  // Chaque modèle déclare sa propre vue agrégée ; le standard suit le manifeste.
+  const canAggregate = (variant ? variant.supportsAggregate : mod?.manifest?.ui?.widget?.supportsAggregate) === true;
   const canMulti = instances.length > 1;
   const effectiveInstance = instanceId ?? instances[0]?.id;
   const effectiveDisplay: DisplayMode = displayMode ?? mod?.manifest?.ui?.widget?.defaultMultiInstanceMode ?? 'auto';
@@ -135,7 +135,7 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
               moduleId, mode: 'single', displayMode: effectiveDisplay, ...chosen,
               includedInstanceIds: included.length === instances.length ? undefined : included,
             });
-          } else if (mode === 'aggregate') add({ moduleId, mode });
+          } else if (mode === 'aggregate') add({ moduleId, mode, ...chosen });
           else add({ moduleId, mode, instanceId: effectiveInstance, targetInstanceId: effectiveInstance, displayMode: 'single', ...chosen });
           onClose();
         }}>
@@ -161,7 +161,11 @@ export function AddWidgetDialog({ onClose }: { onClose: () => void }) {
             <label className="flex flex-col gap-1">
               <span className="hud-label">{t('widgets.variant')}</span>
               <select className={inputClass} value={variant?.id ?? ''} aria-label={t('widgets.variant')}
-                onChange={(e) => { setVariantId(e.target.value); if (e.target.value && mode === 'aggregate') setMode(canMulti ? 'multi' : 'single'); }}>
+                onChange={(e) => {
+                  setVariantId(e.target.value);
+                  const keeps = e.target.value ? variants.find((v) => v.id === e.target.value)?.supportsAggregate : mod?.manifest?.ui?.widget?.supportsAggregate;
+                  if (mode === 'aggregate' && !keeps) setMode(canMulti ? 'multi' : 'single');
+                }}>
                 <option value="">{t('widgets.variantDefault')}</option>
                 {variants.map((v) => <option key={v.id} value={v.id}>{tm(moduleId, `widgetVariants.${v.id}`, v.id)}</option>)}
               </select>

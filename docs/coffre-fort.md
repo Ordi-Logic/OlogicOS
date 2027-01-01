@@ -7,12 +7,27 @@ Application **Coffre-fort** du bureau (administrateurs et opérateurs).
 
 | Type | Contenu |
 |---|---|
-| `username_password` | utilisateur, mot de passe |
+| `username_password` | utilisateur, mot de passe, TOTP (facultatif) |
 | `ssh_key` | utilisateur, clé privée, clé publique, phrase secrète (facultative) |
 | `api_token` | jeton, secret de jeton (facultatif), nom d'en-tête (facultatif) |
 | `snmp_v3` | utilisateur, protocole et clé d'authentification, protocole et clé de chiffrement |
 | `certificate` | certificat PEM, clé privée PEM, phrase secrète (facultative) |
 | `secure_note` | texte libre (ex. URI MongoDB complète) |
+| `totp` | clé TOTP, compte et émetteur (facultatifs) |
+
+## TOTP
+
+La clé (`totpSecret`, Base32) est accompagnée de l'algorithme (SHA1, SHA256, SHA512), du nombre de chiffres (6 à 8) et de la
+période (5 à 300 s, 30 par défaut). Saisie à la main, par lien `otpauth://totp/…` ou par image de QR code (fichier ou collage,
+lue dans le navigateur, jamais envoyée). HOTP et l'export `otpauth-migration://` de Google Authenticator ne sont pas pris en charge.
+
+`POST /api/vault/credentials/:id/totp` renvoie le code courant, jamais la clé. **Toute personne qui peut utiliser l'entrée
+(Blind-Use compris) peut l'obtenir.** Chaque demande est auditée (`TOTP_CODE`), et sans journal aucun code n'est donné. Le
+réglage « code 2FA pour révéler » ne s'applique qu'à la révélation, qui montre la clé. L'interface ne renouvelle pas le code
+automatiquement.
+
+Sur `username_password`, le champ `totp` de l'API ajoute ou remplace (objet), retire (`null`) ou conserve (absent) le TOTP :
+une rotation du mot de passe ne l'efface pas. Les modules et les outils MCP n'utilisent pas le TOTP.
 
 ## Chiffrement
 
@@ -84,7 +99,7 @@ Un administrateur choisit une entrée `certificate` (`PUT /api/system/https { ce
 
 ## Révélation et audit
 
-`POST /api/vault/credentials/:id/reveal` est la seule route qui renvoie un secret. La ligne d'audit est écrite avant la
+`POST /api/vault/credentials/:id/reveal` est la seule route qui renvoie un secret enregistré (`…/totp` ne rend qu'un code éphémère). La ligne d'audit est écrite avant la
 réponse : si le journal est indisponible, rien n'est révélé. Le réglage *Paramètres système → Sécurité → Exiger un code 2FA
 pour révéler un secret du coffre-fort* (`security.requireTotpForVaultReveal`) ajoute un code TOTP.
 

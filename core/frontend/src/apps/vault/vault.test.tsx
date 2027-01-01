@@ -10,6 +10,7 @@ import { CredentialSlotsContext } from '../../components/credentials/useVaultBin
 import InstancesApp from '../InstancesApp';
 import VaultWindow from './VaultWindow';
 import type { Credential } from './api';
+import { parseOtpauth } from './otpauth';
 import type { Instance, Manifest } from '../../types';
 
 const apiFetch = vi.fn();
@@ -192,5 +193,37 @@ describe('InstancesApp — opérateur', () => {
     await userEvent.selectOptions(screen.getByLabelText('Identifiant du coffre pour Connexion'), 'c1');
     await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/instances/i1/vault-bindings', { method: 'PUT', json: { vaultBindings: { auth: 'c1' } } }));
+  });
+});
+
+const LINK = 'otpauth://totp/GitHub:me%40t?secret=gezd%20gnbv%20gy3t%20qojq&issuer=GitHub&digits=8';
+
+describe('TOTP', () => {
+  it('analyse un lien otpauth et refuse HOTP, migration et clé invalide', () => {
+    expect(parseOtpauth(LINK)).toEqual({ ok: true, fields: { totpSecret: 'GEZDGNBVGY3TQOJQ', totpAlgorithm: 'SHA1', totpDigits: '8', totpPeriod: '30', account: 'me@t', issuer: 'GitHub' } });
+    expect(parseOtpauth('otpauth://hotp/x?secret=GEZDGNBVGY3TQOJQ&counter=1')).toEqual({ ok: false, error: 'hotp' });
+    expect(parseOtpauth('otpauth-migration://offline?data=abc')).toEqual({ ok: false, error: 'migration' });
+    expect(parseOtpauth('otpauth://totp/x?secret=court')).toEqual({ ok: false, error: 'invalid' });
+  });
+
+  it('crée une entrée TOTP à partir d\'un lien', async () => {
+    withQuery(<VaultWindow />);
+    await userEvent.click(await screen.findByRole('button', { name: /Nouvel identifiant/ }));
+    await userEvent.selectOptions(screen.getByLabelText('Type'), 'totp');
+    await userEvent.type(screen.getByLabelText('Lien otpauth://'), LINK);
+    await userEvent.click(screen.getByRole('button', { name: 'Importer' }));
+    expect(screen.getByLabelText('Nom *')).toHaveValue('GitHub - me@t');
+    await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/vault/credentials', expect.objectContaining({ method: 'POST' })));
+    const body = apiFetch.mock.calls.find((c) => c[1]?.method === 'POST')![1].json;
+    expect(body).toMatchObject({ type: 'totp', secretPayload: { totpSecret: 'GEZDGNBVGY3TQOJQ', totpDigits: '8', account: 'me@t', issuer: 'GitHub' } });
+  });
+
+  it('affiche le code courant en Blind-Use', async () => {
+    creds = [cred({ type: 'totp', hasTotp: true, canReveal: false, canEdit: false })];
+    apiFetch.mockImplementation(async (p: string) => (p.endsWith('/totp') ? { code: '123456', period: 30, remaining: 20 } : creds));
+    withQuery(<VaultWindow />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Code TOTP' }));
+    expect(await screen.findByTestId('vault-totp-code')).toHaveTextContent('123456');
   });
 });

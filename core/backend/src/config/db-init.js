@@ -150,7 +150,7 @@ COLLECTIONS.system_vault_credentials = {
       required: ['id', 'label', 'type', 'encryptedPayload', 'accessControl', 'createdAt'],
       properties: {
         id: { bsonType: 'string' }, label: { bsonType: 'string' },
-        type: { enum: ['username_password', 'ssh_key', 'api_token', 'snmp_v3', 'certificate', 'secure_note'] },
+        type: { enum: ['username_password', 'ssh_key', 'api_token', 'snmp_v3', 'certificate', 'secure_note', 'totp'] },
         encryptedPayload: { bsonType: 'object', required: ['dek', 'data'] },
       },
     },

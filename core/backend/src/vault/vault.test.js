@@ -10,6 +10,7 @@ import { generatePassword, generateSshKeyPair } from './generators.js';
 import { hostsOf, targetsAllowed, isTargetRule } from './targets.js';
 import { slotErrors, applySlot } from './slots.js';
 import { accessOf, createVaultService } from './vaultService.js';
+import { base32Encode } from '../auth/totp.js';
 
 const K1 = 'a'.repeat(64); const K2 = 'b'.repeat(64);
 const crypto = createCrypto({ masterKey: K1 });
@@ -245,4 +246,37 @@ test('visibilité : entrée privée invisible aux autres, partagée utilisable e
   await assert.rejects(svc.update(other, mine.id, { visibility: 'private' }), (e) => e.statusCode === 403);
   await assert.rejects(svc.reveal(other, mine.id), (e) => e.statusCode === 403);
   assert.ok(!JSON.stringify(seen).includes(SECRET));
+});
+
+const service = () => createVaultService({ repo: createMemoryVaultRepo(), crypto, instances: { list: async () => [] }, registry: new Map() });
+const TOTP_SECRET = base32Encode(Buffer.from('12345678901234567890'));
+
+test('TOTP : clé normalisée, code en Blind-Use sans la clé, clé invalide refusée', async () => {
+  const vault = service();
+  const spaced = `${TOTP_SECRET.toLowerCase().replace(/(.{4})/g, '$1 ')}`;
+  const e = await vault.create(admin, { type: 'totp', label: 'GitHub', secretPayload: { totpSecret: spaced, account: 'me@t', totpDigits: '8' }, accessControl: { allowBlindUseForOperators: true } });
+  assert.equal(e.hasTotp, true);
+  assert.equal(e.usernamePreview, 'me@t');
+  assert.deepEqual(await vault.totpCode(op, e.id, 59_000), { code: '94287082', period: 30, remaining: 1 });
+  await assert.rejects(vault.reveal(op, e.id), /VAULT_FORBIDDEN/);
+  assert.equal((await vault.reveal(admin, e.id)).secretPayload.totpSecret, TOTP_SECRET);
+  await assert.rejects(vault.totpCode(viewer, e.id), /CREDENTIAL_NOT_FOUND/);
+  for (const totpSecret of ['court', 'A'.repeat(15), `${TOTP_SECRET}0`]) {
+    await assert.rejects(vault.create(admin, { type: 'totp', label: 'x', secretPayload: { totpSecret } }), /VAULT_INVALID/);
+  }
+});
+
+test('TOTP facultatif : ajouté sans le mot de passe, conservé à la rotation, retiré par null', async () => {
+  const vault = service();
+  const e = await vault.create(admin, { type: 'username_password', label: 'c', secretPayload: { username: 'u', password: 'p1' } });
+  assert.equal(e.hasTotp, false);
+  await assert.rejects(vault.totpCode(admin, e.id), /VAULT_NO_TOTP/);
+  assert.equal((await vault.update(admin, e.id, { totp: { totpSecret: TOTP_SECRET } })).hasTotp, true);
+  await vault.update(admin, e.id, { secretPayload: { username: 'u', password: 'p2' } });
+  assert.deepEqual((await vault.reveal(admin, e.id)).secretPayload, { username: 'u', password: 'p2', totpSecret: TOTP_SECRET });
+  assert.equal((await vault.totpCode(admin, e.id, 59_000)).code, '287082');
+  assert.equal((await vault.update(admin, e.id, { totp: null })).hasTotp, false);
+  assert.deepEqual((await vault.reveal(admin, e.id)).secretPayload, { username: 'u', password: 'p2' });
+  const note = await vault.create(admin, { type: 'secure_note', label: 'n', secretPayload: { content: 'c' } });
+  await assert.rejects(vault.update(admin, note.id, { totp: { totpSecret: TOTP_SECRET } }), /VAULT_INVALID/);
 });

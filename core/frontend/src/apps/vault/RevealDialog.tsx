@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../auth/session';
 import { Button, Modal, inputClass } from '../../components/ui';
-import { TYPE_FIELDS, copyText, vaultApi, type Credential } from './api';
+import { TOTP_FIELDS, TYPE_FIELDS, copyText, vaultApi, type Credential } from './api';
 
 /** Révélation d'une entrée. La valeur ne vit que dans l'état de ce composant : elle disparaît à la fermeture. */
 export function RevealDialog({ credential, onClose }: { credential: Credential; onClose: () => void }) {
@@ -40,7 +40,7 @@ export function RevealDialog({ credential, onClose }: { credential: Credential; 
             )}
           </>
         ) : (
-          TYPE_FIELDS[credential.type].filter((f) => payload[f.key]).map((f) => (
+          [...TYPE_FIELDS[credential.type], ...(credential.type === 'username_password' ? TOTP_FIELDS : [])].filter((f) => payload[f.key]).map((f) => (
             <div key={f.key} className="flex flex-col gap-1">
               <span className="hud-label">{t(`vault.fields.${f.key}`)}</span>
               <div className="flex items-start gap-2">

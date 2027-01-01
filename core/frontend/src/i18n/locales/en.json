@@ -2131,7 +2131,8 @@
       "api_token": "API token",
       "snmp_v3": "SNMPv3",
       "certificate": "Certificate",
-      "secure_note": "Secure note"
+      "secure_note": "Secure note",
+      "totp": "TOTP (one-time code)"
     },
     "fields": {
       "username": "Username",
@@ -2148,7 +2149,13 @@
       "privKey": "Privacy key",
       "certificatePem": "Certificate (PEM)",
       "privateKeyPem": "Private key (PEM)",
-      "content": "Content"
+      "content": "Content",
+      "account": "Account",
+      "issuer": "Issuer",
+      "totpSecret": "TOTP key (Base32)",
+      "totpAlgorithm": "TOTP algorithm",
+      "totpDigits": "Number of digits",
+      "totpPeriod": "Period (seconds)"
     },
     "charsets": {
       "lower": "a-z",
@@ -2228,7 +2235,9 @@
         "DELETE": "Deletion",
         "GENERATE": "Generation",
         "ATTACH": "Attachment",
-        "TEST": "Connection test"
+        "TEST": "Connection test",
+        "VISIBILITY_CHANGE": "Visibility change",
+        "TOTP_CODE": "TOTP code"
       }
     },
     "picker": {
@@ -2260,7 +2269,29 @@
       "VAULT_AUDIT_UNAVAILABLE": "The audit log is unavailable: the secret was not revealed.",
       "VAULT_TOTP_REQUIRED": "A two-factor code is required.",
       "VAULT_TOTP_INVALID": "Invalid two-factor code.",
-      "VAULT_TOTP_LOCKED": "Too many wrong codes. Try again later."
+      "VAULT_TOTP_LOCKED": "Too many wrong codes. Try again later.",
+      "VAULT_NO_TOTP": "This credential has no TOTP."
+    },
+    "totp": {
+      "optional": "TOTP (optional)",
+      "configured": "A TOTP is set up. Leave the key empty to keep it.",
+      "remove": "Remove the TOTP",
+      "link": "otpauth:// link",
+      "import": "Import",
+      "qr": "QR code image",
+      "qrHint": "You can also paste a screenshot here. The image is read in the browser and is never sent.",
+      "imported": "TOTP key imported.",
+      "invalid": "Invalid or unsupported TOTP link.",
+      "hotp": "Counter-based codes (HOTP) are not supported.",
+      "migration": "Google Authenticator exports are not supported: use the setup QR code of the service.",
+      "noQr": "No readable QR code in this image.",
+      "code": "TOTP code",
+      "title": "TOTP code for “{{label}}”",
+      "expiresIn_one": "Expires in {{count}} second",
+      "expiresIn_other": "Expires in {{count}} seconds",
+      "expired": "This code has expired.",
+      "audited": "Every code request is written to the audit log.",
+      "newCode": "New code"
     }
   },
   "sso": {

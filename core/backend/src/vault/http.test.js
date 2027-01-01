@@ -260,3 +260,26 @@ test('MCP core_get_module_schema : expose les emplacements d\'identifiants', asy
   const r = await call(key, 'core_get_module_schema', { moduleId: 'postgres-manager' });
   assert.deepEqual(r.value.credentialSlots.map((s) => [s.id, s.types]), [['auth', ['username_password']]]);
 });
+
+test('code TOTP : Blind-Use autorisé et audité, clé jamais renvoyée, 404 / 403 sinon', async () => {
+  const totpSecret = generateSecret();
+  const make = async (extra) => (await as(admin, 'POST', '/api/vault/credentials', { type: 'totp', label: 'otp', secretPayload: { totpSecret }, ...extra })).json();
+  const shared = await make({ accessControl: { allowBlindUseForOperators: true } });
+  const hidden = await make();
+  const r = await as(operator, 'POST', `/api/vault/credentials/${shared.id}/totp`);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.match(r.json().code, /^\d{6}$/);
+  assert.equal(r.headers['cache-control'], 'no-store');
+  assert.ok(!r.body.includes(totpSecret));
+  assert.equal((await as(operator, 'POST', `/api/vault/credentials/${hidden.id}/totp`)).statusCode, 404);
+  assert.equal((await as(viewer, 'POST', `/api/vault/credentials/${shared.id}/totp`)).statusCode, 403);
+  const rows = (await as(admin, 'GET', '/api/vault/audit?action=TOTP_CODE')).json();
+  assert.deepEqual(rows.map((x) => x.outcome).sort(), ['failure', 'success']);
+  const insert = repos.vaultAudit.insert;
+  repos.vaultAudit.insert = async () => { throw new Error('panne'); };
+  try {
+    const down = await as(operator, 'POST', `/api/vault/credentials/${shared.id}/totp`);
+    assert.equal(down.statusCode, 503);
+    assert.ok(!('code' in down.json()));
+  } finally { repos.vaultAudit.insert = insert; }
+});

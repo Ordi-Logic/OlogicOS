@@ -46,3 +46,9 @@ test('codes de secours : 8 uniques XXXX-XXXX, hash insensible à la casse et au 
   assert.equal(hashBackupCode(codes[0]), hashBackupCode(codes[0].toLowerCase().replace('-', '')));
   assert.equal(isBackupCodeShape('123456'), false);
 });
+
+test('HOTP : SHA-1, SHA-256 et SHA-512 sur 8 chiffres (vecteurs RFC 6238, T = 59 s)', () => {
+  const seed = (n) => Buffer.from('1234567890'.repeat(7).slice(0, n));
+  const cases = [['SHA1', 20, '94287082'], ['SHA256', 32, '46119246'], ['SHA512', 64, '90693936']];
+  for (const [algorithm, n, code] of cases) assert.equal(hotp(seed(n), 1, { algorithm, digits: 8 }), code, algorithm);
+});

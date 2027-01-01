@@ -30,13 +30,13 @@ export function base32Decode(str) {
 export const generateSecret = () => base32Encode(randomBytes(20));
 
 /** Code HOTP (RFC 4226) pour un compteur donné. */
-export function hotp(secretBuf, counter) {
+export function hotp(secretBuf, counter, { algorithm = 'SHA1', digits = DIGITS } = {}) {
   const msg = Buffer.alloc(8);
   msg.writeBigUInt64BE(BigInt(counter));
-  const h = createHmac('sha1', secretBuf).update(msg).digest();
+  const h = createHmac(algorithm.toLowerCase(), secretBuf).update(msg).digest();
   const off = h[h.length - 1] & 0x0f;
   const bin = ((h[off] & 0x7f) << 24) | (h[off + 1] << 16) | (h[off + 2] << 8) | h[off + 3];
-  return String(bin % 10 ** DIGITS).padStart(DIGITS, '0');
+  return String(bin % 10 ** digits).padStart(digits, '0');
 }
 
 export const totpAt = (secretB32, timeMs = Date.now()) => hotp(base32Decode(secretB32), Math.floor(timeMs / 1000 / STEP_S));

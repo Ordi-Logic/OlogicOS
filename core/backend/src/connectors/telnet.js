@@ -14,6 +14,7 @@ const asRegex = (p) => (p instanceof RegExp ? p : new RegExp(String(p).replace(/
  */
 export function createTelnetConnector({ defaultTimeoutMs = 10_000, maxBufferBytes = 1024 * 1024 } = {}) {
   const sessions = new Set();
+  const pending = new Set(); // connexions en cours : close() doit pouvoir les abandonner
 
   async function open(target) {
     assertHost(target?.host);
@@ -29,6 +30,9 @@ export function createTelnetConnector({ defaultTimeoutMs = 10_000, maxBufferByte
       let pendingCR = false;
 
       const connectTimer = setTimeout(() => { socket.destroy(); reject(new ConnectorError('TIMEOUT', 'connexion Telnet : délai dépassé')); }, target.connectTimeoutMs ?? defaultTimeoutMs);
+
+      const abandon = () => { clearTimeout(connectTimer); socket.destroy(); reject(new ConnectorError('CLOSED', 'connecteur Telnet fermé')); };
+      pending.add(abandon);
 
       const reply = (c, o) => socket.write(Buffer.from([IAC, c, o]));
       function negotiate(c, o) {
@@ -99,7 +103,7 @@ export function createTelnetConnector({ defaultTimeoutMs = 10_000, maxBufferByte
         close() { socket.destroy(); sessions.delete(session); },
       };
 
-      socket.once('connect', () => { clearTimeout(connectTimer); sessions.add(session); resolve(session); });
+      socket.once('connect', () => { pending.delete(abandon); clearTimeout(connectTimer); sessions.add(session); resolve(session); });
       socket.on('data', onData);
       socket.on('error', (e) => {
         closedErr = new ConnectorError(e.code === 'ECONNREFUSED' || e.code === 'ENOTFOUND' ? 'CONNECT' : 'CLOSED', `Telnet : ${e.code ?? e.message}`, { cause: e });
@@ -107,6 +111,7 @@ export function createTelnetConnector({ defaultTimeoutMs = 10_000, maxBufferByte
         if (!sessions.has(session)) reject(closedErr); else check();
       });
       socket.on('close', () => {
+        pending.delete(abandon);
         closedErr ??= new ConnectorError('CLOSED', 'connexion Telnet fermée par le pair');
         sessions.delete(session);
         check();
@@ -164,5 +169,5 @@ export function createTelnetConnector({ defaultTimeoutMs = 10_000, maxBufferByte
     }
   }
 
-  return { open, exec, async close() { for (const s of [...sessions]) s.close(); } };
+  return { open, exec, async close() { for (const abandon of [...pending]) abandon(); for (const s of [...sessions]) s.close(); } };
 }

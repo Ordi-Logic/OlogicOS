@@ -117,3 +117,22 @@ test('routes : URL hors liste refusée, chacun ne gère que ses appareils', asyn
   assert.equal(repo.subs.size, 0);
   await app.close();
 });
+
+test('aucun appareil atteint : nouvel essai après 30 s', async () => {
+  const repo = memoryRepo();
+  let t = 1_000_000; let down = true; let tries = 0;
+  const push = createPushService({
+    repo, crypto, now: () => t, users: { findById: async () => u('a') }, instances: { findById: async () => null },
+    send: async () => { tries++; if (down) throw Object.assign(new Error('x'), { statusCode: 500 }); },
+  });
+  await push.subscribe(u('a'), { endpoint: EP('a'), keys: KEYS });
+  const ev = { type: 'core.job.down', severity: 'warning' };
+  await push.onEvent(ev); await push.onEvent(ev);
+  assert.equal(tries, 1);
+  down = false; t += 31_000;
+  await push.onEvent(ev);
+  assert.equal(tries, 2);
+  t += 31_000;
+  await push.onEvent(ev);
+  assert.equal(tries, 2);
+});

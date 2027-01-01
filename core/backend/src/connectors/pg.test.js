@@ -294,3 +294,27 @@ test('pg : budget de connexions OUVERTES par compte — les pools inactifs d\'au
   assert.ok(open() <= 3);
   await c.close();
 });
+
+test('pg : connexion morte (le curseur ne confirme jamais sa fermeture) — l\'erreur réelle sort sans attendre le chien de garde', async () => {
+  const dead = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+  const f = mk({ script: (text) => (text === 'SELECT 1' ? { error: dead } : { rows: [{}] }) });
+  const base = f.cursorFactory;
+  f.cursorFactory = (...a) => Object.assign(base(...a), { close: () => {} });
+  const c = connector(f);
+  const started = Date.now();
+  assert.notEqual(await code(c.withPool(T, ({ query }) => query('SELECT 1', [], { timeoutMs: 20_000 }))), 'TIMEOUT');
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(f.made[0].destroyed, 1);
+  await c.close();
+});
+
+test('pg : fermeture du curseur sans réponse après lecture — les lignes sont rendues, la connexion détruite', async () => {
+  const f = mk();
+  const base = f.cursorFactory;
+  f.cursorFactory = (...a) => Object.assign(base(...a), { close: () => {} });
+  const c = connector(f);
+  const r = await c.withPool(T, ({ query }) => query('SELECT 1', [], { timeoutMs: 20_000 }));
+  assert.equal(r.rows.length, 1);
+  assert.equal(f.made[0].destroyed, 1);
+  await c.close();
+});

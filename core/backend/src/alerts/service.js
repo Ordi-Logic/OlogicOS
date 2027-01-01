@@ -25,6 +25,16 @@ export function createAlertPolicies({ instances, registry, getJobIntervalMs = as
     };
   };
 
+  // Écritures d'une même instance l'une après l'autre : chacune réécrit le dictionnaire entier.
+  const queues = new Map();
+  function serial(id, fn) {
+    const key = String(id);
+    const run = (queues.get(key) ?? Promise.resolve()).then(fn);
+    const tail = run.catch(() => {}).then(() => { if (queues.get(key) === tail) queues.delete(key); });
+    queues.set(key, tail);
+    return run;
+  }
+
   async function save(inst, alertPolicies) {
     await instances.update(inst._id, { set: { alertPolicies, updatedAt: new Date() }, unset: {} });
     onChange(String(inst._id));
@@ -35,23 +45,27 @@ export function createAlertPolicies({ instances, registry, getJobIntervalMs = as
     async get(id) { return view(await load(id)); },
     /** Remplace tout le dictionnaire (UI : enregistrer / tout activer / tout désactiver / réinitialiser). */
     async replace(id, input) {
-      const inst = await load(id);
-      const manifest = manifestOf(inst.moduleId);
-      if (!definitionsOf(manifest).length) throw httpError(400, 'Ce module ne déclare aucune alerte');
-      const { alertPolicies, errors } = validateAll(manifest, input);
-      if (errors.length) throw httpError(400, 'Politique invalide', errors);
-      return save(inst, alertPolicies);
+      return serial(id, async () => {
+        const inst = await load(id);
+        const manifest = manifestOf(inst.moduleId);
+        if (!definitionsOf(manifest).length) throw httpError(400, 'Ce module ne déclare aucune alerte');
+        const { alertPolicies, errors } = validateAll(manifest, input);
+        if (errors.length) throw httpError(400, 'Politique invalide', errors);
+        return save(inst, alertPolicies);
+      });
     },
     /** Fusionne UNE alerte (MCP) ; `moduleId` optionnel impose l'appartenance de l'instance au module. */
     async patchOne(id, eventKey, patch, { moduleId } = {}) {
-      const inst = await load(id);
-      if (moduleId && inst.moduleId !== moduleId) throw httpError(404, 'Instance introuvable');
-      const def = definitionFor(manifestOf(inst.moduleId), eventKey);
-      if (!def) throw httpError(404, 'Alerte inconnue pour ce module');
-      const { policy, errors } = validateOne(def, patch);
-      if (errors.length) throw httpError(400, 'Politique invalide', errors);
-      const next = { ...(inst.alertPolicies ?? {}), [eventKey]: { ...(inst.alertPolicies?.[eventKey] ?? {}), ...policy } };
-      return save(inst, next);
+      return serial(id, async () => {
+        const inst = await load(id);
+        if (moduleId && inst.moduleId !== moduleId) throw httpError(404, 'Instance introuvable');
+        const def = definitionFor(manifestOf(inst.moduleId), eventKey);
+        if (!def) throw httpError(404, 'Alerte inconnue pour ce module');
+        const { policy, errors } = validateOne(def, patch);
+        if (errors.length) throw httpError(400, 'Politique invalide', errors);
+        const next = { ...(inst.alertPolicies ?? {}), [eventKey]: { ...(inst.alertPolicies?.[eventKey] ?? {}), ...policy } };
+        return save(inst, next);
+      });
     },
     /** Politique effective pour incident-center : null si l'alerte n'est pas déclarée (passage direct). */
     async resolve(moduleId, instanceId, eventType) {

@@ -232,14 +232,38 @@ export function createVaultService({ repo, crypto, instances, registry, hooks = 
     return result;
   }
 
-  /** Nouveau secret : vérifié contre toutes les instances liées AVANT d'écrire, puis champs publics recopiés dans leur config. */
+  /**
+   * Nouveau secret : vérifié contre toutes les instances liées AVANT d'écrire, puis champs publics recopiés dans leur config.
+   * Tout ou rien (MongoDB autonome : pas de transaction) : si une écriture échoue, l'entrée et les instances déjà modifiées sont restaurées.
+   */
   async function writeSecret(entry, set, payload, linked) {
-    const plans = linked.map((inst) => ({ inst, config: publicFieldsFor(inst, entry, payload) }));
-    const saved = await repo.update(entry.id, { ...set, encryptedPayload: seal(crypto, entry.id, entry.type, payload), usernamePreview: usernamePreviewOf(entry.type, payload), hasTotp: hasTotpOf(entry.type, payload) });
-    for (const p of plans) {
-      const patch = { updatedAt: set.updatedAt };
-      for (const [k, v] of Object.entries(p.config)) patch[`config.${k}`] = v;
-      await instances.update(p.inst._id, { set: patch, unset: {} });
+    // Valeurs actuelles relevées avant toute écriture.
+    const plans = linked.map((inst) => {
+      const config = publicFieldsFor(inst, entry, payload);
+      const had = Object.keys(config).filter((k) => inst.config?.[k] !== undefined);
+      return {
+        inst, config,
+        restore: Object.fromEntries(had.map((k) => [`config.${k}`, structuredClone(inst.config[k])])),
+        drop: Object.fromEntries(Object.keys(config).filter((k) => !had.includes(k)).map((k) => [`config.${k}`, ''])),
+      };
+    });
+    const change = { ...set, encryptedPayload: seal(crypto, entry.id, entry.type, payload), usernamePreview: usernamePreviewOf(entry.type, payload), hasTotp: hasTotpOf(entry.type, payload) };
+    const previous = Object.fromEntries(Object.keys(change).map((k) => [k, structuredClone(entry[k] ?? null)]));
+    const saved = await repo.update(entry.id, change);
+    const touched = [];
+    try {
+      for (const p of plans) {
+        const patch = { updatedAt: set.updatedAt };
+        for (const [k, v] of Object.entries(p.config)) patch[`config.${k}`] = v;
+        touched.push(p); // l'écriture en échec a pu s'appliquer en partie : elle est restaurée aussi
+        await instances.update(p.inst._id, { set: patch, unset: {} });
+      }
+    } catch (e) {
+      const undo = [() => repo.update(entry.id, previous), ...touched.map((p) => () => instances.update(p.inst._id, { set: p.restore, unset: p.drop }))];
+      for (const fn of undo) {
+        try { await fn(); } catch (err) { log.error?.({ credential: entry.id, err: err.message }, 'Coffre : rotation annulée incomplètement, à vérifier'); }
+      }
+      throw e;
     }
     return saved;
   }

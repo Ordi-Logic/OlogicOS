@@ -1,7 +1,8 @@
 /**
  * Coordinateur de cluster (maître). Surveille les nœuds (satellites) qui portent des instances en placement multi-nœuds.
  *  - `failover` : un seul nœud actif (`satelliteId`). Si le nœud actif reste hors ligne plus de `graceSeconds`, le nœud suivant en ligne
- *    (ordre de priorité) est promu : l'ancien est libéré (`hooks.moved`) AVANT l'écriture, jamais deux nœuds actifs. `failback` : retour
+ *    (ordre de priorité) est promu et l'ancien libéré (`hooks.moved`). Un satellite coupé ne reçoit cet ordre qu'à sa reconnexion et continue de servir
+ *    d'ici là : deux nœuds peuvent alors être actifs (pas de fencing). `failback` : retour
  *    au nœud prioritaire une fois celui-ci stable en ligne pendant `graceSeconds`.
  *  - `replicated` : tous les nœuds en ligne exécutent ; `satelliteId` suit le premier nœud en ligne (cible des relais de contrôle).
  * Le maître (nœud `null`) est toujours en ligne. Décision prise sur un balayage périodique (`tick`) : idempotent, sans minuteur par instance.
@@ -22,9 +23,12 @@ export function createClusterCoordinator({ instancesRepo, isOnline, bus, hooks =
 
   async function move(inst, from, to, reason) {
     const id = String(inst._id);
-    // Libération confirmée avant promotion : l'ancien nœud (s'il répond) ferme ses écouteurs et connexions.
-    if (from !== null) await Promise.resolve(hooks.moved?.(inst.moduleId, id, { satelliteId: from })).catch(() => {});
+    const release = () => Promise.resolve(hooks.moved?.(inst.moduleId, id, { satelliteId: from })).catch(() => {});
+    // Satellite : libéré avant la promotion (tant qu'il en est encore propriétaire, il peut écrire ses dernières statistiques). S'il est
+    // hors ligne, il le sera à sa reconnexion (satellites/reconcile.js). Maître : libéré après l'écriture, son job ne rouvrira rien.
+    if (from !== null) await release();
     await instancesRepo.update(id, { set: { satelliteId: to, updatedAt: new Date() }, unset: {} });
+    if (from === null) await release();
     await hooks.changed?.(id);
     const nm = await names().catch(() => ({}));
     bus.emit({ type: 'core.cluster.failover', severity: 'warning', moduleId: inst.moduleId, instanceId: id, persist: true, payload: { from: label(from), to: label(to), fromName: nm[label(from)] ?? null, toName: nm[label(to)] ?? null, reason } });

@@ -219,9 +219,22 @@ function addRouteModule(dir, id) {
   return { mcp: { where: async (a, c) => ({ where: where(), instance: c.instance }) } };
 }`);
 }
+/** Serveur factice en failover : le job « ouvre l'écoute » sur son nœud, les hooks de cycle de vie la ferment. */
+function addHaModule(dir, id) {
+  mkdirSync(path.join(dir, id, 'backend'), { recursive: true });
+  const m = demoManifest(id, { satellite: { placement: { modes: ['failover'] } } }); m.mcp = { tools: [] }; m.collections = [];
+  writeFileSync(path.join(dir, id, 'module.json'), JSON.stringify(m));
+  writeFileSync(path.join(dir, id, 'backend', 'index.js'), `export async function register(ctx) {
+  const open = new Map(); (globalThis.__ha ??= []).push(open);
+  const close = async (x) => { open.delete(String(x)); };
+  return { jobs: { collect: async (i) => { open.set(String(i._id ?? i.id), String(i.satelliteId ?? 'master')); return { status: 'ok' }; } }, onInstanceDisabled: close, onInstanceRemoved: close };
+}`);
+}
+/** Nœuds qui écoutent encore pour cette instance. */
+const listening = (id) => (globalThis.__ha ?? []).map((m) => m.get(id)).filter(Boolean).sort();
 const until = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
 
-async function setup({ real = [] } = {}) {
+async function setup({ real = [], cluster } = {}) {
   const dirs = [mkdtempSync(path.join(os.tmpdir(), 'mods-')), mkdtempSync(path.join(os.tmpdir(), 'sat-'))];
   const [modulesDir, dataDir] = dirs;
   addModule(modulesDir, 'demo-sat', { satellite: { bodyInstanceRoutes: ['/probe'] } });
@@ -232,10 +245,11 @@ async function setup({ real = [] } = {}) {
   addRealtimeModule(modulesDir, 'demo-rt');
   addFanoutModule(modulesDir, 'demo-fan');
   addRouteModule(modulesDir, 'demo-route');
+  addHaModule(modulesDir, 'demo-ha');
   for (const m of real) cpSync(moduleDir(m), path.join(modulesDir, m), { recursive: true });
   const repos = memoryRepos();
   await repos.users.create({ email: 'admin@x.io', passwordHash: await hashPassword('correct-horse'), role: 'admin' });
-  const config = loadConfig({ OLOGICOS_SATELLITE_PORT: '0', JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: modulesDir });
+  const config = { ...loadConfig({ OLOGICOS_SATELLITE_PORT: '0', JWT_SECRET: 'x'.repeat(40), LOG_LEVEL: 'silent', MODULES_DIR: modulesDir }), ...(cluster ? { clusterOptions: cluster } : {}) };
   const db = fakeDb();
   const app = await buildServer({ withDb: false, repos, config, db, crypto: createCrypto({ masterKey: 'e'.repeat(64) }) });
   const token = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'admin@x.io', password: 'correct-horse' } })).json().accessToken;
@@ -729,4 +743,106 @@ test('identification pontée (users:*, instances:manage) : le maître vérifie, 
   let last;
   for (let i = 0; i < 12; i++) last = await app.modules.toolRuntime.callTool(who, 'demo_users_who', { instanceId: inst.json().id, ok, other, password: 'portail-secret', otherInstance: foreign.id });
   assert.ok(last.value.verifyBad.error === 'RATE_LIMITED' || last.value.verifyBad.ok === false);
+});
+
+/** Cluster de test : horloge pilotée, satellites réels que l'on coupe et rebranche sans arrêter leur processus. */
+async function haWorld(t, { started = true } = {}) {
+  globalThis.__ha = [];
+  let now = Date.now();
+  const w = await setup({ cluster: { intervalMs: 20, clock: () => now } });
+  const sats = [];
+  t.after(async () => { for (const s of sats) await s.stop(); await w.app.close(); w.cleanup(); });
+  await w.call('POST', '/api/system/license/activate', { key: mint('enterprise') });
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (started) now += 70_000; // au-delà de l'attente de démarrage du coordinateur
+  return Object.assign(w, {
+    pause,
+    async satellite(name) {
+      const { satellite, enrollToken } = (await w.call('POST', '/api/system/satellites', { name })).json();
+      const dataDir = mkdtempSync(path.join(os.tmpdir(), 'sat-ha-'));
+      const s = createSatellite({ masterUrl: w.url, masterFingerprint: w.fingerprint, enrollToken, dataDir, log: { info() {}, warn() {} }, env: { ...process.env, LOG_LEVEL: 'silent' }, modulesDir: w.modulesDir, heartbeatMs: 200 });
+      sats.push(s); t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+      s.agent.start(); assert.ok(await until(() => s.agent.status.connected));
+      return { id: satellite.id, agent: s.agent };
+    },
+    async create(name, extra) {
+      const r = await w.call('POST', '/api/instances', { moduleId: 'demo-ha', name, config, ...extra });
+      assert.equal(r.statusCode, 201, r.body); return r.json().id;
+    },
+    run: (id) => w.app.modules.scheduler.runNow('demo-ha', 'collect', id),
+    active: async (id) => (await w.call('GET', `/api/instances/${id}`)).json().satelliteId,
+    /** Laisse le coordinateur observer l'état, puis fait passer son délai (grâce et attente de démarrage). */
+    async elapse(seconds = 70) { await pause(150); now += seconds * 1000; await pause(150); },
+    async reconnect(sat) { sat.agent.start(); assert.ok(await until(() => sat.agent.status.connected)); },
+  });
+}
+const failover = (nodes, extra = {}) => ({ placement: { mode: 'failover', nodes, graceSeconds: 5, ...extra } });
+
+test('cluster : un satellite coupé puis rebranché libère l\'instance promue ailleurs', async (t) => {
+  const w = await haWorld(t);
+  const a = await w.satellite('A'); const b = await w.satellite('B');
+  const id = await w.create('x', failover([a.id, b.id]));
+  await w.run(id);
+  a.agent.stop(); await w.elapse();
+  assert.equal(await w.active(id), b.id);
+  await w.run(id);
+  await w.reconnect(a);
+  assert.ok(await until(() => listening(id).length === 1), String(listening(id)));
+  assert.deepEqual(listening(id), [b.id]);
+});
+
+test('cluster : failback depuis le maître — le maître libère son écoute', async (t) => {
+  const w = await haWorld(t);
+  const a = await w.satellite('A'); a.agent.stop(); await w.pause(200);
+  const id = await w.create('y', failover([a.id, null], { failback: true }));
+  await w.run(id);
+  assert.deepEqual(listening(id), ['master']);
+  await w.reconnect(a); await w.elapse(); await w.elapse();
+  assert.equal(await w.active(id), a.id);
+  await w.run(id);
+  assert.deepEqual(listening(id), [a.id]);
+});
+
+test('déplacement du maître vers un satellite : le maître libère son écoute', async (t) => {
+  const w = await haWorld(t);
+  const a = await w.satellite('A');
+  const id = await w.create('z');
+  await w.run(id);
+  await w.call('PATCH', `/api/instances/${id}`, { satelliteId: a.id });
+  await w.run(id);
+  assert.deepEqual(listening(id), [a.id]);
+});
+
+for (const op of ['désactivée', 'supprimée']) {
+  test(`instance ${op} pendant la coupure : libérée au retour du satellite`, async (t) => {
+    const w = await haWorld(t);
+    const a = await w.satellite('A');
+    const id = await w.create('d', { satelliteId: a.id });
+    await w.run(id);
+    a.agent.stop(); await w.pause(200);
+    const r = op === 'supprimée' ? await w.call('DELETE', `/api/instances/${id}`) : await w.call('PATCH', `/api/instances/${id}`, { enabled: false });
+    assert.ok(r.statusCode < 300, r.body);
+    await w.reconnect(a);
+    assert.ok(await until(() => listening(id).length === 0), String(listening(id)));
+  });
+}
+
+test('satellite retiré avec détachement : il libère ses instances avant de partir', async (t) => {
+  const w = await haWorld(t);
+  const a = await w.satellite('A');
+  const id = await w.create('r', { satelliteId: a.id });
+  await w.run(id);
+  assert.equal((await w.call('DELETE', `/api/system/satellites/${a.id}?detach=true`)).statusCode, 204);
+  assert.ok(await until(() => listening(id).length === 0), String(listening(id)));
+});
+
+test('démarrage du maître : aucun basculement avant 60 s, le temps que les satellites se reconnectent', async (t) => {
+  const w = await haWorld(t, { started: false });
+  const a = await w.satellite('A'); const b = await w.satellite('B');
+  const id = await w.create('w', failover([a.id, b.id]));
+  a.agent.stop();
+  await w.elapse(20); await w.elapse(20);
+  assert.equal(await w.active(id), a.id);
+  await w.elapse(30); await w.elapse(10);
+  assert.equal(await w.active(id), b.id);
 });

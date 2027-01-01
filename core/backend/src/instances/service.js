@@ -365,6 +365,7 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       if (patch.placement !== undefined || patch.satelliteId !== undefined) await assertConsumersCovered(inst, nextNodes);
     }
     const disabling = patch.enabled === false && inst.enabled !== false; // lu avant l'écriture
+    const ranOn = executionNodes(inst); // lu avant l'écriture, comme `disabling`
     const updated = await instances.update(inst._id, { set, unset }).catch(nameTaken(set.name ?? inst.name));
     await hooks.changed?.(String(inst._id));
     if (disabling) {
@@ -372,6 +373,9 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
     }
     const released = new Set(leftNodes);
     if (movedTo !== undefined && inst.satelliteId && !executionNodes(updated).includes(String(inst.satelliteId))) released.add(String(inst.satelliteId));
+    // Nœuds qui exécutaient l'instance et ne l'exécutent plus, maître (`null`) compris.
+    const running = executionNodes(updated);
+    for (const n of ranOn) if (!running.includes(n)) released.add(n);
     for (const n of released) await hooks.moved?.(inst.moduleId, String(inst._id), { satelliteId: n });
     return toPublic(updated);
   }
@@ -389,7 +393,10 @@ export function createInstancesService({ instances, crypto, registry, hooks = {}
       const set = { updatedAt: new Date() }; const unset = {};
       if (inst.placement && rest.length >= 2) { set.placement = { ...inst.placement, nodes: rest }; set.satelliteId = pickActive(rest, isNodeOnline); }
       else { unset.placement = ''; unset.placementState = ''; set.satelliteId = rest[0] ?? null; }
+      const ran = executionNodes(inst).includes(id);
       await instances.update(inst._id, { set, unset });
+      // Le satellite retiré ferme ses écouteurs avant que sa session soit coupée.
+      if (ran) await hooks.moved?.(inst.moduleId, String(inst._id), { satelliteId: id });
       await hooks.changed?.(String(inst._id));
       count++;
     }

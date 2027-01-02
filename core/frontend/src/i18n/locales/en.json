@@ -97,6 +97,7 @@
     "loading": "Loading…",
     "retry": "Retry",
     "staleSince": "Data as of {{time}}",
+    "errorDetails": "Technical details",
     "actionDone": "Done",
     "actionFailed": "The action failed ({{code}})",
     "none": "None",

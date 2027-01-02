@@ -8,7 +8,8 @@ function Single({ instanceId, compact }: { instanceId: string; compact?: boolean
   const { t } = useTranslation('mod:linux-host-monitor');
   const { data = [] } = useInstances('linux-host-monitor');
   const inst = data.find((i) => i.id === instanceId);
-  const { snapshot: s, updates, status } = useHost(instanceId);
+  const { snapshot: raw, updates, status } = useHost(instanceId);
+  const s = raw?.os ? raw : null;
   const main = s?.disks[0];
   return (
     <div className="flex h-full flex-col gap-2 p-3" data-testid="lhm-widget">

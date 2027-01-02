@@ -6,6 +6,7 @@ import { getModuleUi, hasHelp } from '../../registry';
 import { useWindows, type WinState } from '../../store/windows';
 import { ModuleHelp } from '../help/ModuleHelp';
 import { resolveWindow } from '../windowContent';
+import { ErrorDetails } from '../../components/ErrorDetails';
 
 const InstancesApp = lazy(() => import('../../apps/InstancesApp'));
 const headerButton = 'grid h-11 w-11 place-items-center rounded-md text-hud-muted hover:text-hud-primary';
@@ -33,7 +34,7 @@ export function PocketWindow({ win, active }: { win: WinState; active: boolean }
         <div className="relative flex min-h-0 flex-1 flex-col">
           {ui && help && <ModuleHelp ui={ui} onClose={() => setHelp(false)} className="absolute inset-0" />}
           <div className="pocket-content min-h-0 flex-1 overflow-auto">
-            <ErrorBoundary resetKey={`${win.id}:${config}`} moduleId={win.moduleId} fallback={(err) => <p role="alert" className="p-4 text-sm text-hud-danger">{t('widgets.loadError')} {err.message}</p>}>
+            <ErrorBoundary resetKey={`${win.id}:${config}`} moduleId={win.moduleId} fallback={(err) => <div role="alert" className="p-4 text-sm text-hud-danger">{t('widgets.loadError')}<ErrorDetails error={err} /></div>}>
               <Suspense fallback={<p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>}>
                 {/* La configuration recouvre le module sans le démonter. */}
                 {config && win.moduleId && <InstancesApp initialModuleId={win.moduleId} />}

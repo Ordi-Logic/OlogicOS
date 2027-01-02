@@ -37,6 +37,7 @@ export type { VaultBindings } from '../components/credentials/useVaultBindings';
 export { useIntegrationOptions } from '../apps/system/integrationsApi';
 export type { IntegrationOption, IntegrationCategory } from '../apps/system/integrationsApi';
 export { HudPanel, StatusDot, Button, IconButton, Modal, inputClass } from '../components/ui';
+export { useConfirm, type ConfirmOptions, type PromptOptions } from '../components/confirm';
 import { useAuth } from '../auth/session';
 /** Vrai si l'utilisateur connecté a l'un des rôles donnés (l'autorisation réelle reste appliquée par le serveur). */
 export const useAuthRole = (roles: string[]) => useAuth((s) => !!s.user && roles.includes(s.user.role));

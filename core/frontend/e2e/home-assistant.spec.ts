@@ -196,12 +196,12 @@ test('home-assistant : widget temps réel, espace de travail, épinglage, scène
     await ws.getByRole('button', { name: 'Lancer Soirée' }).click();
     await expect(ws.getByText('« Soirée » lancé.')).toBeVisible();
     await expect.poll(() => ha.world.calls.some((c) => c.domain === 'scene' && c.service === 'turn_on' && c.entity === 'scene.soiree')).toBe(true);
-    page.once('dialog', (dlg) => void dlg.dismiss());
     await ws.getByRole('button', { name: 'Lancer Sauvegarde nocturne' }).click();
+    await page.getByRole('button', { name: 'Annuler' }).click();
     await page.waitForTimeout(300);
     expect(ha.world.calls.some((c) => c.domain === 'script')).toBe(false); // refusé : rien n'est exécuté
-    page.once('dialog', (dlg) => void dlg.accept());
     await ws.getByRole('button', { name: 'Lancer Sauvegarde nocturne' }).click();
+    await page.getByTestId('confirm-ok').click();
     await expect.poll(() => ha.world.calls.some((c) => c.domain === 'script' && c.service === 'turn_on' && c.entity === 'script.backup')).toBe(true);
 
     // Caméras & sécurité : alerte de fuite active, vignette servie par le proxy backend (le jeton ne sort jamais).

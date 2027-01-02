@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { apiFetch, Button, inputClass, Modal } from '@ologicos/sdk';
+import { apiFetch, Button, inputClass, Modal, useConfirm } from '@ologicos/sdk';
 import { API, errCode, text, useActions, type AppDetail, type AppEntry } from './api';
 import { Alert, Badge, Field, useErrText, useT } from './common';
 import { exportDoc, importDoc, toDoc } from './editor/model';
@@ -28,6 +28,7 @@ function StartDialog({ apps, onBlank, onCopy, onClose, pending }: { apps: AppEnt
 }
 
 export function RecipesTab({ apps, onNew, onEdit, onDuplicate, duplicating }: { apps: AppEntry[]; onNew: () => void; onEdit: (id: string) => void; onDuplicate: (id: string) => void; duplicating: boolean }) {
+  const { confirm, dialog } = useConfirm();
   const { t, i18n } = useT(); const errText = useErrText();
   const { remove, save } = useActions();
   const [start, setStart] = useState(false);
@@ -68,13 +69,14 @@ export function RecipesTab({ apps, onNew, onEdit, onDuplicate, duplicating }: { 
                 <Button onClick={() => onEdit(a.id)}>{t('card.edit')}</Button>
                 <Button disabled={duplicating} onClick={() => onDuplicate(a.id)}>{t('card.duplicate')}</Button>
                 <Button onClick={() => void doExport(a)}>{t('recipes.export')}</Button>
-                <Button variant="danger" disabled={remove.isPending} onClick={() => { if (window.confirm(t('recipes.confirmDelete', { name }))) remove.mutate(a.id); }}>{t('recipes.delete')}</Button>
+                <Button variant="danger" disabled={remove.isPending} onClick={() => void confirm({ message: t('recipes.confirmDelete', { name }), confirmLabel: t('recipes.delete'), danger: true }).then((ok) => { if (ok) remove.mutate(a.id); })}>{t('recipes.delete')}</Button>
               </li>
             );
           })}
         </ul>
       )}
       {start && <StartDialog apps={apps} pending={duplicating} onClose={() => setStart(false)} onBlank={() => { setStart(false); onNew(); }} onCopy={(id) => { setStart(false); onDuplicate(id); }} />}
+      {dialog}
     </div>
   );
 }

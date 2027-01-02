@@ -26,7 +26,7 @@ const coreTool = (name, description, properties, required = [], { readOnly = tru
 export const CORE_TOOLS = [
   coreTool('ologicos_list_modules', 'Liste les modules installés, leur état et leurs outils.', {}),
   coreTool('ologicos_list_instances', 'Liste les instances configurées (id, module, nom, état). Filtrable par module.', { moduleId: { type: 'string' } }),
-  coreTool('ologicos_get_instance_status', 'État détaillé d\'une instance : statut, jobs planifiés et derniers événements.', { instanceId: { type: 'string' } }, ['instanceId']),
+  coreTool('ologicos_get_instance_status', 'État détaillé d\'une instance : statut, jobs planifiés et derniers événements.', { instanceId: { type: 'string', description: 'id, nom exact ou hostname (voir ologicos_list_instances) ; ne jamais inventer' } }, ['instanceId']),
   coreTool('core_get_scheduler_health', 'Santé du planificateur : file d\'attente, durée moyenne par module/instance, instances en circuit breaker (backoff), connexions actives des pools REST/SSH/SNMP. Sert à identifier quel module ralentit le système.', {}),
   coreTool('core_get_performance', 'Performance du moteur : lag de la boucle d\'événements, mémoire heap/RSS, CPU, workers du planificateur, file, circuit breakers, limites par protocole. Admin / clé à accès complet.', {}),
   coreTool('ologicos_get_recent_events', 'Derniers événements du journal (alertes, pannes, récupérations).', {
@@ -377,6 +377,24 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     return hits.length === 1 ? String(hits[0].id) : value;
   }
 
+  /**
+   * Suite d'un « instance introuvable » : les identifiants réellement utilisables (instances visibles seulement), pour que
+   * l'appelant n'en invente pas un autre. Liste bornée pour tenir dans un message d'erreur.
+   */
+  async function instanceHint(principal, moduleId = null) {
+    const list = (await service.list({ moduleId: moduleId ?? undefined })).filter((i) => canAccessModule(principal, i.moduleId) && seesInstance(principal, i));
+    if (!list.length) return ' — aucune instance accessible : ne pas inventer d\'identifiant';
+    const shown = [];
+    let size = 0;
+    for (const i of list) {
+      const entry = JSON.stringify({ instanceId: String(i.id), name: String(i.name).slice(0, 60), ...(moduleId ? {} : { moduleId: i.moduleId }) });
+      if (shown.length === 10 || size + entry.length > 360) break;
+      shown.push(entry); size += entry.length + 1;
+    }
+    const more = list.length > shown.length ? ' (liste complète : ologicos_list_instances)' : '';
+    return ` — instances disponibles : ${shown.join(' ')}${more}`;
+  }
+
   // Vue publique (secrets masqués, rien de déchiffré) pour les outils du cœur.
   async function publicInstanceFor(principal, instanceId) {
     let inst;
@@ -565,7 +583,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       }
       case 'ologicos_get_instance_status': {
         const inst = await publicInstanceByRef(principal, args.instanceId);
-        if (!inst) return err('instance introuvable');
+        if (!inst) return err(`instance introuvable${await instanceHint(principal)}`);
         const [jobs, events] = await Promise.all([
           repos.jobs?.list({ instanceId: inst.id }) ?? [],
           repos.events?.list({ instanceId: inst.id, limit: 5 }) ?? [],
@@ -844,7 +862,7 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
       if (id !== instanceId) instance = await instanceFor(principal, id, tool.moduleId);
     }
     if (!tool.noInstance) {
-      if (!instance) return err(`instance introuvable pour le module ${tool.moduleId} : ${instanceId}`);
+      if (!instance) return err(`instance introuvable pour le module ${tool.moduleId} : ${String(instanceId).slice(0, 80)}${await instanceHint(principal, tool.moduleId)}`);
       if (!instance.enabled) return err('instance désactivée');
     }
     if (tool.entry.status !== 'loaded') return err('module indisponible');
@@ -866,12 +884,16 @@ export function createToolRuntime({ registry, service, repos, bus, config, log, 
     const ac = new AbortController();
     const onAbort = () => ac.abort();
     signal?.addEventListener('abort', onAbort, { once: true });
+    // Appel au nom d'un utilisateur non admin : les outils qui agrègent plusieurs instances se limitent à celles-ci.
+    const visibleInstanceIds = principal.userId && principal.role !== 'admin'
+      ? (await service.list({})).filter((i) => seesInstance(principal, i)).map((i) => String(i.id))
+      : null;
     const timeoutMs = Math.max(config.mcpToolTimeoutMs, tool.timeoutMs);
     let timer; let onCancel; let outcome = 'ok'; let result;
     try {
       if (signal?.aborted) throw new Error('appel annulé');
       result = await Promise.race([
-        invoke(tool.entry, tool.handler, rest, { instance, satelliteId: routedTo, signal: ac.signal, timeoutMs, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null, ...(principal.userId ? { userId: principal.userId } : {}) } }),
+        invoke(tool.entry, tool.handler, rest, { instance, satelliteId: routedTo, signal: ac.signal, timeoutMs, principal: { modules: principal.modules, readOnly: principal.readOnly === true, role: principal.role ?? null, ...(principal.userId ? { userId: principal.userId } : {}), ...(visibleInstanceIds ? { visibleInstanceIds } : {}) } }),
         new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`délai dépassé (${timeoutMs} ms)`)); }, timeoutMs); }),
         new Promise((_, rej) => { onCancel = () => rej(new Error('appel annulé')); signal?.addEventListener('abort', onCancel, { once: true }); }),
       ]);

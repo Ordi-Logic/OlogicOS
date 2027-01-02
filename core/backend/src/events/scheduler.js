@@ -34,6 +34,7 @@ export function createScheduler({
   maxConcurrentJobs = 12, maxJobsPerHost = 1, protocolLimits, rearmJitterPct = 0.05,
   breakerBackoffMs = [60_000, 120_000, 300_000], // paliers du circuit breaker (le dernier se répète)
   breakerEnabled = true,
+  lingerFactor = 5, // après un timeout, attente maximale (× jobTimeoutMs) de la fin réelle du handler avant d'autoriser une nouvelle exécution
   hostNode = null, // satellite qui héberge CE maître (maître secondaire en relais) : même machine que le nœud `null`
   getRemote = () => null, // hub des satellites : exécute à distance les jobs des instances déléguées (`satelliteId`)
 }) {
@@ -82,6 +83,13 @@ export function createScheduler({
     // Single-flight : un tick de timer pendant une collecte en cours est ignoré (compté), la collecte en cours réarme elle-même.
     if (tick && (st.running || st.queued)) { st.skipped = (st.skipped ?? 0) + 1; perf.skipped++; return { status: 'skipped', error: null, durationMs: 0, result: undefined }; }
     if (st.running || st.queued) { st.skipped = (st.skipped ?? 0) + 1; perf.skipped++; throw httpError(409, 'Job déjà en cours'); }
+    // Une exécution expirée dont le handler tourne encore : pas de seconde exécution en parallèle (plafonné par `lingerUntil`).
+    if (st.lingerUntil > Date.now()) {
+      st.skipped = (st.skipped ?? 0) + 1; perf.skipped++;
+      if (!tick) throw httpError(409, 'Job déjà en cours');
+      arm(st, delayFor(st.doc, false));
+      return { status: 'skipped', error: null, durationMs: 0, result: undefined };
+    }
     st.queued = true; st.queuedAt = Date.now();
     const { doc } = st;
     const entry = registry.get(doc.moduleId);
@@ -137,20 +145,26 @@ export function createScheduler({
         // Le délai d'exécution ne démarre qu'ici : l'attente en file n'est jamais comptée.
         st.running = true; st.queued = false; started = Date.now();
         const ac = new AbortController();
-        let timer;
+        let timer, work;
         try {
+          work = (async () => (replicated
+            ? runReplicated(ac)
+            : satId
+            ? hub.runJob(satId, { moduleId: doc.moduleId, jobId: doc.jobId, handler: manifestJob.handler, instance, timeoutMs: jobTimeoutMs, signal: ac.signal })
+            : handler(instance, entry.ctx, { signal: ac.signal })))();
           result = await Promise.race([
-            replicated
-              ? runReplicated(ac)
-              : satId
-              ? hub.runJob(satId, { moduleId: doc.moduleId, jobId: doc.jobId, handler: manifestJob.handler, instance, timeoutMs: jobTimeoutMs, signal: ac.signal })
-              : handler(instance, entry.ctx, { signal: ac.signal }),
+            work,
             new Promise((_, rej) => { timer = setTimeout(() => { ac.abort(); rej(new Error(`timeout après ${jobTimeoutMs} ms`)); }, jobTimeoutMs); }),
           ]);
           outcome = 'ok';
           if ((result?.status === 'down' || result?.status === 'degraded') && typeof result.error === 'string' && REASON_CODE.test(result.error)) error = result.error;
         } catch (e) {
           error = String(e.message ?? e).slice(0, 500);
+          if (ac.signal.aborted && work) {
+            const until = Date.now() + jobTimeoutMs * lingerFactor;
+            st.lingerUntil = until;
+            work.catch(() => {}).then(() => { if (st.lingerUntil === until) st.lingerUntil = 0; });
+          }
         } finally { clearTimeout(timer); }
       };
       // Instance déléguée : le satellite applique ses propres limites de concurrence (hôte, protocole, global) ; le maître n'y consomme aucun slot.

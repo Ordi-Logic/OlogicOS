@@ -108,7 +108,7 @@ export function createRestConnector({ defaultTimeoutMs: initialTimeoutMs = 15_00
     let res;
     try {
       res = await undiciRequest(url, {
-        method, headers, body, dispatcher: agentFor(opts), signal: AbortSignal.timeout(timeoutMs),
+        method, headers, body, dispatcher: agentFor(opts), signal: opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
         headersTimeout: timeoutMs, bodyTimeout: timeoutMs,
       });
       const chunks = [];
@@ -130,6 +130,7 @@ export function createRestConnector({ defaultTimeoutMs: initialTimeoutMs = 15_00
       }
       return { status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, headers: res.headers, body: parsed, ms: Date.now() - started };
     } catch (e) {
+      if (opts.signal?.aborted && !(e instanceof ConnectorError)) throw new ConnectorError('TIMEOUT', 'requête annulée par l\'appelant', { cause: e });
       throw mapError(e, timeoutMs);
     }
   }

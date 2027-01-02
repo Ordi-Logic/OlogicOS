@@ -197,3 +197,13 @@ test('certificat client (mTLS) : présenté si fourni, jamais partagé avec un a
     assert.equal(JSON.parse(text).cn, 'localhost');
   } finally { await rest.close(); mtls.close(); mtls.closeAllConnections?.(); }
 });
+
+test('request : signal de l\'appelant annule sans attendre le timeout', async () => {
+  const rest = createRestConnector();
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(), 30);
+  const t0 = Date.now();
+  assert.equal(await code(rest.request({ baseUrl: base, insecure: true, path: '/slow', signal: ac.signal })), 'TIMEOUT');
+  assert.ok(Date.now() - t0 < 400);
+  await rest.close();
+});

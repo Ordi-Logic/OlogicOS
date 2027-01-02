@@ -5,7 +5,7 @@ import {
   type Connection, type Edge, type FinalConnectionState,
 } from '@xyflow/react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, Button, Icon, IconButton, inputClass, useInstances, useAction } from '@ologicos/sdk';
+import { ApiError, Button, Icon, IconButton, inputClass, useInstances, useAction, useConfirm } from '@ologicos/sdk';
 import { api, MODULE_ID, type NodeType, type Workflow, type WorkflowSummary, type WorkflowTrace } from '../api';
 import { defaultParams, freshId, fromFlow, ICON, MAX_EXECUTORS, MAX_NODES, newWorkflowId, nodeHeight, PALETTE, portsOf, SINGLETON, toFlow, tracedOrder, type FlowData, type FlowNode } from './model';
 import { autoLayout, freeSpot, linkProblem, NODE_W, problems } from './geometry';
@@ -29,6 +29,7 @@ const SPECIALISTS_FALLBACK = ['general'];
 const finite = (p: { x: number; y: number }): p is { x: number; y: number } => Number.isFinite(p.x) && Number.isFinite(p.y);
 
 function Canvas({ onClose, onLoadSpecialists }: { onClose: () => void; onLoadSpecialists?: (fn: () => Promise<void>) => void }) {
+  const { confirm, dialog } = useConfirm();
   const { t } = useTranslation('mod:ologicos-copilot');
   const rf = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -179,7 +180,7 @@ function Canvas({ onClose, onLoadSpecialists }: { onClose: () => void; onLoadSpe
     await act.run(() => api.removeWorkflow(current.id), { success: true });
     const l = await refresh(); await load(l[0]?.id ?? 'default');
   };
-  const choose = (id: string) => { if (dirty && !window.confirm(t('workflow.discard'))) return; void load(id); };
+  const choose = async (id: string) => { if (dirty && !(await confirm({ message: t('workflow.discard'), danger: true }))) return; void load(id); };
   const inList = !!current && list.some((w) => w.id === current.id);
 
   return (
@@ -248,6 +249,7 @@ function Canvas({ onClose, onLoadSpecialists }: { onClose: () => void; onLoadSpe
             : <p className="text-xs text-hud-muted">{t('workflow.selectNode')}</p>}
         </aside>
       </div>
+      {dialog}
     </div>
   );
 }

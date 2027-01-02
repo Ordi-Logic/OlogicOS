@@ -150,3 +150,27 @@ test('étalement : le premier armement suit le hash (nextRunAt différent selon 
   assert.ok(Math.abs(d2 - staggerOffset('inst-B:poll', 30_000)) < 50);
   assert.notEqual(staggerOffset('inst-A:poll', 30_000), staggerOffset('inst-B:poll', 30_000));
 });
+
+test('timeout : tant que le handler expiré tourne encore, aucune seconde exécution en parallèle', async () => {
+  let running = 0; let max = 0; let calls = 0; const releases = [];
+  const sched = harness({
+    handler: () => { calls++; max = Math.max(max, ++running); return new Promise((r) => releases.push(() => { running--; r({ status: 'ok' }); })); },
+    extra: { jobTimeoutMs: 20, lingerFactor: 1000, breakerEnabled: false, maxBackoffFactor: 1 },
+  });
+  await sched.start();
+  while (!releases.length) await sleep(5);
+  await sleep(100); // timeout passé, plusieurs échéances ignorées
+  assert.equal(calls, 1);
+  releases.shift()();
+  while (calls < 2) await sleep(5);
+  sched.stop();
+  assert.equal(max, 1);
+});
+
+test('timeout : un handler qui ne rend jamais la main ne bloque pas le job au-delà du plafond', async () => {
+  let calls = 0;
+  const sched = harness({ handler: () => { calls++; return new Promise(() => {}); }, extra: { jobTimeoutMs: 20, lingerFactor: 2, breakerEnabled: false, maxBackoffFactor: 1 } });
+  await sched.start();
+  while (calls < 2) await sleep(5);
+  sched.stop();
+});

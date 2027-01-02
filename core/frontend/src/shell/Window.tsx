@@ -13,6 +13,7 @@ import { useKiosk } from '../store/kiosk';
 import { Popover } from './Popover';
 import { ModuleHelp } from './help/ModuleHelp';
 import { getModuleUi, hasHelp } from '../registry';
+import { ErrorDetails } from '../components/ErrorDetails';
 
 /** En dessous de cette largeur, l'aide recouvre le module au lieu de le partager. */
 const HELP_OVERLAY_BELOW = 560;
@@ -94,7 +95,7 @@ export function Window({ win, title, icon, children }: Props) {
           <div className="min-h-0 min-w-0 flex-1 overflow-auto">
             <ErrorBoundary resetKey={win.id} moduleId={win.moduleId} fallback={(err, reset) => (
               <div role="alert" className="grid h-full place-items-center p-6 text-center text-sm">
-                <div><p className="text-hud-danger">{t('common.error')}</p><p className="mt-1 text-xs text-hud-muted">{err.message}</p>
+                <div><p className="text-hud-danger">{t('common.error')}</p><ErrorDetails error={err} />
                   <button className="mt-3 underline" onClick={reset}>{t('common.retry')}</button></div>
               </div>
             )}>

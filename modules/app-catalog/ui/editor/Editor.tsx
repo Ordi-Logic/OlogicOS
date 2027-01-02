@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, useWorkspaceCloseGuard } from '@ologicos/sdk';
+import { Button, useWorkspaceCloseGuard, useConfirm } from '@ologicos/sdk';
 import { errCode, MODULE_ID, text, useActions, useLinkableModules, type AppDetail, type RecipeDoc } from '../api';
 import { Alert, Badge, useErrText, useT } from '../common';
 import { General } from './General';
@@ -11,6 +11,7 @@ import { Review } from './Review';
 
 /** Éditeur de recette en étapes. `entry` absent = nouvelle recette ; elle n'existe côté serveur qu'au premier enregistrement. */
 export function Editor({ entry, categories, onClose }: { entry: AppDetail | null; categories: string[]; onClose: () => void }) {
+  const { confirm, dialog } = useConfirm();
   const { t, i18n } = useT(); const errText = useErrText(); const lng = i18n.language;
   const [saved, setSaved] = useState<{ id: string; rev: number } | null>(entry ? { id: entry.id, rev: entry.rev ?? 1 } : null);
   const [doc, setDoc] = useState<RecipeDoc>(() => (entry ? toDoc(entry) : EMPTY));
@@ -36,7 +37,7 @@ export function Editor({ entry, categories, onClose }: { entry: AppDetail | null
     onSuccess: (e) => { const next = toDoc(e); setSaved({ id: e.id, rev: e.rev! }); setDoc(next); setBase(JSON.stringify(next)); setNotice(true); },
     onError: () => { if (status === 'published') { if (step === 'review') check(); else setStep('review'); } },
   });
-  const leave = () => { if (!dirty || window.confirm(t('editor.leave'))) onClose(); };
+  const leave = () => { if (!dirty) onClose(); else void confirm({ message: t('editor.leave'), danger: true }).then((ok) => { if (ok) onClose(); }); };
   const i = STEPS.indexOf(step);
   const named = !!(doc.name.fr.trim() || doc.name.en.trim());
   return (
@@ -65,6 +66,7 @@ export function Editor({ entry, categories, onClose }: { entry: AppDetail | null
         <Button disabled={i === 0} onClick={() => setStep(STEPS[i - 1]!)}>{t('editor.previous')}</Button>
         <Button disabled={i === STEPS.length - 1} onClick={() => setStep(STEPS[i + 1]!)}>{t('editor.next')}</Button>
       </footer>
+      {dialog}
     </section>
   );
 }

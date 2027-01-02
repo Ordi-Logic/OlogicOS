@@ -97,6 +97,7 @@
     "loading": "Chargement…",
     "retry": "Réessayer",
     "staleSince": "Données datant de {{time}}",
+    "errorDetails": "Détails techniques",
     "actionDone": "Action effectuée",
     "actionFailed": "L’action a échoué ({{code}})",
     "none": "Aucun",

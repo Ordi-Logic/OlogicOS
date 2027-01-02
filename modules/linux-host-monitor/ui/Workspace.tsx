@@ -34,14 +34,14 @@ function Host({ instanceId, tab, setTab }: { instanceId: string; tab: Tab; setTa
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3" data-testid="lhm-header">
         <StatusDot status={status} />
-        {snapshot && <>
+        {snapshot?.os && <>
           <span className="rounded border border-hud-accent px-2 py-0.5 text-xs text-hud-primary" data-testid="lhm-os">{snapshot.os.prettyName}</span>
           <span className="text-xs text-hud-muted" data-testid="lhm-kernel">{t('header.kernel', { kernel: snapshot.kernel ?? '—', arch: snapshot.arch ?? '—' })}</span>
           <span className="text-xs text-hud-muted" data-testid="lhm-uptime">{t('header.uptime', { uptime: fmtUptime(snapshot.uptimeSec, t) })}</span></>}
         <span className="ml-auto flex items-center gap-2">
           {canSsh && <Button data-testid="lhm-ssh" onClick={() => openWorkspace('ssh-bastion', { prompt: `target:linux-host-monitor:${instanceId}` })}>{t('header.ssh')}</Button>}
           <Button data-testid="lhm-check" disabled={!canAct || check.busy} onClick={checkNow}>{check.busy ? t('updates.checking') : t('updates.check')}</Button>
-          <Button data-testid="lhm-reboot" disabled={!canAct || !snapshot} onClick={() => setRebooting(true)}>{t('header.reboot')}</Button>
+          <Button data-testid="lhm-reboot" disabled={!canAct || !snapshot?.os} onClick={() => setRebooting(true)}>{t('header.reboot')}</Button>
         </span>
         {error && <p role="alert" className="w-full text-sm text-hud-danger">{t('loadError')}</p>}
         {check.error && <p role="alert" className="w-full text-sm text-hud-danger">{errText(t, check.error)}</p>}

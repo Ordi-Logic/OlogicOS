@@ -15,6 +15,7 @@ import { resolveColumns, resolveDisplayMode } from './resolveMode';
 import { useCarousel } from './useCarousel';
 import { useInstanceAlerts, type AlertLevel } from './useInstanceAlerts';
 import { WidgetSettingsDialog } from './WidgetSettingsDialog';
+import { ErrorDetails } from '../../components/ErrorDetails';
 
 const SWIPE_PX = 40;
 const WHEEL_COOLDOWN_MS = 450;
@@ -40,7 +41,7 @@ function useElementWidth() {
 function InstanceBody({ Widget, entry, instanceId, variant, compact }: { Widget: WidgetComponent; entry: WidgetEntry; instanceId: string; variant?: string; compact?: boolean }) {
   const { t } = useTranslation();
   return (
-    <ErrorBoundary resetKey={`${entry.id}:${instanceId}:${variant ?? ''}`} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
+    <ErrorBoundary resetKey={`${entry.id}:${instanceId}:${variant ?? ''}`} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<ErrorDetails error={err} /></div>}>
       <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
         <Widget mode="single" instanceId={instanceId} compact={compact} variant={variant} />
       </Suspense>
@@ -119,7 +120,7 @@ export function ModuleWidgetWrapper({ entry, editing }: { entry: WidgetEntry; ed
   if (!Widget || (info && info.status !== 'loaded')) body = <p className="text-sm text-hud-muted">{t('widgets.moduleUnavailable')}</p>;
   else if (aggregate) {
     body = (
-      <ErrorBoundary resetKey={`${entry.id}:${variant?.id ?? ''}`} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<p className="text-xs text-hud-muted">{err.message}</p></div>}>
+      <ErrorBoundary resetKey={`${entry.id}:${variant?.id ?? ''}`} moduleId={entry.moduleId} fallback={(err) => <div role="alert" className="text-sm text-hud-danger">{t('widgets.loadError')}<ErrorDetails error={err} /></div>}>
         <Suspense fallback={<p className="text-sm text-hud-muted">{t('common.loading')}</p>}>
           <Widget mode="aggregate" instanceIds={pool.map((i) => i.id)} variant={variant?.id} />
         </Suspense>

@@ -6,6 +6,7 @@ import { getModuleUi, hasHelp } from '../../../registry';
 import { Icon } from '../../../components/Icon';
 import { ModuleHelp } from '../../help/ModuleHelp';
 import { chatModule } from '../model';
+import { ErrorDetails } from '../../../components/ErrorDetails';
 
 /** Onglet « Co-Pilote IA » : plein écran sur le Workspace du module qui déclare `ui.pocket.chat` (aucun import en dur). */
 export function AssistantTab() {
@@ -24,7 +25,7 @@ export function AssistantTab() {
         </div>
       )}
       <div className="pocket-content min-h-0 flex-1">
-        <ErrorBoundary resetKey={mod.id} moduleId={mod.id} fallback={(err) => <p role="alert" className="p-4 text-sm text-hud-danger">{t('widgets.loadError')} {err.message}</p>}>
+        <ErrorBoundary resetKey={mod.id} moduleId={mod.id} fallback={(err) => <div role="alert" className="p-4 text-sm text-hud-danger">{t('widgets.loadError')}<ErrorDetails error={err} /></div>}>
           <Suspense fallback={<p className="p-4 text-sm text-hud-muted">{t('common.loading')}</p>}><W /></Suspense>
         </ErrorBoundary>
       </div>

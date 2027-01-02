@@ -112,6 +112,10 @@ test('instanceId : le nom de l\'instance est accepté, borné au module de l\'ou
     assert.equal(r.isError, true, instanceId);
     assert.match(r.content[0].text, /instance introuvable/);
   }
+  // L'erreur donne les identifiants utilisables (module de l'outil seulement, sans secret) pour que l'agent n'en invente pas.
+  const hint = (await call(c, 'ops_status', { instanceId: 'Inconnue' })).content[0].text;
+  assert.ok(hint.includes(w.ops1.id) && hint.includes(w.ops2.id), hint);
+  assert.ok(!hint.includes('Autre1') && !hint.includes(SECRET), hint);
   // L'id exact prime, même si une autre instance porte cet id comme nom.
   await w.mk('ops', w.ops2.id, { host: 'h3', token: SECRET });
   assert.equal(json(await call(c, 'ops_status', { instanceId: w.ops2.id })).host, 'h2');

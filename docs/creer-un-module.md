@@ -210,3 +210,16 @@ Chaque instance porte un `ownerId` et une `visibility` (`private` | `shared`, d�
 (API `/api/instances`, outils MCP agissant pour un utilisateur, événements temps réel, bureaux partagés). `ctx.getInstance(id)` reste un accès **système**
 (jobs, handlers) et n'est pas filtré : un module n'a rien à faire de spécial, mais ne doit jamais renvoyer à un utilisateur des données d'une instance
 qu'il n'a pas reçue du cœur. Seuls le propriétaire et l'admin modifient ou suppriment une instance ; les autres la lisent et l'utilisent.
+
+## Confirmer une action
+
+Ne pas utiliser `window.confirm` / `window.prompt` : `useConfirm()` de `@ologicos/sdk` affiche une modale thémée et traduite.
+
+```tsx
+const { confirm, prompt, dialog } = useConfirm();
+// dans le JSX : {dialog}
+if (await confirm({ message: t('confirmDelete'), danger: true, expect: name })) remove();
+```
+
+`expect` oblige à retaper un texte ; `prompt({ message, initial })` rend la saisie ou `null`.
+

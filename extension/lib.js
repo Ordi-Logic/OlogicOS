@@ -26,19 +26,27 @@ export class ApiError extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code; }
 }
 
-export async function request(server, path, { method = 'GET', body, token } = {}) {
+export async function request(server, path, { method = 'GET', body, token, unlockKey } = {}) {
   let res;
   try {
     // Aucun cookie ; aucune redirection suivie : le jeton ne part qu'à l'adresse appairée.
     res = await fetch(`${server}/api/extension/v1/${path}`, {
       method, credentials: 'omit', redirect: 'error', cache: 'no-store',
-      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...(unlockKey ? { 'x-ologicos-unlock': unlockKey } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch { throw new ApiError(0, 'NETWORK'); }
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data?.error ?? 'ERROR');
   return data;
+}
+
+/** Verrouille : oublie la clé et tout ce qui est gardé en mémoire, puis le dit au serveur. */
+export async function lock() {
+  await ext.storage.session.remove(['unlockKey', 'pending', 'lastFill']);
+  await ext.action.setBadgeText({ text: '' });
+  const { server, token } = await ext.storage.local.get(['server', 'token']);
+  if (server && token) await request(server, 'lock', { method: 'POST', token }).catch(() => {});
 }
 
 export const errorText = (e) => {

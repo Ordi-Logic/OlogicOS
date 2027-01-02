@@ -13,11 +13,23 @@
     <p data-i18n="pairingHint"></p>
     <label><span data-i18n="server"></span><input id="server" type="text" autocomplete="off" placeholder="https://ologicos.lan:3443" required></label>
     <label><span data-i18n="code"></span><input id="code" type="text" autocomplete="off" placeholder="xxxx-xxxx-xxxx" required></label>
+    <label><span data-i18n="pin"></span><input id="pin" type="password" autocomplete="new-password" minlength="6" maxlength="64" required></label>
+    <label><span data-i18n="pinConfirm"></span><input id="pin-confirm" type="password" autocomplete="new-password" minlength="6" maxlength="64" required></label>
+    <small data-i18n="pinHint"></small>
     <button class="primary" data-i18n="pairButton"></button>
   </form>
 
   <section id="paired" hidden>
     <p id="account"></p>
+    <label><span data-i18n="idleLabel"></span>
+      <select id="idle">
+        <option value="5">5 min</option>
+        <option value="15">15 min</option>
+        <option value="30">30 min</option>
+        <option value="60">60 min</option>
+      </select>
+    </label>
+    <small data-i18n="idleHint"></small>
     <label class="row"><input id="capture" type="checkbox"> <span data-i18n="captureOption"></span></label>
     <small data-i18n="captureHint"></small>
     <p><button id="forget" type="button" data-i18n="forget"></button></p>

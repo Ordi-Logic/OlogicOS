@@ -1,16 +1,30 @@
-import { ext, t, translate, request, pageOrigin, errorText, ApiError } from './lib.js';
+import { ext, t, translate, request, pageOrigin, errorText, lock, ApiError } from './lib.js';
 import { fillPage, fillNewPassword, readPage } from './page.js';
 
 const $ = (id) => document.getElementById(id);
 let config = {}; let tab = null; let origin = null; let matches = [];
 
 const say = (text, ok = false) => { const m = $('message'); m.textContent = text; m.hidden = !text; m.className = ok ? 'ok' : 'error'; };
-const show = (id) => { for (const s of ['unpaired', 'unlock', 'main']) $(s).hidden = s !== id; };
+const show = (id) => { for (const s of ['unpaired', 'unlock', 'main']) $(s).hidden = s !== id; $('lock').hidden = id !== 'main'; };
+
+/** Rien du coffre ne reste affiché une fois verrouillé. */
+function showLocked() {
+  $('entries').replaceChildren();
+  $('save').reset();
+  $('save').hidden = true;
+  show('unlock');
+  $('pin').focus();
+}
 
 async function api(path, options) {
-  try { return await request(config.server, path, { ...options, token: config.token }); } catch (e) {
-    if (e.status === 401) { await ext.storage.local.remove(['token']); show('unpaired'); }
-    if (e.code === 'EXTENSION_LOCKED') show('unlock');
+  const { unlockKey } = await ext.storage.session.get('unlockKey');
+  try { return await request(config.server, path, { ...options, token: config.token, unlockKey }); } catch (e) {
+    if (e.status === 401) {
+      await ext.storage.local.remove(['token']);
+      await ext.storage.session.clear();
+      show('unpaired');
+    }
+    if (e.code === 'EXTENSION_LOCKED') { await ext.storage.session.remove('unlockKey'); showLocked(); }
     throw e;
   }
 }
@@ -108,7 +122,7 @@ async function saved() {
 async function start() {
   translate();
   await ext.action.setBadgeText({ text: '' });
-  config = await ext.storage.local.get(['server', 'token']);
+  config = await ext.storage.local.get(['server', 'token', 'idleMinutes']);
   if (!config.server || !config.token) { show('unpaired'); return; }
   [tab] = await ext.tabs.query({ active: true, currentWindow: true });
   origin = pageOrigin(tab?.url);
@@ -117,7 +131,8 @@ async function start() {
   const { version } = ext.runtime.getManifest();
   $('outdated').textContent = t('outdated', status.version ?? '');
   $('outdated').hidden = !status.version || status.version === version;
-  if (status.locked) { show('unlock'); $('totp').focus(); return; }
+  $('totp').hidden = !status.needsTotp;
+  if (status.locked) { showLocked(); return; }
   show('main');
   await load();
   const { pending } = await ext.storage.session.get('pending');
@@ -127,8 +142,13 @@ async function start() {
 const openOptions = () => { void ext.runtime.openOptionsPage(); window.close(); };
 $('settings').addEventListener('click', openOptions);
 $('pair').addEventListener('click', openOptions);
+$('lock').addEventListener('click', run(async () => { await lock(); window.close(); }));
 $('unlock').addEventListener('submit', run(async () => {
-  await api('unlock', { method: 'POST', body: { totpCode: $('totp').value.trim() } });
+  const totpCode = $('totp').value.trim();
+  const body = { pin: $('pin').value, idleMinutes: Number(config.idleMinutes) || 15, ...(totpCode ? { totpCode } : {}) };
+  $('pin').value = $('totp').value = '';
+  const { unlockKey } = await api('unlock', { method: 'POST', body });
+  await ext.storage.session.set({ unlockKey });
   await start();
 }));
 let typing = null;

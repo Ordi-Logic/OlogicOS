@@ -1,7 +1,8 @@
 // Extension navigateur : appairage (session normale, /api/auth/extension/*) et API de l'appareil (/api/extension/v1/*,
 // jeton d'appareil seulement). Les droits sur les entrées sont ceux du coffre : aucune règle propre à l'extension.
 import {
-  DEVICE_IDLE_MS, MAX_DEVICES, UNLOCK_MS, consumePairingCode, createDevice, findDevice, issuePairingCode, publicDevice,
+  DEVICE_IDLE_MS, IDLE_MINUTES, MAX_DEVICES, PIN_MIN, checkPin, consumePairingCode, createDevice, findDevice, isUnlocked,
+  issuePairingCode, lockDevice, publicDevice, unlockDevice,
 } from '../auth/extension-devices.js';
 import { TARGETS } from '../../../../extension/package.js';
 import { readProductVersion } from '../satellite/version.js';
@@ -16,6 +17,7 @@ const origin = { type: 'string', minLength: 1, maxLength: 300 };
 const password = { type: 'string', minLength: 1, maxLength: 4096 };
 const username = { type: 'string', minLength: 1, maxLength: 256 };
 const body = (properties, required = []) => ({ body: { type: 'object', additionalProperties: false, properties, required } });
+const pin = { type: 'string', minLength: PIN_MIN, maxLength: 64 };
 const limit = (max) => ({ rateLimit: { max, timeWindow: '1 minute' } });
 
 /** Origine exacte d'une page Web (`https://hote[:port]`), sinon null. */
@@ -76,14 +78,14 @@ export async function extensionRoutes(app, { vault, audit, devices, users }) {
   app.delete('/api/system/users/:id/extension-devices/:deviceId', admin, (req, reply) => revoke(req, reply, req.params.id));
 
   // ── API de l'appareil (aucun cookie, aucun jeton de session) ──────────────────────────────────────────
-  app.post('/api/extension/v1/pair', { config: limit(10), schema: body({ code: { type: 'string', maxLength: 32 }, label: { type: 'string', minLength: 1, maxLength: 60 } }, ['code']) }, async (req, reply) => {
+  app.post('/api/extension/v1/pair', { config: limit(10), schema: body({ code: { type: 'string', maxLength: 32 }, label: { type: 'string', minLength: 1, maxLength: 60 }, pin }, ['code', 'pin']) }, async (req, reply) => {
     reply.header('cache-control', 'no-store');
     if (!enabled()) return refuse(reply, 403, 'EXTENSION_DISABLED');
     const pairing = await consumePairingCode(devices, req.body.code);
     const user = pairing && await users.findById(pairing.userId);
     if (!usable(user) || user.tokenVersion !== pairing.tokenVersion) return refuse(reply, 401, 'PAIRING_INVALID');
-    if ((await devices.listForUser(user._id)).filter((d) => d.tokenVersion === user.tokenVersion && new Date(d.expiresAt) > new Date()).length >= MAX_DEVICES) return refuse(reply, 409, 'TOO_MANY_DEVICES');
-    const { token } = await createDevice(devices, user, req.body.label?.trim() || 'Extension');
+    if ((await devices.listForUser(user._id)).filter((d) => d.pinHash && d.tokenVersion === user.tokenVersion && new Date(d.expiresAt) > new Date()).length >= MAX_DEVICES) return refuse(reply, 409, 'TOO_MANY_DEVICES');
+    const { token } = await createDevice(devices, user, req.body.label?.trim() || 'Extension', req.body.pin);
     req.currentUser = user;
     await record(req, 'EXTENSION_PAIR', {});
     return reply.code(201).send({ token, user: { email: user.email } });
@@ -96,30 +98,53 @@ export async function extensionRoutes(app, { vault, audit, devices, users }) {
     if (!enabled()) return refuse(reply, 403, 'EXTENSION_DISABLED');
     const device = await findDevice(devices, token);
     const user = device && await users.findById(device.userId);
-    if (!usable(user) || user.tokenVersion !== device.tokenVersion) return refuse(reply, 401, 'unauthorized');
+    // Sans PIN : appairé avant le verrouillage, à appairer de nouveau.
+    if (!usable(user) || !device.pinHash || user.tokenVersion !== device.tokenVersion) return refuse(reply, 401, 'unauthorized');
     req.currentUser = await app.groupResolver.apply(user);
     req.extensionDevice = device;
     await devices.update(device.id, { lastUsedAt: new Date(), expiresAt: new Date(Date.now() + DEVICE_IDLE_MS) });
   };
-  // `onRequest` : sans jeton valide, 401 avant toute validation du contenu.
-  const device = (max = 60, schema) => ({ onRequest: authenticate, config: limit(max), ...(schema ? { schema } : {}) });
+  /** Même réglage que la révélation : avec lui, le déverrouillage exige aussi un code 2FA. */
+  const needsTotp = (user) => security().requireTotpForVaultReveal === true && user.twoFactor?.enabled === true;
+  const unlocked = (req) => isUnlocked(req.extensionDevice, req.headers['x-ologicos-unlock'])
+    && (!needsTotp(req.currentUser) || req.extensionDevice.unlockedWithTotp === true);
+  /** Chaque appel accepté repousse le reverrouillage. */
+  const requireUnlocked = async (req, reply) => {
+    if (!unlocked(req)) return refuse(reply, 423, 'EXTENSION_LOCKED');
+    await devices.update(req.extensionDevice.id, { unlockedUntil: new Date(Date.now() + req.extensionDevice.idleMinutes * 60_000) });
+  };
 
-  /** Même réglage que la révélation : avec lui, l'appareil doit avoir été déverrouillé par un code 2FA récent. */
-  const needsCode = (user) => security().requireTotpForVaultReveal === true && user.twoFactor?.enabled === true;
-  const unlocked = (req) => !needsCode(req.currentUser) || new Date(req.extensionDevice.unlockedUntil ?? 0) > new Date();
+  // `onRequest` : sans jeton valide (401) ni appareil déverrouillé (423), refus avant toute validation du contenu.
+  const config = (max, schema) => ({ config: limit(max), ...(schema ? { schema } : {}) });
+  const paired = (max = 60, schema) => ({ onRequest: authenticate, ...config(max, schema) });
+  const device = (max = 60, schema) => ({ onRequest: [authenticate, requireUnlocked], ...config(max, schema) });
 
   const summary = (e) => ({ id: e.id, type: e.type, label: e.label, username: e.usernamePreview, urls: e.urls, hasTotp: e.hasTotp, canEdit: e.canEdit && e.usageCount === 0 });
   const usableEntries = async (user) => (await vault.list(user)).filter((e) => FILLABLE.includes(e.type) && e.canReveal);
 
-  app.get('/api/extension/v1/status', device(), async (req) => ({
-    user: { email: req.currentUser.email }, locked: !unlocked(req), version: readProductVersion(),
+  app.get('/api/extension/v1/status', paired(), async (req) => ({
+    user: { email: req.currentUser.email }, locked: !unlocked(req), needsTotp: needsTotp(req.currentUser), version: readProductVersion(),
   }));
 
-  app.post('/api/extension/v1/unlock', device(10, body({ totpCode: { type: 'string', maxLength: 16 } }, ['totpCode'])), async (req, reply) => {
-    const verdict = await app.verifyTotpCode(req.currentUser, req.body.totpCode);
-    if (verdict === 'locked') return refuse(reply, 429, 'VAULT_TOTP_LOCKED');
-    if (verdict !== 'ok') return refuse(reply, 403, 'VAULT_TOTP_INVALID');
-    await devices.update(req.extensionDevice.id, { unlockedUntil: new Date(Date.now() + UNLOCK_MS) });
+  app.post('/api/extension/v1/unlock', paired(10, body({ pin: { type: 'string', minLength: 1, maxLength: 64 }, totpCode: { type: 'string', maxLength: 16 }, idleMinutes: { type: 'integer', enum: IDLE_MINUTES } }, ['pin'])), async (req, reply) => {
+    const verdict = await checkPin(devices, req.extensionDevice, req.body.pin);
+    if (verdict === 'revoke') {
+      await devices.delete(req.extensionDevice.id, req.extensionDevice.userId);
+      await record(req, 'EXTENSION_REVOKE', { reason: 'PIN_ATTEMPTS' });
+      return refuse(reply, 401, 'PIN_REVOKED');
+    }
+    if (verdict !== 'ok') return refuse(reply, 403, 'PIN_INVALID');
+    const totp = needsTotp(req.currentUser);
+    if (totp) {
+      const code = await app.verifyTotpCode(req.currentUser, req.body.totpCode ?? '');
+      if (code === 'locked') return refuse(reply, 429, 'VAULT_TOTP_LOCKED');
+      if (code !== 'ok') return refuse(reply, 403, 'VAULT_TOTP_INVALID');
+    }
+    return { unlockKey: await unlockDevice(devices, req.extensionDevice, { idleMinutes: req.body.idleMinutes, totp }) };
+  });
+
+  app.post('/api/extension/v1/lock', paired(30), async (req) => {
+    await lockDevice(devices, req.extensionDevice.id);
     return { ok: true };
   });
 
@@ -137,7 +162,6 @@ export async function extensionRoutes(app, { vault, audit, devices, users }) {
 
   /** Secret d'une entrée (jamais la clé TOTP : le code du moment). La ligne d'audit précède la réponse, sinon rien. */
   const handOut = async (req, reply, action, check) => {
-    if (!unlocked(req)) return refuse(reply, 423, 'EXTENSION_LOCKED');
     let credential = null;
     try {
       credential = await vault.load(req.body.id, req.currentUser);
@@ -183,7 +207,6 @@ export async function extensionRoutes(app, { vault, audit, devices, users }) {
   app.put('/api/extension/v1/credentials/:id', { ...device(20, { params: { type: 'object', properties: { id } }, ...body({ origin, username, password, addUrl: { type: 'boolean' } }, ['origin']) }) }, async (req, reply) => {
     const page = pageOrigin(req.body.origin);
     if (!page) return refuse(reply, 400, 'ORIGIN_INVALID');
-    if (!unlocked(req)) return refuse(reply, 423, 'EXTENSION_LOCKED');
     try {
       const entry = await vault.load(req.params.id, req.currentUser);
       // Liée à une instance : la modification se propagerait à l'équipement, elle se fait dans le coffre.

@@ -50,7 +50,7 @@
     "message": "Disconnected. Also revoke the browser in your OlogicOS profile."
   },
   "unlockHint": {
-    "message": "Enter your 2FA code to unlock (15 minutes)."
+    "message": "Enter your PIN to unlock."
   },
   "totpPlaceholder": {
     "message": "6-digit code"
@@ -137,7 +137,7 @@
     "message": "The extension is disabled on this server."
   },
   "error_EXTENSION_LOCKED": {
-    "message": "Unlock with your 2FA code."
+    "message": "Extension locked: enter your PIN."
   },
   "error_TOO_MANY_DEVICES": {
     "message": "Too many connected browsers: revoke one."
@@ -163,5 +163,35 @@
   "error_CREDENTIAL_IN_USE": {
     "message": "Entry linked to a device: edit it in the Vault."
   },
-  "outdated": {"message": "Version $1 is available: download it from OlogicOS (My profile → Browser extension)."}
+  "outdated": {"message": "Version $1 is available: download it from OlogicOS (My profile → Browser extension)."},
+  "lockButton": {
+    "message": "Lock"
+  },
+  "pin": {
+    "message": "Unlock PIN"
+  },
+  "pinConfirm": {
+    "message": "Confirm PIN"
+  },
+  "pinHint": {
+    "message": "At least 6 characters, specific to this browser. Asked at every start and after inactivity. Forgotten PIN: connect the extension again."
+  },
+  "pinPlaceholder": {
+    "message": "PIN"
+  },
+  "idleLabel": {
+    "message": "Lock after inactivity"
+  },
+  "idleHint": {
+    "message": "Applies from the next unlock."
+  },
+  "error_PIN_MISMATCH": {
+    "message": "The two PINs differ."
+  },
+  "error_PIN_INVALID": {
+    "message": "Wrong PIN. After 5 failures, this browser is disconnected."
+  },
+  "error_PIN_REVOKED": {
+    "message": "Too many wrong PINs: browser disconnected. Connect the extension again."
+  }
 }

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "description": "__MSG_extDescription__",
-  "version": "0.60.0",
+  "version": "0.61.0",
   "default_locale": "fr",
   "icons": { "192": "icons/icon-192.png" },
   "action": { "default_popup": "popup.html", "default_icon": "icons/icon-192.png", "default_title": "__MSG_extName__" },

@@ -1,5 +1,5 @@
 // Option « proposer d'enregistrer » : garde en mémoire (jamais sur disque) l'identifiant relevé et pose une pastille.
-import { ext, pageOrigin } from './lib.js';
+import { ext, pageOrigin, lock } from './lib.js';
 
 const TTL_MS = 2 * 60_000;
 
@@ -28,6 +28,8 @@ async function sync() {
 }
 
 ext.runtime.onInstalled.addListener(() => void sync());
-ext.runtime.onStartup.addListener(() => void sync());
+ext.runtime.onStartup.addListener(() => { void sync(); void lock(); });
+// Session de l'ordinateur verrouillée : le coffre l'est aussi. (L'inactivité est décomptée par le serveur.)
+ext.idle.onStateChanged.addListener((state) => { if (state === 'locked') void lock(); });
 ext.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.capture) void sync(); });
 ext.permissions.onRemoved.addListener(() => void sync());

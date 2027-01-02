@@ -8,6 +8,7 @@
 <body class="popup">
   <header>
     <strong data-i18n="extName"></strong>
+    <button id="lock" type="button" hidden data-i18n="lockButton"></button>
     <button id="settings" type="button" data-i18n="settings"></button>
   </header>
   <p id="message" role="alert" hidden></p>
@@ -20,7 +21,8 @@
 
   <form id="unlock" hidden>
     <p data-i18n="unlockHint"></p>
-    <input id="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-i18n-placeholder="totpPlaceholder">
+    <input id="pin" type="password" autocomplete="off" maxlength="64" required data-i18n-placeholder="pinPlaceholder">
+    <input id="totp" hidden inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-i18n-placeholder="totpPlaceholder">
     <button class="primary" data-i18n="unlockButton"></button>
   </form>
 

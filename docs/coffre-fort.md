@@ -132,7 +132,17 @@ copie, génère un mot de passe et enregistre ou met à jour un identifiant (tou
    - Firefox : `about:debugging` → Ce Firefox → « Charger un module temporaire » → le ZIP. Il disparaît au redémarrage : une
      installation durable exige une signature Mozilla (mode « non listé », compte AMO).
 3. Chaque utilisateur : *Mon profil → Extension navigateur → Connecter une extension*, puis saisit l'adresse et le code dans les
-   réglages de l'extension (code à usage unique, 5 minutes).
+   réglages de l'extension (code à usage unique, 5 minutes), avec un **PIN** de 6 caractères minimum propre à ce navigateur.
+
+**Verrouillage**
+
+- L'extension est verrouillée à chaque démarrage du navigateur, après inactivité (15 minutes, réglable de 5 à 60 dans ses
+  réglages), au verrouillage de la session de l'ordinateur (si le navigateur le signale) et par le bouton *Verrouiller*.
+- Le PIN la déverrouille ; avec *Exiger un code 2FA pour révéler*, le code 2FA est demandé en plus.
+- 5 PIN erronés de suite : le navigateur est déconnecté. PIN oublié ou à changer : le connecter de nouveau.
+- Un navigateur connecté avant l'arrivée du PIN est refusé : mettre l'extension à jour puis le connecter de nouveau.
+- Fermer les fenêtres sans quitter le navigateur (Chrome « applications en arrière-plan ») n'est pas un redémarrage : c'est
+  alors le délai d'inactivité qui verrouille.
 
 **Mise à jour** : le navigateur ne met pas l'extension à jour seul. Quand la version du serveur diffère, la fenêtre de
 l'extension le signale : retélécharger, remplacer le contenu du même dossier, recharger l'extension.
@@ -149,9 +159,9 @@ En Blind-Use, une entrée n'est ni proposée ni remplie.
 
 - Le navigateur reçoit un jeton d'appareil, valable sur `/api/extension/v1/` seulement, qui expire après 30 jours sans usage.
   Il tombe avec un changement de mot de passe, une déconnexion globale, une suspension ou la désactivation de l'extension ;
-  l'utilisateur (profil) et un administrateur (fiche du compte) peuvent le révoquer. Il reste dans le profil du navigateur :
-  qui contrôle ce profil peut utiliser le coffre jusque-là.
-- Avec *Exiger un code 2FA pour révéler*, un code déverrouille l'appareil 15 minutes.
+  l'utilisateur (profil) et un administrateur (fiche du compte) peuvent le révoquer.
+- Le verrou est appliqué par le serveur : le jeton, qui reste dans le profil du navigateur, n'ouvre rien sans le PIN (haché
+  côté serveur). La clé remise au déverrouillage n'est gardée qu'en mémoire.
 - Chaque secret délivré est audité avant la réponse (`AUTOFILL`, `REVEAL`) ; sans journal, rien n'est délivré.
 - L'accès aux sites n'est pas demandé, sauf si l'utilisateur active « Proposer d'enregistrer après une connexion » : une
   pastille « + » signale alors un identifiant saisi, gardé en mémoire 2 minutes et enregistré seulement sur demande.

@@ -50,7 +50,7 @@
     "message": "Déconnecté. Révoquez aussi le navigateur dans votre profil OlogicOS."
   },
   "unlockHint": {
-    "message": "Saisissez votre code 2FA pour déverrouiller (15 minutes)."
+    "message": "Saisissez votre PIN pour déverrouiller."
   },
   "totpPlaceholder": {
     "message": "Code à 6 chiffres"
@@ -137,7 +137,7 @@
     "message": "L'extension est désactivée sur ce serveur."
   },
   "error_EXTENSION_LOCKED": {
-    "message": "Déverrouillez avec votre code 2FA."
+    "message": "Extension verrouillée : saisissez votre PIN."
   },
   "error_TOO_MANY_DEVICES": {
     "message": "Trop de navigateurs connectés : révoquez-en un."
@@ -163,5 +163,35 @@
   "error_CREDENTIAL_IN_USE": {
     "message": "Entrée liée à un équipement : modifiez-la dans le Coffre-fort."
   },
-  "outdated": {"message": "Version $1 disponible : téléchargez-la depuis OlogicOS (Mon profil → Extension navigateur)."}
+  "outdated": {"message": "Version $1 disponible : téléchargez-la depuis OlogicOS (Mon profil → Extension navigateur)."},
+  "lockButton": {
+    "message": "Verrouiller"
+  },
+  "pin": {
+    "message": "PIN de déverrouillage"
+  },
+  "pinConfirm": {
+    "message": "Confirmer le PIN"
+  },
+  "pinHint": {
+    "message": "6 caractères minimum, propre à ce navigateur. Demandé à chaque démarrage et après inactivité. PIN oublié : connectez de nouveau l'extension."
+  },
+  "pinPlaceholder": {
+    "message": "PIN"
+  },
+  "idleLabel": {
+    "message": "Verrouiller après inactivité"
+  },
+  "idleHint": {
+    "message": "Pris en compte au prochain déverrouillage."
+  },
+  "error_PIN_MISMATCH": {
+    "message": "Les deux PIN sont différents."
+  },
+  "error_PIN_INVALID": {
+    "message": "PIN erroné. Après 5 échecs, ce navigateur est déconnecté."
+  },
+  "error_PIN_REVOKED": {
+    "message": "Trop de PIN erronés : navigateur déconnecté. Connectez de nouveau l'extension."
+  }
 }

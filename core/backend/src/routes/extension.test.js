@@ -14,6 +14,7 @@ import { crc32Fallback } from '../system/zip.js';
 const crypto = createCrypto({ masterKey: 'e'.repeat(64) });
 const SECRET = 'SENTINELLE-ext-7711';
 const PWD = 'correct-horse';
+const PIN = '482913';
 const ORIGIN = 'https://nas.maison.lan';
 let app; let repos; let admin; let viewer;
 
@@ -27,11 +28,18 @@ async function login(email, role) {
   return { authorization: `Bearer ${r.json().accessToken}` };
 }
 const pairingCode = async (who) => (await call(who, 'POST', '/api/auth/extension/pairing-code')).json().code;
-async function pair(who) {
-  const r = await call({}, 'POST', '/api/extension/v1/pair', { code: await pairingCode(who), label: 'Firefox' });
+async function pairLocked(who) {
+  const r = await call({}, 'POST', '/api/extension/v1/pair', { code: await pairingCode(who), label: 'Firefox', pin: PIN });
   assert.equal(r.statusCode, 201, r.body);
   return { authorization: `Bearer ${r.json().token}` };
 }
+async function unlock(dev, extra = {}) {
+  const r = await call(dev, 'POST', '/api/extension/v1/unlock', { pin: PIN, ...extra });
+  assert.equal(r.statusCode, 200, r.body);
+  return { ...dev, 'x-ologicos-unlock': r.json().unlockKey };
+}
+const pair = async (who) => unlock(await pairLocked(who));
+const lastRow = () => [...repos.extensionDevices._devices.values()].at(-1);
 
 before(async () => {
   repos = memoryRepos();
@@ -59,17 +67,17 @@ test('correspondance : hôte, port, sous-domaine, schéma', () => {
 
 test('désactivée par défaut', async () => {
   assert.equal((await call(viewer, 'POST', '/api/auth/extension/pairing-code')).statusCode, 403);
-  assert.equal((await call({}, 'POST', '/api/extension/v1/pair', { code: 'aaaa-bbbb-cccc' })).statusCode, 403);
+  assert.equal((await call({}, 'POST', '/api/extension/v1/pair', { code: 'aaaa-bbbb-cccc', pin: PIN })).statusCode, 403);
   setSettings({ allowBrowserExtension: true });
 });
 
 test('code d\'appairage : usage unique, expiré ou inconnu refusé', async () => {
   const code = await pairingCode(viewer);
-  assert.equal((await call({}, 'POST', '/api/extension/v1/pair', { code: code.toUpperCase() })).statusCode, 201);
-  assert.equal((await call({}, 'POST', '/api/extension/v1/pair', { code })).statusCode, 401);
+  assert.equal((await call({}, 'POST', '/api/extension/v1/pair', { code: code.toUpperCase(), pin: PIN })).statusCode, 201);
+  assert.equal((await call({}, 'POST', '/api/extension/v1/pair', { code, pin: PIN })).statusCode, 401);
   const old = await pairingCode(viewer);
   for (const row of repos.extensionDevices._pairings.values()) row.expiresAt = new Date(Date.now() - 1);
-  assert.equal((await call({}, 'POST', '/api/extension/v1/pair', { code: old })).statusCode, 401);
+  assert.equal((await call({}, 'POST', '/api/extension/v1/pair', { code: old, pin: PIN })).statusCode, 401);
 });
 
 test('jeton d\'appareil : rien hors de /api/extension/v1, jeton de session refusé dedans', async () => {
@@ -128,18 +136,67 @@ test('audit indisponible : aucun secret', async () => {
   } finally { repos.vaultAudit.insert = insert; }
 });
 
-test('2FA exigée à la révélation : l\'appareil doit être déverrouillé', async () => {
+test('PIN exigé à l\'appairage ; verrouillé, rien n\'est servi', async () => {
+  for (const pin of [undefined, '12345']) {
+    assert.equal((await call({}, 'POST', '/api/extension/v1/pair', { code: await pairingCode(viewer), ...(pin ? { pin } : {}) })).statusCode, 400);
+  }
+  const dev = await pairLocked(viewer);
+  assert.equal(lastRow().pinHash.includes(PIN), false);
+  assert.equal((await call(dev, 'GET', '/api/extension/v1/status')).json().locked, true);
+  const routes = [
+    ['GET', `/api/extension/v1/matches?origin=${encodeURIComponent(ORIGIN)}`], ['GET', '/api/extension/v1/search?q=a'],
+    ['POST', '/api/extension/v1/fill', { id: 'x', origin: ORIGIN }], ['POST', '/api/extension/v1/reveal', { id: 'x' }],
+    ['POST', '/api/extension/v1/credentials', { origin: ORIGIN, username: 'u', password: 'p' }],
+    ['PUT', '/api/extension/v1/credentials/x', { origin: ORIGIN, password: 'p' }], ['POST', '/api/extension/v1/generate', {}],
+  ];
+  for (const headers of [dev, { ...dev, 'x-ologicos-unlock': 'devinette' }]) {
+    for (const [method, url, payload] of routes) assert.equal((await call(headers, method, url, payload)).statusCode, 423, url);
+  }
+});
+
+test('déverrouillage : délai d\'inactivité glissant, expiration, verrouillage', async () => {
+  const dev = await unlock(await pairLocked(viewer), { idleMinutes: 5 });
+  const search = () => call(dev, 'GET', '/api/extension/v1/search?q=a');
+  lastRow().unlockedUntil = new Date(Date.now() + 1000);
+  assert.equal((await search()).statusCode, 200);
+  const left = lastRow().unlockedUntil - Date.now();
+  assert.ok(left > 4 * 60_000 && left <= 5 * 60_000, String(left));
+  lastRow().unlockedUntil = new Date(Date.now() - 1);
+  assert.equal((await call(dev, 'GET', '/api/extension/v1/status')).json().locked, true);
+  assert.equal((await search()).statusCode, 423);
+  const again = await unlock(dev);
+  assert.equal((await call(again, 'POST', '/api/extension/v1/lock')).statusCode, 200);
+  assert.equal((await call(again, 'GET', '/api/extension/v1/search?q=a')).statusCode, 423);
+});
+
+test('PIN erroné : appareil supprimé au cinquième échec, même en parallèle', async () => {
+  const dev = await pairLocked(viewer);
+  const tryPin = (pin) => call(dev, 'POST', '/api/extension/v1/unlock', { pin });
+  for (let i = 0; i < 4; i++) assert.equal((await tryPin('000000')).statusCode, 403);
+  await unlock(dev); // un succès remet le compteur à zéro
+  const burst = await Promise.all(Array.from({ length: 8 }, () => tryPin('000000')));
+  assert.ok(burst.every((r) => r.statusCode === 401 || r.statusCode === 403));
+  assert.equal((await tryPin(PIN)).statusCode, 401);
+  assert.ok((await call(admin, 'GET', '/api/vault/audit?action=EXTENSION_REVOKE')).json().some((r) => r.reason === 'PIN_ATTEMPTS'));
+});
+
+test('appareil appairé sans PIN : refusé', async () => {
   const dev = await pair(viewer);
+  delete lastRow().pinHash;
+  assert.equal((await call(dev, 'GET', '/api/extension/v1/status')).statusCode, 401);
+});
+
+test('2FA exigée à la révélation : le code s\'ajoute au PIN', async () => {
+  const before2fa = await pair(viewer);
   const user = await repos.users.findByEmail('lea@t.local');
   await repos.users.update(user._id, { twoFactor: { enabled: true, secretEncrypted: crypto.encrypt('JBSWY3DPEHPK3PXP', `user:${user._id}:totp`) } });
   setSettings({ allowBrowserExtension: true, requireTotpForVaultReveal: true });
   try {
-    const [m] = (await call(dev, 'GET', `/api/extension/v1/matches?origin=${encodeURIComponent(ORIGIN)}`)).json();
-    assert.equal((await call(dev, 'POST', '/api/extension/v1/fill', { id: m.id, origin: ORIGIN })).statusCode, 423);
-    assert.equal((await call(dev, 'POST', '/api/extension/v1/unlock', { totpCode: '000000' })).statusCode, 403);
-    const [row] = [...repos.extensionDevices._devices.values()].slice(-1);
-    row.unlockedUntil = new Date(Date.now() + 60_000);
-    assert.equal((await call(dev, 'POST', '/api/extension/v1/fill', { id: m.id, origin: ORIGIN })).statusCode, 200);
+    const status = (await call(before2fa, 'GET', '/api/extension/v1/status')).json();
+    assert.deepEqual([status.locked, status.needsTotp], [true, true], 'déverrouillage sans code devenu insuffisant');
+    for (const totpCode of [undefined, '000000']) {
+      assert.equal((await call(before2fa, 'POST', '/api/extension/v1/unlock', { pin: PIN, ...(totpCode ? { totpCode } : {}) })).statusCode, 403);
+    }
   } finally {
     await repos.users.update(user._id, { twoFactor: { enabled: false } });
     setSettings({ allowBrowserExtension: true });

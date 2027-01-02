@@ -2639,7 +2639,7 @@
   },
   "extension": {
     "title": "Extension navigateur",
-    "intro": "Remplissez les mots de passe de votre coffre sur les sites Web depuis Chrome, Edge ou Firefox.",
+    "intro": "Remplissez les mots de passe de votre coffre sur les sites Web depuis Chrome, Edge ou Firefox. Elle se verrouille au démarrage du navigateur et après inactivité ; un PIN choisi à la connexion la déverrouille.",
     "disabled": "Un administrateur doit d'abord activer l'extension (Paramètres système → Sécurité).",
     "needsHttps": "L'extension exige une adresse HTTPS reconnue par le navigateur. Ouvrez OlogicOS en HTTPS pour obtenir l'adresse à saisir.",
     "downloadChrome": "Télécharger pour Chrome / Edge",

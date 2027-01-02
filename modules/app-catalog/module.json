@@ -1,6 +1,7 @@
 {
   "id": "app-catalog",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "minCoreVersion": "0.60.0",
   "apiVersion": 1,
   "name": "module.name",
   "description": "module.description",
